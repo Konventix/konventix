@@ -22,8 +22,53 @@ what comes back (ADR-0004).
   every brand inherits it unless it publishes its own under the same slug
   (#76, ADR-0016). Each version has an effective date, published text, and a
   flag for whether agreement is required.
+- **Policy bindings** (ADR-0066, D-CPL-02/03/04/05): what a policy governs —
+  a `kind` (`event`, `registration_type`, `settlement_provider`,
+  `entry_condition`) and a `target_key`, which is a ULID for the three entity
+  kinds and the provider's own key for the fourth. A binding hangs on the
+  **policy**, never on a version: rebinding a text is not a new version of
+  it. `brand_id` is nullable and mirrors the policy's: a brand may bind the
+  operator's inherited text to its own event, the operator binds globally
+  with null. **A policy with no bindings applies everywhere its brand
+  sells** — today's behaviour, unchanged, and the state the console states
+  out loud.
+- **The resolver** (`Bindings\PolicyResolver`, ADR-0066 D-CPL-03/08): which
+  texts apply to *this* act, given a `BindingContext` of scalars the calling
+  module builds and never interprets. A bound policy matches when, for every
+  kind it binds on, one of its bindings of that kind matches — **OR within a
+  kind, AND across kinds**; a kind it does not bind on places no requirement,
+  and a bound kind the context carries nothing for cannot match.
+  `requires_consent` alone decides agreement versus information; there is no
+  role column and no third role. `Support\CheckoutLegalTexts::forBrand()`
+  stays the no-context call the #222 gap notice asks.
+- **The consent controls on every purchase path** (ADR-0066 §6.2, §6.3):
+  one builder, `Support\ConsentContribution`, fills both slots —
+  Commerce's `checkout.consent` and Registration's own
+  `registration.consent` — from a `BindingContext`. What crosses the
+  boundary is unchanged in kind: a boolean, a URL and two lists of names and
+  links (`policies` to agree to, `notices` to read, split by
+  `requires_consent`). Version ids stay on the server; which version an
+  agreement binds is resolved again when it is recorded. The asking module
+  still never learns that a policy exists (T-2).
+- **The console's binding editor** (§9.2): the *Where this applies* card on
+  the policy editor, behind `ManagePolicyBindings`. Bindings as chips
+  grouped by kind, a picker fed by Platform's `Targets\TargetDirectory`
+  (Compliance reads no foreign table, D-CPL-11), the empty-state sentence
+  *"No bindings: this text applies everywhere this brand sells"*, and — once
+  a second kind is bound — the matching rule in words. A target the registry
+  cannot name renders as `Unknown (event · 01HX…)` with *Remove*: a dangling
+  binding never matches and is not an error. The policy index marks a bound
+  text.
+- **The record behind the two-step checkout** (D-CPL-07):
+  `RecordCheckoutConsent` and `RecordConsentDeclaration` resolve the context
+  their surface rendered — carried on `CheckoutConsentGiven` and
+  `RegistrationConsentGiven` — and never re-derive a list from the brand.
+  That is what keeps the rows and the page the payer saw identical.
 - **Consent records**: subject, policy version, timestamp, the context the
-  consent was captured in, and withdrawal. A subject is a ULID that may be a
+  consent was captured in, the binding that made the text applicable and a
+  snapshot of the scalars the resolution ran on (D-CPL-09 — evidence, never
+  a read model; both null for an unbound policy and for every row written
+  before ADR-0066), and withdrawal. A subject is a ULID that may be a
   user or — for people who registered without an account — a subject key issued
   by Compliance.
 - **The login and checkout re-consent gate** (#205): a narrower question
@@ -44,6 +89,45 @@ what comes back (ADR-0004).
   every brand to `policies.required`. Publishing the operator's real AGB
   with `requires_consent` is what raises the gate, once, for a text that
   deserves it (#91, #200).
+- **The mid-session re-consent gate** (ADR-0066 §6.5, D-CPL-12/13/14): a
+  **second middleware alias**, `require-contract-consent`
+  (`Http\Middleware\EnsureContractConsent`), registered beside
+  `require-consent` and applied by the module that owns a route, never
+  centrally (ADR-0003). It asks the narrow
+  `subjectHasOutstandingContract()`, passes guests through, raises
+  `ConsentPromptRaised(surface: route_gate, reason: contract)` and redirects
+  to `policies.required`. It never puts a POST in `url.intended`; a GET
+  remembers itself, and a POST remembers the GET page the owning module
+  named as its second parameter (`require-contract-consent:your
+  order,commerce.cart.confirm`) — a page to come back to is not a POST to
+  replay. The first parameter is the act's own short label, which the
+  interstitial heads the page with ("Before you continue with your
+  registration"); Compliance never queries another module to build it
+  (D-CPL-15).
+
+  **The routes that carry it**, and they are the whole list —
+  `registration.show`, `registration.store`,
+  `registration.waitlist.claim`, `commerce.cart.choose`,
+  `commerce.cart.confirm`, `commerce.cart.checkout`,
+  `commerce.pay.choose`, `commerce.pay.confirm`, `commerce.pay.start`,
+  `commerce.pay.order.choose`, `commerce.pay.order.confirm`,
+  `commerce.pay.order.start`, `admission.claim.show`, `admission.claim`.
+  There is no amendment route to gate: `AmendRegistration` has no HTTP
+  surface yet, and the alias goes on it the day it gets one.
+
+  **Never** on `policies.*`, the login routes, `/my/*` or Support's report
+  channel (ADR-0063, T-9) — a gate in front of the channel by which
+  somebody reports that the gate is broken is the worst possible loop.
+  `tests/ContractReconsentGateTest.php` pins both halves of that list by
+  route name.
+
+  The interstitial is `policies.required` for both gates (D-CPL-15), with a
+  **"Not now"** control that leaves the gated act, says plainly what cannot
+  go ahead until the text is agreed to, and keeps the account, the tickets
+  and the order history reachable. It **increments no counter of its own**:
+  the refusal rate is derived from `consent_prompts_total` against
+  `consent_grants_total` (D-CPL-17). A modal was rejected outright — a legal
+  text behind a dismissible overlay is not an agreement.
 - **The data subject request workflow**: a request entity with a type (export,
   deletion, rectification), a state (received, in progress, fulfilled, refused),
   the statutory deadline, and the record of which modules have responded.
@@ -89,8 +173,11 @@ A row becomes binding when its event class lands; the rest stay proposals.
 |---|---|---|---|
 | `PolicyPublished` | A policy version becomes effective | `policy_id`, `version_id`, `brand_id` (null for an operator-wide text, #76), `slug`, `effective_at`, `requires_consent` | shipped |
 | `PolicyWithdrawn` | A policy version is superseded or withdrawn | `policy_id`, `version_id`, `brand_id` | proposed |
-| `ConsentGranted` | A subject agrees to a policy version | `consent_id`, `subject_id`, `policy_id`, `version_id`, `brand_id`, `granted_at` | shipped |
-| `ConsentWithdrawn` | A subject withdraws agreement | `consent_id`, `subject_id`, `policy_id`, `withdrawn_at` | shipped |
+| `ConsentGranted` | A subject agrees to a policy version | `consent_id`, `subject_id`, `policy_id`, `version_id`, `brand_id`, `granted_at`, `capture_context` | shipped |
+| `ConsentWithdrawn` | A subject withdraws agreement | `consent_id`, `subject_id`, `policy_id`, `withdrawn_at`, `brand_id` (null where none could be named) | shipped |
+| `ConsentPromptRaised` | A subject is *asked* to agree to something | `brand_id`, `subject_id`, `surface` (`login`/`checkout`/`registration`/`route_gate`), `reason` (`contract`/`required`) | shipped |
+| `PolicyBound` | A policy is bound to something it governs | `policy_id`, `binding_id`, `brand_id` (null when the operator binds globally), `kind`, `target_key`, `changed_by_user_id` | shipped |
+| `PolicyBindingRemoved` | A binding is taken off a policy | same payload as `PolicyBound` | shipped |
 | `DataExportRequested` | An export request is accepted and fans out | `request_id`, `subject_id`, `brand_id`, `requested_at` | shipped |
 | `DataExportCompleted` | Every handler has responded and the archive exists | `request_id`, `subject_id`, `archive_expires_at` | shipped |
 | `UserDeletionRequested` | A deletion request is accepted and fans out | `request_id`, `subject_id`, `brand_id`, `mode` (`anonymize` or `erase`) | shipped |
@@ -125,10 +212,30 @@ Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
 data, not code (ADR-0013).
 
 Proposed catalogue: `ViewPolicies`, `ManagePolicies`, `PublishPolicy`,
-`ViewConsents`, `ViewSubjectRequests`, `HandleSubjectRequests`,
-`DownloadSubjectExport`, `ViewAuditLog`, `ManageRetentionRules`. Downloading a
-subject export is separated from handling requests on purpose: seeing that a
-request exists and seeing its contents are different levels of access.
+`ManagePolicyBindings`, `ViewConsents`, `ViewSubjectRequests`,
+`HandleSubjectRequests`, `DownloadSubjectExport`, `ViewAuditLog`,
+`ManageRetentionRules`. Downloading a subject export is separated from
+handling requests on purpose: seeing that a request exists and seeing its
+contents are different levels of access. `ManagePolicyBindings` is separate
+from `ManagePolicies` for the same kind of reason (D-CPL-16): binding a text
+to a product changes who is bound by it without changing a word of it.
+Compliance ships no default role of its own, so both reach an operator
+through Platform's `platform.brand-admin` (ADR-0045).
+
+## Observability
+
+`Metrics\ComplianceMetrics` (ADR-0059, ADR-0066 §10):
+`consent_prompts_total{brand, surface, reason}`,
+`consent_grants_total{brand, surface}`,
+`consent_withdrawals_total{brand}`,
+`policy_binding_matches_total{brand, kind}` — written by the resolver, since
+a resolution is not an event — and the scrape-time gauge
+`outstanding_contract_subjects{brand}`. Every label is a bounded set; a
+policy slug or a binding target never becomes one. The **refusal rate is
+derived** from prompts against grants on the dashboard's *Consent and
+conditions* row (D-CPL-17); there is no refusal counter, and the
+interstitial's "Not now" increments nothing. Alert:
+`KonventixConsentGateBlocking`.
 
 ## Activation
 

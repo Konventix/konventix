@@ -175,6 +175,36 @@ Two commands, safe to re-run, neither one specific to a single event:
   count every admission on the dashboards a second time. Run it once after
   the deploy that brings the table, after `event:replay-details`.
 
+### Backfilling the media library's variants — the post-deploy step for 0.7.0
+
+A variant is cut when a picture is uploaded, so every picture already in a
+brand's library predates any variant invented afterwards. `ticket_banner`
+(0.7.0) is the first such case: without it the ticket PDF falls back to the
+original and base64-inlines the whole picture on every page, which is what
+made a multi-page ticket slow. Run it once after the 0.7.0 deploy:
+
+```
+vendor/bin/sail artisan media:regenerate-variants
+```
+
+It walks the library across every brand — a console run resolves no brand
+(ADR-0029), so the walk deliberately escapes the brand scope and rewrites
+each row in the brand it already belongs to; it creates nothing. It is safe
+to re-run: by default only the variants an item is actually missing are
+cut, and a row whose map does not change is not touched at all, so a second
+pass reports "Nothing to backfill" and writes no bytes. A picture too small
+for a variant gets none and is skipped on every later pass too —
+`ThumbnailGenerator` never upscales, and the consumers fall back to the
+original.
+
+`--brand=<ulid|slug>` narrows the walk to one brand, which is how to spread
+a large library over several runs. `--only=thumb,ticket_banner` narrows it
+to named variants — the flag is validated against what the generator knows,
+so a typo stops the run instead of quietly backfilling nothing.
+`--missing=false` re-cuts variants an item already has; that is a rewrite,
+not a backfill, and it invalidates whatever a reader has cached, so it is
+for a changed generator and nothing else.
+
 ## Mail quota
 
 The default mail transport sits behind a mailbox provider that refuses
@@ -186,13 +216,12 @@ budget and window (`Mail\MailQuota`, `config/messaging.php`,
 `MAIL_QUOTA_PER_HOUR` / `MAIL_QUOTA_PER_DAY`) and holds a non-urgent mail
 that would cross either limit: the delivery log shows it `held` with
 `hold_reason = mail_quota` and a `hold_until` at the start of the next
-free window — the next UTC clock hour, or midnight in the brand's
-mail-settings timezone (UTC when it has none) — and the every-minute
-`messaging:flush-held` sweep releases it, checking the quota again as it
-does so an exhausted window re-holds instead of bursting. Nothing is
-dropped; in-app and push rows are not mail and never wait; an urgent send
-(a console resend, an urgent announcement) is never held but still
-counts.
+free window — the next UTC clock hour, or the budget's next midnight —
+and the every-minute `messaging:flush-held` sweep releases it, checking
+the quota again as it does so an exhausted window re-holds instead of
+bursting. Nothing is dropped; in-app and push rows are not mail and never
+wait; an urgent send (a console resend, an urgent announcement) is never
+held but still counts.
 
 Budgets follow the account the provider is counting: a brand with its own
 SMTP transport has its own hourly and daily count, keyed by its brand id;
@@ -202,6 +231,114 @@ quota"; blank keeps the configured default) and the index shows the
 effective pair per brand. The sale dashboard's Messages row shows the
 share of each window already used and the mails held per hour;
 `KonventixMailQuotaExhausted` fires when a window is full.
+
+A budget's day is a day in the budget's own timezone, and since 2026-09-21
+(Round 4, D-MSG-10) that is the brand's mail-settings timezone only for a
+brand with its own transport. The shared `default` budget rolls over at
+**UTC midnight** whatever timezone the brands on it have set: the provider
+counts the one mailbox account's day once, and keying it per brand let two
+brands in different zones spend overlapping days against the same 500 —
+and let a hold taken by one of them reopen at a midnight the counter
+behind it had never reached. Setting a brand's timezone still moves its
+quiet hours and its own day; it moves the daily mail budget only once the
+brand has its own SMTP transport.
+
+## Support requests
+
+Since Round 4 (#88, #304, ADR-0063) a visitor can say that something is
+wrong from any page, and the operator console can too. The report is a
+`support_requests` row: what the person typed, one or more of the five
+categories (*purchase affected*, *not visible*, *does not work*, *looks
+wrong*, *suggestion*), and the technical context they could not be expected
+to quote — **both correlation ids**, the route, the release, the brand, the
+previous page and the last five visits, the viewport, and the last
+JavaScript error the page produced. No IP address is stored anywhere, no
+cookies, no form contents of the page being reported, no screenshot; the
+dialog lists what goes along before it is sent.
+
+The two correlation ids are the point of the whole feature. `pageCorrelationId`
+belongs to the request that misbehaved and is what to paste into the Logs
+dashboard; `submitCorrelationId` belongs to the POST that filed the report.
+A report therefore arrives already carrying the key to its own log lines
+(ADR-0056).
+
+**Where a report lives.** `filed_on_brand_id` records which brand host it
+came in on and is *provenance, not a scope*: the console inbox lists across
+every brand, and a report filed on the operator console has no brand at all
+— it appears under `console` on the dashboards and in the alert
+annotations. `support.view-requests` sees the inbox,
+`support.triage-requests` moves it, and `support.view-reporter-contact` is
+needed to see an unmasked address; every unmasked view is in the audit
+trail. `permissions:sync` materializes the **Support Desk** role for every
+brand — Support is always on and cannot be switched off per brand
+(ADR-0063).
+
+**States.** `received` → `seen` (set automatically the first time somebody
+opens it in the console) → `in_progress` → `resolved` or `wont_fix`, with a
+reopen from either terminal state back to `in_progress`. Only a terminal
+state sets `closed_at`, and `closed_at` is the only retention clock.
+
+**Retention.** `support:purge-requests` runs daily at 03:20 and deletes
+closed reports — with their threads — once
+`support.retention.days` (`SUPPORT_RETENTION_DAYS`, 180 by default) has
+passed since they closed. An **open** report is never purged however old it
+is: its age is a triage problem, not a retention one, and
+`KonventixSupportUnseen` is what reports it. A window of zero or less is
+refused by the sweep rather than obeyed. Compliance's retention-rules UI is
+deliberately not wired to this yet; the window is config.
+
+**Privacy.** A subject request reaches Support's own GDPR handler, which
+answers for an account **and** for a bare e-mail address — a guest report
+is personal data about somebody who never had an account. Erasure nulls the
+account id and the address, replaces what the person wrote (in the report
+and in their own replies) with `[removed on request]`, and drops the user
+agent, the viewport, the visit buffer and the captured client error. The
+row itself stays: it is the operator's record that something was broken on
+a given release, and what is left says nothing about who reported it.
+
+### Reporter access
+
+A signed-in reporter follows their own report under **My support requests**
+in the account menu; nothing to operate there, and no capability — the page
+answers 404 for anything the signed-in account did not file. A guest follows
+theirs through a **signed link valid 30 days**, mailed in the receipt. Both
+see the report, the technical context and the **external** thread only; an
+internal note never leaves the console, and a reporter's reply arrives as an
+external message that notifies the brand's triage holders exactly like a new
+report does.
+
+Mails after the receipt are gated on `contact_consent` — the "you may
+contact me" checkbox. Without it, state changes and replies are readable on
+the page but are never sent. The console's reporter card prints which way
+that went, so an operator knows before they write whether anybody will be
+told.
+
+**"My link does not work."** That is normal after 30 days and after a mail
+client has wrapped the URL. The page a dead link lands on is not a 403: it
+is a form with one field, the eight-character reference, and one button.
+Pressing it mails a fresh 30-day link **to the address stored on the
+report** — never to an address typed into the form, which is why there is no
+address field and why nobody needs to be talked through one. Tell the person
+to press the button; nothing has to be done in the console.
+
+It answers the same sentence whether the reference exists, never existed, was
+purged by the retention sweep, or belongs to an account rather than a guest.
+So "they pressed it and got the confirmation" is **not** evidence that a mail
+went out. If one really did not arrive, check `/admin/messages` for a
+`support.request-link` send to that report's address, and the suppression
+list for that address.
+
+**The throttle** is three re-issues an hour, keyed on the **reference**, not
+on the caller — the inbox is what is being protected. A fourth press inside
+the hour answers 429 and the page says so. There is no override: the person
+waits, or an operator reads the answer out of the console and replies in the
+thread, which reaches them on the same address without a link at all. The
+limiter is `support-link`, declared in `SupportServiceProvider`; the report
+form's own limiter, `support-report`, is a different budget.
+
+Nothing else revokes a link inside its 30 days, and a link grants read and
+reply on **one** report. Once the retention sweep has purged a report, its
+link answers 404 and a re-issue sends nothing.
 
 ## Alerts
 
@@ -368,8 +505,10 @@ A brand's mail sending quota for the hour or the day has been fully used
 for five minutes (see "Mail quota" above): the count Messaging keeps of
 mail the transport accepted has reached the limit, so every further
 non-urgent mail is being held with `hold_reason = mail_quota` and will be
-released when the window reopens — the next UTC hour, or midnight in the
-brand's mail-settings timezone. Nothing needs rescuing: the delivery log
+released when the window reopens — the next UTC hour, or the budget's
+next midnight (UTC for the shared budget, the brand's own timezone for a
+brand with its own transport; see "Mail quota" above). Nothing needs
+rescuing: the delivery log
 (`/admin/messages`, status *held*) lists what waits and until when, and
 the sale dashboard's "Mail held for quota per hour" panel shows the
 backlog forming. What to decide is whether the limit is right. For a
@@ -382,6 +521,121 @@ transport, the override on its mail-settings row is the knob. An hourly
 alert that resolves itself within the hour on a publishing day is the
 system working; a daily one on a sale day means the confirmations of the
 last hours are queued until midnight and is worth a decision before then.
+
+### KonventixConsentGateBlocking
+
+More than five consent prompts were raised for a brand in fifteen minutes
+and not one agreement was recorded (ADR-0066, D-CPL-17). Everybody is
+being asked and nobody is agreeing, which almost never means everybody
+changed their mind. The sale has stopped and nothing else notices: no 5xx,
+no failed job, no queue backlog — the logs look healthy, which is exactly
+why this rule exists.
+
+**The checkout has had two steps since ADR-0066 (D-CPL-07)**, which is
+worth knowing before reading any of this. `/pay/registration/{id}`,
+`/pay/order/{id}` and `/cart` are step one: the order, the deadline and the
+settlement accounts, and **no legal text at all**. The texts and the one
+accept control live on `…/confirm`, resolved for the provider chosen in step
+one, and a brand with a single offered account is redirected past step one
+on both pay pages. So a report of "the checkout shows no terms" is the
+expected state of step one, and the page to look at is the confirmation.
+Going back to step one clears the recorded provider and the acceptance with
+it, by design — a payer may not be held to a list they never saw.
+
+Three causes, in the order they are worth checking. **An unpublished or
+un-effective text**: the interstitial and the checkout slot render nothing
+to agree to when the policy a gate asks for has no published version whose
+`effective_at` has arrived, so the control is empty and the POST has
+nothing to record. `/admin/policies` for the brand, and the settlement
+console's gap notice (#222), say which slug is missing. **A redirect
+loop**: a gate that sends somebody to `policies.required` where the same
+gate applies again — `require-contract-consent` is applied by each owning
+module to its own routes and must never reach `policies.*`, the login
+routes, `/my/*` or Support's report channel (T-9, ADR-0063). Watch one
+request in the access log (`http.request` records) and see whether the
+redirect repeats. **A broken control**: check the browser console on the
+page the dashboard's "Prompts per hour by surface" names as the surface —
+a page that never renders the checkbox cannot be agreed to.
+
+The panel beside it is "Grants against prompts per hour". The refusal rate
+is derived from those two series and is not a counter: the interstitial's
+"Not now" increments nothing, on purpose, so a high gap is this alert's
+evidence and not a separate number to chase.
+
+### KonventixEntryConditionRefusalsAtDoor
+
+More than three entry-condition declarations were refused at the entrance
+in ten minutes for one brand (ADR-0066, D-ADM-06). Two readings, and the
+door staff can usually tell them apart in a minute: a reduced-fare type is
+being abused — people bought a student ticket without a student ID — or
+the door is misreading the hint and refusing people who did bring what was
+asked for.
+
+Look at the registrations index filtered on entry-condition state for that
+brand: it lists which condition is being refused and what the ticket told
+the holder to bring (`document_hint`, printed on the ticket PDF). If the
+hint and what the door is asking for disagree, fix the hint on
+`/admin/entry-conditions` — it reaches tickets rendered from that point on
+and the admissions issued afterwards; admissions already issued keep the
+list they were stamped with, so tell the door directly as well.
+
+Nothing needs rescuing at the turnstile either way. A refusal records a
+fact: it never revokes the admission and never reaches Commerce (T-8), so
+nobody is turned away by the system and no money moves. Whether a refused
+person is let in is the operator's decision at the door, and an operator
+who wants a *blocking* check sets `approval: required` on the registration
+type instead, which is decided before the event rather than at the
+entrance.
+
+### KonventixSupportPurchaseAffected
+
+Somebody has just reported a problem in the **purchase affected** category
+(D-SUP-06). This is not a rate and not a threshold: it fires on the first
+one in ten minutes, because the category means a person is standing in
+front of a checkout that is not working for them right now, and nothing
+else on this dashboard can tell you that. A quiet day with one of these is
+the system working as intended.
+
+`{{ $labels.brand }}` names the brand host the report came in on, or
+`console` for a report filed on the operator console.
+
+What to do, in order. **Open the console inbox**
+(`/admin/support-requests`, filtered on the category) and read the newest
+report: the reference is its last eight characters, upper-cased, and it is
+the word the reporter has as well. **Paste the page correlation id into the
+Logs dashboard** — the report carries the id of the request that
+misbehaved, not only of its own submission, so the log lines behind the
+problem are one query away and need no guessing about timestamps. **Check
+whether it is already known**: the platform dashboard's Support row, the
+payment panels of the sale dashboard and `KonventixPaymentFailureRate` say
+whether this is one person's browser or everybody's checkout. If it is
+everybody's, mark the report as a known issue with a notice — the dialog
+then shows that notice to the next person about to report the same thing,
+which is both kinder and quieter.
+
+If several of these arrive within minutes of each other, treat it as a
+payment incident and not as support volume: the reports are the symptom,
+and `KonventixWebhookSilence` / `KonventixPaymentFailureRate` are where the
+cause usually shows.
+
+### KonventixSupportUnseen
+
+A support report has been sitting in `received` — nobody has opened it in
+the console — for more than an hour. The gauge is the age of the *oldest*
+unopened report and reads 0 when there is none, so the alert resolves the
+moment somebody opens the oldest one.
+
+This is a staffing signal, not a fault: nothing is broken, somebody is
+simply not reading the inbox. On a sale day or during the event that is
+worth fixing within minutes, because the reports arriving then are the ones
+that say the door or the checkout is broken. Off-season an hour is
+harmless and the alert can be acknowledged.
+
+Opening a report sets `seen` automatically, which is what ends the clock —
+there is no separate "acknowledge" control to forget. If the inbox looks
+empty while this is firing, check the brand filter: the gauge counts every
+brand *and* the console-filed reports, and the console ones appear under no
+brand at all.
 
 ### KonventixRoleUnavailable
 

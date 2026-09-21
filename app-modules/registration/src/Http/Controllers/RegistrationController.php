@@ -12,6 +12,7 @@ use Inertia\Response;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Registration\Actions\JoinWaitlist;
 use Konventix\Registration\Actions\SubmitRegistration;
+use Konventix\Registration\Consent\RegistrationConsentSlots;
 use Konventix\Registration\Data\RegistrationFormData;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\ConfirmationGate;
@@ -43,6 +44,13 @@ final class RegistrationController
         return Inertia::render('registration/Register', [
             ...RegistrationFormData::fromModel($type)->toArray(),
             'inviteToken' => $invite,
+            // ADR-0066 §6.2, §7.1: this page's own extension point. The
+            // slot is declared here — a page owns the places other modules
+            // may add to — and Compliance fills it with the legal texts this
+            // registration is under, resolved from a context of scalars this
+            // module builds and never interprets. Registration never learns
+            // that a policy exists (ADR-0004).
+            'consentSlots' => app(RegistrationConsentSlots::class)->contributions($type),
         ]);
     }
 

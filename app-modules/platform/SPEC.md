@@ -58,13 +58,35 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   never has (ADR-0029).
 - **Navigation registry.** Modules contribute entries; Platform filters them by
   active feature and by permission at render time, so no component holds a list
-  of modules (lessons-from-lancore #10).
+  of modules (lessons-from-lancore #10). An entry may carry an optional
+  **badge**: a count the shell renders beside the label, declared as a
+  closure and resolved only when `NavigationItem::toArray()` serialises the
+  entry for one request (D-SUP-13, Support's open reports is the first). A
+  number in its place would be the number the worker saw at boot and would
+  never move again — the registry is a singleton, registration happens once
+  (ADR-0003), and the closure must resolve its own scoped bindings when it
+  runs. `null` means the entry has no badge; `0` means it has one with
+  nothing waiting, and the shell renders neither.
 - **Personal operator-console navigation state.** Per-user pinned admin
   favorites (`admin_favorites`) and the order the user dragged them into
   (ADR-0042). Registry order is Platform's; *this* order is the user's, and it
   is server-persisted so it follows them across browsers. Transient view state
   — which nav groups are expanded — stays client-side and is not data.
 - **UI slot registry.** Named slots modules render into, gated per brand.
+- **Target registry** (`Targets\TargetDirectory`, ADR-0066 §7.3,
+  D-CPL-11). A boot-time registry in `SlotRegistry`'s shape that answers
+  "name these ids for a picker": each owning module registers a
+  `Targets\TargetProvider` for the kinds it owns from its own
+  `registerTargetProviders()` hook — Event registers `event`, Registration
+  `registration_type` and `entry_condition`, Commerce
+  `settlement_provider`. It exists so a console can label a foreign entity
+  without reading its table (ADR-0004); Compliance's policy-binding editor
+  is the first caller. **Platform names no policy**: the kinds are generic,
+  the options are `Data\TargetOptionData` (kind, id, label, group), and an
+  id nobody can name answers null rather than throwing, because a target
+  that has been deleted must stay renderable and removable. Bound
+  `singletonIf` beside `Legal\PublicLegalTexts`, with the empty registry as
+  its own honest default.
 - **Block-based CMS for brand static pages.** Page and block models, publication
   state, and the block-type registry that modules register their own block types
   into. This covers a brand's own pages — landing page, imprint, info pages —

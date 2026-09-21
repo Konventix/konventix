@@ -6,6 +6,64 @@
 
 ## Next
 
+- [x] Policy bindings and the resolver — the behaviour-neutral foundation
+      (round 4, Task 30, ADR-0066; D-CPL-02/03/04/05/08/09/16).
+      `policy_bindings` (`kind` + `target_key`, nullable `brand_id` through
+      `MayBeOperatorWide`, unique per `(policy, kind, target)`), the two
+      nullable `consents` columns `policy_binding_id` and `binding_context`
+      (**no backfill** — a null bag means "asked brand-wide", which is what
+      every existing row meant), `PolicyBinding` + factory, `bindings()` on
+      `Policy`, `PolicyBindingKind`, `BindPolicy`/`UnbindPolicy`, events
+      `PolicyBound`/`PolicyBindingRemoved` (both `AuditableEvent`) and
+      `ConsentPromptRaised`, `Permission::ManagePolicyBindings`, and
+      `Bindings\PolicyResolver` with `BindingContext` and
+      `ResolvedLegalText` — **OR within a kind, AND across kinds**, unbound
+      policies always resolving, ordering `terms`/`withdrawal` then by name,
+      and `requires_consent` alone deciding agreement versus information
+      (no role column; `CheckoutLegalTextRoleData` untouched).
+      `CheckoutLegalTexts::forBrand()` and `missingSlugsForBrands()` are
+      unchanged and stay the no-context call the #222 gap notice asks. Also
+      the module's first metrics catalogue and the *Consent and conditions*
+      dashboard row, with `KonventixConsentGateBlocking`. **Nothing resolves
+      through the new path yet**: the binding console, the
+      `registration.consent` slot and the two-step checkout are Task 32, the
+      re-consent gate is Task 33.
+- [x] Re-consent to a contract and the door (round 4, Task 33, ADR-0066
+      slice B3; D-CPL-12/13/14/15/17). The second alias
+      `require-contract-consent` (`Http\Middleware\EnsureContractConsent`)
+      beside `require-consent`: the narrow `subjectHasOutstandingContract()`
+      question, guests through, `ConsentPromptRaised(route_gate, contract)`,
+      a redirect to `policies.required`, and `url.intended` that is never a
+      POST — a GET remembers itself and a POST remembers the GET page its
+      own route named as the middleware's second parameter. Applied by the
+      owning modules to the fourteen contract-creating routes and to none of
+      the escape hatches (SPEC.md has the list; `ContractReconsentGateTest`
+      pins it). `policies/Required.vue` gains the act's label, fed from the
+      session key `compliance.consent_act` the gate writes and
+      `ConsentController::store()` clears, and a **"Not now"** control that
+      counts nothing. Identity's `RedirectsOutstandingContractConsent` and
+      `compliance.consent_redirect` are untouched.
+- [x] The bindings console and the consent slots (round 4, Task 32,
+      ADR-0066; D-CPL-06/07/08/10/11/16). The *Where this applies* card on
+      the policy editor behind `ManagePolicyBindings`
+      (`Admin\PolicyBindingController`, `POST /admin/policies/{policy}/bindings`
+      and `DELETE /admin/policy-bindings/{binding}`, the card itself in
+      `components/PolicyBindingsCard.vue` with the pure half in
+      `components/policyBindings.ts`), fed by Platform's `TargetDirectory`;
+      the empty-state sentence, the rule in words once a second kind is
+      bound, `Unknown (event · 01HX…)` with *Remove* for a dangling target,
+      and a "bound" marker on the policy index. `Support\ConsentContribution`
+      is the one builder behind both slots, splitting agree from inform on
+      `requires_consent`; `components/RegistrationConsent.vue` mirrors
+      `CheckoutConsent.vue` for Registration's `registration.consent` slot,
+      and `RecordConsentDeclaration` records `RegistrationConsentGiven` the
+      way `RecordCheckoutConsent` records the checkout — both resolving the
+      context the page rendered and never re-deriving one from the brand.
+      `GrantConsent` gained `policyBindingId` and `bindingContext`, both
+      defaulted and never rewritten by the idempotent branch.
+      `tests/{PolicyBindingConsoleTest,RegistrationConsentSlotTest}.php`.
+      `ConsentGranted` gained `capture_context` and `ConsentWithdrawn` a
+      nullable `brand_id`, both appended for the counters.
 - [ ] Two stores of personal data now sit outside the retention machinery:
       Telescope's request bodies (development only — a `require-dev` package
       that never reaches production) and Pulse's user-keyed aggregates. Both

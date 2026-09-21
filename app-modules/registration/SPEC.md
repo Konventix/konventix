@@ -34,6 +34,34 @@ is entitled to what*; other modules materialize those entitlements.
   `on_approval`. `sales_start`/`sales_end` are nullable columns on the type.
   The sales window is stored as instants, not ADR-0027 wall-clock times
   (#218).
+- **`EntryCondition`** and the `registration_type_entry_condition` pivot
+  (ADR-0066, D-REG-17/18) — what a reduced fare rests on: the sentence a
+  registrant ticks (`assertion_text`, verbatim), the document the door will
+  ask for (`document_hint`), and how it is meant to be checked
+  (`verification`: `self_declared` / `document_at_door` /
+  `operator_checked`). Brand-wide and reusable, with an optional `event_id`
+  pinning a one-off condition to one event; the stable `key` is what travels
+  to the door and onto the ticket, the ULID is what a Compliance policy
+  binding points at. Conditions are **archived, never deleted**, and the set
+  on a type stays editable after the type has sold — `entryConditions` is
+  deliberately **not** one of `GuardsTypeConfiguration::frozenAxes()`
+  (D-REG-19). `operator_checked` is advisory and fills a worklist; a blocking
+  check is `approval: required` on the type (D-REG-22).
+  `registration_types.alternative_registration_type_id` is nullable and used
+  for exactly one thing: the "buy the regular ticket instead" link beside a
+  refused submission (D-REG-21).
+- **`EntryConditionAssertion`** — the evidence: one row per
+  `(registration, condition)` whatever the registration's `quantity`
+  (D-REG-20), carrying `assertion_text_snapshot` and `verification_snapshot`
+  as they stood when the declaration was made, plus what was later decided
+  about it (`asserted` / `verified` / `refused` / `waived`, with a bounded
+  `reason_code` and `decided_via: console|door`). The snapshot is why the
+  condition may be reworded freely: evidence may not change under the person
+  who gave it. A condition added to a live type writes **no** row for the
+  registrations that already exist — the console shows *not asserted*
+  instead — and removing one from a type leaves the historic rows standing.
+  A refusal records a fact: it never revokes an admission and never reaches
+  Commerce.
 - **`Registration`** — the contractual act itself. Carries the invoice
   recipient (which may be an organization rather than the submitting user), the
   registration status, the answers given on the registration form, and
@@ -43,7 +71,20 @@ is entitled to what*; other modules materialize those entitlements.
   `max_quantity_per_registration` (nullable, null means one, so a type opts
   in) and by what the type's quotas still have left. It multiplies the quota
   units held, the settlement line's quantity and every grant's own
-  multiplicity.
+  multiplicity. It is edited in exactly one direction and by exactly one
+  Action: `ReduceRegistrationQuantity` (D-REG-15) takes `1 <= N < quantity`
+  units back off a **confirmed** registration, releases that many units to
+  every quota the type draws on one at a time (so the waitlist, which stays
+  one unit per entry, makes N offers rather than one), writes a
+  `RegistrationQuantityReduction` row whose ULID is the idempotency key
+  every other module keys on, and emits `RegistrationQuantityReduced`.
+  Removing the last unit is refused — that is a cancellation, and
+  `CancelRegistration` owns it — and a reduction never touches an
+  amendment's own units, so a later cancellation still releases each unit
+  exactly once. The capability is `registration.reduce-registration-quantity`,
+  deliberately not part of `registration.desk`: the reduction moves money
+  through Commerce without the operator ever opening the order. Buyer
+  self-service is a later item.
   `registrant_user_id` is required, never nullable: **D-REG-08**
   (`docs/inventory/decision-log.md` Round 5) settled that registrants must
   hold an account in Phase 1 — guest registration (a registrant with no
@@ -101,6 +142,13 @@ is entitled to what*; other modules materialize those entitlements.
 - The **price and tax-treatment declaration** on the `RegistrationType`,
   including the net-vs-gross display flag, which hangs on the type and not on a
   global setting (ADR-0006). Registration declares it; Commerce applies it.
+  Every public surface of this module — the `event.landing` slot, the
+  `tickets-for-event` block, the `shop.index` slot and the registration form —
+  shows what the offer *costs* beside what it declares (#234, D-COM-20):
+  `PublicOffers::endPricesFor()` asks Platform's
+  `Pricing\EndPriceCalculator`, which Commerce binds, and nothing here
+  imports `Commerce\Tax\*` or learns a tax rate. Where nothing answers, the
+  declared net amount is shown with its "excl. VAT" label.
 
 ## Does not own
 
@@ -132,9 +180,15 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218) |
 | `RegistrationAmended` | Grants are added to an already-confirmed registration (ADR-0036). Always emitted; the money side is separate and conditional, so a free amendment — crew that comes with an exhibitor's package — emits only this | `registration_id`, `amendment_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `grants` (**only the added** grants, same scalar shape as `RegistrationConfirmed`), `amended_at` |
 | `RegistrationCancelled` | The contractual act is cancelled by organizer or registrant | `registration_id`, `cancelled_by_user_id`, `reason_code`, `cancelled_at` |
+| `RegistrationQuantityReduced` | An operator took units off a **confirmed** registration (D-REG-15) — the subtractive counterpart of `RegistrationAmended`, and the only partial cancellation there is | `registration_id`, `reduction_id` (the idempotency key downstream modules key on), `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `removed_units`, `previous_quantity`, `new_quantity`, `removed_grants` (**only what is taken away**, same scalar shape as `RegistrationConfirmed.grants` and already multiplied by `removed_units`), `reason_code`, `reduced_by_user_id`, `reduced_at`. **Consumer ordering is part of the contract:** Admission's listener is synchronous and throws when fewer than `removed_units` admissions are free, Commerce's is queued `afterCommit` — so a refused revocation rolls the whole reduction back and refunds nothing |
 | `RegistrationPaymentStatusChanged` | The independent payment status field moves | `registration_id`, `brand_id`, `previous_status`, `status`, `changed_at` |
 | `QuotaExhausted` | The last unit of a quota is consumed | `quota_id`, `event_id`, `brand_id`, `exhausted_at` |
 | `QuotaReleased` | Units return to a quota after cancellation or expiry | `quota_id`, `released_units`, `released_at` |
+| `EntryConditionCreated` / `EntryConditionUpdated` / `EntryConditionArchived` | An operator defines, changes or archives an entry condition. All three are `AuditableEvent` — binding a fare to a requirement is a privileged act | `entry_condition_id`, `brand_id`, `key`, `name`, `verification` |
+| `RegistrationTypeEntryConditionsChanged` | The set of conditions a type demands changed. A **full state**, not a delta, and nothing retroactive follows from it (D-REG-19) | `registration_type_id`, `brand_id`, `entry_condition_ids` (in render order) |
+| `RegistrationEntryConditionAsserted` | A registrant declared that they meet a condition — one per condition the type demanded at submission | `assertion_id`, `registration_id`, `entry_condition_id`, `entry_condition_key`, `brand_id`, `subject_user_id`, `verification`, `asserted_at` |
+| `RegistrationEntryConditionDecided` | Somebody verified, refused or waived a declaration, at the console or at the door | `assertion_id`, `registration_id`, `entry_condition_key`, `brand_id`, `state`, `decided_by_user_id`, `decided_via`, `reason_code`, `decided_at` |
+| `RegistrationConsentGiven` | A registrant accepted the legal texts on the registration form (D-CPL-10) — Registration's half of the declaration contract, beside Commerce's `CheckoutConsentGiven` | `brand_id`, `subject_id`, `capture_context`, `accepted_at`, `binding_context` (an opaque bag of scalars this module builds and never interprets) |
 | `RegistrationOwnershipAnnounced` | `registration:announce-ownership` replays it for every registration (design doc §13, 2026-09-11 amendment) | `registration_id`, `brand_id`, `registrant_user_id` — a registration's buyer, restated for backfill only — never re-emits `RegistrationConfirmed`'s mail-triggering payload |
 
 ## Consumes
@@ -165,8 +219,78 @@ data, not code (ADR-0013).
 
 The catalog covers: viewing registrations, managing `RegistrationType`
 definitions, managing quotas, approving and rejecting submissions, cancelling
-registrations, issuing invitation tokens, and exporting registration lists.
+registrations, reducing a confirmed registration's quantity (D-REG-15),
+defining entry conditions and judging a declaration of one (D-REG-24 —
+`ManageEntryConditions` and `VerifyEntryConditions`, two capabilities because
+writing the terms of an offer and judging a document are different jobs;
+only the judging one is part of `registration.desk`), issuing invitation
+tokens, and exporting registration lists.
 Registration never references another module's `Permission` enum.
+
+## Entry conditions, end to end (ADR-0066, round 4 Task 31)
+
+The surfaces the model of §"Owns" is reached through:
+
+- **Console** — `/admin/entry-conditions` (index, editor, archive) behind
+  `registration.manage-entry-conditions`. The editor carries a character
+  budget on the assertion text and a live preview rendering the registrant's
+  own checkbox component, and states that `operator_checked` is advisory: it
+  fills a worklist and never gates a confirmation, for which the axis is
+  `approval: required` on the type (D-REG-22).
+- **Type editor** — an *Entry conditions* card beside Grants: an ordered
+  multi-select with each condition's assertion text inline, plus the optional
+  `alternative_registration_type_id` pointer. `entryConditions` is **not**
+  one of `GuardsTypeConfiguration::frozenAxes()` (D-REG-19); saving emits
+  `RegistrationTypeEntryConditionsChanged`, and on a type that has
+  registrations the card warns first, naming how many of them a newly added
+  condition leaves *not asserted* and how many historic declarations a
+  removal leaves standing.
+- **Public form** — `RegistrationFormData` carries
+  `entryConditions: list<PublicEntryConditionData>` and the alternative
+  type's id and name. One required checkbox per condition, the assertion text
+  verbatim in a real `<label>`, the document hint via `aria-describedby`
+  (ADR-0055, ADR-0008). `SubmitRegistrationData` gains
+  `acceptedEntryConditionIds` and `acceptedLegalTexts`.
+- **Submission** — `SubmitRegistration::guardEntryConditions()`, per type and
+  beside `guardBillingParty()`: a missing declaration is a 422 keyed
+  `entryConditions.{id}`, rendered beside the "buy the regular ticket
+  instead" link where the type names an alternative (D-REG-21). Inside the
+  existing transaction it writes one assertion per declared condition with
+  both snapshots, emits one `RegistrationEntryConditionAsserted` each and one
+  `RegistrationConsentGiven` carrying the binding context. A **waitlist
+  conversion writes none**: the queue holds a billing snapshot, not a
+  declaration, so its registration shows *not asserted* like any condition
+  added after the fact.
+- **Verification** — `Actions\DecideEntryConditionAssertion` (verify / refuse
+  / waive, bounded `reason_code`, `decided_via`) behind
+  `registration.verify-entry-conditions`, emitting
+  `RegistrationEntryConditionDecided`. The registration detail
+  (`/admin/registrations/{registration}`) lists declarations, *not asserted*
+  rows for conditions added later and *no longer required* rows for
+  conditions since removed; the registrations index gains an entry-condition
+  state filter which is the `operator_checked` worklist. Every decision is
+  advisory: a refusal records a fact and never cancels, revokes or reaches
+  Commerce.
+- **Privacy** — `Gdpr\RegistrationGdprHandler` exports assertions as
+  `{condition name, asserted text, asserted_at, state, decided_at}` — the
+  snapshot, never the condition's current wording — and anonymizes
+  `subject_user_id`/`decided_by_user_id` with the registration, keeping the
+  tombstone, idempotently. `Listeners\PruneEntryConditionAssertions`
+  discharges the retention rule `registration.entry-condition-assertions` on
+  the registration's own `EventConcluded` clock (D-REG-23), never the
+  ten-year bookkeeping floor. An assertion reaches no attendee list
+  (ADR-0064), no public profile and no export that is not the subject's own.
+
+## Observability
+
+`Metrics\RegistrationMetrics` (ADR-0059, ADR-0066 §10):
+`entry_condition_assertions_total{brand, verification}` and
+`entry_condition_decisions_total{brand, state, source}`, recorded by
+`Listeners\Metrics\RecordEntryConditionMetrics` on this module's own events.
+The condition's `key` rides on both events and is **never** a label: an
+operator-defined key is unbounded cardinality (T-11). Both feed the *Consent
+and conditions* row of the platform dashboard, and the second one feeds
+`KonventixEntryConditionRefusalsAtDoor`.
 
 ## Mail
 
@@ -191,6 +315,7 @@ contractual act's own lifecycle, not a notification a recipient can mute.
 | `registration.rejected` | `Listeners\MailOnRegistrationRejected` on `RegistrationRejected` | The registrant | — |
 | `registration.confirmed` | `Listeners\MailOnRegistrationConfirmed` on `RegistrationConfirmed` | The registrant | — |
 | `registration.cancelled` | `Listeners\MailOnRegistrationCancelled` on `RegistrationCancelled` | The registrant | — |
+| `registration.quantity-reduced` | `Listeners\MailOnRegistrationQuantityReduced` on `RegistrationQuantityReduced` (D-REG-15) — the one lifecycle mail whose subject is not an end state, so it names what remains as well as what went | The registrant | — |
 
 An `on_approval`-gated type still sends both `registration.approved` and
 `registration.confirmed` for the same approval — two mails in one request

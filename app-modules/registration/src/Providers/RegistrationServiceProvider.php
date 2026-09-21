@@ -6,6 +6,7 @@ namespace Konventix\Registration\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Events\InvoiceIssued;
@@ -17,6 +18,7 @@ use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
+use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
@@ -33,12 +35,15 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
 use Konventix\Registration\Blocks\TicketsForEventBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
@@ -50,6 +55,9 @@ use Konventix\Registration\Events\QuotaReleased;
 use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
+use Konventix\Registration\Events\RegistrationEntryConditionAsserted;
+use Konventix\Registration\Events\RegistrationEntryConditionDecided;
+use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Gdpr\RegistrationGdprHandler;
@@ -60,20 +68,26 @@ use Konventix\Registration\Listeners\CancelRegistrationOnOrderUndone;
 use Konventix\Registration\Listeners\MailOnRegistrationApproved;
 use Konventix\Registration\Listeners\MailOnRegistrationCancelled;
 use Konventix\Registration\Listeners\MailOnRegistrationConfirmed;
+use Konventix\Registration\Listeners\MailOnRegistrationQuantityReduced;
 use Konventix\Registration\Listeners\MailOnRegistrationRejected;
 use Konventix\Registration\Listeners\MailOnRegistrationSubmitted;
 use Konventix\Registration\Listeners\MarkInvoicedOnInvoiceIssued;
+use Konventix\Registration\Listeners\Metrics\RecordEntryConditionMetrics;
 use Konventix\Registration\Listeners\ProjectEventSummary;
 use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
+use Konventix\Registration\Listeners\PruneEntryConditionAssertions;
 use Konventix\Registration\Listeners\RecordCartHoldOnLinePlaced;
+use Konventix\Registration\Listeners\RecordDoorVerification;
 use Konventix\Registration\Listeners\RecordPaymentOnOrderLineSettled;
 use Konventix\Registration\Listeners\RecordPaymentOnOrderPaid;
 use Konventix\Registration\Listeners\RecordReversalOnOrderLineReversed;
 use Konventix\Registration\Listeners\RecordReversalOnPaymentReversed;
+use Konventix\Registration\Metrics\RegistrationMetrics;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
 /**
@@ -111,6 +125,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 Permission::ApproveRegistrations,
                 Permission::RejectRegistrations,
                 Permission::CancelRegistrations,
+                // D-REG-24: judging a declaration is desk work — the
+                // `operator_checked` worklist is the registrations index.
+                // Defining a condition (`ManageEntryConditions`) is not, for
+                // the same reason the desk does not edit registration types.
+                Permission::VerifyEntryConditions,
                 Permission::ExportRegistrations,
             ),
         ];
@@ -214,6 +233,31 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         Event::listen(RegistrationRejected::class, MailOnRegistrationRejected::class);
         Event::listen(RegistrationConfirmed::class, MailOnRegistrationConfirmed::class);
         Event::listen(RegistrationCancelled::class, MailOnRegistrationCancelled::class);
+
+        // D-REG-15: the act got smaller rather than ending. Registered here
+        // like the other five; Admission's and Commerce's listeners on the
+        // same event live in their own providers and decide the ordering
+        // between themselves (see `ReduceRegistrationQuantity`'s docblock).
+        Event::listen(RegistrationQuantityReduced::class, MailOnRegistrationQuantityReduced::class);
+
+        // ADR-0059 / spec §10: the two entry-condition counters. One
+        // listener for both events, on this module's own events — never a
+        // call into Platform from the Action that emitted them.
+        Event::listen(RegistrationEntryConditionAsserted::class, [RecordEntryConditionMetrics::class, 'handle']);
+        Event::listen(RegistrationEntryConditionDecided::class, [RecordEntryConditionMetrics::class, 'handle']);
+
+        // D-REG-23 / spec §11: an entry-condition declaration ages on the
+        // registration's own clock, started by `EventConcluded`. Compliance
+        // publishes the rule and never touches this module's table; the
+        // listener ignores every category but its own.
+        Event::listen(RetentionPeriodElapsed::class, PruneEntryConditionAssertions::class);
+
+        // ADR-0066 §6.4, D-ADM-06: the door's answer, written back onto the
+        // declaration it was checking. Admission's own event, which is the
+        // only thing that crosses (ADR-0004) — it carries `{key, outcome}`
+        // and this module is the one that knows what a key means. A refusal
+        // records a fact and revokes nothing (T-8, ADR-0005).
+        Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
     }
 
     protected function registerGdprExporters(): void
@@ -254,12 +298,26 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 permission: Permission::ManageRegistrationTypes->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
+            // ADR-0066 §9.1 / D-REG-24: what a reduced fare rests on. Its
+            // own capability, beside the offer it belongs to.
+            new NavigationItem(
+                module: 'registration',
+                label: 'Entry conditions',
+                url: '/admin/entry-conditions',
+                // One of `resources/js/lib/navIcons.ts`'s known names — a
+                // module names an icon, it does not import a component
+                // (ADR-0003), and an unknown name silently falls back.
+                icon: 'book-open-check',
+                order: 22,
+                permission: Permission::ManageEntryConditions->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
             new NavigationItem(
                 module: 'registration',
                 label: 'Quotas',
                 url: '/admin/quotas',
                 icon: 'gauge',
-                order: 22,
+                order: 23,
                 permission: Permission::ManageQuotas->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
@@ -601,6 +659,64 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 'wasPaid' => true,
             ],
         ));
+
+        // D-REG-15: the sixth lifecycle mail. The act did not end — it got
+        // smaller — so the body says what is left rather than what was
+        // taken, and names the refund without promising a date: the money
+        // goes back through Commerce's own queued refund.
+        $registry->register(new MessageTemplate(
+            key: 'registration.quantity-reduced',
+            subjects: [
+                'de' => 'Ihre Anmeldung wurde reduziert',
+                'en' => 'Your registration has been reduced',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($holderName)
+                    <p>Guten Tag {{ $holderName }},</p>
+                    @else
+                    <p>Guten Tag,</p>
+                    @endif
+                    @if ($eventName)
+                    <p>Ihre Anmeldung zu {{ $eventName }} ({{ $registrationTypeName }}) wurde um {{ $removedUnits }} Einheit(en) reduziert.</p>
+                    @else
+                    <p>Ihre Anmeldung ({{ $registrationTypeName }}) wurde um {{ $removedUnits }} Einheit(en) reduziert.</p>
+                    @endif
+                    <p>Es bleiben {{ $newQuantity }} Einheit(en) gebucht.</p>
+                    @if ($wasPaid)
+                    <p>Der Betrag für die entfallenen Einheiten wird erstattet; Sie erhalten dazu eine Gutschrift.</p>
+                    @endif
+                    <p>Den aktuellen Stand sehen Sie auf Ihrer <a href="{{ $registrationUrl }}">Anmeldeseite</a>.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($holderName)
+                    <p>Hello {{ $holderName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    @if ($eventName)
+                    <p>Your registration for {{ $eventName }} ({{ $registrationTypeName }}) has been reduced by {{ $removedUnits }} unit(s).</p>
+                    @else
+                    <p>Your registration ({{ $registrationTypeName }}) has been reduced by {{ $removedUnits }} unit(s).</p>
+                    @endif
+                    <p>{{ $newQuantity }} unit(s) remain booked.</p>
+                    @if ($wasPaid)
+                    <p>The amount for the removed units will be refunded; you will receive a credit note for it.</p>
+                    @endif
+                    <p>The current state is on your <a href="{{ $registrationUrl }}">registration page</a>.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'de',
+            sample: [
+                'holderName' => 'Erika Musterfrau',
+                'eventName' => 'SXLan 2026',
+                'registrationTypeName' => 'Teilnehmer-Ticket',
+                'registrationUrl' => 'https://example.test/my/registrations/abc123',
+                'removedUnits' => 2,
+                'newQuantity' => 1,
+                'wasPaid' => true,
+            ],
+        ));
     }
 
     /**
@@ -611,11 +727,24 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->registerMetrics();
+
         $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('registration:expire-waitlist-offers')->everyFifteenMinutes();
         });
+    }
+
+    /**
+     * Registration's metrics (ADR-0059, ADR-0066 spec §10): catalogue
+     * entries here, the recorder in `Listeners\Metrics`. No gauge — both
+     * entries are counters on this module's own events, and the host never
+     * learns these names.
+     */
+    protected function registerMetrics(): void
+    {
+        $this->app->make(MetricCatalog::class)->register(...RegistrationMetrics::definitions());
     }
 
     /**
@@ -744,22 +873,50 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 // event's name to its page.
                 $summaries = (clone $listable)->get(['event_id', 'name', 'slug'])->keyBy('event_id');
 
+                /** @var list<RegistrationType> $types */
+                $types = array_values(PublicOffers::query()
+                    ->whereIn('event_id', (clone $listable)->select('event_id'))
+                    ->get()
+                    ->all());
+
+                // What the offers actually cost (#234, D-COM-20). `/shop`
+                // used to get its end prices from `ShopController`, which
+                // filled `unitAmountGross` into this payload on the way out
+                // — the reason it was the only public surface with one.
+                // They are computed here now, through Platform's contract,
+                // once for the whole list; the landing page and the
+                // `tickets-for-event` block get theirs the same way, from
+                // `PublicOffers::forEvent()`.
+                $endPrices = PublicOffers::endPricesFor($types);
+
                 return [
-                    'offers' => PublicOffers::query()
-                        ->whereIn('event_id', (clone $listable)->select('event_id'))
-                        ->get()
-                        ->map(fn (RegistrationType $type): array => PublicOfferData::ofType(
+                    'offers' => array_map(
+                        fn (RegistrationType $type, ?EndPriceData $endPrice): array => PublicOfferData::ofType(
                             $type,
                             // Never null here: the subquery above already
                             // dropped every type whose event has no listable
                             // summary (review finding 3).
                             (string) $summaries->get($type->event_id)?->name,
                             $summaries->get($type->event_id)?->slug,
-                        )->toArray())
-                        ->all(),
+                            $endPrice,
+                        )->toArray(),
+                        $types,
+                        $endPrices,
+                    ),
                 ];
             },
             order: 10,
         );
+    }
+
+    /**
+     * The `registration_type` and `entry_condition` kinds of Platform's
+     * target registry (ADR-0066 §7.3, D-CPL-11) — a boot-time contribution
+     * in `registerSlots()`'s shape. This module owns the rows; whoever needs
+     * one named for a picker asks Platform, never this module (ADR-0004).
+     */
+    protected function registerTargetProviders(): void
+    {
+        $this->app->make(TargetDirectory::class)->register(new RegistrationTargetProvider);
     }
 }

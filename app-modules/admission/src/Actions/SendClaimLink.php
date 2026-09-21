@@ -28,7 +28,7 @@ use RuntimeException;
  * can still copy it out of the ticket manager. An unbound link (no
  * address) is never sent — there is nobody to send it to.
  *
- * The event name, the manager's name and the banner all come from this
+ * The event name, the manager's handle and the banner all come from this
  * module's own read models (`admission_event_summaries`,
  * `admission_people`), never from Event or Identity (ADR-0004).
  */
@@ -63,7 +63,7 @@ final class SendClaimLink
                 templateKey: self::TEMPLATE_KEY,
                 payload: new ClaimLinkMailData(
                     eventName: $event?->name,
-                    managerName: $inviterUserId === null ? null : Person::query()->find($inviterUserId)?->display_name,
+                    managerHandle: $inviterUserId === null ? null : self::handleFor(Person::query()->find($inviterUserId)?->username),
                     role: $admission->role,
                     claimUrl: $this->links->urlFor($link),
                     expiresAt: $this->dates->dateTime(
@@ -91,5 +91,16 @@ final class SendClaimLink
         event(new ClaimLinkSent(linkId: $link->id, admissionId: $admission->id, brandId: $admission->brand_id, sent: true));
 
         return true;
+    }
+
+    /**
+     * The inviter as the mail shows them: the handle with its `@`, built
+     * here because the template guard allows an echo of a payload field
+     * and nothing more (ADR-0065, D-IDP-15); null when there is no handle,
+     * which the template turns into a neutral wording.
+     */
+    private static function handleFor(?string $username): ?string
+    {
+        return $username === null || $username === '' ? null : '@'.$username;
     }
 }

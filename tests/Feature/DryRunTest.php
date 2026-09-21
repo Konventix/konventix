@@ -25,12 +25,14 @@ use Konventix\Event\Models\Venue;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Registration\Enums\RegistrationVisibility;
+use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary as RegistrationEventSummary;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -39,6 +41,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Support\Models\SupportRequest;
 use Laravel\Pennant\Feature;
 
 /**
@@ -100,6 +103,15 @@ function dryRunSkippedRoutes(): array
         'verification.verify' => 'needs a signed verification link',
         'admission.claim.show' => 'needs a signed claim link (#292 §4.3); the same URL the POST takes',
 
+        // Same shape once more: a guest's own report is reached only through
+        // the 30-day signed link in their receipt (#307, design §8.2), and
+        // `konventix:seed` files no report to mail one for. Without a
+        // signature the route deliberately answers the link-expired page
+        // rather than the screen this walk is checking, which would pass
+        // while proving nothing. `GuestAccessTest` mints a link for both
+        // sides of that.
+        'support.requests.show' => 'needs a signed 30-day reporter link',
+
         // Same shape: konventix:seed never posts to the public data-request
         // form, so no `DataSubjectRequestVerification` row — and therefore no
         // valid token — exists for this route's `{token}` to point at
@@ -145,6 +157,13 @@ function dryRunSkippedRoutes(): array
         // `OrderRepayPageTest` walks the page itself, both arms of the
         // ownership check included.
         'commerce.pay.order.show' => 'no order owned by the walking member after seeding',
+
+        // Step two of the same pair (ADR-0066 §6.3, D-CPL-07) — the
+        // confirmation pane behind `/pay/order/{order}`. Same seed gap and
+        // the same ownership check: there is no order this walk's member
+        // owns, so there is no URL the controller would serve.
+        // `CheckoutContractConsentGateTest` walks both steps.
+        'commerce.pay.order.confirm' => 'no order owned by the walking member after seeding',
     ];
 }
 
@@ -238,7 +257,11 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
     // as it does for a stranger. `DemoComplianceSeeder` prefers a payer when
     // it picks the subject this walk signs in as, so such a registration
     // exists for both archetypes.
-    if ($name === 'commerce.pay.show' && $member !== null) {
+    // Step two of the same path (ADR-0066 §6.3) answers for the same order
+    // and under the same ownership rule, so it takes the same binder. With
+    // no provider on record it redirects back to step one, which is a page
+    // and not an error.
+    if (in_array($name, ['commerce.pay.show', 'commerce.pay.confirm'], true) && $member !== null) {
         $own = Order::withoutBrandScope()
             ->where('brand_id', $brand->getKey())
             ->where('settles_type', 'registration')
@@ -433,7 +456,15 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'subjectRequest' => dryRunDownloadableRequests($brand)
                 ->when($member !== null, fn (Builder $query) => $query->where('subject_id', $member->getKey()))
                 ->first(),
-            $parameter === 'order' => Order::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
+            // Scoped to the walking member when there is one: `/my/orders/{order}`
+            // and `/pay/order/{order}` 404 for everyone but the payer (#185),
+            // and a bare `first()` on a brand with several seeded orders
+            // picked somebody else's whenever Postgres felt like returning
+            // it first — a walk that passed or failed by heap order.
+            $parameter === 'order' => Order::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->when($member !== null, fn (Builder $query) => $query->where('payer_user_id', $member->getKey()))
+                ->first(),
             $parameter === 'product' => Product::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'invoice' => Invoice::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'account' => SettlementAccount::withoutBrandScope()
@@ -452,6 +483,48 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'registrationType' => RegistrationType::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
+            // The entry-condition editor (ADR-0066 §9.1). `konventix:seed`
+            // defines no condition — a reduced fare is an operator's own
+            // product decision, not something a demo should invent for two
+            // archetypes — so this walk mints one itself, the way the public
+            // walk claims an admission below rather than skipping the
+            // holder's download. Skipping instead would mean the editor is
+            // never walked at all.
+            $parameter === 'entryCondition' => EntryCondition::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first()
+                ?? app(BrandContext::class)->withBrand(
+                    $brand,
+                    fn (): EntryCondition => EntryCondition::factory()->student()->create(),
+                ),
+            // The support console (design §9, #306). `konventix:seed` files
+            // no report — a demo that invented complaints from its own
+            // archetypes would be inventing the one kind of data an
+            // operator reads as real — so this walk mints one, the way the
+            // entry-condition editor above mints a condition. Deliberately
+            // *not* `withoutBrandScope()`: `SupportRequest` carries no
+            // `BelongsToBrand` at all (ADR-0050 §1), which is what lets the
+            // inbox span brands on the admin host in the first place.
+            //
+            // The reporter's own page (#307) shares that parameter name and
+            // needs a stricter row: `/my/support-requests/{supportRequest}`
+            // 404s for everyone but the account that filed it, so a report
+            // of the brand picked by heap order would fail the walk for the
+            // walking member — the same trap `{order}` and `{admission}`
+            // above already carry a `$member` clause for. Filed on the
+            // brand *and* by that member, minted when neither exists.
+            $parameter === 'supportRequest' && $member !== null && str_starts_with($name, 'support.requests.mine.') => SupportRequest::query()
+                ->where('filed_on_brand_id', $brand->getKey())
+                ->where('user_id', $member->getKey())
+                ->first()
+                ?? SupportRequest::factory()
+                    ->filedOnBrand((string) $brand->getKey())
+                    ->byUser((string) $member->getKey())
+                    ->create(),
+            $parameter === 'supportRequest' => SupportRequest::query()
+                ->where('filed_on_brand_id', $brand->getKey())
+                ->first()
+                ?? SupportRequest::factory()->filedOnBrand((string) $brand->getKey())->create(),
             // `{admission}` is only ever this route's — `admission.tickets.holder`
             // (the console's badge route resolves it without a `$member`) —
             // and `holder()` 403s unless `holder_user_id` names the signed-in

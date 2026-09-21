@@ -427,6 +427,7 @@ declare namespace Konventix {
                 | 'payment-reversed'
                 | 'dispute-opened'
                 | 'payment-unapplied'
+                | 'unit-refund-failed'
                 | 'sweep-cancelled-unsettled';
             export type OrderStatus =
                 | 'pending'
@@ -520,12 +521,18 @@ declare namespace Konventix {
                 | 'compliance.view-policies'
                 | 'compliance.manage-policies'
                 | 'compliance.publish-policy'
+                | 'compliance.manage-policy-bindings'
                 | 'compliance.view-consents'
                 | 'compliance.view-subject-requests'
                 | 'compliance.handle-subject-requests'
                 | 'compliance.download-subject-export'
                 | 'compliance.view-audit-log'
                 | 'compliance.manage-retention-rules';
+            export type PolicyBindingKind =
+                | 'event'
+                | 'registration_type'
+                | 'settlement_provider'
+                | 'entry_condition';
             export type PolicyVersionState =
                 'draft' | 'published' | 'superseded';
             export type RetentionClockStart = 'record_age' | 'event_concluded';
@@ -1034,6 +1041,13 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly brandId: string | null;
             };
+            export type EndPriceData = {
+                readonly unitAmountNet: string;
+                readonly unitAmountGross: string;
+                readonly taxRate: string;
+                readonly currency: string;
+                readonly includesTax: boolean;
+            };
             export type EnvironmentRibbonData = {
                 name: string;
                 label: string;
@@ -1119,6 +1133,12 @@ declare namespace Konventix {
                 readonly brandName: string;
                 readonly published: boolean;
                 readonly updatedAt: string | null;
+            };
+            export type TargetOptionData = {
+                readonly kind: string;
+                readonly id: string;
+                readonly label: string;
+                readonly group: string | null;
             };
             export type ThemeCatalogData = {
                 groups: Konventix.Platform.Data.ThemeTokenGroupData[];
@@ -1239,6 +1259,35 @@ declare namespace Konventix {
                 readonly username: string;
                 readonly profileUrl: string | null;
             };
+            export type DecideEntryConditionData = {
+                readonly state: Konventix.Registration.Enums.EntryConditionAssertionState;
+                readonly reasonCode: Konventix.Registration.Enums.EntryConditionReasonCode | null;
+            };
+            export type EntryConditionAssertionData = {
+                readonly conditionId: string;
+                readonly conditionKey: string;
+                readonly conditionName: string;
+                readonly assertionText: string;
+                readonly documentHint: string | null;
+                readonly verification: Konventix.Registration.Enums.EntryConditionVerification;
+                readonly state: Konventix.Registration.Enums.EntryConditionAssertionState | null;
+                readonly stillRequired: boolean;
+                readonly assertedAt: string | null;
+                readonly decidedAt: string | null;
+                readonly decidedVia: Konventix.Registration.Enums.EntryConditionDecisionSource | null;
+                readonly reasonCode: Konventix.Registration.Enums.EntryConditionReasonCode | null;
+            };
+            export type EntryConditionData = {
+                readonly id: string | null;
+                readonly eventId: string | null;
+                readonly key: string;
+                readonly name: string;
+                readonly description: string | null;
+                readonly assertionText: string;
+                readonly documentHint: string | null;
+                readonly verification: Konventix.Registration.Enums.EntryConditionVerification;
+                readonly archived: boolean;
+            };
             export type EventAttendeesData = {
                 readonly eventName: string;
                 readonly eventUrl: string;
@@ -1274,6 +1323,13 @@ declare namespace Konventix {
                 readonly taxClass: Konventix.Registration.Enums.TaxClass;
                 readonly display: Konventix.Registration.Enums.PriceDisplay;
             };
+            export type PublicEntryConditionData = {
+                readonly id: string;
+                readonly key: string;
+                readonly name: string;
+                readonly assertionText: string;
+                readonly documentHint: string | null;
+            };
             export type PublicOfferData = {
                 readonly registrationTypeId: string;
                 readonly name: string;
@@ -1284,6 +1340,7 @@ declare namespace Konventix {
                 readonly salesStart: string | null;
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
+                readonly endPrice: Konventix.Platform.Data.EndPriceData | null;
             };
             export type QuotaData = {
                 readonly name: string;
@@ -1297,8 +1354,12 @@ declare namespace Konventix {
                 readonly settlement: string;
                 readonly confirmationGate: string;
                 readonly price: Konventix.Registration.Data.PriceDeclarationData | null;
+                readonly endPrice: Konventix.Platform.Data.EndPriceData | null;
                 readonly termsDays: number;
                 readonly maxQuantity: number;
+                readonly entryConditions: Konventix.Registration.Data.PublicEntryConditionData[];
+                readonly alternativeRegistrationTypeId: string | null;
+                readonly alternativeRegistrationTypeName: string | null;
             };
             export type RegistrationMailData = {
                 readonly registrationTypeName: string;
@@ -1311,6 +1372,8 @@ declare namespace Konventix {
                 readonly wasPaid: boolean;
                 readonly cartUrl: string | null;
                 readonly cartHoldExpiresAt: string | null;
+                readonly removedUnits: number | null;
+                readonly newQuantity: number | null;
             };
             export type RegistrationTypeData = {
                 readonly eventId: string;
@@ -1324,6 +1387,8 @@ declare namespace Konventix {
                 readonly grants: Konventix.Registration.Data.GrantData[];
                 readonly priceDeclaration: Konventix.Registration.Data.PriceDeclarationData | null;
                 readonly quotaIds: string[];
+                readonly entryConditionIds: string[];
+                readonly alternativeRegistrationTypeId: string | null;
                 readonly salesStart: string | null;
                 readonly salesEnd: string | null;
             };
@@ -1337,6 +1402,8 @@ declare namespace Konventix {
                 readonly billingCountryCode: string | null;
                 readonly billingVatId: string | null;
                 readonly quantity: number;
+                readonly acceptedEntryConditionIds: string[];
+                readonly acceptedLegalTexts: boolean;
             };
             export type TicketsForEventBlockData = {
                 readonly eventId: string;
@@ -1352,6 +1419,13 @@ declare namespace Konventix {
         namespace Enums {
             export type ConfirmationGate =
                 'on_submit' | 'on_approval' | 'on_payment';
+            export type EntryConditionAssertionState =
+                'asserted' | 'verified' | 'refused' | 'waived';
+            export type EntryConditionDecisionSource = 'console' | 'door';
+            export type EntryConditionReasonCode =
+                'document_missing' | 'document_invalid' | 'operator_waived';
+            export type EntryConditionVerification =
+                'self_declared' | 'document_at_door' | 'operator_checked';
             export type GrantKind = 'admission' | 'resource_claim' | 'seating';
             export type PaymentStatus = 'none' | 'pending' | 'paid' | 'overdue';
             export type Permission =
@@ -1361,9 +1435,17 @@ declare namespace Konventix {
                 | 'registration.approve-registrations'
                 | 'registration.reject-registrations'
                 | 'registration.cancel-registrations'
+                | 'registration.reduce-registration-quantity'
+                | 'registration.manage-entry-conditions'
+                | 'registration.verify-entry-conditions'
                 | 'registration.issue-invitation-tokens'
                 | 'registration.export-registrations';
             export type PriceDisplay = 'net' | 'gross';
+            export type QuantityReductionReason =
+                | 'registrant-request'
+                | 'duplicate-booking'
+                | 'operator-correction'
+                | 'goodwill';
             export type RegistrationApproval = 'none' | 'required';
             export type RegistrationSettlement =
                 'free' | 'instant' | 'invoice' | 'external';
@@ -1668,6 +1750,168 @@ declare namespace Konventix {
                 | 'staffing.manage-shifts'
                 | 'staffing.manage-assignments'
                 | 'staffing.claim-own-shifts';
+        }
+    }
+    namespace Support {
+        namespace Data {
+            export type KnownIssueData = {
+                readonly id: string;
+                readonly notice: string;
+            };
+            export type SupportAssigneeInputData = {
+                readonly assignedToUserId: string | null;
+            };
+            export type SupportClientContextData = {
+                readonly pageCorrelationId: string | null;
+                readonly url: string | null;
+                readonly previousUrl: string | null;
+                readonly previousCorrelationId: string | null;
+                readonly recentVisits: Konventix.Support.Data.SupportVisitData[];
+                readonly viewport: Konventix.Support.Data.SupportViewportData | null;
+                readonly clientSentAt: string | null;
+                readonly lastClientError: string | null;
+            };
+            export type SupportContextData = {
+                readonly pageCorrelationId: string | null;
+                readonly submitCorrelationId: string | null;
+                readonly url: string | null;
+                readonly route: string | null;
+                readonly previousUrl: string | null;
+                readonly previousCorrelationId: string | null;
+                readonly recentVisits: Konventix.Support.Data.SupportVisitData[];
+                readonly release: string | null;
+                readonly commit: string | null;
+                readonly brand: string | null;
+                readonly event: string | null;
+                readonly userId: string | null;
+                readonly locale: string | null;
+                readonly timezone: string | null;
+                readonly userAgent: string | null;
+                readonly viewport: Konventix.Support.Data.SupportViewportData | null;
+                readonly clientSentAt: string | null;
+                readonly receivedAt: string | null;
+                readonly lastClientError: string | null;
+            };
+            export type SupportExternalReferenceInputData = {
+                readonly externalReference: string | null;
+            };
+            export type SupportInboxRowData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly categories: Konventix.Support.Enums.SupportCategory[];
+                readonly state: Konventix.Support.Enums.SupportRequestState;
+                readonly brandLabel: string;
+                readonly release: string | null;
+                readonly reporterLabel: string;
+                readonly assignedToUserId: string | null;
+                readonly isKnownIssue: boolean;
+                readonly createdAt: string | null;
+            };
+            export type SupportKnownIssueInputData = {
+                readonly isKnownIssue: boolean;
+                readonly knownIssueNotice: string | null;
+            };
+            export type SupportLinkReissueInputData = {
+                readonly reference: string;
+            };
+            export type SupportMessageInputData = {
+                readonly visibility: Konventix.Support.Enums.MessageVisibility;
+                readonly body: string;
+            };
+            export type SupportMyRequestRowData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly categories: Konventix.Support.Enums.SupportCategory[];
+                readonly state: Konventix.Support.Enums.SupportRequestState;
+                readonly createdAt: string | null;
+                readonly lastUpdateAt: string | null;
+            };
+            export type SupportReplyInputData = {
+                readonly body: string;
+            };
+            export type SupportReporterRequestData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly categories: Konventix.Support.Enums.SupportCategory[];
+                readonly message: string;
+                readonly state: Konventix.Support.Enums.SupportRequestState;
+                readonly context: Konventix.Support.Data.SupportContextData;
+                readonly messages: Konventix.Support.Data.SupportRequestMessageData[];
+                readonly canReply: boolean;
+                readonly createdAt: string | null;
+                readonly closedAt: string | null;
+            };
+            export type SupportRequestData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly filedOnBrandId: string | null;
+                readonly categories: Konventix.Support.Enums.SupportCategory[];
+                readonly message: string;
+                readonly state: Konventix.Support.Enums.SupportRequestState;
+                readonly isKnownIssue: boolean;
+                readonly knownIssueNotice: string | null;
+                readonly externalReference: string | null;
+                readonly assignedToUserId: string | null;
+                readonly reporterLabel: string;
+                readonly contactConsent: boolean;
+                readonly context: Konventix.Support.Data.SupportContextData;
+                readonly messages: Konventix.Support.Data.SupportRequestMessageData[];
+                readonly seenAt: string | null;
+                readonly closedAt: string | null;
+                readonly createdAt: string | null;
+            };
+            export type SupportRequestDetailData = {
+                readonly request: Konventix.Support.Data.SupportRequestData;
+                readonly brandLabel: string;
+                readonly reporterContact: string | null;
+                readonly allowedNext: Konventix.Support.Enums.SupportRequestState[];
+                readonly pageLogsUrl: string | null;
+                readonly submitLogsUrl: string | null;
+            };
+            export type SupportRequestInputData = {
+                readonly categories: string[];
+                readonly message: string;
+                readonly email: string | null;
+                readonly contactConsent: boolean;
+                readonly context: Konventix.Support.Data.SupportClientContextData;
+                readonly honeypot: string | null;
+            };
+            export type SupportRequestMessageData = {
+                readonly id: string;
+                readonly authorUserId: string | null;
+                readonly isFromReporter: boolean;
+                readonly visibility: Konventix.Support.Enums.MessageVisibility;
+                readonly body: string;
+                readonly createdAt: string | null;
+            };
+            export type SupportStateInputData = {
+                readonly state: Konventix.Support.Enums.SupportRequestState;
+            };
+            export type SupportViewportData = {
+                readonly width: number;
+                readonly height: number;
+                readonly dpr: number;
+            };
+            export type SupportVisitData = {
+                readonly url: string;
+                readonly correlationId: string | null;
+                readonly at: string | null;
+            };
+        }
+        namespace Enums {
+            export type MessageVisibility = 'external' | 'internal';
+            export type Permission =
+                | 'support.view-requests'
+                | 'support.triage-requests'
+                | 'support.view-reporter-contact';
+            export type SupportCategory =
+                | 'purchase_affected'
+                | 'visibility'
+                | 'function'
+                | 'display'
+                | 'suggestion';
+            export type SupportRequestState =
+                'received' | 'seen' | 'in_progress' | 'resolved' | 'wont_fix';
         }
     }
 }

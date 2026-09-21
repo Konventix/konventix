@@ -337,6 +337,71 @@ tournament history in the Eventula dump. Full text:
 | D-REG-13 | Attendee list on the event page | **Opt-in per person (`users.listed_in_attendees`, default off) and switched per event by the operator (`off`/`members`/`public`, default off); the count may show under the event switch alone, names need both; confirmed registrations only, one entry per person, username only — never display name, e-mail, billing fields or the user ULID; profile link only where Community is active.** (Bugfix round 2026-09-21, Task 15.) | adr → ADR-0064 |
 | D-IDP-14 | Names on participant surfaces | **The handle (`@username`) on every public and logged-in page, linked to `/u/{username}` when Community is active for the brand; the real name only in the console and on documents.** Person read models store `username` beside `display_name`. (User decision 2026-09-21.) | adr → ADR-0065 |
 
+## Round 9 — after release 0.7.0 (2026-09-21, operator interview)
+
+Taken on the dev instance after the 2026-09-21 round (plan
+`docs/superpowers/plans/2026-09-21-bugfix-round.md`) had rolled out as 0.7.0.
+Each item names a follow-up the round left open; the chosen option is the next
+round's work.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-COM-20 | Prices on public pages outside the shop | **Gross end prices everywhere** — a Commerce enrichment for the event landing page, the `tickets-for-event` block and every other public price, as the shop and cart already have (#234). | next round |
+| D-REG-14 | Attendee list defaults | **Both defaults stay off** (per-person opt-in and per-event switch); "members" stays "signed in on the brand host". Confirms D-REG-13. | adr → ADR-0064 |
+| D-IDP-15 | Real names in the remaining spots | **Handle everywhere, mails included**: the Community profile wall drops the display name beside the handle; the claim-link mail names the inviter by handle. Real names stay on invoices and tickets only. | next round |
+| D-IDP-16 | Passkey scope | **Per site**: the relying party is the request host, a passkey works on the brand host or console it was created on; cross-brand passkeys are not planned. | shipped 0.7.0 |
+| D-REG-15 | Changing a registration's quantity | **Partial cancellation with a per-unit refund**, releasing quota and admissions accordingly; the waitlist keeps one unit per person. | next round |
+| D-MSG-10 | Mail quota accounting | **Budget per transport**: a brand with its own SMTP transport has its own hourly and daily budget; brands on the default mailer share one, whose daily window rolls over at UTC midnight. | shipped 0.7.0 (UTC day: next round) |
+| D-IDP-17 | Sessions list on redis | **Redis with a per-user session index**: a custom session handler keeps a set of session ids per account on login, activity and logout so the list and per-session revoke work on redis as on the database driver. Location stays the IP address. | next round |
+| D-IDP-18 | Recovery codes shown once | **Enforced server-side**: Fortify's GET route for the codes is replaced by an Identity-owned path that serves a set only once, right after confirmation or regeneration. | next round |
+| D-MSG-11 | Digested announcements | **Each digest item carries its link** to the news entry. | next round |
+| D-PLT-12 | Media variants and venues | **`media:regenerate-variants` backfills missing variants after deploy; the venue edit page gets an opening-times editor.** xpertise stays unset on dev. | next round |
+| D-REG-16 | Entry conditions, policy bindings, re-consent | **Designed now and built directly on develop, no issues**: one spec plus ADR for entry conditions on registration types and policies bound to an event, a type, a payment provider or an entry condition, and re-consent to contract policies on login or before critical actions. | next round |
+
+## Round 10 — entry conditions, policy bindings, re-consent (2026-09-21, operator interview)
+
+D-REG-16 of Round 9 sent this one to design first. The spec
+(`docs/superpowers/specs/2026-09-21-entry-conditions-and-policy-bindings-design.md`)
+put twenty-five decision points to the operator, who answered all of them in one
+sitting on 2026-09-21. Four answers went against the spec's recommendation
+(D-REG-19, D-CPL-03, D-CPL-07 and D-CPL-08 — marked below); the spec now states
+every answer as a fact and keeps the rejected recommendation's reason beside it.
+ADR-0066 is accepted. The build is Tasks 30–33 of
+`docs/superpowers/plans/2026-09-21-round-4.md`, in the spec's §16 order.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-REG-17 | Scope of an entry condition | **Brand-wide and reusable**, with an optional `event_id` pinning a one-off condition to a single event. A shared ULID is what a policy binding points at. | Task 30 |
+| D-REG-18 | How a type declares its conditions | **A pivot table**: several reusable conditions per type, with a `position` for the order they render in. | Task 30 |
+| D-REG-19 | Editing conditions on a live type | **Freely editable after the type has sold** — *against the recommendation to freeze them with ADR-0060's other axes*. The evidence is the assertion snapshot, not the pivot: existing registrations keep their snapshots, a condition added later is "not asserted" for them and the console shows that state, removing a condition keeps the historic assertions, and the type editor warns before saving. | Task 31 |
+| D-REG-20 | Assertions when `quantity > 1` | **One assertion per registration** — the registrant asserts for the contractual act; per-holder declarations through claim links are a follow-up. | Task 31 |
+| D-REG-21 | Someone will not tick the box | **Refused on submit, plus the alternative-type link**: a nullable `alternative_registration_type_id` drives a "buy the regular ticket instead" link beside the error. | Task 31 |
+| D-REG-22 | Verification kinds | **The three kinds** (`self_declared`, `document_at_door`, `operator_checked`); `operator_checked` is **advisory** and fills a worklist. A blocking check is `approval: required` on the type — one mechanism, not two. | Task 31 |
+| D-REG-23 | Retention of an assertion | **The registration's own clock**, started by `EventConcluded` and published as a Compliance rule. Never the ten-year bookkeeping floor. | Task 31 |
+| D-REG-24 | Registration capabilities | **`ManageEntryConditions` and `VerifyEntryConditions`** — defining a fare condition and judging a document at the door are different jobs. | Task 30 |
+| D-ADM-06 | Depth of the door integration | **The label rides on the admission, the scan shows it, the door records `confirmed`/`refused` onto the assertion**, queued offline like every other scan write. A refusal never revokes an admission. | Task 33 |
+| D-ADM-07 | Documents and visibility of the label | **Never a document.** Visible to the door and the operator console; the **document hint prints on the ticket PDF**; **nothing on the badge** — the holder needs to know what to bring, the room does not need to know what they paid. | Task 33 |
+| D-CPL-02 | Binding target model | **One `kind` plus one `target_key` string** — ULIDs for entities, the provider key for a provider; a fifth kind must not cost a migration. | Task 30 |
+| D-CPL-03 | Combining several bindings | **OR within a kind, AND across kinds** — *against the recommendation of a flat OR*. The resolver's rule and the console's wording say so ("applies when any of the events match **and** any of the types match **and** …"), and "Stripe addendum only at event X" is now expressible directly. | Task 30 |
+| D-CPL-04 | A policy with no bindings | **Applies everywhere this brand sells** — today's behaviour, unchanged; the console says so out loud, because the empty state is the meaningful one. | Task 30 |
+| D-CPL-05 | Binding an operator-wide policy | **Allowed**; the binding carries a `brand_id` where a brand binds the operator's text to its own event, null where the operator binds globally. | Task 30 |
+| D-CPL-06 | How the checkout learns types and conditions | **A `binding_context` bag on `RegistrationSettlementRequested`**, persisted on the order line as opaque JSON Commerce never interprets. **No backfill** — existing orders resolve unbound policies only. | Task 32 |
+| D-CPL-07 | Provider versus the consent control | **Two-step checkout** — *against the recommendation of a partial reload*: choose the provider, then a confirmation step listing the texts with the accept control. A single-provider brand goes straight to the confirmation step; going back clears the acceptance. | Task 32 |
+| D-CPL-08 | The role of a bound text at checkout | **`requires_consent` alone decides** — *against the recommendation of a `checkout_role` column*: any matching bound policy is shown, the version's `requires_consent` decides checkbox versus information, no new role column, ordering `terms`/`withdrawal` first and then the rest by name. | Task 30 |
+| D-CPL-09 | What a consent record carries | **`policy_binding_id` plus a `binding_context` snapshot** — "why was this person asked, and for which purchase" becomes one row. | Task 30 |
+| D-CPL-10 | Which event carries a declaration | **The per-module events, extended**: `CheckoutConsentGiven` (Commerce) and a new `RegistrationConsentGiven`, both with a binding context. | Task 32 |
+| D-CPL-11 | Labelling binding targets in the console | **A Platform `TargetDirectory`** registry each module contributes options and labels to, in `SlotRegistry`'s shape; an unknown target is renderable, not a crash. | Task 32 |
+| D-CPL-12 | What marks a text as a contract | **`lawful_basis = contract`, reused** — no second flag that can disagree with the first. | Task 33 |
+| D-CPL-13 | Which acts are critical | **Contract-creating acts only**: registration submit, checkout start, cart checkout, amendment, waitlist conversion, ticket-claim acceptance. An outstanding text never costs someone their account, tickets or order history. | Task 33 |
+| D-CPL-14 | Where the re-consent gate lives | **A `require-contract-consent` alias**, registered by Compliance and applied by the owning module to its own critical routes, mirroring `require-consent`. | Task 33 |
+| D-CPL-15 | The interstitial | **`policies.required`, reused** for login and mid-session, with one line naming the act. No modal — a legal text behind a dismissible overlay is not an agreement. | Task 33 |
+| D-CPL-16 | The binding capability | **Compliance's own `ManagePolicyBindings`**, separate from `ManagePolicies`: binding a text to a product changes who is bound by it without changing a word of it. | Task 30 |
+| D-CPL-17 | Measuring a refusal | **Derived** from prompts against grants, plus a **"Not now"** button on the interstitial **without its own counter** — a consent screen with only one way out is not a choice. | Task 33 |
+| D-SUP-11 | Support retention window | **`config/support.php` `retention.days = 180`**; Compliance's retention-rules UI stays unwired. (Interview 2026-09-21.) | plan Task 34 |
+| D-SUP-12 | Console-filed request notices | **Only accounts holding `platform.access-admin`** are notified for a request filed on the operator console (no brand). | plan Task 35 |
+| D-SUP-13 | Sidebar badge | **`NavigationRegistry` gains an optional per-item count resolved per request; Support shows its open requests there.** | plan Task 36 |
+| D-SUP-14 | Slices | **All four slices built now on `develop`, each commit closes its issue (#304–#307), milestone Phase 4 - Hypercare.** | plan Tasks 34–37 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

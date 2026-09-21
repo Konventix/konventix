@@ -6,6 +6,97 @@
 
 ## Next
 
+- [x] Entry conditions, end to end (round 4, Task 31, ADR-0066 slice B1;
+      D-REG-19/20/21/22/23/24). The console (`/admin/entry-conditions`:
+      index, editor with a character budget and a live preview of the
+      registrant's own checkbox, archive instead of delete); the type
+      editor's *Entry conditions* card with the alternative-type pointer and
+      the warning a live type owes before saving; one required checkbox per
+      condition on the public form, with the assertion text verbatim in a
+      real `<label>`; `SubmitRegistration::guardEntryConditions()` refusing
+      on `entryConditions.{id}` beside the "buy the regular ticket instead"
+      link, then writing the snapshotted assertions,
+      `RegistrationEntryConditionAsserted` per condition and one
+      `RegistrationConsentGiven` with the binding context;
+      `DecideEntryConditionAssertion` (verify/refuse/waive) behind
+      `registration.verify-entry-conditions` on a new registration detail
+      that shows *not asserted* and *no longer required* rows, plus the
+      entry-condition state filter that is the `operator_checked` worklist;
+      the GDPR export and anonymization of assertions, and
+      `PruneEntryConditionAssertions` on the registration's own
+      `EventConcluded` clock. **Deliberate gaps, all of them decided:**
+      `acceptedLegalTexts` is carried but no control renders it yet — the
+      `registration.consent` slot and Compliance's `RecordConsentDeclaration`
+      are Task 32; the door (`entry_condition_keys` on
+      `RegistrationConfirmed`, `RecordDoorVerification`) is Task 33.
+- [x] The form's legal texts and the door (round 4, Task 33, ADR-0066 slice
+      B3; D-CPL-08, D-ADM-06). `Register.vue` renders the
+      `registration.consent` contributions and posts `acceptedLegalTexts`
+      through a hidden field beside them (the billing block moved into
+      `components/RegistrationBillingFields.vue` to keep the page under the
+      size rule); `Consent\RegistrationConsentSlots` is the one reader the
+      page and the Action share, and
+      `SubmitRegistration::guardLegalTexts()` refuses on
+      `acceptedLegalTexts` when a contribution says a tick is owed — an
+      information-only text, or none at all, blocks nothing.
+      `ConfirmRegistration` puts `entry_condition_keys` on
+      `RegistrationConfirmed` beside the grants (`key`, `label`,
+      `verification`, `document_hint`; never the assertion sentence), and
+      `Listeners\RecordDoorVerification` stamps the matching assertion
+      `verified`/`refused` from Admission's `AdmissionCheckedIn` with
+      `decided_via: door` and a bounded `reason_code` — idempotent per scan,
+      silent for a condition the registration never declared, and **it
+      revokes nothing** (T-8, ADR-0005).
+- [ ] A waitlist conversion declares nothing (spec §15, noticed in Task 31):
+      `WaitlistEntry` holds a billing snapshot, not a tick, so converting an
+      offer for a type with entry conditions writes no assertion and the
+      registration shows *not asserted* until an operator waives it.
+      Collecting the declaration on the offer link belongs with the
+      per-holder declarations a claim link would collect (D-REG-20's
+      follow-up) — one design, not two.
+- [x] Entry conditions and policy bindings — the behaviour-neutral
+      foundation (round 4, Task 30, ADR-0066; D-REG-17/18/24, and the
+      Compliance half under D-CPL-02/03/04/05/08/09/16). Tables
+      `registration_entry_conditions`, `registration_type_entry_condition`
+      and `registration_entry_condition_assertions`, plus
+      `registration_types.alternative_registration_type_id`; models
+      `EntryCondition` (brand-wide, optional `event_id`, `active`/`archived`
+      scopes) and `EntryConditionAssertion` (unique per
+      `(registration, condition)`, `restrict` on the condition, cascade with
+      the registration); enums `EntryConditionVerification`,
+      `EntryConditionAssertionState`, `EntryConditionDecisionSource`,
+      `EntryConditionReasonCode`; events `EntryConditionCreated`/`Updated`/
+      `Archived` (all `AuditableEvent`),
+      `RegistrationTypeEntryConditionsChanged`,
+      `RegistrationEntryConditionAsserted`,
+      `RegistrationEntryConditionDecided`, `RegistrationConsentGiven`; Data
+      `EntryConditionData` and `PublicEntryConditionData`;
+      `Permission::ManageEntryConditions` and
+      `Permission::VerifyEntryConditions`, the second one in
+      `registration.desk` and the first deliberately not (D-REG-24); and the
+      module's first metrics catalogue
+      (`entry_condition_assertions_total{brand, verification}`,
+      `entry_condition_decisions_total{brand, state, source}` — never the
+      condition's key, T-11). **Nothing is wired into a form, an action or a
+      page**: no existing assertion changed, and an unbound policy resolves
+      exactly as it did. The console, the public checkboxes,
+      `SubmitRegistration::guardEntryConditions()`, the GDPR export and the
+      retention rule are Task 31; the door is Task 33.
+- [x] Partial cancellation with a per-unit refund (round 4, Task 23,
+      D-REG-15): `registration_quantity_reductions` (ULID = the idempotency
+      key every other module keys on), `Actions\ReduceRegistrationQuantity`
+      (confirmed only, `1 <= N < quantity`, releases N units one at a time so
+      the waitlist makes N one-unit offers, leaves `amendedUnits()` alone),
+      `Events\RegistrationQuantityReduced`,
+      `Permission::ReduceRegistrationQuantity` (**not** in
+      `registration.desk`), `POST /admin/registrations/{registration}/reduce-quantity`
+      with a dialog on the list row, audit `registration.quantity-reduced`,
+      and the sixth lifecycle mail `registration.quantity-reduced`. The
+      ordering that keeps a used ticket's money from going back is carried by
+      listener semantics alone — Admission's listener is synchronous and
+      throws, Commerce's is queued `afterCommit` — and is documented in the
+      Action's docblock. Not built: buyer self-service (a later item), and
+      *raising* a quantity, which is still an amendment's job.
 - [x] Quantity on the registration form (bugfix round 2026-09-21, Task 19):
       `registrations.quantity` (default 1) and
       `registration_types.max_quantity_per_registration` (nullable, null
@@ -31,15 +122,18 @@
       name beside — never around — the row's own link. `EventOffers.vue`
       stays unlinked on purpose: it renders on the event's landing page and
       inside the `tickets-for-event` block, which names its event itself.
-- [ ] The `tickets-for-event` block prints the landing page's net amount
-      with "excl. VAT" (`EventOffers.vue`), never a gross end price: the
-      gross figure is Commerce's (ADR-0006/ADR-0017) and `ShopController`
-      writes it into the `shop.index` payload on its way out, while the
-      static-page block pipeline (`BlockCompositionRenderer`) has no such
-      hook. A visitor-facing PAngV end price on a composed page needs the
-      same enrichment Commerce does for `/shop` — the gross-display gap
-      #234 is about — and until then the block says exactly what the
-      landing page says.
+- [x] #234 / D-COM-20 — one end price on every public surface (round 4,
+      Task 21): `PublicOfferData` and `RegistrationFormData` carry
+      `endPrice` (`Platform\Data\EndPriceData`), computed by
+      `PublicOffers::endPricesFor()` through Platform's
+      `Pricing\EndPriceCalculator` — one resolution per list, at call time
+      (`app()->bound()`), never injected into the slot closures the
+      `SlotRegistry` singleton outlives the request with. The landing slot,
+      the `tickets-for-event` block, the `shop.index` slot and the
+      registration form all render it through one `OfferPrice.vue`
+      (`displayUnitAmount()` + `taxNote()`), falling back to the declared
+      net amount with "excl. VAT" where nothing could be computed. ADR-0006
+      is unchanged: a `net` type still shows its labelled net amount.
 - [x] Category-quota ceiling, the consumer half (design §12b, #282):
       `quotas.resource_type_id` (nullable ULID, no FK) links a quota to a
       Resources category, set from the quota form's category select

@@ -27,6 +27,7 @@ use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
+use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
@@ -52,6 +53,7 @@ use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationOwnershipAnnounced;
+use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Staffing\Events\AssignmentAccepted;
@@ -148,6 +150,16 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(
             RegistrationCancelled::class,
             RevokeAdmissionsOnRegistrationCancelled::class,
+        );
+
+        // D-REG-15: the act did not end, it got smaller. A plain synchronous
+        // listener on purpose — it runs inside `ReduceRegistrationQuantity`'s
+        // transaction and throws when fewer admissions are free than the
+        // reduction asks for, which rolls the whole reduction back and stops
+        // Commerce's queued refund from ever being pushed.
+        Event::listen(
+            RegistrationQuantityReduced::class,
+            RevokeUnitsOnRegistrationQuantityReduced::class,
         );
 
         // Admission's read model of the two Event facts the door must decide
@@ -254,6 +266,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      * The claim-link invitation (#292 §4.6, #16 point 1): sending is
      * Messaging's concern, this module only declares what its mail says.
      * Every directive on its own line (`.ai/rules/app-modules-src.md`).
+     *
+     * The inviter is named by handle (ADR-0065, D-IDP-15) — `'@'.$…` in
+     * the expression, since `@{{ … }}` would be Blade's own escape and
+     * print the braces. Without a handle the mail names nobody and says
+     * "the organizer" instead.
      */
     protected function registerMessageTemplates(): void
     {
@@ -265,10 +282,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             ],
             bodies: [
                 'de' => <<<'BLADE'
-                    @if ($managerName)
-                    <p>{{ $managerName }} hat ein Ticket für Sie reserviert.</p>
+                    @if ($managerHandle)
+                    <p>{{ $managerHandle }} hat ein Ticket für Sie reserviert.</p>
                     @else
-                    <p>Ein Ticket wurde für Sie reserviert.</p>
+                    <p>Die Veranstalter haben ein Ticket für Sie reserviert.</p>
                     @endif
                     @if ($eventName)
                     <p>Veranstaltung: {{ $eventName }}</p>
@@ -278,10 +295,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                     <p>Der Link gilt bis {{ $expiresAt }} und nur für diese E-Mail-Adresse.</p>
                     BLADE,
                 'en' => <<<'BLADE'
-                    @if ($managerName)
-                    <p>{{ $managerName }} has reserved a ticket for you.</p>
+                    @if ($managerHandle)
+                    <p>{{ $managerHandle }} has reserved a ticket for you.</p>
                     @else
-                    <p>A ticket has been reserved for you.</p>
+                    <p>The organizer has reserved a ticket for you.</p>
                     @endif
                     @if ($eventName)
                     <p>Event: {{ $eventName }}</p>
@@ -294,7 +311,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             defaultLocale: 'de',
             sample: [
                 'eventName' => 'SXLan 2027',
-                'managerName' => 'Ada Lovelace',
+                'managerHandle' => '@ada',
                 'role' => 'visitor',
                 'claimUrl' => 'https://example.test/admissions/claim/abc123',
                 'expiresAt' => '28.08.2026 18:00',

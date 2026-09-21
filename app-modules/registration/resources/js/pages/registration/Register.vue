@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import RegistrationController from '@/actions/Konventix/Registration/Http/Controllers/RegistrationController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -7,6 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
+import OfferPrice from '../../components/OfferPrice.vue';
+import RegistrationBillingFields from '../../components/RegistrationBillingFields.vue';
+import RegistrationEntryConditions from '../../components/RegistrationEntryConditions.vue';
 
 /**
  * Props are `Konventix\Registration\Data\RegistrationFormData` (ADR-0009) —
@@ -19,6 +24,12 @@ import { Label } from '@/components/ui/label';
  * its own and cannot see an ambient global namespace — the build fails with
  * "Unresolvable type reference". The generated type is usable one level
  * down (see the type editor's `type:` prop), never as the root.
+ *
+ * #234: this is the page where the consumer concludes the contract, so the
+ * amount beside the button is the end price PAngV (#3) means — rendered by
+ * `OfferPrice`, the same component and the same wording the landing page
+ * and `/shop` use. It printed a hardcoded "… € net" before, whatever the
+ * type declared.
  */
 type Props = {
     registrationTypeId: string;
@@ -27,8 +38,24 @@ type Props = {
     settlement: string;
     confirmationGate: string;
     price: Konventix.Registration.Data.PriceDeclarationData | null;
+    endPrice: Konventix.Platform.Data.EndPriceData | null;
     termsDays: number;
     maxQuantity: number;
+    entryConditions: Konventix.Registration.Data.PublicEntryConditionData[];
+    alternativeRegistrationTypeId: string | null;
+    alternativeRegistrationTypeName: string | null;
+    /**
+     * Compliance's contributions to this page's own `registration.consent`
+     * slot (ADR-0066 §6.2, §7.1) — the legal texts this registration is
+     * under. Rendered by component name, never by import: the page does not
+     * know which module answered, and Registration never learns that a
+     * policy exists (ADR-0004).
+     */
+    consentSlots: Array<{
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }>;
 };
 
 const props = defineProps<Props>();
@@ -43,6 +70,29 @@ const needsBillingAddress = props.settlement === 'invoice';
  * then sends nothing and the Data object's default of one applies.
  */
 const offersQuantity = props.maxQuantity > 1;
+
+/**
+ * Whether every entry condition this type demands has been declared
+ * (ADR-0066 §6.2) — owned by `RegistrationEntryConditions`, which holds the
+ * boxes. A type that demands nothing starts satisfied and the form behaves
+ * exactly as it did before the feature existed.
+ */
+const conditionsSatisfied = ref(props.entryConditions.length === 0);
+
+/**
+ * The one declaration the legal texts ask for (D-CPL-08), posted as
+ * `acceptedLegalTexts` through a hidden field: the contribution's control is
+ * a component with a `v-model`, and Inertia's `<Form>` reads the DOM.
+ *
+ * `required` on a contribution is what decides whether a tick is owed at
+ * all; a page under information-only texts, or under none, submits exactly
+ * as it did before this feature. `SubmitRegistration::guardLegalTexts()`
+ * asks the same question again under lock.
+ */
+const acceptedLegalTexts = ref(false);
+const consentRequired = props.consentSlots.some(
+    (slot) => slot.props.required === true,
+);
 </script>
 
 <template>
@@ -111,120 +161,55 @@ const offersQuantity = props.maxQuantity > 1;
                         />
                     </div>
 
-                    <div class="grid gap-2">
-                        <Label for="organizationName"
-                            >Organization (optional)</Label
-                        >
-                        <Input
-                            id="organizationName"
-                            name="organizationName"
-                            autocomplete="organization"
-                            placeholder="Company or organization name"
+                    <RegistrationBillingFields
+                        :needs-billing-address="needsBillingAddress"
+                        :errors="errors"
+                    />
+
+                    <RegistrationEntryConditions
+                        v-if="props.entryConditions.length > 0"
+                        :conditions="props.entryConditions"
+                        :event-id="props.eventId"
+                        :alternative-registration-type-id="
+                            props.alternativeRegistrationTypeId
+                        "
+                        :alternative-registration-type-name="
+                            props.alternativeRegistrationTypeName
+                        "
+                        :errors="errors"
+                        @update:satisfied="
+                            (value: boolean) => (conditionsSatisfied = value)
+                        "
+                    />
+
+                    <template
+                        v-for="slot in props.consentSlots"
+                        :key="slot.component"
+                    >
+                        <component
+                            :is="resolveRegisteredComponent(slot.component)"
+                            v-if="resolveRegisteredComponent(slot.component)"
+                            v-model="acceptedLegalTexts"
+                            v-bind="slot.props"
+                            :error="errors.acceptedLegalTexts"
                         />
-                        <InputError :message="errors.organizationName" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="billingRecipientName"
-                            >Billing recipient (optional)</Label
-                        >
-                        <Input
-                            id="billingRecipientName"
-                            name="billingRecipientName"
-                            autocomplete="name"
-                            placeholder="Who should the invoice be addressed to"
-                        />
-                        <InputError :message="errors.billingRecipientName" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="billingEmail"
-                            >Billing email
-                            {{ needsBillingAddress ? '' : '(optional)' }}</Label
-                        >
-                        <Input
-                            id="billingEmail"
-                            type="email"
-                            name="billingEmail"
-                            autocomplete="email"
-                            placeholder="billing@example.com"
-                        />
-                        <InputError :message="errors.billingEmail" />
-                    </div>
-
-                    <template v-if="needsBillingAddress">
-                        <div class="grid gap-2">
-                            <Label for="billingAddressLine"
-                                >Street and number</Label
-                            >
-                            <Input
-                                id="billingAddressLine"
-                                name="billingAddressLine"
-                                autocomplete="street-address"
-                            />
-                            <InputError :message="errors.billingAddressLine" />
-                        </div>
-
-                        <div class="grid grid-cols-3 gap-2">
-                            <div class="grid gap-2">
-                                <Label for="billingPostalCode"
-                                    >Postal code</Label
-                                >
-                                <Input
-                                    id="billingPostalCode"
-                                    name="billingPostalCode"
-                                    autocomplete="postal-code"
-                                />
-                                <InputError
-                                    :message="errors.billingPostalCode"
-                                />
-                            </div>
-                            <div class="col-span-2 grid gap-2">
-                                <Label for="billingCity">City</Label>
-                                <Input
-                                    id="billingCity"
-                                    name="billingCity"
-                                    autocomplete="address-level2"
-                                />
-                                <InputError :message="errors.billingCity" />
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-2">
-                            <div class="grid gap-2">
-                                <Label for="billingCountryCode"
-                                    >Country code</Label
-                                >
-                                <Input
-                                    id="billingCountryCode"
-                                    name="billingCountryCode"
-                                    autocomplete="country"
-                                    placeholder="DE"
-                                    maxlength="2"
-                                />
-                                <InputError
-                                    :message="errors.billingCountryCode"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="billingVatId"
-                                    >VAT ID (optional)</Label
-                                >
-                                <Input
-                                    id="billingVatId"
-                                    name="billingVatId"
-                                    placeholder="DE123456789"
-                                />
-                                <InputError :message="errors.billingVatId" />
-                            </div>
-                        </div>
                     </template>
+
+                    <input
+                        type="hidden"
+                        name="acceptedLegalTexts"
+                        :value="acceptedLegalTexts ? '1' : '0'"
+                    />
 
                     <div
                         class="flex items-center gap-4 border-t border-border pt-4"
                     >
                         <Button
-                            :disabled="processing"
+                            :disabled="
+                                processing ||
+                                !conditionsSatisfied ||
+                                (consentRequired && !acceptedLegalTexts)
+                            "
                             data-test="submit-registration-button"
                         >
                             Submit registration
@@ -233,18 +218,16 @@ const offersQuantity = props.maxQuantity > 1;
                             <template v-if="props.settlement === 'free'"
                                 >This registration is free.</template
                             >
-                            <template
-                                v-else-if="
-                                    props.price !== null &&
-                                    props.settlement === 'invoice'
-                                "
-                            >
-                                {{ props.price.unitAmountNet }} € net —
-                                invoiced, payable within
-                                {{ props.termsDays }} days.
-                            </template>
                             <template v-else-if="props.price !== null">
-                                {{ props.price.unitAmountNet }} € net.
+                                <OfferPrice
+                                    :price="props.price"
+                                    :end-price="props.endPrice"
+                                />
+                                <template v-if="props.settlement === 'invoice'">
+                                    — invoiced, payable within
+                                    {{ props.termsDays }} days.
+                                </template>
+                                <template v-else>.</template>
                             </template>
                         </p>
                     </div>

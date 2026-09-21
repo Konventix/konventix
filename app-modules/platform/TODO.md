@@ -6,6 +6,15 @@
 
 ## Next
 
+- [x] `Targets\TargetDirectory` beside `Legal\PublicLegalTexts` (round 4,
+      Task 32, ADR-0066 §7.3, D-CPL-11): a boot-time registry each owning
+      module contributes a `TargetProvider` to from its own
+      `registerTargetProviders()` hook, so a console can label a foreign
+      entity without reading its table. `Data\TargetOptionData` lives in
+      `src/Data/` rather than beside the registry, because that is the
+      directory `TypeScriptTransformerServiceProvider` scans (ADR-0009).
+      `tests/TargetDirectoryTest.php`.
+
 Phase 1 — Platform carries most of the PoC risk, since every other module
 depends on brand resolution and gating working.
 
@@ -671,3 +680,15 @@ depends on brand resolution and gating working.
       with the resolved brand's app on both the request path (ResolveBrand)
       and the queue restore path; the per-brand key reaches Echo via Inertia
       shared props.
+- [x] `media:regenerate-variants` — the backfill for a variant invented
+      after the uploads it applies to (round 4, Task 28; `ticket_banner` is
+      the first, hence the 0.7.0 post-deploy step in `docs/operations.md`).
+      `Console\Commands\RegenerateMediaVariantsCommand` walks
+      `MediaItem::withoutBrandScope()` over the raster rows — a console run
+      resolves no brand (ADR-0029) — and creates nothing: every row is
+      rewritten in the brand it already belongs to. `--only=` (validated
+      against `ThumbnailGenerator::VARIANTS`, which is now what `generate()`
+      takes a subset of), `--brand=` by ULID or slug, `--missing` on by
+      default. Idempotent at the row: only the absent variants are cut, and
+      a map that does not change leaves `variants_generated_at` alone, so a
+      picture too small for the band is not re-encoded on every pass.

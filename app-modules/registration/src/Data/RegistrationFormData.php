@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Data;
 
+use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\PublicOffers;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -15,6 +19,13 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * /events/{event}/register/{type}`, ADR-0009). The single source for what
  * the page is allowed to know about the offer it renders — never an inline
  * `->map(fn ...)` array in the controller.
+ *
+ * `price` is the declaration and `endPrice` what it actually costs (#234,
+ * D-COM-20) — the same pair `PublicOfferData` carries, computed by the same
+ * Commerce arithmetic behind Platform's `Pricing\EndPriceCalculator`. This
+ * is the page where a consumer concludes the contract, so PAngV (#3) wants
+ * the end price here most of all; until #234 it printed "… € net" in hard
+ * markup whatever the type declared.
  */
 #[TypeScript]
 final class RegistrationFormData extends Data
@@ -26,6 +37,7 @@ final class RegistrationFormData extends Data
         public readonly string $settlement,
         public readonly string $confirmationGate,
         public readonly ?PriceDeclarationData $price,
+        public readonly ?EndPriceData $endPrice,
         public readonly int $termsDays,
 
         /**
@@ -35,10 +47,36 @@ final class RegistrationFormData extends Data
          * page shows no number input at all.
          */
         public readonly int $maxQuantity,
+
+        /**
+         * The declarations this type demands, in the operator's order
+         * (ADR-0066, spec §6.2) — one required checkbox each, the
+         * `assertionText` verbatim in a real `<label>`.
+         *
+         * @var list<PublicEntryConditionData>
+         */
+        #[DataCollectionOf(PublicEntryConditionData::class)]
+        public readonly array $entryConditions = [],
+
+        /**
+         * The type to offer instead when somebody will not tick one of those
+         * boxes (D-REG-21): id and name, so the refusal can carry a "buy the
+         * regular ticket instead" link rather than being a dead end. Null
+         * where the operator named none.
+         */
+        public readonly ?string $alternativeRegistrationTypeId = null,
+
+        public readonly ?string $alternativeRegistrationTypeName = null,
     ) {}
 
     public static function fromModel(RegistrationType $registrationType): self
     {
+        $alternative = $registrationType->alternative_registration_type_id === null
+            ? null
+            : RegistrationType::withoutBrandScope()
+                ->whereKey($registrationType->alternative_registration_type_id)
+                ->first();
+
         return new self(
             registrationTypeId: $registrationType->id,
             eventId: $registrationType->event_id,
@@ -48,8 +86,27 @@ final class RegistrationFormData extends Data
             // The declared price is an intention, not a guarantee (ADR-0017):
             // the invoice's actual treatment is resolved by Commerce.
             price: $registrationType->price_declaration,
+            // Through the same helper the landing page and `/shop` use, so
+            // the three surfaces cannot print three different amounts for
+            // one type — a batch of one. It resolves the calculator at call
+            // time (`app()->bound()`), never holding it: this factory is
+            // already the page's own read of the type (see
+            // `maxQuantityFor()` below), and a constructor-injected
+            // calculator would pin Commerce into every caller.
+            endPrice: PublicOffers::endPricesFor([$registrationType])[0],
             termsDays: $registrationType->terms_days,
             maxQuantity: self::maxQuantityFor($registrationType),
+            // Ordered by the pivot's `position` (the relation orders
+            // itself); archived conditions are not filtered out here,
+            // because a type still pointing at one still demands it — the
+            // *editor*'s picker is what hides an archived condition.
+            entryConditions: array_values($registrationType->entryConditions()
+                ->withoutGlobalScope(BrandScope::class)
+                ->get()
+                ->map(fn (EntryCondition $condition): PublicEntryConditionData => PublicEntryConditionData::fromModel($condition))
+                ->all()),
+            alternativeRegistrationTypeId: $alternative?->getKey(),
+            alternativeRegistrationTypeName: $alternative?->name,
         );
     }
 

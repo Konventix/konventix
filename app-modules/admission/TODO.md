@@ -6,6 +6,36 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] Entry conditions at the door (round 4, Task 33, ADR-0066 slice B3;
+      D-ADM-06/07). `admissions.entry_conditions` (json, nullable, no
+      backfill) stamped by `IssueAdmissionsForRegistration` from
+      `RegistrationConfirmed`'s `entry_condition_keys` as opaque scalars; an
+      `entry_conditions` delta entry per admission for the
+      `document_at_door` ones, so an offline device knows before the queue
+      arrives and the feed stays PII-free; the offline client keeps them in
+      an IndexedDB store of their own (the delta store is keyed by admission
+      id, so a revocation would otherwise overwrite them), shows
+      *Document check — Student ID* under an accepted scan with
+      confirmed/refused, and holds that scan back from the upload until it
+      is answered or the next person is scanned — the outcome rides on the
+      scan itself, through `conditions_checked` on `POST /api/entrance/scans`
+      → `SynchronizeScanBatch` → `RecordScan` → `AdmissionCheckedIn`, and a
+      replayed batch is a no-op because `RecordScan` is idempotent per
+      `client_scan_id`. The ticket prints the condition name and its
+      document hint; `BadgeDocumentRenderer` and the badge templates are
+      untouched, pinned by a test. Nothing here reads a Registration table
+      or learns that an assertion exists.
+- [x] Partial revocation for a reduced registration (round 4, Task 23,
+      D-REG-15): `Actions\RevokeUnitsForRegistration` +
+      `RevokeUnitsOnRegistrationQuantityReduced`, idempotent per
+      `admissions.reduction_id` (the subtractive twin of `amendment_id`).
+      Selection is unassigned + unclaimed + unseated first, then unassigned
+      with a live claim link (revoked with it); never a holder, a seated
+      ticket or an accepted check-in. Too few free admissions is a refusal
+      (`NotEnoughFreeAdmissionsException`) thrown inside Registration's own
+      transaction, which is what stops Commerce's queued refund. Reason
+      `registration_quantity_reduced`, N × `AdmissionRevoked` + N delta rows.
+
 (nothing outstanding for Phase 1 — see Done)
 
 ## Backlog (Phase 2 — release scope, entrance scanning is a definition-of-done item)
@@ -77,11 +107,15 @@
       page links its registration for the manager. Run
       `identity:replay-profiles` after deploy so existing rows learn the
       handle.
-- [ ] The claim-link mail (`SendClaimLink`, `ClaimLinkMailData::managerName`)
-      still names the inviter by display name to a third party — the one
-      person-naming surface ADR-0065's first pass leaves; switch it to the
-      handle together with the template texts in
-      `AdmissionServiceProvider::registerMessageTemplates()`.
+- [x] The claim-link mail names the inviter by handle (ADR-0065, D-IDP-15,
+      round 4 Task 22): `ClaimLinkMailData::managerUsername` carries
+      `admission_people.username`, and the `admission.claim-link` bodies in
+      `AdmissionServiceProvider::registerMessageTemplates()` print
+      `{{ '@'.$managerUsername }}` — `'@'.` inside the expression, because
+      `@{{ … }}` is Blade's own escape. No handle (an unknown manager, or a
+      row the replay has not reached) names nobody: "The organizer has
+      reserved a ticket for you." / "Die Veranstalter haben …". The real
+      name no longer leaves this module for a third party at all.
 - [ ] `AdmissionGdprHandler` does not tombstone `admission_people` at all —
       neither the display name nor, since ADR-0065, the handle; Content's
       handler does both. Add the tombstone write there.
