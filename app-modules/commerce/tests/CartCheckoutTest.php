@@ -11,6 +11,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
+use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Actions\RemoveCartLine;
 use Konventix\Commerce\Actions\SendInvoiceMail;
@@ -32,6 +33,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -96,7 +98,7 @@ it('checks out a mixed cart into one order with two lines carrying settles_kind/
     $cart = cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
     $account = cartCheckoutAccount();
 
-    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
 
     expect($redirect->url)->toBe('https://checkout.stripe.test/cart-session');
 
@@ -133,6 +135,43 @@ it('checks out a mixed cart into one order with two lines carrying settles_kind/
     expect(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(1);
 });
 
+it('checks out a multi-unit registration line at unit times quantity', function (): void {
+    // Bugfix round 2026-09-21, Task 19: the registration bought three
+    // units, the line keeps the per-unit net, and the checkout multiplies
+    // it exactly as it does for a product line.
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+
+    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    app(PlaceRegistrationLineInCart::class)->handle(
+        brandId: $brand->getKey(),
+        registrantUserId: $user->getKey(),
+        registrationId: $registrationId,
+        requestKey: $registrationId,
+        lines: [['label' => 'Weekend Ticket', 'quantity' => 3, 'unit_amount_net' => '50.00', 'tax_class' => 'standard']],
+    );
+
+    $account = cartCheckoutAccount();
+
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
+
+    // 3 × 50.00 net = 150.00, 19% ADR-0030 domestic standard.
+    expect($order->total_net)->toBe('150.00')
+        ->and($order->total_gross)->toBe('178.50');
+
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
+
+    expect($line->settles_kind)->toBe('registration')
+        ->and($line->settles_ref)->toBe($registrationId)
+        ->and($line->quantity)->toBe(3)
+        ->and($line->unit_amount_net)->toBe('50.00')
+        ->and($line->line_gross)->toBe('178.50');
+});
+
 it('emits CartCheckedOut and OrderPlaced with settlesType cart', function (): void {
     $brand = cartCheckoutBrand();
     test()->activateFeature('commerce:shop', $brand);
@@ -142,7 +181,7 @@ it('emits CartCheckedOut and OrderPlaced with settlesType cart', function (): vo
 
     Event::fake([CartCheckedOut::class, OrderPlaced::class]);
 
-    app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
 
     Event::assertDispatched(CartCheckedOut::class, fn (CartCheckedOut $e): bool => $e->cartId === $cart->id
         && $e->brandId === $brand->getKey()
@@ -160,7 +199,7 @@ it('emits OrderPaid(settlesType cart) and one OrderLineSettled per line on the w
     $cart = cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
     $account = cartCheckoutAccount();
 
-    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
     $payment = Payment::withoutBrandScope()->where('id', $redirect->paymentId)->sole();
 
@@ -198,7 +237,7 @@ it('issues a Rechnung with the cart\'s billing party once the checkout is paid, 
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
 
-    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    $redirect = app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
     $payment = Payment::withoutBrandScope()->where('id', $redirect->paymentId)->sole();
 
@@ -264,7 +303,7 @@ it('refuses to check out a cart whose gross exceeds 250 € with no billing addr
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
     $account = cartCheckoutAccount();
 
-    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user)))
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
         ->toThrow(ValidationException::class);
 
     expect(Order::query()->count())->toBe(0);
@@ -278,7 +317,7 @@ it('checks out a cart over 250 € once a billing address is given', function ()
     $account = cartCheckoutAccount();
     $billingParty = cartCheckoutBillingParty($user, 'Hauptstraße 1', '10115', 'Berlin', 'DE');
 
-    app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', $billingParty);
+    app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), $billingParty);
 
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
 
@@ -297,7 +336,7 @@ it('stays exempt from the address requirement at exactly 250 € gross', functio
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '210.08');
     $account = cartCheckoutAccount();
 
-    app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
 
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
     expect($order->total_gross)->toBe('250.00');
@@ -317,7 +356,7 @@ it('demands a billing address once a second line pushes a cart past 250 €, eve
     ]);
     $account = cartCheckoutAccount();
 
-    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, 'https://brand.test/cart', cartCheckoutBillingParty($user)))
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
         ->toThrow(ValidationException::class);
 
     expect(Order::query()->count())->toBe(0);
@@ -341,7 +380,7 @@ it('drops the address requirement once a line is removed and the cart falls back
     app(RemoveCartLine::class)->handle($secondLine);
     $account = cartCheckoutAccount();
 
-    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
 
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
     expect($order->total_gross)->toBe('178.50');
@@ -384,6 +423,47 @@ it('checks out over 250 € through the controller once the billing address fiel
         ->and($order->billing_party->city)->toBe('Berlin');
 });
 
+/**
+ * Bugfix round 2026-09-21, Task 3: the provider used to be handed the cart
+ * page as the one return URL, and the cart is `checked_out` by the time the
+ * payer comes back — so paying ended on "Your cart is empty". Every hosted
+ * checkout returns to the order's own page now, success and cancel alike.
+ */
+it('hands the provider the placed order\'s own page as the return URL', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    cartCheckoutMixedCart($brand, $user->getKey());
+    $account = cartCheckoutAccount();
+
+    test()->actingAs($user)
+        ->post('/cart/checkout', ['account' => $account->id])
+        ->assertRedirect('https://checkout.stripe.test/cart-session');
+
+    $order = Order::query()->where('settles_type', 'cart')->sole();
+
+    /** @var CartCheckoutTestFakeStripe $stripe */
+    $stripe = app(StripeApi::class);
+
+    expect($stripe->sessions)->toHaveCount(1)
+        ->and($stripe->sessions[0]['success_url'])->toStartWith('http')
+        ->and($stripe->sessions[0]['success_url'])->toEndWith('/my/orders/'.$order->getKey())
+        ->and($stripe->sessions[0]['cancel_url'])->toBe($stripe->sessions[0]['success_url']);
+
+    // And that page renders for the payer who just came back — pending,
+    // with the attempt still pending, which the page states as "waiting
+    // for the confirmation" rather than as an empty cart.
+    test()->actingAs($user)
+        ->get('/my/orders/'.$order->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('commerce/my/Show')
+            ->where('order.id', $order->getKey())
+            ->where('order.status', 'pending')
+            ->where('order.paymentStatus', 'pending')
+            ->where('order.payUrl', '/pay/order/'.$order->getKey()));
+});
+
 it('shows billingAddressRequired on the cart page once the total passes 250 €', function (): void {
     $brand = cartCheckoutBrand();
     test()->activateFeature('commerce:shop', $brand);
@@ -415,7 +495,7 @@ it('reuses the pending order on a second checkout of the same cart', function ()
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
 
-    app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
     $orderCountAfterFirst = Order::query()->where('settles_type', 'cart')->count();
     $expiresAfterFirst = $cart->fresh()->expires_at;
 
@@ -424,7 +504,7 @@ it('reuses the pending order on a second checkout of the same cart', function ()
     // extends the shopping one on continued activity.
     test()->travel(5)->minutes();
 
-    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, 'https://brand.test/cart', cartCheckoutBillingParty($user));
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
 
     expect(Order::query()->where('settles_type', 'cart')->count())->toBe($orderCountAfterFirst)
         ->and(Payment::withoutBrandScope()->count())->toBe(2)
@@ -439,7 +519,7 @@ it('refuses to check out an expired cart', function (): void {
     $cart->forceFill(['status' => CartStatus::Expired])->save();
     $account = cartCheckoutAccount();
 
-    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user)))
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
         ->toThrow(RuntimeException::class);
 
     expect(Order::query()->where('settles_type', 'cart')->count())->toBe(0);
@@ -452,7 +532,7 @@ it('refuses to check out an empty cart', function (): void {
     $cart = Cart::factory()->forPayer($user->getKey())->create();
     $account = cartCheckoutAccount();
 
-    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user)))
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
         ->toThrow(RuntimeException::class);
 
     expect(Order::query()->where('settles_type', 'cart')->count())->toBe(0);
@@ -466,7 +546,7 @@ it('refuses a non-offered account and creates no order', function (): void {
     // Never connected/offered.
     $account = SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_STRIPE]);
 
-    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, 'https://brand.test/cart', cartCheckoutBillingParty($user)))
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
         ->toThrow(RuntimeException::class);
 
     expect(Order::query()->where('settles_type', 'cart')->count())->toBe(0);
@@ -780,4 +860,27 @@ it('checks out and records nothing on an instance whose purchase texts are unpub
 
     expect(Order::query()->count())->toBe(1)
         ->and(Consent::query()->count())->toBe(0);
+});
+
+/**
+ * Task 17b (2026-09-21): every line on the cart page links to its page —
+ * the registration line to the registration, the product line to the shop
+ * product page (`Cart\ProductPageUrls`).
+ */
+it('links each cart line to its registration or its shop product page', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
+    $slug = Product::query()->sole()->slug;
+
+    test()->actingAs($user)
+        ->get('/cart')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cart.lines.0.kind', 'product')
+            ->where('cart.lines.0.url', '/shop/'.$slug)
+            ->where('cart.lines.1.kind', 'registration')
+            ->where('cart.lines.1.url', '/my/registrations/'.$registrationId));
 });

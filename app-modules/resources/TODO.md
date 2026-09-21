@@ -14,6 +14,31 @@
       `AdmissionSeatController`, `Pick.vue`'s per-ticket mode (`maxPlaces`),
       per-ticket rows in `SeatSummarySlot`, and `TicketSeatSlot` on the
       ticket page.
+- [x] Seat picker usable by mouse, swap on click, list behind an
+      Accessibility toggle, hover labels (2026-09-21 bugfix round, Task 1):
+      `useScenePointer` reports an undragged primary `pointerup` as a world
+      point and the scene resolves it with the pure `hitTestPlaces`
+      (nearest centre within the 44 px radius, or inside a large place's
+      box) — the per-place `@click` never fired under the svg's pointer
+      capture, and the enlarged invisible hit circles let the last-painted
+      seat swallow a dense row's taps. A free place at the cap is the
+      `swap` reason (`selectWithSwap`: oldest out, quantity 1 replaces);
+      `limit-reached` and `toggleSelection` are gone. The list of places as
+      buttons is off by default behind `SeatPickPanel.vue`'s
+      `aria-pressed` "Accessibility" button before the scene in DOM order,
+      focus moving into the list when revealed. Per-seat `<text>` replaced
+      by a `<title>` tooltip and `aria-label` per place `<g>`; groups and
+      fixtures get labels in `PlanBackdrop.vue` above the
+      `CONTAINER_LABEL_MM` threshold. `Pick.vue` split into
+      `SeatPickPanel`, `SeatPickForm` and `useAvailabilityPoll`;
+      `SceneZoomControls` out of the scene. Swap guarded in
+      `SeatPickPageTest` and `AdmissionSeatControllerTest`.
+- [ ] Follow-ups from that round: `PlanBackdrop`'s group and fixture
+      labels sit on the unrotated bbox (`geometry.ts` docblock), so a
+      rotated row's name lands beside, not above, it; the editor's
+      `PlanCanvas.vue` still gets a `toggle` emit from the scene on a tap
+      with the pan tool (harmless, unbound) — a `claim`-less scene could
+      skip the hit test entirely.
 - [ ] Extract the eligibility query and race handling shared by
       `AssignPlacesToRegistration` and `AssignPlaceToAdmission` into a
       concern (#292 follow-up; the plan asked for it, the two copies are
@@ -78,6 +103,14 @@
       than blocking the slice on it, but the entry itself was never
       written until now.
 
+- [ ] The picker's event link (Task 17b) is not gated on landing-page
+      visibility the way Event's own hero and countdown blocks are
+      (`isVisibleOnLanding()`): Resources projects name and slug from
+      `EventCreated`/`EventRenamed` and hears nothing about publication
+      state. A confirmed registrant's event is practically always visible,
+      so this stays a note until Event emits a visibility change worth
+      projecting.
+
 ## Backlog
 
 Tracked in the "Nach Event" issue (design 2026-09-10 §14): floors and
@@ -94,6 +127,12 @@ event (#90).
 
 ## Done
 
+- [x] The seat picker names and links its event (bugfix round 2026-09-21,
+      Task 17b): `SeatClaimData.eventName`/`eventSlug` from
+      `ResourceEventWindow` (Resources' own projection, ADR-0004), both
+      controllers pass the window, `seating/Pick.vue`'s heading links the
+      name to the landing page when a slug is known. `SeatPickPageTest`,
+      `AdmissionSeatControllerTest`.
 - [x] Seating (#80, S0–S6, 2026-09-10). S0 refactors: per-booking idempotency
       and `n` unit bookings in `FulfilResourceClaims`, unit-mode quantity guard,
       cancellation and rejection listeners (ungated, ADR-0060), amendment

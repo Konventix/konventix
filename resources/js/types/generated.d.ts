@@ -14,8 +14,9 @@ declare namespace Konventix {
             export type ClaimLandingData = {
                 readonly linkId: string;
                 readonly eventName: string | null;
+                readonly eventSlug: string | null;
                 readonly role: string;
-                readonly managerName: string | null;
+                readonly managerUsername: string | null;
                 readonly intendedEmail: string | null;
                 readonly expiresAt: string;
                 readonly alreadyHolderOfAnother: boolean;
@@ -34,7 +35,7 @@ declare namespace Konventix {
                 readonly role: string;
                 readonly state: string;
                 readonly holderUserId: string | null;
-                readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly isSelf: boolean;
                 readonly checkedIn: boolean;
                 readonly invite: Konventix.Admission.Data.InviteStateData | null;
@@ -44,9 +45,10 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly eventId: string;
                 readonly eventName: string;
+                readonly eventSlug: string | null;
                 readonly role: string;
                 readonly state: string;
-                readonly holderName: string | null;
+                readonly holderUsername: string | null;
             };
             export type TicketManagerData = {
                 readonly registrationId: string;
@@ -66,7 +68,7 @@ declare namespace Konventix {
                 readonly role: string;
                 readonly state: string;
                 readonly validRange: string;
-                readonly holderName: string;
+                readonly holderUsername: string | null;
                 readonly isHolder: boolean;
                 readonly isManager: boolean;
                 readonly checkedIn: boolean;
@@ -116,6 +118,16 @@ declare namespace Konventix {
                 readonly variantId: string;
                 readonly quantity: number;
             };
+            export type BillingPartyData = {
+                readonly organizationName: string | null;
+                readonly recipientName: string | null;
+                readonly email: string | null;
+                readonly addressLine: string | null;
+                readonly postalCode: string | null;
+                readonly city: string | null;
+                readonly countryCode: string | null;
+                readonly vatId: string | null;
+            };
             export type CartData = {
                 readonly lines: Konventix.Commerce.Data.CartLineData[];
                 readonly totalNet: string;
@@ -136,6 +148,7 @@ declare namespace Konventix {
                 readonly lineGross: string;
                 readonly canChangeQuantity: boolean;
                 readonly maxQuantity: number | null;
+                readonly url: string | null;
             };
             export type CartLineQuantityData = {
                 readonly quantity: number;
@@ -182,12 +195,35 @@ declare namespace Konventix {
                 readonly lines: Konventix.Commerce.Data.MyOrderLineData[];
                 readonly creditNotes: Konventix.Commerce.Data.MyCreditNoteData[];
             };
+            export type MyOrderDetailData = {
+                readonly id: string;
+                readonly placedAt: string;
+                readonly settlesType: string;
+                readonly settlesId: string;
+                readonly settlesLabel: string;
+                readonly status: Konventix.Commerce.Enums.OrderStatus;
+                readonly currency: string;
+                readonly totalNet: string;
+                readonly totalTax: string;
+                readonly totalGross: string;
+                readonly invoiceNumber: string | null;
+                readonly invoicePaid: boolean;
+                readonly payUrl: string | null;
+                readonly documentUrl: string | null;
+                readonly lines: Konventix.Commerce.Data.MyOrderLineData[];
+                readonly creditNotes: Konventix.Commerce.Data.MyCreditNoteData[];
+                readonly paymentStatus: Konventix.Commerce.Enums.PaymentStatus | null;
+                readonly paidAt: string | null;
+                readonly billingParty: Konventix.Commerce.Data.BillingPartyData | null;
+                readonly repayDueOn: string | null;
+            };
             export type MyOrderLineData = {
                 readonly label: string;
                 readonly quantity: number;
                 readonly lineGross: string;
                 readonly kind: string | null;
                 readonly registrationUrl: string | null;
+                readonly productUrl: string | null;
             };
             export type OperationsNoticeData = {
                 readonly kind: Konventix.Commerce.Enums.OperationsNoticeKind;
@@ -209,6 +245,7 @@ declare namespace Konventix {
                 readonly paid: boolean;
                 readonly reservationUntil: string | null;
                 readonly ordersUrl: string;
+                readonly orderUrl: string;
                 readonly payUrl: string | null;
             };
             export type OrderReversalData = {
@@ -230,6 +267,7 @@ declare namespace Konventix {
                 readonly reason: string;
                 readonly retryUrl: string;
                 readonly ordersUrl: string;
+                readonly orderUrl: string;
                 readonly payBy: string | null;
             };
             export type PaymentReversedMailData = {
@@ -241,6 +279,7 @@ declare namespace Konventix {
                 readonly dueOn: string;
                 readonly payUrl: string | null;
                 readonly ordersUrl: string;
+                readonly orderUrl: string;
             };
             export type ProductData = {
                 readonly id: string;
@@ -283,6 +322,7 @@ declare namespace Konventix {
                 readonly expiresAt: string | null;
                 readonly cartUrl: string | null;
                 readonly ordersUrl: string | null;
+                readonly orderUrl: string | null;
             };
             export type RegistrationSettlementData = {
                 readonly orderId: string;
@@ -295,6 +335,7 @@ declare namespace Konventix {
                 readonly issuedOn: string | null;
                 readonly dueOn: string | null;
                 readonly documentUrl: string | null;
+                readonly orderUrl: string | null;
             };
             export type SaveProductData = {
                 readonly name: string;
@@ -513,7 +554,8 @@ declare namespace Konventix {
             export type PublicCommentData = {
                 readonly id: string;
                 readonly body: string;
-                readonly authorName: string;
+                readonly authorUsername: string | null;
+                readonly authorProfileUrl: string | null;
                 readonly postedAt: string;
                 readonly isMine: boolean;
                 readonly reactionCount: number;
@@ -526,7 +568,8 @@ declare namespace Konventix {
                 readonly teaser: string | null;
                 readonly body: string | null;
                 readonly urgency: Konventix.Content.Enums.Urgency | null;
-                readonly authorName: string | null;
+                readonly authorUsername: string | null;
+                readonly authorProfileUrl: string | null;
                 readonly publishedAt: string | null;
                 readonly commentsEnabled: boolean;
             };
@@ -563,6 +606,40 @@ declare namespace Konventix {
                 readonly reentryPolicy: Konventix.Event.Enums.ReentryPolicy;
                 readonly predecessorEventId: string | null;
                 readonly bannerMediaId: string | null;
+                readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
+            };
+            export type OpeningPeriodData = {
+                readonly dayOfWeek: number;
+                readonly opensAt: string;
+                readonly closesAt: string;
+            };
+            export type VenueData = {
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly addressLine2: string | null;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly countryCode: string;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
+                readonly accessNotes: string | null;
+                readonly openingTimes: Konventix.Event.Data.OpeningPeriodData[];
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly entryLatitude: number | null;
+                readonly entryLongitude: number | null;
+                readonly seatPlanReference: string | null;
+                readonly publicTransport: string | null;
+                readonly parkingSpots: Konventix.Event.Data.VenuePlaceData[];
+                readonly loadingZones: Konventix.Event.Data.VenuePlaceData[];
+                readonly imageMediaIds: string[];
+                readonly primaryMediaId: string | null;
+            };
+            export type VenuePlaceData = {
+                readonly label: string;
+                readonly address: string | null;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
             };
             namespace Blocks {
                 export type CountdownBlockData = {
@@ -574,6 +651,7 @@ declare namespace Konventix {
                     readonly label: string | null;
                     readonly eventName: string | null;
                     readonly targetIso: string | null;
+                    readonly slug: string | null;
                 };
                 export type EventHeroBlockData = {
                     readonly eventId: string;
@@ -585,10 +663,12 @@ declare namespace Konventix {
                     readonly endsAt: string | null;
                     readonly timezone: string | null;
                     readonly venueCity: string | null;
+                    readonly slug: string | null;
                 };
             }
         }
         namespace Enums {
+            export type AttendeeListVisibility = 'off' | 'members' | 'public';
             export type EventLifecycleState =
                 | 'draft'
                 | 'announced'
@@ -647,12 +727,19 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly acknowledgedClosedAccountHistoryStaysBehind: boolean;
             };
+            export type PasskeyData = {
+                readonly id: string;
+                readonly name: string;
+                readonly authenticator: string | null;
+                readonly lastUsedAt: string | null;
+                readonly createdAt: string;
+            };
             export type PasswordResetMailData = {
                 readonly resetUrl: string;
                 readonly validMinutes: number;
             };
             export type PasswordUpdateData = {
-                readonly current_password: string;
+                readonly current_password: string | null;
                 readonly password: string;
             };
             export type ProfileUpdateData = {
@@ -664,6 +751,7 @@ declare namespace Konventix {
                 readonly socialLinks: Record<string, string> | null;
                 readonly visibility: string;
                 readonly timezone: string | null;
+                readonly listedInAttendees: boolean;
             };
             export type RegisterData = {
                 readonly name: string;
@@ -678,6 +766,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly ipAddress: string | null;
                 readonly userAgent: string | null;
+                readonly device: string;
                 readonly lastActiveAt: string;
                 readonly isCurrentDevice: boolean;
             };
@@ -731,6 +820,8 @@ declare namespace Konventix {
                 smtpUsername: string | null;
                 smtpPassword: string | null;
                 smtpScheme: string | null;
+                mailQuotaPerHour: number | null;
+                mailQuotaPerDay: number | null;
             };
             export type MessageLogDetailData = {
                 readonly id: string;
@@ -837,6 +928,7 @@ declare namespace Konventix {
                 | 'messaging.manage-sender-identity'
                 | 'messaging.view-suppression-list'
                 | 'messaging.manage-suppression-list';
+            export type TopicAudience = 'participant' | 'operator';
         }
     }
     namespace Platform {
@@ -868,6 +960,33 @@ declare namespace Konventix {
                 logoAlt: string | null;
                 faviconUrl: string | null;
             };
+            export type BrandMenuData = {
+                brandId: string;
+                items: Konventix.Platform.Data.BrandMenuItemData[];
+            };
+            export type BrandMenuEntryData = {
+                readonly label: string;
+                readonly url: string | null;
+                readonly external: boolean;
+                readonly newTab: boolean;
+                readonly children: Konventix.Platform.Data.BrandMenuEntryData[];
+            };
+            export type BrandMenuItemData = {
+                key: string;
+                kind: Konventix.Platform.Enums.BrandMenuItemKind;
+                label: string | null;
+                pageId: string | null;
+                url: string | null;
+                parentKey: string | null;
+                opensInNewTab: boolean;
+            };
+            export type BrandMenuPageOptionData = {
+                readonly id: string;
+                readonly title: string;
+                readonly slug: string;
+                readonly published: boolean;
+                readonly visibility: Konventix.Platform.Enums.PageVisibility;
+            };
             export type BrandStorageSettingsData = {
                 useOwnStorage: boolean;
                 bucket: string | null;
@@ -888,6 +1007,13 @@ declare namespace Konventix {
             export type BrandThemeData = {
                 tokens: Record<string, string>;
                 darkTokens: Record<string, string>;
+            };
+            export type BrandThemeExportData = {
+                format: string;
+                tokens: Record<string, string>;
+                darkTokens: Record<string, string>;
+                exportedAt: string | null;
+                brand: string | null;
             };
             export type ConsoleSelectionData = {
                 readonly brandId: string | null;
@@ -981,6 +1107,8 @@ declare namespace Konventix {
                 readonly title: string;
                 readonly slug: string;
                 readonly published: boolean;
+                readonly visibility: Konventix.Platform.Enums.PageVisibility;
+                readonly inMenu: boolean;
                 readonly publicUrl: string | null;
                 readonly blocks: Konventix.Platform.Data.Blocks.BlockData[];
             };
@@ -1025,6 +1153,8 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly published: boolean;
                 readonly blocks: Konventix.Platform.Data.Blocks.BlockData[];
+                readonly visibility: Konventix.Platform.Enums.PageVisibility;
+                readonly showInMenu: boolean | null;
             };
             namespace Blocks {
                 export type BlockData = {
@@ -1076,9 +1206,11 @@ declare namespace Konventix {
             }
         }
         namespace Enums {
+            export type BrandMenuItemKind = 'page' | 'url' | 'parent';
             export type CookieCategory = 'necessary' | 'functional';
             export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
             export type FooterLinkKind = 'url' | 'dialog';
+            export type PageVisibility = 'public' | 'members' | 'registrants';
             export type Permission =
                 | 'platform.access-admin'
                 | 'platform.view-brands'
@@ -1095,6 +1227,7 @@ declare namespace Konventix {
                 | 'platform.manage-storage-settings'
                 | 'platform.manage-operator'
                 | 'platform.manage-footer-links'
+                | 'platform.manage-brand-menu'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';
             export type TimeFormat = '24h' | '12h';
@@ -1102,6 +1235,20 @@ declare namespace Konventix {
     }
     namespace Registration {
         namespace Data {
+            export type AttendeeData = {
+                readonly username: string;
+                readonly profileUrl: string | null;
+            };
+            export type EventAttendeesData = {
+                readonly eventName: string;
+                readonly eventUrl: string;
+                readonly url: string;
+                readonly visibility: string;
+                readonly count: number;
+                readonly namesVisible: boolean;
+                readonly namedCount: number;
+                readonly attendees: Konventix.Registration.Data.AttendeeData[];
+            };
             export type GrantData = {
                 readonly kind: Konventix.Registration.Enums.GrantKind;
                 readonly role: string;
@@ -1114,6 +1261,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly eventId: string;
                 readonly eventName: string;
+                readonly eventSlug: string | null;
                 readonly typeName: string;
                 readonly status: string;
                 readonly paymentStatus: string;
@@ -1135,6 +1283,7 @@ declare namespace Konventix {
                 readonly onSale: boolean;
                 readonly salesStart: string | null;
                 readonly eventName: string | null;
+                readonly eventSlug: string | null;
             };
             export type QuotaData = {
                 readonly name: string;
@@ -1149,6 +1298,7 @@ declare namespace Konventix {
                 readonly confirmationGate: string;
                 readonly price: Konventix.Registration.Data.PriceDeclarationData | null;
                 readonly termsDays: number;
+                readonly maxQuantity: number;
             };
             export type RegistrationMailData = {
                 readonly registrationTypeName: string;
@@ -1170,6 +1320,7 @@ declare namespace Konventix {
                 readonly settlement: Konventix.Registration.Enums.RegistrationSettlement;
                 readonly confirmationGate: Konventix.Registration.Enums.ConfirmationGate;
                 readonly termsDays: number;
+                readonly maxQuantityPerRegistration: number | null;
                 readonly grants: Konventix.Registration.Data.GrantData[];
                 readonly priceDeclaration: Konventix.Registration.Data.PriceDeclarationData | null;
                 readonly quotaIds: string[];
@@ -1185,6 +1336,17 @@ declare namespace Konventix {
                 readonly billingCity: string | null;
                 readonly billingCountryCode: string | null;
                 readonly billingVatId: string | null;
+                readonly quantity: number;
+            };
+            export type TicketsForEventBlockData = {
+                readonly eventId: string;
+                readonly heading: string | null;
+            };
+            export type TicketsForEventResolvedData = {
+                readonly found: boolean;
+                readonly heading: string | null;
+                readonly eventName: string | null;
+                readonly offers: Konventix.Registration.Data.PublicOfferData[];
             };
         }
         namespace Enums {
@@ -1415,6 +1577,8 @@ declare namespace Konventix {
                 readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
                 readonly quantity: number;
                 readonly state: Konventix.Resources.Enums.ClaimState;
+                readonly eventName: string | null;
+                readonly eventSlug: string | null;
             };
             export type SeatPickerData = {
                 readonly registrationId: string;

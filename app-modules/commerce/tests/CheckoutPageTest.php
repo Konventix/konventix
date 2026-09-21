@@ -99,6 +99,8 @@ function checkoutPageOrder(bool $stripeConnected = true): array
         'order_id' => $order->id,
         'label' => 'Weekend ticket',
         'line_gross' => '119.00',
+        'settles_kind' => 'registration',
+        'settles_ref' => $registrationId,
     ]);
 
     $account = null;
@@ -128,6 +130,8 @@ it('shows the order summary for a registration ULID', function (): void {
             ->component('pay/Show')
             ->where('order.totalGross', '119.00')
             ->where('order.lines.0.label', 'Weekend ticket')
+            // Task 17b (2026-09-21): the line links its registration.
+            ->where('order.lines.0.registrationUrl', '/my/registrations/'.$registrationId)
             ->has('accounts', 1)
             ->where('accounts.0.provider', 'stripe')
             ->where('paymentStatus', null));
@@ -158,6 +162,16 @@ it('starts the hosted checkout and hard-redirects to the provider', function ():
         ->assertRedirect('https://checkout.stripe.test/session');
 
     expect(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(1);
+
+    // Bugfix round 2026-09-21, Task 3: the provider sends the payer back to
+    // the order's own page — success, cancel and failure alike — not to
+    // this pay page, so every hosted checkout lands in one place.
+    /** @var CheckoutPageTestFakeStripe $stripe */
+    $stripe = app(StripeApi::class);
+
+    expect($stripe->sessions[0]['success_url'])->toStartWith('http')
+        ->and($stripe->sessions[0]['success_url'])->toEndWith('/my/orders/'.$order->id)
+        ->and($stripe->sessions[0]['cancel_url'])->toBe($stripe->sessions[0]['success_url']);
 });
 
 it('refuses to start a checkout for a settled order', function (): void {

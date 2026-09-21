@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/vue3';
 import SecurityController from '@/actions/Konventix/Identity/Http/Controllers/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import PasskeyList from '@/components/PasskeyList.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import SessionList from '@/components/SessionList.vue';
 import TwoFactorAuthentication from '@/components/TwoFactorAuthentication.vue';
@@ -11,12 +12,16 @@ import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/security';
 
 type Props = {
+    hasPassword: boolean;
     passwordRules: string;
     canManageTwoFactor: boolean;
     twoFactorEnabled?: boolean;
     twoFactorConfirming?: boolean;
     requiresConfirmation?: boolean;
     sessions: Konventix.Identity.Data.SessionData[];
+    sessionsAvailable: boolean;
+    canManagePasskeys: boolean;
+    passkeys?: Konventix.Identity.Data.PasskeyData[];
 };
 
 const props = defineProps<Props>();
@@ -41,8 +46,12 @@ defineOptions({
     <div class="space-y-6">
         <Heading
             variant="small"
-            title="Update password"
-            description="Ensure your account is using a long, random password to stay secure"
+            :title="props.hasPassword ? 'Update password' : 'Set password'"
+            :description="
+                props.hasPassword
+                    ? 'Ensure your account is using a long, random password to stay secure'
+                    : 'This account signs in through a linked account only. Set a password to also sign in with your e-mail address.'
+            "
         />
 
         <Form
@@ -59,7 +68,7 @@ defineOptions({
             class="space-y-6"
             v-slot="{ errors, processing }"
         >
-            <div class="grid gap-2">
+            <div v-if="props.hasPassword" class="grid gap-2">
                 <Label for="current_password">Current password</Label>
                 <PasswordInput
                     id="current_password"
@@ -120,6 +129,16 @@ defineOptions({
             />
         </div>
 
+        <div v-if="canManagePasskeys" class="space-y-6 border-t pt-6">
+            <Heading
+                variant="small"
+                title="Passkeys"
+                description="Sign in with your device's screen lock or a security key"
+            />
+
+            <PasskeyList :passkeys="passkeys ?? []" />
+        </div>
+
         <div class="space-y-6 border-t pt-6">
             <Heading
                 variant="small"
@@ -127,7 +146,11 @@ defineOptions({
                 description="Manage and revoke your active sessions"
             />
 
-            <SessionList :sessions="sessions" />
+            <SessionList v-if="sessionsAvailable" :sessions="sessions" />
+            <p v-else class="text-sm text-muted-foreground" role="status">
+                This installation does not keep a list of sessions, so there is
+                nothing to show or revoke here.
+            </p>
         </div>
     </div>
 </template>

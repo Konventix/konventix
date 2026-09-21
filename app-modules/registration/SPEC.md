@@ -36,7 +36,14 @@ is entitled to what*; other modules materialize those entitlements.
   (#218).
 - **`Registration`** — the contractual act itself. Carries the invoice
   recipient (which may be an organization rather than the submitting user), the
-  registration status, and the answers given on the registration form.
+  registration status, the answers given on the registration form, and
+  `quantity`: how many units of the offer this act buys. Quantity is a
+  Registration fact chosen at submission and never edited afterwards —
+  not in the cart, not on the order — bounded by the type's
+  `max_quantity_per_registration` (nullable, null means one, so a type opts
+  in) and by what the type's quotas still have left. It multiplies the quota
+  units held, the settlement line's quantity and every grant's own
+  multiplicity.
   `registrant_user_id` is required, never nullable: **D-REG-08**
   (`docs/inventory/decision-log.md` Round 5) settled that registrants must
   hold an account in Phase 1 — guest registration (a registrant with no
@@ -61,8 +68,15 @@ is entitled to what*; other modules materialize those entitlements.
   invoice, or any disturbance to the immutable original (ADR-0031).
 - **`Quota`** — a standalone entity, not a column on a type. Quotas are
   consumed and released by registrations and may be referenced by more than one
-  `RegistrationType`. An amendment consumes one unit per added admission, and
-  cancellation releases the submission's unit *plus* every amended one.
+  `RegistrationType`. A submission consumes `registrations.quantity` units
+  (one, unless the type opted into a larger
+  `max_quantity_per_registration`), an amendment consumes one unit per added
+  admission, and cancellation releases the submission's own `quantity`
+  *plus* every amended one — consume and release are symmetric or capacity
+  leaks. A submission asking for more units than remain is refused as a
+  `quantity` form error naming what is left; a submission that finds
+  *nothing* left still queues on the waitlist, which keeps its one-unit
+  semantics (a promotion holds one unit and a conversion buys one).
   `resource_type_id` (design §12b, #282) is an optional, nullable link to a
   Resources seat category — a plain ULID, no FK (ADR-0014) — set on the quota
   form so one quota can be a category's ceiling: `AdjustQuotaOnPlaceSupplyChanged`
@@ -72,7 +86,11 @@ is entitled to what*; other modules materialize those entitlements.
 - **Grant definitions** — how many admissions of which role, which resource
   claims, and which seating (categories, mode, number of places) a confirmed
   registration of a given type is entitled to. The definition lives here; the
-  resulting admissions, bookings and seat claims do not. `grants` is one of the
+  resulting admissions, bookings and seat claims do not. A grant's
+  `quantity` is the per-unit multiplicity; the registration's own quantity
+  multiplies it **once**, in `ConfirmRegistration`'s `RegistrationConfirmed`
+  payload, so Admission, Resources and Community read the final count and
+  never learn that a registration has a quantity at all. `grants` is one of the
   axes `GuardsTypeConfiguration` freezes once a type has registrations
   (ADR-0060), so a seating grant is an operational ordering constraint, not
   something added after the fact: it must be on the type before the type sells
@@ -110,8 +128,8 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `RegistrationSubmitted` | A registration form is accepted and persisted | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `settlement`, `confirmation_gate`, `submitted_at` |
 | `RegistrationApproved` | A reviewer approves a registration on an `approval: required` type | `registration_id`, `approved_by_user_id`, `approved_at` |
 | `RegistrationRejected` | A reviewer rejects it | `registration_id`, `rejected_by_user_id`, `reason_code`, `rejected_at` |
-| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only) |
-| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218) |
+| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else |
+| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218) |
 | `RegistrationAmended` | Grants are added to an already-confirmed registration (ADR-0036). Always emitted; the money side is separate and conditional, so a free amendment — crew that comes with an exhibitor's package — emits only this | `registration_id`, `amendment_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `grants` (**only the added** grants, same scalar shape as `RegistrationConfirmed`), `amended_at` |
 | `RegistrationCancelled` | The contractual act is cancelled by organizer or registrant | `registration_id`, `cancelled_by_user_id`, `reason_code`, `cancelled_at` |
 | `RegistrationPaymentStatusChanged` | The independent payment status field moves | `registration_id`, `brand_id`, `previous_status`, `status`, `changed_at` |
@@ -133,7 +151,8 @@ maintains from them.
 | `OrderCancelled`, `OrderLineCancelled`, `OrderRefunded` (ADR-0057 point 5) | Commerce | The order no longer stands at all, so the contractual act ends too: `OrderCancelled` with reason `reversal_unpaid` (the repayment deadline passed and Commerce's sweep cancelled) cancels through `CancelRegistration` with reason `payment_reversed`, and `OrderRefunded` with `whole: true` does the same with reason `order_refunded` — the gap ADR-0037 left open. `OrderLineCancelled` is the per-line counterpart for a cart order, whose own `OrderCancelled` cannot say which lines it undid, exactly as `OrderLineSettled` is to `OrderPaid`. `CancelRegistrationOnOrderLineCancelled` now maps two reasons — `reversal_unpaid` to `payment_reversed` and `order_refunded` (a cart order's whole refund) to `order_refunded` — the same codes the order-level listener writes, so the audit column does not depend on which kind of order paid. Either way the quota is released and the waitlist promotes. Any other cancellation reason, a `product` line, and a partial refund leave the registration standing |
 | `RegistrationLinePlacedInCart` | Commerce | #210: with `commerce:shop` on, an `instant` settlement becomes a cart line instead of an order (ADR-0047 point 3). `RecordCartHoldOnLinePlaced` stamps `registrations.cart_hold_expires_at` from the event so the confirmation mail can name the cart and its reservation without reading `cart_lines` (ADR-0004) |
 | `CartLineExpired`, `CartLineRemoved` | Commerce | ADR-0047 point 3: a registration-kind cart line that dies — its twenty-minute reservation lapsed, or the person removed it themselves — cancels the still-pending registration it was holding (`payment_status: pending`, not already cancelled) and releases whatever quota units it consumed, through the existing `CancelRegistration`. Only a `registration`-kind line concerns this module; a `product` line is Commerce's own business |
-| `UserProfileUpdated` (proposed) | Identity | Maintain the registrant read model (display name, contact) used in registration lists |
+| `UserProfileUpdated` | Identity | Maintain the registrant read model (`Models\Registrant`: display name, contact, and — ADR-0064 §6 — `username` and `listed`, the handle a name on the attendee list is and the person's opt-in to be named there) used in registration lists and by `Attendees\PublicAttendees` |
+| `EventAttendeeListPolicyChanged` | Event | Project the per-event attendee-list switch onto `EventSummary.attendee_list_visibility` (`off`/`members`/`public`, ADR-0064): the `event.landing` card `registration/EventAttendees` and `GET /events/{slug}/attendees` show the count under the switch alone and names only with the registrant's opt-in — confirmed registrations, one entry per person, username only, profile link only where Community is active |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler |
 | `EventCreated`, `EventDetailsUpdated`, `EventAnnounced`, `EventPublished`, `EventArchived`, `EventRescheduled`, `VenueAssigned`, `VenueUpdated`, `VenueUnassigned` | Event | Maintain the event read model (`Models\EventSummary`, projected by `Listeners\ProjectEventSummary`) behind the type editor's event picker and behind `/shop`: name, slug, `visibility`, `public_since` (set by `EventAnnounced`/`EventPublished`, never cleared), `archived_at`, and — design doc §13, 2026-09-11 amendment — `starts_at`/`ends_at`/`timezone` and the primary venue's `venue_label`/`venue_id`, feeding the confirmation mail's calendar attachment (`Konventix\Platform\Calendar\CalendarFile`) without this module ever importing Event, and `banner_media_id` (#292, carried by `EventCreated`/`EventDetailsUpdated`, null clears it) which heads every lifecycle mail. Together `public_since IS NOT NULL AND visibility = 'public' AND archived_at IS NULL` is `Event::scopeListedPublicly()` — the rule a *listing* surface owes, stricter than `isVisibleOnLanding()` — which is what keeps a draft, an unlisted or an archived event's offers off `/shop` (#240). `EventUnpublished` is deliberately **not** projected: it returns the event to `Announced`, where its landing page still sells. `EventDetailsUpdated` carries no times and `EventRescheduled` carries no name/slug, so each patches only its own fields — neither erases what the other set — and, unlike Admission's copy of this same table, `handleRescheduled()` here never creates a row: Registration is a Core module, so every event already has one from `handleCreated()` by the time any reschedule can reach it. Only the *primary* venue is projected (`VenueAssigned.isPrimary`); `VenueUpdated` (no `eventId`) patches every row pointing at the renamed venue, and `VenueUnassigned` clears `venue_label`/`venue_id` only when it names the venue this row currently points at |
 | `ResourceBookingReleased` (proposed) | Resources | Release the matching resource claim when a booking is given up upstream |

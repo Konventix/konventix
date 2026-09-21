@@ -34,13 +34,19 @@ scalars and ULIDs, which is exactly what the rule asks for.
   gone, and a typed payload (title, body, URL, tag) rendered by the static
   `push-sw.js` worker — never a free-form array.
 - **Topics and preferences** (ADR-0041, D-MSG-05/06): modules declare topics at
-  boot (key, label, default channels, `suppressible`, `digestable`) in the
-  `TopicRegistry`, exactly as they declare templates. A send names its topic;
-  `SendMessage` fans out one envelope per default channel intersected with the
-  recipient's stored preferences. Preference rows live *here* — the module that
-  applies the rule stores it, so an unsubscribe has no consistency window. The
-  preference page (`settings/notifications`) renders from the registry: a new
-  notification kind is one declaration, no migration, no settings-page edit.
+  boot (key, label, default channels, `suppressible`, `digestable`, `audience`)
+  in the `TopicRegistry`, exactly as they declare templates. A send names its
+  topic; `SendMessage` fans out one envelope per default channel intersected
+  with the recipient's stored preferences. Preference rows live *here* — the
+  module that applies the rule stores it, so an unsubscribe has no consistency
+  window. The preference page (`settings/notifications`) renders from the
+  registry: a new notification kind is one declaration, no migration, no
+  settings-page edit. `audience` (`TopicAudience::Participant`, the default,
+  or `Operator`) says which inbox the topic's in-app rows belong to — the
+  brand host's participant inbox or the console bell on the operator's admin
+  host (`Inbox\InboxScope`) — and the preference page offers an operator topic
+  only to an account holding `platform.access-admin` on the operator's team
+  (`Topics\VisibleTopics`). `commerce.operations` is the first operator topic.
 - **Digest windows and quiet hours** (ADR-0041 point 5): a digestable topic's
   send is written `held` — visible in the log, never dropped — with a
   `hold_until` at the end of its 30-minute window per (recipient, channel);
@@ -50,6 +56,25 @@ scalars and ULIDs, which is exactly what the rule asks for.
   coalesces several into one `messaging.digest` message listing each item's
   rendered subject; member rows keep `digest_message_id` so "did they get it"
   stays answerable. `urgent` bypasses both.
+- **Mail quota** (bugfix round 2026-09-21, Task 14): how much mail one
+  SMTP account may send per hour and per day before the provider refuses
+  it — netcup's webhosting, which the default transport sits behind,
+  allows 100 recipients an hour and 500 a day (`config/messaging.php`,
+  `MAIL_QUOTA_PER_HOUR` / `MAIL_QUOTA_PER_DAY`). `Mail\MailQuota` counts
+  mail the transport accepted per budget and window in cache counters
+  (`h:<YmdH>` in UTC, `d:<Ymd>` in the brand's mail-settings timezone or
+  UTC), and `SendMessage` holds a non-urgent mail envelope that would
+  cross either limit — `held`, `hold_reason = mail_quota`, `hold_until` at
+  the start of the next free window — beside the digest hold; the
+  `messaging:flush-held` sweep releases quota holds as themselves, never
+  coalesced, and re-checks the quota as it releases any mail so an
+  exhausted window re-holds instead of bursting. A brand with its own
+  transport has its own budget (overridable on its settings row); brands
+  on the application's default mailer share one. In-app and push never
+  wait; `urgent` bypasses the hold but still counts. Observed as
+  `mail_quota_held_total`, `mail_quota_used` and `mail_quota_limit` (per
+  brand and window, every brand on every scrape) and the
+  `KonventixMailQuotaExhausted` alert (ADR-0059).
 - **Templates**: template keys registered by the owning module at boot,
   per-brand overrides, localisation per recipient locale, and rendering against
   a typed payload rather than a free-form array (ADR-0009,
@@ -138,7 +163,13 @@ scalars and ULIDs, which is exactly what the rule asks for.
   (lessons-from-lancore #5) — then stays current via `notification.received`
   broadcast on the recipient's private channel over Reverb (ADR-0025).
   Rendering-time filtering for inactive modules (D-BATCH-7) applies at read,
-  not at send.
+  not at send. The feed, the inbox page and the read endpoints serve one
+  audience per host (`Inbox\InboxScope`): the current brand's
+  participant-topic rows on a brand host; on the operator's admin host — where
+  no brand resolves and `BrandScope` hardens to nothing (ADR-0029) — the
+  operator-topic rows of the signed-in recipient across that operator's brands,
+  read through `withoutBrandScope()` and never another operator's. A stored
+  URL is always absolute, composed by the producer for the host it opens on.
 - **Delivery log**: attempts, provider message identifiers, deliveries, bounces
   and complaints, plus the suppression list built from hard bounces and spam
   complaints. Infrastructure, not a domain record — it exists so a support

@@ -6,7 +6,13 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
-(nothing outstanding for Phase 1 — see Done)
+- [x] A registration cart line carries the registration's own quantity
+      (bugfix round 2026-09-21, Task 19): `PlaceRegistrationLineInCart`
+      takes it from the settlement request's lines — where they agree on
+      one — and keeps `unit_amount_net` per unit, so the cart and the
+      checkout multiply it like any product line. `ChangeCartLineQuantity`
+      still refuses the line: the registration holds exactly that many
+      quota units, so the number is not the cart's to change.
 
 ## Backlog (Phase 2 — release scope, invoice-settled registrations are a definition-of-done item)
 
@@ -160,9 +166,31 @@
       published copy in step with Pulse's own default on every upgrade.
 - [ ] Refunding a cart order leaves its product lines' stock_consumed raised on purpose (SPEC, Cart) — if operators keep raising capacity by hand after refunds, give RefundOrder an explicit "return to shelf" option per product line.
 - [x] The shop renders a product's net amount even when price_display is gross. Fixed (PAngV): `ShopProductData.unitAmountGross`, `ShopVariantData.unitAmountGross` and `CartLineData.unitAmountGross` are all computed server-side through `TaxCalculator` (#3). The order button reads "Order with obligation to pay" and the delivery statement is shown on the cart and pay pages (#75) — still open: a separate confirmation step in the cart is a product decision, not built here.
-- [ ] `/my/orders` shows no deadline beside a pay link, for a cart order or a
-      registration order — the only surface `Settlement\PaymentWindow`
-      does not reach (`MyOrderData`).
+- [ ] `/my/orders` and `/my/orders/{order}` show no deadline beside a pay
+      link, for a cart order or a registration order — the only surfaces
+      `Settlement\PaymentWindow` does not reach (`MyOrderData`,
+      `MyOrderDetailData`). The detail page is where a payer lands back from
+      the provider, so it is the better of the two to say "held until …".
+- [x] Every hosted checkout lands on the order's own page (bugfix round
+      2026-09-21, Task 3): `GET /my/orders/{order}` (`commerce.mine.show`,
+      `MyOrdersController::show()`, `MyOrderDetailData`,
+      `commerce/my/Show.vue`), payer-only as a 404 like `/pay/order/{order}`
+      (#185). The cart checkout used to hand every adapter the cart page as
+      the one return URL, and the cart is `checked_out` by then — so paying
+      ended on "Your cart is empty"; the repay page `pay/Order.vue` had no
+      paid branch and greeted a successful payer with the "already settled"
+      refusal. `PlaceOrderFromCart::handle()` now takes a
+      `Closure(Order): string` for the return URL (the order does not exist
+      when the controller calls it) and `CheckoutController::start()`/
+      `startOrder()` return to the same page, so success, cancel and failure
+      all land in one place that branches on the order's state: "Payment
+      received", "Waiting for the payment confirmation from the provider"
+      while the attempt is pending (the cancel path — a provider never
+      reports a cancelled session), or "Pay now". `pay/Order.vue` gained the
+      paid banner anyway, since a mailed link still reaches it. Follow-up:
+      the page reads the order's state once; a payer back before the webhook
+      landed sees "waiting" until they reload — polling the page (Inertia
+      `usePoll`) while `paymentStatus` is pending would close that gap.
 - [ ] Print the refund reason and note on the credit note document. Both are
       recorded on the audit trail and on the refund record today; the
       credit note itself always says "Grund: Erstattung" (#73).
@@ -194,8 +222,41 @@
       needs an owner).
 - [ ] Reverb connection and broadcast metrics once Reverb offers a hook (#173).
 
+- [ ] `pay/Show.vue` (309 lines) and `cart/Show.vue` (428) are over the
+      ~300-line guideline (CLAUDE_extra.md); the cart page was already there
+      before Task 17b added its line links. Extract the order-summary card
+      the three pay/order pages share (`pay/Show.vue`, `pay/Order.vue`,
+      `commerce/my/Show.vue` render the same `MyOrderLineData` list) and the
+      cart's line row.
+
 ## Done
 
+- [x] Every displayed entity links to its page on the payer's surfaces
+      (bugfix round 2026-09-21, Task 17b): `commerce/my/Show.vue`'s heading
+      links the registration an order settles (as the list does);
+      `RegistrationSettlementData` and `RegistrationCartSettlementData`
+      carry `orderUrl` (`/my/orders/{order}`, withheld for a payer-less
+      order the page would 404) so the `registration.mine.show` slot links
+      the invoice number, an "Order details" link and a checked-out cart's
+      order; `MyOrderLineData.productUrl` beside `registrationUrl`, resolved
+      by `Cart\ProductPageUrls` (published product, `commerce:shop` on —
+      the two conditions `shop.show` answers under), and both pay pages now
+      render that Data shape instead of inline line arrays; `CartLineData.url`
+      links each cart line. `MyOrderDetailTest`, `RegistrationSettlementSlotTest`,
+      `CheckoutPageTest`, `OrderRepayPageTest`, `CartCheckoutTest`.
+- [x] Every operator notice links absolutely and the payer mails land on the
+      order (bugfix round 2026-09-21, Task 9): `Operations\AdminUrl` is the
+      one rule behind the six `commerce.operations` producers (the four
+      `NotifyOperatorsOn*` listeners, `AsksThePspBeforeCancelling`,
+      `ReconcilePayments`) — `OperatorSettings::adminBaseUrlForBrand()` when
+      the operator has an `admin_host`, `config('app.url')` otherwise, never
+      a bare `/admin/...` path; the topic is declared
+      `TopicAudience::Operator`, so its inbox rows show in the console bell,
+      not in a registrant's participant inbox. `OrderConfirmationMailData`,
+      `PaymentFailedMailData` and `PaymentReversedMailData` carry `orderUrl`
+      (`commerce.mine.show` on the brand host); the four payer templates
+      link it beside the "My orders" list, and the payment-failed retry
+      fallback lands on the order too.
 - [x] Metrics for orders, payments, carts, stock and the waiting room in
       `src/Metrics` and `src/Listeners/Metrics` (ADR-0059, #173).
 

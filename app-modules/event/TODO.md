@@ -30,6 +30,28 @@
 
 ## Done
 
+- [x] `CountdownBlock` links the event name (bugfix round 2026-09-21,
+      Task 17b): `CountdownResolvedData.slug` under the hero's rule —
+      set only when `isVisibleOnLanding()`, so a draft's countdown never
+      links to a landing page that 404s; `CountdownBlock.vue` links through
+      Wayfinder's `event.show`. `BlockTypesTest`.
+- [x] The per-event attendee-list switch (bugfix round 2026-09-21, Task
+      15, ADR-0064): `events.attendee_list_visibility`
+      (`Enums\AttendeeListVisibility`, `off`/`members`/`public`, default
+      off) in the event editor beside the re-entry policy, and
+      `Events\EventAttendeeListPolicyChanged` emitted at creation and on
+      every change with the complete current value — the shape of
+      `EventReentryPolicyChanged`, for the same ADR-0004 reason.
+      `event:replay-details` does not re-fire it; Registration's summary
+      column was backfilled once by its own migration instead.
+- [x] The event hero links to the event (2026-09-21 bugfix round, task 8):
+      `Data\Blocks\EventHeroResolvedData` gained `slug`, set only when the
+      event `isVisibleOnLanding()` (null when not found, cross-brand, or a
+      draft — the landing controller would 404 on it), and
+      `components/blocks/EventHeroBlock.vue` renders the whole hero as one
+      `<Link>` to `event.show` named by its heading when the slug is set,
+      the plain `<section>` otherwise. Admission's ticket event band does
+      the same with its `eventSlug`. Pinned in `tests/BlockTypesTest.php`.
 - [x] The event banner (#292): `events.banner_media_id`, a media-library
       ULID owned by the event's brand, picked in the editor (upload from the
       picker included), usage recorded and released like a brand's marks,
@@ -175,3 +197,42 @@
       details, so a read model added after an event already has one — such
       as Admission's `admission_event_summaries` — can still backfill its
       location instead of shipping with a permanently-null `venue_label`.
+- [x] Venues carry what a public page needs, and have one (bugfix round
+      2026-09-21, Task 18). Migration
+      `add_details_images_and_slug_to_venues_table`: a per-brand unique
+      `slug` backfilled deterministically from the name (creation order
+      decides who keeps the bare slug, the later one gets `-2`),
+      `description`, `entry_latitude`/`entry_longitude`,
+      `seat_plan_reference`, `public_transport`, `parking_spots`,
+      `loading_zones`, `image_media_ids`, `primary_media_id`.
+      `Data\VenuePlaceData` behind `Models\Casts\VenuePlacesCast` for the
+      two place lists and `Models\Casts\MediaIdListCast` for the ordered
+      media ULIDs (ADR-0035: ULIDs, no foreign key, usages tracked) — a
+      JSON column only ever behind a typed cast, as `OpeningTimesCast`
+      already was (ADR-0009). `Venue` enforces on every save that the
+      primary picture is one of the venue's own, and
+      `isPubliclyReachable()` answers the public route's visibility
+      question through the new `Event::scopeVisibleOnLanding()`.
+      `VenueData` is `#[TypeScript]` and is now the console's only venue
+      form type; `CreateVenue`/`UpdateVenue` settle the slug, refuse a
+      picture from another brand's library and keep the media library's
+      usage rows in step (`Actions\Concerns\SavesVenueDetails`, modelled on
+      `UpdateEventDetails`).
+- [x] Console: `admin.venues.edit` (`VenueAdminController::edit()`) and
+      `resources/js/pages/admin/venues/Edit.vue` with cards for Details,
+      Description, Coordinates, Getting there, Parking spots, Loading
+      zones, Seat plan reference and Images —
+      `components/admin/VenueImageList.vue` (one `MediaPicker` per slot
+      plus an empty one, move up/down, a "Primary" radio) and one
+      `components/admin/VenuePlacesFields.vue` reused by both place lists.
+      The index's row action is a real `<Link>` to that page (keyboard
+      reachability, .ai/rules/js.md); the create dialog stays and now lands
+      on the edit page. Unsaved-changes guard per ADR-0038.
+- [x] Public: `venue.show` (`GET /venues/{venue:slug}`),
+      `VenueLandingController`, `pages/event/Venue.vue` and a hand-written
+      `components/VenueCarousel.vue` — `aria-roledescription`, labelled
+      slides, named prev/next buttons and dots, arrow/Home/End keys, an
+      `aria-live` status, reduced motion honoured in CSS, and a single
+      picture rendered as a picture with no controls (ADR-0055). Its
+      arithmetic is pure in `resources/js/lib/carousel.ts` with a vitest
+      beside it, as is the image list's in `lib/venueForm.ts`.
