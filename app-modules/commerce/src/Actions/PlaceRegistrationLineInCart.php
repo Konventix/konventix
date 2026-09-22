@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Actions;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
@@ -77,10 +78,18 @@ use Konventix\Commerce\Models\CartLine;
  * index `cart_lines_request_key_unique` is `(cart_id, kind, request_key)`,
  * so a replayed settlement request (a queued retry) finds the line it
  * already created rather than duplicating it — the same discipline
- * `PlaceOrderFromSettlementRequest` already applies to orders.
+ * `PlaceOrderFromSettlementRequest` already applies to orders. The lookup
+ * is deliberately not filtered by `removed_at` (#219): a line inside its
+ * undo window still occupies that unique index, and a retry must find it
+ * rather than collide with it. It is returned as it stands and **not**
+ * restored — a queued retry is the same intent arriving twice, not the
+ * buyer asking for the line back, and only the buyer's own undo puts it
+ * back (`RestoreCartLine`).
  */
 final class PlaceRegistrationLineInCart
 {
+    use LocksTheCartBeforeItsLines;
+
     /**
      * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>  $lines
      * @param  array<string, mixed>  $bindingContext  opaque scalars from the request, stored and never read (ADR-0066 D-CPL-06)
@@ -113,6 +122,12 @@ final class PlaceRegistrationLineInCart
         $this->guardSaleWindow($registrationId, $saleStartsAt, $saleEndsAt);
 
         $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext): CartLine {
+            // The parent row first, before anything writes `cart_lines`
+            // (#233): `OpenCart::for()` above ran outside this transaction,
+            // so two concurrent settlement requests of one buyer are both
+            // holding this same cart.
+            $this->lockCart($cart->getKey());
+
             $first = $lines[0];
 
             // One quantity for the whole line, and only when every request

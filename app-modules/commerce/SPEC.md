@@ -80,6 +80,21 @@ BaFin/ZAG licensing.
   the checkout multiplies — but the registration holds exactly that many
   quota units, so changing the number here would move the money without
   moving the hold.
+  **One lock order for every cart write** (#233,
+  `Actions\Concerns\LocksTheCartBeforeItsLines`): the `ProductVariant` row
+  where there is one, then the `carts` row, then the `cart_lines` writes.
+  `PlaceRegistrationLineInCart`, `AddProductToCart`,
+  `ChangeCartLineQuantity` and `RemoveCartLine` all take the parent lock
+  inside their own transaction, before the first child write — on Postgres
+  the foreign key makes every `cart_lines` write take `FOR KEY SHARE` on the
+  parent and `touchExpiry()` then asks the same row for `FOR NO KEY UPDATE`,
+  so two concurrent writes on one cart each held a share the other's
+  escalation waited for. `OpenCart::for()` runs outside the transaction, so
+  two settlement requests of one buyer really do arrive on the same row.
+  The sweep's own order is the opposite pair — the cart first, then the
+  variants its lines name, which it cannot know before it has read them —
+  and it locks those variants in one pass in `product_variants.id` order,
+  after reading the lines in `position` order.
   **The sweep** (`commerce:expire-carts`, scheduled every fifteen minutes
   with `->withoutOverlapping()`, mirroring
   `Registration\Actions\ExpireWaitlistOffers`) is two passes over the same
@@ -87,7 +102,10 @@ BaFin/ZAG licensing.
   **shopping pass** expires every `open` cart past `expires_at` — a
   product line's stock is released silently, a registration line emits
   `CartLineExpired` so Registration can cancel what it was holding, and the
-  cart itself moves to `expired`. The **checkout-grace pass** (Task 11 fix
+  cart itself moves to `expired`. A line the buyer soft-removed (#219)
+  emits `CartLineRemoved` here instead: the cart's own `expires_at` is the
+  deadline of the undo window, so this sweep is what closes an unused one —
+  no second schedule was added for it. The **checkout-grace pass** (Task 11 fix
   round 1) does the same release, plus one more step first, for every
   `checked_out` cart past `expires_at` whose order is still `pending` — a
   payer who closed the PSP tab, or whose hosted session lapsed, without
@@ -628,7 +646,7 @@ implemented and their payloads are the contract.
 | `CartExpired` (ADR-0047) | The sweep moves an open cart past `expires_at` to `expired`, after every one of its lines has been released or announced | `cart_id`, `brand_id`, `payer_user_id`, `expired_at` |
 | `RegistrationLinePlacedInCart` (ADR-0047, #210) | `PlaceRegistrationLineInCart` took a registration's `instant` settlement into the registrant's cart instead of placing an order — on the placement that creates the line, never on the idempotent replay. **Registration consumes this** to store the hold's deadline on its own row, so its confirmation mail can name the cart and say how long the reservation lasts without reading `cart_lines` | `cart_id`, `brand_id`, `registration_id`, `request_key`, `hold_expires_at` |
 | `CartLineExpired` (ADR-0047) | The sweep expires a registration-kind cart line — a product line releases its stock silently instead. **Registration consumes this** to cancel the still-pending registration the line was holding | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `expired_at` |
-| `CartLineRemoved` (ADR-0047) | A person removes a registration-kind cart line — a product line releases its stock silently instead. **Registration consumes this**, the same way it consumes `CartLineExpired` | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
+| `CartLineRemoved` (ADR-0047, #219) | A person removed a registration-kind cart line **and did not take it back** — a product line releases its stock silently on the click instead. Since #219 the click only soft-removes (`cart_lines.removed_at`, `Cart::lines()` filters it out while `Cart::removedLines()` sees it) and nothing is emitted; this fires when the undo window closes without an undo, from `ResolveRemovedCartLines` at checkout or from the expiry sweep when the cart hold runs out. `removed_at` is the click, not the close. **Registration consumes this**, the same way it consumes `CartLineExpired`, but with its own reason code `cart_line_removed` (#220) | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
 | `CartCheckedOut` (ADR-0047, Task 11) | `PlaceOrderFromCart` moves a cart from `open` to `checked_out` and names the `Order` it produced. Fired alongside `OrderPlaced`, inside the same transaction — nothing consumes it yet; it exists for "this cart is spoken for" without reading `Cart` | `cart_id`, `brand_id`, `payer_user_id`, `order_id`, `checked_out_at` |
 | `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line is Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
 

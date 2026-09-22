@@ -6,6 +6,15 @@
 
 ## Next
 
+- [x] `Events\BrandCreated` — the first of SPEC's proposed brand events to
+      land (#287). Raised by `Actions\CreateBrand` after its transaction
+      commits; Admission mints the brand's entrance signing key on it. The
+      paths that build a `Brand` row directly (`konventix:install`, the dev
+      and demo seeders, the factory) deliberately do not raise it — the host
+      seeders run under `WithoutModelEvents`, so a model hook would be muted
+      there anyway, and a consumer that needs those brands covered backfills
+      on the deploy path instead.
+
 - [x] `Targets\TargetDirectory` beside `Legal\PublicLegalTexts` (round 4,
       Task 32, ADR-0066 §7.3, D-CPL-11): a boot-time registry each owning
       module contributes a `TargetProvider` to from its own
@@ -135,6 +144,25 @@ depends on brand resolution and gating working.
 - [ ] tests/Unit/ArchitectureTest.php's "App not to use Konventix" rule only inspects type-hinted dependencies, so a provider-level use import passes it silently — the rule's name promises more than it enforces. Either narrow the name or widen the check.
 
 ## Done
+
+- [x] A theme export is a theme file somebody can author from (operator ask
+      2026-09-22, release 0.8.1 Task 6). The export envelope is now
+      `konventix.brand-theme/v2`: `tokens`/`darkTokens` carry the *effective*
+      value of every `TokenCatalog` token in both schemes (a brand that has
+      themed nothing downloads the complete default theme), `overrides`/
+      `darkOverrides` name the ones the brand owns, and `authoringGuide`
+      (`Data\ThemeAuthoringGuideData`, `ThemeContrastRuleData`,
+      `ThemeTokenReferenceData`) is a reference block with prose, per-token
+      label/group/defaults and the BFSG pairs plus the 4.5:1 minimum, which
+      moved to `TokenCatalog::MIN_CONTRAST_RATIO` so the file states the
+      number `UpdateBrandTheme` enforces. Reading the file is a second Data
+      object, `Data\ImportBrandThemeData` (ADR-0009, one per endpoint): it
+      accepts the v2 and the v1 marker, stores only what a file marks as the
+      brand's own, and treats a missing marker list as "all of these are
+      mine" — which is exactly what a v1 file and a hand-written file mean —
+      so a round trip never freezes the platform defaults into a brand. It
+      declares no `authoringGuide`, so a mangled guide cannot refuse a file
+      whose values are fine. `Edit.vue` says what the download contains.
 
 - [x] Brand theme export and import (2026-09-21 bugfix round, Task 10).
       `Data\BrandThemeExportData` (`konventix.brand-theme/v1` envelope:

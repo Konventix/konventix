@@ -122,6 +122,15 @@
       name beside — never around — the row's own link. `EventOffers.vue`
       stays unlinked on purpose: it renders on the event's landing page and
       inside the `tickets-for-event` block, which names its event itself.
+- [x] #233 — every quota lock takes its rows in `quotas.id` order (release
+      0.8.1, Task 3, Commerce owns the rest of the issue). The order is
+      declared on `RegistrationType::quotas()`, not at the call sites:
+      `ConsumesQuotas`, `ReleasesQuotas`, `SubmitRegistration::guardQuantity()`,
+      `ReduceRegistrationQuantity`, `PromoteFromWaitlist` and
+      `ExpireWaitlistOffers` all inherit it, and so does whatever takes the
+      lock next. Unordered, two concurrent submissions on two types sharing
+      two quotas locked them in opposite pivot-scan orders and deadlocked.
+      `QuotaLockOrderTest`.
 - [x] #234 / D-COM-20 — one end price on every public surface (round 4,
       Task 21): `PublicOfferData` and `RegistrationFormData` carry
       `endPrice` (`Platform\Data\EndPriceData`), computed by
@@ -205,6 +214,26 @@
       filter, refusal at submission and at the cart line (#218).
 
 ## Done
+
+- [x] #220 — the cancellation reason comes from the trigger, not from a
+      hard-coded string: `Enums\CartHoldEnded` (`cart_expired` /
+      `cart_line_removed`), passed by
+      `CancelPendingRegistrationOnCartLineGone` per event and written as
+      `reason_code` by `CancelPendingRegistrationForCart`.
+      `MailOnRegistrationCancelled` maps both off the enum's own values and
+      `registration.cancelled` gained a `de`/`en` branch that says the buyer
+      removed it from their cart rather than that it expired.
+
+- [x] #211 — a `confirmed` registration is left standing when the cart line
+      holding its payment dies (operator decision 2026-09-22; ADR-0057
+      point 5 says the same, and ADR-0005's two independent fields exist for
+      it). Submitted and approved ones expire as before. The case is logged
+      and counted as `confirmed_registrations_kept_total{brand,trigger}`,
+      with a stat and a timeseries on the Sale dashboard — no alert, because
+      nothing fails silently: it is a held seat with an open receivable, and
+      the dunning ladder is what chases it. The counter is written straight
+      from the Action rather than from a `Listeners/Metrics/` recorder,
+      since nothing outside needs to hear about it.
 
 - [x] Attendee list on the event page (bugfix round 2026-09-21, Task 15,
       ADR-0064): `Attendees\PublicAttendees` (confirmed, one per person,

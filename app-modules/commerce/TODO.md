@@ -6,6 +6,24 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] The waiting room stops burning quota on a cookie-less client, and
+      says so when it refuses (#221). The gate's redirect now repeats the
+      ticket it just issued in the query string (`WaitingRoom/TicketHandoff`,
+      `?ticket=`, HMAC-signed under its own domain prefix), and
+      `WaitingRoomController` reads the cookie first and that token second —
+      so `curl -L /shop` lands on the holding page instead of bouncing back
+      to `/shop` for a second ticket, and one cookie-less walk costs one of
+      the hour's five per-IP tickets rather than all five. The token is
+      deliberately weaker than the cookie: only the holding page and its
+      status endpoint read it, never the gate, so it can show a queue
+      position and never open the door. When the cap IS spent,
+      `IssueWaitingRoomTicket` answers 429 with `Retry-After` (seconds from
+      the new `WaitingRoomStore::ipWindowResetsIn()`) and a message naming
+      the wait, rendered by `resources/views/errors/429.blade.php` — the
+      framework's `errors::minimal` mechanism every other error page here
+      already uses, not a second one. The size of the cap is #133's and
+      `TRUSTED_PROXIES` is #178's; neither moved.
+
 - [x] The checkout's contract-consent gate is a route alias now (round 4,
       Task 33, ADR-0066; D-CPL-13/14). The six routes that conclude a
       purchase — `cart.choose`/`cart.confirm`/`cart.checkout` and the two
@@ -251,9 +269,30 @@
       are told when either horizon releases an order. Unzer still cannot be
       asked about a pending Paypage — its `external_id` is a Paypage id and
       the API takes a payment id — so those orders are cancelled as before.
-- [ ] #233 — `cart_lines` deadlock risk: an FK `KEY SHARE` → `NO KEY UPDATE`
-      lock escalation on `carts` at four sites, plus two unordered
-      multi-row lock sites. Filed, code untouched.
+- [x] #233 — the cart writes take their locks in one order (release 0.8.1,
+      Task 3): `Actions\Concerns\LocksTheCartBeforeItsLines` is the one
+      place that locks the parent `carts` row, and
+      `PlaceRegistrationLineInCart`, `AddProductToCart`,
+      `ChangeCartLineQuantity` and `RemoveCartLine` call it inside their own
+      transaction before the first `cart_lines` write — the FK's
+      `KEY SHARE` → `NO KEY UPDATE` escalation `touchExpiry()` used to force
+      is gone. `ExpireCarts::releaseCartLines()` reads the lines in
+      `position` order (the order `Cart::lines()` declares, which its raw
+      query bypassed) and locks every variant in one pass in key order.
+      Registration's side is one `orderBy('quotas.id')` on
+      `RegistrationType::quotas()`, which every lock taker inherits.
+      `CartLockOrderTest`, `QuotaLockOrderTest`.
+- [ ] The sweep and the shop take `carts` and `product_variants` in opposite
+      orders (noticed while fixing #233, left alone in a patch release):
+      `AddProductToCart`, `ChangeCartLineQuantity` and `RemoveCartLine` lock
+      the variant and then the cart, `ExpireCarts` locks the cart and then
+      the variants its lines name — it cannot know which variants those are
+      until it has read the lines under the cart's own lock. The window is
+      narrow (the sweep only touches a cart whose `expires_at` has passed,
+      which is the moment the shopper is least likely to be writing) and
+      closing it means splitting the sweep into an unlocked read, a sorted
+      variant lock and a re-read under the cart lock. Worth doing when the
+      sweep is next opened; not worth a behaviour change in 0.8.1.
 - [ ] PlaceRegistrationLineInCart's read-then-insert can lose a race to cart_lines_request_key_unique and throw a QueryException out of a listener, the same shape PlaceOrderFromSettlementRequest carries. The 2026-08-27 rush never surfaced it (0 × 5xx across 754 arrivals), so this stays a converge-on-conflict cleanup — catch the violation and re-read the line the winner created, as OpenCart::for() already does.
 - [ ] The reversal mail still sends a cart order the neutral interim text
       rather than a pay link, though the link works since #186 — see
@@ -269,6 +308,26 @@
       cart's line row.
 
 ## Done
+
+- [x] #219 — removing a cart line no longer cancels anything: an undo
+      window, not a confirmation dialog (operator decision 2026-09-22). A
+      registration line is soft-removed (`cart_lines.removed_at`, new
+      migration) and keeps holding everything it held; `Cart::lines()`
+      filters it out so the page, the totals, the cart badge, the checkout
+      and the line lookups behave exactly as they did with a delete, while
+      `Cart::removedLines()` feeds the undo banner
+      (`components/CartRemovedLines.vue`) and
+      `POST /cart/lines/{line}/restore` → `RestoreCartLine`. A product line
+      still deletes on the click and releases its stock — there is nothing
+      irreversible to protect there, and holding stock open for an undo
+      would refuse it to the next buyer. The window rides the cart's own
+      `expires_at` and no second sweep was added: `ExpireCarts` emits
+      `CartLineRemoved` for a line still removed when the hold runs out, and
+      `ResolveRemovedCartLines` (called from `PlaceOrderFromCart` before the
+      order's transaction, its own `carts`-first lock per #233) closes it at
+      checkout — without that a paid cart, which the sweep never selects
+      again, would hold its registration for ever. `cart/Show.vue` stayed
+      under the ~300-line limit by extracting `CartBillingFields.vue` too.
 
 - [x] #234 / D-COM-20 — one end price on every public surface (round 4,
       Task 21): `Pricing\TaxCalculatorEndPrices` answers Platform's
