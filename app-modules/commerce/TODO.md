@@ -6,6 +6,52 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] #244 — the §19 UStG note on the buyer's side, not just on the
+      invoice. `taxNote()` (`resources/js/lib/purchaseTexts.ts`) takes the
+      operator's small-business election and prints "no VAT charged
+      (§ 19 UStG)" instead of "incl./excl. VAT", and the fact reaches every
+      price surface as `smallBusinessScheme` on the payload that carries the
+      price itself — `EndPriceData` (renamed from `includesTax`, which also
+      answered false for a reverse charge), `ShopProductData`, `CartData`,
+      `MyOrderDetailData` and the checkout's order props. Keyed on the
+      resolved `TaxTreatment`, never on a zero rate: a rate of "0.00" is an
+      amount and the election is a status. The shop pages' and the landing
+      slot's own `smallBusinessScheme` page prop is gone with it — one fact,
+      travelling with the thing it describes. Deliberately left: a reverse
+      charge still reads "incl. VAT" on the order pages, which is a separate
+      wording decision (see Backlog).
+
+- [x] #250 — the refund's audit entry moved out of the console and into
+      `RefundOrder`, and a manual unapplied refund is visible to
+      reconciliation. `commerce.order.refunded` is written by the Action for
+      every caller, so a refund from the reconcile sweep or a console command
+      is audited too; `OrderAdminController::refund()` passes only the actor,
+      and it keeps the `announcement_failed: true` case because the Action
+      records the entry before rethrowing `RefundEventRelayFailedException`.
+      D-REG-15's unit refund is deliberately excluded — it leaves the order
+      `paid` and has its own `commerce.order.units-refunded` entry. Separately
+      (D-0.8.2-3), an unapplied refund the provider gave no reference for now
+      writes its `payment_reversals` row all the same, keyed on the synthetic
+      `manual:<order>` (`RefundOrder::manualReference()`): `provider_reference`
+      stays NOT NULL, the unique `(provider, provider_reference)` key stays
+      the convergence mechanism, and the colon is a character no provider's
+      identifier can contain. Left open: two unapplied payments on one
+      cancelled order would share the one synthetic key, so the second refund
+      converges onto the first row instead of recording its own amount — one
+      order has at most one unapplied payment in every path we have, but a
+      double payment on a cancelled order would hit it.
+
+- [x] #187 — verified, no code needed. A whole refund of a cart order with
+      **two** registration lines cancels both registrations and releases both
+      quotas, walked end to end from `RefundOrder` in
+      `app-modules/registration/tests/PaymentReversalConsumptionTest.php`
+      ("cancels both registrations of a wholly refunded two-line cart
+      order…"), with the partial refund's "releases nothing" beside it. The
+      issue's open criterion "new event `OrderLineRefunded`" stays
+      deliberately unbuilt: `RecordRefund` emits `OrderLineCancelled` with
+      `reason_code: order_refunded` instead, rather than introduce a second
+      cross-module contract event for the same fact.
+
 - [x] The waiting room stops burning quota on a cookie-less client, and
       says so when it refuses (#221). The gate's redirect now repeats the
       ticket it just issued in the query string (`WaitingRoom/TicketHandoff`,
@@ -63,6 +109,16 @@
 
 ## Backlog (Phase 2 — release scope, invoice-settled registrations are a definition-of-done item)
 
+- [ ] A reverse-charged order's buyer-facing label. `GermanVat` resolves
+      `TaxTreatment::ReverseCharge` for a billing party holding a VAT ID in
+      another member state, and the invoice prints the statutory note — but
+      `pay/*`, `cart/Confirm` and `commerce/my/Show` still print "incl. VAT"
+      beside a total that carries none. #244 fixed the §19 case only,
+      because the reverse-charge wording is a legal decision nobody has
+      taken. The mechanism is already there: those payloads already read the
+      order's own `tax_treatment` snapshot for the §19 case, so this is one
+      more field off it, a `taxNote()` branch and a sentence — not plumbing.
+
 - [x] B2C invoices above 250 € need a postal address (§14 UStG vs §33
       UStDV): a way for the operator or payer to complete the billing
       address on a cart order. Fixed (#4): `GermanVat::
@@ -115,12 +171,14 @@
       Stornierung/Cancellation rather than Erstattung/Refund (ADR-0057
       point 4): its own arm in the reason map and its own sentence in the
       `commerce.credit-note-issued` template.
-- [ ] `commerce:reconcile-payments` skips *pending* Unzer payments (#71): a
-      pending payment's `external_id` is the Paypage id and
-      `UnzerApi::fetchPayment()` needs a payment id, which only exists from
-      settlement onward. Add `fetchPaymentByOrderId` to `UnzerApi` /
-      `SdkUnzerApi` (our `Payment` ULID is the Unzer `orderId`) and drop the
-      provider filter on the pending pass.
+- [x] #191 — `commerce:reconcile-payments --pending` covers Unzer (release
+      0.8.2, Task 5). `UnzerApi::fetchPaymentByOrderId()` starts from the
+      `orderId` the Paypage carries — our `Payment` ULID, not the Paypage id
+      the issue assumed — over the SDK's own `fetchPaymentByOrderId()`;
+      `API.310.100.003` (no payment for that order id) is null rather than an
+      exception, because a Paypage nobody paid is a state and a rejected key
+      is not. `reconcileUnzerPending()` mirrors `UnzerWebhookController`'s
+      pending `match`.
 - [ ] The `payment-reconciled` operator notice fires per corrected payment
       *and* per newly found reversal (#71), reusing the same kind because
       the underlying fact is identical ("the notification path lost
@@ -167,22 +225,48 @@
       gap, not a "not a screen" skip. Have the seed refund one paid order per
       archetype once a natural spot for it exists in the seeding flow.
 - [x] Partial credit notes with their own tax split (round 4, Task 23,
-      D-REG-15, #7). `IssueCreditNote` takes explicit net/tax/gross instead
-      of copying the invoice's, so the rate
-      `CreditNoteDocumentRenderer` derives from those totals is the one that
-      was charged, and it guards "the sum of an invoice's credit notes never
-      exceeds its gross". `RefundUnitsOnRegistrationQuantityReduced` computes
-      the amounts from the order line's snapshotted `unit_amount_net` and
-      `tax_rate` with `TaxCalculator`'s formula;
-      `RecordRefund`'s partial branch keeps the order `paid`, allows a
-      second partial, emits no `OrderLineCancelled` and is idempotent on
-      `credit_notes.reduction_key`. #7's three acceptance criteria are met
-      for the case this flow produces — **still open**, and why #7 is not
-      closed by itself: a general per-line allocation across an order with
-      *mixed* tax rates, which needs a caller that names which lines a
-      partial refund touches. #73's remaining console work (a partial-refund
-      form on the order page) is untouched — the console button still
-      refunds whole.
+      D-REG-15, #7). `IssueCreditNote` took explicit net/tax/gross instead
+      of copying the invoice's, `RefundUnitsOnRegistrationQuantityReduced`
+      computed the amounts from the order line's snapshotted
+      `unit_amount_net` and `tax_rate`, and `RecordRefund`'s partial branch
+      kept the order `paid`, allowed a second partial, emitted no
+      `OrderLineCancelled` and was idempotent on
+      `credit_notes.reduction_key`. Completed for the general, mixed-rate
+      case by D-0.8.2-1 below, which is what closes #7.
+- [x] Partial credit notes with line-level tax (#7, D-0.8.2-1, release
+      0.8.2). A partial credit note is expressed as **lines and
+      quantities**, never a gross sum: `Data\CreditNoteLineSelectionData`,
+      `Actions\ResolveCreditNoteLines`, `TaxCalculator::lineAtRate()` (the
+      calculator's own arithmetic at the line's *snapshotted* rate, so
+      ADR-0017 is not re-resolved and there is one rounding policy), and
+      `credit_note_lines` as the snapshot the document renders from.
+      `CreditNoteDocumentRenderer` prints one position per credited line and
+      one `BG-23` tax group per rate; the Blade template prints the subset
+      line by line with a per-rate breakdown. Two guards, both refusing
+      rather than clamping: the invoice's gross, and — new — the units of
+      each line, which `credit_note_lines` makes answerable. The console's
+      refund dialog gained the picker
+      (`components/admin/OrderRefundDialog.vue`, extracted from
+      `admin/orders/Show.vue`), and
+      `RefundUnitsOnRegistrationQuantityReduced` now states its refund as a
+      selection like every other caller, so a reduction's units join the
+      same ledger.
+- [ ] A partial refund of an order that was never invoiced credits nothing
+      and therefore records nothing on `credit_note_lines` (#7). The console
+      hides the picker for such an order (`creditable`), but `RefundOrder`
+      itself still accepts a selection there and would return the money
+      without paperwork — and with no ledger entry, a second partial could
+      send the same units back again. Either refuse the selection where
+      there is no invoice, or give an uninvoiced order somewhere to record
+      credited units.
+- [ ] The console's line-selected partial refund keeps the **whole-order**
+      check-in guard (ADR-0037): one checked-in admission blocks a partial
+      refund of a line that has nothing to do with it. D-REG-15's per-unit
+      path already has the per-admission guard
+      (`RefundOrder::guardEnoughUnusedAdmissions()`); wiring the console's
+      selection into it means mapping picked lines back to registrations and
+      units, which is its own piece of work. Refusing too much is the safe
+      direction, so it is a follow-up rather than a bug.
 - [x] Cancellation as a domain flow (distinct from refund, which was
       already built): `OrderCancelled` now has a producer,
       `CancelOrderForUnpaidReversal` (ADR-0057 point 4) — reached from the
@@ -266,9 +350,17 @@
       `Actions\Concerns\AsksThePspBeforeCancelling`): paid is booked through
       the ordinary success path, money the provider says is travelling is
       held for a fortnight, a silent provider for a day, and the operators
-      are told when either horizon releases an order. Unzer still cannot be
-      asked about a pending Paypage — its `external_id` is a Paypage id and
-      the API takes a payment id — so those orders are cancelled as before.
+      are told when either horizon releases an order. Both horizons count
+      from the later of the order's payment window and
+      `orders.first_failed_attempt_at` since #249 (D-0.8.2-4).
+- [ ] `UnzerSettlementAdapter::hostedPaymentState()` still answers
+      `Unanswerable` for every pending Paypage (#231), so the expiry sweeps
+      cancel an Unzer order without asking. The reason it gave is gone since
+      #191: `UnzerApi::fetchPaymentByOrderId()` reaches a pending payment by
+      our own ULID. Mapping Unzer's states onto `HostedPaymentState` is a
+      money decision of its own — which of `pending`, `partly` and `payment
+      review` is `InFlight` — so it is a follow-up, not a side effect of the
+      reconciliation fix.
 - [x] #233 — the cart writes take their locks in one order (release 0.8.1,
       Task 3): `Actions\Concerns\LocksTheCartBeforeItsLines` is the one
       place that locks the parent `carts` row, and
