@@ -10,6 +10,7 @@ use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
@@ -56,6 +57,29 @@ test('install creates operator, admin, role and brand, and is idempotent', funct
     expect($brand)->not->toBeNull()
         ->and($brand->reverb_app_key)->not->toBeNull()
         ->and($brand->domains()->pluck('host')->all())->toBe(['con.acme.test']);
+});
+
+/**
+ * #311: the console has no ambient brand for `BelongsToBrand`'s creating
+ * hook to stamp, so nothing wrote a membership connecting the admin to the
+ * brand the same run just seeded. `AuthMailer::resolveBrandId()` needs
+ * exactly this row once a second brand exists on the instance.
+ */
+test('install makes the admin a member of the brand it creates, once', function () {
+    $_ENV['KONVENTIX_ADMIN_PASSWORD'] = 'first-run-secret';
+
+    $this->artisan('konventix:install', installArguments())->assertSuccessful();
+    $this->artisan('konventix:install', installArguments())->assertSuccessful();
+
+    $admin = User::query()->firstWhere('email', 'root@acme.test');
+    $brand = Brand::query()->firstWhere('slug', 'acme-con');
+
+    $memberships = BrandMembership::withoutBrandScope()
+        ->where('user_id', $admin->getKey())
+        ->where('brand_id', $brand->getKey())
+        ->get();
+
+    expect($memberships)->toHaveCount(1);
 });
 
 test('install without brand flags creates no brand', function () {

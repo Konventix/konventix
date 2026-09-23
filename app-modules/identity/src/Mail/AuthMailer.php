@@ -40,8 +40,12 @@ use Spatie\LaravelData\Data;
  * per call via `resolveBrandId()`, never constructor-injected, so this class
  * stays safe to build once per Octane worker. A console/queue caller carries
  * no ambient brand at all — the account's own first brand membership stands
- * in; a user with neither (should not happen once registration always runs
- * behind `ResolveBrand`, but costs nothing to guard) is skipped with a
+ * in, and failing that, the instance's only brand when it has exactly one
+ * (#311) — the operator admin `konventix:install` creates never gets a
+ * membership row of its own, and a console/queue caller resetting its
+ * password is exactly the case with no request to read a brand from. A
+ * user that still resolves none (should not happen once registration always
+ * runs behind `ResolveBrand`, but costs nothing to guard) is skipped with a
  * `Log::warning`, the same shape `PromoteFromWaitlist::notify()` established
  * for a `SendMessage` failure.
  */
@@ -232,15 +236,31 @@ final class AuthMailer
      * `app(BrandContext::class)->id()` first — the ambient brand of the
      * request the signed link/token was issued or followed from — falling
      * back to the account's earliest `BrandMembership` when there is none
-     * (console/queue context). Shared with `Listeners\SendWelcomeOnVerified`,
+     * (console/queue context), and finally to the instance's only brand
+     * (#311): the operator admin created by `konventix:install` has no
+     * membership of its own on a fresh instance, and on day one there is
+     * exactly one brand to mean. Shared with `Listeners\SendWelcomeOnVerified`,
      * which needs the same answer before it can call `sendWelcome()`.
      */
     public function resolveBrandId(User $user): ?string
     {
-        return app(BrandContext::class)->id() ?? BrandMembership::withoutBrandScope()
-            ->where('user_id', $user->id)
-            ->orderBy('first_seen_at')
-            ->value('brand_id');
+        return app(BrandContext::class)->id()
+            ?? BrandMembership::withoutBrandScope()
+                ->where('user_id', $user->id)
+                ->orderBy('first_seen_at')
+                ->value('brand_id')
+            ?? $this->soleBrandId();
+    }
+
+    /**
+     * #311: an instance with exactly one brand has exactly one sensible
+     * answer for "which brand". `null` the moment a second brand exists,
+     * rather than guess — a wrong brand's sender identity and links are
+     * worse than a skipped mail.
+     */
+    private function soleBrandId(): ?string
+    {
+        return Brand::query()->count() === 1 ? Brand::query()->value('id') : null;
     }
 
     private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null): void

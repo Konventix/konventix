@@ -6,9 +6,12 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Laravel\Fortify\Features;
 
 /**
@@ -84,6 +87,58 @@ it('sends identity.password-reset with a link naming the token route and the ema
     expect(parse_url($payload['resetUrl'], PHP_URL_QUERY))->toContain('reset-me%40example.test');
 });
 
+/**
+ * #311: the operator admin `konventix:install` creates never gets a
+ * `BrandMembership` of its own (nothing on the console host resolves a
+ * brand to stamp one), and a reset requested from the console host itself
+ * carries no ambient brand either. `resolveBrandId()`'s third fallback —
+ * the instance's only brand — is what makes this send instead of the
+ * `Log::warning` it used to end in. `TestCase::setUp()` already creates one
+ * brand for every RefreshDatabase test, so the instance already has exactly
+ * one without this test adding another.
+ */
+it('sends the reset mail from the operator host when the instance has one brand and the account no membership (#311)', function (): void {
+    $this->skipUnlessFortifyHas(Features::resetPasswords());
+    Queue::fake();
+    Log::spy();
+
+    $operator = Operator::factory()->create(['admin_host' => 'admin.solebrand.test']);
+    $user = User::factory()->create(['email' => 'reset-solebrand@example.test']);
+
+    $this->post("http://{$operator->admin_host}/forgot-password", ['email' => 'reset-solebrand@example.test']);
+
+    $pushed = authMailPushed('identity.password-reset');
+    expect($pushed)->toHaveCount(1);
+    expect($pushed[0]->message->recipientId)->toBe($user->getKey());
+
+    Log::shouldNotHaveReceived('warning');
+});
+
+/**
+ * #311's fallback is deliberately narrow: with a second brand on the
+ * instance, "the only brand" is no longer a sensible answer, and guessing
+ * one over the other would send the mail with the wrong brand's sender
+ * identity and links. The account still has no membership, so this stays
+ * the same skip-and-log shape every other `resolveBrandId()` caller falls
+ * back to.
+ */
+it('still skips and logs when two brands exist and the account belongs to neither', function (): void {
+    $this->skipUnlessFortifyHas(Features::resetPasswords());
+    app(BrandContext::class)->forget();
+    Brand::factory()->create();
+    Queue::fake();
+    Log::spy();
+
+    $user = User::factory()->create();
+
+    app(AuthMailer::class)->sendPasswordReset($user, 'a-token');
+
+    Queue::assertNotPushed(SendQueuedMessage::class);
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => str_contains($message, 'Password reset mail skipped')
+            && $context['user_id'] === $user->getKey());
+});
+
 it('sends identity.welcome on its own topic when a user is verified', function (): void {
     $brand = $this->withBrand();
     Queue::fake();
@@ -104,6 +159,11 @@ it('sends identity.welcome on its own topic when a user is verified', function (
 
 it('logs a warning and sends nothing when no brand can be resolved for the welcome mail', function (): void {
     app(BrandContext::class)->forget();
+    // #311: TestCase::setUp() already gives every RefreshDatabase test one
+    // brand, and one brand is exactly what resolveBrandId()'s new fallback
+    // answers for — a second brand is what keeps this test's "no brand
+    // resolvable" premise true under that fallback.
+    Brand::factory()->create();
     Queue::fake();
     Log::spy();
 

@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Database\Seeders\OperatorLegalTextsSeeder;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UsernameGenerator;
@@ -224,7 +225,23 @@ class InstallCommand extends Command
         $registrar->setPermissionsTeamId(null);
 
         if ($brandName !== '') {
-            $this->ensureBrand($operator, $brandName, $brandDomain);
+            $brand = $this->ensureBrand($operator, $brandName, $brandDomain);
+
+            // The console has no ambient brand (ADR-0029), so BelongsToBrand's
+            // creating hook has nothing to stamp on its own — forceFill the
+            // id before save() so the hook's null check sees it already set,
+            // the pattern RecordBrandMembership's own test doubles use
+            // (UserAdminEditTest, MergeUserAccountsTest) for the same reason.
+            $membership = BrandMembership::withoutBrandScope()
+                ->where('user_id', $admin->getKey())
+                ->where('brand_id', $brand->getKey())
+                ->first();
+
+            if ($membership === null) {
+                $membership = new BrandMembership(['user_id' => $admin->getKey(), 'first_seen_at' => now()]);
+                $membership->forceFill(['brand_id' => $brand->getKey()])->save();
+                $this->info("Admin is a member of brand {$brand->slug}.");
+            }
         }
 
         // #287: a brand with no active entrance signing key answers 500 on
@@ -260,7 +277,7 @@ class InstallCommand extends Command
         return is_string($value) && $value !== '' ? $value : null;
     }
 
-    private function ensureBrand(Operator $operator, string $name, string $domain): void
+    private function ensureBrand(Operator $operator, string $name, string $domain): Brand
     {
         // Brand is the scoping level for the whole application and is
         // deliberately not itself brand-scoped (see its docblock) — no
@@ -285,5 +302,7 @@ class InstallCommand extends Command
         }
 
         $brand->domains()->firstOrCreate(['host' => $domain], ['is_primary' => true]);
+
+        return $brand;
     }
 }
