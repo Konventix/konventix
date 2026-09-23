@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Competition\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
 use Konventix\Competition\Brackets\PlanWriter;
-use Konventix\Competition\Enums\EntrantState;
-use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
-use RuntimeException;
+use Konventix\Competition\Seeding\SignupField;
 
 /**
  * Persists a stage's bracket from its format's plan (ADR-0019).
@@ -25,20 +25,29 @@ use RuntimeException;
  * Refuses to run twice. Regenerating a bracket mid-tournament would orphan
  * results that already exist, so it is an explicit refusal rather than a
  * silent truncate — a destructive redraw should be a deliberate act with its
- * own Action, not a side effect of clicking generate again.
+ * own Action, not a side effect of clicking generate again. That Action is
+ * `RegenerateBracket` (design §7.5), and it is allowed until the first
+ * recorded result.
  */
 final class GenerateBracket
 {
+    use GuardsCompetitionLifecycle;
+
     public function __construct(
         private readonly FormatRegistry $formats,
         private readonly PlanWriter $writer,
+        private readonly SignupField $field,
     ) {}
 
     public function handle(Stage $stage): BracketPlan
     {
         return DB::transaction(function () use ($stage): BracketPlan {
+            // §4: drawn once signup is closed — never while signup may still
+            // add somebody the bracket would leave out.
+            $this->guardDrawIsOpen($stage->competition_id);
+
             if ($stage->isGenerated()) {
-                throw new RuntimeException(sprintf(
+                throw new StageDrawRefusedException(sprintf(
                     'Stage [%s] was already generated at %s; regenerating would orphan recorded results.',
                     $stage->id,
                     $stage->generated_at?->toIso8601String() ?? 'unknown',
@@ -49,25 +58,24 @@ final class GenerateBracket
 
             // Seed order is the entrants' seeding, with unseeded entrants
             // falling in behind in a stable order — a bracket must be
-            // reproducible from the same field.
-            $entrantIds = Entrant::withoutBrandScope()
-                ->where('brand_id', $stage->brand_id)
-                ->where('competition_id', $stage->competition_id)
-                ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
-                ->orderByRaw('seed IS NULL')
-                ->orderBy('seed')
-                ->orderBy('created_at')
-                ->pluck('id')
-                ->all();
+            // reproducible from the same field. `SignupField` owns the two
+            // rules that decide it (design §6, §7.5) so that this and the
+            // seed sources that *order* the same field cannot disagree about
+            // who is in it.
+            $field = $this->field->entrantIds($stage);
 
             $plan = $generator->generate(
-                array_values(array_map(strval(...), $entrantIds)),
+                $field,
                 array_merge($generator->defaults(), $stage->settings ?? []),
             );
 
             $this->writer->write($stage, $plan);
 
-            $stage->forceFill(['generated_at' => now()])->save();
+            // The field the bracket was drawn from, kept whole: `start`
+            // compares it with the field as it is then and refuses a drift
+            // (final review, part 1, I4). The slots alone would not do — an
+            // odd Swiss round one leaves its bye entrant out of every match.
+            $stage->forceFill(['generated_at' => now(), 'drawn_entrant_ids' => $field])->save();
 
             return $plan;
         });

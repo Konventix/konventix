@@ -9,6 +9,12 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Konventix\Admission\Events\ParticipantAdmissionReplaced;
+use Konventix\Admission\Events\ParticipantAdmitted;
+use Konventix\Admission\Events\ParticipantHubAccessEnded;
+use Konventix\Admission\Events\ParticipantPresenceChanged;
+use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
 use Konventix\Platform\Blocks\Types\HeroBlock;
@@ -24,18 +30,28 @@ use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
 use Konventix\Platform\Features\BrandFeatureRegistry;
+use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
+use Konventix\Platform\Http\Middleware\EnsureActiveEvent;
 use Konventix\Platform\Http\Middleware\EnsureFeatureIsActive;
 use Konventix\Platform\Http\Middleware\EnsureModuleIsActive;
 use Konventix\Platform\Http\Middleware\EnsureWaitingRoomAdmission;
+use Konventix\Platform\Hub\ActiveEventContext;
+use Konventix\Platform\Hub\HubCatalogue;
+use Konventix\Platform\Hub\HubLayoutResolver;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
+use Konventix\Platform\Listeners\ProjectHubAccess;
+use Konventix\Platform\Listeners\ProjectHubLayout;
+use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
@@ -95,7 +111,19 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerRouteMiddleware();
         $this->registerCaddyAskRoute();
         $this->registerMediaFileRoute();
+        $this->registerMetrics();
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * Platform's own catalogue entries (ADR-0059) — the live hub's view
+     * counter (D-HUB-04). Registered the way every module registers its
+     * metrics, so that the kernel module is no exception to the rule it
+     * holds the others to.
+     */
+    private function registerMetrics(): void
+    {
+        $this->app->make(MetricCatalog::class)->register(...PlatformMetrics::definitions());
     }
 
     /**
@@ -149,10 +177,22 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
 
+        // Scoped for the same reason: it memoises which running event the
+        // signed-in member is admitted to (design §5.1), an answer that
+        // belongs to one request's user and brand and to no other.
+        $this->app->scoped(ActiveEventContext::class);
+
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
         $this->app->singleton(NavigationRegistry::class);
+        $this->app->singleton(HubRegistry::class);
+
+        // Stateless readers over the registry and the cache (design §6): the
+        // catalogue flattens boot-time registrations, the resolver reads the
+        // cache per call — neither holds anything from a request.
+        $this->app->singleton(HubCatalogue::class);
+        $this->app->singleton(HubLayoutResolver::class);
         $this->app->singleton(SlotRegistry::class);
         $this->app->singleton(BlockRegistry::class);
         $this->app->singleton(ConsoleEventSources::class);
@@ -220,6 +260,32 @@ class PlatformServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(MessageSending::class, GuardNonProductionMail::class);
+
+        // Admission's participant events feed the `hub_access` projection
+        // (design §5.1, ADR-0004): Platform learns who is admitted to what
+        // from these alone and never reads Admission's presence table.
+        Event::listen(ParticipantAdmitted::class, [ProjectHubAccess::class, 'handleAdmitted']);
+        Event::listen(ParticipantPresenceChanged::class, [ProjectHubAccess::class, 'handlePresenceChanged']);
+        // The row mirrors `admission_id` and Resources' hub link is built
+        // out of it, so a survivor replacing a revoked admission has to
+        // reach the mirror too (D-HUB-01's survivor rule).
+        Event::listen(ParticipantAdmissionReplaced::class, [ProjectHubAccess::class, 'handleAdmissionReplaced']);
+        Event::listen(ParticipantHubAccessEnded::class, [ProjectHubAccess::class, 'handleEnded']);
+
+        // Event's layout event feeds the `hub_layouts` projection the same
+        // way (design §6): Platform holds a copy of the operator's
+        // composition and never reads Event's table.
+        Event::listen(EventHubLayoutChanged::class, ProjectHubLayout::class);
+    }
+
+    /**
+     * The `hub_access` projection is the one thing Platform holds about a
+     * person rather than about a brand (design §9); Compliance exports and
+     * erases it through this handler like every other module's.
+     */
+    protected function registerGdprExporters(): void
+    {
+        $this->app->make(GdprHandlerRegistry::class)->register(new HubAccessGdprHandler);
     }
 
     /**
@@ -274,7 +340,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 module: 'platform',
                 label: 'Dashboard',
                 url: '/admin',
-                icon: 'layout-grid',
+                icon: 'layout-dashboard',
                 order: 0,
                 area: NavigationItem::AREA_ADMIN,
             ),
@@ -336,7 +402,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 module: 'platform',
                 label: 'Footer',
                 url: '/admin/settings/footer',
-                icon: 'scroll-text',
+                icon: 'panel-bottom',
                 order: 16,
                 permission: Permission::ManageFooterLinks->value,
                 area: NavigationItem::AREA_ADMIN,
@@ -506,5 +572,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // itself, so a module applying this alias (Registration's public
         // form) never names Commerce's feature string either.
         $router->aliasMiddleware('ensure-waiting-room', EnsureWaitingRoomAdmission::class);
+
+        // The live hub's gate (design §7.1): `/live` is only for a member
+        // admitted to a running event on this brand. Named as an alias so
+        // the route reads what it requires, like the three above.
+        $router->aliasMiddleware('ensure-active-event', EnsureActiveEvent::class);
     }
 }

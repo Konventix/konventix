@@ -47,6 +47,7 @@ use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
 use Konventix\Registration\Blocks\TicketsForEventBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
+use Konventix\Registration\Console\AnnounceRegistrationStandingCommand;
 use Konventix\Registration\Console\ExpireWaitlistOffersCommand;
 use Konventix\Registration\Data\EventAttendeesData;
 use Konventix\Registration\Data\PublicOfferData;
@@ -307,7 +308,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 // One of `resources/js/lib/navIcons.ts`'s known names — a
                 // module names an icon, it does not import a component
                 // (ADR-0003), and an unknown name silently falls back.
-                icon: 'book-open-check',
+                icon: 'badge-percent',
                 order: 22,
                 permission: Permission::ManageEntryConditions->value,
                 area: NavigationItem::AREA_ADMIN,
@@ -733,7 +734,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
-        $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class]);
+        $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class, AnnounceRegistrationStandingCommand::class]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // `withoutOverlapping()` (#8), the guard Commerce's

@@ -11,12 +11,19 @@ use Konventix\Admission\Actions\ClaimAdmission;
 use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
+use Konventix\Agenda\Models\EventSummary as AgendaEventSummary;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\EventSummary as CompetitionEventSummary;
+use Konventix\Competition\Models\Stage;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Content\Models\ContentEntry;
@@ -164,6 +171,25 @@ function dryRunSkippedRoutes(): array
         // owns, so there is no URL the controller would serve.
         // `CheckoutContractConsentGateTest` walks both steps.
         'commerce.pay.order.confirm' => 'no order owned by the walking member after seeding',
+
+        // The event shoutbox (design §8, D-COM-03) is for a member admitted
+        // to the running event, and both screens answer 404 to anyone else
+        // by design — not a redirect, because the room is derived from the
+        // viewer's own admission and there is no room to send them to.
+        // `konventix:seed` scans nobody in at a door, so the walking member
+        // has no running event and there is no URL this walk could build
+        // that the controller would serve. `ShoutboxPageTest` walks both,
+        // for an admitted participant and for a stranger.
+        'community.shoutbox.show' => 'room page for an admitted participant; 404s for anyone else by design',
+        'community.shoutbox.messages' => 'JSON catch-up feed for an admitted participant; 404s for anyone else by design',
+
+        // The *Nächste Spiele* card's own refresh (competition design §10a)
+        // uses the live hub's gate the same way: it answers only a member
+        // admitted to the running event and 404s for anyone else. The
+        // walking member is scanned in nowhere, so there is nothing to
+        // serve. `HubCardsTest` walks it for an admitted viewer and for a
+        // stranger.
+        'competition.hub.next-games' => 'JSON refresh of the hub card for an admitted participant; 404s for anyone else by design',
     ];
 }
 
@@ -402,6 +428,19 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
         return $username === null ? null : ['username' => $username];
     }
 
+    // The public tournament pages (Competition design §10). Every one of
+    // them is addressed by the EVENT's slug — resolved against Competition's
+    // own `competition_event_summaries`, which 404s an event that is not
+    // public — and the competition's SLUG, not its ULID, so the generic
+    // `competition` case below (a model, hence a ULID in the URL) would put
+    // a ULID where the controller reads a slug and walk a 404. A match and a
+    // team are rows of that same competition. `DemoCompetitionSeeder` gives
+    // every LAN event a drawn Main Cup, so a public event of the
+    // brand always has one.
+    if (in_array($name, ['competition.event.tournaments', 'competition.page', 'competition.match.page', 'competition.team.page'], true)) {
+        return dryRunTournamentParameters($name, $brand);
+    }
+
     $resolved = [];
 
     foreach ($route->parameterNames() as $parameter) {
@@ -430,6 +469,17 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'slug' && $name === 'registration.attendees.index' => RegistrationEventSummary::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->where('attendee_list_visibility', 'public')
+                ->value('slug'),
+            // The public programme resolves its slug against Agenda's own
+            // read model (ADR-0004 — the route never sees Event's model) and
+            // 404s for an event whose lifecycle state is not public, exactly
+            // as `EventSummary::hasPublicProgramme()` decides. A published
+            // event of the brand is what makes this page a page; an empty
+            // programme still renders, because having planned nothing yet is
+            // not an error.
+            $parameter === 'slug' && $name === 'agenda.programme' => AgendaEventSummary::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->whereIn('state', ['published', 'running', 'concluded'])
                 ->value('slug'),
             // `venue.show` 404s unless the venue belongs to a publicly
             // visible event; the seed assigns each brand's first venue to
@@ -547,6 +597,19 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // The console's category screen (`admin.resource-types.edit`) —
             // `DemoResourcesSeeder::seedCatalogue()` already seeds these.
             $parameter === 'resourceType' => ResourceType::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
+            // The competition console (design §9, §5.4, #296/#297).
+            // `DemoCompetitionSeeder` gives the LAN archetype two
+            // disciplines and a played-out Main Cup, so the competition
+            // form, the entrants panel and the discipline editor all have a
+            // real row of that brand to point at. The trade-fair archetype
+            // carries no competitions at all — the module gate working, not
+            // a gap — and this walk runs the console against the LAN.
+            $parameter === 'competition' => Competition::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            $parameter === 'discipline' => Discipline::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
             // Always null — konventix:seed sends no mail, so no brand ever
             // has a MessageRecord — which is exactly why the route this
             // parameter belongs to is also listed in dryRunSkippedRoutes().
@@ -567,6 +630,62 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
     }
 
     return $resolved;
+}
+
+/**
+ * The four public tournament routes' parameters, all from one competition
+ * whose event's tournament pages are public and which the public may see,
+ * or null when the brand has none (the trade-fair archetype runs no
+ * tournaments, and its module is off, so it never walks these routes).
+ *
+ * @return array<string, string>|null
+ */
+function dryRunTournamentParameters(string $name, Brand $brand): ?array
+{
+    $events = CompetitionEventSummary::withoutBrandScope()
+        ->where('brand_id', $brand->getKey())
+        ->whereIn('state', ['published', 'running', 'concluded'])
+        ->pluck('slug', 'event_id');
+
+    $competition = Competition::withoutBrandScope()
+        ->where('brand_id', $brand->getKey())
+        ->whereIn('event_id', $events->keys())
+        ->where('status', '!=', 'draft')
+        ->whereIn('id', Stage::withoutBrandScope()->whereNotNull('generated_at')->select('competition_id'))
+        ->orderBy('created_at')
+        ->first();
+
+    if ($competition === null) {
+        return null;
+    }
+
+    $parameters = ['slug' => (string) $events[$competition->event_id]];
+
+    if ($name === 'competition.event.tournaments') {
+        return $parameters;
+    }
+
+    $parameters['competition'] = $competition->slug;
+
+    if ($name === 'competition.match.page') {
+        $match = CompetitionMatch::withoutBrandScope()
+            ->where('competition_id', $competition->getKey())
+            ->orderBy('round')
+            ->orderBy('position')
+            ->value('id');
+
+        return $match === null ? null : [...$parameters, 'match' => (string) $match];
+    }
+
+    if ($name === 'competition.team.page') {
+        $team = Entrant::withoutBrandScope()
+            ->where('competition_id', $competition->getKey())
+            ->value('competition_team_id');
+
+        return $team === null ? null : [...$parameters, 'team' => (string) $team];
+    }
+
+    return $parameters;
 }
 
 /**
@@ -643,6 +762,14 @@ function dryRunFeatureGatedRoutePrefixes(): array
         // both seeded archetypes — walking it here would only prove the
         // 404 `EnsureFeatureIsActive` already gives, not a working page.
         'commerce.waiting-room.' => 'commerce:waiting-room',
+        // Competition is a gateable module (ADR-0003), and `konventix:seed`
+        // switches it on for the LAN archetype only — a trade fair runs no
+        // tournaments. Its participant pages 404 behind
+        // `ensure-module:competition` for the fair, which is the gate
+        // working; walking them there would only prove the 404
+        // `EnsureModuleIsActive` already gives. The feature name is the one
+        // `ModuleGate::featureName()` builds.
+        'competition.' => 'module:competition',
     ];
 }
 

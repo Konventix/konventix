@@ -33,7 +33,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string $event_id
  * @property ReentryPolicy $reentry_policy
- * @property list<array{day_id: string, date: string, sequence: int, label: string|null}>|null $days
+ * @property list<array{day_id: string, date: string, sequence: int, label: string|null, day_ends_at?: string|null}>|null $days
  * @property int|null $poll_seconds
  * @property int|null $stale_after_seconds
  * @property Carbon|null $created_at
@@ -86,7 +86,7 @@ class EntranceEventProfile extends Model
      * so converting through UTC here would reintroduce exactly the drift that
      * ADR avoids.
      *
-     * @return array{day_id: string, date: string, sequence: int, label: string|null}|null
+     * @return array{day_id: string, date: string, sequence: int, label: string|null, day_ends_at?: string|null}|null
      */
     public function dayCovering(CarbonInterface $moment): ?array
     {

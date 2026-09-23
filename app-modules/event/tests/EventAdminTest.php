@@ -9,14 +9,9 @@ use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\Venue;
-use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
-use Konventix\Platform\Models\Operator;
-use Konventix\Platform\Models\Permission as PermissionModel;
-use Konventix\Platform\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
  * ADR-0029: the event admin console — index and per-event dashboard — exists
@@ -27,33 +22,6 @@ use Spatie\Permission\PermissionRegistrar;
  * (`gateable = false`), so their cards are always present — no Pennant
  * activation needed for this test to see them.
  */
-function eventsAdminOperator(array $permissions = ['platform.access-admin', 'event.view-events']): array
-{
-    $operator = Operator::factory()->create();
-    $operator->forceFill(['admin_host' => 'admin.eventsadmin.test'])->save();
-
-    $registrar = app(PermissionRegistrar::class);
-    $registrar->setPermissionsTeamId($operator->getKey());
-
-    foreach ($permissions as $name) {
-        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-    }
-
-    $role = Role::query()->create([
-        'name' => 'Operator Admin',
-        'guard_name' => 'web',
-        'brand_id' => $operator->getKey(),
-    ]);
-    $role->givePermissionTo($permissions);
-
-    $admin = User::factory()->create();
-    $admin->assignRole($role);
-
-    $registrar->setPermissionsTeamId(null);
-
-    return [$operator, $admin];
-}
-
 it('404s the events index on a brand host', function (): void {
     eventsAdminOperator();
 
@@ -121,6 +89,32 @@ it('shows the dashboard header and every core module\'s slot contribution', func
             }));
 });
 
+/**
+ * ADR-0003's third enforcement point, for a link *out* of this page. The
+ * dashboard offers a way into Agenda's programme editor, and that editor
+ * does not exist for a brand with the module off — so the button must not
+ * either. `SlotRegistry` cannot make this call: it gates on the ambient
+ * brand, and the operator admin host resolves none (ADR-0029), so the
+ * controller asks `isActiveForBrand()` with the event's own brand and sends
+ * the answer as a prop.
+ */
+it('offers the programme editor only to a brand that has Agenda on', function (): void {
+    [, $admin] = eventsAdminOperator();
+
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.agenda', false));
+
+    $this->activateModule('agenda', $brand);
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.agenda', true));
+});
+
 it('404s the dashboard for an unknown event ulid', function (): void {
     [, $admin] = eventsAdminOperator();
 
@@ -128,33 +122,6 @@ it('404s the dashboard for an unknown event ulid', function (): void {
         ->get('http://admin.eventsadmin.test/admin/events/01ARZ3NDEKTSV4RRFFQ69G5FAV')
         ->assertNotFound();
 });
-
-/**
- * @return array{0: User, 1: Event, 2: array<string, mixed>}
- */
-function eventsAdminEditable(): array
-{
-    [, $admin] = eventsAdminOperator(['platform.access-admin', 'event.update-event']);
-
-    test()->withBrand();
-    $event = Event::factory()->create([
-        'starts_at' => '2027-06-15 10:00:00',
-        'ends_at' => '2027-06-16 18:00:00',
-    ]);
-
-    $payload = [
-        'name' => $event->name,
-        'slug' => $event->slug,
-        'description' => $event->description,
-        'startsAt' => $event->starts_at->format('Y-m-d H:i:s'),
-        'endsAt' => $event->ends_at->format('Y-m-d H:i:s'),
-        'timezone' => $event->timezone,
-        'visibility' => $event->visibility->value,
-        'reentryPolicy' => $event->reentry_policy->value,
-    ];
-
-    return [$admin, $event, $payload];
-}
 
 // Regression: BrandScope hardens to zero rows on the admin host, so the day
 // sync used to see no existing days, re-insert the submitted date, and die on
@@ -325,4 +292,106 @@ it('refuses a banner that belongs to another brand', function (): void {
         ->assertSessionHasErrors('bannerMediaId');
 
     expect($event->fresh()->banner_media_id)->toBeNull();
+});
+
+/**
+ * The shoutbox desk's button follows the same rule as the programme
+ * editor's: `ModerationController` 404s for a brand with Community off, so
+ * the dashboard offers the button only when the event's brand has it on.
+ */
+it('offers the shoutbox desk only to a brand that has Community on', function (): void {
+    [, $admin] = eventsAdminOperator();
+
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.community', false));
+
+    $this->activateModule('community', $brand);
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.community', true));
+});
+
+// #309: the legacy slug is saved from the edit form and handed back to it;
+// within the brand, slugs and legacy slugs are one namespace, so every
+// collision between the two columns is a form error on the field that
+// collides.
+it('saves a legacy slug and hands it back to the editor', function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+
+    $this->actingAs($admin)
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'legacySlug' => 'sxlan-2026'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($event->fresh()->legacy_slug)->toBe('sxlan-2026');
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('event.legacySlug', 'sxlan-2026'));
+});
+
+// The fix round's other half: an old link pasted with capitals is stored
+// lowercase, the form the redirect looks up — not refused by the
+// lowercase-only regex, and not stored as typed where no lookup would find it.
+it('stores a legacy slug typed with capitals in lowercase', function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+
+    $this->actingAs($admin)
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'legacySlug' => 'SXLAN-2026'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($event->fresh()->legacy_slug)->toBe('sxlan-2026');
+});
+
+it("refuses a legacy slug equal to another event's slug", function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+    Event::factory()->create(['slug' => 'sxlan-26']);
+
+    $this->actingAs($admin)
+        ->from("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'legacySlug' => 'sxlan-26'])
+        ->assertSessionHasErrors('legacySlug');
+
+    expect($event->fresh()->legacy_slug)->toBeNull();
+});
+
+it("refuses a legacy slug equal to another event's legacy slug", function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+    Event::factory()->create(['slug' => 'sxlan-26', 'legacy_slug' => 'sxlan-2026']);
+
+    $this->actingAs($admin)
+        ->from("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'legacySlug' => 'sxlan-2026'])
+        ->assertSessionHasErrors('legacySlug');
+
+    expect($event->fresh()->legacy_slug)->toBeNull();
+});
+
+it("refuses a legacy slug equal to the event's own slug", function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+
+    $this->actingAs($admin)
+        ->from("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'legacySlug' => $event->slug])
+        ->assertSessionHasErrors('legacySlug');
+
+    expect($event->fresh()->legacy_slug)->toBeNull();
+});
+
+it("refuses a slug equal to another event's legacy slug", function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+    Event::factory()->create(['slug' => 'sxlan-26', 'legacy_slug' => 'sxlan-2026']);
+
+    $this->actingAs($admin)
+        ->from("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'slug' => 'sxlan-2026'])
+        ->assertSessionHasErrors('slug');
+
+    expect($event->fresh()->slug)->toBe($payload['slug']);
 });

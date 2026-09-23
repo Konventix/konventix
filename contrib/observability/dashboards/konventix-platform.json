@@ -429,13 +429,182 @@
       "id": 7
     },
     {
-      "id": 8,
+      "type": "stat",
+      "title": "Hub views",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_platform_hub_views_total{job=\"$release\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Live-hub page views (D-HUB-04).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 8
+    },
+    {
+      "type": "stat",
+      "title": "Hub cards dropped",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (module) (increase(konventix_platform_hub_card_failures_total{job=\"$release\"}[$__range]))",
+          "legendFormat": "{{module}}",
+          "range": true
+        }
+      ],
+      "description": "Live-hub contributions whose payload threw and were dropped, by module (D-HUB-05). Above zero means a card is missing from the event-day page.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 9
+    },
+    {
+      "type": "stat",
+      "title": "Programme items published",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_agenda_items_published_total{job=\"$release\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Agenda items that became publicly visible (D-AGD-08). No alert: an empty programme is a planning state, not an incident.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 10
+    },
+    {
+      "id": 11,
       "type": "row",
       "title": "HTTP",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 9,
         "w": 24,
         "h": 1
       },
@@ -448,7 +617,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 6
+        "y": 10
       },
       "targets": [
         {
@@ -493,7 +662,7 @@
           "sort": "desc"
         }
       },
-      "id": 9
+      "id": 12
     },
     {
       "type": "timeseries",
@@ -502,7 +671,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 6
+        "y": 10
       },
       "targets": [
         {
@@ -557,7 +726,7 @@
           "sort": "desc"
         }
       },
-      "id": 10
+      "id": 13
     },
     {
       "type": "timeseries",
@@ -566,7 +735,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 14
+        "y": 18
       },
       "targets": [
         {
@@ -611,16 +780,16 @@
           "sort": "desc"
         }
       },
-      "id": 11
+      "id": 14
     },
     {
-      "id": 12,
+      "id": 15,
       "type": "row",
       "title": "Queues",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 26,
         "w": 24,
         "h": 1
       },
@@ -633,7 +802,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 23
+        "y": 27
       },
       "targets": [
         {
@@ -678,7 +847,7 @@
           "sort": "desc"
         }
       },
-      "id": 13
+      "id": 16
     },
     {
       "type": "timeseries",
@@ -687,7 +856,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 23
+        "y": 27
       },
       "targets": [
         {
@@ -732,7 +901,7 @@
           "sort": "desc"
         }
       },
-      "id": 14
+      "id": 17
     },
     {
       "type": "timeseries",
@@ -741,7 +910,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 31
+        "y": 35
       },
       "targets": [
         {
@@ -796,7 +965,7 @@
           "sort": "desc"
         }
       },
-      "id": 15
+      "id": 18
     },
     {
       "type": "timeseries",
@@ -805,7 +974,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 31
+        "y": 35
       },
       "targets": [
         {
@@ -850,7 +1019,7 @@
           "sort": "desc"
         }
       },
-      "id": 16
+      "id": 19
     },
     {
       "type": "stat",
@@ -859,7 +1028,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -909,7 +1078,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 17
+      "id": 20
     },
     {
       "type": "stat",
@@ -918,7 +1087,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -967,7 +1136,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 18
+      "id": 21
     },
     {
       "type": "stat",
@@ -976,7 +1145,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -1021,7 +1190,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 19
+      "id": 22
     },
     {
       "type": "stat",
@@ -1030,7 +1199,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -1076,7 +1245,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 20
+      "id": 23
     },
     {
       "type": "stat",
@@ -1085,7 +1254,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -1134,7 +1303,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 21
+      "id": 24
     },
     {
       "type": "stat",
@@ -1143,7 +1312,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 39
+        "y": 43
       },
       "targets": [
         {
@@ -1192,7 +1361,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 22
+      "id": 25
     },
     {
       "type": "timeseries",
@@ -1201,7 +1370,7 @@
         "w": 24,
         "h": 8,
         "x": 0,
-        "y": 43
+        "y": 47
       },
       "targets": [
         {
@@ -1276,16 +1445,16 @@
           "sort": "desc"
         }
       },
-      "id": 23
+      "id": 26
     },
     {
-      "id": 24,
+      "id": 27,
       "type": "row",
       "title": "Health",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 55,
         "w": 24,
         "h": 1
       },
@@ -1298,7 +1467,7 @@
         "w": 24,
         "h": 6,
         "x": 0,
-        "y": 52
+        "y": 56
       },
       "targets": [
         {
@@ -1371,7 +1540,7 @@
           "showLegend": true
         }
       },
-      "id": 25
+      "id": 28
     },
     {
       "type": "timeseries",
@@ -1380,7 +1549,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 58
+        "y": 62
       },
       "targets": [
         {
@@ -1426,7 +1595,7 @@
           "sort": "desc"
         }
       },
-      "id": 26
+      "id": 29
     },
     {
       "type": "timeseries",
@@ -1435,7 +1604,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 58
+        "y": 62
       },
       "targets": [
         {
@@ -1480,16 +1649,16 @@
           "sort": "desc"
         }
       },
-      "id": 27
+      "id": 30
     },
     {
-      "id": 28,
+      "id": 31,
       "type": "row",
       "title": "Consent and conditions",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 70,
         "w": 24,
         "h": 1
       },
@@ -1502,7 +1671,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1548,7 +1717,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 29
+      "id": 32
     },
     {
       "type": "stat",
@@ -1557,7 +1726,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1603,7 +1772,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 30
+      "id": 33
     },
     {
       "type": "stat",
@@ -1612,7 +1781,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1666,7 +1835,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 31
+      "id": 34
     },
     {
       "type": "stat",
@@ -1675,7 +1844,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1721,7 +1890,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 32
+      "id": 35
     },
     {
       "type": "stat",
@@ -1730,7 +1899,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1775,7 +1944,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 33
+      "id": 36
     },
     {
       "type": "stat",
@@ -1784,7 +1953,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 67
+        "y": 71
       },
       "targets": [
         {
@@ -1834,7 +2003,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 34
+      "id": 37
     },
     {
       "type": "timeseries",
@@ -1843,7 +2012,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 71
+        "y": 75
       },
       "targets": [
         {
@@ -1888,7 +2057,7 @@
           "sort": "desc"
         }
       },
-      "id": 35
+      "id": 38
     },
     {
       "type": "timeseries",
@@ -1897,7 +2066,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 71
+        "y": 75
       },
       "targets": [
         {
@@ -1953,7 +2122,7 @@
           "sort": "desc"
         }
       },
-      "id": 36
+      "id": 39
     },
     {
       "type": "timeseries",
@@ -1962,7 +2131,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 79
+        "y": 83
       },
       "targets": [
         {
@@ -2008,7 +2177,7 @@
           "sort": "desc"
         }
       },
-      "id": 37
+      "id": 40
     },
     {
       "type": "timeseries",
@@ -2017,7 +2186,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 79
+        "y": 83
       },
       "targets": [
         {
@@ -2062,7 +2231,7 @@
           "sort": "desc"
         }
       },
-      "id": 38
+      "id": 41
     },
     {
       "type": "timeseries",
@@ -2071,7 +2240,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 79
+        "y": 83
       },
       "targets": [
         {
@@ -2126,16 +2295,16 @@
           "sort": "desc"
         }
       },
-      "id": 39
+      "id": 42
     },
     {
-      "id": 40,
+      "id": 43,
       "type": "row",
       "title": "Support",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 91,
         "w": 24,
         "h": 1
       },
@@ -2148,7 +2317,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 88
+        "y": 92
       },
       "targets": [
         {
@@ -2194,7 +2363,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 41
+      "id": 44
     },
     {
       "type": "stat",
@@ -2203,7 +2372,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 88
+        "y": 92
       },
       "targets": [
         {
@@ -2253,7 +2422,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 42
+      "id": 45
     },
     {
       "type": "stat",
@@ -2262,7 +2431,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 88
+        "y": 92
       },
       "targets": [
         {
@@ -2308,7 +2477,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 43
+      "id": 46
     },
     {
       "type": "stat",
@@ -2317,7 +2486,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 88
+        "y": 92
       },
       "targets": [
         {
@@ -2367,7 +2536,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 44
+      "id": 47
     },
     {
       "type": "timeseries",
@@ -2376,7 +2545,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 88
+        "y": 92
       },
       "targets": [
         {
@@ -2421,7 +2590,7 @@
           "sort": "desc"
         }
       },
-      "id": 45
+      "id": 48
     },
     {
       "type": "timeseries",
@@ -2430,7 +2599,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 96
+        "y": 100
       },
       "targets": [
         {
@@ -2476,7 +2645,7 @@
           "sort": "desc"
         }
       },
-      "id": 46
+      "id": 49
     },
     {
       "type": "timeseries",
@@ -2485,7 +2654,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 96
+        "y": 100
       },
       "targets": [
         {
@@ -2530,16 +2699,652 @@
           "sort": "desc"
         }
       },
-      "id": 47
+      "id": 50
     },
     {
-      "id": 48,
+      "id": 51,
+      "type": "row",
+      "title": "Shoutbox",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 108,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Lines posted (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 109
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_community_messages_posted_total{job=\"$release\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Shoutbox lines accepted (design §7). On event day it should move; flat while the hub is being viewed means nobody can post.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 52
+    },
+    {
+      "type": "stat",
+      "title": "Broadcasts failed (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 109
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_community_shoutbox_broadcasts_total{job=\"$release\", outcome=\"failed\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Lines and removals that were saved but never reached the room live. The failure is swallowed so the post still succeeds, so this is the only place it shows. KonventixShoutboxBroadcastFailing fires on a failure rate over 20% for five minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 53
+    },
+    {
+      "type": "timeseries",
+      "title": "Lines posted per hour by brand",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 109
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand) (increase(konventix_community_messages_posted_total{job=\"$release\"}[1h]))",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 54
+    },
+    {
+      "type": "timeseries",
+      "title": "Broadcasts per minute by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 109
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{job=\"$release\"}[5m])) * 60",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "sent against failed. A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 55
+    },
+    {
+      "id": 56,
+      "type": "row",
+      "title": "Tournaments",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 117,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Open disputes",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_competition_disputes_open{job=\"$release\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 57
+    },
+    {
+      "type": "stat",
+      "title": "Scores to verify",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_competition_score_entries_unverified{job=\"$release\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Leaderboard entries nobody has verified or rejected yet (§8.3). They do not count until the desk verifies them.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 58
+    },
+    {
+      "type": "stat",
+      "title": "Matches finished (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_competition_matches_total{job=\"$release\", state=\"finished\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Counted once per match: a correction never finishes a match twice (D-CMP-12).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 59
+    },
+    {
+      "type": "timeseries",
+      "title": "Open disputes by brand",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 12,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "konventix_competition_disputes_open{job=\"$release\"}",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 60
+    },
+    {
+      "type": "timeseries",
+      "title": "Entrants per hour by state",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 126
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (state) (increase(konventix_competition_entrants_total{job=\"$release\"}[1h]))",
+          "legendFormat": "{{state}}",
+          "range": true
+        }
+      ],
+      "description": "Entries (registered, or incomplete while a roster is short), check-ins, withdrawals and disqualifications.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 61
+    },
+    {
+      "type": "timeseries",
+      "title": "Matches per hour by state",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 126
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (state) (increase(konventix_competition_matches_total{job=\"$release\"}[1h]))",
+          "legendFormat": "{{state}}",
+          "range": true
+        }
+      ],
+      "description": "scheduled counts every announcement, a reschedule included; finished counts each match once.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 62
+    },
+    {
+      "type": "timeseries",
+      "title": "Scores to verify by brand",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 126
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "konventix_competition_score_entries_unverified{job=\"$release\"}",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 63
+    },
+    {
+      "id": 64,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 104,
+        "y": 134,
         "w": 24,
         "h": 1
       },
@@ -2552,7 +3357,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 105
+        "y": 135
       },
       "targets": [
         {
@@ -2597,7 +3402,7 @@
           "sort": "desc"
         }
       },
-      "id": 49
+      "id": 65
     },
     {
       "type": "timeseries",
@@ -2606,7 +3411,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 105
+        "y": 135
       },
       "targets": [
         {
@@ -2651,7 +3456,7 @@
           "sort": "desc"
         }
       },
-      "id": 50
+      "id": 66
     },
     {
       "type": "timeseries",
@@ -2660,7 +3465,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 113
+        "y": 143
       },
       "targets": [
         {
@@ -2705,7 +3510,7 @@
           "sort": "desc"
         }
       },
-      "id": 51
+      "id": 67
     },
     {
       "type": "timeseries",
@@ -2714,7 +3519,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 113
+        "y": 143
       },
       "targets": [
         {
@@ -2759,16 +3564,16 @@
           "sort": "desc"
         }
       },
-      "id": 52
+      "id": 68
     },
     {
-      "id": 53,
+      "id": 69,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 121,
+        "y": 151,
         "w": 24,
         "h": 1
       },
@@ -2781,7 +3586,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 122
+        "y": 152
       },
       "targets": [
         {
@@ -2835,7 +3640,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 54
+      "id": 70
     },
     {
       "type": "stat",
@@ -2844,7 +3649,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 122
+        "y": 152
       },
       "targets": [
         {
@@ -2894,7 +3699,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 55
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -2903,7 +3708,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 122
+        "y": 152
       },
       "targets": [
         {
@@ -2948,7 +3753,7 @@
           "sort": "desc"
         }
       },
-      "id": 56
+      "id": 72
     }
   ]
 }

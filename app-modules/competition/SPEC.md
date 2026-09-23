@@ -29,7 +29,9 @@ the flows.
   text, its check-in and result-submission policy, and its **lifecycle
   status** (D-CMP-15): `Draft → Published → SignupClosed → Running →
   Finished`, `Cancelled` from anything but `Finished`, transitions enforced
-  by the enum. `SignupClosed` exists so an organizer can close signups and
+  by the enum (`Published → Draft` unpublishes, `SignupClosed → Published`
+  reopens). The **format is not here**: it belongs to the stage (design
+  §7.1), and `competitions.format` was dropped with the lifecycle. `SignupClosed` exists so an organizer can close signups and
   resolve incomplete teams before anything starts. Where the discipline is a
   video game, `Discipline` references the game by GameOps game ULID and is
   itself the source of record for team size, duration hints and draws
@@ -43,6 +45,21 @@ the flows.
 - **Interest** — a person's public "interested to play" entry on a
   competition, shown next to the entered teams so people can find each
   other, and the organizer's pool for filling incomplete teams (D-CMP-17).
+- **Results, reports and disputes** (D-CMP-19, design §8) — what each side
+  *claims* happened (`match_result_reports`, keyed by slot position so a
+  correction that re-routes entrants cannot invalidate a claim's keys), the
+  dispute two disagreeing claims open, and the desk's resolution with its
+  **mandatory** note. A recorded result is changed only by a correction, and a
+  correction **cascades**: downstream slots are re-routed through the
+  progression graph and every downstream match that was played on the old
+  result is voided. `finished_event_emitted_at` survives a void, so a replayed
+  match emits no second `MatchFinished` (D-CMP-12).
+- **Match history** (`competition_match_history`, design §8.6) — an
+  append-only timeline per match: scheduled, rescheduled, reported, confirmed,
+  disputed, resolved, recorded, corrected, voided by correction, cancelled,
+  plus `checked_in` and GameOps' `session_live` / `session_failed`, which are
+  reserved and written by nothing in 0.9. This is #116's "nachvollziehbare
+  Historie pro Match" without the chat, shown to both sides and to the desk.
 - **ParticipantProfile** — the module's read model of a person as a competitor
   (display name, tag), populated from Identity events (ADR-0004). Competition
   never reads Identity's `User` model.
@@ -78,8 +95,8 @@ the flows.
 |---|---|
 | Game server provisioning, match handler configuration, `Deployment` and `MatchSession` lifecycle state | **GameOps** (ADR-0012). Competition emits `MatchScheduled` and `MatchFinished` and never provisions, configures, or tears down anything. |
 | The game catalogue, its modes, and server requirements | **GameOps** owns games/modes/server requirements outright (D-GOP-04 as amended by ADR-0062). Competition's `Discipline` references a GameOps game by ULID and keeps a **picker read model** projected from GameOps' catalogue event — name, icon, engine, modes — never a query against a GameOps model. Contest defaults (durations, team size, draws) live on the discipline itself, not in the projection. |
-| Proof images and their storage | **Platform** media library (ADR-0035); Competition stores the media ULID and decides who may see it. |
-| User accounts, display names, avatars, Steam and other social identities | **Identity**. Competition keeps `ParticipantProfile` as a read model. |
+| Proof images and their storage | **Platform** media library (ADR-0035); Competition stores the media ULID and will decide who may see it once Platform can guard a read (#322). Until then anyone holding the ULID can read a proof, which is why no participant page offers an upload (design §14). |
+| User accounts, display names, avatars, Steam and other social identities | **Identity**. Competition keeps `ParticipantProfile` as a read model, plus `competition_linked_identities`, which records only *that* a provider is linked, for the signup rule (design §5.6). |
 | Whether a competitor may be on site, badge, check-in | **Admission** |
 | The entry fee as a commercial act, its order and invoice | **Registration** and **Commerce** (ADR-0006). Prize money and any other movement of funds never touch the platform (ADR-0007). |
 | The room, LAN seats, or hardware a match is played on | **Resources** |
@@ -285,10 +302,34 @@ makes participant submission safe.
 ### How a plan becomes a bracket
 
 Generators are pure and never touch the database. `GenerateBracket` is the only
-writer: it resolves the stage's entrants into seed order, asks the registry for
-the format, and persists the returned plan as matches, slots, and
-`match_connections` edges. It refuses to regenerate a stage rather than
-orphaning recorded results.
+writer: it takes the stage's field in seed order from `SignupField`, asks the
+registry for the format, and persists the returned plan as matches, slots, and
+`match_connections` edges. It refuses to run twice rather than orphaning
+recorded results.
+
+**Seeding is its own step** (D-CMP-20, design §7.3/§7.5). `SeedStage` asks a
+`SeedSource` for the order and writes `entrants.seed`; `SeedSourceRegistry`
+resolves the stage's `entry_source` to one. `RandomSeedSource` is the default
+and `ManualSeedSource` carries the desk's drag order as an explicit override.
+`PreviousStageSeedSource` — the one that reads the preceding stage's standings
+and takes its `advance_count` — is the reason the seam exists and is not built:
+adding it is one `register()` call, and no caller changes.
+
+**Regeneration is allowed until the first result.** `ResetStage` deletes a
+stage's matches, slots, edges and standings and clears `generated_at`;
+`RegenerateBracket` is `ResetStage` and `GenerateBracket` in one transaction,
+the desk's "draw again", and the only redraw allowed in `Running`, where a bare
+reset would leave a running competition with no bracket. So a desk that spots
+a wrong seeding fixes it instead of living with it. All three and `SeedStage`
+refuse once any match of the stage is finished, has a winner, or carries a
+score, or a leaderboard stage has a verified entry — seeds break ties in every
+calculator, so renumbering after a result rewrites the table the results
+produced. Regenerating does **not** re-seed: a hand-dragged order survives the
+redraw.
+
+**A leaderboard stage is never drawn.** It has no matches, so there is nothing
+for `GenerateBracket` to write, and `StartCompetition` counts it as ready
+without a draw.
 
 `AdvanceBracket` walks those edges: given a finished match it moves the winner
 (and, in double elimination, the loser) into the slot the graph names. It is
@@ -304,38 +345,69 @@ paired from the recomputed standings rather than implied by a graph.
 ## Public contract (events)
 
 Events are the only way other modules may react to this one (ADR-0004).
-Payloads carry ULIDs and scalars — never Eloquent models.
+Payloads carry ULIDs and scalars — never Eloquent models. Every event is
+dispatched after its transaction commits (`DB::afterCommit()`), so a refused
+write announces nothing.
 
 `MatchScheduled` and `MatchFinished` are named in ADR-0012 and are the contract
-GameOps is built against; the remaining rows are **proposed**.
+GameOps is built against. The table lists what is emitted today, with its real
+payload; design §14 ("§12 reconciled") records where it departs from the
+design's §12 and why.
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `MatchScheduled` | A match's entrants and start time are fixed | `match_id`, `competition_id`, `event_id`, `game_id`, `game_mode`, `round`, `scheduled_at`, `entrant_ids` (list of ULIDs) |
-| `MatchFinished` | A result is recorded and the match is closed | `match_id`, `competition_id`, `winner_entrant_id`, `scores` (scalars per entrant), `finished_at` |
-| `MatchResultCorrected` *(proposed, decision log Round 6, D-CMP-12)* | The tournament desk corrects an already-recorded result | `match_id`, `competition_id`, `previous_winner_entrant_id`, `winner_entrant_id`, `scores` (scalars per entrant), `corrected_by_user_id`, `corrected_at` |
-| `MatchCancelled` *(proposed)* | A scheduled match will not be played | `match_id`, `competition_id`, `cancelled_at`, `reason` |
-| `MatchRescheduled` *(proposed)* | A scheduled match moves in time | `match_id`, `competition_id`, `previous_scheduled_at`, `scheduled_at` |
-| `CompetitionPublished` *(proposed)* | A competition becomes publicly visible | `competition_id`, `event_id`, `game_id`, `game_mode`, `max_participants`, `team_size` |
-| `SignupOpened` / `SignupClosed` *(proposed)* | The signup window opens or closes | `competition_id`, `event_id`, `opened_at` / `closed_at`, `entrant_count` |
-| `EntrantRegistered` / `EntrantWithdrawn` / `EntrantCheckedIn` | An entrant joins, leaves, or is checked in | `entrant_id`, `competition_id`, `team_id`, `member_user_ids` (list of ULIDs), `reason` (withdrawn) |
-| `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `status`, `at` |
-| `MatchResultReported` / `MatchDisputed` / `MatchDisputeResolved` (D-CMP-19) | A side reports; the sides disagree; the desk decides | `match_id`, `competition_id`, `entrant_id`, `user_id`, `at` |
+| `MatchScheduled` | A match has a time **and** every slot holds a side: when the desk times a full match, when the bracket fills the last slot of a timed match, and when a correction voids a timed match that is then on again between new sides. Never for a bye. Again on a reschedule. Consumers upsert on `match_id`. | `match_id`, `competition_id`, `event_id`, `brand_id`, `game_id`, `game_mode` (both null unless the discipline is a video game), `round`, `scheduled_at`, `entrant_ids` (slot order), `member_user_ids` (entrant ULID => roster) |
+| `MatchFinished` | A result is recorded — **once per match**, even when a voided match is played again (D-CMP-12). Not sent for a match closed because nobody can reach it (no side, every feeder finished): nothing was played and nothing was announced | `match_id`, `competition_id`, `brand_id`, `winner_entrant_id`, `scores` (entrant ULID => score), `finished_at` |
+| `MatchResultCorrected` (D-CMP-12) | The desk corrects a recorded result | `match_id`, `competition_id`, `brand_id`, `previous_winner_entrant_id`, `winner_entrant_id`, `scores`, `corrected_by_user_id`, `corrected_at` |
+| `CompetitionPublished` (D-CMP-15) | A competition becomes publicly visible | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `name`, `status`, `starts_at`, `at` |
+| `CompetitionRescheduled` | An announced competition's `starts_at` moves | `competition_id`, `event_id`, `brand_id`, `previous_starts_at`, `starts_at`, `at` |
+| `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `status`, `at` |
+| `SignupOpened` / `SignupClosed` (D-CMP-15) | Publish into an open window, reopen, or the window opening (`competition:signup-tick`, once per window); the organizer closes, or the tick once `signup_closes_at` passes | `competition_id`, `event_id`, `brand_id`, `entrant_count`, `at` |
+| `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`) |
+| `EntrantWithdrawn` | An entrant is withdrawn, declined or disqualified | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `reason`, `final_state`, `withdrawn_at` |
+| `EntrantCheckedIn` | The desk or the captain checks a team in | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `checked_in_at`, `via_self_service` |
+| `MatchResultReported` / `MatchDisputed` (D-CMP-19) | A side reports; the sides disagree or one disputes | `match_id`, `competition_id`, `brand_id`, `entrant_id`, `user_id`, `at` |
+| `MatchDisputeResolved` (D-CMP-19) | A dispute ends: the desk resolves it or corrects the contested result, or the sides agree after all (a confirm, an agreeing re-report) | `match_id`, `competition_id`, `brand_id`, `entrant_id` (the side the result went to, null for a draw), `user_id` (whoever ended it: the organizer, or the member of a side whose agreement settled the match), `at`. Not sent when a disqualification's forfeit ends a dispute: nobody acted on the match |
+
+**Proposed, not emitted.** `MatchRescheduled` (`match_id`, `competition_id`,
+`previous_scheduled_at`, `scheduled_at`) and `MatchCancelled` (`match_id`,
+`competition_id`, `cancelled_at`, `reason`): a reschedule already re-emits
+`MatchScheduled`. **`MatchScheduled` has no retraction in 0.9.0**, and three
+paths need one before GameOps consumes it: a redraw (`RegenerateBracket`,
+`ResetStage`) deletes announced matches without an event; a correction can
+empty a slot of an announced, unplayed match; and a correction re-announces a
+voided match that finishes again with no second `MatchFinished`. GameOps
+0.10 (#179) owns that contract and has decided to add `MatchCancelled` (design
+§14, "`MatchScheduled` has no retraction yet"). `CompetitionUnpublished`
+(`competition_id`, `event_id`, `brand_id`, `unpublished_at`) is owed before
+Agenda's competition half ships (design §14).
+
+Competition's own `MatchResultReported` is **not** GameOps' proposed event of
+the same name under "Consumes": same words, opposite direction. A participant's
+claim waits for the other side (§8.2); a handler's reported score records
+directly (D-CMP-11).
+
+The resolution note of `MatchDisputeResolved` is deliberately **not** on the
+payload. §8.4 requires it and both sides are shown it, but it is free text one
+participant wrote about another, and a contract event is read by modules with
+no business holding it. It lives one row away, in `competition_match_history`.
 
 ## Consumes
 
 Events from other modules that this module listens to, and the read models it
-maintains from them.
+maintains from them. Every listener is idempotent and replayable (ADR-0004).
 
 | Event | Owning module | Why |
 |---|---|---|
-| `MatchSessionLive` | GameOps | The server is up and the handler has started the match; Competition moves the match to live and can show connection details. It is a lifecycle signal, not a result. |
+| `RegistrationSubmitted` / `RegistrationConfirmed` / `RegistrationCancelled` / `RegistrationRejected` / `RegistrationStandingAnnounced` | Registration | Maintains `competition_eligible_registrations`, who may enter (D-CMP-05): submit names the registrant, confirm grants, cancel and reject take it back (found by `registration_id`, outside the brand scope, since neither carries a brand), and the announcement restates a registration whole for the backfill `registration:announce-standing`. Ungated, so a brand switching the module on mid-event finds its registrations there. |
+| `UserRegistered` / `UserProfileUpdated` | Identity | Maintains `ParticipantProfile` (`display_name`, `username`, `visibility`). Ungated for the same reason. `identity:replay-profiles` backfills it. |
+| `SocialIdentityLinked` / `SocialIdentityUnlinked` / `SocialIdentityAnnounced` / `AccountsMerged` | Identity | Maintains `competition_linked_identities`, the providers a person has linked, which a discipline's `requires_linked_provider` is checked against on entry and on every roster join (design §5.6). Global rather than per brand, and it stores no provider account id. It is ungated, because the events carry no brand and a brand switching the module on must find the links already there. `identity:announce-social-identities` backfills it. |
+| `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone and lifecycle state — which the public tournament pages resolve by and are gated on. Ungated. `event:replay-details --with-state` backfills it. |
+| `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18). Never a signup gate (D-CMP-05). Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. |
+| `MatchSessionLive` *(proposed)* | GameOps | The server is up and the handler has started the match; Competition moves the match to live and can show connection details. It is a lifecycle signal, not a result. |
 | `MatchResultReported` *(proposed)* | GameOps | The match handler observed a final score. Competition remains the owner of result state: it decides whether the reported score is recorded, held for review, or overridden. |
 | `MatchSessionFailed` *(proposed)* | GameOps | Provisioning or the handler failed; the match is flagged for the tournament desk rather than silently stalling. |
-| `UserProfileUpdated` | Identity | Maintains `ParticipantProfile` (`display_name`, `username`, `visibility`). Idempotent and replayable (ADR-0004). |
-| `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionRevoked` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18). Never a signup gate (D-CMP-05). |
-| `EventArchived` *(proposed)* | Event | Freezes competitions, results, and standings as history. |
-| `DataExportRequested` / `UserDeletionRequested` *(proposed)* | Compliance | Fans out to `src/Gdpr/`: exports a competitor's entrant and match history, anonymizes `ParticipantProfile`, and reports completion back to Compliance. |
+| `EventArchived` *(proposed)* | Event | Freezes competitions, results, and standings as history. Heard today only as a lifecycle state on the event summary. |
 
 ## Capabilities
 
@@ -344,33 +416,86 @@ data, not code (ADR-0013).
 
 - `ViewCompetitions`, `ManageDisciplines`, `ManageCompetitions` (create,
   publish, close, start, finish, cancel; edit rulesets and policies).
-- `ManageEntrants`: fill or decline incomplete teams, move members,
-  withdraw, disqualify, seed.
-- `CheckInEntrants`, `ManageSchedule` — the desk's day-of work (D-CMP-23).
-- `RecordResults` (also verifies score entries and resolves disputes before
-  a result exists) and `CorrectResults` — the capability with the highest
-  blast radius, since a correction cascades through the bracket and
-  standings derive from it.
-- `ViewEntrantContacts` for tournament-desk work.
+- `ManageEntrants`: fill or decline incomplete teams, rename, add, remove and
+  move members, withdraw, disqualify.
+- `CheckInEntrants` (the check-in list) and `ManageSchedule` (seed order,
+  generate, draw again, reset, and the times of matches and rounds) — the
+  desk's day-of work (D-CMP-23).
+- `RecordResults` (also verifies and rejects score entries and resolves
+  disputes before a result exists) and `CorrectResults` — the capability with
+  the highest blast radius, since a correction cascades through the bracket
+  and standings derive from it; it also resolves a dispute raised against a
+  standing result.
+- `ViewEntrantContacts` is declared and gates nothing yet: the module holds no
+  contact data (design §14).
+
+Two default roles (ADR-0045), materialized when a brand activates the module:
+**Tournament Admin** holds all nine; **Tournament Desk** holds
+`ViewCompetitions`, `CheckInEntrants`, `RecordResults` and `ManageSchedule`,
+and so runs a tournament end to end except for corrections and roster changes
+(#135).
 
 Entering a competition, joining a team by code, registering interest,
-reporting or confirming a result and self-service check-in are **not**
-capabilities: they follow from a confirmed registration (D-CMP-05) and
-membership in a side. Default role sets (ADR-0045): Tournament Admin holds
-all nine; Tournament Desk holds view, check-in, record and schedule.
+reporting, confirming or disputing a result and self-service check-in are
+**not** capabilities: they follow from a confirmed registration (D-CMP-05)
+and membership in a side.
 
 ## Activation
 
 Pennant feature name: **`competition`** (the module's kebab-case name), gated
-per brand at all four enforcement points (ADR-0003): the route group carries
-`ensure-module:competition`, Platform's nav registry filters the module's
-entries, UI slots check the feature, and listeners short-circuit when the
-feature is off for the event's brand context.
+per brand (ADR-0003):
+
+- **Routes.** Every brand-host route carries `ensure-module:competition`,
+  added by the base provider. The operator console cannot carry it, because
+  that host resolves no brand, so `ScopesToOperator` treats a brand with the
+  module off as a stranger: its rows answer 404, the lists leave it out and
+  the brand pickers do not offer it.
+- **Navigation.** Competition has no brand-area entry. Its two console
+  entries are filtered by capability only, as Platform's admin navigation is
+  (ADR-0029).
+- **UI slots.** The two hub cards are registered at boot and hidden by the
+  hub registry wherever the module is off.
+- **Listeners.** Door presence short-circuits on the brand the event names.
+  The eligibility, name, event-summary and linked-account projections are
+  ungated on purpose, so a brand switching the module on mid-event finds them
+  filled (design §5.6, §14); the linked-account events carry no brand to gate
+  on at all.
 
 With the feature off a brand runs its event without tournaments: no
 competitions, no signups, no schedule, no standings. GameOps becomes inert for
 that brand as a consequence — every trigger it reacts to originates here — so
 enabling `game-ops` without `competition` gives a brand nothing.
+`CompetitionActivationTest` proves both hosts go quiet.
+
+## Observability
+
+ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four
+metrics, all labelled with the brand slug:
+
+- `competition_entrants_total{brand,state}` and
+  `competition_matches_total{brand,state}` — counters of transitions,
+  recorded by `Listeners\Metrics\RecordCompetitionMetrics` on this module's
+  own events. `scheduled` counts every `MatchScheduled`; `finished` counts
+  each match once.
+- `competition_disputes_open{brand}` and
+  `competition_score_entries_unverified{brand}` — gauges answered at scrape
+  time by `CompetitionGauges`, with a zero row for every brand.
+
+They are the *Tournaments* row of the Platform dashboard.
+`KonventixCompetitionDisputeWaiting` fires when a brand has had an open
+dispute in a running competition for 30 minutes — the desk is told about a
+dispute by nothing else (design §8.4). Runbook:
+`docs/operations.md#konventixcompetitiondisputewaiting`.
+
+## Personal data
+
+`src/Gdpr/CompetitionGdprHandler.php` exports team memberships, interest rows
+and their notes, linked providers, the result reports, score entries and
+match-history rows a person wrote. On erasure it deletes the profile, the
+interest rows and the linked providers, and nulls the person's ULID on every
+row that must survive as the competition's history: score entries, reports,
+history, door presence and eligibility. Free text on a surviving row keeps
+its words (design §14).
 
 ## Open questions
 
@@ -388,8 +513,7 @@ enabling `game-ops` without `competition` gives a brand nothing.
   not tear a server down twice.~~ **Decision log Round 6 (D-CMP-12):** a
   distinct `MatchResultCorrected` event; `MatchFinished` fires exactly once
   per match, so GameOps' "no double teardown" concern is satisfied by
-  construction. `MatchResultCorrected` still needs adding to the "Public
-  contract" table above as proposed — see `TODO.md`.
+  construction.
 - ~~Are solo entrants a team of size one, or a second entrant shape? One model
   is simpler; two avoid awkward single-member rosters in the UI.~~ **Decision
   log Round 6 (D-CMP-13):** a team of size one; the roster UI hides itself for
@@ -420,7 +544,9 @@ enabling `game-ops` without `competition` gives a brand nothing.
 - ~~Swiss: greedy or blossom?~~ **D-CMP-24:** Swiss stays available with
   the greedy pairing; blossom is a later decision, still pinned by its test.
 - **Open:** multi-stage advancement in the UI (`PreviousStageSeedSource`,
-  cross-group ranking of runners-up) — modelled (D-CMP-16), not built.
+  cross-group ranking of runners-up) — modelled (D-CMP-16), not built. Before
+  it is: when a stage counts as complete, how a tie at the advancement cut is
+  broken, and seeds per stage rather than per entrant (design §14).
 - **Open:** free-for-all heats as matches with N slots (a generator and a
   placement-points calculator); the leaderboard with heats covers the need
   by hand until then.

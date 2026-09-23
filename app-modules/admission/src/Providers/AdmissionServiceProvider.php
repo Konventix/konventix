@@ -4,35 +4,51 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
+use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
+use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
+use Konventix\Admission\Data\MyTicketCardData;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Events\CheckInRejected;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Events\ClaimLinkRevoked;
 use Konventix\Admission\Events\ClaimLinkSent;
+use Konventix\Admission\Events\ParticipantAdmitted;
+use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
+use Konventix\Admission\Hub\MyTicketCard;
+use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
+use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
 use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
+use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\ProjectAdmissionSeat;
 use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
+use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventDetailsUpdated;
@@ -45,7 +61,10 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
+use Konventix\Platform\Hub\HubCard;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -95,12 +114,32 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
-        // The Resources read-model backfill (#292) and the entrance signing
-        // key's own lifecycle command (#287); see each command.
+        // The Resources read-model backfill (#292), the entrance signing
+        // key's own lifecycle command (#287), the hub window sweep
+        // (D-HUB-01, scheduled in registerSchedule()) and the presence
+        // replay behind it (the rollout step and the repair, docs/operations.md);
+        // see each command.
         $this->commands([
             AnnounceAdmissionOwnershipCommand::class,
+            CloseExpiredPresenceWindowsCommand::class,
+            ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,
         ]);
+    }
+
+    /**
+     * The once-per-day hub window (D-HUB-01) ends by the clock, not by an
+     * event anybody emits, so a sweep has to notice it. `callAfterResolving`
+     * so the scheduler is only built in the role that runs it (the base
+     * class hook's own reasoning).
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            // Design §4.2: a flip per row plus one event each; a run that falls
+            // behind must not stack a second pass and emit twice.
+            $schedule->command(CloseExpiredPresenceWindowsCommand::class)->everyMinute()->withoutOverlapping();
+        });
     }
 
     /**
@@ -231,6 +270,27 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(ClaimLinkSent::class, [RecordHolderMetrics::class, 'handleSent']);
         Event::listen(ClaimLinkRevoked::class, [RecordHolderMetrics::class, 'handleRevoked']);
 
+        // D-HUB-01: an accepted scan at the door is what admits the holder
+        // to the live hub; the presence row and the participant events
+        // Platform and Community consume come from here alone.
+        Event::listen(
+            AdmissionCheckedIn::class,
+            ProjectPresenceOnAdmissionCheckedIn::class,
+        );
+
+        // D-HUB-01, design §4.2: access ends with the event or with the
+        // ticket. A closed event empties every row of it; a revoked
+        // admission ends only its holder's — or hands the row to another
+        // admission of theirs that still stands. Both queued after commit,
+        // like the projection above.
+        Event::listen(EventConcluded::class, [EndHubAccessOnEventClosed::class, 'handleConcluded']);
+        Event::listen(EventCancelled::class, [EndHubAccessOnEventClosed::class, 'handleCancelled']);
+        Event::listen(AdmissionRevoked::class, EndHubAccessOnAdmissionRevoked::class);
+
+        // ADR-0059, D-HUB-01: hub admissions and endings, by outcome.
+        Event::listen(ParticipantAdmitted::class, [RecordPresenceMetrics::class, 'handleAdmitted']);
+        Event::listen(ParticipantHubAccessEnded::class, [RecordPresenceMetrics::class, 'handleEnded']);
+
         // Admission's own metric (ADR-0059, design doc §9): the one
         // rejection reason among CheckInRejected's nine that answers
         // whether §5's enforcement is rejecting real people.
@@ -271,6 +331,35 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );
+    }
+
+    /**
+     * The first thing an admitted participant wants on the day (D-HUB-05):
+     * the code the door scans. Registered unconditionally at boot like the
+     * navigation entry above — `HubRegistry` gates by module activation and
+     * viewer capability when the hub renders (ADR-0003), and this module is
+     * Core, so the gate is a formality it still goes through.
+     *
+     * No `permission`, and none is missing: the card is built from the
+     * member's *own* hub access, which is not a capability anybody can be
+     * granted — the same reasoning `registerNavigation()` gives above.
+     *
+     * `static fn`, and `MyTicketCard` resolved inside it: the registry is a
+     * singleton that outlives the request under Octane, and a closure
+     * capturing `$this` would pin this provider — with its container — in
+     * the worker's memory (`.ai/rules/providers.md`). `SlotRegistry`'s
+     * ticket-manager contribution below is the same shape.
+     */
+    protected function registerHub(): void
+    {
+        $this->app->make(HubRegistry::class)->add(new HubCard(
+            module: 'admission',
+            key: 'admission.my-ticket',
+            label: 'Mein Ticket',
+            component: 'admission/hub/MyTicketCard',
+            payload: static fn (ActiveEventData $event, Authenticatable $user): MyTicketCardData => app(MyTicketCard::class)($event, $user),
+            order: 10,
+        ));
     }
 
     /**

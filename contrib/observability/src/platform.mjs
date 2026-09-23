@@ -21,6 +21,9 @@ export default dashboard({
             stat('Checkout p95', [prom(`histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{${J}, route="commerce.cart.checkout"}[10m])))`)], { unit: 's', thresholds: thresholds('green', [1, 'orange'], [3, 'red']) }),
             stat('Oldest pending job', [prom(`max(konventix_queue_oldest_pending_job_age{${J}})`)], { unit: 's', thresholds: thresholds('green', [30, 'orange'], [60, 'red']) }),
             stat('Errors logged (range)', [prom(`sum(increase(konventix_log_records_total{${J}, level=~"error|critical|alert|emergency"}[$__range]))`)], { thresholds: thresholds('green', [1, 'red']) }),
+            stat('Hub views', [prom(`sum(increase(konventix_platform_hub_views_total{${J}}[$__range]))`)], { description: 'Live-hub page views (D-HUB-04).' }),
+            stat('Hub cards dropped', [prom(`sum by (module) (increase(konventix_platform_hub_card_failures_total{${J}}[$__range]))`, '{{module}}')], { thresholds: thresholds('green', [1, 'red']), description: 'Live-hub contributions whose payload threw and were dropped, by module (D-HUB-05). Above zero means a card is missing from the event-day page.' }),
+            stat('Programme items published', [prom(`sum(increase(konventix_agenda_items_published_total{${J}}[$__range]))`)], { description: 'Agenda items that became publicly visible (D-AGD-08). No alert: an empty programme is a planning state, not an incident.' }),
         ]),
         row('HTTP', [
             timeseries('Requests per second by status class', [prom(`sum by (class) (label_replace(rate(konventix_http_requests_total{${J}}[5m]), "class", "$1xx", "status", "(.).."))`, '{{class}}')], { stack: true }),
@@ -83,6 +86,21 @@ export default dashboard({
             timeseries('Reports per hour by category', [prom(`sum by (category) (increase(konventix_support_requests_total{${J}}[1h]))`, '{{category}}')], { w: 8 }),
             timeseries('Open reports by brand', [prom(`konventix_support_requests_open{${J}}`, '{{brand}}')], { w: 8, description: 'The brand host the report came in on; `console` is a report filed on the operator console, which has no brand (ADR-0063).' }),
             timeseries('State changes per hour', [prom(`sum by (state) (increase(konventix_support_request_transitions_total{${J}}[1h]))`, 'into {{state}}')], { w: 8 }),
+        ]),
+        row('Shoutbox', [
+            stat('Lines posted (range)', [prom(`sum(increase(konventix_community_messages_posted_total{${J}}[$__range]))`)], { description: 'Shoutbox lines accepted (design §7). On event day it should move; flat while the hub is being viewed means nobody can post.' }),
+            stat('Broadcasts failed (range)', [prom(`sum(increase(konventix_community_shoutbox_broadcasts_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Lines and removals that were saved but never reached the room live. The failure is swallowed so the post still succeeds, so this is the only place it shows. KonventixShoutboxBroadcastFailing fires on a failure rate over 20% for five minutes.' }),
+            timeseries('Lines posted per hour by brand', [prom(`sum by (brand) (increase(konventix_community_messages_posted_total{${J}}[1h]))`, '{{brand}}')], { w: 8 }),
+            timeseries('Broadcasts per minute by outcome', [prom(`sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{${J}}[5m])) * 60`, '{{brand}} {{outcome}}')], { w: 8, description: 'sent against failed. A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.' }),
+        ]),
+        row('Tournaments', [
+            stat('Open disputes', [prom(`sum(konventix_competition_disputes_open{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.' }),
+            stat('Scores to verify', [prom(`sum(konventix_competition_score_entries_unverified{${J}})`)], { description: 'Leaderboard entries nobody has verified or rejected yet (§8.3). They do not count until the desk verifies them.' }),
+            stat('Matches finished (range)', [prom(`sum(increase(konventix_competition_matches_total{${J}, state="finished"}[$__range]))`)], { description: 'Counted once per match: a correction never finishes a match twice (D-CMP-12).' }),
+            timeseries('Open disputes by brand', [prom(`konventix_competition_disputes_open{${J}}`, '{{brand}}')], { w: 8 }),
+            timeseries('Entrants per hour by state', [prom(`sum by (state) (increase(konventix_competition_entrants_total{${J}}[1h]))`, '{{state}}')], { w: 8, description: 'Entries (registered, or incomplete while a roster is short), check-ins, withdrawals and disqualifications.' }),
+            timeseries('Matches per hour by state', [prom(`sum by (state) (increase(konventix_competition_matches_total{${J}}[1h]))`, '{{state}}')], { w: 8, description: 'scheduled counts every announcement, a reschedule included; finished counts each match once.' }),
+            timeseries('Scores to verify by brand', [prom(`konventix_competition_score_entries_unverified{${J}}`, '{{brand}}')], { w: 8 }),
         ]),
         row('Runtime', [
             timeseries('CPU per role', [prom(`sum by (container) (rate(container_cpu_usage_seconds_total{${K}, container!="", container!="POD"}[5m]))`, '{{container}}')], { unit: 'short' }),

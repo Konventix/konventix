@@ -9,10 +9,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
+use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\EnterCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Actions\ScheduleMatch;
+use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\Competition;
@@ -56,6 +58,8 @@ final class DemoCompetitionSeeder
         private readonly RecordMatchResult $recordResult,
         private readonly AdvanceBracket $advanceBracket,
         private readonly CalculateStandings $calculateStandings,
+        private readonly CloseSignup $closeSignup,
+        private readonly StartCompetition $startCompetition,
     ) {}
 
     /**
@@ -145,12 +149,20 @@ final class DemoCompetitionSeeder
                 'discipline_id' => $disciplineId,
                 'name' => $name,
                 'slug' => $slug,
-                'format' => 'single_elimination',
             ]);
 
         if ($this->seedEntrants($competition, $players)->count() < self::FIELD_SIZE) {
             return null;
         }
+
+        // The organizer's order of work (design §4): entering needs an open
+        // signup (`EnterCompetition`), so the field is assembled while the
+        // competition is `Published`; the bracket is drawn once signup is
+        // closed (`GuardsCompetitionLifecycle`), and results are recorded
+        // once it is `Running`, which in turn needs a drawn stage. Through
+        // the lifecycle Actions rather than a status write, so the demo walks
+        // the transitions — and their guards — the product walks.
+        $competition = $this->closeSignup->handle($competition);
 
         $stage = Stage::factory()->format('single_elimination')->create([
             'competition_id' => $competition->getKey(),
@@ -158,6 +170,8 @@ final class DemoCompetitionSeeder
         ]);
 
         $this->generateBracket->handle($stage);
+
+        $this->startCompetition->handle($competition->refresh());
 
         return $stage;
     }

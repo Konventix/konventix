@@ -30,6 +30,34 @@
 
 ## Done
 
+- [x] Legacy slug for the cutover (#309). `events.legacy_slug`, nullable,
+      unique per brand; `Actions\Concerns\GuardsEventSlugs` makes `slug` and
+      `legacy_slug` one namespace per brand (a legacy slug never equals any
+      event's slug, its own included, nor another's legacy slug, and a slug
+      never equals another event's legacy slug). `GET /events/{slug}` for a
+      slug nobody carries 301s onto the canonical URL through the route's
+      `missing()` hook (query string kept, hidden events still 404). Edit
+      form field "Legacy slug (redirect)". Only the landing route; the old
+      system's other paths are not redirected. Case-insensitive: the legacy
+      slug is stored lowercase (`EventData::prepareForPipeline()`) and the
+      redirect lowercases the incoming segment, so `/events/SXLAN-2026`
+      301s too; the canonical binding stays exact.
+
+- [x] The live hub's per-event half (0.9.0 sub-project A, design 2026-09-22,
+      tasks 1, 11 and 12). `event_days.day_ends_at` (`HH:MM`, nullable,
+      default 00:00 of the next day) in the days editor and on
+      `EventDaysChanged` as an additive key, so Admission can close a
+      once-per-day access window at 03:00 rather than at midnight.
+      `event_hub_layouts` + `Models\EventHubLayout` +
+      `Data\HubLayoutEntryData`/`UpdateHubLayoutData`, written whole by
+      `Actions\SaveEventHubLayout`, which emits `EventHubLayoutChanged` with
+      the complete layout. Admin page `admin/events/{event}/hub` behind
+      `Permission::UpdateEvent` — a sortable list of every card and link
+      Platform's `HubCatalogue` reports, on/off toggles and the "Startseite
+      wird zum Hub" switch — plus the "Live hub" link on the event
+      dashboard. Event stores Platform's registry keys and never Platform's
+      objects; unknown keys in a stale layout are the hub page's problem to
+      drop, not this module's to validate (ADR-0004).
 - [x] `CountdownBlock` links the event name (bugfix round 2026-09-21,
       Task 17b): `CountdownResolvedData.slug` under the hero's rule —
       set only when `isVisibleOnLanding()`, so a draft's countdown never
@@ -72,6 +100,13 @@
       `EventRescheduled` gained a trailing nullable `brandId` for the same
       reason: a projection with no row for the event yet has no other way
       to learn which brand to insert under (Seating S0, #S0).
+      Since 0.9.0 it also re-emits `EventDaysChanged` with the event's
+      current `event_days` rows, unflagged like the three around it because
+      it carries a complete current set rather than a transition — that is
+      what fills Admission's `entrance_event_profiles.days` and Agenda's
+      `agenda_event_summaries.days` for events older than either read model
+      — and `--with-state`, which re-emits the one lifecycle event the event
+      is in now (Agenda's public programme hangs off that state).
 
 - [x] The events list defaults its brand filter from the console selection,
       cleared per list with `brand=all`. Only the brand half applies: this

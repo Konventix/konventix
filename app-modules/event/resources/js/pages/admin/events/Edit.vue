@@ -40,6 +40,8 @@ type Props = {
         state: string;
         name: string;
         slug: string;
+        /** #309: the old system's slug, answered with a 301 onto `slug`. */
+        legacySlug: string | null;
         description: string | null;
         startsAt: string;
         endsAt: string;
@@ -52,7 +54,11 @@ type Props = {
         bannerMediaId: string | null;
         brandId: string;
     };
-    days: { date: string; label: string | null }[];
+    /**
+     * `day_ends_at` is the wire key, posted verbatim: `HH:MM` when the day
+     * ends after midnight (D-HUB-01), null for 00:00 of the next day.
+     */
+    days: { date: string; label: string | null; day_ends_at: string | null }[];
     venues: { id: string; name: string; city: string; isPrimary: boolean }[];
     availableVenues: { id: string; name: string; city: string }[];
     /** The brand's images for the banner picker (#292). */
@@ -65,6 +71,7 @@ const { canManageMedia } = useAdminCapabilities();
 const form = useForm({
     name: props.event.name,
     slug: props.event.slug,
+    legacySlug: props.event.legacySlug,
     description: props.event.description,
     startsAt: props.event.startsAt,
     endsAt: props.event.endsAt,
@@ -151,7 +158,7 @@ function submit(): void {
 }
 
 function addDay(): void {
-    form.days.push({ date: '', label: null });
+    form.days.push({ date: '', label: null, day_ends_at: null });
 }
 
 function removeDay(index: number): void {
@@ -215,6 +222,26 @@ function promoteVenue(venueId: string): void {
                             <Input id="edit-slug" v-model="form.slug" />
                             <InputError :message="form.errors.slug" />
                         </div>
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="edit-legacy-slug">
+                            Legacy slug (redirect)
+                        </Label>
+                        <Input
+                            id="edit-legacy-slug"
+                            v-model="form.legacySlug"
+                            aria-describedby="edit-legacy-slug-hint"
+                        />
+                        <p
+                            id="edit-legacy-slug-hint"
+                            class="text-xs text-text-muted"
+                        >
+                            Optional. The slug a previous system published this
+                            event under: /events/&lt;legacy slug&gt; redirects
+                            permanently to this event's page. It must not match
+                            any event's slug or another event's legacy slug.
+                        </p>
+                        <InputError :message="form.errors.legacySlug" />
                     </div>
                     <div class="grid gap-2">
                         <Label for="edit-description">Description</Label>
@@ -366,6 +393,16 @@ function promoteVenue(venueId: string): void {
                                 "
                             />
                         </div>
+                        <TimeField
+                            :id="`edit-day-${index}-ends`"
+                            :model-value="day.day_ends_at ?? ''"
+                            label="Day ends at"
+                            class="w-32"
+                            :error="form.errors[`days.${index}.day_ends_at`]"
+                            @update:model-value="
+                                day.day_ends_at = String($event) || null
+                            "
+                        />
                         <Button
                             type="button"
                             variant="ghost"
@@ -385,6 +422,10 @@ function promoteVenue(venueId: string): void {
                         <Plus class="size-4" />
                         Add day
                     </Button>
+                    <p class="text-xs text-text-muted">
+                        Empty = 00:00. Times before 12:00 mean the night after
+                        this day (03:00 = 3 a.m. after the date).
+                    </p>
                     <InputError :message="form.errors.days" />
                 </CardContent>
             </Card>

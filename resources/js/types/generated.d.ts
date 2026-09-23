@@ -41,6 +41,14 @@ declare namespace Konventix {
                 readonly invite: Konventix.Admission.Data.InviteStateData | null;
                 readonly seat: Konventix.Admission.Data.TicketSeatData | null;
             };
+            export type MyTicketCardData = {
+                readonly admissionId: string;
+                readonly eventName: string | null;
+                readonly role: string;
+                readonly qrSvg: string;
+                readonly ticketUrl: string;
+                readonly reentryHint: string;
+            };
             export type MyTicketData = {
                 readonly id: string;
                 readonly eventId: string;
@@ -97,6 +105,8 @@ declare namespace Konventix {
                 | 'reentry_not_permitted'
                 | 'wrong_event';
             export type CheckInResult = 'accepted' | 'rejected';
+            export type HubAccessEndReason =
+                'day_ended' | 'concluded' | 'cancelled' | 'revoked';
             export type Permission =
                 | 'admission.view-admissions'
                 | 'admission.issue-admissions'
@@ -110,6 +120,64 @@ declare namespace Konventix {
                 | 'admission.manage-badge-templates';
             export type ReentryPolicy =
                 'once_only' | 'once_per_day' | 'unlimited';
+        }
+    }
+    namespace Agenda {
+        namespace Data {
+            export type AgendaItemData = {
+                readonly id: string | null;
+                readonly title: string;
+                readonly description: string | null;
+                readonly trackId: string | null;
+                readonly locationId: string | null;
+                readonly locationNote: string | null;
+                readonly speaker: string | null;
+                readonly startsAt: string | null;
+                readonly endsAt: string | null;
+            };
+            export type LocationData = {
+                readonly id: string | null;
+                readonly name: string;
+                readonly venueId: string | null;
+                readonly position: number;
+            };
+            export type NowNextCardData = {
+                readonly now: Konventix.Agenda.Data.ProgrammeCellData | null;
+                readonly next: Konventix.Agenda.Data.ProgrammeCellData | null;
+                readonly programmeUrl: string;
+            };
+            export type ProgrammeCellData = {
+                readonly itemId: string;
+                readonly title: string;
+                readonly speaker: string | null;
+                readonly location: string | null;
+                readonly startsAt: string | null;
+                readonly endsAt: string | null;
+                readonly rowSpan: number;
+                readonly cancelled: boolean;
+                readonly cancelledReason: string | null;
+            };
+            export type ProgrammeDayData = {
+                readonly dayId: string;
+                readonly label: string;
+                readonly date: string;
+                readonly trackNames: string[];
+                readonly rows: Konventix.Agenda.Data.ProgrammeRowData[];
+                readonly untracked: Konventix.Agenda.Data.ProgrammeCellData[];
+            };
+            export type ProgrammeRowData = {
+                readonly time: string;
+                readonly cells: Konventix.Agenda.Data.ProgrammeCellData[][];
+            };
+            export type TrackData = {
+                readonly id: string | null;
+                readonly name: string;
+                readonly position: number;
+            };
+        }
+        namespace Enums {
+            export type ItemState = 'draft' | 'published' | 'cancelled';
+            export type Permission = 'agenda.manage-agenda';
         }
     }
     namespace Commerce {
@@ -487,21 +555,544 @@ declare namespace Konventix {
                 'standard' | 'reverse_charge' | 'small_business';
         }
     }
-    namespace Competition {
+    namespace Community {
+        namespace Data {
+            export type ModerationLineData = {
+                readonly id: string;
+                readonly authorUserId: string;
+                readonly authorDisplayName: string | null;
+                readonly body: string;
+                readonly postedAt: string;
+                readonly removedAt: string | null;
+                readonly removedReason: string | null;
+            };
+            export type ModerationMuteData = {
+                readonly userId: string;
+                readonly displayName: string | null;
+                readonly reason: string;
+                readonly expiresAt: string | null;
+                readonly mutedAt: string;
+            };
+            export type ModerationReportData = {
+                readonly id: string;
+                readonly messageId: string;
+                readonly authorUserId: string;
+                readonly authorDisplayName: string | null;
+                readonly body: string;
+                readonly removedAt: string | null;
+                readonly reporterDisplayName: string | null;
+                readonly note: string | null;
+                readonly reportedAt: string;
+            };
+            export type ModerationRoomData = {
+                readonly id: string;
+                readonly lockedAt: string | null;
+                readonly lockedReason: string | null;
+                readonly closedAt: string | null;
+            };
+            export type MuteData = {
+                readonly reason: string;
+                readonly minutes: number | null;
+            };
+            export type PostMessageData = {
+                readonly body: string;
+            };
+            export type ReportData = {
+                readonly note: string | null;
+            };
+            export type ShoutboxCardData = {
+                readonly wall: Konventix.Community.Data.ShoutboxWallData;
+                readonly roomUrl: string;
+                readonly messagesUrl: string;
+                readonly postUrl: string;
+            };
+            export type ShoutboxFeedData = {
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasMore: boolean;
+                readonly removed: Konventix.Community.Data.ShoutboxTombstoneData[];
+                readonly syncedAt: string;
+            };
+            export type ShoutboxLineData = {
+                readonly id: string;
+                readonly roomId: string;
+                readonly authorUserId: string;
+                readonly authorDisplayName: string | null;
+                readonly body: string | null;
+                readonly postedAt: string;
+            };
+            export type ShoutboxModerationData = {
+                readonly eventId: string;
+                readonly room: Konventix.Community.Data.ModerationRoomData | null;
+                readonly reports: Konventix.Community.Data.ModerationReportData[];
+                readonly mutes: Konventix.Community.Data.ModerationMuteData[];
+                readonly lines: Konventix.Community.Data.ModerationLineData[];
+                readonly muteReasonMaxLength: number;
+            };
+            export type ShoutboxPresenceData = {
+                readonly displayName: string | null;
+                readonly status: Konventix.Community.Enums.ConnectionStatus;
+                readonly checkedIn: boolean;
+            };
+            export type ShoutboxRoomData = {
+                readonly eventName: string | null;
+                readonly wall: Konventix.Community.Data.ShoutboxWallData;
+                readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly noteMaxLength: number;
+            };
+            export type ShoutboxTombstoneData = {
+                readonly id: string;
+                readonly roomId: string;
+                readonly removedAt: string;
+            };
+            export type ShoutboxWallData = {
+                readonly roomId: string;
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasOlder: boolean;
+                readonly notice: string | null;
+                readonly mute: string | null;
+                readonly retryAfterSeconds: number | null;
+                readonly maxLength: number;
+                readonly syncedAt: string;
+            };
+        }
         namespace Enums {
+            export type ConnectionStatus = 'online' | 'away' | 'offline';
+            export type Permission = 'community.moderate-community';
+            export type ReportState = 'open' | 'resolved' | 'dismissed';
+            export type RoomSubject = 'event' | 'match' | 'competition';
+            export type ShoutboxRefusal =
+                | 'room_locked'
+                | 'room_closed'
+                | 'muted'
+                | 'message_empty'
+                | 'message_too_long'
+                | 'too_many_messages'
+                | 'note_too_long';
+        }
+    }
+    namespace Competition {
+        namespace Data {
+            export type BracketConnectionData = {
+                readonly sourceMatchId: string;
+                readonly outcome: string;
+                readonly targetMatchId: string;
+                readonly targetSlot: number;
+            };
+            export type BracketData = {
+                readonly format: string;
+                readonly matches: Konventix.Competition.Data.BracketMatchData[];
+                readonly connections: Konventix.Competition.Data.BracketConnectionData[];
+            };
+            export type BracketMatchData = {
+                readonly id: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly position: number;
+                readonly state: Konventix.Competition.Enums.MatchState;
+                readonly scheduledAt: string | null;
+                readonly disputed: boolean;
+                readonly sides: Konventix.Competition.Data.BracketSideData[];
+            };
+            export type BracketSideData = {
+                readonly position: number;
+                readonly entrantId: string | null;
+                readonly teamId: string | null;
+                readonly teamName: string | null;
+                readonly score: number | null;
+                readonly winner: boolean;
+                readonly awaiting: boolean;
+            };
+            export type CompetitionData = {
+                readonly eventId: string;
+                readonly disciplineId: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly stageName: string;
+                readonly stageFormat: string;
+                readonly checkInMode: Konventix.Competition.Enums.CheckInMode;
+                readonly checkInOpensMinutesBefore: number;
+                readonly requiresEventCheckIn: boolean;
+                readonly resultSubmissionMode: Konventix.Competition.Enums.ResultSubmissionMode;
+                readonly proofPolicy: Konventix.Competition.Enums.ProofPolicy;
+                readonly description: string | null;
+                readonly rules: string | null;
+                readonly maxEntrants: number | null;
+                readonly signupOpensAt: string | null;
+                readonly signupClosesAt: string | null;
+                readonly startsAt: string | null;
+                readonly stageSettings: Record<string, any> | null;
+            };
+            export type CompetitionDetailData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly name: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly descriptionHtml: string | null;
+                readonly rulesHtml: string | null;
+                readonly disciplineName: string;
+                readonly teamSize: number;
+                readonly format: string | null;
+                readonly entrants: number;
+                readonly maxEntrants: number | null;
+                readonly startsAt: string | null;
+                readonly signupOpen: boolean;
+                readonly resultSubmissionMode: Konventix.Competition.Enums.ResultSubmissionMode;
+                readonly proofRequired: boolean;
+                readonly unit: string | null;
+                readonly heats: number | null;
+                readonly requiredLinkedAccount: string | null;
+                readonly decimals: number | null;
+            };
+            export type CompetitionPageData = {
+                readonly event: Konventix.Competition.Data.EventRefData;
+                readonly competition: Konventix.Competition.Data.CompetitionDetailData;
+                readonly teams: Konventix.Competition.Data.EnteredTeamData[];
+                readonly interested: Konventix.Competition.Data.InterestedPersonData[];
+                readonly bracket: Konventix.Competition.Data.BracketData | null;
+                readonly standings: Konventix.Competition.Data.DeskStandingData[];
+                readonly viewer: Konventix.Competition.Data.CompetitionViewerData;
+                readonly pollSeconds: number | null;
+            };
+            export type CompetitionRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly eventName: string;
+                readonly disciplineName: string;
+                readonly stageFormat: string;
+                readonly entrants: number;
+                readonly maxEntrants: number | null;
+                readonly startsAt: string | null;
+                readonly nextStatus: Konventix.Competition.Enums.CompetitionStatus | null;
+                readonly nextLabel: string | null;
+            };
+            export type CompetitionViewerData = {
+                readonly signedIn: boolean;
+                readonly eligible: boolean;
+                readonly enteredTeamName: string | null;
+                readonly enterableTeams: Konventix.Competition.Data.TeamOptionData[];
+                readonly interested: boolean;
+                readonly canSubmitScore: boolean;
+                readonly missingLinkedAccount: boolean;
+            };
+            export type DeskDisputeData = {
+                readonly matchId: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly position: number;
+                readonly disputedAt: string;
+                readonly reason: string | null;
+                readonly recorded: boolean;
+                readonly reports: Konventix.Competition.Data.DeskReportData[];
+            };
+            export type DeskEntrantData = {
+                readonly id: string;
+                readonly teamName: string;
+                readonly seed: number | null;
+                readonly state: Konventix.Competition.Enums.EntrantState;
+            };
+            export type DeskMatchData = {
+                readonly id: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly position: number;
+                readonly state: Konventix.Competition.Enums.MatchState;
+                readonly scheduledAt: string | null;
+                readonly disputed: boolean;
+                readonly sides: Konventix.Competition.Data.DeskSideData[];
+            };
+            export type DeskPowersData = {
+                readonly checkInEntrants: boolean;
+                readonly recordResults: boolean;
+                readonly correctResults: boolean;
+                readonly manageSchedule: boolean;
+            };
+            export type DeskReportData = {
+                readonly entrantId: string;
+                readonly teamName: string;
+                readonly scores: (number | null)[];
+                readonly proofUrl: string | null;
+                readonly reportedAt: string;
+            };
+            export type DeskScoreEntryData = {
+                readonly id: string;
+                readonly entrantId: string;
+                readonly teamName: string;
+                readonly heat: number | null;
+                readonly value: number;
+                readonly note: string | null;
+                readonly proofUrl: string | null;
+                readonly submittedAt: string;
+            };
+            export type DeskSideData = {
+                readonly position: number;
+                readonly entrantId: string | null;
+                readonly teamName: string | null;
+                readonly score: number | null;
+                readonly winner: boolean;
+                readonly awaiting: boolean;
+            };
+            export type DeskStageData = {
+                readonly id: string;
+                readonly name: string;
+                readonly format: string;
+                readonly isLeaderboard: boolean;
+                readonly generated: boolean;
+                readonly hasResult: boolean;
+                readonly heats: number | null;
+                readonly unit: string | null;
+            };
+            export type DeskStandingData = {
+                readonly entrantId: string;
+                readonly teamName: string;
+                readonly group: string | null;
+                readonly placement: number | null;
+                readonly wins: number;
+                readonly losses: number;
+                readonly draws: number;
+                readonly points: number;
+                readonly tiebreaker: number | null;
+            };
+            export type DisciplineData = {
+                readonly kind: Konventix.Competition.Enums.DisciplineKind;
+                readonly name: string;
+                readonly slug: string;
+                readonly teamSize: number;
+                readonly avgMatchMinutes: number;
+                readonly allowDraws: boolean;
+                readonly gameId: string | null;
+                readonly requiresLinkedProvider: Konventix.Competition.Enums.LinkedProvider | null;
+            };
+            export type DisciplineRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly kind: Konventix.Competition.Enums.DisciplineKind;
+                readonly brandName: string;
+                readonly teamSize: number;
+                readonly avgMatchMinutes: number;
+                readonly allowDraws: boolean;
+                readonly gameId: string | null;
+                readonly competitions: number;
+            };
+            export type EnteredTeamData = {
+                readonly teamId: string;
+                readonly name: string;
+                readonly state: Konventix.Competition.Enums.EntrantState;
+                readonly members: string[];
+            };
+            export type EventRefData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly name: string;
+                readonly timezone: string | null;
+            };
+            export type EventTournamentsPageData = {
+                readonly event: Konventix.Competition.Data.EventRefData;
+                readonly competitions: Konventix.Competition.Data.TournamentCardData[];
+                readonly pollSeconds: number | null;
+            };
+            export type InterestedPersonData = {
+                readonly displayName: string;
+                readonly note: string | null;
+            };
+            export type MatchHistoryRowData = {
+                readonly kind: Konventix.Competition.Enums.MatchHistoryKind;
+                readonly at: string | null;
+                readonly teamName: string | null;
+                readonly scores: (number | null)[] | null;
+                readonly note: string | null;
+            };
+            export type MatchPageData = {
+                readonly event: Konventix.Competition.Data.EventRefData;
+                readonly competition: Konventix.Competition.Data.CompetitionDetailData;
+                readonly match: Konventix.Competition.Data.BracketMatchData;
+                readonly history: Konventix.Competition.Data.MatchHistoryRowData[];
+                readonly viewer: Konventix.Competition.Data.MatchViewerData;
+                readonly pollSeconds: number | null;
+            };
+            export type MatchViewerData = {
+                readonly position: number | null;
+                readonly ownReport: (number | null)[] | null;
+                readonly opposingReport: (number | null)[] | null;
+                readonly canReport: boolean;
+                readonly canConfirm: boolean;
+                readonly canDispute: boolean;
+            };
+            export type MyCompetitionEntryData = {
+                readonly competitionName: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly checkInRequired: boolean;
+                readonly checkedIn: boolean;
+                readonly competitionUrl: string;
+            };
+            export type MyCompetitionsCardData = {
+                readonly entries: Konventix.Competition.Data.MyCompetitionEntryData[];
+                readonly hasMore: boolean;
+                readonly myTournamentsUrl: string;
+                readonly tournamentsUrl: string;
+            };
+            export type MyScoreEntryData = {
+                readonly competitionName: string;
+                readonly teamName: string;
+                readonly heat: number | null;
+                readonly value: number;
+                readonly state: string;
+                readonly rejectionNote: string | null;
+            };
+            export type NextGameData = {
+                readonly matchId: string;
+                readonly competitionName: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly opponentName: string | null;
+                readonly awaitingOpponent: boolean;
+                readonly scheduledAt: string | null;
+                readonly nudge: Konventix.Competition.Enums.NextGameNudge | null;
+                readonly matchUrl: string;
+            };
+            export type NextGamesCardData = {
+                readonly games: Konventix.Competition.Data.NextGameData[];
+                readonly hasMore: boolean;
+                readonly myTournamentsUrl: string;
+                readonly nextGamesUrl: string;
+                readonly eventTimezone: string | null;
+                readonly pollSeconds: number | null;
+            };
+            export type PendingConfirmationData = {
+                readonly eventSlug: string | null;
+                readonly competitionSlug: string;
+                readonly competitionName: string;
+                readonly matchId: string;
+                readonly opponentName: string;
+                readonly scores: (number | null)[];
+            };
+            export type PersonOptionData = {
+                readonly userId: string;
+                readonly displayName: string;
+                readonly username: string;
+            };
+            export type TeamMatchData = {
+                readonly competitionSlug: string;
+                readonly competitionName: string;
+                readonly match: Konventix.Competition.Data.BracketMatchData;
+            };
+            export type TeamOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly members: number;
+            };
+            export type TeamPageData = {
+                readonly event: Konventix.Competition.Data.EventRefData;
+                readonly competition: Konventix.Competition.Data.CompetitionDetailData;
+                readonly teamName: string;
+                readonly members: string[];
+                readonly matches: Konventix.Competition.Data.TeamMatchData[];
+                readonly pollSeconds: number | null;
+            };
+            export type TournamentCardData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly disciplineName: string;
+                readonly format: string | null;
+                readonly teamSize: number;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly entrants: number;
+                readonly maxEntrants: number | null;
+                readonly startsAt: string | null;
+            };
+            export type TournamentDeskData = {
+                readonly competitionId: string;
+                readonly name: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly startsAt: string | null;
+                readonly checkInMode: Konventix.Competition.Enums.CheckInMode;
+                readonly resultSubmissionMode: Konventix.Competition.Enums.ResultSubmissionMode;
+                readonly checkedIn: number;
+                readonly stage: Konventix.Competition.Data.DeskStageData | null;
+                readonly field: Konventix.Competition.Data.DeskEntrantData[];
+                readonly matches: Konventix.Competition.Data.DeskMatchData[];
+                readonly disputes: Konventix.Competition.Data.DeskDisputeData[];
+                readonly standings: Konventix.Competition.Data.DeskStandingData[];
+                readonly queue: Konventix.Competition.Data.DeskScoreEntryData[];
+                readonly powers: Konventix.Competition.Data.DeskPowersData;
+            };
+        }
+        namespace Enums {
+            export type CheckInMode = 'none' | 'self_service' | 'desk';
+            export type CompetitionStatus =
+                | 'draft'
+                | 'published'
+                | 'signup_closed'
+                | 'running'
+                | 'finished'
+                | 'cancelled';
             export type DisciplineKind =
                 'video_game' | 'tabletop' | 'quiz' | 'judged';
             export type EntrantState =
-                'registered' | 'checked_in' | 'withdrawn' | 'disqualified';
+                | 'incomplete'
+                | 'registered'
+                | 'checked_in'
+                | 'withdrawn'
+                | 'disqualified';
+            export type LeaderboardAggregate = 'best' | 'sum' | 'average';
+            export type LeaderboardDirection = 'higher' | 'lower';
+            export type LinkedProvider = 'steam';
+            export type MatchHistoryKind =
+                | 'scheduled'
+                | 'rescheduled'
+                | 'checked_in'
+                | 'reported'
+                | 'confirmed'
+                | 'disputed'
+                | 'resolved'
+                | 'recorded'
+                | 'corrected'
+                | 'voided_by_correction'
+                | 'cancelled'
+                | 'session_live'
+                | 'session_failed';
             export type MatchState =
                 'pending' | 'scheduled' | 'live' | 'finished' | 'cancelled';
+            export type NextGameNudge =
+                | 'disputed'
+                | 'confirm'
+                | 'awaiting_confirmation'
+                | 'report'
+                | 'due';
             export type Permission =
                 | 'competition.view-competitions'
                 | 'competition.manage-disciplines'
                 | 'competition.manage-competitions'
                 | 'competition.manage-entrants'
+                | 'competition.check-in-entrants'
+                | 'competition.manage-schedule'
                 | 'competition.record-results'
-                | 'competition.correct-results';
+                | 'competition.correct-results'
+                | 'competition.view-entrant-contacts';
+            export type ProofPolicy = 'none' | 'optional' | 'required';
+            export type ResultSubmissionMode = 'desk_only' | 'participants';
+            export type StageEntrySource = 'signup' | 'previous_stage';
+            export type StageFormat =
+                | 'single_elimination'
+                | 'double_elimination'
+                | 'round_robin'
+                | 'group_stage'
+                | 'swiss'
+                | 'leaderboard';
+            export type TeamRole = 'captain' | 'member';
+            export type WithdrawalReason =
+                | 'incomplete_roster'
+                | 'captain_withdrew'
+                | 'organizer_withdrew'
+                | 'disqualified';
         }
     }
     namespace Compliance {
@@ -562,6 +1153,16 @@ declare namespace Konventix {
     }
     namespace Content {
         namespace Data {
+            export type AnnouncementItemData = {
+                readonly title: string;
+                readonly teaser: string | null;
+                readonly url: string;
+                readonly publishedAt: string;
+            };
+            export type AnnouncementsCardData = {
+                readonly entries: Konventix.Content.Data.AnnouncementItemData[];
+                readonly newsUrl: string;
+            };
             export type ContentEntryData = {
                 readonly type: Konventix.Content.Enums.ContentType;
                 readonly title: string;
@@ -636,6 +1237,11 @@ declare namespace Konventix {
                 readonly predecessorEventId: string | null;
                 readonly bannerMediaId: string | null;
                 readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
+                readonly legacySlug: string | null;
+            };
+            export type HubLayoutEntryData = {
+                readonly key: string;
+                readonly visible: boolean;
             };
             export type OpeningPeriodData = {
                 readonly dayOfWeek: number;
@@ -962,6 +1568,17 @@ declare namespace Konventix {
     }
     namespace Platform {
         namespace Data {
+            export type ActiveEventData = {
+                readonly eventId: string;
+                readonly eventSlug: string | null;
+                readonly eventName: string | null;
+                readonly admissionId: string;
+                readonly dayLabel: string | null;
+                readonly admittedAt: string;
+                readonly windowEndsAt: string | null;
+                readonly onSite: boolean;
+                readonly hubReplacesHome: boolean;
+            };
             export type AdminFavoriteData = {
                 label: string;
                 url: string;
@@ -1097,6 +1714,25 @@ declare namespace Konventix {
             export type FooterLinksData = {
                 brandId: string | null;
                 links: Konventix.Platform.Data.FooterLinkData[];
+            };
+            export type HubCardData = {
+                readonly key: string;
+                readonly label: string;
+                readonly component: string;
+                readonly payload: Record<string, unknown>;
+            };
+            export type HubLinkData = {
+                readonly key: string;
+                readonly label: string;
+                readonly url: string | null;
+                readonly component: string | null;
+                readonly icon: string | null;
+            };
+            export type HubPageData = {
+                readonly event: Konventix.Platform.Data.ActiveEventData;
+                readonly events: Konventix.Platform.Data.ActiveEventData[];
+                readonly cards: Konventix.Platform.Data.HubCardData[];
+                readonly links: Konventix.Platform.Data.HubLinkData[];
             };
             export type ImportBrandThemeData = {
                 format: string;

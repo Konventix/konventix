@@ -86,8 +86,18 @@ reading either.
   manager alike: the event band with the banner, the scan code as inline
   SVG of the *current* token (`Documents\TicketQr`, the same encoder the
   PDF uses), the seat, and Resources' seat button through the
-  `admission.ticket.show` slot. The claim link's signed URL serves both the
-  landing page (GET) and the claim (POST).
+  `admission.ticket.show` slot. Who downloads what (#316): the single
+  ticket's PDF (`/my/admissions/{admission}/ticket`) is its holder's; the
+  registration's combined file (`/my/registrations/{registration}/ticket`)
+  is its buyer's, offered on the registration page only. The ticket page
+  offers its own ticket and nothing more, and hands `registrationId` to
+  the manager alone. The claim link's signed URL serves both the
+  landing page (GET) and the claim (POST). On the live hub the same code is
+  the `admission.my-ticket` card (`Hub\MyTicketCard`, registered as a
+  Platform `HubCard` at boot, D-HUB-05): the scan code, who it admits as
+  what, and the one sentence that says whether they may walk back in —
+  always `IssueAdmissionToken::current()`, never `rotate()`, because
+  opening the hub must not invalidate a code already on screen or on paper.
 - **`Models\AdmissionSeat`** (`admission_seats`) — which place an admission
   sits on, projected from Resources' `ResourceBookingConfirmed`/`Released`
   once they name an admission (#292 §5); the ticket page and the PDF name
@@ -163,6 +173,35 @@ reading either.
   facts a door needs with no network: the event-day calendar and the re-entry
   policy. Projected from `EventDaysChanged` and `EventReentryPolicyChanged`
   (ADR-0004 forbids reading Event's models).
+- **`EventPresence`** (`admission_event_presence`) — one person's standing at
+  one event (D-HUB-01/02): when they were first admitted, where they last
+  scanned (`last_direction`), and whether the live hub is open to them
+  (`hub_access`, derived but stored so no consumer does date math;
+  `window_ends_at` null means "until the event concludes"). Written only by
+  `Actions\ProjectEventPresence` off an accepted scan; closed by the event
+  ending, the admission being revoked, or the once-per-day window passing
+  (`admission:close-presence-windows`, every minute). Nobody outside
+  Admission reads the table — Platform and Community learn of it through
+  `ParticipantAdmitted` and its siblings. Exported and deleted (both modes)
+  by the GDPR handler: a presence without a person means nothing. Counted
+  on `admission_hub_access_total{brand, outcome}`.
+  `announced_hub_access` and `announced_direction` are not state but the
+  acknowledgement of it — the values the participant events have actually
+  carried out of the module. The projection runs from a queued job and the
+  handlers behind those events are not queued, so one of them throwing fails
+  the job after the row was saved; deciding "did this transition?" from the
+  saved row would let the retry swallow the event for good. The markers move
+  only after the dispatch, so a retry re-emits exactly once. Null means
+  nothing has been announced yet and is never defaulted to a value on
+  insert — a row that reached `hub_access = false` with the marker still
+  null is one two dispatches died on, and the sweeps keep picking it up
+  until it is settled.
+  `admission:replay-presence` re-emits `ParticipantAdmitted` and
+  `ParticipantPresenceChanged` for every row that still has access (`--event`
+  scopes it), and `--event=… --seed` rebuilds an event's rows from its
+  accepted check-ins — the rollout step for a release that lands mid-event,
+  when everybody already inside would otherwise have no hub
+  (`docs/operations.md`).
 - **Validity evaluation** — the single authority that decides whether a
   presented token grants entry right now.
 - **Revocation and blocking** — including house bans and lost-badge
@@ -212,6 +251,10 @@ firm up while the first flow is built.
 | `CheckInRejected` | A presented token is refused. A first-class event, not a swallowed error — the audit trail records why | `check_in_id`, `admission_id` (nullable — a bad signature never resolves to one), `event_id`, `brand_id`, `checkpoint_id` (nullable), `reason_code`, `scanned_at` | implemented |
 | `CheckInBatchSynchronized` | A device delivered its buffered scans. `duplicates` counts scans already recorded — the normal shape of a reconnection replay, not a fault | `device_id`, `event_id`, `brand_id`, `accepted`, `rejected`, `duplicates`, `synchronized_at` | implemented |
 | `AdmissionCheckedOut` (proposed) | A holder is scanned out. Recorded today as a `direction: out` check-in; a distinct event only if a consumer needs one | `admission_id`, `checkpoint_id`, `device_id`, `checked_out_at` |
+| `ParticipantAdmitted` | A signed-in participant's hub access went false→true (D-HUB-01): their first accepted scan at the event, or the first scan of a new day on a `once_per_day` event. This is what opens `/live` for them — Platform projects it into its own read model and never reads `admission_event_presence` (ADR-0004). `window_ends_at` null means open until the event concludes; the display fields are nullable because an event may have no day calendar and the summary may not be projected yet | `user_id`, `event_id`, `brand_id`, `admission_id`, `admitted_at`, `window_ends_at` (nullable), `day_label` (nullable), `event_name` (nullable), `event_slug` (nullable) | implemented |
+| `ParticipantPresenceChanged` | A participant's `last_direction` changed — scanned in, or checked out at the desk (D-HUB-02). "On site" is a badge, never a gate: this event does not touch hub access and consumers must not derive it from here. Community's Checked-In presence (D-HUB-03) reads this | `user_id`, `event_id`, `brand_id`, `direction` (`in`\|`out`), `changed_at` | implemented |
+| `ParticipantHubAccessEnded` | A participant's hub access went true→false. `reason` is `HubAccessEndReason`'s backing string — `day_ended` (a once-per-day window closed; the next day's accepted scan re-admits them), `concluded`/`cancelled` (the event did), `revoked` (the admission that let them in was — unless another admission of theirs still stands, in which case the row moves over to it, access never lapses, and `ParticipantAdmissionReplaced` is emitted instead of this event) | `user_id`, `event_id`, `brand_id`, `reason`, `ended_at` | implemented |
+| `ParticipantAdmissionReplaced` | The admission behind a participant's hub access was revoked and another admission of theirs at the same event still stood, so the presence row moved over to it. Access never lapsed — no `ParticipantHubAccessEnded` accompanies this, and **nobody may derive access from it**. It exists because consumers *mirror* `admission_id`: Platform's `platform_hub_access` carries it and Resources builds the hub's seat link out of it, so a silent re-point would leave that link naming the revoked admission. `admission_id` is the **surviving** one | `user_id`, `event_id`, `brand_id`, `admission_id`, `replaced_at` | implemented |
 
 ## Consumes
 
@@ -232,6 +275,7 @@ maintains from them.
 | `RegistrationOwnershipAnnounced` | Registration | Backfills `admissions.buyer_user_id` for rows that predate the column — the replay-safe counterpart to `RegistrationConfirmed`/`RegistrationAmended`, which already carry `registrantUserId` going forward |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler; check-in records are attendance data and need an explicit answer |
 | `ResourceBookingConfirmed`, `ResourceBookingReleased` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
+| `EventConcluded`, `EventCancelled` | Event | `EndHubAccessOnEventClosed` (D-HUB-01, design §4.2): a closed event has nobody inside it any more, so every `EventPresence` row of it loses `hub_access` — `concluded` or `cancelled` by which door it left through — and one `ParticipantHubAccessEnded` fires per row. Queued after commit, like the presence projection: both events fire inside the admin's transaction and a big event's sweep is thousands of rows |
 
 ## Capabilities
 

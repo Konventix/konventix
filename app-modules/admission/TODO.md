@@ -158,6 +158,36 @@
 
 ## Done
 
+- [x] The ticket page offers only its own ticket (#316): the manager's
+      "Download all tickets" button left `tickets/Show.vue` (the combined
+      file stays on the registration page's `TicketManagerSlot`), and
+      `TicketPageController` hands `registrationId` to the manager only.
+      Download rights recorded in SPEC.md; `TicketPageTest` pins the
+      holder's 403 on the bundle and the buyer's full file.
+
+- [x] "Mein Ticket" on the live hub (D-HUB-05, design 2026-09-22 §8, task
+      15): `Hub\MyTicketCard` + `Data\MyTicketCardData` behind the
+      `admission.my-ticket` `HubCard` registered in
+      `AdmissionServiceProvider::registerHub()` — event name, role, the
+      inline-SVG scan code from `Documents\TicketQr`, a relative link to
+      `/my/tickets/{admission}` and the re-entry sentence for the event's
+      policy. `current()`, never `rotate()`, so the hub cannot invalidate a
+      code already on screen; the closure resolves the builder per request
+      rather than capturing the provider in the Octane worker. The Vue side
+      is `resources/js/components/hub/MyTicketCard.vue`, which imports
+      nothing outside this module — `tests/Feature/HubComponentBoundaryTest.php`
+      in the host suite is what keeps it that way.
+- [x] Presence and hub access (D-HUB-01/02): `Models\EventPresence`
+      (`admission_event_presence`) projected off an accepted scan by
+      `ProjectPresenceOnAdmissionCheckedIn` (queued after commit);
+      `ParticipantAdmitted`, `ParticipantPresenceChanged`,
+      `ParticipantHubAccessEnded` and — from fix round 1 —
+      `ParticipantAdmissionReplaced` as the public contract; access ended by
+      `EndHubAccessOnEventClosed`, `EndHubAccessOnAdmissionRevoked` and
+      the `admission:close-presence-windows` sweep. Presence rows
+      are exported and deleted in both modes by `AdmissionGdprHandler`,
+      and counted on `admission_hub_access_total{brand, outcome}`
+      (`RecordPresenceMetrics`).
 - [x] The ticket's event band links to the event (2026-09-21 bugfix round,
       task 8): `components/TicketEventBand.vue` takes `eventSlug` from
       `pages/admission/tickets/Show.vue` (`TicketPageData::$eventSlug`,

@@ -217,6 +217,22 @@ Two commands, safe to re-run, neither one specific to a single event:
   after backfilling a venue onto an event that predates this deploy — the
   command does not run itself. Since #292 the same run also carries each
   event's `banner_media_id` into both summaries.
+  Since 0.9.0 the run also re-emits `EventDaysChanged` with each event's
+  current day set, which fills Admission's `entrance_event_profiles.days`
+  and Agenda's `agenda_event_summaries.days` for events that predate those
+  read models; and it takes `--with-state`, which re-emits each event's
+  current lifecycle event — the extra step Agenda's programme needs, and
+  nothing the two ticket summaries here care about. See **Programme**.
+  The run also fills Competition's `competition_event_summaries` — the
+  slug and name the public tournament pages resolve by (`EventDetailsUpdated`)
+  and the lifecycle state that decides whether they are public at all (only
+  `published`, `running` and `concluded` are, Agenda's rule). The state comes
+  only with `--with-state`, so run `event:replay-details --with-state` once
+  after the deploy that brings the table: until then
+  `/events/{slug}/tournaments` and every page under it answer 404 for an event
+  created before that deploy. Competition's handler for the seven lifecycle
+  events is an idempotent upsert of the state column and nothing else, which
+  is what `--with-state` requires of every listener on them.
 - `vendor/bin/sail artisan admission:announce-ownership` — re-emits the
   narrow `AdmissionOwnershipAnnounced` event for every admission (#292), so
   Resources' `resource_admissions` read model — who holds and who bought
@@ -225,6 +241,114 @@ Two commands, safe to re-run, neither one specific to a single event:
   projection listens; never a replay of `AdmissionIssued`, which would
   count every admission on the dashboards a second time. Run it once after
   the deploy that brings the table, after `event:replay-details`.
+
+For an event created before `entrance_event_profiles` shipped
+(`2026_08_12_170000`), "fills `entrance_event_profiles.days`" understates
+what `event:replay-details` does: such an event has no profile row at all —
+`CreateEvent` emits `EventReentryPolicyChanged` at creation, so every event
+created since that migration already has one, and the replay only completes
+its `days` column — and for it the replay's `EventDaysChanged` **creates**
+the row. If that event also has `event_days` rows, the new profile changes
+what the door does in both directions: it newly rejects a scan on a date
+outside the event's calendar as `OutsideEventDay`, where it was silently
+accepted before, and it fixes the opposite bug — every day-scoped ticket at
+that event had been rejected `NotValidOnThisDay`, because a missing profile
+always resolved to no day. Both are D-ADM-04's intended semantics, not a
+regression, but they are a door-behaviour change nonetheless. Run
+`event:replay-details` before an event's doors open, never during one, for
+any event old enough to be missing this row.
+
+### Backfilling Competition's linked accounts — the post-deploy step for 0.9.0
+
+A discipline can require a linked Steam account of everyone who enters or
+joins a team (`disciplines.requires_linked_provider`, competition design
+§5.6). Competition checks this against its own read model,
+`competition_linked_identities`, which is projected from Identity's
+`SocialIdentityLinked` and `SocialIdentityUnlinked`. A person who linked
+Steam before that table existed is not in it, and the rule refuses them as
+unlinked. One command fixes that, and it is safe to re-run:
+
+- `vendor/bin/sail artisan identity:announce-social-identities` — re-emits
+  the narrow `SocialIdentityAnnounced` for every linked identity, carrying
+  the user, the provider and Identity's stored link time. Only a projection
+  listens. It is never a replay of `SocialIdentityLinked`: that event is
+  auditable, and replaying it would write one false "a Steam account was
+  linked" entry per identity into the audit trail.
+
+It joins the manual post-rollout backfills, which are now
+`identity:replay-profiles`, `event:replay-details`,
+`registration:announce-ownership`, `registration:announce-standing`
+(competition eligibility for registrations written without events, such as
+the hand-run Eventula import), `admission:announce-ownership` and
+`identity:announce-social-identities`. On the cluster:
+
+    kubectl --context rancher -n konventix exec <web pod> -- php artisan identity:announce-social-identities
+
+Run it once after the deploy that brings the table. The projection is not
+per brand and not gated on the module, so a brand that switches
+`competition` on later needs no second run: every link made since the
+deploy is already there. Until the first run, a Steam requirement refuses
+people who have in fact linked Steam, and the refusal sends them to their
+*Linked accounts* settings page, where they already see Steam as linked.
+Unlinking and re-linking there also repairs a single account.
+
+### Turning tournaments on — what Competition needs after a deploy or an enable
+
+Competition reads other modules only through its own read models (ADR-0004),
+so a brand that switches `competition` on, or a deploy that brings one of
+those tables, finds them empty for everything that happened before. Five of
+the post-rollout backfills fill them. All five are safe to re-run, and only a
+projection listens to what they emit:
+
+- `registration:announce-standing` fills `competition_eligible_registrations`,
+  the §5.1 gate: who holds a confirmed registration for the event. The
+  projection is not gated and hears every submit, confirm, cancel and reject,
+  so a registration that went through the Actions is already there. Run it
+  **after any import that writes registrations directly**, which includes the
+  hand-run Eventula migration, and once after the 0.9.0 deploy: until it has
+  run, a registrant the projection never heard of cannot enter, join a team,
+  put their name on an interest list or be added by the desk, and a
+  registration cancelled before 0.9.0 still counts as confirmed.
+
+- `event:replay-details --with-state` fills `competition_event_summaries`:
+  each event's slug and name, and its lifecycle state. The state comes only
+  with `--with-state`. Until it has run, `/events/{slug}/tournaments` and
+  every page under it answer 404 for an event created before the table
+  existed, because a tournament page is public only for a `published`,
+  `running` or `concluded` event (see **Backfilling the ticket's read
+  models**).
+- `identity:announce-social-identities` fills
+  `competition_linked_identities`, which a discipline's Steam requirement is
+  checked against (see **Backfilling Competition's linked accounts**). Once
+  after the deploy that brings the table is enough: the projection is not
+  gated, so enabling the module later needs no second run.
+- `admission:announce-ownership` fills `competition_admission_presence`, the
+  door presence that `requires_event_check_in` checks. The door listeners are
+  gated on the brand, so admissions issued or claimed while `competition` was
+  off for it are missing until this runs. Run it after enabling the module.
+- `identity:replay-profiles` fills `competition_participant_profiles`, the
+  names every tournament page and the console's person search show. Without
+  it a roster renders with dashes until each person edits their profile.
+
+**The signup clock.** The scheduler runs `competition:signup-tick` every
+minute. It closes signup for every `Published` competition whose
+`signup_closes_at` has passed, exactly as the console's *Close signup* does,
+and announces `SignupOpened` once when a window opens. Brands with
+`competition` off are skipped. A competition reopened without moving its
+close date is therefore closed again within a minute: move the date first.
+Safe to run by hand; a second run changes nothing.
+
+**Enabling Competition in the middle of an event: leave
+`requires_event_check_in` off.** `admission:announce-ownership` restates who
+holds each admission and whether it stands, but it carries no scan time.
+A brand that switches `competition` on after its doors opened gets its
+holders back and never gets back who was already scanned in
+(`checked_in_at`). A competition that requires event check-in then refuses
+every team until each member has been scanned at the entrance again. Keep
+the setting off for competitions of an event that was already running when
+the module was enabled; the desk can check teams in by hand either way
+(competition design §6, §14). A backfill that carries the first `in` scan is
+Admission's to add and is not built.
 
 ### Backfilling the media library's variants — the post-deploy step for 0.7.0
 
@@ -255,6 +379,337 @@ so a typo stops the run instead of quietly backfilling nothing.
 `--missing=false` re-cuts variants an item already has; that is a rewrite,
 not a backfill, and it invalidates whatever a reader has cached, so it is
 for a changed generator and nothing else.
+
+## Live hub
+
+While an event runs, a participant who has been let in at the door gets a
+**pill in the topbar** and a page at `/live` — their ticket, the event's
+announcements, their seat and the help dialog (design
+`docs/superpowers/specs/2026-09-22-event-hub-design.md`). Access is presence,
+not a permission: nobody grants it and nobody has to revoke it. It appears on
+the first accepted `in` scan and goes away on its own.
+
+Two things run it. **Admission** owns who is inside: an accepted scan writes
+`admission_event_presence` and emits `ParticipantAdmitted`; the event ending,
+the admission being revoked, or a once-per-day window passing emits
+`ParticipantHubAccessEnded`. **Platform** owns the shell: it projects those
+events into `platform_hub_access`, answers "which event is this person in"
+from one cache read, and renders the page.
+
+**The sweep.** `admission:close-presence-windows` runs **every minute**
+(`withoutOverlapping()`), and it is the only thing that notices a
+`once_per_day` window ending — that hour arrives by the clock, not by anything
+anybody emits. If the scheduler role is down, participants of a once-per-day
+event keep the hub past the day's end; nothing else breaks, and the next run
+catches up (the command only touches rows that still have access, so a late
+run ends each one once). The day's end is the event day's **`day_ends_at`**
+(`HH:MM`, set in the days editor, empty meaning 00:00 of the following day) —
+a LAN day that runs until 03:00 belongs in that field, or the hub goes dark at
+midnight while the hall is still full. Events with re-entry `once_only` or
+`unlimited` have no window at all and stay open until the event is concluded
+or cancelled.
+
+**Rolling the hub out while an event runs.** `admission_event_presence` only
+starts filling from the moment 0.9.0 is deployed, and a pill is written by a
+*scan*, not by a ticket — so a release that lands on the Saturday leaves
+everybody already inside the hall without a hub, and on an `unlimited`
+re-entry event they may never scan again to get one. Seed them from the scans
+that already happened, once, per running event:
+
+```
+vendor/bin/sail artisan admission:replay-presence --event=EVENT_ULID --seed
+```
+
+It walks that event's **accepted** check-ins oldest first through the same
+projection a live scan uses, so the rows, the day windows and the
+`ParticipantAdmitted` events come out identical; a holder whose last scan was
+`out` gets the hub with a grey dot, not a green one. Rejected scans and scans
+that never resolved to an admission are skipped, as they were on the day. Safe
+to run twice — every consumer upserts — and safe to run while the event is
+live.
+
+One thing it does that is **not** scoped by `--event` and not scoped by brand:
+it finishes with one run of the window sweep, the same pass
+`admission:close-presence-windows` makes every minute, so a row it rebuilt from
+an earlier day does not sit there claiming access it has already lost. That
+pass ends every expired window **on the deployment** and emits
+`ParticipantHubAccessEnded` for each, across all brands — which is what the
+scheduler would have done a minute later anyway, and is a no-op for rows
+already closed. It prints no count of its own; the seed line counts scans, not
+endings. If the scheduler role is healthy there is nothing here to think
+about; if it has been down, expect the sweep's backlog to clear on this run.
+
+**A participant was scanned in and has no pill.** Work down, in this order:
+
+1. **Is the queue running?** Nothing about the hub happens on the door's own
+   request: the presence projection is a queued listener that runs after the
+   scan's transaction commits, deliberately, so the door can never wait on the
+   hub or fail over it. A stopped or backed-up worker delays every pill by
+   exactly the length of the backlog and leaves both tables below empty
+   (Horizon; `KonventixQueueBacklog`).
+2. **Is there a presence row?** `admission_event_presence` for that event and
+   user. Queue healthy, scan accepted and still no row means the admission has
+   **no holder account** (`admissions.holder_user_id` is null) — a claim link
+   nobody used. There is nothing to log in to, so there is deliberately no row
+   and no error; the fix is the claim, not the hub. A rejected scan writes
+   nothing either.
+3. **Row there, `hub_access = false`?** `access_ended_reason` says which of the
+   four doors it left through: `day_ended` (the window passed — the next
+   morning's scan re-opens it), `concluded`/`cancelled` (the event did), or
+   `revoked` (the admission that let them in was revoked, and no other
+   admission of theirs at that event survived).
+4. **Row there with access, but no `platform_hub_access` row?** The two are
+   written in the same job — Admission writes its row and emits
+   `ParticipantAdmitted`, Platform's listener projects it there and then — so
+   a presence row without a hub-access row means Platform's listener threw.
+   The log has it; the job will have been retried up to three times. That is
+   what the replay is for — it re-emits `ParticipantAdmitted` and
+   `ParticipantPresenceChanged` from the presence rows that still have access,
+   so Platform's side is rebuilt from the contract and not by hand:
+
+   ```
+   vendor/bin/sail artisan admission:replay-presence --event=EVENT_ULID
+   ```
+
+   Without `--event` it replays every admitted row on the deployment, which is
+   the blunt form of the same repair. Idempotent either way.
+5. **Both tables right, still no pill?** It is the cache. Platform answers the
+   shell from **`hub-access:{brand}:{user}`** (TTL 600s, the brand's and the
+   user's ULIDs). All four Admission participant events forget that key, so a stale
+   answer should be impossible — but forgetting it by hand is harmless and
+   settles the question:
+   `vendor/bin/sail artisan tinker --execute 'Cache::forget("hub-access:BRAND_ULID:USER_ULID");'`
+
+**A pill that will not go away.** The inverse, and the one worth knowing by
+name: the event is over — or the admission was revoked, or the day ended — and
+the participant still has the pill and still reaches `/live`.
+
+1. **Is Admission's row closed?** `admission_event_presence` for that event and
+   user. `hub_access = false` there but a `platform_hub_access` row still
+   standing means the ending was decided and never announced, or announced and
+   never projected: Admission's side is right and Platform's is stale.
+2. **Both rows still open?** Then nothing decided the ending. For a
+   `once_per_day` window that is the scheduler (see **The sweep** above); for a
+   concluded or cancelled event it is the queued listener on Event's own event,
+   the same chain as step 1 of the previous list.
+3. **The repair either way is the projection, not the row.** Deciding an ending
+   twice is safe — the presence row carries what has actually been announced,
+   so a second pass emits once and only for what is genuinely outstanding:
+
+   ```
+   vendor/bin/sail artisan admission:close-presence-windows
+   ```
+
+   for a window that should have closed, and for anything else the event's own
+   close path. Do **not** delete the `platform_hub_access` row by hand; it comes
+   back on the next admission and the presence row still says access was never
+   ended.
+4. **Green dot on somebody who left?** That is `on_site`, a badge and never a
+   gate. `ParticipantAdmitted` asserts it true by definition and the presence
+   event that follows corrects it, so a redelivered admission can flip it back
+   for as long as it takes the next presence event to arrive. A check-out scan,
+   or `admission:replay-presence --event=EVENT_ULID`, settles it.
+
+**A layout change did not apply.** The operator's composition per event —
+card order, hidden cards, and the "Startseite wird zum Hub" switch — is saved
+in Event (`admin/events/{event}/hub`, capability `event.update-event`) and
+projected into Platform's `platform_hub_layouts` on `EventHubLayoutChanged`.
+The page reads it through **`hub-layout:{event}`** (TTL 600s), forgotten on
+every save. A card that is registered but not in a saved layout is appended
+and visible, so a newly deployed module's card appears without anyone
+touching the page; a key in a layout that no module registers any more is
+dropped silently.
+
+**The home switch.** With "Startseite wird zum Hub" on, a signed-in admitted
+member's `/` *is* the hub. Guests and members nobody admitted see the ordinary
+home page and pay no hub query for it, and `/home` always serves the plain
+brand home — that is the URL to hand someone who needs to see the public page
+while the switch is on.
+
+**What to watch.** `konventix_platform_hub_views_total{brand}` counts hub
+renders (both routes) — on event day it should move; flat while people are
+being scanned in points at the chain above.
+`konventix_platform_hub_card_failures_total{brand,module}` counts
+contributions whose payload threw and were dropped: the page still renders,
+minus that card, and the module label says whose it was. Anything above zero
+means a participant is looking at a gap — the matching `Log::error` names the
+card key, and `KonventixErrorsLogged` is what pages for it. Admission's side
+is `konventix_admission_hub_access_total{brand,outcome}`, with `outcome`
+`admitted` or one of the four end reasons.
+
+## Programme
+
+The event's timetable (`app-modules/agenda`, design
+`docs/superpowers/specs/2026-09-23-timetable-design.md`). An organizer
+composes it in the console at `admin/events/{event}/agenda` with the
+capability `agenda.manage-agenda`; everybody else reads it at
+`/events/{slug}/programm`, with no account and no ticket. The module is
+gateable, so a brand that has not switched `agenda` on has no programme at
+all: no public page, no editor, no hub card, and nothing logged about any of
+them.
+
+**The public page holds no cache and is brand-scoped.** Every request builds
+the grid from `agenda_items` for the brand the host resolved to, so a change
+in the editor is on the page on the next reload — there is no cache to bust
+and no warm-up step after a deploy. The flip side is that it is a database
+read per view; it is a plain indexed query per event day and has no fan-out,
+but it is worth knowing before a link goes into a newsletter.
+
+**What to watch.** `konventix_agenda_items_published_total{brand}` on the
+Platform dashboard ("Programme items published") counts items that became
+publicly visible — one increment per item, never for a re-publish, so it is
+items and not button presses. There is **no alert on it, on purpose**: a
+programme that is empty, or that has not moved for weeks, is a brand still
+planning, which is most of an event's life. An empty programme is not an
+incident, and the page renders an empty state rather than an error. What
+*would* be an incident shows up elsewhere: a throwing hub card is
+`konventix_platform_hub_card_failures_total{module="agenda"}` (see **Live
+hub**), and a 500 on the public page is `KonventixHttp5xxRate`.
+
+### Turning the programme on for an event that already exists
+
+Agenda keeps its own read model of each event — `agenda_event_summaries`,
+holding the slug the public URL resolves by, the name, the timezone, the day
+set and the **lifecycle state** — projected from Event's contract events
+(ADR-0004: Agenda may not read Event's tables). An event that was created
+before this module shipped has emitted none of those since, so after the
+deploy its row is missing, and a row built by a replay that carries no day
+set has `days` `NULL` while its `state` is `null` too. Both gaps are
+visible, and they look nothing alike. A `null` state is "nobody has told us
+yet", which the public page refuses: the editor works, the organizer
+publishes items, and `/events/{slug}/programm` answers **404** for a
+published event whose programme plainly exists. A `NULL` day set is worse to
+diagnose, because the page answers **200** — the programme is built day by
+day, so with no days there are no rows, and the reader gets "Für diese
+Veranstaltung ist noch kein Programm veröffentlicht." over a programme in
+which every item is published. Either stays that way until somebody touches
+the event again in Event's console.
+
+So after activating `agenda` for a brand whose events predate it, run:
+
+```
+vendor/bin/sail artisan event:replay-details --with-state
+```
+
+That run backfills the slug, the name, the timezone, the venue **and the day
+set**: `EventDaysChanged` is re-emitted for every event from its current
+`event_days` rows, with no flag, because it carries the complete current set
+rather than a transition — the same reason the schedule and the details need
+none. Admission's `entrance_event_profiles.days` is filled by the same
+event, so a door of a pre-existing event gets its day calendar out of this
+run too, and an event with no days emits the empty set, which is its true
+current value.
+
+`--with-state` is what the *state* needs, and it is the flag that closes the
+404: it re-emits the **one** lifecycle event that says what state each event
+is in now — `EventAnnounced`, `EventPublished`, `EventStarted`,
+`EventConcluded`, `EventCancelled` or `EventArchived` — never the path that
+led there, and nothing at all for a draft, which has no lifecycle event and
+needs none. The stored timestamps (published, cancelled, concluded,
+archived) are replayed exactly; `Announced` and `Running` keep no timestamp
+column anywhere, so those two fall back to the row's `updated_at`, which no
+consumer reads for anything but display.
+
+`EventDaysChanged` was held to the same standard before it joined the
+unflagged three: it has exactly two registered listeners — Agenda's
+`ProjectEventSummary::handleDaysChanged()` and Admission's
+`ProjectEventDaysOnEventDaysChanged` → `ProjectEntranceEventProfile::days()`
+— and both replace their own copy of the day set outright, so a second pass
+writes the same row. It implements no `AuditableEvent`, so Compliance's
+wildcard subscriber ignores it, and no metric is recorded on it. **A new
+listener on `EventDaysChanged` owes the same check**, exactly as one on the
+seven lifecycle events does.
+
+Safe to re-run, and safe with the flag: every listener registered on those
+seven events was checked for idempotency before the option existed —
+Agenda's and Registration's projections (the latter only fills
+`public_since` `whereNull`), Compliance's `StartRetentionClock`
+(`updateOrCreate` on the event id, with the event's own `concluded_at`), and
+Admission's `EndHubAccessOnEventClosed`, whose sweep skips every presence
+row that is already settled and therefore emits nothing on a second pass,
+and Community's `CloseRoomOnEventClosed` (added with the shoutbox, on
+`EventConcluded` and `EventCancelled`), which closes only a room whose
+`closed_at` is still empty, from the event's own `concluded_at` or
+`cancelled_at`, so a replay never moves the retention clock. Compliance's wildcard audit listener ignores all seven: none of them
+implements `AuditableEvent`. **Adding a listener to one of those seven
+events puts it on this list** — if it is not idempotent, this flag stops
+being safe and the note belongs here.
+
+Without the flag the command touches no lifecycle state and is still the
+right one for the ticket read models (see **Backfilling the ticket's read
+models**), which now get the day set out of the same run.
+
+## Shoutbox
+
+The event's wall (`app-modules/community`, design
+`docs/superpowers/specs/2026-09-23-shoutbox-design.md`, ADR-0067). Admitted
+participants read and post at `/live/shoutbox` and on the hub card; an
+organizer with `community.moderate-community` works the desk at
+`admin/events/{event}/shoutbox`. The module is gateable: a brand with
+`community` off has no wall, no card, no desk, and none of Community's
+listeners do anything for it.
+
+**Retention: 30 days after the event concluded** (D-COM-05).
+`EventConcluded` sets the room's `closed_at` to the conclusion instant —
+and `EventCancelled` to the cancellation instant, since a cancelled event
+never concludes; the wall refuses posts from then on. It is **not** left
+readable for participants: the same events end their hub access
+(Admission's queued `EndHubAccessOnEventClosed`), and `/live/shoutbox`
+finds its room through the member's *running* event, so once that listener
+has run, the page and its feed answer 404 to every participant and the hub
+card is gone. Only the desk still reads a closed wall.
+`community:sweep-shoutbox` runs **daily** (`withoutOverlapping()`) and, for every room closed at least
+30 days ago, deletes its messages, the reports on them and its mutes. The
+room row stays as a tombstone, so the desk URL still opens onto an empty,
+closed room rather than a 404. No participant URL names a room, so for
+participants nothing changes at the sweep: the wall was already gone. The
+sweep runs across every brand and is not gated on `community`: switching
+the module off does not stop a closed wall's clock. It is safe to run by hand at any time (`php artisan community:sweep-shoutbox`
+in the scheduler or web pod); a room already swept has nothing left to
+delete. If the scheduler role was down for days, the next run catches up —
+there is no window it can miss.
+
+One gap to know: a room is closed only by `EventConcluded` or
+`EventCancelled` *while `community` is on for the brand*. A brand that
+switches the module off between opening its wall and closing the event
+leaves that room open, and the sweep never reaches it. `event:replay-details
+--with-state` is **not** the repair: it re-emits only the event's *current*
+lifecycle event, which for an archived event is `EventArchived`. Set the
+room's clock by hand from the event's own instant instead:
+
+```
+kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("subject_type", "event")->where("subject_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
+```
+
+It prints the number of rooms it closed (0 or 1), touches a room only while
+its `closed_at` is empty, and leaves it empty for an event that has neither
+concluded nor been cancelled. The next daily sweep deletes the room's
+contents once 30 days have passed since that instant — at once, if they
+already have.
+
+**GDPR.** Community's handler exports the subject's own lines (removed ones
+too), the reports they filed, the mutes held against them and their
+admission badges. Erasure deletes their lines outright together with the
+reports on them, anonymises the reports they filed (reporter and note
+nulled, the report kept), nulls their ULID wherever they acted as a
+moderator on somebody else's row (who removed a line, locked a room, placed
+a mute, resolved a report), and deletes their mutes and badges. Online and
+away are never on disk, so there is nothing to erase for them.
+
+**What to watch** (Platform dashboard, row "Shoutbox").
+`konventix_community_messages_posted_total{brand}` counts lines accepted.
+`konventix_community_shoutbox_broadcasts_total{brand,outcome}` counts the
+live push of a line or a removal to the room, `sent` or `failed`. A
+removal made at the desk is pushed with the room brand's Reverb
+credentials, not the admin host's (which has none). A failed push never
+fails the post or the removal — the change is already saved — but an open
+wall does not see it until it is reloaded. A failed push does not make a
+client reconnect, so the catch-up a reconnect runs only helps when the
+outage also dropped that client's socket. Until then a removed line stays
+visible on every open wall. This counter and
+`KonventixShoutboxBroadcastFailing` are the only places a Reverb outage on
+the wall shows. The matching exception is reported, so the Logs dashboard
+has its message.
 
 ## The brand's Reverb credentials
 
@@ -727,6 +1182,43 @@ there is no separate "acknowledge" control to forget. If the inbox looks
 empty while this is firing, check the brand filter: the gauge counts every
 brand *and* the console-filed reports, and the console ones appear under no
 brand at all.
+
+### KonventixShoutboxBroadcastFailing
+
+More than a fifth of a brand's shoutbox broadcasts failed over ten
+minutes, with at least five attempted (see **Shoutbox** above). Participants
+can still post — every line is saved — but nobody sees anybody else's line
+until they reload, so the wall has stopped being live. The cause is almost
+always Reverb: check the reverb role is up (`KonventixRoleUnavailable` fires
+beside this if it is not) and that the brand's application credentials are
+in place (**The brand's Reverb credentials**). The reported exception in the
+Logs dashboard names the failure; a `QueryException` instead of a
+`BroadcastException` means the broadcast could not read the line it was
+sending, which points at the database rather than Reverb. Nothing needs
+replaying once Reverb is back: clients catch up over HTTP when their socket
+reconnects.
+
+### KonventixCompetitionDisputeWaiting
+
+A brand has had at least one disputed tournament match that the desk has not
+decided, in a running competition, for 30 minutes (competition design §8.4,
+§13). The two sides reported different results, or one side disputed a
+recorded result, and both teams are waiting. Competition keeps no list of who
+is on the desk, so nobody was messaged about it: the desk's own screen and
+this alert are the only places a dispute shows.
+
+Open the competition's desk in the console
+(`/admin/competitions/{id}/desk`). Open disputes are listed at the top, each
+with both sides' claims. Resolving one needs `RecordResults` before a result
+exists and `CorrectResults` after, and it always needs a note, which both
+sides are shown. The gauge drops the moment the dispute is resolved, and the
+alert clears with it.
+
+The gauge counts disputes, not how old each one is. A desk that resolves
+every dispute within ten minutes but always has a new one open will also
+fire this after 30 minutes. That is still worth a look, because it means the
+desk is busy all the time. The *Tournaments* row of the Platform dashboard
+shows the open disputes per brand over time.
 
 ### KonventixRoleUnavailable
 
