@@ -6,11 +6,13 @@ import {
     MessagesSquare,
     Pencil,
     RefreshCw,
+    Users,
 } from '@lucide/vue';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit as editAgenda } from '@/routes/admin/events/agenda';
+import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { edit as editHubLayout } from '@/routes/admin/events/hub';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 
@@ -55,6 +57,11 @@ const props = defineProps<{
      * instead and sends the answer here (ADR-0003, enforcement point 3).
      */
     modules: Record<string, boolean>;
+    /**
+     * Links out of this page that a capability opens: shown only to an
+     * account that holds it, so the button never leads to a 403.
+     */
+    can: { attendees: boolean };
     slots: SlotContribution[];
 }>();
 
@@ -205,6 +212,21 @@ function refresh(): void {
                     <Link :href="showShoutbox(props.event.id).url">
                         <MessagesSquare class="size-4" />
                         Shoutbox
+                    </Link>
+                </Button>
+                <!-- Admission's attendee list (#329). No module flag:
+                     Admission is Core and cannot be switched off for a
+                     brand, so the page always exists — but only an account
+                     holding `admission.check-in-attendees` may open it. -->
+                <Button
+                    v-if="props.can.attendees"
+                    as-child
+                    variant="secondary"
+                    size="sm"
+                >
+                    <Link :href="attendeesIndex(props.event.id).url">
+                        <Users class="size-4" />
+                        Attendees
                     </Link>
                 </Button>
                 <Button

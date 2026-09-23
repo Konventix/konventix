@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Admission\Events;
 
 /**
- * An admission was accepted at a door. Emitted by
- * `Konventix\Admission\Actions\RecordScan`.
+ * An admission was accepted at a door. Emitted by the shared check-in core,
+ * `Konventix\Admission\Actions\RecordCheckIn`, which the door reaches
+ * through `RecordScan`.
  *
  * **`registrationId` is the reason this event's shape matters beyond
  * Admission.** ADR-0037 makes a checked-in admission block a refund, and
@@ -14,6 +15,13 @@ namespace Konventix\Admission\Events;
  * model fed by this event — never by reading Admission's tables. Slice 7's
  * refund flow is blocked until this ships, which is why it leads Slice 5.
  * Removing or renaming this field breaks that contract.
+ *
+ * It is **nullable** (#333): a crew badge (D-STF-01, `IssueCrewAdmission`)
+ * has no registration behind it, and a non-null `string` here made every
+ * accepted scan of one a `TypeError` under `strict_types`, at the door and
+ * from the console alike. The widening is additive; Commerce's projection
+ * skips a null, because a registration that does not exist has no refund to
+ * block.
  *
  * `eventDayId` is nullable only because an event may have no day calendar at
  * all; a scan that fell outside a defined calendar is rejected and never
@@ -40,7 +48,7 @@ final readonly class AdmissionCheckedIn
     public function __construct(
         public string $checkInId,
         public string $admissionId,
-        public string $registrationId,
+        public ?string $registrationId,
         public string $eventId,
         public string $brandId,
         public ?string $eventDayId,

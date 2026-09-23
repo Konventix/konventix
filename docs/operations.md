@@ -198,6 +198,26 @@ calendars" row is what an operator watches during a sale: a steady trickle
 is reissues behaving as designed, a spike against one event is worth asking
 about.
 
+### Checking a guest in at the console desk
+
+A guest whose QR code does not work (dead phone, no printout) is found by
+name, email, username or ticket reference on the event's attendee list
+(`/admin/events/{event}/attendees`, the Attendees button on the event
+dashboard) and checked in from the row's menu or from the ticket page
+(`/admin/tickets/{admission}`). The console writes through the same core as
+the door, so it refuses exactly what the door refuses — a revoked ticket, a
+day the ticket is not valid on, a re-entry the event does not permit — and
+says why in the dialog; the operator answers the ticket's outstanding door
+checks there, and a refusal is recorded while the guest still goes in, as at
+the door (ADR-0066). The desk needs `admission.check-in-attendees`, which
+today only Operator Admin holds: the narrower **Einlass** role is deferred to
+#334, so do not hand a brand's door staff a brand role and expect the page to
+open — it will not (ADR-0029). Console check-ins and check-outs count in
+`admission_console_check_ins_total` by `outcome` (`in`, `out`, `refused`); a
+desk carrying the whole door shows up there as a climb against a flat door
+scan rate, which is the sign the scanners are down. The writes are
+rate-limited at 60 a minute per account.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:
@@ -279,10 +299,19 @@ It joins the manual post-rollout backfills, which are now
 `identity:replay-profiles`, `event:replay-details`,
 `registration:announce-ownership`, `registration:announce-standing`
 (competition eligibility for registrations written without events, such as
-the hand-run Eventula import), `admission:announce-ownership` and
-`identity:announce-social-identities`. On the cluster:
+the hand-run Eventula import, and since 0.9.1 Admission's
+`admission_registration_summaries`: the attendee list's ticket type and
+registration status; **run it once after the 0.9.1 deploy**, because until it
+has run, a ticket issued before 0.9.1 shows no type and no status in the
+list), `admission:announce-ownership` (door presence, and since
+#330 the ticket half of the competition gate),
+`identity:announce-social-identities` and, since 0.9.1,
+`competition:announce-competitions` (the programme's tournaments; **run it
+once after the 0.9.1 deploy**, see **Tournaments in the programme**). On the
+cluster:
 
     kubectl --context rancher -n konventix exec <web pod> -- php artisan identity:announce-social-identities
+    kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions
 
 Run it once after the deploy that brings the table. The projection is not
 per brand and not gated on the module, so a brand that switches
@@ -308,7 +337,11 @@ projection listens to what they emit:
   hand-run Eventula migration, and once after the 0.9.0 deploy: until it has
   run, a registrant the projection never heard of cannot enter, join a team,
   put their name on an interest list or be added by the desk, and a
-  registration cancelled before 0.9.0 still counts as confirmed.
+  registration cancelled before 0.9.0 still counts as confirmed. Run it once
+  after the 0.9.1 deploy as well: it now also fills Admission's
+  `admission_registration_summaries`, the attendee list's ticket type and
+  registration status (#329), and a ticket issued before 0.9.1 shows neither
+  until it has run.
 
 - `event:replay-details --with-state` fills `competition_event_summaries`:
   each event's slug and name, and its lifecycle state. The state comes only
@@ -325,7 +358,24 @@ projection listens to what they emit:
 - `admission:announce-ownership` fills `competition_admission_presence`, the
   door presence that `requires_event_check_in` checks. The door listeners are
   gated on the brand, so admissions issued or claimed while `competition` was
-  off for it are missing until this runs. Run it after enabling the module.
+  off for it are missing until this runs. It also fills the ticket half of
+  the §5.1 gate (#330): until it runs after an enable, a person whose only
+  entitlement is a claimed ticket cannot enter, join a team, put their name
+  on an interest list or be found by the desk's search. Run it after
+  **every** enable of `competition`, including a re-enable: a revocation or
+  an unassignment heard while the module was off never reached the table,
+  and an announced `revoked` deletes the stale row. The table and its
+  listeners came with 0.9.0 and #330 adds neither, so for a brand that has
+  had `competition` on since the 0.9.0 backfill every claim and revocation
+  has been heard live, and the run after the 0.9.1 deploy changes nothing
+  there. It is idempotent and it runs with the rest of the list anyway: what
+  it repairs is any brand switched on, or off and on, since the last run.
+  To check a brand afterwards, the two counts below should match:
+
+      select count(*) from admissions
+       where brand_id = '<brand>' and holder_user_id is not null and state <> 'revoked';
+      select count(*) from competition_admission_presence
+       where brand_id = '<brand>' and holder_user_id is not null;
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.
@@ -638,6 +688,48 @@ being safe and the note belongs here.
 Without the flag the command touches no lifecycle state and is still the
 right one for the ticket read models (see **Backfilling the ticket's read
 models**), which now get the day set out of the same run.
+
+### Tournaments in the programme
+
+Since 0.9.1 (#331) an organizer can put the event's tournaments into the
+programme. The editor at `admin/events/{event}/agenda` has a
+*Competitions* panel listing every publicly announced competition of the
+event. The organizer ticks the ones the programme shows, picks a track for
+each and orders them. That selection is the only thing Agenda writes:
+Competition does not know it is being displayed.
+
+**Competition owns the time.** A selected tournament appears at the start
+set in Competition's console, as an open-ended block marked "Turnier",
+linked to the tournament's page while `competition` is on for the brand.
+The panel shows the start read-only, and a tournament without one is
+selectable but stays off the programme until it gets a time. Moving the
+start in Competition moves the block, and cancelling it strikes the block
+through. Neither needs anyone to touch the editor.
+
+**Unpublish and republish.** Unpublishing a tournament in Competition
+removes its block. The organizer's selection is kept and shows in the panel
+as *withdrawn*. Republishing brings the block back under the same track and
+in the same place. A withdrawn row goes only when the organizer removes it.
+
+**A rename or an event move is not propagated.** Renaming or re-slugging an
+announced tournament, or moving it to another event, emits no contract
+event (#332). The block keeps the old name, or links to the old slug and
+404s, and a tournament moved away stays in the old event's programme.
+After the repair a moved tournament leaves the old event's programme, and
+the old event's panel shows its selection as withdrawn. The repair is:
+
+    vendor/bin/sail artisan competition:announce-competitions
+    kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions
+
+It restates every competition of every brand as it stands now, and only
+Agenda's projection listens, so it is safe to re-run at any time. A run
+that races a publish, an unpublish or a reschedule of the same tournament
+can write back the state it read a moment earlier. A second run heals that.
+**Run it once after the 0.9.1 deploy.** Until then every tournament
+published before 0.9.1 is missing from the editor's panel, because
+Agenda's read model only hears tournaments published since. The projection
+is not gated on `agenda`, so a brand that switches the programme on later
+needs no second run.
 
 ## Shoutbox
 

@@ -123,6 +123,21 @@ reading either.
   Admission may not read Event's models directly (ADR-0004), so this exists
   even though Registration keeps a similarly-shaped copy for its own mail
   path — two read models, not two owners.
+- **`Models\RegistrationSummary`** (`admission_registration_summaries`) —
+  this module's own read model of a registration's type id, type name and
+  status, one row per registration (attendee-list design §3, §4.4, #329).
+  The attendee list labels each ticket with the type from here and the
+  ticket detail shows the registration's status; neither reads
+  Registration's tables (ADR-0004). Projected by
+  `Listeners\ProjectRegistrationSummary` from `RegistrationConfirmed`
+  (`confirmed`), `RegistrationCancelled` (flips an existing row to
+  `cancelled`, never creates one: the event carries no brand) and the
+  backfill `RegistrationStandingAnnounced` (`registration:announce-standing`).
+  A null type id or name in a payload never overwrites a stored one.
+  A row the backfill wrote for a `submitted` or `approved` registration goes
+  stale when that registration is later approved or rejected, because the
+  projection does not listen to those events; that is harmless, since such a
+  registration has issued no admission and no ticket joins its row.
 - **`admissions.buyer_user_id`** — the registrant who paid for or submitted
   the registration this admission came from, threaded from
   `RegistrationConfirmed`/`RegistrationAmended` and backfilled for
@@ -151,11 +166,34 @@ reading either.
   checkpoint, device, operator, and timestamp. This is the audit trail of who
   was in the building. `scanned_at` and `synced_at` are separate: an offline
   device buffers, so a scan can reach the server long after the person walked
-  in, and the trail must say when they actually did.
+  in, and the trail must say when they actually did. Since #329 a row also
+  carries `actor_user_id` (the admin who checked the ticket in or out from the
+  console, null for a door scan; exported and nulled by the GDPR handler) and
+  `conditions_checked` (the `[{key, outcome}]` door-check answers of an
+  accepted check-in, ADR-0066 §6.4), which is where the ticket page and
+  `Support\OwedDoorChecks` read what a ticket has already been asked. Those
+  outcomes are the guest's data, so the holder's GDPR export lists every
+  check-in on their own tickets with them; the rows stay on erasure as the
+  attendance record (#329 final review M3).
+- **The console desk** (#329, attendee-list design §4) — the attendee list
+  of an event (`/admin/events/{event}/attendees`), the ticket detail page
+  (`/admin/tickets/{admission}`, `TicketDetailController`,
+  `Queries\TicketDetailQuery`) and the console check-in and check-out
+  (`POST /admin/tickets/{admission}/check-in|check-out`,
+  `ConsoleCheckInController`, rate-limited by `admission-console-check-in`,
+  60 a minute per account). Every write goes through
+  `Actions\CheckInFromConsole` and the shared core `RecordCheckIn`, so the
+  console cannot admit anyone the door would refuse; the operator only
+  answers the door checks. Gated by `CheckInAttendees`, then scoped to the
+  admin host's operator (404 otherwise).
 - **`Checkpoint`** — a named door at an event. **Carries no policy**: whether a
   repeat scan is a conflict or legitimate re-entry is the event's decision
   (D-ADM-03), and a checkpoint only enforces it. The absence of a policy
-  column is that decision made structural (ADR-0033).
+  column is that decision made structural (ADR-0033). `kind` (`door` or
+  `console`, `CheckpointKind`) is not a policy either: each event has one
+  `console` checkpoint, created on the first console check-in, that the
+  console writes against and no device is ever enrolled at; anything offering
+  checkpoints to a device reads `Checkpoint::doors()` (#328).
 - **`EntranceDevice`** — one enrolled scanner, holding a hash of its own bearer
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the
@@ -172,7 +210,13 @@ reading either.
 - **`EntranceEventProfile`** — this module's *read model* of the two Event
   facts a door needs with no network: the event-day calendar and the re-entry
   policy. Projected from `EventDaysChanged` and `EventReentryPolicyChanged`
-  (ADR-0004 forbids reading Event's models).
+  (ADR-0004 forbids reading Event's models). The calendar's dates are the
+  event's local dates (ADR-0027), so `dayCovering()` reads a moment's date in
+  the event's zone, taken from `EventSummary` (UTC until one is projected):
+  00:30 in Berlin in summer belongs to the new local day although it is
+  22:30 UTC the evening before. The door device and `PresenceWindow` read the
+  same local date, so the core, the console, the attendee list, the device
+  and the hub agree on the day (#329 final review I1).
 - **`EventPresence`** (`admission_event_presence`) — one person's standing at
   one event (D-HUB-01/02): when they were first admitted, where they last
   scanned (`last_direction`), and whether the live hub is open to them
@@ -247,7 +291,8 @@ firm up while the first flow is built.
 | `AdmissionRevoked` | An admission stops being valid before its window ends — emitted by `Actions\RevokeAdmissionsForRegistration` when the registration behind it is cancelled (ADR-0057 point 6) | `admission_id`, `registration_id` (nullable — a crew admission has none, D-STF-01), `event_id`, `brand_id`, `revoked_by_user_id` (nullable — the sweep-driven cancellation has none), `reason_code`, `revoked_at` |
 | `TicketTokenIssued` (proposed) | A scannable token is minted or rotated | `admission_id`, `token_id`, `issued_at`, `supersedes_token_id` (nullable) |
 | `BadgeIssued` | A badge is produced or reprinted at the venue. `reprint` is derived from the issuance ledger, not supplied by the caller. Carries no holder name — a run of reprints is the shape of a lost badge and worth seeing, but the payload stays PII-free | `issuance_id`, `admission_id`, `event_id`, `brand_id`, `badge_template_id` (nullable), `issued_by_user_id` (nullable), `reprint`, `issued_at` | implemented |
-| `AdmissionCheckedIn` | A scan is accepted at a checkpoint. **`registration_id` is load-bearing beyond this module**: ADR-0037 blocks a refund on a checked-in admission, and D-COM-15 settles that Commerce answers that from its own read model fed by this event — never by reading Admission's tables. Slice 7's refunds were blocked until this shipped. `conditions_checked` is what door staff answered to this holder's document checks (ADR-0066 §6.4): `[{key, outcome}]` with `outcome ∈ confirmed\|refused`, empty for every scan that checks nothing. Registration stamps its own assertion from it and **a refusal revokes nothing** (T-8, ADR-0005) | `check_in_id`, `admission_id`, `registration_id`, `event_id`, `brand_id`, `event_day_id` (nullable), `checkpoint_id` (nullable), `direction`, `scanned_at`, `conditions_checked` | implemented |
+| `AdmissionCheckedIn` | A scan is accepted at a checkpoint. **`registration_id` is load-bearing beyond this module**: ADR-0037 blocks a refund on a checked-in admission, and D-COM-15 settles that Commerce answers that from its own read model fed by this event — never by reading Admission's tables. Slice 7's refunds were blocked until this shipped. `conditions_checked` is what door staff answered to this holder's document checks (ADR-0066 §6.4): `[{key, outcome}]` with `outcome ∈ confirmed\|refused`, empty for every scan that checks nothing. Registration stamps its own assertion from it and **a refusal revokes nothing** (T-8, ADR-0005) | `check_in_id`, `admission_id`, `registration_id` (nullable — a crew badge has none, D-STF-01; widened additively by #333, Commerce's refund block skips a null), `event_id`, `brand_id`, `event_day_id` (nullable), `checkpoint_id` (nullable — the console checkpoint's id for a console check-in, attendee-list design §3.1), `direction`, `scanned_at`, `conditions_checked` | implemented |
+| `ConsoleCheckInRecorded` | An operator checked a ticket in or out from the console (#329, attendee-list design §3.1) and the shared core wrote a row, accepted or rejected. **Auditable** (`admission.console-check-in` / `admission.console-check-out`, subject the admission, context `result`, `reason_code`, `check_in_id`); dispatched after commit. A console attempt refused before anything was written (already in, not in, unanswered or unknown door checks, a ticket of another event) raises nothing | `check_in_id`, `admission_id`, `event_id`, `brand_id`, `actor_user_id`, `direction`, `result`, `reason_code` (nullable) | implemented |
 | `CheckInRejected` | A presented token is refused. A first-class event, not a swallowed error — the audit trail records why | `check_in_id`, `admission_id` (nullable — a bad signature never resolves to one), `event_id`, `brand_id`, `checkpoint_id` (nullable), `reason_code`, `scanned_at` | implemented |
 | `CheckInBatchSynchronized` | A device delivered its buffered scans. `duplicates` counts scans already recorded — the normal shape of a reconnection replay, not a fault | `device_id`, `event_id`, `brand_id`, `accepted`, `rejected`, `duplicates`, `synchronized_at` | implemented |
 | `AdmissionCheckedOut` (proposed) | A holder is scanned out. Recorded today as a `direction: out` check-in; a distinct event only if a consumer needs one | `admission_id`, `checkpoint_id`, `device_id`, `checked_out_at` |
@@ -272,6 +317,7 @@ maintains from them.
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | The act got **smaller**, so exactly `removed_grants`' admission units end. `RevokeUnitsForRegistration` picks them cheapest-first — unassigned, unclaimed and unseated before unassigned-with-a-live-claim-link, whose link is revoked with the admission — and never an admission with a holder, a row in `admission_seats` or an accepted check-in. Fewer free than asked for is a **refusal**: `NotEnoughFreeAdmissionsException` naming how many there are, thrown from a synchronous listener inside Registration's own transaction, which rolls the whole reduction back and stops Commerce's queued refund from ever being pushed. Idempotent per `admissions.reduction_id`, the subtractive twin of `amendment_id`; reason `registration_quantity_reduced`, with N × `AdmissionRevoked` and N `KIND_REVOKED` delta rows |
 | `UserRegistered`, `UserProfileUpdated` | Identity | Maintain `Models\Person`, the holder-name read model the ticket and the badge fallback both read (ADR-0061). Backfilled by `identity:replay-profiles` |
 | `EventCreated`, `EventRescheduled`, `EventDetailsUpdated`, `VenueAssigned`, `VenueUpdated`, `VenueUnassigned` | Event | Maintain `Models\EventSummary` (`admission_event_summaries`): times and timezone from the first two, venue label from the venue events, name/slug patched (not replaced) from `EventDetailsUpdated`. Backfilled by `event:replay-details`, which since this feature also re-fires `VenueAssigned` for each event's primary venue |
+| `RegistrationConfirmed`, `RegistrationCancelled`, `RegistrationStandingAnnounced` | Registration | `ProjectRegistrationSummary` (#329): maintain `Models\RegistrationSummary` (`admission_registration_summaries`), the attendee list's ticket type and the registration's status, from `RegistrationConfirmed.registration_type_name` and the standing announcement's trailing `registration_type_id`, `registration_type_name` and `status`. Backfilled by `registration:announce-standing`; only a projection listens to that event |
 | `RegistrationOwnershipAnnounced` | Registration | Backfills `admissions.buyer_user_id` for rows that predate the column — the replay-safe counterpart to `RegistrationConfirmed`/`RegistrationAmended`, which already carry `registrantUserId` going forward |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler; check-in records are attendance data and need an explicit answer |
 | `ResourceBookingConfirmed`, `ResourceBookingReleased` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
@@ -288,6 +334,16 @@ reprinting badges, managing checkpoints and entrance devices, and reading the
 check-in log. Door staff need a narrow set — scan and print — and nothing else;
 that separation is the reason the check-in capability is distinct from the
 management ones.
+
+`CheckInAttendees` (`admission.check-in-attendees`, #329) is the console
+desk: the attendee list, the ticket page and checking a ticket in or out by
+hand. It is apart from `ScanCheckIn` because the door never sees a name
+(ADR-0033) and the desk does. The **Einlass** default role that would grant
+only it (D-ATT-06) is deferred to #334: console capabilities resolve against
+the operator's team (ADR-0029) and a module can declare default roles at
+brand scope only (ADR-0045), so a brand-scoped Einlass would open no page.
+Until then Operator Admin and Brand Admin hold it through their full grants;
+only Operator Admin's, on the operator's scope, opens the console.
 
 ## Activation
 

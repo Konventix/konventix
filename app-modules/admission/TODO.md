@@ -6,6 +6,99 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] The attendee list (#329, Task 4). `GET /admin/events/{event}/attendees`
+      (`admin.events.attendees.index`, `AttendeeListController`,
+      `Queries\AttendeeListQuery`, page `admin/attendees/Index`): one row per
+      ticket with holder, buyer, type, reference, registration and today's
+      check-in, one escaped `ILIKE` search over every listed field, the
+      `presence` (in / not in) and `view` (unassigned / revoked) filters, and
+      the Attendees button on the event dashboard. Gated by the new
+      `CheckInAttendees` capability, then scoped to the admin host's operator
+      (`Http\Controllers\Admin\Concerns\ScopesToOperator`, 404 otherwise).
+      "In" is read on the current event day only, through
+      `Support\LatestAcceptedCheckIn`, which `CheckInFromConsole` uses too
+      (Task 3 review I1). When the calendar has no day for now, the list
+      shows each ticket's last known state, marked so, and the console
+      skips its in/out refusals so the core's `outside_event_day` is the
+      reason given (Task 4 review M2). The event dashboard's Attendees
+      button shows only to holders of the capability.
+      The reference column links to the ticket page (Task 5).
+
+- [x] The console check-in, check-out and the ticket page (#329, Task 5).
+      `POST /admin/tickets/{admission}/check-in|check-out`
+      (`ConsoleCheckInController`, `Data\ConsoleCheckInData`, the named
+      `admission-console-check-in` limiter at 60 a minute per account) and
+      `GET /admin/tickets/{admission}` (`TicketDetailController`,
+      `Queries\TicketDetailQuery`, page `admin/tickets/Show`). Each row of the
+      attendee list gets Check in / Check out / Show ticket
+      (`AttendeeRowActions`, `CheckInDialog`, `CheckOutDialog`); the dialog
+      asks every owed door check Confirm / Refuse. Every refusal is one
+      sentence under `check_in`, never a 500.
+
+- [x] The badge print (`BadgeController`) and the event stats endpoint
+      (`AdmissionStatsController`) are held to the admin host's operator
+      through `ScopesToOperator` like the #329 screens: another operator's
+      admission or event, or an event with no summary, reads 404 (#329 final
+      review I2).
+
+- [x] The event day is the event's local date (#329 final review I1):
+      `EntranceEventProfile::dayCovering()` converts the moment into the
+      event's zone (`eventTimezone()`, from `EventSummary`, UTC without one)
+      before reading its date. It read the UTC date before, so on an
+      overnight event every scan from local midnight to 02:00 (CEST) landed
+      on the previous day: the list flipped at 02:00, and `once_per_day`
+      admitted a second entry of one local day. This changes the server
+      door's day on purpose, to the one the device and the hub already read.
+
+- [ ] **Per-brand console desk roles** (ADR-0029): a console capability is
+      resolved against the operator's team, so a brand's own door staff
+      cannot be given the attendee list without operator-wide reach. Tracked
+      with the Einlass role below (#334).
+
+- [ ] Move `AdmissionCheckedIn` and `CheckInRejected` to `DB::afterCommit()`
+      (`.ai/rules/src.md`) as a change of its own. They still fire
+      synchronously inside the core's transaction, because moving them
+      changes door behaviour, which #329 was not allowed to do.
+
+- [ ] The attendee list and the ticket page are not audited as *views*
+      (`AuditRecorder`); only the writes are (`ConsoleCheckInRecorded`).
+      Not asked for in #329; decide whether reading who is on site should
+      leave a trace.
+
+- [ ] The **Einlass** default role (D-ATT-06) is deferred to #334. Console
+      capabilities resolve against the operator's team (ADR-0029), every
+      console route also needs `platform.access-admin`, and ADR-0045 lets a
+      module declare default roles at brand scope only — so a brand-scoped
+      Einlass would open no page. Until #334 lands operator-scope console
+      roles (it covers Competition's Tournament Desk too), Operator Admin
+      and Brand Admin hold `CheckInAttendees` through their full grants
+      (only Operator Admin's opens the console), and nothing narrower
+      exists.
+
+- [x] The console check-in core (#329, Task 3). `Actions\CheckInFromConsole`
+      re-reads the admission by event under a lock (`wrong_event`
+      otherwise), refuses `in` while in and `out` while not in, checks the
+      answers against `Support\OwedDoorChecks`, and writes through
+      `RecordCheckIn` against the event's one console checkpoint
+      (`checkpoints.kind`, `CheckpointKind`, `Checkpoint::doors()` for any
+      enrolment surface, #328). `ConsoleCheckInRecorded` is auditable and
+      feeds `admission_console_check_ins_total`; the GDPR handler exports and
+      nulls `check_ins.actor_user_id`. ADR-0033 amended. #333:
+      `AdmissionCheckedIn::$registrationId` is nullable, so a crew badge no
+      longer throws at the door or the console, and Commerce skips it.
+      Follow-up: the list, the ticket page and the dialog (Tasks 4 and 5).
+
+- [x] Registration summary and one ticket reference for the attendee list
+      (#329, Task 2). `admission_registration_summaries`
+      (`Models\RegistrationSummary`, projected by
+      `ProjectRegistrationSummary`) carries the ticket type label and the
+      registration's status, off `RegistrationConfirmed`'s new trailing
+      `registrationTypeName`, `RegistrationCancelled` and the widened
+      `RegistrationStandingAnnounced`; `registration:announce-standing`
+      backfills it. `Support\TicketReference` replaces the two private
+      `doorCode()` copies in `TicketDocumentRenderer` and
+      `TicketPageController`, and gives the list its `searchFragment()`.
+
 - [x] A brand gets an entrance signing key when it is created (#287).
       Platform raises `BrandCreated`, `MintEntranceSigningKeyOnBrandCreated`
       mints through `Actions\EnsureEntranceSigningKey` — idempotent, so a

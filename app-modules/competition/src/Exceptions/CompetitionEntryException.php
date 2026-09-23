@@ -10,7 +10,8 @@ use RuntimeException;
 /**
  * Thrown when a team cannot enter a competition. Named causes because a
  * player told "you cannot sign up" deserves to know whether signup is shut,
- * they are already in, or they hold no confirmed registration.
+ * they are already in, or they hold neither a confirmed registration nor a
+ * ticket in their own name (§5.1 addendum, #330).
  *
  * **Two audiences, two languages** (ADR-0001). The message is English, for
  * the console, the log and the tests. Every cause a participant can reach
@@ -156,12 +157,12 @@ final class CompetitionEntryException extends RuntimeException
     {
         return self::refusal(
             sprintf(
-                'User [%s] holds no confirmed registration for event [%s]; a confirmed registration is '
-                .'what entitles someone to enter (D-CMP-05).',
+                'User [%s] holds neither a confirmed registration nor an admission in their name for event [%s]; '
+                .'either entitles someone to enter (D-CMP-05, amended by #330).',
                 $userId,
                 $eventId,
             ),
-            __('Dafür braucht es eine bestätigte Anmeldung zur Veranstaltung – für dich und für alle im Team.'),
+            __('Dafür braucht es eine bestätigte Anmeldung zur Veranstaltung oder ein Ticket auf den eigenen Namen – für dich und für alle im Team.'),
         );
     }
 

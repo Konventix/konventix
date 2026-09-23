@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
@@ -22,6 +25,7 @@ use Konventix\Admission\Events\CheckInRejected;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Events\ClaimLinkRevoked;
 use Konventix\Admission\Events\ClaimLinkSent;
+use Konventix\Admission\Events\ConsoleCheckInRecorded;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
@@ -33,6 +37,7 @@ use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
 use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
+use Konventix\Admission\Listeners\Metrics\RecordConsoleCheckInMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
@@ -42,6 +47,7 @@ use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
+use Konventix\Admission\Listeners\ProjectRegistrationSummary;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
@@ -76,6 +82,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationOwnershipAnnounced;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
+use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Staffing\Events\AssignmentAccepted;
@@ -112,6 +119,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->configureRateLimiting();
         $this->registerMetrics();
 
         // The Resources read-model backfill (#292), the entrance signing
@@ -140,6 +148,20 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             // behind must not stack a second pass and emit twice.
             $schedule->command(CloseExpiredPresenceWindowsCommand::class)->everyMinute()->withoutOverlapping();
         });
+    }
+
+    /**
+     * The console desk's budget (attendee-list design §5, #329): sixty
+     * check-ins and check-outs a minute per account, well above what one
+     * person at a desk can type and far below a script. Named, so it is
+     * Admission's own counter rather than the one every unnamed throttle
+     * shares; keyed on the account, as Competition's `competition-participant`
+     * is, because every route on it is `auth`.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('admission-console-check-in', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('admission-console-check-in:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**
@@ -258,6 +280,13 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(VenueUpdated::class, [ProjectEventSummary::class, 'handleVenueUpdated']);
         Event::listen(VenueUnassigned::class, [ProjectEventSummary::class, 'handleVenueUnassigned']);
 
+        // The attendee list's ticket type and the registration's status
+        // (#329, attendee-list design §3, §4.4). The standing announcement is
+        // the backfill, and only a projection may listen to it.
+        Event::listen(RegistrationConfirmed::class, [ProjectRegistrationSummary::class, 'handleConfirmed']);
+        Event::listen(RegistrationCancelled::class, [ProjectRegistrationSummary::class, 'handleCancelled']);
+        Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationSummary::class, 'handleStandingAnnounced']);
+
         // Which place each admission sits on (#292 §5), off Resources'
         // *confirmed* booking — a hold must never reach a ticket.
         Event::listen(ResourceBookingConfirmed::class, [ProjectAdmissionSeat::class, 'handleConfirmed']);
@@ -290,6 +319,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // ADR-0059, D-HUB-01: hub admissions and endings, by outcome.
         Event::listen(ParticipantAdmitted::class, [RecordPresenceMetrics::class, 'handleAdmitted']);
         Event::listen(ParticipantHubAccessEnded::class, [RecordPresenceMetrics::class, 'handleEnded']);
+
+        // ADR-0059, #329: check-ins written from the operator console, by
+        // outcome. The audit entry off the same event is Compliance's own
+        // wildcard subscriber (ConsoleCheckInRecorded is an AuditableEvent).
+        Event::listen(ConsoleCheckInRecorded::class, RecordConsoleCheckInMetrics::class);
 
         // Admission's own metric (ADR-0059, design doc §9): the one
         // rejection reason among CheckInRejected's nine that answers
