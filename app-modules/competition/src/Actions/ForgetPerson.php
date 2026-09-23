@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Competition\Actions;
+
+use Carbon\CarbonInterface;
+use Konventix\Competition\Models\AdmissionPresence;
+use Konventix\Competition\Models\EligibleRegistration;
+use Konventix\Competition\Models\ParticipantProfile;
+
+/**
+ * What "forget this person" means everywhere in this module (#336), run by
+ * the two paths that ever learn of an erasure: Identity's `UserAnonymized`
+ * (`Listeners\ForgetAnonymizedParticipant`) and this module's own GDPR
+ * handler (`Gdpr\CompetitionGdprHandler::delete()`). Extracted into one place
+ * so the two cannot drift apart — a gap between them is exactly how an
+ * erased person's name, eligibility or door presence came back on a replay
+ * in the first place.
+ *
+ * Three things, none of them a delete:
+ *
+ * - The name read model becomes a **tombstone**: the row stays (existing
+ *   memberships, interests and history keep something to join against) with
+ *   `anonymized_at` set, which is what every projection in this module now
+ *   checks before writing this id again (`ParticipantProfile::isErased()`).
+ *   `updateOrCreate` rather than `update`: `UserAnonymized` can reach a
+ *   person this module never projected a name for at all, and the tombstone
+ *   must exist regardless — a guard that queries a row that was never
+ *   written would refuse nobody.
+ * - Eligibility (`competition_eligible_registrations.user_id`) is nulled,
+ *   not deleted: the row stays so the registration keeps its place
+ *   (D-CMP-05), and the person leaves it.
+ * - Door presence (`competition_admission_presence.holder_user_id`) is
+ *   nulled the same way: the scan is the *admission's* fact and must not
+ *   move because somebody asked to be forgotten (design §13).
+ *
+ * Both `withoutBrandScope()`: this runs from a queue worker processing
+ * Identity's anonymization job and from the compliance fan-out, neither of
+ * which resolves an ambient brand (ADR-0010).
+ */
+final class ForgetPerson
+{
+    public static function forever(string $userId, CarbonInterface $anonymizedAt): void
+    {
+        ParticipantProfile::query()->updateOrCreate(
+            ['user_id' => $userId],
+            [
+                'display_name' => '—',
+                'username' => null,
+                'visibility' => 'internal',
+                'anonymized_at' => $anonymizedAt,
+            ],
+        );
+
+        EligibleRegistration::withoutBrandScope()
+            ->where('user_id', $userId)
+            ->update(['user_id' => null]);
+
+        AdmissionPresence::withoutBrandScope()
+            ->where('holder_user_id', $userId)
+            ->update(['holder_user_id' => null]);
+    }
+}

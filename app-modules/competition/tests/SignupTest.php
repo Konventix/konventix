@@ -506,9 +506,13 @@ it('gives an organizer the roster tools §5.2 lists', function (): void {
     expect($to->memberUserIds())->toBe([$player]);
 });
 
-it('exports the interested list and scrubs the name on a GDPR deletion', function (): void {
+it('exports the interested list and tombstones the profile on a GDPR deletion', function (): void {
     // The two things this module holds that are not ULIDs: the profile read
     // model and the note somebody wrote on the public list.
+    //
+    // The profile row stays as a tombstone rather than being deleted (#336):
+    // a delete let `registration:announce-standing` and
+    // `admission:announce-ownership` recreate it on their next run.
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $competition = signupTestCompetition($brand->id, teamSize: 5, eventId: $eventId);
@@ -524,7 +528,12 @@ it('exports the interested list and scrubs the name on a GDPR deletion', functio
 
     $handler->delete($subject, DeletionMode::Erase);
 
-    expect(ParticipantProfile::query()->whereKey($userId)->exists())->toBeFalse()
+    $profile = ParticipantProfile::query()->whereKey($userId)->firstOrFail();
+
+    expect($profile->display_name)->toBe('—')
+        ->and($profile->username)->toBeNull()
+        ->and($profile->anonymized_at)->not->toBeNull()
+        ->and(ParticipantProfile::isErased($userId))->toBeTrue()
         ->and(CompetitionInterest::withoutBrandScope()->where('user_id', $userId)->count())->toBe(0);
 });
 

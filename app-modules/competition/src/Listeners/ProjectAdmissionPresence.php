@@ -12,6 +12,7 @@ use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Competition\Models\AdmissionPresence;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -215,6 +216,12 @@ final class ProjectAdmissionPresence
      * assigned and never taken from ambient context: this runs off any host,
      * usually with no brand resolved at all (.ai/rules/models.md, ADR-0010).
      *
+     * **A tombstoned holder is written as null** (#336): `handleIssued()`,
+     * `handleHolderAssigned()` and `handleOwnershipAnnounced()` are the three
+     * writers of `holder_user_id` and all three route through here, so the
+     * guard lives once, in the one place, rather than three times at the
+     * call sites.
+     *
      * @param  array<string, string|null>  $values
      */
     private function upsert(string $admissionId, string $brandId, array $values): void
@@ -223,6 +230,12 @@ final class ProjectAdmissionPresence
 
         if ($row === null) {
             return;
+        }
+
+        $holderUserId = $values['holder_user_id'] ?? null;
+
+        if ($holderUserId !== null && ParticipantProfile::isErased($holderUserId)) {
+            $values['holder_user_id'] = null;
         }
 
         $row->forceFill(['brand_id' => $brandId, ...$values])->save();

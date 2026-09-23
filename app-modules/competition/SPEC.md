@@ -399,11 +399,12 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 
 | Event | Owning module | Why |
 |---|---|---|
-| `RegistrationSubmitted` / `RegistrationConfirmed` / `RegistrationCancelled` / `RegistrationRejected` / `RegistrationStandingAnnounced` | Registration | Maintains `competition_eligible_registrations`, who may enter (D-CMP-05): submit names the registrant, confirm grants, cancel and reject take it back (found by `registration_id`, outside the brand scope, since neither carries a brand), and the announcement restates a registration whole for the backfill `registration:announce-standing`. Ungated, so a brand switching the module on mid-event finds its registrations there. |
-| `UserRegistered` / `UserProfileUpdated` | Identity | Maintains `ParticipantProfile` (`display_name`, `username`, `visibility`). Ungated for the same reason. `identity:replay-profiles` backfills it. |
+| `RegistrationSubmitted` / `RegistrationConfirmed` / `RegistrationCancelled` / `RegistrationRejected` / `RegistrationStandingAnnounced` | Registration | Maintains `competition_eligible_registrations`, who may enter (D-CMP-05): submit names the registrant, confirm grants, cancel and reject take it back (found by `registration_id`, outside the brand scope, since neither carries a brand), and the announcement restates a registration whole for the backfill `registration:announce-standing`. Ungated, so a brand switching the module on mid-event finds its registrations there. Since #336, `submitted()` and `announced()` refuse a tombstoned registrant (`ParticipantProfile::isErased()`) and remove any existing row for that registration instead of writing their id again — the backfill can no longer bring an erased person back into eligibility. |
+| `UserRegistered` / `UserProfileUpdated` | Identity | Maintains `ParticipantProfile` (`display_name`, `username`, `visibility`). Ungated for the same reason. `identity:replay-profiles` backfills it. Since #336 a tombstoned id (`anonymized_at` set) is never written to again — a replay finds nothing to update. |
+| `UserAnonymized` (#336) | Identity | The second way this module learns of an erasure — the first is its own GDPR handler. `Listeners\ForgetAnonymizedParticipant` tombstones `ParticipantProfile` (`display_name` → `'—'`, `username` → `null`, `anonymized_at` → the event's timestamp) and re-runs the eligibility and door-presence nulling statements, through the same `Actions\ForgetPerson::forever()` the GDPR handler calls — needed because `registration:announce-standing` and `admission:announce-ownership` are backfills that can restate the person long after the erasure. Ungated: a tombstone is a fact about the person, not about whether the brand runs tournaments. |
 | `SocialIdentityLinked` / `SocialIdentityUnlinked` / `SocialIdentityAnnounced` / `AccountsMerged` | Identity | Maintains `competition_linked_identities`, the providers a person has linked, which a discipline's `requires_linked_provider` is checked against on entry and on every roster join (design §5.6). Global rather than per brand, and it stores no provider account id. It is ungated, because the events carry no brand and a brand switching the module on must find the links already there. `identity:announce-social-identities` backfills it. |
 | `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone and lifecycle state — which the public tournament pages resolve by and are gated on. Ungated. `event:replay-details --with-state` backfills it. |
-| `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), and since #330 by the ticket leg of the §5.1 gate: a holder named on a row that still stands may enter (D-CMP-05 as amended 2026-09-23). Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. |
+| `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), and since #330 by the ticket leg of the §5.1 gate: a holder named on a row that still stands may enter (D-CMP-05 as amended 2026-09-23). Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. Since #336 a holder that resolves to a tombstoned `ParticipantProfile` is written as `holder_user_id: null` instead — the backfill can no longer bring an erased person back into the door read model or the §5.1 gate's ticket leg. |
 | `MatchSessionLive` *(proposed)* | GameOps | The server is up and the handler has started the match; Competition moves the match to live and can show connection details. It is a lifecycle signal, not a result. |
 | `MatchResultReported` *(proposed)* | GameOps | The match handler observed a final score. Competition remains the owner of result state: it decides whether the reported score is recorded, held for review, or overridden. |
 | `MatchSessionFailed` *(proposed)* | GameOps | Provisioning or the handler failed; the match is flagged for the tournament desk rather than silently stalling. |
@@ -491,11 +492,21 @@ dispute by nothing else (design §8.4). Runbook:
 
 `src/Gdpr/CompetitionGdprHandler.php` exports team memberships, interest rows
 and their notes, linked providers, the result reports, score entries and
-match-history rows a person wrote. On erasure it deletes the profile, the
+match-history rows a person wrote. On erasure it **tombstones** the profile
+(#336: `anonymized_at` set, `display_name` → `'—'`, `username` → `null` —
+never a delete, since a deleted row let the `registration:announce-standing`
+and `admission:announce-ownership` backfills recreate it later), deletes the
 interest rows and the linked providers, and nulls the person's ULID on every
 row that must survive as the competition's history: score entries, reports,
 history, door presence and eligibility. Free text on a surviving row keeps
 its words (design §14).
+
+Two paths tombstone a profile — this handler, and `Listeners\ForgetAnonymizedParticipant`
+on Identity's `UserAnonymized` — both through the shared
+`Actions\ForgetPerson::forever()` so they cannot drift apart, and
+`ParticipantProfile::isErased()` is what every writer of a `user_id` or
+`holder_user_id` in this module checks before writing it again (design §6,
+§14; #336).
 
 ## Open questions
 

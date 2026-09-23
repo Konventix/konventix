@@ -23,10 +23,19 @@ use Illuminate\Support\Carbon;
  * and never generated. No factory either; rows exist only through the
  * projection, so a test emits the Identity event instead.
  *
+ * **A row is never deleted** (#336). `anonymized_at` set makes it a
+ * tombstone: the person was erased, and `isErased()` is the one question
+ * every writer that would otherwise touch this id — the two other
+ * projections here, and Registration's and Admission's — asks before
+ * writing it again. `Listeners\ForgetAnonymizedParticipant` and
+ * `Gdpr\CompetitionGdprHandler::delete()` are the only two places that set
+ * it, through the shared `Actions\ForgetPerson::forever()`.
+ *
  * @property string $user_id
  * @property string $display_name
- * @property string $username
+ * @property string|null $username
  * @property string $visibility
+ * @property Carbon|null $anonymized_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -40,7 +49,19 @@ class ParticipantProfile extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['user_id', 'display_name', 'username', 'visibility'];
+    protected $fillable = ['user_id', 'display_name', 'username', 'visibility', 'anonymized_at'];
+
+    /**
+     * Whether this id belongs to a tombstoned person (#336) — a single
+     * query, asked by every writer of a `user_id`/`holder_user_id` in this
+     * module before it writes one, so an erasure survives every replay of
+     * `RegistrationStandingAnnounced` and `AdmissionOwnershipAnnounced` that
+     * comes after it.
+     */
+    public static function isErased(string $userId): bool
+    {
+        return self::query()->whereKey($userId)->whereNotNull('anonymized_at')->exists();
+    }
 
     /**
      * Display names for a set of user ids, keyed by id. A user with no row
@@ -93,6 +114,11 @@ class ParticipantProfile extends Model
         $pattern = '%'.addcslashes($term, '%_\\').'%';
 
         return self::query()
+            // A tombstone (#336) is never offered: the person was erased,
+            // and `AddTeamMember` would refuse them anyway once it looked
+            // them up — this just keeps the desk from seeing the name at
+            // all.
+            ->whereNull('anonymized_at')
             ->where(fn ($query) => $query
                 ->whereIn('user_id', EligibleRegistration::withoutBrandScope()
                     ->select('user_id')
@@ -106,5 +132,13 @@ class ParticipantProfile extends Model
             ->orderBy('display_name')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['anonymized_at' => 'datetime'];
     }
 }

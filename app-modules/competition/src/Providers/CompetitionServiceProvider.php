@@ -35,6 +35,7 @@ use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
@@ -67,6 +68,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
+use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -347,6 +349,15 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // dashes until each person happened to edit their profile.
         Event::listen(UserRegistered::class, [ProjectParticipantProfile::class, 'handle']);
         Event::listen(UserProfileUpdated::class, [ProjectParticipantProfile::class, 'handle']);
+
+        // The second way this module learns a person was erased (#336) — the
+        // first is this module's own GDPR handler. Not gated either, for the
+        // same reason as the two projections above: a tombstone is a fact
+        // about the person, not about whether a brand runs tournaments, and
+        // a brand that switches `competition` on after this event fired must
+        // never be able to bring the person back with a backfill. See the
+        // listener's own docblock for why both triggers earn their keep.
+        Event::listen(UserAnonymized::class, [ForgetAnonymizedParticipant::class, 'handle']);
 
         // Which provider accounts a person has linked, for a discipline's
         // `requires_linked_provider` (design §5.6). Global, like the names

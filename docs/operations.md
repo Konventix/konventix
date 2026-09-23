@@ -295,6 +295,15 @@ unlinked. One command fixes that, and it is safe to re-run:
   auditable, and replaying it would write one false "a Steam account was
   linked" entry per identity into the audit trail.
 
+**None of these backfills can bring an erased person back** (#336).
+Competition keeps a person's `ParticipantProfile` row as a tombstone rather
+than deleting it on erasure (`anonymized_at` set, name and username scrubbed),
+and `registration:announce-standing` and `admission:announce-ownership` — the
+two backfills below that restate a registrant or a holder by ULID — check the
+tombstone before writing that id into eligibility or door presence again, so
+running either one after somebody was erased no longer resurrects their name,
+their entry or their door scan.
+
 It joins the manual post-rollout backfills, which are now
 `identity:replay-profiles`, `event:replay-details`,
 `registration:announce-ownership`, `registration:announce-standing`
