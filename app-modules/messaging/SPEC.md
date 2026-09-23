@@ -177,6 +177,12 @@ scalars and ULIDs, which is exactly what the rule asks for.
   operator-topic rows of the signed-in recipient across that operator's brands,
   read through `withoutBrandScope()` and never another operator's. A stored
   URL is always absolute, composed by the producer for the host it opens on.
+  Delivery is idempotent on `message_id` (unique index, #308): the channel
+  looks the row up by the envelope's `message_id` before writing one, so a
+  retried envelope — the queue job retries three times on any exception —
+  finds the row a previous attempt already wrote instead of duplicating it.
+  The Reverb push is comfort, not the delivery: a failed broadcast is caught,
+  reported and logged, and never fails the job.
 - **Delivery log**: attempts, provider message identifiers, deliveries, bounces
   and complaints, plus the suppression list built from hard bounces and spam
   complaints. Infrastructure, not a domain record — it exists so a support
