@@ -17,21 +17,25 @@ use Konventix\Competition\Models\ParticipantProfile;
  * registrant. Upserting on `registration_id` lets them arrive in either order
  * — which they will, since a queue makes no promises about ordering.
  *
- * **A tombstoned registrant gets no row** (#336). `submitted()` and
- * `announced()` are the two writers of `user_id`; both refuse a tombstoned
- * id, and an existing row for that registration is removed rather than left
- * pointing at the person, so the projection never disagrees with the search
- * or the door about whether they are still in the running. Return type is
- * `?EligibleRegistration` for exactly that case: nothing was written.
+ * **A tombstoned registrant is never written into `user_id`** (#336,
+ * amended fix round 1). `submitted()` and `announced()` are the two writers
+ * of `user_id`; both refuse a tombstoned id the same way
+ * `Actions\ForgetPerson::forever()` does — null the reference on the
+ * existing row and keep it, never delete it. The row's `registration_id`
+ * still identifies a real registration, and Registration's own handler is
+ * the one that tombstones *that*; this module must not disagree with
+ * itself about whether the row exists depending on which of the two erasure
+ * paths ran last. Nothing is created for a tombstoned id that `rowFor()`
+ * would otherwise have to invent — a registration this module never
+ * projected before the person was erased simply stays unprojected. Return
+ * type is `?EligibleRegistration`: `null` when there was no row to null.
  */
 final class ProjectEligibleRegistration
 {
     public function submitted(string $registrationId, string $eventId, string $brandId, ?string $userId): ?EligibleRegistration
     {
         if ($userId !== null && ParticipantProfile::isErased($userId)) {
-            $this->forget($registrationId, $brandId);
-
-            return null;
+            return $this->forTombstone($registrationId, $brandId, confirmed: null);
         }
 
         $row = $this->rowFor($registrationId, $eventId, $brandId);
@@ -74,14 +78,16 @@ final class ProjectEligibleRegistration
      * registrant and whether it is confirmed *now*, both written, so a replay
      * brings a row to the registration's current state whatever the row said
      * before — or creates it, for a registration that never emitted its
-     * events.
+     * events. For a tombstoned registrant, `is_confirmed` is still written
+     * on the existing row (#336): the row keeps reflecting the
+     * registration's current standing, only the person leaves it — the same
+     * split `EligibleRegistration::userMayEnter()` already asks of every
+     * other row (`user_id` matches *and* `is_confirmed`).
      */
     public function announced(string $registrationId, string $eventId, string $brandId, string $userId, bool $confirmed): ?EligibleRegistration
     {
         if (ParticipantProfile::isErased($userId)) {
-            $this->forget($registrationId, $brandId);
-
-            return null;
+            return $this->forTombstone($registrationId, $brandId, $confirmed);
         }
 
         $row = $this->rowFor($registrationId, $eventId, $brandId);
@@ -94,17 +100,36 @@ final class ProjectEligibleRegistration
     }
 
     /**
-     * A tombstoned id gets no row for this registration at all — not a row
-     * with `user_id` null, which the search and the gate would still have to
-     * reason about. `withoutBrandScope()` and an explicit brand for the
-     * reason `rowFor()` needs it: neither writer runs with an ambient one.
+     * A tombstoned id is never written into `user_id`, on an existing row or
+     * a new one (#336, fix round 1): the row stays exactly as
+     * `Actions\ForgetPerson::forever()` leaves it after an erasure — nulled,
+     * not deleted — so the two paths that ever touch a tombstoned person's
+     * eligibility row agree. Nothing is created here: a registration this
+     * module never projected before the erasure has no row to null and gets
+     * none invented for it. `$confirmed` is `null` from `submitted()`, which
+     * never writes `is_confirmed` in the first place; `announced()` passes
+     * the replayed standing through.
      */
-    private function forget(string $registrationId, string $brandId): void
+    private function forTombstone(string $registrationId, string $brandId, ?bool $confirmed): ?EligibleRegistration
     {
-        EligibleRegistration::withoutBrandScope()
+        $row = EligibleRegistration::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('registration_id', $registrationId)
-            ->delete();
+            ->first();
+
+        if ($row === null) {
+            return null;
+        }
+
+        $row->user_id = null;
+
+        if ($confirmed !== null) {
+            $row->is_confirmed = $confirmed;
+        }
+
+        $row->save();
+
+        return $row;
     }
 
     private function rowFor(string $registrationId, string $eventId, string $brandId): EligibleRegistration

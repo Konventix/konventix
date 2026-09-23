@@ -14,7 +14,9 @@ use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Events\UserProfileUpdated;
+use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
+use Konventix\Registration\Events\RegistrationSubmitted;
 
 /**
  * Competition forgets an erased person for good (#336).
@@ -125,6 +127,64 @@ it('does not recreate an eligibility row when registration:announce-standing rep
     ));
 
     expect(EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->count())->toBe(0)
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeFalse();
+});
+
+it('keeps the eligibility row and nulls the registrant when registration:announce-standing replays after erasure, following the replayed standing', function (): void {
+    // Reviewer fix round 1 (#336): the live and backfill paths must agree
+    // with `Actions\ForgetPerson::forever()` about what "forget this person"
+    // means here — null the reference, keep the row — so a replay after an
+    // erasure cannot disagree with the erasure about whether the row exists.
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    event(new RegistrationSubmitted(
+        registrationId: $registrationId,
+        registrationTypeId: (string) Str::ulid(),
+        eventId: $eventId,
+        brandId: $brand->id,
+        registrantUserId: $userId,
+        settlement: 'free',
+        confirmationGate: 'on_submit',
+        submittedAt: now()->toIso8601String(),
+    ));
+
+    event(new RegistrationConfirmed(
+        registrationId: $registrationId,
+        registrationTypeId: (string) Str::ulid(),
+        eventId: $eventId,
+        brandId: $brand->id,
+        registrantUserId: $userId,
+        confirmedAt: now()->toIso8601String(),
+        grants: [],
+    ));
+
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeTrue();
+
+    event(new UserAnonymized(userId: $userId, anonymizedAt: now()->toIso8601String()));
+
+    // `ForgetPerson::forever()` already nulled it; the row stays with its
+    // registration.
+    expect(EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->count())->toBe(1)
+        ->and(EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->value('user_id'))->toBeNull();
+
+    // The backfill replays the registration's current standing — still
+    // confirmed, say, because Registration itself does not know the
+    // registrant was erased.
+    event(new RegistrationStandingAnnounced(
+        registrationId: $registrationId,
+        eventId: $eventId,
+        brandId: $brand->id,
+        registrantUserId: $userId,
+        confirmed: false,
+    ));
+
+    $row = EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->firstOrFail();
+
+    expect($row->user_id)->toBeNull()
+        ->and($row->is_confirmed)->toBeFalse()
         ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeFalse();
 });
 
