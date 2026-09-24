@@ -144,6 +144,12 @@ it('refuses an unknown brand and a missing or future granted-at', function (): v
     $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => now()->addDay()->toIso8601String()])
         ->assertFailed();
 
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => 'not-a-date'])
+        ->assertFailed();
+
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z', '--capture' => ''])
+        ->assertFailed();
+
     expect(Consent::withoutBrandScope()->count())->toBe(0);
 });
 
@@ -161,4 +167,41 @@ it('warns when the import moment predates a version', function (): void {
         ->assertSuccessful();
 
     expect(Consent::withoutBrandScope()->count())->toBe(1);
+});
+
+it('stores an offset granted-at as UTC', function (): void {
+    $a = $this->withBrand();
+    PolicyVersion::factory()->for(Policy::factory()->terms())->published()->create(['version' => 'terms-v1']);
+    importedConsentMembers($a, 1);
+
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T20:00:00+02:00'])
+        ->assertSuccessful();
+
+    $row = Consent::withoutBrandScope()->sole();
+
+    expect($row->granted_at->utc()->format('Y-m-d H:i:s'))->toBe('2026-09-22 18:00:00');
+});
+
+it('grants an operator-wide version under the brand even when the member agreed to it under another brand', function (): void {
+    $a = $this->withBrand();
+    $version = PolicyVersion::factory()
+        ->for(Policy::factory()->terms()->operatorWide())
+        ->operatorWide()
+        ->published()
+        ->create(['version' => 'operator-terms-v1']);
+    [$member] = importedConsentMembers($a, 1);
+
+    $b = Brand::factory()->create();
+    $this->withBrand($b);
+    Consent::factory()->create(['subject_id' => $member, 'policy_version_id' => $version->getKey(), 'capture_context' => 'signup']);
+
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z'])
+        ->expectsOutputToContain('Granted 1 consent(s)')
+        ->assertSuccessful();
+
+    $underA = Consent::withoutBrandScope()->where('brand_id', $a->getKey())->where('subject_id', $member)->get();
+
+    expect($underA)->toHaveCount(1)
+        ->and($underA->first()->capture_context)->toBe('eventula-import')
+        ->and(Consent::withoutBrandScope()->where('brand_id', $b->getKey())->where('subject_id', $member)->sole()->capture_context)->toBe('signup');
 });

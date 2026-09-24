@@ -186,12 +186,22 @@ Voraussetzung: die Pflichttexte der Brand (oder des Betreibers) sind
 veröffentlicht und in Kraft. Sonst meldet der Befehl „nothing to grant", und
 die Konten werden wie bisher beim ersten Login gefragt.
 
-`granted_at` ist der Import-Zeitpunkt aus 1.3, in UTC. Die
-`created_at`-Spalten halten UTC, weil `APP_TIMEZONE` UTC ist:
+`granted_at` ist der Import-Zeitpunkt aus 1.3 — der Moment, in dem
+`apply-users.php` die `brand_memberships`-Zeilen geschrieben hat —, in UTC.
+Deren `created_at` ist der echte Schreibzeitpunkt; das Skript datiert nur
+`first_seen_at` zurück. **Nicht** `users.created_at` nehmen: das ist Eventulas
+Registrierungsdatum jedes Kontos, und das jüngste davon kann Monate vor der
+Migration liegen. Die `created_at`-Spalten halten UTC, weil `APP_TIMEZONE`
+UTC ist:
 
 ```bash
-psq -At -c "select to_char(max(created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from users where username <> 'operator-admin';"
+psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from brand_memberships m join brands b on b.id=m.brand_id where b.slug='sxlan';"
 ```
+
+Das Maximum stimmt nur, solange seit 1.3 keine neue Mitgliedschaft
+dazugekommen ist (Registrierung oder erster Login eines nicht importierten
+Kontos, etwa des Operator-Admins, auf der Brand). Deshalb 1.5 direkt nach 1.4
+ausführen, bevor die Brand öffnet.
 
 Erst trocken, dann echt:
 
