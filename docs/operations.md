@@ -916,7 +916,10 @@ and the every-minute `messaging:flush-held` sweep releases it, checking
 the quota again as it does so an exhausted window re-holds instead of
 bursting. Nothing is dropped; in-app and push rows are not mail and never
 wait; an urgent send (a console resend, an urgent announcement) is never
-held but still counts.
+held but still counts. Identity's address verification, password reset
+and registration-attempt notice go out urgent and are therefore never held,
+so a person locked out during an announcement wave does not wait for the
+next window (#355).
 
 Budgets follow the account the provider is counting: a brand with its own
 SMTP transport has its own hourly and daily count, keyed by its brand id;

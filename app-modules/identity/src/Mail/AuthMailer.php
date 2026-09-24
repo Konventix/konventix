@@ -88,7 +88,7 @@ final class AuthMailer
                 ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())],
             ),
             validMinutes: $validMinutes,
-        ));
+        ), urgent: true);
     }
 
     public function sendPasswordReset(User $user, string $token): void
@@ -109,7 +109,7 @@ final class AuthMailer
                 'email' => $user->getEmailForPasswordReset(),
             ], Brand::query()->find($brandId)),
             validMinutes: $validMinutes,
-        ));
+        ), urgent: true);
     }
 
     /**
@@ -137,7 +137,7 @@ final class AuthMailer
 
         $this->send($user, $brandId, 'identity.registration-attempt', new RegistrationAttemptMailData(
             resetUrl: $this->absoluteRouteUrl('password.request', [], Brand::query()->find($brandId)),
-        ));
+        ), urgent: true);
     }
 
     /**
@@ -229,7 +229,7 @@ final class AuthMailer
 
         $this->send($user, $brandId, 'identity.email-missing', new EmailMissingNoticeData(
             url: $this->absoluteRouteUrl('verification.notice', [], Brand::query()->find($brandId)),
-        ), topicKey: 'identity.email-missing');
+        ), topicKey: 'identity.email-missing', urgent: true);
     }
 
     /**
@@ -263,7 +263,19 @@ final class AuthMailer
         return Brand::query()->count() === 1 ? Brand::query()->value('id') : null;
     }
 
-    private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null): void
+    /**
+     * `$urgent` (#355) is true for the mails a person needs to get back into
+     * an account — verification, password reset, the registration-attempt
+     * notice, and the missing-address nudge (in-app only today, where the
+     * flag changes nothing; it stays urgent should a mail channel join it).
+     * Someone locked out during an announcement wave cannot wait for the
+     * brand's mail budget (`Messaging\Mail\MailQuota`) to reopen an hour
+     * later, or at the next midnight. Urgent bypasses the hold and quiet hours but still counts
+     * against the budget, so the wave behind it is held one mail sooner. The
+     * welcome and the two account-merged notices are courtesy mails and wait
+     * like any other.
+     */
+    private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null, bool $urgent = false): void
     {
         try {
             $this->sendMessage->handle(new SendMessageRequest(
@@ -276,6 +288,7 @@ final class AuthMailer
                 recipientLocale: null,
                 brandId: $brandId,
                 topicKey: $topicKey,
+                urgent: $urgent,
             ));
         } catch (RuntimeException $exception) {
             Log::warning('Auth mail could not be sent.', [
