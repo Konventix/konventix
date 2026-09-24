@@ -32,17 +32,25 @@ Route::get('/u/{username}', [ProfileController::class, 'show'])
 // auth group, for the same reason: comments stay internal-scope under every
 // visibility (ADR-0052 §2), and the resolver's own 404 wall — extended to
 // require the viewer's own membership — is the only gate these routes get.
+// All four carry `throttle:community-write` (#136): one thirty-a-minute
+// budget per account, shared across comments and reactions, keyed the same
+// way every other public write route on the platform is
+// (`CommunityServiceProvider::configureRateLimiting()`).
 Route::post('/u/{username}/comments', [ProfileCommentController::class, 'store'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->middleware('throttle:community-write')
     ->name('community.profile.comments.store');
 Route::delete('/u/{username}/comments/{comment}', [ProfileCommentController::class, 'destroy'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->middleware('throttle:community-write')
     ->name('community.profile.comments.destroy');
 Route::post('/u/{username}/comments/{comment}/react', [ProfileCommentController::class, 'react'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->middleware('throttle:community-write')
     ->name('community.profile.comments.react');
 Route::delete('/u/{username}/comments/{comment}/react', [ProfileCommentController::class, 'unreact'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->middleware('throttle:community-write')
     ->name('community.profile.comments.unreact');
 
 // The event shoutbox (design §8). `auth` only: whether this member may read
