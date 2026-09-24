@@ -92,12 +92,32 @@ final class TemplateOverrideGuard
         $this->assertDirectivesSafe($blade);
     }
 
+    /**
+     * The second `__()` argument is accepted as a field, not typed further:
+     * the guard only knows shapes, laravel-data's payload only knows
+     * `array<string, mixed>` on the wire, and neither can see, ahead of a
+     * render, whether a given field actually holds
+     * `array<string, scalar>` — the replacement shape `__()`/`strtr()`
+     * expects (`support.request-notice`'s `$titleParams`). No runtime catch
+     * is added here for a field of another shape (controller ruling): a
+     * payload built wrong fails exactly like any other bad override —
+     * `TemplateRenderer::render()` (or `Blade::render()` inside it) throws,
+     * `SaveTemplateOverride`'s compile check against the template's `sample`
+     * catches that before an override is ever stored, and a send that still
+     * reaches it (a producer module's own payload, not an override) throws
+     * out of `SendQueuedMessage::handle()` before its `try`/`catch` around
+     * the channel send — so no per-attempt `MessageFailed` fires — but the
+     * queue's own failure handling still calls the job's `failed()` hook,
+     * which marks the log row `status: Failed` with `last_error` set. A bad
+     * shape fails visibly in the delivery log; it never silently mangles
+     * the mail.
+     */
     private function assertEchoesSafe(string $blade): void
     {
         $field = self::FIELD;
         $allowed = '/^\{\{\s*(?:'
             .$field.'\s*(?:\?\?\s*\'[^\'\\\\]*\')?' // {{ $field }} / {{ $field ?? 'literal' }}
-            .'|__\(\s*'.$field.'\s*(?:,\s*'.$field.'\s*)?\)' // {{ __($field) }} / {{ __($field, $field) }}
+            .'|__\(\s*'.$field.'\s*(?:,\s*'.$field.'\s*)?\)' // {{ __($field) }} / {{ __($field, $field) }} — accepted shapes: array<string, scalar> for the second field
             .')\s*\}\}$/';
 
         if (preg_match_all('/\{\{.*?\}\}/s', $blade, $matches, PREG_OFFSET_CAPTURE) > 0) {

@@ -87,7 +87,10 @@ it('acknowledges a deletion while the address still exists', function (): void {
 it('tells the subject a refusal and its legal ground', function (): void {
     $this->withBrand();
 
-    $user = User::factory()->create();
+    // `LocaleResolver::forUserId()` reads Identity's own `users.locale`
+    // column, not the `Recipient` row below (that one only resolves the
+    // address) — see the export-acknowledgement test above.
+    $user = User::factory()->create(['locale' => 'de']);
     Recipient::query()->create([
         'id' => $user->id,
         'email' => 'alex@example.test',
@@ -106,7 +109,12 @@ it('tells the subject a refusal and its legal ground', function (): void {
         ->where('template_key', NotifySubjectOfRequestOutcome::REQUEST_REFUSED)
         ->firstOrFail();
 
-    expect($record->rendered_body)->toContain('art_12_5_excessive');
+    // #338 fix round 1: a label per `DataSubjectRequestType` case, not the
+    // raw English enum value in parentheses.
+    expect($record->rendered_body)
+        ->toContain('art_12_5_excessive')
+        ->toContain('Berichtigungsanfrage')
+        ->not->toContain('(rectification)');
 });
 
 it('refuses an email-only request and mails the bare address (ADR-0050 §9 ruling 3)', function (): void {

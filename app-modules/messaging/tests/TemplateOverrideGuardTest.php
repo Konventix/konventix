@@ -129,6 +129,26 @@ it('accepts the shipped compliance.deadline-warning bodies, the last default the
         ->and($template->bodyFor('de'))->not->toContain('abs(');
 });
 
+/**
+ * #338 fix round 1: documents the accepted `__()` echo shape on its own,
+ * rather than leaving it to be inferred from two rows in the datasets
+ * above. Both arguments are field-only — `{{ __($title, $titleParams) }}`
+ * is the two-argument shape `support.request-notice` actually ships
+ * (`$titleParams` an `array<string, scalar>` of `:placeholder` values);
+ * a third argument is refused the same as a literal or a nested call would
+ * be, because the guard's grammar for this call has exactly two slots.
+ */
+it('accepts __() with one or two field arguments, and refuses a third', function (): void {
+    $guard = app(TemplateOverrideGuard::class);
+
+    expect(fn () => $guard->assertSafe('{{ __($title) }}'))
+        ->not->toThrow(UnsafeTemplateException::class);
+    expect(fn () => $guard->assertSafe('{{ __($title, $titleParams) }}'))
+        ->not->toThrow(UnsafeTemplateException::class);
+    expect(fn () => $guard->assertSafe('{{ __($title, $titleParams, $locale) }}'))
+        ->toThrow(UnsafeTemplateException::class);
+});
+
 it('refuses an unsafe fragment', function (string $fragment): void {
     expect(fn () => app(TemplateOverrideGuard::class)->assertSafe($fragment))
         ->toThrow(UnsafeTemplateException::class);

@@ -287,13 +287,37 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 'en' => 'About your request',
             ],
             bodies: [
+                // Same enum-label branch as REQUEST_VERIFICATION/
+                // REQUEST_ACKNOWLEDGED below (#338 fix round 1): this body
+                // printed the raw `DataSubjectRequestType` value in
+                // parentheses, same defect, same fix.
                 'de' => <<<'BLADE'
-                    <p>Wir können deinem Antrag ({{ $requestType }}) nicht entsprechen.</p>
+                    <p>Wir können
+                    @if ($requestType === 'export')
+                    deiner Auskunfts-Anfrage
+                    @elseif ($requestType === 'deletion')
+                    deiner Löschanfrage
+                    @elseif ($requestType === 'rectification')
+                    deiner Berichtigungsanfrage
+                    @else
+                    deiner Anfrage zum Widerruf deiner Einwilligung
+                    @endif
+                    nicht entsprechen.</p>
                     <p>Rechtlicher Grund: {{ $reasonCode }}.</p>
                     <p>Du kannst dich bei der zuständigen Datenschutzaufsichtsbehörde beschweren.</p>
                     BLADE,
                 'en' => <<<'BLADE'
-                    <p>We are unable to act on your request ({{ $requestType }}).</p>
+                    <p>We are unable to act on
+                    @if ($requestType === 'export')
+                    your access request.
+                    @elseif ($requestType === 'deletion')
+                    your deletion request.
+                    @elseif ($requestType === 'rectification')
+                    your rectification request.
+                    @else
+                    your consent-withdrawal request.
+                    @endif
+                    </p>
                     <p>Legal ground: {{ $reasonCode }}.</p>
                     <p>You may lodge a complaint with your data protection supervisory authority.</p>
                     BLADE,
