@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\IssueInvoice;
@@ -23,6 +24,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -283,4 +285,77 @@ it('leaves a paid legacy registration order to itself when the expiry sweep runs
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
     Event::assertNotDispatched(OrderCancelled::class);
+});
+
+it('shows a legacy order to its payer as paid via Eventula, with amount and lines but no invoice or pay link', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+    $order = legacyOrderWithBillingParty();
+    $order->forceFill(['payer_user_id' => $me->getKey()])->save();
+
+    // The factory's `legacy()` state sets paid_at one year back; the page
+    // gets that instant as ISO 8601, the way every other instant travels
+    // (js.md), so the expected value is the row's own paid_at rendered so.
+    $settledAt = $order->fresh()->paid_at?->toIso8601String();
+
+    $this->actingAs($me)
+        ->get('/my/orders')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('commerce/my/Index')
+            ->has('orders', 1)
+            ->where('orders.0.settledExternally.source', 'eventula')
+            ->where('orders.0.settledExternally.settledAt', $settledAt)
+            ->where('orders.0.invoiceNumber', null)
+            ->where('orders.0.invoicePaid', false)
+            ->where('orders.0.documentUrl', null)
+            ->where('orders.0.payUrl', null)
+            // 100.00 net + 19 % = 119.00 gross, as legacyOrderWithBillingParty() wrote it.
+            ->where('orders.0.totalGross', '119.00')
+            ->where('orders.0.lines.0.label', 'LAN-Ticket'));
+});
+
+it('carries the same marker on the order detail page', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+    $order = legacyOrderWithBillingParty();
+    $order->forceFill(['payer_user_id' => $me->getKey()])->save();
+
+    $this->actingAs($me)
+        ->get('/my/orders/'.$order->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('commerce/my/Show')
+            ->where('order.settledExternally.source', 'eventula')
+            ->where('order.settledExternally.settledAt', $order->fresh()->paid_at?->toIso8601String())
+            ->where('order.invoiceNumber', null)
+            ->where('order.documentUrl', null)
+            ->where('order.payUrl', null));
+});
+
+it('never offers a document for a legacy order even when an invoice row exists beside it', function (): void {
+    $this->withBrand();
+    Storage::fake('invoices');
+    Storage::disk('invoices')->put('archive/legacy.pdf', '%PDF-1.4 sealed');
+    $me = User::factory()->create();
+    $order = legacyOrderWithBillingParty();
+    $order->forceFill(['payer_user_id' => $me->getKey()])->save();
+
+    // Defensive: the guards of Task 1 keep this row from ever being written;
+    // if one is there anyway, the payer is still not handed it.
+    Invoice::factory()->create([
+        'order_id' => $order->getKey(),
+        'invoice_number' => 'KVX-2026-00042',
+        'document_path' => 'archive/legacy.pdf',
+        'document_disk' => 'invoices',
+    ]);
+
+    $this->actingAs($me)
+        ->get('/my/orders')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('orders.0.settledExternally.source', 'eventula')
+            ->where('orders.0.invoiceNumber', null)
+            ->where('orders.0.invoicePaid', false)
+            ->where('orders.0.documentUrl', null));
 });

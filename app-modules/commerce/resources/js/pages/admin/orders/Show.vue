@@ -22,6 +22,7 @@ import {
 } from '@/routes/admin/orders';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
 import {
+    legacySourceLabel,
     orderStatusLabel,
     paymentStatusLabel,
     refundReasonLabel,
@@ -70,6 +71,11 @@ type Props = {
             vatId: string | null;
             hasPostalAddress: boolean;
         } | null;
+        /**
+         * #295: paid in a predecessor system and copied in by hand — no
+         * invoice, refund or payment is ever booked on it here.
+         */
+        legacy: { source: string; reference: string | null } | null;
     };
     /**
      * Each line with what is left of it to credit (#7, D-0.8.2-1). The
@@ -230,7 +236,9 @@ function submitCancelReversed(): void {
  * nothing of it is left on this page but the button that opens it.
  */
 const canRefund = computed(
-    () => props.order.status === 'paid' || props.unappliedPayment !== null,
+    () =>
+        props.order.legacy === null &&
+        (props.order.status === 'paid' || props.unappliedPayment !== null),
 );
 
 const refundOpen = ref(false);
@@ -257,6 +265,11 @@ const refundOpen = ref(false);
             <Badge :variant="statusVariant(order.status)">{{
                 orderStatusLabel(order.status)
             }}</Badge>
+            <Badge v-if="order.legacy" variant="secondary">{{
+                $t('Legacy · :source', {
+                    source: legacySourceLabel(order.legacy.source),
+                })
+            }}</Badge>
             <span
                 v-if="order.status === 'payment_reversed' && deadline"
                 class="text-sm text-text-muted"
@@ -264,7 +277,7 @@ const refundOpen = ref(false);
                 {{ $t('— owed again until :date', { date: deadline }) }}
             </span>
             <Button
-                v-if="canBookPayment(order.status)"
+                v-if="!order.legacy && canBookPayment(order.status)"
                 variant="outline"
                 @click="submitBookPayment"
             >
@@ -284,7 +297,7 @@ const refundOpen = ref(false);
                 }}
             </Button>
             <Button
-                v-if="order.status === 'payment_reversed'"
+                v-if="!order.legacy && order.status === 'payment_reversed'"
                 variant="ghost"
                 @click="submitCancelReversed"
             >
@@ -292,6 +305,25 @@ const refundOpen = ref(false);
                 {{ $t('Cancel order') }}
             </Button>
         </AdminPageHeader>
+
+        <!-- #295: the three actions above are withheld, and the actions
+             refuse on the server too; this says why. -->
+        <p v-if="order.legacy" class="text-sm text-text-muted">
+            {{
+                order.legacy.reference
+                    ? $t(
+                          'Settled outside Konventix (:source, :reference); no invoice, refund or payment can be booked here.',
+                          {
+                              source: legacySourceLabel(order.legacy.source),
+                              reference: order.legacy.reference,
+                          },
+                      )
+                    : $t(
+                          'Settled outside Konventix (:source); no invoice, refund or payment can be booked here.',
+                          { source: legacySourceLabel(order.legacy.source) },
+                      )
+            }}
+        </p>
 
         <!-- #73/#7: the money goes back for the whole order or for the
              lines the operator picked, and the places a *whole* refund paid

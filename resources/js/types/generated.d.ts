@@ -359,6 +359,7 @@ declare namespace Konventix {
                 readonly documentUrl: string | null;
                 readonly lines: Konventix.Commerce.Data.MyOrderLineData[];
                 readonly creditNotes: Konventix.Commerce.Data.MyCreditNoteData[];
+                readonly settledExternally: Konventix.Commerce.Data.MySettledExternallyData | null;
             };
             export type MyOrderDetailData = {
                 readonly id: string;
@@ -382,6 +383,7 @@ declare namespace Konventix {
                 readonly paidAt: string | null;
                 readonly billingParty: Konventix.Commerce.Data.BillingPartyData | null;
                 readonly repayDueOn: string | null;
+                readonly settledExternally: Konventix.Commerce.Data.MySettledExternallyData | null;
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -390,6 +392,10 @@ declare namespace Konventix {
                 readonly kind: string | null;
                 readonly registrationUrl: string | null;
                 readonly productUrl: string | null;
+            };
+            export type MySettledExternallyData = {
+                readonly source: string;
+                readonly settledAt: string;
             };
             export type OperationsNoticeData = {
                 readonly kind: Konventix.Commerce.Enums.OperationsNoticeKind;

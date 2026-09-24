@@ -36,7 +36,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * - `billingParty`, who the invoice addresses — null on an order booked by
  *   hand or placed before ADR-0048;
  * - `repayDueOn`, a calendar date (ADR-0057 point 4) for a reversed order,
- *   null for every other status.
+ *   null for every other status;
+ * - `settledExternally`, passed through from the summary (#295).
  */
 #[TypeScript]
 final class MyOrderDetailData extends Data
@@ -74,6 +75,7 @@ final class MyOrderDetailData extends Data
         public readonly ?string $paidAt,
         public readonly ?BillingPartyData $billingParty,
         public readonly ?string $repayDueOn,
+        public readonly ?MySettledExternallyData $settledExternally = null,
     ) {}
 
     /**
@@ -115,6 +117,7 @@ final class MyOrderDetailData extends Data
             paidAt: $order->paid_at?->toIso8601String(),
             billingParty: $order->billing_party,
             repayDueOn: $repayDueOn,
+            settledExternally: $summary->settledExternally,
         );
     }
 }

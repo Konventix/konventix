@@ -15,7 +15,7 @@ import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { taxNote } from '@/lib/purchaseTexts';
 import { index as myOrders } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
-import { orderStatusLabel } from '../../../lib/labels';
+import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
 /**
  * One order on its own page — where every hosted checkout lands afterwards,
@@ -250,6 +250,27 @@ const billingLines = computed(() => {
             <Button v-if="props.order.payUrl" as-child>
                 <a :href="props.order.payUrl">{{ $t('Pay now') }}</a>
             </Button>
+            <!--
+                Paid in a predecessor system and copied in by hand (#295):
+                no invoice of ours exists, so the page says where and when
+                it was paid instead of offering a document.
+            -->
+            <p
+                v-if="props.order.settledExternally"
+                class="text-sm text-text-muted"
+            >
+                {{
+                    $t('Paid via :source on :date', {
+                        source: legacySourceLabel(
+                            props.order.settledExternally.source,
+                        ),
+                        date: formatDateTime(
+                            props.order.settledExternally.settledAt,
+                            { dateStyle: 'medium', timeStyle: undefined },
+                        ),
+                    })
+                }}
+            </p>
             <Button v-if="props.order.documentUrl" as-child variant="secondary">
                 <a :href="props.order.documentUrl">
                     <FileText class="size-4" />

@@ -24,6 +24,8 @@ export type OrderRow = {
     totalGross: string;
     taxTreatment: string;
     provider: string | null;
+    /** #295: the predecessor system a hand-copied order was paid in. */
+    legacySource: string | null;
     reversals: OrderReversal[];
     unappliedPayment: UnappliedPayment | null;
     paidAt: string | null;
@@ -110,6 +112,26 @@ export function orderColumns(): ColumnDef<OrderRow>[] {
                     },
                     orderStatusLabel(status),
                 );
+
+                // #295: a paid order copied in from a predecessor system —
+                // one small badge beside the status, the order page says
+                // the rest.
+                if (row.original.legacySource !== null) {
+                    return h(
+                        'span',
+                        { class: 'flex flex-wrap items-baseline gap-1' },
+                        [
+                            badge,
+                            h(
+                                'span',
+                                {
+                                    class: 'inline-flex rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-text-muted',
+                                },
+                                trans('Legacy'),
+                            ),
+                        ],
+                    );
+                }
 
                 if (status !== 'payment_reversed' || deadline === null) {
                     return badge;
