@@ -793,6 +793,20 @@ room's clock by hand from the event's own instant instead:
 kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("subject_type", "event")->where("subject_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
 ```
 
+**A dropped push channel polls instead of freezing (#340).** The wall
+(`useShoutboxWall.ts`) marks its channel down — and starts asking for new
+lines every 15 seconds while the tab stays visible — on a
+`pusher:subscription_error`, on ten seconds with no `subscribed` at all, or
+outright when the page carries no Reverb key; it reverts and stops polling
+the moment `subscribed` fires, the first time or on a reconnect. The reader
+sees a muted line under the wall the whole time it is down
+("Live-Updates sind pausiert; neue Nachrichten erscheinen alle paar
+Sekunden."). On the server, a broadcast that fails leaves both a
+`community_shoutbox_broadcasts_total{outcome="failed"}` count and a
+`Shoutbox broadcast failed` warning (`room_id`, `brand_id`, `failure` —
+the exception class) in the web pod's log, so an outage shows up without a
+Pulse metric query.
+
 It prints the number of rooms it closed (0 or 1), touches a room only while
 its `closed_at` is empty, and leaves it empty for an event that has neither
 concluded nor been cancelled. The next daily sweep deletes the room's

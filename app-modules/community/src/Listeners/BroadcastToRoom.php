@@ -6,6 +6,7 @@ namespace Konventix\Community\Listeners;
 
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Facades\Log;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Platform\Brands\BrandContext;
@@ -76,6 +77,11 @@ final class BroadcastToRoom
             $outcome = 'sent';
         } catch (Throwable $e) {
             report($e);
+            Log::warning('Shoutbox broadcast failed', [
+                'room_id' => $event->roomId,
+                'brand_id' => $event->brandId,
+                'failure' => $e::class,
+            ]);
             $outcome = 'failed';
         }
 

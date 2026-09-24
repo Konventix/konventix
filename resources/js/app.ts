@@ -11,32 +11,15 @@ import { configureDateTime } from '@/lib/datetime';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
+import { brandReverbKey } from '@/lib/reverbKey';
 
 /**
- * The Reverb app key is per brand (ADR-0025), so it rides in on the Inertia
- * page props embedded in the root element rather than a build-time VITE
- * constant. Host, port and scheme are resolved by `resolveReverbEndpoint`
- * (ADR-0049 §5): dev keeps the build-time VITE values, production derives
- * them from the page itself.
+ * The Reverb app key is per brand (ADR-0025), read off the Inertia page
+ * (`brandReverbKey`, #340) rather than a build-time VITE constant. Host,
+ * port and scheme are resolved by `resolveReverbEndpoint` (ADR-0049 §5): dev
+ * keeps the build-time VITE values, production derives them from the page
+ * itself.
  */
-function brandReverbKey(): string | undefined {
-    if (typeof document === 'undefined') {
-        return undefined; // SSR build; Echo only runs in the browser.
-    }
-
-    const page = document.getElementById('app')?.dataset.page;
-
-    if (!page) {
-        return undefined;
-    }
-
-    try {
-        return JSON.parse(page).props?.reverb?.key ?? undefined;
-    } catch {
-        return undefined;
-    }
-}
-
 configureEcho({
     broadcaster: 'reverb',
     key: brandReverbKey() ?? import.meta.env.VITE_REVERB_APP_KEY,
