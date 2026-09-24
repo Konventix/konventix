@@ -322,7 +322,16 @@ final class ReconcilePayments extends Command
                     ->where('received_at', '>=', now()->subDays(self::SETTLED_LOOKBACK_DAYS)))
                 ->orWhere(fn (Builder $stripe): Builder => $stripe
                     ->where('provider', SettlementAccount::PROVIDER_STRIPE)
-                    ->where('received_at', '>=', now()->subDays(self::STRIPE_SETTLED_LOOKBACK_DAYS))));
+                    ->where('received_at', '>=', now()->subDays(self::STRIPE_SETTLED_LOOKBACK_DAYS))))
+            // #295: a sale copied in from Eventula carries Eventula's
+            // transaction id and no hosted session. The Stripe pass reads
+            // only `provider_transaction_id`, so without this it would ask
+            // about money this instance never took — and record whatever it
+            // found against an order it may not touch. A subquery rather than
+            // `whereHas()`, which would re-apply BrandScope on `orders`.
+            ->whereNotIn('order_id', Order::withoutBrandScope()
+                ->whereNotNull('legacy_source')
+                ->select('id'));
 
         return $this->restrictToBrand($query);
     }

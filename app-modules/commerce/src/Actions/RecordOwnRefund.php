@@ -57,6 +57,12 @@ final class RecordOwnRefund
         string $amount,
         string $providerReference,
     ): PaymentReversal {
+        // #295: the same refusal `RefundOrder` makes, here too because this
+        // Action is public and writes the reversal row on its own.
+        if ($order->isLegacy()) {
+            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); there is no payment at a provider to refund.");
+        }
+
         // Order, then payment, then the reversal row
         // (`LocksMoneyRowsInOneOrder`, review NEW-5). `RecordRefund` and
         // `RefundOrder`'s unapplied path both hold the order lock by the time

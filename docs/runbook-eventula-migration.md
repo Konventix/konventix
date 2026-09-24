@@ -71,8 +71,8 @@ tun das. Die Tabellen sind `utf8mb3_unicode_ci` mit sauberem UTF-8; ein Client
 mit der Standard-Collation `latin1_swedish_ci` zeigt `Bioh?rnchen` statt
 `Biohörnchen` und schriebe den Müll auch so weiter.
 
-Referenz: 59 Tabellen, `select count(*) from users` = 973
-(Dump `2026-09-22-001.sql`).
+Referenz: 59 Tabellen, `select count(*) from users` = 932, `max(id)` = 973
+(Dump `2026-09-22-001.sql`; die frühere 973 war die höchste Id, nicht die Anzahl).
 
 ## Schritt 1 — Nutzer
 
@@ -320,15 +320,25 @@ verkaufsbereit:
 
 ## Schritt 3 — Verkäufe
 
-Noch nicht gelaufen. Zwei Dinge stehen davor:
+Noch nicht gelaufen. Ab 0.10.4 trägt Konventix den Marker aus **#295**, und
+Schritt 3 schreibt jeden Eventula-Kauf in genau dieser Form:
 
-- `orders.legacy_source` und `orders.legacy_reference` aus **#295** gibt es in
-  0.8.2 nicht. Ohne diesen Marker ist eine importierte Bestellung nicht von
-  einer Konventix-Bestellung zu unterscheiden, und die Sperre gegen Rechnung
-  und Erstattung fehlt.
-- Die Stripe-Sandbox kennt die Produktionsvorgänge nicht, und PayPal wird
-  nicht mehr direkt unterstützt. Importierte Zahlungen können nur `provider`
-  und `provider_transaction_id` als Klartext tragen.
+- `orders`: `legacy_source = 'eventula'`,
+  `legacy_reference = 'purchase:<Eventula-Purchase-Id>'`, `status = paid`,
+  `paid_at` = Kaufzeitpunkt in Eventula. Der Marker ist die Sperre: keine
+  Rechnungsnummer (weder über `OrderPaid` noch über `IssueInvoice`), keine
+  Erstattung, kein Eigen-Erstattungs-Eintrag, keine manuelle Zahlung — die
+  Konsole antwortet darauf mit 422 und zeigt die Herkunft an.
+- genau eine `payments`-Zeile: `status = succeeded`, `provider` aus
+  `paypal|stripe|cash`, `provider_transaction_id` = Eventula-Transaktions-Id,
+  `external_id` NULL (das hält den Pending-Lauf von `ReconcilePayments` und
+  die Mollie-/Unzer-Rückfragen fern; den Stripe-Settled-Lauf hält der Marker
+  an der Bestellung fern), `settlement_account_id` NULL.
+- Kein `OrderPaid`, nur `RegistrationConfirmed`.
+
+Die Stripe-Sandbox kennt die Produktionsvorgänge nicht, und PayPal wird nicht
+mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
+`provider_transaction_id` als Klartext tragen.
 
 Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
 aufzubewahren.

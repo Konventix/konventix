@@ -157,6 +157,9 @@ class OrderAdminController
                     // UTC to everyone before this.
                     'paidAt' => $order->paid_at?->toIso8601String(),
                     'createdAt' => $order->created_at?->toIso8601String(),
+                    // #295: a sale copied in from Eventula, so the list can
+                    // badge it; null for every order this instance sold.
+                    'legacySource' => $order->legacy_source,
                     'invoice' => $invoice === null ? null : [
                         'id' => $invoice->getKey(),
                         'number' => $invoice->invoice_number,
@@ -222,6 +225,12 @@ class OrderAdminController
                 'provider' => $provider,
                 'paidAt' => $model->paid_at?->toIso8601String(),
                 'createdAt' => $model->created_at?->toIso8601String(),
+                // #295: where a sale copied in by hand was really settled,
+                // and its key there — the page hides its money actions.
+                'legacy' => $model->isLegacy() ? [
+                    'source' => $model->legacy_source,
+                    'reference' => $model->legacy_reference,
+                ] : null,
                 // #4: whether §14 Abs. 4 UStG applies to this order at all
                 // (`GermanVat::requiresBillingAddress()`) — the console
                 // shows the retrofit form only where it could possibly be
@@ -352,7 +361,14 @@ class OrderAdminController
         /** @var Order $model */
         $model = Order::withoutBrandScope()->findOrFail($order);
 
-        $bookManualPayment->handle($model);
+        // The Action's refusals — not pending, or settled outside this
+        // instance (#295) — become a form error rather than a 500, the
+        // shape `cancelReversed()` uses.
+        try {
+            $bookManualPayment->handle($model);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment booked.')]);
 

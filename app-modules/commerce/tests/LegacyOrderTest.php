@@ -2,16 +2,27 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\IssueInvoice;
+use Konventix\Commerce\Actions\RecordOwnRefund;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PaymentSnapshotData;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
+use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\InvoiceNumberRange;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -113,4 +124,163 @@ it('refuses a direct IssueInvoice call for a legacy order without drawing a numb
 
     expect(Invoice::query()->count())->toBe(0)
         ->and(InvoiceNumberRange::query()->count())->toBe(0);
+});
+
+/**
+ * #295 acceptance 4/5: no money action on a legacy order. The money was
+ * taken by Eventula, so there is no payment at a provider this instance
+ * could send back and nothing left to book — every refusal happens in the
+ * Action, and the console turns it into a 422 without touching the order.
+ */
+it('422s a console refund of a legacy order and leaves it paid', function (): void {
+    [, $admin] = commerceOperator(['platform.access-admin', 'commerce.view-orders', 'commerce.issue-refunds']);
+
+    // Created before the request: the admin host resolves no brand
+    // (tests.md), and read back below with withoutBrandScope().
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => 'stripe',
+        'external_id' => null,
+        'provider_transaction_id' => 'pi_eventula_1',
+        'settlement_account_id' => null,
+        'amount' => (string) $order->total_gross,
+        'currency' => $order->currency,
+    ]);
+
+    $this->actingAs($admin)
+        ->postJson("http://admin.commerce.test/admin/orders/{$order->id}/refund", [
+            'reasonCode' => 'customer-request',
+        ])
+        ->assertStatus(422)
+        ->assertInvalid(['order' => 'settled outside']);
+
+    expect(Order::withoutBrandScope()->findOrFail($order->id)->status)->toBe(OrderStatus::Paid)
+        ->and(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0)
+        ->and(PaymentReversal::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);
+});
+
+it('refuses RecordOwnRefund for a legacy order', function (): void {
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    $payment = Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => 'stripe',
+        'external_id' => null,
+        'provider_transaction_id' => 'pi_eventula_1',
+        'settlement_account_id' => null,
+        'amount' => (string) $order->total_gross,
+        'currency' => $order->currency,
+    ]);
+
+    expect(fn () => app(RecordOwnRefund::class)->handle($order, $payment, (string) $order->total_gross, 're_test_legacy'))
+        ->toThrow(RuntimeException::class, "Order [{$order->id}] was settled outside this instance (eventula); there is no payment at a provider to refund.");
+
+    expect(PaymentReversal::query()->count())->toBe(0);
+});
+
+it('422s booking a manual payment on a legacy order', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    $paidAt = $order->fresh()->paid_at?->toIso8601String();
+
+    Event::fake([OrderPaid::class]);
+
+    // The legacy reason, not "not pending": the order *is* paid, and the
+    // operator should read why nothing can be booked against it.
+    $this->actingAs($admin)
+        ->postJson("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->assertStatus(422)
+        ->assertInvalid(['order' => 'settled outside this instance (eventula); nothing can be booked against it']);
+
+    $after = Order::withoutBrandScope()->findOrFail($order->id);
+
+    expect($after->status)->toBe(OrderStatus::Paid)
+        ->and($after->paid_at?->toIso8601String())->toBe($paidAt)
+        ->and(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);
+
+    Event::assertNotDispatched(OrderPaid::class);
+});
+
+it('shows the legacy marker on the console order page', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    $ordinary = Order::factory()->paid()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.commerce.test/admin/orders/{$order->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/orders/Show')
+            ->where('order.legacy.source', 'eventula')
+            ->where('order.legacy.reference', 'purchase:4711'));
+
+    $this->actingAs($admin)
+        ->get("http://admin.commerce.test/admin/orders/{$ordinary->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.legacy', null));
+
+    $response = $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders')
+        ->assertOk();
+
+    $rows = collect($response->viewData('page')['props']['orders']['data']);
+
+    expect($rows->firstWhere('id', $order->id)['legacySource'])->toBe('eventula')
+        ->and($rows->firstWhere('id', $ordinary->id)['legacySource'])->toBeNull();
+});
+
+/**
+ * #295 acceptance 6: the sweeps leave a legacy order and its payment alone.
+ * The payment is the shape the runbook's step 3 writes: succeeded, the
+ * Eventula transaction id, no hosted session and no settlement account —
+ * received yesterday, so it sits inside the Stripe settled pass's window.
+ */
+it('leaves a legacy payment out of both reconciliation passes', function (): void {
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    $payment = Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => 'stripe',
+        'external_id' => null,
+        'provider_transaction_id' => 'pi_eventula_1',
+        'settlement_account_id' => null,
+        'amount' => (string) $order->total_gross,
+        'currency' => $order->currency,
+        'received_at' => now()->subDay(),
+    ]);
+
+    $stripe = new ReconciliationTestStripeApi;
+    app()->instance(StripeApi::class, $stripe);
+
+    $this->artisan('commerce:reconcile-payments', ['--settled' => true])->assertSuccessful();
+    $this->artisan('commerce:reconcile-payments', ['--pending' => true])->assertSuccessful();
+
+    expect($stripe->reversalFetches)->toBe([])
+        ->and($stripe->sessionFetches)->toBe([])
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Succeeded)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('leaves a paid legacy registration order to itself when the expiry sweep runs', function (): void {
+    $this->withBrand();
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create([
+        'settles_type' => 'registration',
+        'settles_id' => (string) Str::ulid(),
+    ]);
+    // Two days old: far past the payment window the sweep measures.
+    $order->forceFill(['created_at' => now()->subDays(2)])->save();
+
+    Event::fake([OrderCancelled::class]);
+
+    $this->artisan('commerce:expire-registration-orders')->assertSuccessful();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid);
+    Event::assertNotDispatched(OrderCancelled::class);
 });
