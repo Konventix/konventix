@@ -24,9 +24,30 @@ export const CONTAINER_LABEL_MM = 400;
  * validation error met only after trying to pick. One function so the
  * picker (`Pick.vue`) and "Meine Registrierung" (`SeatSummarySlot.vue`)
  * never word it differently for the same claim.
+ *
+ * #282, 2026-09-24: the state is now explicit rather than generic — it
+ * names the claim's categories (`SeatClaimData.categoryNames` /
+ * `SeatSummaryData.categoryNames`, both read from `ResourceType`) and says
+ * what happens next: the organisers see the shortage, and a place that
+ * frees up is offered automatically. `categoryNames` can be empty (a
+ * category deleted out from under a still-open claim, or neither surface's
+ * caller could resolve one), in which case the sentence drops the
+ * parenthetical list rather than print an empty `()`.
  */
-export function noFreePlacesMessage(): string {
-    return trans('There are no free places in your categories right now.');
+export function noFreePlacesMessage(categoryNames: string[]): string {
+    return categoryNames.length > 0
+        ? trans(
+              'Your categories (:categories) are full right now. The organisers can see the shortage; a place that frees up is offered automatically.',
+              { categories: categoryNames.join(', ') },
+          )
+        : trans(
+              'Your categories are full right now. The organisers can see the shortage; a place that frees up is offered automatically.',
+          );
+}
+
+/** The heading over the explicit "category full" banner (#282, 2026-09-24). */
+export function categoryFullTitle(): string {
+    return trans('Category full');
 }
 
 /**

@@ -151,6 +151,27 @@ it('renders the picker with SeatPickerData for the claim owner', function (): vo
 });
 
 /**
+ * #282, 2026-09-24: `SeatClaimData.categoryNames` is what the explicit
+ * "category full" banner names — filtered down to the claim's own
+ * `resourceTypeIds` out of the event's categories (`categories.*.name`),
+ * never every category of the event, so a category the claim carries no
+ * grant for never appears in the sentence.
+ */
+it('hands the picker the names of the claim\'s categories', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatPickScene($brand);
+    seatingCategory($scene['eventId'], slug: 'vip');
+
+    $this->actingAs($scene['user'])
+        ->get('/my/registrations/'.$scene['registrationId'].'/seat')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('claim.resourceTypeIds', [$scene['type']->getKey()])
+            ->where('claim.categoryNames', ['Seat'])
+            ->has('categories', 2));
+});
+
+/**
  * Item 1 of the 2026-09-10 fix wave (#278): the operator's `assign` mode
  * means the organiser places the registrant, never the registrant
  * themselves — so this page must not offer the picker for such a claim.

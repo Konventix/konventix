@@ -15,7 +15,10 @@ import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
  *
  * An `assign` claim is the organiser's to place: the same message the
  * registration page shows, no button. `noFreePlaces` reuses the picker's
- * own wording so the two never disagree about "nothing free".
+ * own wording so the two never disagree about "category full" (#282,
+ * 2026-09-24: `noFreePlacesMessage()` now takes `categoryNames`, but
+ * `TicketSeatActionData` carries none — out of this task's scope — so this
+ * surface renders the nameless variant of the sentence).
  */
 type Seat = Konventix.Resources.Data.TicketSeatActionData;
 
@@ -83,7 +86,7 @@ function giveUp(): void {
                 role="status"
                 class="text-sm text-text-muted"
             >
-                {{ noFreePlacesMessage() }}
+                {{ noFreePlacesMessage([]) }}
             </p>
         </template>
     </div>

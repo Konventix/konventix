@@ -3,7 +3,11 @@ import { Link } from '@inertiajs/vue3';
 import { Armchair } from '@lucide/vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import SeatPickController from '@/actions/Konventix/Resources/Http/Controllers/SeatPickController';
-import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
+import {
+    assignedByOrganiserMessage,
+    categoryFullTitle,
+    noFreePlacesMessage,
+} from './plan/labels';
 
 /**
  * Resources' contribution to Registration's account page, registered by
@@ -14,9 +18,11 @@ import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
  * that includes none.
  *
  * `summary.noFreePlaces` (2026-09-10 batch amendment) reuses
- * `noFreePlacesMessage()`, the same text `Pick.vue` shows in its own
- * banner — one string, so the two pages never word "nothing free" any
- * differently for the same claim. It only replaces the "choose your seat"
+ * `categoryFullTitle()`/`noFreePlacesMessage(summary.categoryNames)`, the
+ * same text `Pick.vue` shows in its own banner — one pair of functions, so
+ * the two pages never word "category full" any differently for the same
+ * claim (#282, 2026-09-24: the state now names the claim's categories
+ * instead of a generic sentence). It only replaces the "choose your seat"
  * copy while the claim is still unplaced: once a place is held, a claim
  * that could no longer be re-picked still has its own seat, which is not
  * the sold-out situation this is about.
@@ -122,16 +128,29 @@ const props = defineProps<{
             </template>
 
             <template v-else>
-                <p class="text-sm text-text-muted" role="status">
+                <div
+                    v-if="
+                        props.summary.seatingMode !== 'assign' &&
+                        props.summary.claimState === 'unplaced' &&
+                        props.summary.noFreePlaces
+                    "
+                    role="status"
+                    class="text-sm text-text-muted"
+                >
+                    <p class="font-medium text-text">
+                        {{ categoryFullTitle() }}
+                    </p>
+                    <p>
+                        {{ noFreePlacesMessage(props.summary.categoryNames) }}
+                    </p>
+                </div>
+                <p v-else class="text-sm text-text-muted" role="status">
                     {{
                         props.summary.seatingMode === 'assign'
                             ? assignedByOrganiserMessage()
-                            : props.summary.claimState === 'unplaced' &&
-                                props.summary.noFreePlaces
-                              ? noFreePlacesMessage()
-                              : props.summary.claimState === 'unplaced'
-                                ? $t('No place chosen yet.')
-                                : $t('Your seat is no longer assigned.')
+                            : props.summary.claimState === 'unplaced'
+                              ? $t('No place chosen yet.')
+                              : $t('Your seat is no longer assigned.')
                     }}
                 </p>
                 <span class="flex-1" />

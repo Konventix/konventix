@@ -71,11 +71,13 @@
       category, a reason kept for observability only, and
       `direction`/`places` for how many units moved which way. Registration
       listens and consumes/releases the linked quota's unit; see its own
-      TODO. Left for later, deliberately out of this slice: the picker's
-      and "Meine Registrierung"'s explicit "category full" state (today's
-      red form field / live-poll banner stand), and an `event` label on
-      `resource_seat_claims_unplaced` — both still open on #282, not solved
-      by the quota link itself.
+      TODO. Deferred out of this slice at the time, both since done: the
+      `event` label on `resource_seat_claims_unplaced` (2026-09-10 batch
+      amendment, `ResourcesGauges`), and the picker's and "Meine
+      Registrierung"'s explicit "category full" state — `categoryNames` on
+      `SeatClaimData`/`SeatSummaryData`, `categoryFullTitle()` and the
+      named-categories `noFreePlacesMessage()` in place of the generic
+      sentence (#282, 2026-09-24, this task).
 - [ ] Hand-over from the seating build (#80): the human check on two phones
       picking the same place at the same time, and the `resources:probe-seat-race`
       child-process probe if it was not written in S3.

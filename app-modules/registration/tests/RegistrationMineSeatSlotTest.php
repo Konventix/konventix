@@ -164,6 +164,35 @@ it('flags the slot the same way when nothing is free in the claim\'s categories'
         });
 });
 
+/**
+ * #282, 2026-09-24: the explicit "category full" state names the claim's
+ * categories rather than a generic sentence — `categoryNames` is read
+ * from `ResourceType` for the claim's own `resourceTypeIds`, never every
+ * category of the event.
+ */
+it('names the categories on a claim with nothing free', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $user = User::factory()->create();
+    $registration = Registration::factory()->confirmed()->create(['registrant_user_id' => $user->getKey()]);
+    $window = seatingWindow($registration->event_id, $brand->getKey());
+    $type = seatingCategory($registration->event_id, slug: 'seat');
+    seatingCategory($registration->event_id, slug: 'vip');
+    ['places' => $places] = seatingPublishedPlan($registration->event_id, $type, 1);
+    seatingClaim($registration->event_id, $registration->getKey(), (string) $user->getKey(), [$type->getKey()], quantity: 1);
+    seatingBooking($places[0], $window, (string) Str::ulid());
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(function (AssertableInertia $page): void {
+            $summary = seatSlotProps($page);
+
+            expect($summary['noFreePlaces'])->toBeTrue()
+                ->and($summary['categoryNames'])->toBe(['Seat'])
+                ->and($summary['categoryNames'])->not->toContain('Vip');
+        });
+});
+
 it('does not flag the slot while a place in the claim\'s categories is still free', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);

@@ -352,6 +352,16 @@ class ResourcesServiceProvider extends ModuleServiceProvider
 
                 $noFreePlaces = ! app(HasFreePlaceForClaim::class)->handle($claim);
 
+                // #282, 2026-09-24: the names behind the claim's
+                // `resourceTypeIds`, so the explicit "category full" state
+                // can name them without the frontend reading another table.
+                $categoryNames = array_values(ResourceType::query()
+                    ->whereKey($claim->resource_type_ids)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->pluck('name')
+                    ->all());
+
                 // Per ticket (#292 §6.4): each admission of the registration
                 // and the place bound to it, so the page shows "Ticket 2 —
                 // A12" rather than a bag of refs. Numbered in issue order.
@@ -376,7 +386,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                     isHeld: $admission->holder_user_id !== null,
                 ))->all());
 
-                return ['summary' => SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows)->toArray()];
+                return ['summary' => SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames)->toArray()];
             },
             order: 20,
         );

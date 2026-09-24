@@ -20,18 +20,29 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * event in its heading and links it to the landing page (bugfix round
  * 2026-09-21, Task 17b). Both null when no window has been projected yet;
  * the page then falls back to the bare title.
+ *
+ * `categoryNames` (#282, 2026-09-24): the names of `resourceTypeIds`, read
+ * from `ResourceType` — Resources' own table. The controller passes them
+ * in (already has the event's categories loaded as `CategoryData` to build
+ * `SeatPickerData.categories`), so the explicit "category full" banner
+ * (`noFreePlacesMessage()`) can name the claim's categories without a
+ * second server round-trip.
  */
 #[TypeScript]
 final class SeatClaimData extends Data
 {
     /**
      * @param  list<string>  $resourceTypeIds
+     * @param  list<string>  $categoryNames
      */
     public function __construct(
         public readonly string $id,
 
         /** @var list<string> */
         public readonly array $resourceTypeIds,
+
+        /** @var list<string> */
+        public readonly array $categoryNames,
 
         public readonly SeatingMode $seatingMode,
         public readonly int $quantity,
@@ -40,11 +51,15 @@ final class SeatClaimData extends Data
         public readonly ?string $eventSlug,
     ) {}
 
-    public static function fromModel(ResourceClaim $claim, ?ResourceEventWindow $window = null): self
+    /**
+     * @param  list<string>  $categoryNames
+     */
+    public static function fromModel(ResourceClaim $claim, ?ResourceEventWindow $window = null, array $categoryNames = []): self
     {
         return new self(
             id: $claim->id,
             resourceTypeIds: $claim->resource_type_ids,
+            categoryNames: $categoryNames,
             seatingMode: $claim->seating_mode,
             quantity: $claim->quantity,
             state: $claim->state,

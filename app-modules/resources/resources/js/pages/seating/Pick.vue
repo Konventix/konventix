@@ -17,6 +17,7 @@ import {
 } from '../../components/plan/eligibility';
 import {
     assignedByOrganiserMessage,
+    categoryFullTitle,
     noFreePlacesMessage,
     placeLabel,
     selectionAnnouncement,
@@ -36,11 +37,13 @@ import { useAvailabilityPoll } from '../../components/plan/useAvailabilityPoll';
  * Availability polls every 15 s (`useAvailabilityPoll.ts`); a selected
  * place somebody else took meanwhile leaves the selection with a spoken
  * hint, so the submit does not fail on something the person could not
- * know. The "nothing free" banner (`soldOut`, 2026-09-10 review fix) is
- * derived from that same polled map (`categoriesHaveFreePlace`), not a
- * flag computed once at render. `SeatSummarySlot.vue` has no poll of its
- * own and keeps reading the server's `SeatSummaryData.noFreePlaces`; both
- * render the same `noFreePlacesMessage()` so the wording cannot drift.
+ * know. The "category full" banner (`soldOut`, 2026-09-10 review fix,
+ * explicit wording #282 2026-09-24) is derived from that same polled map
+ * (`categoriesHaveFreePlace`), not a flag computed once at render.
+ * `SeatSummarySlot.vue` has no poll of its own and keeps reading the
+ * server's `SeatSummaryData.noFreePlaces`; both render the same
+ * `categoryFullTitle()`/`noFreePlacesMessage(categoryNames)` so the wording
+ * cannot drift.
  *
  * 2026-09-21 bugfix round: a click on another place at the cap swaps
  * (`selectWithSwap`, the oldest selection leaves) instead of refusing;
@@ -284,13 +287,14 @@ watch(availability, (places) => {
             </p>
 
             <template v-else>
-                <p
+                <div
                     v-if="soldOut"
                     role="status"
                     class="rounded-md border border-warning/40 bg-warning/15 p-4 text-sm text-warning-contrast"
                 >
-                    {{ noFreePlacesMessage() }}
-                </p>
+                    <p class="font-medium">{{ categoryFullTitle() }}</p>
+                    <p>{{ noFreePlacesMessage(props.claim.categoryNames) }}</p>
+                </div>
 
                 <PlanTabs
                     v-if="props.plans.length > 1"
