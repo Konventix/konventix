@@ -42,10 +42,17 @@ use Konventix\Platform\Models\Brand;
  * login under the brand (`RecordBrandMembership`), so "every member" would
  * include accounts that joined after the import — later signups, members of
  * another brand, the operator admin — and hand them an `eventula-import`
- * row dated before they existed. The runbook takes `--granted-at` from the
- * newest membership write of the import, so "created at or before
- * `--granted-at`" is exactly the imported set, whether or not the brand is
- * already open.
+ * row dated before they existed. The cut-off is `--joined-by`, which
+ * defaults to `--granted-at`: the runbook takes that value from the newest
+ * membership write of the import, so "created at or before" it is exactly
+ * the imported set, whether or not the brand is already open.
+ *
+ * The two options answer different questions. `--granted-at` is the legal
+ * date of the consent; `--joined-by` is the membership cut-off. They
+ * coincide for an import whose texts already existed. They diverge when the
+ * texts were published after the import: then the consent is dated to the
+ * texts' `effective_at`, while the cut-off stays at the import, so nobody
+ * who joined in between is taken for an imported account.
  *
  * Every read and write runs inside `BrandContext::withBrand()`: `Consent` is
  * brand-scoped, so both the "already on record" query and the `brand_id`
@@ -61,6 +68,7 @@ final class GrantImportedConsentsCommand extends Command
         {--brand= : The brand, by slug}
         {--capture=eventula-import : capture_context written on each row}
         {--granted-at= : When the accounts were imported, ISO 8601 (the consent\'s granted_at)}
+        {--joined-by= : Memberships written at or before this moment count as imported, ISO 8601; defaults to --granted-at}
         {--dry-run : Count, write nothing}';
 
     protected $description = 'Grant the brand\'s required policy versions to every member who holds no consent to them yet (#350)';
@@ -83,9 +91,20 @@ final class GrantImportedConsentsCommand extends Command
             return self::FAILURE;
         }
 
-        $grantedAt = $this->grantedAt();
+        $grantedAt = $this->moment('granted-at');
 
         if ($grantedAt === null) {
+            return self::FAILURE;
+        }
+
+        // Earlier or later than --granted-at are both legitimate (see the
+        // class docblock); only a missing value falls back to it.
+        $joinedByValue = $this->option('joined-by');
+        $joinedBy = is_string($joinedByValue) && $joinedByValue !== ''
+            ? $this->moment('joined-by')
+            : $grantedAt;
+
+        if ($joinedBy === null) {
             return self::FAILURE;
         }
 
@@ -101,38 +120,42 @@ final class GrantImportedConsentsCommand extends Command
 
         return app(BrandContext::class)->withBrand(
             $brand,
-            fn (): int => $this->grant($brand, $grantedAt, $capture, $dryRun),
+            fn (): int => $this->grant($brand, $grantedAt, $joinedBy, $capture, $dryRun),
         );
     }
 
-    private function grantedAt(): ?CarbonImmutable
+    /**
+     * An ISO 8601 moment from `--granted-at` or `--joined-by`, in UTC, never
+     * in the future; null after printing why not.
+     */
+    private function moment(string $option): ?CarbonImmutable
     {
-        $value = $this->option('granted-at');
+        $value = $this->option($option);
 
         if (! is_string($value) || $value === '') {
-            $this->components->error('Name the moment of the import with --granted-at=<ISO 8601>.');
+            $this->components->error("Name the moment of the import with --{$option}=<ISO 8601>.");
 
             return null;
         }
 
         try {
-            $grantedAt = CarbonImmutable::parse($value)->utc();
+            $moment = CarbonImmutable::parse($value)->utc();
         } catch (InvalidFormatException) {
-            $this->components->error("--granted-at [{$value}] is not a date.");
+            $this->components->error("--{$option} [{$value}] is not a date.");
 
             return null;
         }
 
-        if ($grantedAt->isFuture()) {
-            $this->components->error("--granted-at [{$value}] lies in the future.");
+        if ($moment->isFuture()) {
+            $this->components->error("--{$option} [{$value}] lies in the future.");
 
             return null;
         }
 
-        return $grantedAt;
+        return $moment;
     }
 
-    private function grant(Brand $brand, CarbonImmutable $grantedAt, string $capture, bool $dryRun): int
+    private function grant(Brand $brand, CarbonImmutable $grantedAt, CarbonImmutable $joinedBy, string $capture, bool $dryRun): int
     {
         $versions = app(OutstandingConsents::class)->requiredForSignup();
 
@@ -142,7 +165,7 @@ final class GrantImportedConsentsCommand extends Command
             return self::SUCCESS;
         }
 
-        $members = app(BrandMemberLookup::class)->userIdsOf($brand->getKey(), joinedBy: $grantedAt);
+        $members = app(BrandMemberLookup::class)->userIdsOf($brand->getKey(), joinedBy: $joinedBy);
         $grantConsent = app(GrantConsent::class);
         $total = 0;
 

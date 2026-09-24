@@ -155,6 +155,12 @@ it('refuses an unknown brand and a missing or future granted-at', function (): v
     $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z', '--capture' => ''])
         ->assertFailed();
 
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z', '--joined-by' => 'not-a-date'])
+        ->assertFailed();
+
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z', '--joined-by' => now()->addDay()->toIso8601String()])
+        ->assertFailed();
+
     expect(Consent::withoutBrandScope()->count())->toBe(0);
 });
 
@@ -211,6 +217,7 @@ it('grants an operator-wide version under the brand even when the member agreed 
         ->and(Consent::withoutBrandScope()->where('brand_id', $b->getKey())->where('subject_id', $member)->sole()->capture_context)->toBe('signup');
 });
 
+// Without --joined-by the cut-off is --granted-at; this case pins that default.
 it('leaves alone a member whose membership was written after granted-at', function (): void {
     $a = $this->withBrand();
     PolicyVersion::factory()->for(Policy::factory()->terms())->published()->create(['version' => 'terms-v1']);
@@ -225,4 +232,29 @@ it('leaves alone a member whose membership was written after granted-at', functi
 
     expect(Consent::withoutBrandScope()->where('subject_id', $imported)->count())->toBe(1)
         ->and(Consent::withoutBrandScope()->where('subject_id', $later)->count())->toBe(0);
+});
+
+it('dates the rows to granted-at but cuts the members off at joined-by when the texts came after the import', function (): void {
+    $a = $this->withBrand();
+    $import = CarbonImmutable::now()->subDays(10)->startOfSecond();
+    $effectiveAt = CarbonImmutable::now()->subDays(2)->startOfSecond();
+    PolicyVersion::factory()->for(Policy::factory()->terms())->published()->create([
+        'version' => 'terms-v1',
+        'effective_at' => $effectiveAt,
+    ]);
+    [$imported] = importedConsentMembers($a, 1, $import->subHour());
+    [$between] = importedConsentMembers($a, 1, $import->addDays(3));
+
+    $this->artisan('compliance:grant-imported-consents', [
+        '--brand' => $a->slug,
+        '--granted-at' => $effectiveAt->toIso8601String(),
+        '--joined-by' => $import->toIso8601String(),
+    ])
+        ->expectsOutputToContain('Granted 1 consent(s)')
+        ->assertSuccessful();
+
+    $row = Consent::withoutBrandScope()->where('subject_id', $imported)->sole();
+
+    expect($row->granted_at->utc()->equalTo($effectiveAt))->toBeTrue()
+        ->and(Consent::withoutBrandScope()->where('subject_id', $between)->count())->toBe(0);
 });

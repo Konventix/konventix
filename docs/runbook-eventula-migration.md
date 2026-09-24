@@ -212,16 +212,15 @@ psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') 
 ```
 
 Der Befehl selbst lässt jede Mitgliedschaft aus, deren `created_at` nach
-`--granted-at` liegt: wer nach dem Import dazukam, bekommt keine Zeile.
+`--joined-by` liegt (ohne die Option: nach `--granted-at`): wer nach dem
+Import dazukam, bekommt keine Zeile.
 
 Wurden die Pflichttexte erst **nach** dem Import veröffentlicht, das Datum
-vorher entscheiden: dann deren `effective_at` als `--granted-at` übergeben,
-damit keine Zeile die Zustimmung zu einem Text behauptet, den es noch nicht
-gab. Der Befehl warnt pro Version, deren `effective_at` nach `--granted-at`
-liegt. Achtung: ein späteres `--granted-at` nimmt auch Mitgliedschaften mit,
-die zwischen Import und diesem Zeitpunkt entstanden sind — `member(s)` im
-Trockenlauf muss dann weiter `brand memberships` aus 1.4 sein, sonst nicht
-ausführen.
+vorher entscheiden: dann `--granted-at=<effective_at der Texte>` **und**
+`--joined-by=<Import-Zeitpunkt>` übergeben. So behauptet keine Zeile die
+Zustimmung zu einem Text, den es noch nicht gab, und wer zwischen Import und
+Veröffentlichung dazukam, gilt trotzdem nicht als importiert. Der Befehl
+warnt pro Version, deren `effective_at` nach `--granted-at` liegt.
 
 Erst trocken, dann echt:
 
@@ -230,7 +229,7 @@ kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sx
 kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sxlan --granted-at=<Wert>
 ```
 
-Erwartet: `member(s)` = `brand memberships` aus 1.4, und auf einer leeren
+Erwartet (Gegenprobe): `member(s)` = `brand memberships` aus 1.4, und auf einer leeren
 Instanz `granted` = Mitglieder × Pflichtversionen. Ein zweiter Lauf meldet
 `Granted 0`. Eine Warnung „took effect after --granted-at" heißt, dass ein
 Text erst nach dem Import in Kraft trat — die Zeile wird trotzdem
