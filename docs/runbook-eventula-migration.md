@@ -200,8 +200,28 @@ psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') 
 
 Das Maximum stimmt nur, solange seit 1.3 keine neue Mitgliedschaft
 dazugekommen ist (Registrierung oder erster Login eines nicht importierten
-Kontos, etwa des Operator-Admins, auf der Brand). Deshalb 1.5 direkt nach 1.4
-ausführen, bevor die Brand öffnet.
+Kontos, etwa des Operator-Admins, auf der Brand). Deshalb 1.5 möglichst
+direkt nach 1.4 ausführen, bevor die Brand öffnet.
+
+Ist die Brand schon offen, den Zeitpunkt aus dem Protokoll des 1.3-Laufs
+nehmen, oder das Maximum auf die zurückdatierten Zeilen beschränken —
+`apply-users.php` datiert nur bei importierten Konten `first_seen_at` zurück:
+
+```bash
+psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from brand_memberships m join brands b on b.id=m.brand_id where b.slug='sxlan' and m.first_seen_at < m.created_at - interval '1 day';"
+```
+
+Der Befehl selbst lässt jede Mitgliedschaft aus, deren `created_at` nach
+`--granted-at` liegt: wer nach dem Import dazukam, bekommt keine Zeile.
+
+Wurden die Pflichttexte erst **nach** dem Import veröffentlicht, das Datum
+vorher entscheiden: dann deren `effective_at` als `--granted-at` übergeben,
+damit keine Zeile die Zustimmung zu einem Text behauptet, den es noch nicht
+gab. Der Befehl warnt pro Version, deren `effective_at` nach `--granted-at`
+liegt. Achtung: ein späteres `--granted-at` nimmt auch Mitgliedschaften mit,
+die zwischen Import und diesem Zeitpunkt entstanden sind — `member(s)` im
+Trockenlauf muss dann weiter `brand memberships` aus 1.4 sein, sonst nicht
+ausführen.
 
 Erst trocken, dann echt:
 

@@ -31,15 +31,20 @@ function importedConsentRequiredVersions(): array
 }
 
 /**
+ * Members whose membership row was written at `$joinedAt` — by default an
+ * hour before the `--granted-at` most cases pass, the way step 1.3 of the
+ * runbook writes them before 1.5 runs.
+ *
  * @return list<string> the member ids, in creation order
  */
-function importedConsentMembers(Brand $brand, int $count): array
+function importedConsentMembers(Brand $brand, int $count, ?CarbonImmutable $joinedAt = null): array
 {
+    $joinedAt ??= CarbonImmutable::parse('2026-09-22 17:00:00', 'UTC');
     $ids = [];
 
     for ($i = 0; $i < $count; $i++) {
         $user = User::factory()->create();
-        BrandMembership::factory()->create(['user_id' => $user->getKey(), 'brand_id' => $brand->getKey()]);
+        BrandMembership::factory()->create(['user_id' => $user->getKey(), 'brand_id' => $brand->getKey(), 'created_at' => $joinedAt]);
         $ids[] = (string) $user->getKey();
     }
 
@@ -160,7 +165,7 @@ it('warns when the import moment predates a version', function (): void {
         'version' => 'terms-v1',
         'effective_at' => $effectiveAt,
     ]);
-    importedConsentMembers($a, 1);
+    importedConsentMembers($a, 1, CarbonImmutable::now()->subDays(3));
 
     $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => $effectiveAt->subDay()->toIso8601String()])
         ->expectsOutputToContain('predate the text')
@@ -204,4 +209,20 @@ it('grants an operator-wide version under the brand even when the member agreed 
     expect($underA)->toHaveCount(1)
         ->and($underA->first()->capture_context)->toBe('eventula-import')
         ->and(Consent::withoutBrandScope()->where('brand_id', $b->getKey())->where('subject_id', $member)->sole()->capture_context)->toBe('signup');
+});
+
+it('leaves alone a member whose membership was written after granted-at', function (): void {
+    $a = $this->withBrand();
+    PolicyVersion::factory()->for(Policy::factory()->terms())->published()->create(['version' => 'terms-v1']);
+    [$imported] = importedConsentMembers($a, 1);
+    // A later signup, a first login from another brand, the operator admin:
+    // RecordBrandMembership writes their row with the time it happened.
+    [$later] = importedConsentMembers($a, 1, CarbonImmutable::parse('2026-09-22 19:00:00', 'UTC'));
+
+    $this->artisan('compliance:grant-imported-consents', ['--brand' => $a->slug, '--granted-at' => '2026-09-22T18:00:00Z'])
+        ->expectsOutputToContain('Granted 1 consent(s) to members of '.$a->slug.' (1 member(s)')
+        ->assertSuccessful();
+
+    expect(Consent::withoutBrandScope()->where('subject_id', $imported)->count())->toBe(1)
+        ->and(Consent::withoutBrandScope()->where('subject_id', $later)->count())->toBe(0);
 });

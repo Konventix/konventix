@@ -116,3 +116,29 @@ it('names every member of a brand and nobody else', function (): void {
 
     expect(app(BrandMemberLookup::class)->userIdsOf($a->getKey()))->toBe($expected);
 });
+
+it('names only the members whose membership was written by the given moment', function (): void {
+    $brand = Brand::factory()->create();
+    $imported = User::factory()->create();
+    $later = User::factory()->create();
+
+    // `first_seen_at` is backdated on both, the way the Eventula import
+    // writes it; only `created_at` tells the import from a later join.
+    BrandMembership::factory()->create([
+        'user_id' => $imported->getKey(),
+        'brand_id' => $brand->getKey(),
+        'first_seen_at' => now()->subYears(2),
+        'created_at' => now()->subDays(2),
+    ]);
+    BrandMembership::factory()->create([
+        'user_id' => $later->getKey(),
+        'brand_id' => $brand->getKey(),
+        'first_seen_at' => now()->subYears(2),
+        'created_at' => now(),
+    ]);
+
+    $lookup = app(BrandMemberLookup::class);
+
+    expect($lookup->userIdsOf($brand->getKey(), now()->subDay()))->toBe([(string) $imported->getKey()])
+        ->and($lookup->userIdsOf($brand->getKey()))->toHaveCount(2);
+});

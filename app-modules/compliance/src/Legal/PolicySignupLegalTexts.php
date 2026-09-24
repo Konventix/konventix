@@ -43,6 +43,11 @@ final class PolicySignupLegalTexts implements SignupLegalTexts
             ->all());
     }
 
+    /**
+     * One `GrantConsent` per accepted version, each its own transaction:
+     * callers wrap this in the transaction that creates the account,
+     * otherwise a failure halfway leaves partial grants behind.
+     */
     public function recordAgreement(string $subjectId, array $acceptedVersionIds): int
     {
         $grant = app(GrantConsent::class);

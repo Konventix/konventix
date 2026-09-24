@@ -37,6 +37,16 @@ use Konventix\Platform\Models\Brand;
  * version that took effect after that moment is warned about, never
  * refused — how to date the agreement is the operator's legal call.
  *
+ * Only memberships written at or before `--granted-at` are asked about. A
+ * membership is also written on every signup and on an account's first
+ * login under the brand (`RecordBrandMembership`), so "every member" would
+ * include accounts that joined after the import — later signups, members of
+ * another brand, the operator admin — and hand them an `eventula-import`
+ * row dated before they existed. The runbook takes `--granted-at` from the
+ * newest membership write of the import, so "created at or before
+ * `--granted-at`" is exactly the imported set, whether or not the brand is
+ * already open.
+ *
  * Every read and write runs inside `BrandContext::withBrand()`: `Consent` is
  * brand-scoped, so both the "already on record" query and the `brand_id`
  * stamp come from the brand set there. `GrantConsent` runs once per row,
@@ -132,7 +142,7 @@ final class GrantImportedConsentsCommand extends Command
             return self::SUCCESS;
         }
 
-        $members = app(BrandMemberLookup::class)->userIdsOf($brand->getKey());
+        $members = app(BrandMemberLookup::class)->userIdsOf($brand->getKey(), joinedBy: $grantedAt);
         $grantConsent = app(GrantConsent::class);
         $total = 0;
 
