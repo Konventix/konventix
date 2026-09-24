@@ -4,20 +4,36 @@
 #   docs/ branch, with or without MR  ~1 min   the docs-only guard, secrets
 #   feature branch, no merge request  ~2 min   format, phpstan, vitest, secrets
 #   merge request                     ~8 min   + eslint, vue-tsc, the Pest suite
-#   develop, main, any tag           ~16 min   + the image, built beside all of
-#                                              that and published after it; a
-#                                              tag names it
+#   develop push                     ~16 min   + the image, built beside all of
+#                                              that and published after it
+#   main push                        ~16 min   + gitlab-advanced-sast and
+#                                              gemnasium-dependency_scanning,
+#                                              automatic alongside the tests
+#                                              (#345), so the commit a release
+#                                              tag names has already been
+#                                              scanned once
+#   a tag                            <2 min    `release:image` alone (#345):
+#                                              it retags the sha image main
+#                                              already published, and fails
+#                                              fast if main has not published
+#                                              it yet
 #
-# The scanners — both SAST analyzers, dependency scanning, container scanning
-# — and the two gates that read their reports are still here, but every one
-# of them is a manual job that fails nothing: it appears in the pipeline with
-# a play button, runs when someone presses it, and its verdict is advisory.
-# Nothing in the publishing chain waits for one. That is a deliberate trade:
-# the cross-file SAST took 27-50 minutes on every candidate and release tag,
-# and the release it existed to protect spent two days blocked on three
-# findings in browser code (v0.6.4, pipelines 1828 and 1833). Development
-# speed won. Run the scans by hand on the tags that reach other people, read
-# the security widget, and press the gate to get the old verdict.
+# The scanners and gates are still advisory: a report full of findings is a
+# successful scanner job, and the manual, `allow_failure: true` gates
+# (`scan:gate`, `scan:gate:image`) are what turn a finding into a verdict, on
+# demand. Nothing in the publishing chain waits for one. Two of the three
+# regular scanners (`gitlab-advanced-sast`, `gemnasium-dependency_scanning`)
+# are the exception since #345: automatic on a push to main, parallel to the
+# tests, because that is the one push per release commit and a release tag is
+# the same commit — scanning the tag too would be the same report twice.
+# `semgrep-sast` stays manual everywhere, including main: it shares
+# gl-sast-report.json with the advanced analyzer and the two must never both
+# be automatic on one ref. `container_scanning` and both gates stay manual
+# throughout, the trade recorded when the cross-file SAST alone took 27-50
+# minutes on every candidate and release tag and the release it existed to
+# protect spent two days blocked on three findings in browser code (v0.6.4,
+# pipelines 1828 and 1833). Press `container_scanning` and the gates by hand
+# on the branch that just built the image, and read the security widget.
 #
 # develop is the integration branch and the default: feature branches merge into
 # it, and it merges into main for a release.
@@ -96,43 +112,46 @@ workflow:
 # stepping aside for the documentation shape (`PIPELINE_SHAPE`, set in
 # `workflow:rules`); the jobs with hand-written rules do the same.
 .tiers:
-  # Everywhere, including a bare feature branch push.
+  # Everywhere, including a bare feature branch push. A tag no longer belongs
+  # here (#345): the tag pipeline runs only `release:image`, which has its
+  # own hand-written rule, so none of these tiers matches $CI_COMMIT_TAG.
   everywhere: &tier-everywhere
     - if: $PIPELINE_SHAPE == "docs"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH
   # Merge requests and the two long-lived branches — never a bare feature push.
   reviewed: &tier-reviewed
     - if: $PIPELINE_SHAPE == "docs"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_BRANCH == "develop"
-  # Where an image is published: integration onwards.
+  # Where an image is published: integration onwards. A tag publishes nothing
+  # any more — it retags the sha `publish:image` already published from main.
   published: &tier-published
     - if: $PIPELINE_SHAPE == "docs"
       when: never
-    - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_BRANCH == "develop"
-  # The scanners: present with a play button wherever a review or a publish
-  # happens, run by hand, and advisory — `when: manual` in a rule makes the
-  # job `allow_failure: true`, so an unplayed or a red scanner leaves the
-  # pipeline green and blocks nothing downstream. Every scanner and both
-  # gates carry this tier and an explicit `allow_failure: true` beside it,
-  # because the security templates set `false` and an override must say so.
+  # The scanners: automatic on main, alongside the tests, so every commit that
+  # reaches a release tag has already been scanned once (#345) — manual
+  # everywhere else, and advisory throughout (`when: manual` in a rule makes
+  # the job `allow_failure: true`; the automatic main rule below needs its own
+  # explicit `allow_failure: true` on the job, since the security templates
+  # set `false`). No tag entry: a release tag is the same commit main already
+  # scanned, and scanning it twice would be the double-write this file warns
+  # about below. `gemnasium-dependency_scanning` uses this tier as-is;
+  # `gitlab-advanced-sast` too, because it is the fuller PHP/Vue analyzer
+  # (`GITLAB_ADVANCED_SAST_ENABLED`); `semgrep-sast` does not — see its own
+  # rules — because it shares `gl-sast-report.json` with the advanced
+  # analyzer and both must never be automatic on the same ref.
   scan: &tier-scan
     - if: $PIPELINE_SHAPE == "docs"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
-    - if: $CI_COMMIT_TAG
-      when: manual
     - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
     - if: $CI_COMMIT_BRANCH == "develop"
       when: manual
 
@@ -311,17 +330,24 @@ prepare:toolchain:
   stage: prepare
   extends: .docker
   rules:
-    # Every pipeline runs this, because every job below needs the image to
-    # exist — but only develop and main may republish the tag. One merge
-    # request's Dockerfile experiment must not change the image every other
-    # pipeline is running on; its own change is still proven by `build:image`,
-    # which builds the whole file including this stage. Elsewhere the job is a
-    # manifest lookup that exits in about thirty seconds. The documentation
-    # shape has no job that runs on the image, so not even the lookup.
+    # Every pipeline that runs a toolchain job needs the image to exist — but
+    # only develop and main may republish the tag, and a tag pipeline (#345)
+    # runs only `release:image`, which uses `.registry` and never touches
+    # this image, so this job is absent there rather than a thirty-second
+    # no-op. One merge request's Dockerfile experiment must not change the
+    # image every other pipeline is running on; its own change is still
+    # proven by `build:image`, which builds the whole file including this
+    # stage. Elsewhere the job is a manifest lookup that exits in about
+    # thirty seconds. The documentation shape has no job that runs on the
+    # image, so not even the lookup.
     - if: $PIPELINE_SHAPE == "docs"
       when: never
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A tag pipeline runs only `release:image` (#345); without this line the
+    # rule below would still match it, since an unset $CI_COMMIT_BRANCH is
+    # not equal to "main" or "develop" either.
     - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "develop"
     - changes: [Dockerfile]
       variables:
@@ -577,15 +603,18 @@ test:php:
 
 ########## scan ##########
 #
-# Every job in this section is manual and advisory except `secret_detection`,
-# which is automatic and advisory (see the top of this file). The scanners
-# need neither the toolchain image nor a green verify, so they carry
-# `needs: []` and are playable from the start. `scan:gate` is what turns
-# their reports into a verdict: the analyzers themselves exit 0 with
-# findings, and their allow_failure only covers the analyzer crashing. The
-# verdict blocks nothing — `publish:image` stopped needing it — but the gate
-# keeps its bars, so pressing the scanners and then the gate on a tag gives
-# exactly the answer a release used to be held on.
+# Every job in this section is advisory: the analyzers themselves exit 0 with
+# findings, and `scan:gate` is the manual job that turns a report into a
+# verdict — its allow_failure only covers a report going missing, not what it
+# finds. `secret_detection` is automatic everywhere it runs; since #345,
+# `gitlab-advanced-sast` and `gemnasium-dependency_scanning` are automatic on
+# main too, alongside the tests, and manual everywhere else (`semgrep-sast`
+# stays manual on main as well — see its own job). All of them carry
+# `needs: []` and need neither the toolchain image nor a green verify, so
+# they are playable from the start. A tag runs none of them (see the top of
+# this file); pressing `container_scanning` and then both gates on the
+# branch that published the image gives the fuller verdict a release tag
+# used to be held on.
 #
 # The GitLab-native alternative is a merge request approval policy (Ultimate),
 # which requires approval instead of failing the pipeline. It lives in a
@@ -598,38 +627,38 @@ secret_detection:
   # push including a docs/ branch, because a README with a real key is the
   # finding the fleet repository actually had. Its report feeds the security
   # widget; the verdict on it is `scan:gate`, which is manual like every
-  # other gate, so a finding here is visible rather than blocking.
+  # other gate, so a finding here is visible rather than blocking. No tag
+  # entry (#345): a tag pipeline runs only `release:image`, and a release tag
+  # is the same commit main already scanned.
   rules:
     - if: $PIPELINE_SHAPE == "docs"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH
   needs: []
   allow_failure: true
 
 gitlab-advanced-sast:
   stage: scan
-  # Manual. Twenty-seven to fifty minutes for the cross-file taint analysis,
-  # which is the part worth having and the part no hardware shortens. It used
-  # to run on its own on every candidate and release tag and block the
-  # promotion through `scan:gate`; now it runs when pressed, on the tag that
-  # is about to reach other people, and its findings land in the security
-  # widget. Press it, then `scan:gate`, and the old verdict is back.
+  # Twenty-seven to fifty minutes for the cross-file taint analysis, which is
+  # the part worth having and the part no hardware shortens. Manual on a merge
+  # request and on develop; automatic on main since #345, parallel to the
+  # tests, so the commit a release tag names has already been scanned once —
+  # a tag itself runs no scanner (see the top of this file). Findings land in
+  # the security widget either way; press `scan:gate` for the verdict.
   #
   # Not in the same pipeline as `semgrep-sast`: both write gl-sast-report.json
-  # and the gate reads whichever landed last. Pick one per pipeline.
+  # and the gate reads whichever landed last. `semgrep-sast` stays manual on
+  # every ref, including main, so the two can never both be automatic there.
   rules: *tier-scan
   needs: []
   allow_failure: true
   # The template keys the chunking metrics (`scan_metrics.csv`) by ref, with the
-  # default branch as fallback — and develop never runs this job, so every tag
-  # started from nothing and the analyzer logged "falling back to random
-  # chunking". Pipeline 9683 (v0.5.3) shows what that costs: six groups of
-  # ~445 rules each, three finishing in 8-10 minutes and three in 47-50, the
-  # job as long as its slowest group. One key for every run lets each tag
-  # inherit the metrics of the last and balance the groups; the sum of the
-  # six groups' wall time was 172 minutes, which balanced over six cores is
-  # under 30. The first tag after this change still seeds the cache.
+  # default branch as fallback. Pipeline 9683 (v0.5.3) shows what a cold cache
+  # costs: six groups of ~445 rules each, three finishing in 8-10 minutes and
+  # three in 47-50, the job as long as its slowest group. One constant key
+  # lets every run of this job — now one push to main at a time — inherit the
+  # metrics of the last and balance the groups; the sum of the six groups'
+  # wall time was 172 minutes, which balanced over six cores is under 30.
   cache:
     key: scan-metrics-advanced-sast
     paths:
@@ -645,27 +674,36 @@ gitlab-advanced-sast:
     # Incremental scanning: the analyzer keeps its taint signatures in
     # `ts-cache.sqlite.gz` (the template already lists it as an artifact) and
     # looks back through previous commits for a successful pipeline that
-    # carries one, reusing the signatures of unchanged files. A release tag is
-    # the same commit as its candidate, so it should find the candidate's
-    # cache and reanalyse nothing. Unmeasured until the next candidate and
-    # release pair: the job log says "ts-cache.sqlite.gz: no matching files"
-    # while this is off, and how far back it looks is the analyzer's default
-    # (three days) — a candidate that ages past that pays the full scan again.
+    # carries one, reusing the signatures of unchanged files. Consecutive
+    # pushes to main are usually close together, so this is what keeps a
+    # typical run well under the cold-cache number above.
     GITLAB_ADV_SAST_INCR_SCAN: "true"
 
 semgrep-sast:
   stage: scan
-  # Manual. The cheap SAST: single-file pattern matching, no cross-file
-  # dataflow, about a minute. Same report file as `gitlab-advanced-sast`, so
-  # one or the other per pipeline, never both.
-  rules: *tier-scan
+  # Manual on every ref, including main (#345) — not `*tier-scan`, on purpose.
+  # `gitlab-advanced-sast` is automatic on main now, and both write
+  # gl-sast-report.json: automatic on both would race and leave the gate
+  # reading whichever landed last. The cheap SAST — single-file pattern
+  # matching, no cross-file dataflow, about a minute — stays a press-by-hand
+  # fallback.
+  rules:
+    - if: $PIPELINE_SHAPE == "docs"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "develop"
+      when: manual
   needs: []
   allow_failure: true
 
 gemnasium-dependency_scanning:
   stage: scan
-  # Manual. A few minutes over both lockfiles; worth pressing after a
-  # dependency bump and on a tag.
+  # A few minutes over both lockfiles. Automatic on main since #345, manual
+  # on a merge request and on develop — a tag runs no scanner of its own, the
+  # commit it names was already scanned on main.
   rules: *tier-scan
   needs: []
   allow_failure: true
@@ -704,8 +742,6 @@ scan:gate:
       variables:
         GATE_SECRETS_ONLY: "yes"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
-    - if: $CI_COMMIT_TAG
       when: manual
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual
@@ -825,12 +861,11 @@ build:image:
     # gives a staging instance something immutable to track (#82) and what keeps
     # the Dockerfile continuously proven instead of only at release. A docs/
     # merge request may touch docker/README.md, which `changes` below would
-    # take for a Dockerfile change — so the shape is read first.
+    # take for a Dockerfile change — so the shape is read first. No tag entry
+    # (#345): a release tag no longer builds anything, it retags the sha
+    # image main already built and published.
     - if: $PIPELINE_SHAPE == "docs"
       when: never
-    - if: $CI_COMMIT_TAG
-      variables:
-        PUBLISH_IMAGE: "yes"
     - if: $CI_COMMIT_BRANCH == "main"
       variables:
         PUBLISH_IMAGE: "yes"
@@ -850,7 +885,8 @@ build:image:
         # A change to this file can rewrite the build job itself, which is
         # exactly the change most likely to break it — and the one nothing
         # else in a merge request pipeline would catch, because the shapes
-        # that publish an image are develop's and a tag's, not a review's.
+        # that publish an image are develop's and main's, not a review's or
+        # a tag's (#345).
         - .gitlab-ci.yml
   # Nothing here comes from the rest of the pipeline: the Dockerfile builds
   # from the source tree and generates its own routes and bundle inside. The
@@ -864,8 +900,9 @@ build:image:
   # only to $UNVERIFIED_IMAGE, so a red test still means no deployable tag was
   # ever written — the image is simply left where nothing pulls from. What the
   # change costs is a runner slot held on suspicion, and the runners are the
-  # scarce resource here; on develop and on tags the verification has already
-  # passed on the merge request, so the build is very rarely thrown away.
+  # scarce resource here; on develop and main the verification has already
+  # passed on the merge request, so the build is very rarely thrown away. A
+  # tag no longer runs this job at all (#345).
   needs: []
   script:
     # Built once, into dind's daemon, under the staging name: the image the
@@ -885,11 +922,23 @@ build:image:
       # one: $CI_REGISTRY_IMAGE:$IMAGE_SHA_TAG is what a deployment pulls
       # (ADR-0049 §1) and only `publish:image` may write it, so that name does
       # not exist in this job even locally.
+      #
+      # APP_VERSION used to fall back from $CI_COMMIT_TAG because a release
+      # tag once built its own image; since #345 this job never runs on a tag
+      # (release:image only retags the sha image built here from main), so
+      # $CI_COMMIT_TAG is always unset in this job and $CI_COMMIT_SHA is the
+      # only value that ever reaches it. It is baked in as a Laravel config
+      # fallback (config/app.php reads env('APP_VERSION', 'dev')), not just a
+      # Dockerfile LABEL — but on the cluster the chart's ConfigMap sets
+      # APP_VERSION itself, which overrides this image default at container
+      # start, so the running app still shows the release version there.
+      # Only a bare `docker run`/compose.prod-local.yaml of this image would
+      # now see the commit sha instead of a semver string.
       # shellcheck disable=SC2086
       docker buildx build \
         --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
-        --build-arg "APP_VERSION=${CI_COMMIT_TAG:-$CI_COMMIT_SHA}" \
+        --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
         --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:build" \
         $cache_to \
@@ -984,12 +1033,12 @@ container_scanning:
   # Manual, and only where an image was actually published — a merge
   # request's image is built and smoked and goes no further, so there the
   # job does not appear at all. The play button lights up once
-  # `publish:image` has written the tag this scans.
+  # `publish:image` has written the tag this scans. No tag entry (#345): a
+  # tag never runs `publish:image` any more, so there is nothing new here to
+  # scan — press this on main's pipeline instead.
   rules:
     - if: $PIPELINE_SHAPE == "docs"
       when: never
-    - if: $CI_COMMIT_TAG
-      when: manual
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual
     - if: $CI_COMMIT_BRANCH == "develop"
@@ -1044,14 +1093,13 @@ scan:gate:image:
   # One stage after `container_scanning`, and `dependencies:` rather than
   # `needs:` for the same reason as `scan:gate`: a job that needs an unplayed
   # manual job is skipped for good. `release:image` shares this stage and
-  # does not wait for it.
+  # does not wait for it. No tag entry (#345), for the same reason as
+  # `container_scanning`: a tag runs no scanner of its own to read.
   stage: release
   image: alpine:3.22
   rules:
     - if: $PIPELINE_SHAPE == "docs"
       when: never
-    - if: $CI_COMMIT_TAG
-      when: manual
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual
     - if: $CI_COMMIT_BRANCH == "develop"
@@ -1148,18 +1196,18 @@ publish:image:
     # approximately true. Not the same *top-level* digest, though — see
     # `release:image` below, which has always worked this way.
     #
-    # Two pipelines reach this job for the same $IMAGE_SHA_TAG: a release tag
-    # and the push to main sit on one commit, and both are publishing tiers.
-    # They start together, so which one promotes first is a race — and the
-    # loser used to die on `unverified:sha-…: not found`, because the winner
-    # deleted the staging tag as tidy-up below. That is what took v0.5.6 down
-    # (pipeline 1717): the image was published, `release:image` was skipped
-    # behind the failure, and the release had no semver name.
-    #
-    # The image the loser wants is already there, put there by a run of this
-    # same gated job on the same commit, so the honest answer is to say so and
-    # stop rather than to build a second opinion of one commit. `release:image`
-    # then copies the semver name from the sha tag either way.
+    # Before #345, a release tag and the push to main sat on one commit and
+    # both ran this job, racing for the same $IMAGE_SHA_TAG — the loser used
+    # to die on `unverified:sha-…: not found`, because the winner deleted the
+    # staging tag as tidy-up below. That is what took v0.5.6 down (pipeline
+    # 1717): the image was published, `release:image` was skipped behind the
+    # failure, and the release had no semver name. A tag no longer runs this
+    # job at all (`release:image` retags the sha image afterwards), so that
+    # particular race is gone; the idempotency check stays, because two
+    # pipelines can still land on the same commit — a retry, or develop and
+    # main both pointing at it — and the honest answer for the second one is
+    # to say the image is already there and stop, not to build a second
+    # opinion of one commit.
     - |
       if docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$IMAGE_SHA_TAG" > /dev/null 2>&1; then
         echo "$CI_REGISTRY_IMAGE:$IMAGE_SHA_TAG is already published — an earlier pipeline on this commit promoted it. Nothing to do."
@@ -1198,16 +1246,31 @@ release:image:
   # A second manifest copy, from the tag `publish:image` created, so the
   # release names the image that was built and smoked rather than a rebuild
   # of the same source. Both names exist only after the gate.
+  #
+  # #345: this is now the *only* job a tag pipeline runs. It carries no
+  # `needs:` — `publish:image` no longer runs on a tag at all, so naming it
+  # here would be a pipeline configuration error ("needs job that is not in
+  # the pipeline"), not a wait. What it names was published earlier, by
+  # main's own pipeline on the same commit, so the preflight step below
+  # checks that image exists and fails with a clear message instead of
+  # racing a `publish:image` that will never come. `.registry` needs no
+  # daemon and no toolchain image, so this job needs nothing else either.
   extends: .registry
-  needs:
-    # Only the published tag. The promotion used to wait for
-    # `scan:gate:image` (#256); that gate is manual and advisory now, so a
-    # release is named as soon as its image is published, and the container
-    # scan is something to press on the tag afterwards.
-    - job: publish:image
+  needs: []
   rules:
     - if: $CI_COMMIT_TAG
   script:
+    # Preflight: a tag can be pushed on any commit, including one main has not
+    # published yet (or ever will). `publish:image` used to run alongside this
+    # job on the same commit and either raced it or, before that, this job
+    # simply waited on it; neither is true any more, so the honest thing is to
+    # check and fail loudly rather than let `imagetools create` fail on a
+    # missing source with a stack of registry-client noise.
+    - |
+      if ! docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$IMAGE_SHA_TAG" > /dev/null 2>&1; then
+        echo "no published image for $IMAGE_SHA_TAG: wait for main's publish:image, then re-run this job" >&2
+        exit 1
+      fi
     # `imagetools create` names an existing manifest a second time — the
     # release is the image that was built and smoked, not a rebuild of it.
     #
