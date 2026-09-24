@@ -17,9 +17,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * Every registered provider gets a row, linked or not — the page's job is to
  * show the ways into this account that exist *and* the ones that could.
  *
- * `providerUserId` is deliberately absent. The page needs to say "Steam is
- * connected", not publish the SteamID64; the identifier is personal data and
- * belongs in the GDPR export, not in a prop on a settings screen.
+ * `providerUserId` travels since #349. An identity without a nickname — an
+ * Eventula import, a login from before the nickname was copied — read only
+ * "Connected", and nobody could tell which Steam account was attached. The
+ * identifier is the account holder's own, shown to them alone on their own
+ * settings page, with a link to the provider's public profile of it.
  */
 #[TypeScript]
 final class LinkedAccountData extends Data
@@ -36,6 +38,10 @@ final class LinkedAccountData extends Data
          * way into the account — see `Actions\UnlinkSocialIdentity`.
          */
         public readonly bool $canUnlink,
+        /** The provider's id for the person, e.g. the SteamID64 (#349). */
+        public readonly ?string $providerUserId,
+        /** The provider's public profile of that id, where it has one. */
+        public readonly ?string $profileUrl,
     ) {}
 
     public static function ofProvider(
@@ -54,6 +60,21 @@ final class LinkedAccountData extends Data
             // their local clock and shifted a second time.
             linkedAt: $identity?->linked_at->toIso8601String(),
             canUnlink: $identity !== null && $canUnlink,
+            providerUserId: $identity?->provider_user_id,
+            profileUrl: $identity === null ? null : self::profileUrlOf($provider->key(), $identity->provider_user_id),
         );
+    }
+
+    /**
+     * Steam is the only provider, and `SocialProvider` has no place yet for
+     * facts about a provider's public pages. The next provider moves this
+     * onto the contract rather than growing the match.
+     */
+    private static function profileUrlOf(string $provider, string $providerUserId): ?string
+    {
+        return match ($provider) {
+            'steam' => 'https://steamcommunity.com/profiles/'.rawurlencode($providerUserId),
+            default => null,
+        };
     }
 }

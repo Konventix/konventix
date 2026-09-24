@@ -322,7 +322,16 @@ final class ReconcilePayments extends Command
                     ->where('received_at', '>=', now()->subDays(self::SETTLED_LOOKBACK_DAYS)))
                 ->orWhere(fn (Builder $stripe): Builder => $stripe
                     ->where('provider', SettlementAccount::PROVIDER_STRIPE)
-                    ->where('received_at', '>=', now()->subDays(self::STRIPE_SETTLED_LOOKBACK_DAYS))));
+                    ->where('received_at', '>=', now()->subDays(self::STRIPE_SETTLED_LOOKBACK_DAYS))))
+            // #295: a sale copied in from Eventula carries Eventula's
+            // transaction id and no hosted session. The Stripe pass reads
+            // only `provider_transaction_id`, so without this it would ask
+            // about money this instance never took — and record whatever it
+            // found against an order it may not touch. A subquery rather than
+            // `whereHas()`, which would re-apply BrandScope on `orders`.
+            ->whereNotIn('order_id', Order::withoutBrandScope()
+                ->whereNotNull('legacy_source')
+                ->select('id'));
 
         return $this->restrictToBrand($query);
     }
@@ -851,7 +860,9 @@ final class ReconcilePayments extends Command
 
         // A replay converges on the existing row (ADR-0057 point 1), so only
         // a row that did not exist before is a notification we never got.
-        if (! $reversal->wasRecentlyCreated) {
+        // Null is a legacy order (#295), which the Action has already
+        // logged and handed to operations without writing a row.
+        if ($reversal === null || ! $reversal->wasRecentlyCreated) {
             return;
         }
 

@@ -56,6 +56,19 @@ export function settlesTypeLabel(type: string): string {
     return labels[type] ?? type;
 }
 
+/**
+ * The system an order copied in by hand was paid in (#295, the order's
+ * `legacy_source`). A product name, the same in every language, so no
+ * catalog entry.
+ */
+export function legacySourceLabel(source: string): string {
+    const labels: Record<string, string> = {
+        eventula: 'Eventula',
+    };
+
+    return labels[source] ?? source;
+}
+
 /** A product's VAT rate class (`TaxClass`). */
 export function taxClassLabel(taxClass: string): string {
     const labels: Record<string, string> = {

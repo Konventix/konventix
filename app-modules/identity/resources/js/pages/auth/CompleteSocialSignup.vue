@@ -49,7 +49,7 @@ defineOptions({
         </p>
 
         <Form
-            v-bind="store(props.provider)"
+            v-bind="store.form(props.provider)"
             v-slot="{ errors, processing }"
             class="flex flex-col gap-6"
         >

@@ -68,4 +68,13 @@ enum OperationsNoticeKind: string
      * unapplied money if it did (ADR-0057 point 9).
      */
     case SweepCancelledUnsettled = 'sweep-cancelled-unsettled';
+
+    /**
+     * #295: a provider reported a refund or a dispute against a sale
+     * settled outside this instance (an Eventula purchase on the same
+     * Stripe account, ADR-0058). `RecordPaymentReversal` records nothing
+     * for it and moves nothing, so this notice is the only trace, and the
+     * operator settles it in the provider's dashboard.
+     */
+    case LegacyPaymentReversal = 'legacy-payment-reversal';
 }

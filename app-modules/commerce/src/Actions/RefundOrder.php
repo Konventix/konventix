@@ -180,6 +180,16 @@ final class RefundOrder
             return $order->refresh();
         }
 
+        // #295: a sale copied in from Eventula was paid there (ADR-0058).
+        // No provider behind this instance holds that money, so there is
+        // nothing to send back and no invoice a Gutschrift could correct.
+        // After the replay return — a replay of a refund that never
+        // happened finds no credit note — and before anything reads a
+        // payment row.
+        if ($order->isLegacy()) {
+            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); there is no payment at a provider to refund.");
+        }
+
         $unapplied = $this->unappliedPayment($order);
 
         $this->guardRefundable($order, $unapplied);

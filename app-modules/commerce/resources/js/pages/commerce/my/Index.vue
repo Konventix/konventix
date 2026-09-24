@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showOrder } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
-import { orderStatusLabel } from '../../../lib/labels';
+import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
 /**
  * "What do I owe" — the payer's own list (ADR-0044). The per-registration
@@ -149,6 +149,26 @@ function formatPlacedOn(value: string): string {
                     <Button v-if="order.payUrl" as-child size="sm">
                         <a :href="order.payUrl">{{ $t('Pay now') }}</a>
                     </Button>
+                    <!--
+                        An order copied in from a predecessor system (#295)
+                        was paid there and has no invoice of ours — the
+                        payer is told where and when instead.
+                    -->
+                    <span
+                        v-if="order.settledExternally"
+                        class="text-sm text-text-muted"
+                    >
+                        {{
+                            $t('Paid via :source on :date', {
+                                source: legacySourceLabel(
+                                    order.settledExternally.source,
+                                ),
+                                date: formatPlacedOn(
+                                    order.settledExternally.settledAt,
+                                ),
+                            })
+                        }}
+                    </span>
                     <Button
                         v-if="order.documentUrl"
                         as-child
