@@ -103,9 +103,17 @@ final class CancelOrderForUnpaidReversal
      * for, and one that is already `cancelled` must not produce a second
      * credit note. Explicit and reasoned rather than a silent no-op: the
      * operator's console button and the sweep both deserve to know.
+     *
+     * A sale settled outside this instance (#295) is refused first, whatever
+     * its status: its money was taken elsewhere, so there is no unpaid
+     * reversal this instance could cancel it for.
      */
     private function guardReversed(Order $order): void
     {
+        if ($order->isLegacy()) {
+            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); it cannot be cancelled here.");
+        }
+
         if ($order->status !== OrderStatus::PaymentReversed) {
             throw new RuntimeException(sprintf(
                 'Order [%s] is %s; only a payment_reversed order can be cancelled for an unpaid reversal.',

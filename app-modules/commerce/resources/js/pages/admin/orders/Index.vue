@@ -173,7 +173,10 @@ const columns = computed<ColumnDef<OrderRow>[]>(() => [
                 );
             }
 
-            if (canBookPayment(row.original.status)) {
+            if (
+                row.original.legacySource === null &&
+                canBookPayment(row.original.status)
+            ) {
                 cells.push(
                     h(
                         Button,

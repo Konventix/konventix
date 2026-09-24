@@ -28,8 +28,6 @@ use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
-use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
-use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaypageSnapshot;
@@ -48,86 +46,6 @@ use Konventix\Platform\Models\Role;
  * Every provider call goes through a fake of the same seam the adapters
  * use; no SDK call leaves the process.
  */
-final class ReconciliationTestStripeApi implements StripeApi
-{
-    /** @var list<array{sessionId: string, account: string}> */
-    public array $sessionFetches = [];
-
-    /** @var array{status: string, payment_status: string, payment_intent: ?string, payment_intent_status: ?string} */
-    public array $session = [
-        'status' => 'open',
-        'payment_status' => 'unpaid',
-        'payment_intent' => null,
-        'payment_intent_status' => null,
-    ];
-
-    /**
-     * Runs just before the fake answers — the seam a test uses to simulate a
-     * webhook winning the race while the sweep was already asking.
-     *
-     * @var ?callable(): void
-     */
-    public $beforeAnswering = null;
-
-    /**
-     * Simulates Stripe's own "No such checkout.session" answer (#286):
-     * `fetchCheckoutSession()` throws instead of returning `$session`, the
-     * same terminal answer `SdkStripeApi` translates a real
-     * `resource_missing` `InvalidRequestException` into.
-     */
-    public bool $sessionNotFound = false;
-
-    public function createCheckoutSession(array $params): StripeCheckoutSession
-    {
-        return new StripeCheckoutSession(id: 'cs_unused', url: 'https://checkout.stripe.test/unused');
-    }
-
-    /**
-     * What Stripe holds against the payment intent (#235). Empty unless a
-     * test says otherwise, and every question is recorded so a test can
-     * prove the sweep asks once per payment.
-     *
-     * @var array{disputes: list<array{id: string, status: string, amount: int, currency: string, reason: ?string, fee: ?int, created: ?int}>, refunds: list<array{id: string, amount: int, currency: string, reason: ?string, charge: ?string, created: ?int}>}
-     */
-    public array $reversals = ['disputes' => [], 'refunds' => []];
-
-    /** @var list<string> */
-    public array $reversalFetches = [];
-
-    /**
-     * @return array{disputes: list<array{id: string, status: string, amount: int, currency: string, reason: ?string, fee: ?int, created: ?int}>, refunds: list<array{id: string, amount: int, currency: string, reason: ?string, charge: ?string, created: ?int}>}
-     */
-    public function fetchPaymentIntentReversals(string $paymentIntentId): array
-    {
-        $this->reversalFetches[] = $paymentIntentId;
-
-        return $this->reversals;
-    }
-
-    public function createRefund(array $params): string
-    {
-        return 're_test_fake';
-    }
-
-    /**
-     * @return array{status: string, payment_status: string, payment_intent: ?string, payment_intent_status: ?string}
-     */
-    public function fetchCheckoutSession(string $sessionId): array
-    {
-        $this->sessionFetches[] = $sessionId;
-
-        if ($this->beforeAnswering !== null) {
-            ($this->beforeAnswering)();
-        }
-
-        if ($this->sessionNotFound) {
-            throw StripeSessionNotFoundException::forSession($sessionId);
-        }
-
-        return $this->session;
-    }
-}
-
 final class ReconciliationTestMollieApi implements MollieApi
 {
     /** @var list<string> */

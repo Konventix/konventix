@@ -34,9 +34,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   decides payment truth, it displays what the webhook has written;
  * - `paidAt`, an ISO-8601 instant, for the paid banner;
  * - `billingParty`, who the invoice addresses — null on an order booked by
- *   hand or placed before ADR-0048;
+ *   hand or placed before ADR-0048, and on a sale settled outside this
+ *   instance (#295), which this instance never invoices;
  * - `repayDueOn`, a calendar date (ADR-0057 point 4) for a reversed order,
- *   null for every other status.
+ *   null for every other status;
+ * - `settledExternally`, passed through from the summary (#295).
  */
 #[TypeScript]
 final class MyOrderDetailData extends Data
@@ -74,6 +76,7 @@ final class MyOrderDetailData extends Data
         public readonly ?string $paidAt,
         public readonly ?BillingPartyData $billingParty,
         public readonly ?string $repayDueOn,
+        public readonly ?MySettledExternallyData $settledExternally = null,
     ) {}
 
     /**
@@ -113,8 +116,9 @@ final class MyOrderDetailData extends Data
             creditNotes: $summary->creditNotes,
             paymentStatus: $latestPayment?->status,
             paidAt: $order->paid_at?->toIso8601String(),
-            billingParty: $order->billing_party,
+            billingParty: $summary->settledExternally === null ? $order->billing_party : null,
             repayDueOn: $repayDueOn,
+            settledExternally: $summary->settledExternally,
         );
     }
 }

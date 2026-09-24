@@ -30,6 +30,13 @@ final class BookManualPayment
 
     public function handle(Order $order): Order
     {
+        // #295: before the status check, which would refuse a legacy order
+        // too — but as "not pending", and the operator should read the real
+        // reason: the money was taken by Eventula.
+        if ($order->isLegacy()) {
+            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); nothing can be booked against it.");
+        }
+
         // ADR-0057 point 3: a `payment_reversed` order is owed again exactly
         // as a pending one is — the door POS or a bank transfer is one of
         // the ways the money comes back, alongside the pay link

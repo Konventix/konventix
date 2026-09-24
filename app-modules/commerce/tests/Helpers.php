@@ -8,10 +8,14 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
+use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Helpers that more than one file of this module's suite calls. Pest loads
@@ -149,4 +153,122 @@ function productOf(Brand $brand, array $attributes = []): Product
     $product->save();
 
     return $product;
+}
+
+/**
+ * The Stripe seam `commerce:reconcile-payments` (#71) is driven through —
+ * `PaymentReconciliationTest` and `LegacyOrderTest` (#295) both bind it.
+ */
+final class ReconciliationTestStripeApi implements StripeApi
+{
+    /** @var list<array{sessionId: string, account: string}> */
+    public array $sessionFetches = [];
+
+    /** @var array{status: string, payment_status: string, payment_intent: ?string, payment_intent_status: ?string} */
+    public array $session = [
+        'status' => 'open',
+        'payment_status' => 'unpaid',
+        'payment_intent' => null,
+        'payment_intent_status' => null,
+    ];
+
+    /**
+     * Runs just before the fake answers — the seam a test uses to simulate a
+     * webhook winning the race while the sweep was already asking.
+     *
+     * @var ?callable(): void
+     */
+    public $beforeAnswering = null;
+
+    /**
+     * Simulates Stripe's own "No such checkout.session" answer (#286):
+     * `fetchCheckoutSession()` throws instead of returning `$session`, the
+     * same terminal answer `SdkStripeApi` translates a real
+     * `resource_missing` `InvalidRequestException` into.
+     */
+    public bool $sessionNotFound = false;
+
+    public function createCheckoutSession(array $params): StripeCheckoutSession
+    {
+        return new StripeCheckoutSession(id: 'cs_unused', url: 'https://checkout.stripe.test/unused');
+    }
+
+    /**
+     * What Stripe holds against the payment intent (#235). Empty unless a
+     * test says otherwise, and every question is recorded so a test can
+     * prove the sweep asks once per payment.
+     *
+     * @var array{disputes: list<array{id: string, status: string, amount: int, currency: string, reason: ?string, fee: ?int, created: ?int}>, refunds: list<array{id: string, amount: int, currency: string, reason: ?string, charge: ?string, created: ?int}>}
+     */
+    public array $reversals = ['disputes' => [], 'refunds' => []];
+
+    /** @var list<string> */
+    public array $reversalFetches = [];
+
+    /**
+     * @return array{disputes: list<array{id: string, status: string, amount: int, currency: string, reason: ?string, fee: ?int, created: ?int}>, refunds: list<array{id: string, amount: int, currency: string, reason: ?string, charge: ?string, created: ?int}>}
+     */
+    public function fetchPaymentIntentReversals(string $paymentIntentId): array
+    {
+        $this->reversalFetches[] = $paymentIntentId;
+
+        return $this->reversals;
+    }
+
+    public function createRefund(array $params): string
+    {
+        return 're_test_fake';
+    }
+
+    /**
+     * @return array{status: string, payment_status: string, payment_intent: ?string, payment_intent_status: ?string}
+     */
+    public function fetchCheckoutSession(string $sessionId): array
+    {
+        $this->sessionFetches[] = $sessionId;
+
+        if ($this->beforeAnswering !== null) {
+            ($this->beforeAnswering)();
+        }
+
+        if ($this->sessionNotFound) {
+            throw StripeSessionNotFoundException::forSession($sessionId);
+        }
+
+        return $this->session;
+    }
+}
+
+/**
+ * An operator on `admin.commerce.test` and a console user holding the given
+ * permissions (ADR-0029) — `OrderAdminTest` and `LegacyOrderTest` (#295).
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function commerceOperator(array $permissions = ['platform.access-admin', 'commerce.view-orders', 'commerce.book-manual-payment']): array
+{
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.commerce.test'])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Operator Admin',
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $admin];
 }

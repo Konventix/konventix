@@ -50,6 +50,14 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * cancelled the first time a provider cannot answer for it. Null where no
  * attempt ever failed, and on every row written before the column existed.
  *
+ * `legacy_source`/`legacy_reference` mark a sale settled outside this
+ * instance and copied in by hand — an Eventula purchase (#295, ADR-0058).
+ * `legacy_source` names the system ("eventula"), `legacy_reference` that
+ * system's own identifier for the sale. Such an order is historical: it
+ * never draws a number from the gapless invoice series (ADR-0031), which
+ * begins with the first Konventix sale — `IssueInvoiceOnOrderPaid` skips
+ * it and `IssueInvoice` refuses it. Null on every order Konventix took.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $settles_type
@@ -66,6 +74,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $price_display
  * @property Carbon|null $paid_at
  * @property Carbon|null $first_failed_attempt_at
+ * @property string|null $legacy_source
+ * @property string|null $legacy_reference
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -90,7 +100,18 @@ class Order extends Model
         'tax_treatment',
         'price_display',
         'paid_at',
+        'legacy_source',
+        'legacy_reference',
     ];
+
+    /**
+     * Whether this sale was settled outside this instance (#295) — see
+     * the class docblock.
+     */
+    public function isLegacy(): bool
+    {
+        return $this->legacy_source !== null;
+    }
 
     /**
      * @return HasMany<OrderLine, $this>

@@ -42,6 +42,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * the payer must be able to find it beside the invoice it corrects. Default
  * empty array so every existing `ofOrder()` call site stays valid
  * (additive-only payload changes, global constraints D-BATCH-7).
+ *
+ * `settledExternally` (#295): set for an order copied in from a predecessor
+ * system (`Order::isLegacy()`). Such an order was paid elsewhere and carries
+ * no invoice of ours, so for it `invoiceNumber`, `documentUrl` and `payUrl`
+ * are null and `invoicePaid` false whatever `$invoice` holds — the page
+ * says where and when it was paid instead.
  */
 #[TypeScript]
 final class MyOrderData extends Data
@@ -65,6 +71,7 @@ final class MyOrderData extends Data
         public readonly ?string $documentUrl,
         public readonly array $lines,
         public readonly array $creditNotes = [],
+        public readonly ?MySettledExternallyData $settledExternally = null,
     ) {}
 
     /**
@@ -84,7 +91,14 @@ final class MyOrderData extends Data
             ? $firstLine->label
             : str_replace('_', ' ', ucfirst($order->settles_type));
 
-        $payLink = app(PayLink::class)->forOrder($order);
+        // #295: a legacy order never offers an invoice or a pay link, even
+        // if an invoice row sits beside it against every guard.
+        $legacy = $order->isLegacy();
+        if ($legacy) {
+            $invoice = null;
+        }
+
+        $payLink = $legacy ? null : app(PayLink::class)->forOrder($order);
         $productUrls = app(ProductPageUrls::class)->forVariantIds(
             $order->lines->where('settles_kind', 'product')->pluck('settles_ref'),
         );
@@ -120,6 +134,12 @@ final class MyOrderData extends Data
                 fn (CreditNote $creditNote): MyCreditNoteData => MyCreditNoteData::ofCreditNote($creditNote),
                 $creditNotes,
             ),
+            settledExternally: $legacy ? new MySettledExternallyData(
+                source: (string) $order->legacy_source,
+                // paid_at is always set on a legacy row; created_at is the
+                // fallback for a row written without it.
+                settledAt: ($order->paid_at ?? $order->created_at ?? now())->toIso8601String(),
+            ) : null,
         );
     }
 }
