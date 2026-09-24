@@ -174,6 +174,44 @@ python3 verify-users.py "$WORK/work/users.ndjson" "$WORK/kx-users.tsv"
 Erwartet: `verglichen: 253 Konten, Abweichungen: 0`. Jede Abweichung ist zu
 erklären, sonst gilt C12 (Abbruch).
 
+### 1.5 Zustimmungen
+
+Die importierten Konten sind nie durch ein Registrierungsformular gegangen
+und haben den Pflichttexten der Brand deshalb nie zugestimmt (#350). Dieser
+Schritt trägt die Zustimmung nach, datiert auf den Import und nicht auf einen
+Login, und schreibt sie erst, wenn es die Texte auch gibt — deshalb ein
+eigener Schritt statt eines Teils von 1.3.
+
+Voraussetzung: die Pflichttexte der Brand (oder des Betreibers) sind
+veröffentlicht und in Kraft. Sonst meldet der Befehl „nothing to grant", und
+die Konten werden wie bisher beim ersten Login gefragt.
+
+`granted_at` ist der Import-Zeitpunkt aus 1.3, in UTC. Die
+`created_at`-Spalten halten UTC, weil `APP_TIMEZONE` UTC ist:
+
+```bash
+psq -At -c "select to_char(max(created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from users where username <> 'operator-admin';"
+```
+
+Erst trocken, dann echt:
+
+```bash
+kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sxlan --granted-at=<Wert> --dry-run
+kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sxlan --granted-at=<Wert>
+```
+
+Erwartet: `member(s)` = `brand memberships` aus 1.4, und auf einer leeren
+Instanz `granted` = Mitglieder × Pflichtversionen. Ein zweiter Lauf meldet
+`Granted 0`. Eine Warnung „took effect after --granted-at" heißt, dass ein
+Text erst nach dem Import in Kraft trat — die Zeile wird trotzdem
+geschrieben; ob das so datiert sein soll, entscheidet der Betreiber.
+
+Gegenprüfung — `eventula-import` muss die ausgegebene Zahl sein:
+
+```bash
+psq -c "select capture_context, count(*) from consents group by 1;"
+```
+
 ### Was Schritt 1 bewusst nicht tut
 
 - **Kein Guthaben.** `credit_total` und die 213 `credit_log`-Zeilen bleiben in
@@ -184,6 +222,9 @@ erklären, sonst gilt C12 (Abbruch).
   Schritt (#158, C18) und der Point of no return.
 - **Keine Sitzungen, keine Tokens, keine Passwort-Resets.** Wer ein Passwort
   hatte, hat es weiter; der Rest kommt über Steam oder „Passwort vergessen".
+- **Keine Zustimmung ohne veröffentlichten Text, und keine erneute Zustimmung
+  über einen Widerruf.** 1.5 schreibt nur, was die Brand heute verlangt, und
+  wer einer Version schon zugestimmt oder sie widerrufen hat, bleibt unberührt.
 
 ## Schritt 2 — Events und Registrierungsarten
 

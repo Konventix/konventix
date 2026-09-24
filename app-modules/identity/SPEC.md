@@ -198,6 +198,13 @@ applies it to Fortify's register routes and to the social completion step,
 and the login page drops its "Sign up" link on the same answer. Account
 creation only: login and every existing account are untouched.
 
+A second doorway, `Platform\Legal\SignupLegalTexts` (#350), which Compliance
+binds: signup asks for each required text the brand names, one checkbox per
+version, and records the agreement together with the account. In the other
+direction Identity binds `Platform\Brands\BrandMemberLookup`, so Compliance's
+import grant learns who belongs to a brand without reading
+`brand_memberships` itself.
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand

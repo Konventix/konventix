@@ -41,6 +41,14 @@ what comes back (ADR-0004).
   `requires_consent` alone decides agreement versus information; there is no
   role column and no third role. `Support\CheckoutLegalTexts::forBrand()`
   stays the no-context call the #222 gap notice asks.
+- **Consent at signup and for imported accounts** (#350): Compliance answers
+  Platform's `Legal\SignupLegalTexts` with `Legal\PolicySignupLegalTexts`,
+  so a signup names each required version and records the agreement with the
+  account (`capture_context = signup`). `compliance:grant-imported-consents`
+  grants the same versions to the accounts the Eventula migration imported,
+  over Platform's `Brands\BrandMemberLookup` (Identity binds it): dated by
+  `--granted-at`, idempotent, and never over a consent already on record,
+  withdrawn ones included.
 - **The consent controls on every purchase path** (ADR-0066 §6.2, §6.3):
   one builder, `Support\ConsentContribution`, fills both slots —
   Commerce's `checkout.consent` and Registration's own

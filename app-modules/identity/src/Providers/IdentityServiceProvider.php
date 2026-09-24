@@ -25,6 +25,7 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
 use Konventix\Identity\Actions\CreateNewUser;
 use Konventix\Identity\Actions\ResetUserPassword;
+use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\Enums\AccountState;
@@ -62,6 +63,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -220,6 +222,11 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // importing User (ADR-0004, ADR-0068 §5). The resolver is a
         // singleton and keeps this instance; the lookup holds no state.
         $this->app->singleton(UserLocaleLookup::class, UsersTableLocaleLookup::class);
+
+        // Compliance's import grant asks who belongs to a brand without
+        // importing BrandMembership (ADR-0004, #350). The lookup holds no
+        // state and escapes the brand scope itself.
+        $this->app->singleton(BrandMemberLookup::class, BrandMembershipsMemberLookup::class);
 
         $this->registerSessionIndex();
     }

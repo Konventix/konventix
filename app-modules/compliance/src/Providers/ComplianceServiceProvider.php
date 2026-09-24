@@ -12,6 +12,7 @@ use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Compliance\Bindings\BindingContext;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Console\ApplyRetentionRulesCommand;
+use Konventix\Compliance\Console\GrantImportedConsentsCommand;
 use Konventix\Compliance\Console\SweepUnverifiedRequestsCommand;
 use Konventix\Compliance\Console\WatchSubjectRequestDeadlinesCommand;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
@@ -476,7 +477,8 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The retention sweep, the deadline watch, and the unverified request sweep.
+     * The retention sweep, the deadline watch, and the unverified request sweep,
+     * and the one-off import grant (#350, not scheduled).
      * Registered explicitly rather than by discovery: a sweep that silently
      * failed to register would look like "nothing is out of retention" rather
      * than like a bug.
@@ -484,7 +486,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ApplyRetentionRulesCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
+            $this->commands([ApplyRetentionRulesCommand::class, GrantImportedConsentsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

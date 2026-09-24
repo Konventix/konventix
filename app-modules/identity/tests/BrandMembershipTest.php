@@ -6,6 +6,7 @@ use Illuminate\Auth\Events\Login;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -94,4 +95,24 @@ it('records the membership when built from another container, the way Octane\'s 
     $listener->handle(new Login('web', $user, false));
 
     expect(BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->count())->toBe(1);
+});
+
+it('names every member of a brand and nobody else', function (): void {
+    $a = Brand::factory()->create();
+    $b = Brand::factory()->create();
+    $first = User::factory()->create();
+    $second = User::factory()->create();
+    $elsewhere = User::factory()->create();
+
+    BrandMembership::factory()->create(['user_id' => $second->getKey(), 'brand_id' => $a->getKey()]);
+    BrandMembership::factory()->create(['user_id' => $first->getKey(), 'brand_id' => $a->getKey()]);
+    BrandMembership::factory()->create(['user_id' => $elsewhere->getKey(), 'brand_id' => $b->getKey()]);
+
+    $expected = [(string) $first->getKey(), (string) $second->getKey()];
+    sort($expected);
+
+    // A console run carries a different ambient brand, or none at all.
+    $this->withBrand($b);
+
+    expect(app(BrandMemberLookup::class)->userIdsOf($a->getKey()))->toBe($expected);
 });
