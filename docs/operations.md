@@ -1031,6 +1031,23 @@ Nothing else revokes a link inside its 30 days, and a link grants read and
 reply on **one** report. Once the retention sweep has purged a report, its
 link answers 404 and a re-issue sends nothing.
 
+## Releasing a version
+
+A release is a tag on `main`; the tag pipeline consists of one job,
+`release:image`, which renames the commit's already-published `sha-…`
+image to the version (since #345 it no longer rebuilds or retests the
+commit). So: merge into `main`, wait until main's `publish:image` job is
+green, then push the annotated tag. A tag pushed on a commit whose image
+main has not published yet fails `release:image` with a message that
+says so; wait for main and retry the job — nothing is half-released. The
+security scanners (`gitlab-advanced-sast`, `gemnasium-dependency_scanning`)
+run automatically on every `main` push and advisory; `semgrep-sast` stays
+a manual job because it must never run beside advanced SAST on one ref.
+The chart follows: sync the observability copy if dashboards or alert
+rules changed, bump `Chart.yaml`, merge, tag; dev pulls any `0.x` chart
+within five minutes, and after every rollout run the post-rollout
+backfills listed under **Backfilling the ticket's read models**.
+
 ## Backup and restore
 
 The targets, the accepted risk and the restore order are ADR-0070; the
