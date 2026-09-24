@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Realtime;
 
+use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Config\Repository;
 use Konventix\Platform\Models\Brand;
@@ -56,14 +57,22 @@ class BrandBroadcasting
             return;
         }
 
-        $this->config->set('broadcasting.connections.reverb', [
-            ...$connection,
-            ...$credentials,
-        ]);
+        $merged = [...$connection, ...$credentials];
 
-        // The manager caches the constructed Pusher client per connection;
-        // without the purge, the first brand's credentials would sign every
-        // later broadcast on this worker.
-        $this->broadcastManager->purge('reverb');
+        $this->config->set('broadcasting.connections.reverb', $merged);
+
+        // The manager caches the constructed driver per connection, so the
+        // first brand's credentials would otherwise sign every later
+        // broadcast on this worker. purge('reverb') used to force a rebuild,
+        // but that discards the PusherBroadcaster instance together with the
+        // channel registrations routes/channels.php put on it, and every
+        // later /broadcasting/auth on any channel then fails to match
+        // (#346). Swap the Pusher client on the existing driver instead —
+        // the registered channels are untouched.
+        $broadcaster = $this->broadcastManager->driver('reverb');
+
+        if ($broadcaster instanceof PusherBroadcaster) {
+            $broadcaster->setPusher($this->broadcastManager->pusher($merged));
+        }
     }
 }

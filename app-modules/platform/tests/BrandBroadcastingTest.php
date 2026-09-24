@@ -2,9 +2,15 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Konventix\Community\Broadcasting\RoomChannel;
+use Konventix\Community\Models\Room;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Realtime\BrandBroadcasting;
 
 /**
  * ADR-0025: current brand ⇒ current brand's Reverb app. A broadcast fired
@@ -52,4 +58,60 @@ it('shares the brand\'s theme tokens with the root template', function (): void 
     $this->get('http://themed.test/token-probe')
         ->assertOk()
         ->assertJson(['accent' => 'hsl(210 90% 45%)']);
+});
+
+// #346: `apply()` used to call `BroadcastManager::purge('reverb')` to force a
+// rebuild of the Pusher client, which discards the whole PusherBroadcaster
+// instance — the registered channels on it, `routes/channels.php`'s two
+// among them, are gone with it. phpunit.xml sets BROADCAST_CONNECTION=null,
+// so this application booted with 'null' as the default and routes/
+// channels.php registered its channels there, not on 'reverb' — flipping the
+// default and re-requiring the same file here is what actually puts
+// Community's and the notification bell's channels on the 'reverb'
+// connection this test then exercises, exactly as production's
+// BROADCAST_CONNECTION=reverb does at boot.
+it('keeps the registered channels when a brand\'s credentials are applied', function (): void {
+    config(['broadcasting.default' => 'reverb']);
+    require base_path('routes/channels.php');
+
+    Broadcast::channel('probe.{id}', fn (): bool => true);
+
+    $brand = Brand::factory()->create();
+
+    app(BrandBroadcasting::class)->useBrand($brand);
+
+    $patterns = Broadcast::connection('reverb')->getChannels()->keys()->all();
+
+    expect($patterns)
+        ->toContain('probe.{id}')
+        ->toContain(RoomChannel::PATTERN)
+        ->toContain('Konventix.Identity.Models.User.{id}');
+});
+
+// The operator's own repro: an admitted participant's subscription to the
+// shoutbox's room channel through the real `/broadcasting/auth` route,
+// after `ResolveBrand` has already called `useBrand()` once for this
+// request. Before the fix this 403'd on every brand host, on every private
+// channel, because the purge left nothing registered to match against
+// (Broadcaster::verifyUserCanAccessChannel(), Broadcaster.php:129) even
+// though RoomChannel::join() itself would have returned true.
+it('authorises an admitted person for the room channel through the broadcast controller after useBrand', function (): void {
+    config(['broadcasting.default' => 'reverb']);
+    require base_path('routes/channels.php');
+
+    $brand = Brand::factory()->withDomain('community-auth.test')->create();
+    $this->withBrand($brand);
+    $this->activateModule('community', $brand);
+
+    $eventId = (string) Str::ulid();
+    $room = Room::factory()->create(['subject_id' => $eventId]);
+
+    $admitted = User::factory()->create();
+    event(hubAdmitted($brand->getKey(), $admitted->id, $eventId));
+    $this->actingAs($admitted);
+
+    $this->post('http://community-auth.test/broadcasting/auth', [
+        'channel_name' => 'private-'.RoomChannel::nameFor($room->id),
+        'socket_id' => '123.456',
+    ])->assertOk();
 });
