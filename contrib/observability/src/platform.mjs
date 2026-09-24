@@ -1,6 +1,6 @@
 import { dashboard, row, stat, timeseries, stateTimeline, prom, textbox, thresholds } from './lib.mjs';
 
-const J = 'job="$release"';
+const J = 'job="$release", namespace="$namespace"';
 const K = 'namespace="$namespace", pod=~"$release-.*"';
 
 const healthMappings = [
@@ -109,7 +109,7 @@ export default dashboard({
             timeseries('Unavailable replicas', [prom(`kube_deployment_status_replicas_unavailable{namespace="$namespace", deployment=~"$release-.*"}`, '{{deployment}}')]),
         ]),
         row('Database', [
-            stat('Hours since last backup', [prom(`(time() - max(cnpg_collector_last_available_backup_timestamp{namespace="$namespace", pod=~"$release-db-.*"})) / 3600`)], { unit: 'h', decimals: 1, thresholds: thresholds('green', [24, 'orange'], [26, 'red']), w: 6 }),
+            stat('Hours since last backup', [prom(`(time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="$namespace", pod=~"$release-db-.*"})) / 3600`)], { unit: 'h', decimals: 1, thresholds: thresholds('green', [24, 'orange'], [26, 'red']), w: 6 }),
             stat('WAL archiving', [prom(`max(cnpg_pg_stat_archiver_last_failed_time{namespace="$namespace", pod=~"$release-db-.*"} > bool cnpg_pg_stat_archiver_last_archived_time{namespace="$namespace", pod=~"$release-db-.*"})`)], { w: 6, thresholds: thresholds('green', [1, 'red']), description: '1 when the last archive attempt failed after the last success.' }),
             timeseries('Replication lag', [prom(`cnpg_pg_replication_lag{namespace="$namespace", pod=~"$release-db-.*"}`, '{{pod}}')], { unit: 's', w: 12 }),
         ]),
