@@ -90,7 +90,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_build_info{job=\"$release\"}",
+          "expr": "konventix_build_info{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{version}}",
           "range": true
         }
@@ -145,7 +145,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(rate(konventix_http_requests_total{job=\"$release\"}[5m]))",
+          "expr": "sum(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\"}[5m]))",
           "legendFormat": "",
           "range": true
         }
@@ -200,7 +200,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(rate(konventix_http_requests_total{job=\"$release\", status=~\"5..\"}[5m])) / sum(rate(konventix_http_requests_total{job=\"$release\"}[5m]))",
+          "expr": "sum(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\", status=~\"5..\"}[5m])) / sum(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\"}[5m]))",
           "legendFormat": "",
           "range": true
         }
@@ -262,7 +262,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\", route=\"commerce.cart.checkout\"}[10m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\", namespace=\"$namespace\", route=\"commerce.cart.checkout\"}[10m])))",
           "legendFormat": "",
           "range": true
         }
@@ -324,7 +324,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "max(konventix_queue_oldest_pending_job_age{job=\"$release\"})",
+          "expr": "max(konventix_queue_oldest_pending_job_age{job=\"$release\", namespace=\"$namespace\"})",
           "legendFormat": "",
           "range": true
         }
@@ -386,7 +386,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_log_records_total{job=\"$release\", level=~\"error|critical|alert|emergency\"}[$__range]))",
+          "expr": "sum(increase(konventix_log_records_total{job=\"$release\", namespace=\"$namespace\", level=~\"error|critical|alert|emergency\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -444,7 +444,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_platform_hub_views_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_platform_hub_views_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -499,7 +499,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (module) (increase(konventix_platform_hub_card_failures_total{job=\"$release\"}[$__range]))",
+          "expr": "sum by (module) (increase(konventix_platform_hub_card_failures_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "{{module}}",
           "range": true
         }
@@ -558,7 +558,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_agenda_items_published_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_agenda_items_published_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -626,7 +626,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (class) (label_replace(rate(konventix_http_requests_total{job=\"$release\"}[5m]), \"class\", \"$1xx\", \"status\", \"(.)..\"))",
+          "expr": "sum by (class) (label_replace(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\"}[5m]), \"class\", \"$1xx\", \"status\", \"(.)..\"))",
           "legendFormat": "{{class}}",
           "range": true
         }
@@ -680,7 +680,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\", namespace=\"$namespace\"}[5m])))",
           "legendFormat": "p50 {{route}}",
           "range": true
         },
@@ -690,7 +690,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{job=\"$release\", namespace=\"$namespace\"}[5m])))",
           "legendFormat": "p95 {{route}}",
           "range": true
         }
@@ -744,7 +744,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (route) (rate(konventix_http_requests_total{job=\"$release\", status=~\"5..\"}[5m])) * 60",
+          "expr": "sum by (route) (rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\", status=~\"5..\"}[5m])) * 60",
           "legendFormat": "{{route}}",
           "range": true
         }
@@ -811,7 +811,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_current_workload{job=\"$release\"}",
+          "expr": "konventix_horizon_current_workload{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}}",
           "range": true
         }
@@ -865,7 +865,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_queue_oldest_pending_job_age{job=\"$release\"}",
+          "expr": "konventix_queue_oldest_pending_job_age{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}}",
           "range": true
         }
@@ -919,7 +919,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (queue) (rate(konventix_queue_jobs_processed_total{job=\"$release\"}[5m])) * 60",
+          "expr": "sum by (queue) (rate(konventix_queue_jobs_processed_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
           "legendFormat": "{{queue}} processed",
           "range": true
         },
@@ -929,7 +929,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (queue) (rate(konventix_queue_jobs_failed_total{job=\"$release\"}[5m])) * 60",
+          "expr": "sum by (queue) (rate(konventix_queue_jobs_failed_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
           "legendFormat": "{{queue}} failed",
           "range": true
         }
@@ -983,7 +983,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_current_processes{job=\"$release\"}",
+          "expr": "konventix_horizon_current_processes{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}}",
           "range": true
         }
@@ -1037,7 +1037,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_status{job=\"$release\"}",
+          "expr": "konventix_horizon_status{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1096,7 +1096,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_master_supervisors{job=\"$release\"}",
+          "expr": "konventix_horizon_master_supervisors{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1154,7 +1154,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_jobs_per_minute{job=\"$release\"}",
+          "expr": "konventix_horizon_jobs_per_minute{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1208,7 +1208,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_recent_jobs{job=\"$release\"}",
+          "expr": "konventix_horizon_recent_jobs{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1263,7 +1263,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_failed_recent_jobs{job=\"$release\"}",
+          "expr": "konventix_horizon_failed_recent_jobs{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1321,7 +1321,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_horizon_failed_jobs_per_hour{job=\"$release\"}",
+          "expr": "konventix_horizon_failed_jobs_per_hour{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1379,7 +1379,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_queue_size{job=\"$release\"}",
+          "expr": "konventix_queue_size{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}} size",
           "range": true
         },
@@ -1389,7 +1389,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_queue_pending_jobs{job=\"$release\"}",
+          "expr": "konventix_queue_pending_jobs{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}} pending",
           "range": true
         },
@@ -1399,7 +1399,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_queue_reserved_jobs{job=\"$release\"}",
+          "expr": "konventix_queue_reserved_jobs{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}} reserved",
           "range": true
         },
@@ -1409,7 +1409,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_queue_delayed_jobs{job=\"$release\"}",
+          "expr": "konventix_queue_delayed_jobs{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{queue}} delayed",
           "range": true
         }
@@ -1476,7 +1476,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_health_check_status{job=\"$release\"}",
+          "expr": "konventix_health_check_status{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{check}}",
           "range": true
         }
@@ -1558,7 +1558,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "time() - konventix_schedule_last_heartbeat_timestamp_seconds{job=\"$release\"}",
+          "expr": "time() - konventix_schedule_last_heartbeat_timestamp_seconds{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -1613,7 +1613,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (level) (rate(konventix_log_records_total{job=\"$release\"}[5m])) * 60",
+          "expr": "sum by (level) (rate(konventix_log_records_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
           "legendFormat": "{{level}}",
           "range": true
         }
@@ -1680,7 +1680,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_consent_prompts_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_consent_prompts_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -1735,7 +1735,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_consent_grants_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_consent_grants_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -1790,7 +1790,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "1 - sum(increase(konventix_consent_grants_total{job=\"$release\"}[$__range])) / sum(increase(konventix_consent_prompts_total{job=\"$release\"}[$__range]))",
+          "expr": "1 - sum(increase(konventix_consent_grants_total{job=\"$release\", namespace=\"$namespace\"}[$__range])) / sum(increase(konventix_consent_prompts_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -1853,7 +1853,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(konventix_outstanding_contract_subjects{job=\"$release\"})",
+          "expr": "sum(konventix_outstanding_contract_subjects{job=\"$release\", namespace=\"$namespace\"})",
           "legendFormat": "",
           "range": true
         }
@@ -1908,7 +1908,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_consent_withdrawals_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_consent_withdrawals_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -1962,7 +1962,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_entry_condition_decisions_total{job=\"$release\", state=\"refused\", source=\"door\"}[$__range]))",
+          "expr": "sum(increase(konventix_entry_condition_decisions_total{job=\"$release\", namespace=\"$namespace\", state=\"refused\", source=\"door\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -2021,7 +2021,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (surface, reason) (increase(konventix_consent_prompts_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (surface, reason) (increase(konventix_consent_prompts_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{surface}} {{reason}}",
           "range": true
         }
@@ -2075,7 +2075,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (surface) (increase(konventix_consent_prompts_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (surface) (increase(konventix_consent_prompts_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{surface}} prompted",
           "range": true
         },
@@ -2085,7 +2085,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (surface) (increase(konventix_consent_grants_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (surface) (increase(konventix_consent_grants_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{surface}} granted",
           "range": true
         }
@@ -2140,7 +2140,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (brand, kind) (increase(konventix_policy_binding_matches_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (brand, kind) (increase(konventix_policy_binding_matches_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{brand}} {{kind}}",
           "range": true
         }
@@ -2195,7 +2195,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_outstanding_contract_subjects{job=\"$release\"}",
+          "expr": "konventix_outstanding_contract_subjects{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{brand}}",
           "range": true
         }
@@ -2249,7 +2249,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (verification) (increase(konventix_entry_condition_assertions_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (verification) (increase(konventix_entry_condition_assertions_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "asserted {{verification}}",
           "range": true
         },
@@ -2259,7 +2259,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (state, source) (increase(konventix_entry_condition_decisions_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (state, source) (increase(konventix_entry_condition_decisions_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{state}} at the {{source}}",
           "range": true
         }
@@ -2326,7 +2326,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_support_requests_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_support_requests_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -2381,7 +2381,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_support_requests_total{job=\"$release\", category=\"purchase_affected\"}[$__range]))",
+          "expr": "sum(increase(konventix_support_requests_total{job=\"$release\", namespace=\"$namespace\", category=\"purchase_affected\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -2440,7 +2440,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(konventix_support_requests_open{job=\"$release\"})",
+          "expr": "sum(konventix_support_requests_open{job=\"$release\", namespace=\"$namespace\"})",
           "legendFormat": "",
           "range": true
         }
@@ -2495,7 +2495,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_support_requests_unseen_oldest_age_seconds{job=\"$release\"}",
+          "expr": "konventix_support_requests_unseen_oldest_age_seconds{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "",
           "range": true
         }
@@ -2554,7 +2554,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (category) (increase(konventix_support_requests_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (category) (increase(konventix_support_requests_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{category}}",
           "range": true
         }
@@ -2608,7 +2608,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_support_requests_open{job=\"$release\"}",
+          "expr": "konventix_support_requests_open{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{brand}}",
           "range": true
         }
@@ -2663,7 +2663,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (state) (increase(konventix_support_request_transitions_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (state) (increase(konventix_support_request_transitions_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "into {{state}}",
           "range": true
         }
@@ -2730,7 +2730,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_community_messages_posted_total{job=\"$release\"}[$__range]))",
+          "expr": "sum(increase(konventix_community_messages_posted_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -2785,7 +2785,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_community_shoutbox_broadcasts_total{job=\"$release\", outcome=\"failed\"}[$__range]))",
+          "expr": "sum(increase(konventix_community_shoutbox_broadcasts_total{job=\"$release\", namespace=\"$namespace\", outcome=\"failed\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -2844,7 +2844,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (brand) (increase(konventix_community_messages_posted_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (brand) (increase(konventix_community_messages_posted_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{brand}}",
           "range": true
         }
@@ -2898,7 +2898,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{job=\"$release\"}[5m])) * 60",
+          "expr": "sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
           "legendFormat": "{{brand}} {{outcome}}",
           "range": true
         }
@@ -2966,7 +2966,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(konventix_competition_disputes_open{job=\"$release\"})",
+          "expr": "sum(konventix_competition_disputes_open{job=\"$release\", namespace=\"$namespace\"})",
           "legendFormat": "",
           "range": true
         }
@@ -3025,7 +3025,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(konventix_competition_score_entries_unverified{job=\"$release\"})",
+          "expr": "sum(konventix_competition_score_entries_unverified{job=\"$release\", namespace=\"$namespace\"})",
           "legendFormat": "",
           "range": true
         }
@@ -3080,7 +3080,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum(increase(konventix_competition_matches_total{job=\"$release\", state=\"finished\"}[$__range]))",
+          "expr": "sum(increase(konventix_competition_matches_total{job=\"$release\", namespace=\"$namespace\", state=\"finished\"}[$__range]))",
           "legendFormat": "",
           "range": true
         }
@@ -3135,7 +3135,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_competition_disputes_open{job=\"$release\"}",
+          "expr": "konventix_competition_disputes_open{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{brand}}",
           "range": true
         }
@@ -3189,7 +3189,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (state) (increase(konventix_competition_entrants_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (state) (increase(konventix_competition_entrants_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{state}}",
           "range": true
         }
@@ -3244,7 +3244,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (state) (increase(konventix_competition_matches_total{job=\"$release\"}[1h]))",
+          "expr": "sum by (state) (increase(konventix_competition_matches_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{state}}",
           "range": true
         }
@@ -3299,7 +3299,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "konventix_competition_score_entries_unverified{job=\"$release\"}",
+          "expr": "konventix_competition_score_entries_unverified{job=\"$release\", namespace=\"$namespace\"}",
           "legendFormat": "{{brand}}",
           "range": true
         }
@@ -3595,7 +3595,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "(time() - max(cnpg_collector_last_available_backup_timestamp{namespace=\"$namespace\", pod=~\"$release-db-.*\"})) / 3600",
+          "expr": "(time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace=\"$namespace\", pod=~\"$release-db-.*\"})) / 3600",
           "legendFormat": "",
           "range": true
         }

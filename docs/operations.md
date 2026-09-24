@@ -1194,7 +1194,11 @@ the sale dashboard's "Seconds since hold sweep" stat shows the same age.
 
 ### KonventixDatabaseBackupMissing
 
-No CNPG backup completed in 26 hours. `kubectl -n konventix get backups`
+No CNPG backup completed in 26 hours. The rule reads the Barman Cloud
+plugin's `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp`
+(the platform backs up through the plugin; CNPG's own
+`cnpg_collector_last_available_backup_timestamp` stays 0 there).
+`kubectl -n konventix get backups`
 and the CNPG cluster's status show the last attempt and its error; the
 object store credentials are the usual cause. WAL archiving may still be
 fine (next alert) but point-in-time recovery needs a base backup.

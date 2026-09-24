@@ -1,13 +1,13 @@
 import { dashboard, row, stat, timeseries, prom, textbox, thresholds } from './lib.mjs';
 
-const J = 'job="$release"';
+const J = 'job="$release", namespace="$namespace"';
 
 export default dashboard({
     uid: 'konventix-sale',
     title: 'Konventix Sale',
     description: 'Orders, payments, webhooks, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'sale'],
-    variables: [textbox('release', 'konventix', 'Helm release')],
+    variables: [textbox('namespace', 'konventix', 'Namespace'), textbox('release', 'konventix', 'Helm release')],
     refresh: '15s',
     from: 'now-1h',
     rows: [
