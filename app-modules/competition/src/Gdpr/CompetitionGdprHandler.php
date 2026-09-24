@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Gdpr;
 
+use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Enums\TeamRole;
-use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeamMember;
-use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\LinkedIdentity;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
@@ -33,6 +32,21 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * than ULIDs: the `ParticipantProfile` row, which carries a display name and
  * a username, and the interested-list rows, whose free-text note the person
  * wrote themselves and which are public on the competition page.
+ *
+ * **The `ParticipantProfile` row is tombstoned, not deleted** (#336, amending
+ * this docblock's earlier wording): it stays with `anonymized_at` set,
+ * `display_name` becomes the dash every other "nobody's here yet" fallback in
+ * this module already renders, and `username` goes null. A delete let
+ * Registration's `registration:announce-standing` and Admission's
+ * `admission:announce-ownership` — both backfills that restate a person by
+ * ULID for a row this module may never have projected a name for —
+ * recreate the row on their next run, bringing an erased person's name back
+ * into every roster and public page they had ever appeared on.
+ * `ParticipantProfile::isErased()` is what every writer of a `user_id` or
+ * `holder_user_id` in this module now checks first, and `Actions\ForgetPerson`
+ * is the one place that both this method and `Listeners\ForgetAnonymizedParticipant`
+ * — Identity's `UserAnonymized`, the second way this module learns of an
+ * erasure — call to do it, so the two cannot drift apart.
  *
  * The third is `competition_admission_presence.holder_user_id`, which is a
  * user ULID — the one place this module records that a named person was
@@ -195,9 +209,12 @@ final class CompetitionGdprHandler implements GdprHandler
             return;
         }
 
-        // The name read model and the public notes — see the class docblock
-        // for what is deliberately left standing.
-        ParticipantProfile::query()->whereKey($subject->userId)->delete();
+        // The name read model becomes a tombstone rather than a delete
+        // (#336) — see the class docblock for why, and `Actions\ForgetPerson`
+        // for the eligibility and door-presence statements this also runs,
+        // shared with `Listeners\ForgetAnonymizedParticipant` so the two
+        // paths that forget a person cannot drift apart.
+        ForgetPerson::forever($subject->userId, now());
 
         $this->handOverCaptaincy($subject->userId);
 
@@ -210,22 +227,6 @@ final class CompetitionGdprHandler implements GdprHandler
         LinkedIdentity::query()
             ->where('user_id', $subject->userId)
             ->delete();
-
-        // Who may enter (D-CMP-05): a projection of Registration's data, whose
-        // own handler tombstones the registration. The row stays so the
-        // registration keeps its place; the person leaves it, the shape
-        // Resources' `resource_claims.registrant_user_id` has.
-        EligibleRegistration::withoutBrandScope()
-            ->where('user_id', $subject->userId)
-            ->update(['user_id' => null]);
-
-        // The door read model follows Admission's own tombstone: the row
-        // stays — the scan is the admission's — the person leaves it. The
-        // roster check matches on `holder_user_id`, so nulling it is also
-        // what stops the projection counting them.
-        AdmissionPresence::withoutBrandScope()
-            ->where('holder_user_id', $subject->userId)
-            ->update(['holder_user_id' => null]);
 
         // The results trail: the rows are the competition's history, the
         // person who submitted, verified, rejected, reported or acted on
@@ -265,15 +266,17 @@ final class CompetitionGdprHandler implements GdprHandler
         foreach ($captaincies as $captaincy) {
             $captaincy->forceFill(['role' => TeamRole::Member])->save();
 
-            // Never to a member erased earlier: their profile went with the
-            // erasure (every account gets one at registration), and the
-            // captaincy would land on a forgotten account again (fix wave A
-            // round 2, M-e).
+            // Never to a member erased earlier: since #336 their profile is
+            // a tombstone rather than a deleted row, so the successor query
+            // excludes it by `anonymized_at` explicitly — a plain "the
+            // profile exists" check stopped meaning "was never erased" the
+            // moment erasure stopped deleting the row (fix wave A round 2,
+            // M-e, amended for #336).
             /** @var CompetitionTeamMember|null $successor */
             $successor = CompetitionTeamMember::withoutBrandScope()
                 ->where('competition_team_id', $captaincy->competition_team_id)
                 ->where('user_id', '!=', $userId)
-                ->whereIn('user_id', ParticipantProfile::query()->select('user_id'))
+                ->whereIn('user_id', ParticipantProfile::query()->whereNull('anonymized_at')->select('user_id'))
                 ->orderBy('created_at')
                 ->orderBy('id')
                 ->first();

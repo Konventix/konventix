@@ -67,10 +67,13 @@ class NavigationRegistry
                 || ($brand !== null && Feature::for($brand)->active($item->feature)))
             ->filter(fn (NavigationItem $item): bool => $item->permission === null
                 || auth()->user()?->can($item->permission) === true)
-            ->sortBy([
-                fn (NavigationItem $a, NavigationItem $b): int => $a->order <=> $b->order,
-                fn (NavigationItem $a, NavigationItem $b): int => strcmp($a->label, $b->label),
-            ])
+            // Equal-`order` entries tie-break on registration order, not the
+            // label: `$key` is the position `add()` gave the item in
+            // `$items`, which `filter()` preserves untouched (#338) — a
+            // label is a translation key a copy edit can reword, and two
+            // entries whose keys sort the other way than their English
+            // labels must still land in the order they were registered in.
+            ->sortBy(fn (NavigationItem $item, int $key): array => [$item->order, $key])
             ->values();
     }
 

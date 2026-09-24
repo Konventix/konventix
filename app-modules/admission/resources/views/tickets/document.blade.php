@@ -8,8 +8,13 @@
     Semantic theming (ADR-0008) does not apply here, matching the badge
     and the invoice.
 
-    One `.ticket-page` per admission, `page-break-before` on every page
-    after the first so dompdf never adds a trailing blank page.
+    One `.ticket-page` per admission (`tickets/page.blade.php`), each in its
+    holder's locale, `page-break-before` on every page after the first so
+    dompdf never adds a trailing blank page. `$pages` arrives here already
+    rendered — plain HTML strings, one per admission — because the renderer
+    is what opens each page's locale window, not this template (M7, #338).
+
+    @var list<string> $pages
 
     Watermark stacking (§4.3): all three layers are full-page,
     absolutely-positioned siblings with no `z-index`, so dompdf paints
@@ -26,10 +31,10 @@
     of the opaque QR box too.
 --}}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
-    <title>Ticket</title>
+    <title>{{ __('Ticket') }}</title>
     <style>
         @page { margin: 0; }
         body { margin: 0; font-family: 'DejaVu Sans', sans-serif; color: #111827; }
@@ -172,75 +177,12 @@
     </style>
 </head>
 <body>
-@foreach ($pages as $page)
-    <div class="ticket-page" style="{{ $loop->first ? '' : 'page-break-before: always;' }}">
-        <div class="watermark-layer">{!! $page['watermarkHtml'] !!}</div>
-
-        <div class="testsystem-layer">{!! $page['testSystemHtml'] !!}</div>
-
-        <div class="content">
-            <div class="event-band{{ $page['banner'] !== null ? ' with-banner' : '' }}">
-                @if ($page['banner'] !== null)
-                    <div class="banner" style="background-image: url('{{ $page['banner'] }}');"></div>
-                @endif
-
-                <div class="info">
-                    <div class="event-name">{{ $page['eventName'] ?? __('Event details unavailable') }}</div>
-
-                    @if ($page['eventWhen'] !== null)
-                        <div class="event-when">{{ $page['eventWhen'] }}</div>
-                    @endif
-
-                    @if ($page['venueLabel'] !== null)
-                        <div class="venue">{{ $page['venueLabel'] }}</div>
-                    @endif
-                </div>
-
-                <div class="brand-mark">
-                    @if ($page['brandLogo'] !== null)
-                        <img class="logo" src="{{ $page['brandLogo'] }}" alt="">
-                    @endif
-                </div>
-            </div>
-
-            <div class="holder-band">
-                <div class="qr-box"><img src="{{ $page['qr'] }}" alt=""></div>
-
-                @if ($page['holderName'] === 'Unassigned')
-                    <div class="holder-name unassigned">{{ __('Unassigned') }}</div>
-                @else
-                    <div class="holder-name">{{ $page['holderName'] }}</div>
-                @endif
-
-                <div class="role-badge">{{ $page['role'] }}</div>
-                @if ($page['seatLabel'] !== null)
-                    <div class="seat-line">{{ __('Seat') }}: {{ $page['seatLabel'] }}</div>
-                @endif
-
-                {{-- ADR-0066 §9.3: what the door will ask this holder for.
-                     The condition's name and its document hint, nothing
-                     else — the declaration the registrant made stays in
-                     their own record (spec §11). The badge prints none of
-                     this (D-ADM-07). --}}
-                @foreach ($page['entryConditions'] as $condition)
-                    <div class="condition-line">
-                        {{ $condition['label'] }}@if ($condition['documentHint'] !== null) &mdash; {{ $condition['documentHint'] }} @endif
-                    </div>
-                @endforeach
-                <div class="valid-range">{{ $page['validRange'] }}</div>
-                <div class="door-code">{{ __('Door code') }}: {{ $page['doorCode'] }}</div>
-            </div>
-
-            <div class="footer-band">
-                <div class="line">{{ __('Issued by') }} {{ $page['operatorLegalName'] }} &middot; {{ $page['brandName'] }}</div>
-                <div class="line ticket-id">{{ __('Ticket ID') }}: {{ $page['admissionId'] }}</div>
-                {{-- Out of scope (§12): the full purchase conditions are
-                     deliberately not printed — the buyer already consented
-                     at checkout, and reprinting them here would add pages. --}}
-                <div class="line">{{ __('Full terms: see the confirmation you received when you registered.') }}</div>
-            </div>
-        </div>
-    </div>
+{{-- Each entry is already a fully rendered page (ADR-0068 §6, M7 #338):
+     `TicketDocumentRenderer` renders `admission::tickets.page` itself, inside
+     that page's own `Locales::within()`, so this template never opens a
+     locale window and never sees per-page data. --}}
+@foreach ($pages as $renderedPage)
+    {!! $renderedPage !!}
 @endforeach
 </body>
 </html>

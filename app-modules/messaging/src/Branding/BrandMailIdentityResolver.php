@@ -60,11 +60,17 @@ final class BrandMailIdentityResolver
     }
 
     /**
-     * `legalName · addressLine, postalCode city · USt-IdNr. vatId`, each
-     * part omitted when absent. A brand with no operator (seed data, a test
-     * fixture) degrades to the brand name rather than failing a send over a
-     * missing legal identity — `OperatorSettings::sellerForBrand()` throws
-     * exactly for that case.
+     * `legalName · addressLine, postalCode city · <VAT ID label> vatId`,
+     * each part omitted when absent. A brand with no operator (seed data, a
+     * test fixture) degrades to the brand name rather than failing a send
+     * over a missing legal identity — `OperatorSettings::sellerForBrand()`
+     * throws exactly for that case.
+     *
+     * `__('VAT ID')` (#338) must run inside the rendered message's own
+     * locale — `MailChannel::send()` wraps this whole resolution in
+     * `Locales::within($rendered->locale, …)`, since `for()` runs after
+     * `TemplateRenderer` has already returned and its own locale window has
+     * closed.
      */
     private function sellerLine(string $brandId, string $brandName): string
     {
@@ -89,7 +95,7 @@ final class BrandMailIdentityResolver
         }
 
         if ($seller->vatId !== null) {
-            $parts[] = 'USt-IdNr. '.$seller->vatId;
+            $parts[] = __('VAT ID').' '.$seller->vatId;
         }
 
         return implode(' · ', $parts);

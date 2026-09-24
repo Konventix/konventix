@@ -34,11 +34,22 @@ use Konventix\Identity\Events\UserRegistered;
  * reason the eligibility projection is not (ADR-0003): a brand switching
  * tournaments on mid-event must find the names already there, or every
  * roster would read as dashes until each person edited their profile.
+ *
+ * **A tombstone is never revived** (#336). Identity still emits
+ * `UserProfileUpdated` for nobody once a person is erased, but a queued
+ * event already in flight when the erasure landed, or a replay, must not
+ * overwrite `ParticipantProfile::isErased()`'s row with a live name again —
+ * that is exactly the gap `Listeners\ForgetAnonymizedParticipant` exists to
+ * close for the other two projections, and this one guards the same way.
  */
 final class ProjectParticipantProfile
 {
     public function handle(UserRegistered|UserProfileUpdated $event): void
     {
+        if (ParticipantProfile::isErased($event->userId)) {
+            return;
+        }
+
         $attributes = $event instanceof UserProfileUpdated
             ? [
                 'display_name' => $event->displayName,

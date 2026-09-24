@@ -118,6 +118,24 @@ it('backs up to a disk the application does not write to', function (): void {
         ->and(config('backup.backup.destination.disks'))->not->toContain(config('filesystems.invoices_disk'));
 });
 
+it('monitors the disk it backs up to', function (): void {
+    // The health check must watch wherever BACKUP_DESTINATION_DISK actually
+    // points (#137) — a hard-coded disk name here silently stops monitoring
+    // the moment the destination moves.
+    expect(config('backup.monitor_backups.0.disks'))->toBe(config('backup.backup.destination.disks'));
+});
+
+it('knows a backups disk that is not one the application writes to', function (): void {
+    // The chart's local-disk mode needs a disk to name for
+    // BACKUP_DESTINATION_DISK that is not media/invoices/exports (#137) — a
+    // backup living on the same storage it backs up would not survive that
+    // storage's loss.
+    expect(config('filesystems.disks.backups.driver'))->toBe('s3')
+        ->and('backups')->not->toBe(config('filesystems.media_disk'))
+        ->and('backups')->not->toBe(config('filesystems.invoices_disk'))
+        ->and('backups')->not->toBe(config('filesystems.exports_disk'));
+});
+
 it('installs sentry inert, so nothing leaves a development machine', function (): void {
     // Installed and wired into the exception handler, but with no DSN it
     // reports nowhere — which is the correct state until the data-protection

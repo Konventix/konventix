@@ -173,9 +173,9 @@ it('refuses an outcome that is neither confirmed nor refused', function (): void
 
 it('prints the condition and its hint on the ticket, and renders a stamped admission', function (): void {
 
-    $html = view('admission::tickets.document', ['pages' => [ticketPageFixture([
+    $html = ticketDocumentHtml([
         'entryConditions' => [['label' => 'Student ticket', 'documentHint' => 'Bring a valid student ID']],
-    ])]])->render();
+    ]);
 
     expect($html)->toContain('Student ticket')
         ->and($html)->toContain('Bring a valid student ID');

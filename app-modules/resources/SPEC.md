@@ -161,7 +161,16 @@ read model of people — a holder is a ULID plus a holder type.
 - **Picker** (brand host, `routes/web/resources.php`, module gate):
   `GET|POST /my/registrations/{registration}/seat` and the availability poll.
   Ownership of the claim authorises (`registrant_user_id === auth()->id()`);
-  no capability is needed. Only published plans reach the picker.
+  no capability is needed. Only published plans reach the picker. A category
+  with nothing free is its own explicit page state (#282, 2026-09-24), not a
+  bare validation error: `categoryFullTitle()` and
+  `noFreePlacesMessage(categoryNames)` (`components/plan/labels.ts`) name the
+  claim's categories (`SeatClaimData.categoryNames` /
+  `SeatSummaryData.categoryNames`, read from `ResourceType`) and say what
+  happens next — the organisers see the shortage, a freed place is offered
+  automatically — announced with `role="status"`. `Pick.vue` and
+  `SeatSummarySlot.vue` render the same pair of functions so the wording
+  cannot drift.
   **Per ticket** (#292 §6.4): `GET|POST|DELETE /my/admissions/{admission}/seat`
   and its availability poll render the same page for one admission of
   `resource_admissions` — one place, bound through

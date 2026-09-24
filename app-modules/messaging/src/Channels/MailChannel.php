@@ -8,12 +8,14 @@ use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Support\Facades\Route;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Contracts\MessageChannel;
+use Konventix\Messaging\Data\BrandMailIdentityData;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Mail\MailLayout;
 use Konventix\Messaging\Mail\TemplatedMail;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Templates\RenderedMessage;
 use Konventix\Platform\Brands\BrandUrl;
+use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -42,13 +44,22 @@ final class MailChannel implements MessageChannel
         private readonly MailFactory $mail,
         private readonly BrandMailIdentityResolver $identityResolver,
         private readonly BrandUrl $brandUrl,
+        private readonly Locales $locales,
     ) {}
 
     public function send(SendMessageData $message, RenderedMessage $rendered): void
     {
         $settings = $this->settingsFor($message->brandId);
 
-        $identity = $this->identityResolver->for($message->brandId);
+        // The identity line calls `__('VAT ID')` itself (#338,
+        // `BrandMailIdentityResolver::sellerLine()`); resolving it here,
+        // outside `TemplateRenderer`'s own `Locales::within()` window, means
+        // this window is the one that must speak the rendered message's
+        // locale instead.
+        $identity = $this->locales->within(
+            $rendered->locale,
+            fn (): BrandMailIdentityData => $this->identityResolver->for($message->brandId),
+        );
         $wrapped = MailLayout::wrap(
             $rendered,
             $identity,

@@ -87,9 +87,16 @@ final class SeatPickController
             ->pluck('resource_id')
             ->all());
 
+        // #282, 2026-09-24: the claim's own categories, by name, out of the
+        // event's categories already loaded above — no second query.
+        $categoryNames = array_values(array_map(
+            fn (CategoryData $category): string => $category->name,
+            array_filter($categories, fn (CategoryData $category): bool => in_array($category->id, $claim->resource_type_ids, true)),
+        ));
+
         $data = new SeatPickerData(
             registrationId: $registration,
-            claim: SeatClaimData::fromModel($claim, ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id)),
+            claim: SeatClaimData::fromModel($claim, ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id), $categoryNames),
             categories: $categories,
             plans: $plans,
             availability: $availability->handle($claim),

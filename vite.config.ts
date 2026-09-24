@@ -61,8 +61,23 @@ export default defineConfig({
                 globDirectory: 'public',
                 // Only this client's own bundle. Its styles are scoped inside
                 // the SFC, so it needs none of the app's Tailwind CSS — and a
-                // door tablet should not be made to carry the admin UI.
-                globPatterns: ['build/assets/entrance-client*.{js,css}', 'build/assets/app-*.css'],
+                // door tablet should not be made to carry the admin UI. The
+                // entry itself imports three chunks Vite splits out rather
+                // than inlining (`public/build/manifest.json`'s
+                // `entrance-client` entry, checked after a build): the Vue
+                // runtime (`runtime-core.esm-bundler-*.js`,
+                // `runtime-dom.esm-bundler-*.js`) and `@vitejs/plugin-vue`'s
+                // small SFC default-export helper
+                // (`_plugin-vue_export-helper-*.js`) — without them a
+                // power-cycled scanner with no uplink has a shell but
+                // nothing to run it with (#338).
+                globPatterns: [
+                    'build/assets/entrance-client*.{js,css}',
+                    'build/assets/app-*.css',
+                    'build/assets/runtime-core.esm-bundler-*.js',
+                    'build/assets/runtime-dom.esm-bundler-*.js',
+                    'build/assets/_plugin-vue_export-helper-*.js',
+                ],
                 runtimeCaching: [
                     {
                         // The shell is a Laravel view, not a static file, so it

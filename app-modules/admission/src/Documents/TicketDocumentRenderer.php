@@ -13,6 +13,8 @@ use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Documents\DocumentWatermark;
+use Konventix\Platform\Locales\LocaleResolver;
+use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
@@ -58,6 +60,20 @@ use Konventix\Platform\Operators\OperatorSettings;
  * upload; `thumb`), the original only for a row that has none. The
  * signing key behind every page's QR is likewise read once per render,
  * memoised inside `IssueAdmissionToken` for that instance's lifetime.
+ *
+ * **Each page speaks its holder's language** (ADR-0068 §6). Unlike an
+ * invoice, a ticket is never archived — it is re-rendered on demand from
+ * current state (ADR-0061) — so it follows the holder's *current* effective
+ * locale rather than freezing one: holder → brand → operator, and for a
+ * ticket nobody holds yet, the buyer who is about to hand it on. The page
+ * data and the page markup (`admission::tickets.page`, whose "Unassigned"
+ * and "Door code" are translated) are both built and rendered to a plain
+ * HTML string inside one `Locales::within()` call per page (M7, #338) —
+ * this renderer opens that window, never the Blade template, so a document
+ * with two holders in two languages still renders each page's `__()` calls
+ * in that page's own locale within a single PDF build. The document shell
+ * (`<html lang>`, the title) takes the first page's, from the outer window
+ * around the whole `Pdf::loadView()` call.
  */
 final class TicketDocumentRenderer
 {
@@ -81,6 +97,8 @@ final class TicketDocumentRenderer
         private readonly DocumentWatermark $watermark,
         private readonly OperatorSettings $operatorSettings,
         private readonly TicketQr $qr,
+        private readonly LocaleResolver $localeResolver,
+        private readonly Locales $locales,
     ) {}
 
     /**
@@ -115,21 +133,53 @@ final class TicketDocumentRenderer
                 $mediaId => $this->mediaLibrary->dataUriForPreferring($mediaId, ['ticket_banner', 'thumb']),
             ]);
 
-        $pages = $admissions->map(fn (Admission $admission): array => $this->pageDataFor(
-            $admission,
-            $brand,
-            $brandLogo,
-            $operatorLegalName,
-            $eventSummaries->get($admission->event_id),
-            $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id),
-            $seats->get($admission->id),
-            $banners->get($eventSummaries->get($admission->event_id)->banner_media_id ?? ''),
-        ))->all();
+        // One resolution per person, not per page: a buyer's file of twenty
+        // unassigned tickets asks for the buyer's locale once.
+        /** @var array<string, string> $localesByUser */
+        $localesByUser = [];
+        $localeFor = function (Admission $admission) use ($brandId, &$localesByUser): string {
+            $userId = $admission->holder_user_id ?? $admission->buyer_user_id;
 
-        return Pdf::loadView('admission::tickets.document', ['pages' => $pages])
-            ->setPaper('a4', 'portrait')
-            ->setOption('dpi', self::DPI)
-            ->output();
+            return $localesByUser[$userId ?? ''] ??= $this->localeResolver->forUserId($userId, $brandId);
+        };
+
+        // Rendered to a plain HTML string here, per page, each inside its own
+        // `within()` — the Blade document never opens a locale window itself
+        // (M7, #338): it only concatenates what this loop already rendered.
+        $pages = $admissions->values()->map(function (Admission $admission, int $index) use ($localeFor, $brand, $brandLogo, $operatorLegalName, $eventSummaries, $people, $seats, $banners): string {
+            $locale = $localeFor($admission);
+
+            // `pageDataFor()` itself calls `__()` (the forensic lines' and
+            // `validRangeFor()`'s "Unassigned"/"All event days"), so it must
+            // run inside the same window as the page render, not before it —
+            // building it outside `within()` would translate those two
+            // through whatever locale the worker last had, not this page's.
+            return $this->locales->within($locale, function () use ($admission, $brand, $brandLogo, $operatorLegalName, $eventSummaries, $people, $seats, $banners, $index): string {
+                $pageData = $this->pageDataFor(
+                    $admission,
+                    $brand,
+                    $brandLogo,
+                    $operatorLegalName,
+                    $eventSummaries->get($admission->event_id),
+                    $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id),
+                    $seats->get($admission->id),
+                    $banners->get($eventSummaries->get($admission->event_id)->banner_media_id ?? ''),
+                );
+
+                return view('admission::tickets.page', [
+                    'page' => $pageData,
+                    'first' => $index === 0,
+                ])->render();
+            });
+        })->all();
+
+        return $this->locales->within(
+            $admissions->isEmpty() ? app()->getLocale() : $localeFor($admissions->first()),
+            fn (): string => Pdf::loadView('admission::tickets.document', ['pages' => $pages])
+                ->setPaper('a4', 'portrait')
+                ->setOption('dpi', self::DPI)
+                ->output(),
+        );
     }
 
     /**
@@ -180,14 +230,16 @@ final class TicketDocumentRenderer
      */
     private function pageDataFor(Admission $admission, ?Brand $brand, ?string $brandLogo, ?string $operatorLegalName, ?EventSummary $event, ?Person $holder, ?string $seatLabel, ?string $banner): array
     {
-        $holderName = $holder->display_name ?? 'Unassigned';
+        // Null when nobody holds the ticket yet: the view prints the
+        // translated "Unassigned" in its own italic style.
+        $holderName = $holder?->display_name;
         $role = str_replace('_', ' ', $admission->role);
 
         // §4.3: holder name, event name, venue, operator legal name, role
         // and the admission id, in that order. Nulls (a missing summary,
         // no venue, no operator) are dropped rather than printed as gaps.
         $forensicLines = array_values(array_filter([
-            $holderName,
+            $holderName ?? (string) __('Unassigned'),
             $event?->name,
             $event?->venue_label,
             $operatorLegalName,
@@ -280,7 +332,7 @@ final class TicketDocumentRenderer
     private function validRangeFor(Admission $admission): string
     {
         if ($admission->valid_from === null || $admission->valid_until === null) {
-            return 'All event days';
+            return __('All event days');
         }
 
         return $this->dates->date($admission->valid_from).' – '.$this->dates->date($admission->valid_until);

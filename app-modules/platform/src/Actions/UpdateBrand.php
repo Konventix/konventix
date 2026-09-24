@@ -37,6 +37,8 @@ final class UpdateBrand
                 'logo_media_id' => $data->logoMediaId,
                 'logo_dark_media_id' => $data->logoDarkMediaId,
                 'favicon_media_id' => $data->faviconMediaId,
+                // Empty means "follow the operator" (ADR-0068 §4).
+                'locale' => $data->locale === '' ? null : $data->locale,
             ]);
 
             $hosts = array_values(array_map(mb_strtolower(...), $data->hosts));
@@ -121,7 +123,7 @@ final class UpdateBrand
         foreach ($fields as $field => $id) {
             if ($id !== null && ! in_array($id, $owned, true)) {
                 throw ValidationException::withMessages([
-                    $field => 'That file belongs to a different brand.',
+                    $field => __('That file belongs to a different brand.'),
                 ]);
             }
         }
@@ -130,7 +132,7 @@ final class UpdateBrand
     private function guardUniqueness(Brand $brand, UpdateBrandData $data): void
     {
         if (Brand::query()->where('slug', $data->slug)->whereKeyNot($brand->getKey())->exists()) {
-            throw ValidationException::withMessages(['slug' => 'This slug is already taken.']);
+            throw ValidationException::withMessages(['slug' => __('This slug is already taken.')]);
         }
 
         $taken = BrandDomain::query()
@@ -140,7 +142,7 @@ final class UpdateBrand
 
         if ($taken->isNotEmpty()) {
             throw ValidationException::withMessages([
-                'hosts' => 'Already answering on: '.$taken->implode(', '),
+                'hosts' => __('Already answering on: :hosts', ['hosts' => $taken->implode(', ')]),
             ]);
         }
     }

@@ -26,12 +26,20 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `seatingMode` (item 1 of the 2026-09-10 fix wave, #278): an `assign`
  * claim is not the registrant's to pick, so the slot shows the same
  * explanatory state the picker shows instead of a link into it.
+ *
+ * `categoryNames` (#282, 2026-09-24): the names of the claim's
+ * `resourceTypeIds`, read from `ResourceType` — Resources' own table. The
+ * caller (`ResourcesServiceProvider::registerSlots()`) queries them the
+ * same way it already builds `placeRefs`; the explicit "category full"
+ * state (`noFreePlacesMessage()`) names them without a new read on the
+ * frontend.
  */
 #[TypeScript]
 final class SeatSummaryData extends Data
 {
     /**
      * @param  list<string>  $placeRefs
+     * @param  list<string>  $categoryNames
      */
     public function __construct(
         public readonly string $registrationId,
@@ -49,6 +57,8 @@ final class SeatSummaryData extends Data
          */
         #[DataCollectionOf(AdmissionSeatRowData::class)]
         public readonly array $admissions = [],
+        /** @var list<string> */
+        public readonly array $categoryNames = [],
     ) {}
 
     /**
@@ -56,8 +66,9 @@ final class SeatSummaryData extends Data
      *
      * @param  list<string>  $placeRefs
      * @param  list<AdmissionSeatRowData>  $admissions
+     * @param  list<string>  $categoryNames
      */
-    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = []): self
+    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = [], array $categoryNames = []): self
     {
         return new self(
             registrationId: $claim->registration_id,
@@ -67,6 +78,7 @@ final class SeatSummaryData extends Data
             noFreePlaces: $noFreePlaces,
             seatingMode: $claim->seating_mode,
             admissions: $admissions,
+            categoryNames: $categoryNames,
         );
     }
 }

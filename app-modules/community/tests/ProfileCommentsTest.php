@@ -381,3 +381,79 @@ it('unreacts and recounts', function (): void {
     expect(CommunityReaction::query()->count())->toBe(0)
         ->and($comment->refresh()->reaction_count)->toBe(0);
 });
+
+/**
+ * `community-write` (#136): one shared budget of thirty writes a minute per
+ * account, keyed the same way `shoutbox-post` is. Frozen time makes the
+ * window exact; `travel(61)->seconds()` clears it the way a real caller
+ * would just have to wait.
+ */
+it('refuses the thirty-first write in a minute with 429 and lets the next minute through', function (): void {
+    $this->freezeTime();
+
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    communityWallMakeSubject($brand->getKey(), 'ada-lovelace');
+    $viewer = communityWallMakeMember($brand->getKey());
+
+    foreach (range(1, 30) as $number) {
+        $this->actingAs($viewer)
+            ->post('/u/ada-lovelace/comments', ['body' => "Line {$number}"])
+            ->assertRedirect();
+    }
+
+    expect(CommunityComment::query()->count())->toBe(30);
+
+    $this->actingAs($viewer)
+        ->post('/u/ada-lovelace/comments', ['body' => 'One too many'])
+        ->assertStatus(429);
+
+    expect(CommunityComment::query()->count())->toBe(30);
+
+    $this->travel(61)->seconds();
+
+    $this->actingAs($viewer)
+        ->post('/u/ada-lovelace/comments', ['body' => 'Next minute'])
+        ->assertRedirect();
+
+    expect(CommunityComment::query()->count())->toBe(31);
+});
+
+it('counts reactions and comments against the same budget', function (): void {
+    $this->freezeTime();
+
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $subject = communityWallMakeSubject($brand->getKey(), 'ada-lovelace');
+    $commenter = communityWallMakeMember($brand->getKey());
+    $reactor = communityWallMakeMember($brand->getKey());
+
+    $comment = CommunityComment::factory()->create([
+        'entity_id' => $subject->getKey(),
+        'author_user_id' => $commenter->getKey(),
+    ]);
+
+    // Fifteen comments and fifteen reacts from the same account: thirty
+    // writes of two different shapes against the one budget the route
+    // middleware carries.
+    foreach (range(1, 15) as $number) {
+        $this->actingAs($reactor)
+            ->post('/u/ada-lovelace/comments', ['body' => "Line {$number}"])
+            ->assertRedirect();
+    }
+
+    foreach (range(1, 15) as $number) {
+        $this->actingAs($reactor)
+            ->post("/u/ada-lovelace/comments/{$comment->getKey()}/react")
+            ->assertRedirect();
+    }
+
+    $this->actingAs($reactor)
+        ->delete("/u/ada-lovelace/comments/{$comment->getKey()}/react")
+        ->assertStatus(429);
+
+    expect(CommunityReaction::query()->count())->toBe(1)
+        ->and($comment->refresh()->reaction_count)->toBe(1);
+});

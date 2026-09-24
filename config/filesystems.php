@@ -213,6 +213,26 @@ return [
             'report' => false,
         ],
 
+        /*
+         * Off-site backup destination for spatie/laravel-backup (#137),
+         * selected via BACKUP_DESTINATION_DISK. Deliberately its own disk
+         * rather than 'invoices_s3' or 'exports_s3': a bucket is not a
+         * backup of itself, and the whole point of an off-site copy is to
+         * survive the loss of the object storage the application writes
+         * to.
+         */
+        'backups' => [
+            'driver' => 's3',
+            'key' => env('AWS_BACKUPS_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
+            'secret' => env('AWS_BACKUPS_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
+            'region' => env('AWS_BACKUPS_DEFAULT_REGION', env('AWS_DEFAULT_REGION')),
+            'bucket' => env('AWS_BACKUPS_BUCKET'),
+            'endpoint' => env('AWS_BACKUPS_ENDPOINT', env('AWS_ENDPOINT')),
+            'use_path_style_endpoint' => env('AWS_BACKUPS_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', false)),
+            'throw' => true,
+            'report' => false,
+        ],
+
     ],
 
     /*

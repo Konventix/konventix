@@ -153,6 +153,12 @@ union all select 'state != active',    count(*)::text from users where state <> 
 | person projections | 253 | `UserRegistered` ist bei jedem angekommen |
 | state != active | 0 | in Eventula ist niemand gesperrt |
 
+Ein importiertes Konto ohne `brand_memberships`-Zeile für die Brand, in die
+es importiert wurde, bekommt keine Passwort-Reset-Mail — `AuthMailer` findet
+keine Brand und überspringt den Versand nur mit einer Log-Zeile (#311). Prüfen:
+`select count(*) from users u left join brand_memberships m on m.user_id = u.id where m.id is null;`
+— muss `0` sein.
+
 Dann feldweise gegen die Quelle — Name, E-Mail, Passwort-Hash und SteamID
 jedes einzelnen Kontos:
 

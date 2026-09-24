@@ -144,3 +144,38 @@ it('renders the badge the registry hands the shell', function (): void {
             expect($entry['badge'])->toBe(7);
         });
 });
+
+/**
+ * #338: two equal-`order` entries used to tie-break on the label — a
+ * translation key a copy edit can reword — instead of registration order.
+ * The labels here sort the opposite way registration did, so a regression
+ * back to label-sorting would flip this order.
+ */
+it('tie-breaks equal-order entries on registration order, not the label', function (): void {
+    $registry = app(NavigationRegistry::class);
+
+    $registry->add(
+        new NavigationItem(
+            module: 'platform',
+            label: 'Zulu entry #338',
+            url: '/admin/zulu-338',
+            order: 12345,
+            area: NavigationItem::AREA_ADMIN,
+        ),
+        new NavigationItem(
+            module: 'platform',
+            label: 'Alpha entry #338',
+            url: '/admin/alpha-338',
+            order: 12345,
+            area: NavigationItem::AREA_ADMIN,
+        ),
+    );
+
+    $labels = $registry->visible(NavigationItem::AREA_ADMIN)->pluck('label')->all();
+    $zulu = array_search('Zulu entry #338', $labels, true);
+    $alpha = array_search('Alpha entry #338', $labels, true);
+
+    expect($zulu)->not->toBeFalse()
+        ->and($alpha)->not->toBeFalse()
+        ->and($zulu)->toBeLessThan($alpha);
+});

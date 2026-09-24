@@ -4,10 +4,7 @@ import { Armchair, X } from '@lucide/vue';
 import { ref } from 'vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import { Button } from '@/components/ui/button';
-import {
-    ASSIGNED_BY_ORGANISER_MESSAGE,
-    NO_FREE_PLACES_MESSAGE,
-} from './plan/labels';
+import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
 
 /**
  * Resources' contribution to Admission's ticket page (#292 §6.4),
@@ -18,7 +15,10 @@ import {
  *
  * An `assign` claim is the organiser's to place: the same message the
  * registration page shows, no button. `noFreePlaces` reuses the picker's
- * own wording so the two never disagree about "nothing free".
+ * own wording so the two never disagree about "category full" (#282,
+ * 2026-09-24: `noFreePlacesMessage()` now takes `categoryNames`, but
+ * `TicketSeatActionData` carries none — out of this task's scope — so this
+ * surface renders the nameless variant of the sentence).
  */
 type Seat = Konventix.Resources.Data.TicketSeatActionData;
 
@@ -53,7 +53,7 @@ function giveUp(): void {
             role="status"
             class="text-sm text-text-muted"
         >
-            {{ ASSIGNED_BY_ORGANISER_MESSAGE }}
+            {{ assignedByOrganiserMessage() }}
         </p>
         <template v-else>
             <Link
@@ -65,7 +65,11 @@ function giveUp(): void {
                 class="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-text hover:border-accent"
             >
                 <Armchair class="size-4" aria-hidden="true" />
-                {{ props.seat.placeLabel ? 'Change seat' : 'Choose a seat' }}
+                {{
+                    props.seat.placeLabel
+                        ? $t('Change seat')
+                        : $t('Choose a seat')
+                }}
             </Link>
             <Button
                 v-if="props.seat.placeLabel"
@@ -75,14 +79,14 @@ function giveUp(): void {
                 @click="giveUp"
             >
                 <X class="size-4" aria-hidden="true" />
-                Give up seat
+                {{ $t('Give up seat') }}
             </Button>
             <p
                 v-else-if="props.seat.noFreePlaces"
                 role="status"
                 class="text-sm text-text-muted"
             >
-                {{ NO_FREE_PLACES_MESSAGE }}
+                {{ noFreePlacesMessage([]) }}
             </p>
         </template>
     </div>

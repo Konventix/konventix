@@ -9,6 +9,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordHttpMetrics;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyHealthSecret;
+use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,8 +17,14 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
+use Konventix\Platform\Http\Middleware\SetRequestLocale;
+use Konventix\Platform\Locales\LocaleResolver;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\OperatorContext;
 use Sentry\Laravel\Integration;
 use Spatie\Health\Http\Controllers\HealthCheckJsonResultsController;
 
@@ -89,6 +96,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            // Locale before Inertia shares it (ADR-0068).
+            SetRequestLocale::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
@@ -114,6 +123,54 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // An unknown route 404s in the router before ResolveBrand — and
+        // therefore SetRequestLocale — ever run: neither is in the global
+        // middleware stack, only prepended/appended to the `web` group,
+        // which only runs once a route has matched (#338, #325). Without
+        // this the error page renders in config('app.locale') regardless of
+        // which brand's host the request named. A render callback that
+        // returns null falls through to the framework's own rendering, so
+        // this only ever sets the locale as a side effect before that
+        // happens; the guard skips it once a brand or operator context is
+        // already resolved, so a mid-stack exception keeps whatever
+        // SetRequestLocale (which also weighs the signed-in user's own
+        // preference) already decided.
+        $exceptions->render(function (Throwable $e, Request $request): void {
+            if (app(BrandContext::class)->hasBrand() || app(OperatorContext::class)->hasOperator()) {
+                return;
+            }
+
+            // I1: this hook runs from inside the exception handler itself, so
+            // it must never throw — a database outage is exactly when a
+            // ResolveBrand failure lands here with no context resolved, and
+            // the lookups below would otherwise hit the same failing query a
+            // second time and take the whole error page down with it.
+            try {
+                $host = $request->getHost();
+                $hosts = app(BrandHostResolver::class);
+                $locales = app(LocaleResolver::class);
+
+                $operator = $hosts->operatorForHost($host);
+
+                if ($operator instanceof Operator) {
+                    $locale = $locales->forOperator($operator);
+                } else {
+                    $brand = $hosts->brandForHost($host);
+
+                    if ($brand === null) {
+                        return;
+                    }
+
+                    $locale = $locales->forBrand($brand);
+                }
+
+                app()->setLocale($locale);
+                Carbon::setLocale($locale);
+            } catch (Throwable) {
+                return;
+            }
+        });
 
         // A failed validation flashes the request body into the session as
         // `_old_input` so the form can repopulate. `config/session.php` leaves

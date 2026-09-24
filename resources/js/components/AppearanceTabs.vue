@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { Monitor, Moon, Sun } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed } from 'vue';
 import { useAppearance } from '@/composables/useAppearance';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 
 const { appearance, updateAppearance } = useAppearance();
 const { open } = useCookieSettingsDialog();
 
-const tabs = [
-    { value: 'light', Icon: Sun, label: 'Light' },
-    { value: 'dark', Icon: Moon, label: 'Dark' },
-    { value: 'system', Icon: Monitor, label: 'System' },
-] as const;
+const tabs = computed(
+    () =>
+        [
+            { value: 'light', Icon: Sun, label: trans('Light') },
+            { value: 'dark', Icon: Moon, label: trans('Dark') },
+            { value: 'system', Icon: Monitor, label: trans('System') },
+        ] as const,
+);
 </script>
 
 <template>
@@ -33,14 +38,17 @@ const tabs = [
         </div>
 
         <p class="mt-2 text-xs text-text-muted">
-            Your choice is kept in a cookie for a year so it survives closing
-            the browser — you can turn that off under
+            {{
+                $t(
+                    'Your choice is kept in a cookie for a year so it survives closing the browser — you can turn that off under',
+                )
+            }}
             <button
                 type="button"
                 class="underline underline-offset-4 hover:text-text"
                 @click="open()"
             >
-                Cookie settings
+                {{ $t('Cookie settings') }}
             </button>
             .
         </p>

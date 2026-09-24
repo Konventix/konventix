@@ -87,7 +87,10 @@ it('acknowledges a deletion while the address still exists', function (): void {
 it('tells the subject a refusal and its legal ground', function (): void {
     $this->withBrand();
 
-    $user = User::factory()->create();
+    // `LocaleResolver::forUserId()` reads Identity's own `users.locale`
+    // column, not the `Recipient` row below (that one only resolves the
+    // address) — see the export-acknowledgement test above.
+    $user = User::factory()->create(['locale' => 'de']);
     Recipient::query()->create([
         'id' => $user->id,
         'email' => 'alex@example.test',
@@ -106,7 +109,12 @@ it('tells the subject a refusal and its legal ground', function (): void {
         ->where('template_key', NotifySubjectOfRequestOutcome::REQUEST_REFUSED)
         ->firstOrFail();
 
-    expect($record->rendered_body)->toContain('art_12_5_excessive');
+    // #338 fix round 1: a label per `DataSubjectRequestType` case, not the
+    // raw English enum value in parentheses.
+    expect($record->rendered_body)
+        ->toContain('art_12_5_excessive')
+        ->toContain('Berichtigungsanfrage')
+        ->not->toContain('(rectification)');
 });
 
 it('refuses an email-only request and mails the bare address (ADR-0050 §9 ruling 3)', function (): void {
@@ -166,6 +174,29 @@ it('escalates an approaching deadline once, then again when it lapses', function
             ->count())->toBe(2);
 });
 
+it('escalates in the operator\'s locale, not the brand\'s (ADR-0068 §5)', function (string $operatorLocale, string $brandLocale): void {
+    $brand = $this->withBrand();
+
+    $operator = Operator::factory()->create(['contact_email' => 'legal@operator.test', 'locale' => $operatorLocale]);
+    $brand->forceFill(['operator_id' => $operator->id, 'locale' => $brandLocale])->save();
+
+    DataSubjectRequest::factory()->create([
+        'filed_on_brand_id' => $brand->getKey(),
+        'state' => DataSubjectRequestState::Received,
+        'deadline_at' => now()->addDays(3),
+    ]);
+
+    $this->artisan(WatchSubjectRequestDeadlinesCommand::class)->assertSuccessful();
+
+    expect(MessageRecord::withoutBrandScope()
+        ->where('template_key', WatchSubjectRequestDeadlinesCommand::TEMPLATE_KEY)
+        ->sole()
+        ->recipient_locale)->toBe($operatorLocale);
+})->with([
+    'English operator, German brand' => ['en', 'de'],
+    'German operator, English brand' => ['de', 'en'],
+]);
+
 it('leaves a closed request alone and one whose deadline is far off', function (): void {
     $brand = $this->withBrand();
 
@@ -192,7 +223,10 @@ it('acknowledges an export request with its deadline', function (): void {
     $brand = $this->withBrand();
     Storage::fake('exports');
 
-    $user = User::factory()->create();
+    // The locale `LocaleResolver::forUserId()` actually reads is Identity's
+    // own `users.locale` column (`UsersTableLocaleLookup`), not Messaging's
+    // recipient projection below — that one only resolves the address.
+    $user = User::factory()->create(['locale' => 'de']);
     BrandMembership::factory()->create(['user_id' => $user->id]);
     Recipient::query()->create([
         'id' => $user->id,
@@ -208,8 +242,14 @@ it('acknowledges an export request with its deadline', function (): void {
         $brand->getKey(),
     );
 
-    expect(MessageRecord::withoutBrandScope()
+    $record = MessageRecord::withoutBrandScope()
         ->where('template_key', NotifySubjectOfRequestOutcome::REQUEST_ACKNOWLEDGED)
         ->where('recipient_id', $user->getKey())
-        ->exists())->toBeTrue();
+        ->firstOrFail();
+
+    // #338: a label per `DataSubjectRequestType` case, not the raw English
+    // enum value glued onto "-Anfrage".
+    expect($record->rendered_body)
+        ->toContain('Auskunfts-Anfrage')
+        ->not->toContain('export-Anfrage');
 });

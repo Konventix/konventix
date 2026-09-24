@@ -62,6 +62,13 @@ dataset('overrideGuardUnsafeFragments', [
     'a comparison against another variable' => ["@if (\$a < \$b)\nA\n@endif"],
     'a comparison against a function call' => ["@if (\$a < exec('id'))\nA\n@endif"],
     'a directive glued to the end of a word' => ['Paid@else'],
+    // #338 allow-listed `__($field)` / `__($field, $field)` (a translation
+    // of a payload field, never of a literal or another call) — these prove
+    // the shape stayed that narrow.
+    'a translation call with a literal key' => ["{{ __('exec') }}"],
+    'a translation call with a literal params argument' => ["{{ __(\$detail, 'literal') }}"],
+    'a translation call with a nested function' => ["{{ __(exec('id')) }}"],
+    'a translation call with three arguments' => ['{{ __($title, $titleParams, $locale) }}'],
 ]);
 
 // The guard's own grammar, verbatim — independent of any real template's
@@ -82,6 +89,11 @@ dataset('overrideGuardSafeFragments', [
     // same thing without a ternary — a numeric comparison in an `@if`.
     'a less-than comparison' => ["@if (\$daysLeft < 0)\nOverdue\n@else\nOn time\n@endif"],
     'a greater-or-equal comparison' => ["@if (\$openModules >= 1)\nWaiting\n@endif"],
+    // #338: a payload field translated at render time, in the envelope's own
+    // locale (`TemplateRenderer`'s `Locales::within()`) — `competition.
+    // roster-filled`'s `detail` and `support.request-notice`'s `title`.
+    'a translated field echo' => ['{{ __($detail) }}'],
+    'a translated field echo with a params field' => ['{{ __($title, $titleParams) }}'],
 ]);
 
 // The same shapes, against fields two real templates actually sample —
@@ -115,6 +127,26 @@ it('accepts the shipped compliance.deadline-warning bodies, the last default the
     expect($template->bodyFor('de'))->toContain('@if ($daysLeft < 0)')
         ->and($template->bodyFor('de'))->toContain('{{ $daysOverdue }}')
         ->and($template->bodyFor('de'))->not->toContain('abs(');
+});
+
+/**
+ * #338 fix round 1: documents the accepted `__()` echo shape on its own,
+ * rather than leaving it to be inferred from two rows in the datasets
+ * above. Both arguments are field-only — `{{ __($title, $titleParams) }}`
+ * is the two-argument shape `support.request-notice` actually ships
+ * (`$titleParams` an `array<string, scalar>` of `:placeholder` values);
+ * a third argument is refused the same as a literal or a nested call would
+ * be, because the guard's grammar for this call has exactly two slots.
+ */
+it('accepts __() with one or two field arguments, and refuses a third', function (): void {
+    $guard = app(TemplateOverrideGuard::class);
+
+    expect(fn () => $guard->assertSafe('{{ __($title) }}'))
+        ->not->toThrow(UnsafeTemplateException::class);
+    expect(fn () => $guard->assertSafe('{{ __($title, $titleParams) }}'))
+        ->not->toThrow(UnsafeTemplateException::class);
+    expect(fn () => $guard->assertSafe('{{ __($title, $titleParams, $locale) }}'))
+        ->toThrow(UnsafeTemplateException::class);
 });
 
 it('refuses an unsafe fragment', function (string $fragment): void {

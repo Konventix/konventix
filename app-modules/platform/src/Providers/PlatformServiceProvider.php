@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Platform\Providers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Translation\Loader;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
@@ -46,6 +48,9 @@ use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
+use Konventix\Platform\Locales\LocaleResolver;
+use Konventix\Platform\Locales\Locales;
+use Konventix\Platform\Locales\VariantAwareLoader;
 use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -157,6 +162,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
+        // ADR-0068 §8: variant catalogs overlay their base. `extend` applies
+        // whether the loader is resolved yet or not.
+        $this->app->extend(
+            'translation.loader',
+            fn (Loader $loader, Application $app): Loader => new VariantAwareLoader($loader, $app->make(Locales::class)),
+        );
+
         // The reverb server resolves its applications from brand rows
         // (ADR-0025). Registered as a driver so REVERB_APP_PROVIDER selects
         // it; tests and single-app setups can keep the config driver.
@@ -230,6 +242,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Config-derived and request-free: which kind of instance this is
         // does not change between two requests a worker serves.
         $this->app->singleton(DeploymentEnvironment::class);
+
+        // The locale vocabulary reads config, the resolver reads models it is
+        // handed and the scoped contexts at call time (ADR-0068 §4) — neither
+        // captures anything from a request.
+        $this->app->singleton(Locales::class);
+        $this->app->singleton(LocaleResolver::class);
 
         // Scoped, not singleton: DiskResolver memoizes built filesystems —
         // including a brand's own bucket (ADR-0043 point 6) — and those must
@@ -508,17 +526,17 @@ class PlatformServiceProvider extends ModuleServiceProvider
             $links[] = [
                 'label' => 'Pulse',
                 'url' => '/'.config('pulse.path'),
-                'description' => 'How the application is behaving right now',
+                'description' => __('How the application is behaving right now'),
             ];
             $links[] = [
                 'label' => 'Horizon',
                 'url' => '/'.config('horizon.path'),
-                'description' => 'The queues, and what is stuck in them',
+                'description' => __('The queues, and what is stuck in them'),
             ];
             $links[] = [
-                'label' => 'Health',
+                'label' => __('Health'),
                 'url' => route('admin.health', absolute: false),
-                'description' => 'Database, Redis, cache, scheduler and disk checks',
+                'description' => __('Database, Redis, cache, scheduler and disk checks'),
             ];
         }
 
@@ -528,7 +546,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
             $links[] = [
                 'label' => 'Telescope',
                 'url' => '/'.config('telescope.path'),
-                'description' => 'Request log — records request bodies, so it is a separate capability',
+                'description' => __('Request log — records request bodies, so it is a separate capability'),
             ];
         }
 

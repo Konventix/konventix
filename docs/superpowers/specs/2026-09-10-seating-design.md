@@ -537,6 +537,26 @@ Deviations found during implementation are appended here with date, reason and t
   unpublish move a plan's visibility and nothing else. Block, unblock, an
   operator reservation and its release are unaffected: each is symmetric
   on its own and needs no publish-state guard.
+- 2026-09-24 (#282, last checkbox of the TODO.md item above): the
+  "nothing free" banner both surfaces already showed becomes the explicit
+  "category full" state the item's own text asked for — it names the
+  claim's categories and says what happens next, rather than a generic
+  sentence a registrant has no way to act on. `SeatClaimData` gains
+  `categoryNames` (`SeatPickController`/`AdmissionSeatController` already
+  hold the event's categories to build `SeatPickerData.categories`, so
+  filtering by `claim.resourceTypeIds` costs no query); `SeatSummaryData`
+  gains the same field, filled by `ResourcesServiceProvider`'s
+  `registration.mine.show` contribution from a small `ResourceType` query
+  next to the one that already builds `placeRefs`. `labels.ts`'s
+  `noFreePlacesMessage()` takes `categoryNames: string[]` and returns "Your
+  categories (:categories) are full right now. The organisers can see the
+  shortage; a place that frees up is offered automatically." — the same
+  sentence without the parenthetical when the list is empty — and a new
+  `categoryFullTitle()` returns "Category full", rendered as a heading
+  inside the same `role="status"` element both `Pick.vue` and
+  `SeatSummarySlot.vue` already announced the old sentence from. No new
+  server round-trip: both Data classes' `categoryNames` ride along with
+  props already sent.
 
 ## 14. Out of scope (one tracking issue, "Nach Event")
 

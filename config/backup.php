@@ -328,7 +328,10 @@ return [
     'monitor_backups' => [
         [
             'name' => env('APP_NAME', 'laravel-backup'),
-            'disks' => ['local'],
+            // Monitor whatever disk the backup actually lands on (#137) —
+            // a hard-coded 'local' here silently stopped monitoring the
+            // moment BACKUP_DESTINATION_DISK pointed anywhere else.
+            'disks' => [env('BACKUP_DESTINATION_DISK', 'local')],
             'health_checks' => [
                 MaximumAgeInDays::class => 1,
                 MaximumStorageInMegabytes::class => 5000,

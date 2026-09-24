@@ -15,6 +15,15 @@ use Spatie\LaravelData\Data;
  * which team, not which row. The names come from the models the Action
  * already has in hand; the *people's* names, where a template ever needs
  * them, come from `ParticipantProfile` and never from Identity.
+ *
+ * `detail` is the **English catalog-key sentence**, not a rendered one
+ * (#338): an Action fills it in from a literal it never translates
+ * (`WithdrawalReason::sentence()` for the withdrawal case), and the
+ * `competition.*` template bodies call `{{ __($detail) }}` themselves, which
+ * `TemplateRenderer` runs inside the envelope's own locale. An Action that
+ * called `__()` before handing the sentence to this class would bake in the
+ * acting request's locale, not the recipient's — exactly the bug this field
+ * exists to avoid.
  */
 final class EntrantNoticeData extends Data
 {

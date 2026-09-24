@@ -83,9 +83,13 @@ final class HubRegistry
             ->filter(fn (HubCard|HubLink $item): bool => $this->gate->isActive($item->module))
             ->filter(fn (HubCard|HubLink $item): bool => $item->permission === null
                 || Gate::forUser($user)->allows($item->permission))
+            // Equal-`order` entries tie-break on the registration key, not
+            // the label (#338): the label is a translation key a copy edit
+            // can reword, and two entries whose keys sort the other way
+            // than their English labels must still land key-first.
             ->sortBy([
                 fn (HubCard|HubLink $a, HubCard|HubLink $b): int => $a->order <=> $b->order,
-                fn (HubCard|HubLink $a, HubCard|HubLink $b): int => strcmp($a->label, $b->label),
+                fn (HubCard|HubLink $a, HubCard|HubLink $b): int => strcmp($a->key, $b->key),
             ])
             ->values();
     }

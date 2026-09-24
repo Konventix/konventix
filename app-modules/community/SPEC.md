@@ -127,6 +127,25 @@ short-circuit, so no community read models are built for that brand at all.
 That last part matters: enabling the feature later leaves a brand with an empty
 community history unless the projections are backfilled (see open questions).
 
+## Rate limits
+
+Two named limiters, both configured in
+`CommunityServiceProvider::configureRateLimiting()` and keyed on the account
+with the IP as the fallback:
+
+- `shoutbox-post` — the event shoutbox's coarse half of D-COM-09's budget
+  (5 messages / 10 seconds per person; the per-room half lives in
+  `PostMessage`).
+- `community-write` (#136) — the profile wall's `POST /u/{username}/comments`,
+  `DELETE /u/{username}/comments/{comment}`,
+  `POST /u/{username}/comments/{comment}/react` and
+  `DELETE /u/{username}/comments/{comment}/react` all carry
+  `throttle:community-write`: one shared budget of thirty writes a minute per
+  account, the same shape identity's public writes carry elsewhere on the
+  platform. A person writing comments and toggling reactions by hand never
+  reaches it; a script does in seconds. Comments and reactions are not
+  separately budgeted — one flood, one limiter.
+
 ## Open questions
 
 - Backfill: when a brand enables Community late, are read models rebuilt by

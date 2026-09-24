@@ -77,10 +77,11 @@ function paidInvoicePayment(Order $order, string $provider = 'stripe'): Payment
     ]);
 }
 
-it('labels the null provider Testzahlung, matching what LocalHostedCheckoutAdapter actually stamps', function (): void {
+it('labels the null provider as a test payment, matching what LocalHostedCheckoutAdapter actually stamps', function (): void {
     // SettlementAccount::PROVIDER_NULL — every dev/demo payment through
     // the no-PSP-connected adapter goes through this key, not 'local'.
-    expect(ProviderLabels::labelFor('null'))->toBe('Testzahlung');
+    // The English catalog key; `de` reads "Testzahlung" (ADR-0068).
+    expect(ProviderLabels::labelFor('null'))->toBe('Test payment');
 });
 
 it('draws exactly one invoice number when IssueInvoice is called twice for the same order', function (): void {
@@ -93,7 +94,6 @@ it('draws exactly one invoice number when IssueInvoice is called twice for the s
     $seller = app(OperatorSettings::class)->sellerForBrand($brand->id);
     $paid = new PaymentSnapshotData(
         paidAt: now()->toIso8601String(),
-        paidVia: 'Stripe',
         provider: 'stripe',
         paymentReference: 'pi_test_1',
     );
@@ -258,6 +258,9 @@ it('still issues the invoice for a paid order at exactly the 250 € threshold w
 
 it('archives a paid ZUGFeRD document with the prepaid amount, payment means 48 for a card PSP, and mails it as bezahlt', function (): void {
     $brand = paidInvoiceBrand();
+    // A German brand, so the invoice is issued — and mailed — in German
+    // (ADR-0068 §6: the mail speaks the document's frozen locale).
+    $brand->forceFill(['locale' => 'de'])->save();
     Storage::fake('invoices');
     Mail::fake();
 
@@ -267,6 +270,8 @@ it('archives a paid ZUGFeRD document with the prepaid amount, payment means 48 f
     app(RecordPaymentSuccess::class)->handle($payment);
 
     $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+
+    expect($invoice->locale)->toBe('de');
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
         ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
@@ -333,7 +338,7 @@ it('pins payment means 58 (SEPA credit transfer) for a manual bank-transfer paym
 
     $invoice = Invoice::query()->where('order_id', $order->id)->sole();
     expect($invoice->paid_provider)->toBe('manual')
-        ->and($invoice->paid_via)->toBe('Überweisung / manuell');
+        ->and($invoice->paid_via)->toBe('Bank transfer / manual');
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
         ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
@@ -357,7 +362,7 @@ it('pins payment means 58 (SEPA credit transfer) for a manual bank-transfer paym
     );
 
     expect($typeCode)->toBe('58')
-        ->and($information)->toBe('Überweisung / manuell');
+        ->and($information)->toBe('Bank transfer / manual');
 });
 
 it('shows invoicePaid true on /my/orders once the invoice carries a payment snapshot', function (): void {

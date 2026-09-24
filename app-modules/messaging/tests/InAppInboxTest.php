@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -9,13 +11,18 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Channels\InAppChannel;
+use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Events\NotificationRead;
 use Konventix\Messaging\Events\NotificationReceived;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Templates\MessageTemplate;
+use Konventix\Messaging\Templates\RenderedMessage;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
@@ -112,6 +119,73 @@ it('delivers in-app by writing the inbox row and pushing to the browser', functi
             && $event->broadcastAs() === 'notification.received'
             && $event->broadcastOn()->name === 'private-Konventix.Identity.Models.User.'.$userId,
     );
+});
+
+it('stores exactly one inbox row when the bell push throws, and reports the message delivered', function (): void {
+    // #308: the queue job retries on ANY exception, including one the
+    // Reverb broadcast itself throws — a swallowed push must still leave
+    // the delivery log showing the message went out.
+    $this->withBrand();
+    $userId = inAppInboxSetup();
+
+    Event::listen(NotificationReceived::class, function (): never {
+        throw new RuntimeException('reverb down');
+    });
+
+    inAppInboxSend($userId, url: 'https://example.test/somewhere');
+
+    expect(InboxNotification::withoutBrandScope()->count())->toBe(1)
+        ->and(MessageRecord::withoutBrandScope()->sole()->status)->toBe(MessageStatus::Sent);
+});
+
+it('keeps one inbox row when the same envelope is delivered twice', function (): void {
+    $brand = $this->withBrand();
+    $userId = inAppInboxSetup();
+
+    $data = new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        recipientId: $userId,
+        recipientEmail: 'erika@example.test',
+        recipientLocale: 'en',
+        templateKey: 'test.inbox',
+        payload: new InAppInboxTestPayload,
+        channel: Channel::InApp->value,
+        topicKey: 'test.inbox-topic',
+    );
+    $rendered = new RenderedMessage(subject: 'Hello Erika', body: '<p>Body for Erika</p>', locale: 'en');
+
+    app(InAppChannel::class)->send($data, $rendered);
+
+    expect(InboxNotification::withoutBrandScope()->count())->toBe(1);
+
+    Event::fake([NotificationReceived::class]);
+
+    app(InAppChannel::class)->send($data, $rendered);
+
+    expect(InboxNotification::withoutBrandScope()->count())->toBe(1);
+    Event::assertDispatched(NotificationReceived::class);
+});
+
+it('refuses a second row for one message id at the database', function (): void {
+    $brand = $this->withBrand();
+    $messageId = (string) Str::ulid();
+
+    InboxNotification::factory()->create([
+        'brand_id' => $brand->getKey(),
+        'message_id' => $messageId,
+    ]);
+
+    $insertSecond = function () use ($brand, $messageId): void {
+        DB::transaction(function () use ($brand, $messageId): void {
+            InboxNotification::factory()->create([
+                'brand_id' => $brand->getKey(),
+                'message_id' => $messageId,
+            ]);
+        });
+    };
+
+    expect($insertSecond)->toThrow(QueryException::class);
 });
 
 it('serves the bell feed with the unread count', function (): void {

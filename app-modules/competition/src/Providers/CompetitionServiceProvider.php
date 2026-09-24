@@ -35,6 +35,7 @@ use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
@@ -67,6 +68,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
+use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -295,7 +297,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      *
      * The closures resolve their builders per request, so the singleton
      * registry captures nothing of one (`.ai/rules/providers.md`). Orders
-     * 40 and 41 put them after Agenda's *Jetzt / Gleich* (20) and
+     * 40 and 41 put them after Agenda's *Now / Next* (20) and
      * Community's *Shoutbox* (30).
      */
     protected function registerHub(): void
@@ -304,7 +306,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             new HubCard(
                 module: 'competition',
                 key: 'competition.next-games',
-                label: 'Nächste Spiele',
+                label: 'Next games',
                 component: 'competition/hub/NextGamesCard',
                 payload: static fn (ActiveEventData $event, Authenticatable $user): NextGamesCardData => app(NextGamesCard::class)($event, $user),
                 order: 40,
@@ -312,7 +314,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             new HubCard(
                 module: 'competition',
                 key: 'competition.my-competitions',
-                label: 'Meine Competitions',
+                label: 'My competitions',
                 component: 'competition/hub/MyCompetitionsCard',
                 payload: static fn (ActiveEventData $event, Authenticatable $user): MyCompetitionsCardData => app(MyCompetitionsCard::class)($event, $user),
                 order: 41,
@@ -347,6 +349,15 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // dashes until each person happened to edit their profile.
         Event::listen(UserRegistered::class, [ProjectParticipantProfile::class, 'handle']);
         Event::listen(UserProfileUpdated::class, [ProjectParticipantProfile::class, 'handle']);
+
+        // The second way this module learns a person was erased (#336) — the
+        // first is this module's own GDPR handler. Not gated either, for the
+        // same reason as the two projections above: a tombstone is a fact
+        // about the person, not about whether a brand runs tournaments, and
+        // a brand that switches `competition` on after this event fired must
+        // never be able to bring the person back with a backfill. See the
+        // listener's own docblock for why both triggers earn their keep.
+        Event::listen(UserAnonymized::class, [ForgetAnonymizedParticipant::class, 'handle']);
 
         // Which provider accounts a person has linked, for a discipline's
         // `requires_linked_provider` (design §5.6). Global, like the names
@@ -426,8 +437,8 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     /**
      * The two messages §5.4 owes people, plus the one §8.2 does.
      *
-     * Participant copy is German (ADR-0001) and so is the default locale;
-     * the English bodies exist for an account whose locale says so.
+     * Both locales ship (ADR-0068); English is the default and the fallback,
+     * and the German bodies address the reader as *du*.
      *
      * Two keys rather than one template branching on `@if ($filled)`: the
      * caller knows which of the two happened, and a Blade directive glued to
@@ -448,24 +459,24 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Deine Teams und Anmeldungen findest du unter „Meine Turniere".</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Your teams and entries are under "My tournaments".</p>
                     BLADE,
             ],
-            defaultLocale: 'de',
+            defaultLocale: 'en',
             sample: [
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
-                'detail' => 'Die Turnierleitung hat dich für dieses Turnier ins Team aufgenommen.',
+                'detail' => 'The organizers added you to the team for this tournament.',
             ],
         ));
 
@@ -492,24 +503,24 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Gegner: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" kannst du das Ergebnis bestätigen oder widersprechen.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Opponent: <strong>{{ $teamName }}</strong></p>
                     <p>Confirm it or report your own result under "My tournaments".</p>
                     BLADE,
             ],
-            defaultLocale: 'de',
+            defaultLocale: 'en',
             sample: [
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
-                'detail' => 'Euer Gegner hat ein Ergebnis gemeldet.',
+                'detail' => 'The opposing team reported a result. Confirm it or report your own.',
             ],
         ));
 
@@ -525,24 +536,24 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Angefochten von: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" siehst du das Spiel und später die Entscheidung.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Disputed by: <strong>{{ $teamName }}</strong></p>
                     <p>The match and, later, the decision are under "My tournaments".</p>
                     BLADE,
             ],
-            defaultLocale: 'de',
+            defaultLocale: 'en',
             sample: [
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
-                'detail' => 'Euer Gegner hat das Ergebnis angefochten. Die Turnierleitung entscheidet.',
+                'detail' => 'Your opponent disputed the result. The organizers decide.',
             ],
         ));
 
@@ -555,24 +566,24 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Eure Spiele findest du unter „Meine Turniere".</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Your matches are under "My tournaments".</p>
                     BLADE,
             ],
-            defaultLocale: 'de',
+            defaultLocale: 'en',
             sample: [
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
-                'detail' => 'Die Turnierleitung hat euer Team eingecheckt.',
+                'detail' => 'The organizers checked your team in.',
             ],
         ));
 
@@ -585,24 +596,24 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Der Platz ist wieder frei. Wenn ihr vollzählig werdet, sprecht die Turnierleitung an.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>The slot is free again. Talk to the organizers if you can field a full roster.</p>
                     BLADE,
             ],
-            defaultLocale: 'de',
+            defaultLocale: 'en',
             sample: [
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
-                'detail' => 'Das Team war beim Anmeldeschluss nicht vollzählig.',
+                'detail' => 'The team was not complete when signup closed.',
             ],
         ));
     }

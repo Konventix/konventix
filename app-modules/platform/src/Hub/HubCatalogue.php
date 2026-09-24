@@ -26,9 +26,11 @@ final class HubCatalogue
      */
     public function entries(): array
     {
+        // Equal-`order` entries tie-break on the registration key, not the
+        // label (#338) — see `HubRegistry::visible()`.
         $sorted = $this->registry->all()->sortBy([
             fn (HubCard|HubLink $a, HubCard|HubLink $b): int => $a->order <=> $b->order,
-            fn (HubCard|HubLink $a, HubCard|HubLink $b): int => strcmp($a->label, $b->label),
+            fn (HubCard|HubLink $a, HubCard|HubLink $b): int => strcmp($a->key, $b->key),
         ]);
 
         $entries = [];
@@ -36,7 +38,7 @@ final class HubCatalogue
         foreach ($sorted as $item) {
             $entries[] = [
                 'key' => $item->key,
-                'label' => $item->label,
+                'label' => __($item->label),
                 'kind' => $item instanceof HubCard ? 'card' : 'link',
                 'module' => $item->module,
             ];
