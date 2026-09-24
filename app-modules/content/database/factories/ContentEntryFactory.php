@@ -64,6 +64,16 @@ class ContentEntryFactory extends Factory
         ]);
     }
 
+    /**
+     * The editor's full-text switch (#354). Announcement-only — combine with
+     * `announcement()`; on any other type `CreateEntry`/`UpdateEntry` would
+     * never store it.
+     */
+    public function mailFullText(): static
+    {
+        return $this->state(fn (array $attributes): array => ['mail_full_text' => true]);
+    }
+
     public function withComments(): static
     {
         return $this->state(fn (array $attributes): array => ['comments_enabled' => true]);

@@ -44,6 +44,7 @@ final class CreateEntry
                 // Announcement-only intent (D-CNT-08) — never stored on a
                 // type that has no notification meaning.
                 'urgency' => $data->type === ContentType::Announcement ? $data->urgency : null,
+                'mail_full_text' => $data->type === ContentType::Announcement && $data->mailFullText,
                 'published_at' => null,
                 'comments_enabled' => $data->commentsEnabled,
             ]);

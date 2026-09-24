@@ -1275,6 +1275,7 @@ declare namespace Konventix {
                 readonly body: string | null;
                 readonly urgency: Konventix.Content.Enums.Urgency | null;
                 readonly eventId: string | null;
+                readonly mailFullText: boolean;
             };
             export type LatestNewsBlockData = {
                 readonly heading: string | null;
@@ -1661,7 +1662,12 @@ declare namespace Konventix {
         namespace Enums {
             export type Channel = 'mail' | 'in_app' | 'push';
             export type MessageStatus =
-                'queued' | 'held' | 'sent' | 'failed' | 'suppressed';
+                | 'queued'
+                | 'held'
+                | 'sent'
+                | 'failed'
+                | 'suppressed'
+                | 'skipped';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'

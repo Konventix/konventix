@@ -3,15 +3,20 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Content\Actions\CreateEntry;
 use Konventix\Content\Actions\ModerateComment;
 use Konventix\Content\Actions\PostComment;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\PublishScheduledEntries;
 use Konventix\Content\Actions\UnpublishEntry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
+use Konventix\Content\Data\ContentEntryData;
+use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\CommentState;
+use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -73,9 +78,99 @@ it('carries intent only, never a channel or a delivery time', function (): void 
         (new ReflectionClass(AnnouncementPublished::class))->getProperties(ReflectionProperty::IS_PUBLIC),
     );
 
+    // `body` is content, not delivery: it is the entry's own plain text, sent
+    // along only when the editor asked for the full text to travel with the
+    // notification (#354). Which channel carries it, and when, is still
+    // Messaging's to decide.
     expect($properties)->toEqualCanonicalizing([
-        'entryId', 'brandId', 'eventId', 'slug', 'title', 'urgency', 'audience', 'publishedAt',
+        'entryId', 'brandId', 'eventId', 'slug', 'title', 'urgency', 'audience', 'publishedAt', 'body',
     ]);
+});
+
+it('puts the body on the announcement only when the full-text switch is on', function (): void {
+    // #354: the switch is the editor's intent that the text belongs in the
+    // message. Same body on both entries, so the only difference the event can
+    // reflect is the switch.
+    $this->withBrand();
+
+    $body = "Welcome to the new home of the LAN.\n\nYour account moved with you.";
+
+    $withText = ContentEntry::factory()->announcement()->mailFullText()->create(['body' => $body]);
+    $linkOnly = ContentEntry::factory()->announcement()->create(['body' => $body]);
+
+    Event::fake([AnnouncementPublished::class]);
+
+    app(PublishEntry::class)->handle($withText);
+    app(PublishEntry::class)->handle($linkOnly);
+
+    Event::assertDispatchedTimes(AnnouncementPublished::class, 2);
+    Event::assertDispatched(
+        AnnouncementPublished::class,
+        fn (AnnouncementPublished $e): bool => $e->entryId === $withText->id && $e->body === $body,
+    );
+    Event::assertDispatched(
+        AnnouncementPublished::class,
+        fn (AnnouncementPublished $e): bool => $e->entryId === $linkOnly->id && $e->body === null,
+    );
+});
+
+it('sends no body for a full-text announcement whose body is blank', function (): void {
+    // Whitespace only would render an empty message block; "no body" is the
+    // honest answer and Messaging falls back to title and link.
+    $this->withBrand();
+
+    $entry = ContentEntry::factory()->announcement()->mailFullText()->create(['body' => "  \n\t "]);
+
+    Event::fake([AnnouncementPublished::class]);
+
+    app(PublishEntry::class)->handle($entry);
+
+    Event::assertDispatched(
+        AnnouncementPublished::class,
+        fn (AnnouncementPublished $e): bool => $e->entryId === $entry->id && $e->body === null,
+    );
+});
+
+it('drops the full-text switch on an entry that is not an announcement', function (): void {
+    // Like `urgency` (D-CNT-08): an intent nobody will read is not stored.
+    $brand = $this->withBrand();
+
+    $entry = app(CreateEntry::class)->handle($brand->id, new ContentEntryData(
+        type: ContentType::News,
+        title: 'Plain news',
+        slug: 'plain-news',
+        audience: Audience::Everyone,
+        commentsEnabled: false,
+        body: 'Some text.',
+        mailFullText: true,
+    ));
+
+    expect($entry->refresh()->mail_full_text)->toBeFalse();
+});
+
+it('dispatches nothing when the publishing transaction rolls back', function (): void {
+    // `event()` is not transactional (.ai/rules/app-modules-src.md): a caller
+    // that publishes inside its own transaction and then fails must not have
+    // told Messaging about an announcement that never went live.
+    $this->withBrand();
+
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    Event::fake([ContentEntryPublished::class, AnnouncementPublished::class]);
+
+    try {
+        DB::transaction(function () use ($entry): void {
+            app(PublishEntry::class)->handle($entry);
+
+            throw new RuntimeException('a later step refused');
+        });
+    } catch (RuntimeException) {
+        // expected
+    }
+
+    expect($entry->refresh()->state)->toBe(PublicationState::Draft);
+    Event::assertNotDispatched(ContentEntryPublished::class);
+    Event::assertNotDispatched(AnnouncementPublished::class);
 });
 
 it('stores the moment it was handed in UTC, whatever zone it carried (#246)', function (): void {

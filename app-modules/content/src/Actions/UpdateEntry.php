@@ -40,6 +40,7 @@ final class UpdateEntry
                 'body' => $data->body,
                 'audience' => $data->audience,
                 'urgency' => $data->type === ContentType::Announcement ? $data->urgency : null,
+                'mail_full_text' => $data->type === ContentType::Announcement && $data->mailFullText,
                 'comments_enabled' => $data->commentsEnabled,
             ])->save();
 

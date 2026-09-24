@@ -21,6 +21,12 @@ namespace Konventix\Content\Events;
  * needs it to point the notification at `/news/{slug}`, and the entry's
  * public page is Content's own to name.
  *
+ * `body` is the entry's plain text exactly as `/news/{slug}` shows it,
+ * present only when the editor asked for the full text to travel with the
+ * notification (#354) and the text is not blank — null otherwise. It is an
+ * intent about *content*, not a channel: Messaging still decides where it
+ * goes, and escapes it wherever it meets HTML.
+ *
  * Payload is scalars/ULIDs only (ADR-0004).
  */
 final readonly class AnnouncementPublished
@@ -34,5 +40,6 @@ final readonly class AnnouncementPublished
         public string $urgency,
         public string $audience,
         public string $publishedAt,
+        public ?string $body = null,
     ) {}
 }

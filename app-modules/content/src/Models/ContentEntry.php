@@ -34,6 +34,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property PublicationState $state
  * @property Audience $audience
  * @property Urgency|null $urgency
+ * @property bool $mail_full_text
  * @property Carbon|null $published_at
  * @property bool $comments_enabled
  * @property Carbon|null $created_at
@@ -57,6 +58,7 @@ class ContentEntry extends Model
         'state',
         'audience',
         'urgency',
+        'mail_full_text',
         'published_at',
         'comments_enabled',
     ];
@@ -102,6 +104,7 @@ class ContentEntry extends Model
             'state' => PublicationState::class,
             'audience' => Audience::class,
             'urgency' => Urgency::class,
+            'mail_full_text' => 'boolean',
             'published_at' => 'datetime',
             'comments_enabled' => 'boolean',
         ];

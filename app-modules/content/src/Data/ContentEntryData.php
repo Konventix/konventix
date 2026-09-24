@@ -30,6 +30,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `urgency` is announcement-only (D-CNT-08). The form may send it for any
  * type; `CreateEntry`/`UpdateEntry` drop it on everything else rather than
  * storing an intent nobody will read.
+ *
+ * `mailFullText` ("send the full text by mail", #354) is announcement-only
+ * too, and dropped on other types the same way as `urgency`.
  */
 #[TypeScript]
 final class ContentEntryData extends Data
@@ -61,6 +64,9 @@ final class ContentEntryData extends Data
 
         #[Nullable, Ulid]
         public readonly ?string $eventId = null,
+
+        #[BooleanType]
+        public readonly bool $mailFullText = false,
     ) {}
 
     public static function fromModel(ContentEntry $entry): self
@@ -75,6 +81,7 @@ final class ContentEntryData extends Data
             body: $entry->body,
             urgency: $entry->urgency,
             eventId: $entry->event_id,
+            mailFullText: $entry->mail_full_text,
         );
     }
 }
