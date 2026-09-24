@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Brands\BrandContext;
 
 /**
  * Records a subject's agreement to a PolicyVersion and emits ConsentGranted.
@@ -35,6 +36,12 @@ use Konventix\Compliance\Models\PolicyVersion;
  * The idempotent branch does **not** rewrite them: the row already records
  * the moment somebody agreed, and a second click from another page is not a
  * second agreement that may restate the reason for the first.
+ *
+ * `ConsentGranted` is dispatched through `DB::afterCommit()`, never inside
+ * the transaction (.ai/rules/src.md). Since #350 this Action runs nested
+ * inside account creation, and a rollback there — a duplicate username, a
+ * later guard — must not leave a counted grant behind in the listeners'
+ * metrics for a consent row that never existed.
  */
 final class GrantConsent
 {
@@ -72,7 +79,7 @@ final class GrantConsent
                 'binding_context' => $bindingContext,
             ]);
 
-            event(new ConsentGranted(
+            $event = new ConsentGranted(
                 consentId: $consent->id,
                 subjectId: $subjectId,
                 policyId: $policyVersion->policy_id,
@@ -80,7 +87,25 @@ final class GrantConsent
                 brandId: $consent->brand_id,
                 grantedAt: $grantedAt->toIso8601String(),
                 captureContext: $captureContext,
-            ));
+            );
+
+            // Deferred to the outermost commit (see the class docblock), with
+            // the ambient brand captured now and restored around the dispatch:
+            // by the time it runs a wrapping caller's own withBrand() block may
+            // already have put the previous brand back.
+            $brand = app(BrandContext::class)->current();
+
+            DB::afterCommit(static function () use ($event, $brand): void {
+                if ($brand === null) {
+                    event($event);
+
+                    return;
+                }
+
+                app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
+                    event($event);
+                });
+            });
 
             return $consent;
         });

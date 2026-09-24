@@ -44,7 +44,9 @@ use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
+use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
@@ -221,6 +223,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // with no implementation at all would make `OperatorPresence` throw
         // rather than say "no link".
         $this->app->singletonIf(PublicLegalTexts::class, NoPublicLegalTexts::class);
+
+        // "Which texts must a signup agree to?" starts out as "none" (#350);
+        // Compliance binds the real answer, `singletonIf` for the reason above.
+        $this->app->singletonIf(SignupLegalTexts::class, NoSignupLegalTexts::class);
 
         // And the default answer to "what does this offer actually cost?" is
         // "nobody here can say" (#234, D-COM-20). Commerce binds the real

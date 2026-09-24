@@ -1888,6 +1888,12 @@ declare namespace Konventix {
                 readonly timeFormat: Konventix.Platform.Enums.TimeFormat;
                 readonly locale: string;
             };
+            export type SignupLegalTextData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly url: string;
+            };
             export type StaticPageData = {
                 readonly id: string;
                 readonly brandId: string;

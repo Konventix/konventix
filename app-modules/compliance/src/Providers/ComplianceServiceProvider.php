@@ -30,6 +30,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Http\Middleware\EnsurePoliciesAccepted;
 use Konventix\Compliance\Legal\PolicyPublicLegalTexts;
+use Konventix\Compliance\Legal\PolicySignupLegalTexts;
 use Konventix\Compliance\Listeners\DispatchSubjectRequestFanOut;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Listeners\Metrics\RecordConsentMetrics;
@@ -50,6 +51,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Legal\PublicLegalTexts;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -107,6 +109,11 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // code outside this module links to a published legal text. Replaces
         // Platform's null default.
         $this->app->singleton(PublicLegalTexts::class, PolicyPublicLegalTexts::class);
+
+        // The same shape for signup (#350 option A): which versions a new
+        // account agrees to, and the record that it did. Replaces Platform's
+        // empty default.
+        $this->app->singleton(SignupLegalTexts::class, PolicySignupLegalTexts::class);
     }
 
     public function boot(): void
