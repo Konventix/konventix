@@ -168,3 +168,102 @@ it('seeds every counter with an expiry so a window can never live forever', func
     $this->travelTo(Carbon::parse('2026-09-23 00:20:00', 'UTC'));
     expect(Cache::get('messaging:mail-quota:default:d:20260921'))->toBeNull();
 });
+
+it('keeps a share of every window for mail that is not bulk', function (): void {
+    // Operator decision 2026-09-24 (#354, spec §3.5a): a bulk fan-out may
+    // use only `bulk_share` of each window. 10 × 0.7 = 7 bulk mails an
+    // hour; the remaining 3 stay for transactional mail up to the full 10.
+    config([
+        'messaging.mail_quota.per_hour' => 10,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = Brand::factory()->create(['slug' => 'mq-bulk-hour']);
+    $quota = app(MailQuota::class);
+    $scope = $quota->scopeFor($brand->getKey());
+
+    expect($scope->bulkShare)->toBe(0.7);
+
+    $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
+
+    // Six sent: the seventh bulk mail still fits.
+    foreach (range(1, 6) as $ignored) {
+        $quota->record($brand->getKey());
+    }
+    expect($quota->holdFor($scope, bulk: true))->toBeNull();
+
+    // Seven sent: the eighth bulk mail waits for the next UTC hour...
+    $quota->record($brand->getKey());
+    $hold = $quota->holdFor($scope, bulk: true);
+    expect($hold?->window)->toBe('hour')
+        ->and($hold?->until->toDateTimeString())->toBe('2026-09-21 15:00:00')
+        // ...while mail that is not bulk still goes out.
+        ->and($quota->holdFor($scope))->toBeNull();
+
+    // Nine sent: the tenth non-bulk mail fits; ten sent: it is held too.
+    $quota->record($brand->getKey());
+    $quota->record($brand->getKey());
+    expect($quota->holdFor($scope))->toBeNull();
+
+    $quota->record($brand->getKey());
+    expect($quota->holdFor($scope)?->window)->toBe('hour');
+
+    // The next hour reopens the bulk share.
+    $this->travelTo(Carbon::parse('2026-09-21 15:00:00', 'UTC'));
+    expect($quota->holdFor($scope, bulk: true))->toBeNull();
+});
+
+it('keeps a share of the daily window for mail that is not bulk', function (): void {
+    // Same arithmetic on the day: 10 × 0.7 = 7 bulk mails a day. The shared
+    // budget's day is a UTC day, so the hold reopens at 00:00 UTC.
+    config([
+        'messaging.mail_quota.per_hour' => 500,
+        'messaging.mail_quota.per_day' => 10,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = Brand::factory()->create(['slug' => 'mq-bulk-day']);
+    $quota = app(MailQuota::class);
+    $scope = $quota->scopeFor($brand->getKey());
+
+    $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
+
+    foreach (range(1, 7) as $ignored) {
+        $quota->record($brand->getKey());
+    }
+
+    $hold = $quota->holdFor($scope, bulk: true);
+    expect($hold?->window)->toBe('day')
+        ->and($hold?->until->toDateTimeString())->toBe('2026-09-22 00:00:00')
+        ->and($quota->holdFor($scope))->toBeNull();
+
+    foreach (range(1, 3) as $ignored) {
+        $quota->record($brand->getKey());
+    }
+    expect($quota->holdFor($scope)?->window)->toBe('day');
+});
+
+it('never lets the bulk limit fall below one', function (): void {
+    // 1 × 0.1 = 0.1, floored to 0 — raised to 1, or a wave could never
+    // send on a small budget at all.
+    config([
+        'messaging.mail_quota.per_hour' => 1,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.1,
+    ]);
+    $brand = Brand::factory()->create(['slug' => 'mq-bulk-min']);
+    $quota = app(MailQuota::class);
+    $scope = $quota->scopeFor($brand->getKey());
+
+    $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
+    expect($quota->holdFor($scope, bulk: true))->toBeNull();
+
+    $quota->record($brand->getKey());
+    expect($quota->holdFor($scope, bulk: true)?->window)->toBe('hour');
+
+    // A share outside 0.1..1.0 in the environment is clamped when read.
+    config(['messaging.mail_quota.bulk_share' => 0.0]);
+    expect($quota->scopeFor($brand->getKey())->bulkShare)->toBe(0.1);
+
+    config(['messaging.mail_quota.bulk_share' => 2.5]);
+    expect($quota->scopeFor($brand->getKey())->bulkShare)->toBe(1.0);
+});

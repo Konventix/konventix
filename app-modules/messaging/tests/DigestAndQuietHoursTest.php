@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Actions\FlushHeldMessages;
@@ -413,4 +414,36 @@ it('releases quota holds as themselves, never coalesced, and counts its own rele
         ->and($rows[1]->status)->toBe(MessageStatus::Held)
         ->and($rows[1]->hold_until?->toDateTimeString())->toBe('2026-09-21 14:00:00')
         ->and(MessageRecord::withoutBrandScope()->where('template_key', 'messaging.digest')->count())->toBe(0);
+});
+
+it('re-checks an urgent bulk quota hold against the bulk share at flush time', function (): void {
+    // #354: a released wave row still keeps to the bulk share. per_hour 10
+    // × bulk_share 0.7 = 7; seven mails already sent in the 13:00 hour, so
+    // the bulk row waits for 14:00 while a non-bulk quota hold due at the
+    // same time goes out (7 < 10).
+    $brand = $this->withBrand();
+    config(['messaging.mail_quota.per_hour' => 10, 'messaging.mail_quota.bulk_share' => 0.7]);
+    $this->travelTo(Carbon::parse('2026-09-21 13:00:00', 'UTC'));
+
+    foreach (range(1, 7) as $ignored) {
+        app(MailQuota::class)->record($brand->getKey());
+    }
+
+    $bulk = MessageRecord::factory()->held('2026-09-21 13:00:00')->create([
+        'channel' => Channel::Mail,
+        'hold_reason' => 'mail_quota',
+        'urgent' => true,
+        'bulk' => true,
+    ]);
+    $single = MessageRecord::factory()->held('2026-09-21 13:00:00')->create([
+        'channel' => Channel::Mail,
+        'hold_reason' => 'mail_quota',
+    ]);
+
+    Queue::fake();
+
+    expect(app(FlushHeldMessages::class)->handle())->toBe(['flushed' => 1, 'digests' => 0, 'reheld' => 1])
+        ->and($bulk->refresh()->status)->toBe(MessageStatus::Held)
+        ->and($bulk->hold_until?->toDateTimeString())->toBe('2026-09-21 14:00:00')
+        ->and($single->refresh()->status)->toBe(MessageStatus::Queued);
 });

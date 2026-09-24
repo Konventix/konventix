@@ -180,17 +180,21 @@ final class FlushHeldMessages
 
     /**
      * True when the row is a mail that has to wait for the quota; the row
-     * is then re-held in place. Anything that is not mail, or is urgent,
-     * passes.
+     * is then re-held in place. Anything that is not mail, or is urgent
+     * without being bulk, passes. A bulk row (#354) is re-checked against
+     * the bulk share, so a released wave still stops where it did at
+     * accept time.
      */
     private function reholdForQuota(MessageRecord $row): bool
     {
-        if ($row->channel !== Channel::Mail || $row->urgent) {
+        if ($row->channel !== Channel::Mail || ($row->urgent && ! $row->bulk)) {
             return false;
         }
 
         $scope = $this->scopes[$row->brand_id] ??= $this->quota->scopeFor($row->brand_id);
-        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0);
+        // A digest row built in this run has no `bulk` attribute loaded yet
+        // (the column default lives in the database), so compare, not cast.
+        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0, bulk: $row->bulk === true);
 
         if ($hold === null) {
             $this->released[$scope->key] = ($this->released[$scope->key] ?? 0) + 1;
@@ -258,6 +262,9 @@ final class FlushHeldMessages
             'template_key' => $envelope->templateKey,
             'status' => MessageStatus::Queued,
             'payload' => $envelope->payload->toArray(),
+            // A digest carrying a wave's mail is still that wave's mail: it
+            // keeps to the bulk share rather than slipping past it (#354).
+            'bulk' => array_any($rows, fn (MessageRecord $row): bool => $row->bulk),
             'queued_at' => now(),
         ]);
         $record->forceFill(['brand_id' => $envelope->brandId])->save();

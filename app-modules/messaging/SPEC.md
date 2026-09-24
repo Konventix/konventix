@@ -78,7 +78,15 @@ scalars and ULIDs, which is exactly what the rule asks for.
   application's default mailer share one budget, whose day is a UTC day
   (Round 4 Task 24, D-MSG-10) — one mailbox account, one day, so brands in
   different zones cannot count overlapping days against it. In-app and
-  push never wait; `urgent` bypasses the hold but still counts. Observed as
+  push never wait; `urgent` bypasses the hold but still counts — except for
+  a `bulk` send (`SendMessageRequest::$bulk`, #354, stored on the row), one
+  mail of a fan-out such as an announcement's wave: it is held for the
+  quota even when urgent, and may use only `bulk_share` of each window
+  (`MAIL_QUOTA_BULK_SHARE`, default 0.7, clamped to 0.1..1.0; limits
+  floored, never below one), so transactional mail keeps the rest of the
+  budget (operator decision 2026-09-24). The flush sweep re-checks a bulk
+  row against the same share, and a digest that coalesces a bulk row is
+  bulk too. Observed as
   `mail_quota_held_total`, `mail_quota_used` and `mail_quota_limit` (per
   brand and window, every brand on every scrape) and the
   `KonventixMailQuotaExhausted` alert (ADR-0059).
@@ -199,7 +207,16 @@ scalars and ULIDs, which is exactly what the rule asks for.
   `attachments` (a list of `{disk, path, as, mime}`, what actually rode on the
   envelope — `SendMessage::log()` writes it from the request's attachment
   collection) and `resent_from_id`, set on a resend's fresh row to point back
-  at the record an operator resent.
+  at the record an operator resent. Since #354 also `status_reason` — the
+  refusal code of a refused row (`preferences`, `suppression_list`,
+  `undeliverable_address`, the `reasonCode` `MessageSuppressed` carries),
+  null for a row that was not refused — `correlation_key` (string 64, indexed
+  with `recipient_id`), grouping the rows of one wave (`entry:<id>` for an
+  announcement; null for a single send), and `bulk` (Mail quota above). A
+  refusal for an address that can never receive mail (a reserved-TLD
+  placeholder, #293) is logged `skipped`, not `suppressed`: it is neither a
+  choice nor a list entry, and nothing about it changes by waiting; the other
+  two refusals stay `suppressed`.
   The operator console (ADR-0048 decision 6, `/admin/messages`, gated
   `ViewMessageLog`) is the screen this exists for: an index filtered by
   brand/status/channel/template and searched by recipient email, and a detail
@@ -217,7 +234,8 @@ scalars and ULIDs, which is exactly what the rule asks for.
   row's `resent_from_id` links it to the one it came from. `urgent: true` on a
   resend, so it bypasses digest/quiet-hours holds rather than joining an
   unrelated window. Refuses (`LogicException`, mapped to a redirect with
-  errors) a record still `Queued`/`Held` — nothing to resend yet.
+  errors) a record still `Queued`/`Held` — nothing to resend yet — and a
+  `Skipped` one, whose address can never receive the resend either.
 - **Two forms of attachment** (ADR-0061, narrowing the disk-only contract
   this module deliberately drew at Slice 2): `AttachmentData`'s constructor
   accepts either a disk and a path, or inline `content` capped at 64 KiB —

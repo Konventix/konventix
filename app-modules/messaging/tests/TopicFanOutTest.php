@@ -130,7 +130,9 @@ it('refuses a preference-disabled channel visibly, not silently', function (): v
     expect(array_map(fn (SendMessageData $e): string => $e->channel, $envelopes))->toBe(['in_app']);
 
     $suppressed = MessageRecord::withoutBrandScope()->where('status', MessageStatus::Suppressed)->sole();
-    expect($suppressed->channel)->toBe(Channel::Mail);
+    expect($suppressed->channel)->toBe(Channel::Mail)
+        // #354: the log row keeps the reason the event carries.
+        ->and($suppressed->status_reason)->toBe('preferences');
 
     Event::assertDispatched(
         MessageSuppressed::class,

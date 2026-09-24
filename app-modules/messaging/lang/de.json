@@ -137,6 +137,7 @@
     "The delivery log — what Messaging sent, and what happened to it": "Das Zustellprotokoll — was Messaging gesendet hat und was damit passiert ist",
     "The recipient is still suppressed; lift the suppression before resending.": "Für die Empfänger:in besteht noch eine Sperre; hebe sie auf, bevor du erneut sendest.",
     "The template does not compile: :error": "Die Vorlage lässt sich nicht kompilieren: :error",
+    "This address can never receive mail; there is nothing to resend.": "Diese Adresse kann nie Mail empfangen; es gibt nichts erneut zu senden.",
     "This browser does not support push notifications.": "Dieser Browser unterstützt keine Push-Benachrichtigungen.",
     "This message is still on its way and cannot be resent yet.": "Diese Nachricht ist noch unterwegs und kann noch nicht erneut gesendet werden.",
     "This template has no such locale.": "Diese Vorlage hat diese Sprache nicht.",

@@ -224,6 +224,29 @@ it('refuses to resend a message still queued or held', function (): void {
     expect(MessageRecord::withoutBrandScope()->where('resent_from_id', $record->getKey())->exists())->toBeFalse();
 });
 
+it('refuses to resend a skipped message', function (): void {
+    // #354: a skipped row's address can never receive mail; a resend would
+    // only be skipped again. The row carries a deliverable address here so
+    // the refusal must come from the status, not from SendMessage's own
+    // address check.
+    [, $admin] = messageLogOperator();
+    $brand = Brand::factory()->create(['slug' => 'ml-skipped']);
+    $record = messageLogOf($brand, [
+        'status' => 'skipped',
+        'recipient_email' => 'skipped@example.test',
+        'channel' => Channel::Mail,
+    ]);
+
+    Queue::fake();
+
+    $this->actingAs($admin)
+        ->post("http://admin.messages.test/admin/messages/{$record->getKey()}/resend")
+        ->assertInvalid(['resend' => 'can never receive mail']);
+
+    expect(MessageRecord::withoutBrandScope()->where('resent_from_id', $record->getKey())->exists())->toBeFalse();
+    Queue::assertNothingPushed();
+});
+
 it('refuses to resend a message whose recipient is still suppressed, and pushes nothing', function (): void {
     [, $admin] = messageLogOperator();
     $brand = Brand::factory()->create(['slug' => 'ml-suppressed']);

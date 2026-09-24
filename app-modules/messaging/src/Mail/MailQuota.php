@@ -45,6 +45,17 @@ use Konventix\Platform\Observability\Metrics;
  * keying it per brand let two brands in different zones spend overlapping
  * days against the same 500, and a hold taken by one of them reopened at a
  * midnight the counter behind it had never reached.
+ *
+ * **Bulk share.** A bulk send — one row of a fan-out such as an
+ * announcement's mail wave (#354) — may use only `bulk_share` of each
+ * window (`config/messaging.php`, default 0.7): its limits are the scope's
+ * hourly and daily limits times the share, floored, never below one. The
+ * reserve above that line is kept for transactional mail — an order
+ * confirmation, a password reset — which still sends up to the full limit
+ * while a wave waits for the next hour or day to reopen its share (operator
+ * decision 2026-09-24: an announcement to all users must never consume the
+ * whole quota). Both kinds count against the same counters; the share only
+ * moves where a bulk mail stops.
  */
 final class MailQuota
 {
@@ -76,6 +87,9 @@ final class MailQuota
             // A brand with its own transport keeps its own midnight.
             timezone: $shared ? 'UTC' : ($settings->timezone ?? 'UTC'),
             shared: $shared,
+            // Clamped: a share of 0 would never let a wave start, and one
+            // above 1 would let it past the provider's own limit.
+            bulkShare: min(1.0, max(0.1, (float) config('messaging.mail_quota.bulk_share', 0.7))),
         );
     }
 
@@ -100,19 +114,24 @@ final class MailQuota
      * decided to release but which has not reached the transport yet —
      * the flush sweep counts its own releases so one run cannot let a
      * whole hour's worth through on a counter that still reads zero.
+     * `$bulk` applies the scope's bulk share to both limits (see "Bulk
+     * share" above).
      */
-    public function holdFor(MailQuotaScope $scope, int $reserved = 0, ?CarbonImmutable $now = null): ?MailQuotaHold
+    public function holdFor(MailQuotaScope $scope, int $reserved = 0, ?CarbonImmutable $now = null, bool $bulk = false): ?MailQuotaHold
     {
         $now ??= CarbonImmutable::now();
         $usage = $this->usage($scope, $now);
 
+        $perHour = $bulk ? $this->bulkLimit($scope->perHour, $scope->bulkShare) : $scope->perHour;
+        $perDay = $bulk ? $this->bulkLimit($scope->perDay, $scope->bulkShare) : $scope->perDay;
+
         $hold = null;
 
-        if ($scope->perHour <= $usage[self::WINDOW_HOUR] + $reserved) {
+        if ($perHour <= $usage[self::WINDOW_HOUR] + $reserved) {
             $hold = new MailQuotaHold($now->utc()->addHour()->startOfHour(), self::WINDOW_HOUR);
         }
 
-        if ($scope->perDay <= $usage[self::WINDOW_DAY] + $reserved) {
+        if ($perDay <= $usage[self::WINDOW_DAY] + $reserved) {
             $tomorrow = $now->setTimezone($scope->timezone)->addDay()->startOfDay()->utc();
 
             if ($hold === null || $tomorrow->greaterThan($hold->until)) {
@@ -154,6 +173,17 @@ final class MailQuota
             'brand' => BrandSlugs::of($brandId),
             'window' => $hold->window,
         ]);
+    }
+
+    /**
+     * The share of a limit a bulk send may use, floored and never below one
+     * so a small budget still lets a wave through a mail at a time. Rounded
+     * to six places before flooring, so a product like 100 × 0.29 that binary
+     * floating point lands at 28.999… still means 29.
+     */
+    private function bulkLimit(int $limit, float $share): int
+    {
+        return max(1, (int) floor(round($limit * $share, 6)));
     }
 
     private function hourKey(MailQuotaScope $scope, CarbonImmutable $now): string

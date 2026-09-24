@@ -37,8 +37,11 @@ use RuntimeException;
  * preferences and produces one envelope — and one delivery-log row — per
  * channel. A request without a topic behaves as it always did: one
  * immediate mail envelope, no preference gate. The suppression list is
- * checked here, before dispatch; a refused channel gets a `suppressed` log
- * row and `MessageSuppressed`, never silence.
+ * checked here, before dispatch; a refused channel gets a log row and
+ * `MessageSuppressed`, never silence. The row is `suppressed` for a choice
+ * or a suppression-list entry and `skipped` for an address that can never
+ * receive mail (#354); either way `status_reason` keeps the refusal code the
+ * event carries.
  *
  * A request that resolves to no address at all is still refused loudly —
  * silence is the one failure mode a messaging pipeline must not have.
@@ -49,7 +52,12 @@ use RuntimeException;
  * `hold_until` at the start of the next free window — accepted, logged,
  * never dropped — and the flush sweep releases it. In-app and push rows
  * are not mail and never wait for it; `urgent` bypasses it as it does the
- * digest window.
+ * digest window — unless the send is `bulk` (#354): a fan-out's mail waits
+ * for the quota even when urgent, and only gets the bulk share of each
+ * window, so a wave never takes the whole budget from transactional mail.
+ *
+ * `correlationKey` is written onto every row the request produces, so the
+ * rows of one wave (`entry:<id>`) can be found together.
  */
 final class SendMessage
 {
@@ -115,7 +123,16 @@ final class SendMessage
             $refusal = $this->refusalFor($request, $channel, $brandId, $email);
 
             if ($refusal !== null) {
-                $this->log($message, MessageStatus::Suppressed);
+                // An address that can never receive mail is skipped, not
+                // suppressed (#354): nothing about it changes by waiting or
+                // by lifting a list entry. The event is the same for both.
+                $this->log(
+                    $message,
+                    $refusal === 'undeliverable_address' ? MessageStatus::Skipped : MessageStatus::Suppressed,
+                    statusReason: $refusal,
+                    correlationKey: $request->correlationKey,
+                    bulk: $request->bulk,
+                );
 
                 event(new MessageSuppressed(
                     messageId: $message->messageId,
@@ -144,8 +161,8 @@ final class SendMessage
 
             $holdReason = null;
 
-            if ($holdUntil === null && $channel === Channel::Mail && ! $request->urgent) {
-                $quotaHold = $this->quota->holdFor($this->quota->scopeFor($brandId));
+            if ($holdUntil === null && $channel === Channel::Mail && (! $request->urgent || $request->bulk)) {
+                $quotaHold = $this->quota->holdFor($this->quota->scopeFor($brandId), bulk: $request->bulk);
 
                 if ($quotaHold !== null) {
                     $holdUntil = $quotaHold->until;
@@ -155,9 +172,9 @@ final class SendMessage
             }
 
             if ($holdUntil !== null) {
-                $this->log($message, MessageStatus::Held, $holdUntil, $holdReason);
+                $this->log($message, MessageStatus::Held, $holdUntil, $holdReason, correlationKey: $request->correlationKey, bulk: $request->bulk);
             } else {
-                $this->log($message, MessageStatus::Queued);
+                $this->log($message, MessageStatus::Queued, correlationKey: $request->correlationKey, bulk: $request->bulk);
 
                 // A caller's own write often shares the transaction this
                 // call runs inside (an order placed, a registration
@@ -231,8 +248,8 @@ final class SendMessage
 
         // A reserved-TLD address (#293) is refused on the mail channel only:
         // the in-app row and a push subscription reach the account, not the
-        // address. Logged as suppressed so the delivery log shows the
-        // attempt instead of the transport quietly eating it.
+        // address. Logged (as `skipped` since #354) so the delivery log
+        // shows the attempt instead of the transport quietly eating it.
         if ($channel === Channel::Mail && UndeliverableAddress::is($email)) {
             return 'undeliverable_address';
         }
@@ -240,8 +257,15 @@ final class SendMessage
         return null;
     }
 
-    private function log(SendMessageData $message, MessageStatus $status, ?CarbonImmutable $holdUntil = null, ?string $holdReason = null): void
-    {
+    private function log(
+        SendMessageData $message,
+        MessageStatus $status,
+        ?CarbonImmutable $holdUntil = null,
+        ?string $holdReason = null,
+        ?string $statusReason = null,
+        ?string $correlationKey = null,
+        bool $bulk = false,
+    ): void {
         $record = new MessageRecord([
             'id' => $message->messageId,
             'recipient_id' => $message->recipientId,
@@ -251,14 +275,17 @@ final class SendMessage
             'template_key' => $message->templateKey,
             'topic_key' => $message->topicKey,
             'status' => $status,
+            'status_reason' => $statusReason,
             'payload' => $message->payload->toArray(),
             // Referenced, not inlined (AttachmentData's own docblock) — a
             // resend re-reads these from disk rather than the row carrying
             // bytes (Actions\ResendMessage).
             'attachments' => $message->attachments?->toArray(),
             'urgent' => $message->urgent,
+            'bulk' => $bulk,
             'hold_until' => $holdUntil,
             'hold_reason' => $holdReason,
+            'correlation_key' => $correlationKey,
             'queued_at' => now(),
         ]);
         // brand_id from the envelope, not ambient context (ADR-0010):

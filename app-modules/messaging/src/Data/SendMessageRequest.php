@@ -50,5 +50,12 @@ final class SendMessageRequest extends Data
         // absolute, publicly reachable URL. Null renders no row at all.
         public readonly ?string $heroImageUrl = null,
         public readonly ?string $heroImageAlt = null,
+        // Groups the rows of one wave (#354) — `entry:<id>` for an
+        // announcement — so the log can show it and the summary count it.
+        // Null: not part of a wave.
+        public readonly ?string $correlationKey = null,
+        // Part of a fan-out (#354): the mail quota applies even when the
+        // send is urgent, and only its bulk share of each window.
+        public readonly bool $bulk = false,
     ) {}
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Channels;
 
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Str;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Data\PushMessageData;
@@ -56,7 +57,10 @@ final class PushChannel implements MessageChannel
 
         $push = new PushMessageData(
             title: $rendered->subject,
-            body: trim(strip_tags($rendered->body)),
+            // A web push payload is capped near 4 KB by the push services,
+            // and a full-text announcement renders its whole body (#354):
+            // the notification is a teaser, the URL carries the rest.
+            body: Str::limit(trim(strip_tags($rendered->body)), 240),
             url: is_string($payloadArray['url'] ?? null) ? $payloadArray['url'] : null,
             tag: $message->topicKey,
         );
