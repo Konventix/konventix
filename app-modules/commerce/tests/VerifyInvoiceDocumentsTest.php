@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Platform\Data\OperatorSellerData;
 
 /**
  * `commerce:verify-invoice-documents` (#167, ADR-0070) — the restore
@@ -28,7 +31,33 @@ function verifyDocsInvoice(string $path): Invoice
 
 function verifyDocsCreditNote(string $path): CreditNote
 {
-    $creditNote = CreditNote::factory()->create();
+    // The credit_notes table snapshots billing_party and seller NOT NULL
+    // (bookkeepingCreditNote() in BookkeepingExportTest.php carries the same
+    // note); CreditNoteFactory leaves both null on purpose so a caller
+    // supplies them explicitly, the way IssueCreditNote does in production.
+    $creditNote = CreditNote::factory()->create([
+        'billing_party' => new BillingPartyData(
+            organizationName: 'Musterfirma GmbH',
+            recipientName: 'Erika Musterfrau',
+            email: 'e@example.test',
+            addressLine: 'Musterstraße 1',
+            postalCode: '18439',
+            city: 'Stralsund',
+            countryCode: 'DE',
+            vatId: null,
+        ),
+        'seller' => new OperatorSellerData(
+            operatorId: (string) Str::ulid(),
+            legalName: 'Konventix Dev Operator e.V.',
+            addressLine: 'Am Sund 1',
+            postalCode: '18439',
+            city: 'Stralsund',
+            countryCode: 'DE',
+            vatId: null,
+            taxNumber: null,
+            smallBusinessScheme: false,
+        ),
+    ]);
     $creditNote->forceFill(['document_path' => $path, 'document_disk' => 'invoices'])->save();
 
     return $creditNote;

@@ -123,7 +123,15 @@ final class VerifyInvoiceDocuments extends Command
             ));
 
             foreach ($missing as $document) {
-                $this->components->error(sprintf('Missing %s %s: %s', $document['type'], $document['number'], $document['path']));
+                // A plain line, not $this->components->error(): that component
+                // renders through Termwind, which word-wraps its box at the
+                // terminal width — in CI (no TTY, so Symfony's Terminal falls
+                // back to its 80-column default) a number-and-path line this
+                // long wraps, and a wrapped line is not one an operator (or
+                // an `expectsOutputToContain()` assertion) can read as a
+                // single fact. `line()` writes straight through Symfony's
+                // output with no box and no wrap.
+                $this->line(sprintf('Missing %s %s: %s', $document['type'], $document['number'], $document['path']), 'error');
             }
 
             foreach ($orphans as $path) {
