@@ -386,6 +386,10 @@ class OrderAdminController
      * `ViewOrders`/`BookManualPayment`: submitting this form is what
      * actually produces the invoice for an already-paid order, the same
      * capability that names issuance everywhere else in this module.
+     *
+     * The Action's refusal of a legacy order (#295) is a `RuntimeException`
+     * and becomes a form error on `billing` rather than a 500, the shape
+     * `cancelReversed()` uses.
      */
     public function addBillingAddress(
         string $order,
@@ -397,7 +401,11 @@ class OrderAdminController
         /** @var Order $model */
         $model = Order::withoutBrandScope()->findOrFail($order);
 
-        $addBillingAddressToOrder->handle($model, $data);
+        try {
+            $addBillingAddressToOrder->handle($model, $data);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['billing' => $e->getMessage()]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Billing address saved.')]);
 

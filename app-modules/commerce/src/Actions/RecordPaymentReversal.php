@@ -9,8 +9,11 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
+use Konventix\Commerce\Data\OperationsNoticeData;
+use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderLineReversed;
@@ -20,7 +23,12 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\RepaymentWindow;
+use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Permissions\PermissionHolders;
+use RuntimeException;
 
 /**
  * The webhook-side reversal transition (ADR-0057 point 7), shared by every
@@ -46,6 +54,17 @@ use Konventix\Commerce\Settlement\RepaymentWindow;
  * only whether the deadline sweep may later cancel the order (ADR-0057
  * point 4), which is where `CheckedInAdmission` is read.
  *
+ * **A sale settled outside this instance is never touched (#295).**
+ * Eventula charged on the operator's own Stripe account (ADR-0058), the
+ * account this instance's webhook now listens to, so a dashboard refund or
+ * a dispute on an old Eventula payment intent arrives here naming the
+ * `provider_transaction_id` the migration wrote. There is no invoice to
+ * credit, no receivable this instance ever held and no console action the
+ * operator could take afterwards, so the reversal is logged and handed to
+ * operations instead: no row, no status change, no event, and `null` back
+ * so the webhook still acknowledges it. The one guard sits at the one public
+ * entry, which is what every webhook and `ReconcilePayments` call.
+ *
  * All reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
  */
@@ -56,8 +75,15 @@ final class RecordPaymentReversal
     public function __construct(
         private readonly RepaymentWindow $window,
         private readonly RecordRefund $recordRefund,
+        private readonly SendMessage $sendMessage,
+        private readonly PermissionHolders $permissionHolders,
+        private readonly AdminUrl $adminUrl,
     ) {}
 
+    /**
+     * Null only for a legacy order (#295, class docblock): nothing was
+     * recorded, and a caller has nothing to report.
+     */
     public function handle(
         Payment $payment,
         ReversalKind $kind,
@@ -68,7 +94,18 @@ final class RecordPaymentReversal
         ?string $reasonCode,
         ?string $feeAmount,
         CarbonInterface $occurredAt,
-    ): PaymentReversal {
+    ): ?PaymentReversal {
+        // Read outside the lock on purpose: the marker is written once by
+        // the migration and never changes, and the notice below must not
+        // be sent from inside a transaction that holds the order row.
+        $order = Order::withoutBrandScope()->find($payment->order_id);
+
+        if ($order !== null && $order->isLegacy()) {
+            $this->handOverLegacyReversal($order, $payment, $kind, $status, $amount, $currency, $providerReference);
+
+            return null;
+        }
+
         return DB::transaction(function () use (
             $payment,
             $kind,
@@ -147,6 +184,73 @@ final class RecordPaymentReversal
 
             return $reversal->refresh();
         });
+    }
+
+    /**
+     * #295: the operator's half of a reversal on a sale this instance never
+     * took the money for. The same `commerce.operations` topic, template
+     * and audience `NotifyOperatorsOnPaymentReversalRecorded` uses; the
+     * money question is answered in the provider's dashboard, never here.
+     */
+    private function handOverLegacyReversal(
+        Order $order,
+        Payment $payment,
+        ReversalKind $kind,
+        ReversalStatus $status,
+        string $amount,
+        string $currency,
+        string $providerReference,
+    ): void {
+        Log::warning('Payment reversal for an order settled outside this instance; nothing recorded, operations notified.', [
+            'order_id' => $order->id,
+            'brand_id' => $order->brand_id,
+            'legacy_source' => $order->legacy_source,
+            'payment_id' => $payment->id,
+            'provider' => $payment->provider,
+            'provider_reference' => $providerReference,
+            'kind' => $kind->value,
+            'status' => $status->value,
+            'amount' => $amount,
+        ]);
+
+        $orderNumberShort = strtoupper(substr($order->id, -8));
+        $title = "Rückbuchung zu einem Altverkauf: Bestellung {$orderNumberShort}";
+        $detail = sprintf(
+            '%s. %s meldet %s über %s %s (Referenz %s) zu einem Verkauf, der außerhalb dieser Instanz abgerechnet wurde (%s). Konventix hat nichts gebucht und die Bestellung nicht verändert; die Klärung erfolgt im Dashboard des Anbieters.',
+            $title,
+            $payment->provider,
+            $kind === ReversalKind::ExternalRefund ? 'eine Erstattung' : 'eine Rückbuchung',
+            $amount,
+            $currency,
+            $providerReference,
+            (string) $order->legacy_source,
+        );
+
+        $url = $this->adminUrl->to($order->brand_id, 'admin.orders.show', ['order' => $order->id]);
+
+        foreach ($this->permissionHolders->userIdsWithPermission($order->brand_id, Permission::ManageProducts->value) as $userId) {
+            try {
+                $this->sendMessage->handle(new SendMessageRequest(
+                    recipientId: $userId,
+                    templateKey: 'commerce.operations-notice',
+                    payload: new OperationsNoticeData(
+                        kind: OperationsNoticeKind::LegacyPaymentReversal,
+                        title: $title,
+                        detail: $detail,
+                        url: $url,
+                    ),
+                    brandId: $order->brand_id,
+                    topicKey: 'commerce.operations',
+                    urgent: true,
+                ));
+            } catch (RuntimeException $exception) {
+                Log::warning('Legacy payment-reversal operations notice could not be sent.', [
+                    'user_id' => $userId,
+                    'order_id' => $order->id,
+                    'reason' => $exception->getMessage(),
+                ]);
+            }
+        }
     }
 
     /**

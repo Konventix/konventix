@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\IssueInvoice;
 use Konventix\Commerce\Actions\RecordOwnRefund;
 use Konventix\Commerce\Data\BillingPartyData;
@@ -15,6 +20,8 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
+use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
@@ -23,8 +30,13 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
+use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -258,13 +270,30 @@ it('leaves a legacy payment out of both reconciliation passes', function (): voi
         'received_at' => now()->subDay(),
     ]);
 
+    // The control: an ordinary Stripe sale inside the same window, with a
+    // settlement account and a hosted session. The settled pass must ask
+    // about exactly this one — which proves the legacy filter is selective
+    // rather than the pass never running at all.
+    $account = SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_STRIPE]);
+    $ordinaryOrder = Order::factory()->paid()->create(['total_gross' => '119.00', 'currency' => 'EUR']);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $ordinaryOrder->id,
+        'settlement_account_id' => $account->id,
+        'provider' => 'stripe',
+        'external_id' => 'cs_ordinary_1',
+        'provider_transaction_id' => 'pi_ordinary_1',
+        'amount' => '119.00',
+        'currency' => 'EUR',
+        'received_at' => now()->subDay(),
+    ]);
+
     $stripe = new ReconciliationTestStripeApi;
     app()->instance(StripeApi::class, $stripe);
 
     $this->artisan('commerce:reconcile-payments', ['--settled' => true])->assertSuccessful();
     $this->artisan('commerce:reconcile-payments', ['--pending' => true])->assertSuccessful();
 
-    expect($stripe->reversalFetches)->toBe([])
+    expect($stripe->reversalFetches)->toBe(['pi_ordinary_1'])
         ->and($stripe->sessionFetches)->toBe([])
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Succeeded)
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
@@ -328,6 +357,9 @@ it('carries the same marker on the order detail page', function (): void {
             ->component('commerce/my/Show')
             ->where('order.settledExternally.source', 'eventula')
             ->where('order.settledExternally.settledAt', $order->fresh()->paid_at?->toIso8601String())
+            // The fixture carries a billing party; the page must not print
+            // a "Rechnungsadresse" card for a sale nobody invoiced here.
+            ->where('order.billingParty', null)
             ->where('order.invoiceNumber', null)
             ->where('order.documentUrl', null)
             ->where('order.payUrl', null));
@@ -358,4 +390,255 @@ it('never offers a document for a legacy order even when an invoice row exists b
             ->where('orders.0.invoiceNumber', null)
             ->where('orders.0.invoicePaid', false)
             ->where('orders.0.documentUrl', null));
+});
+
+/**
+ * #295 final review, Critical 1: Eventula charged on the operator's own
+ * Stripe account (ADR-0058), the same account this instance's webhook
+ * endpoint listens to. A dashboard refund or a dispute on an old Eventula
+ * payment intent therefore arrives here, names the `provider_transaction_id`
+ * the runbook wrote, and must move nothing: no reversal row, no status
+ * change, no refund or reversal event — only a log line and an operations
+ * notice, and a 200 so Stripe stops retrying.
+ */
+const LEGACY_ORDER_STRIPE_SECRET = 'whsec_legacy_order_test';
+
+/**
+ * @param  array<string, mixed>  $object
+ */
+function legacyOrderStripePost(string $type, string $objectName, array $object): TestResponse
+{
+    $payload = json_encode([
+        'id' => 'evt_legacy_1',
+        'object' => 'event',
+        'type' => $type,
+        'created' => Carbon::parse('2026-09-07 09:00:00')->getTimestamp(),
+        'data' => ['object' => ['object' => $objectName, ...$object]],
+    ], JSON_THROW_ON_ERROR);
+
+    $timestamp = time();
+
+    return test()->call(
+        'POST',
+        '/api/commerce/webhooks/stripe',
+        server: [
+            'HTTP_STRIPE_SIGNATURE' => sprintf(
+                't=%d,v1=%s',
+                $timestamp,
+                hash_hmac('sha256', $timestamp.'.'.$payload, LEGACY_ORDER_STRIPE_SECRET),
+            ),
+            'CONTENT_TYPE' => 'application/json',
+        ],
+        content: $payload,
+    );
+}
+
+/**
+ * A console user holding `commerce.manage-products` in the brand — the
+ * audience every `commerce.operations` notice goes to — with the recipient
+ * row Messaging projects from `UserRegistered`.
+ */
+function legacyOrderOperationsHolder(string $brandId): User
+{
+    PermissionModel::query()->firstOrCreate(['name' => 'commerce.manage-products', 'guard_name' => 'web']);
+
+    $role = Role::query()->create(['name' => 'Legacy Reversal Manager', 'guard_name' => 'web', 'brand_id' => $brandId]);
+    $role->givePermissionTo(['commerce.manage-products']);
+
+    $user = User::factory()->create();
+
+    event(new UserRegistered(
+        userId: $user->id,
+        brandId: $brandId,
+        email: $user->email,
+        displayName: $user->name,
+        username: $user->username,
+        locale: $user->locale,
+        registeredAt: now()->toIso8601String(),
+    ));
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $brandId,
+    ]);
+
+    return $user;
+}
+
+/**
+ * The runbook's step 3 shape: a paid legacy order and its one succeeded
+ * Stripe payment carrying the Eventula payment intent, no hosted session,
+ * no settlement account.
+ *
+ * @return array{0: Order, 1: Payment}
+ */
+function legacyOrderWithStripePayment(): array
+{
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create([
+        'settles_type' => 'cart',
+        'total_gross' => '119.00',
+        'currency' => 'EUR',
+    ]);
+
+    $payment = Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => 'stripe',
+        'external_id' => null,
+        'provider_transaction_id' => 'pi_eventula_1',
+        'settlement_account_id' => null,
+        'amount' => '119.00',
+        'currency' => 'EUR',
+        'received_at' => now()->subYear(),
+    ]);
+
+    return [$order, $payment];
+}
+
+function legacyOrderAssertNoticeRaised(User $holder, Order $order): void
+{
+    Queue::assertPushedOn('messaging', SendQueuedMessage::class, function (SendQueuedMessage $job) use ($holder, $order): bool {
+        $payload = $job->message->payload->toArray();
+
+        return $job->message->templateKey === 'commerce.operations-notice'
+            && $job->message->topicKey === 'commerce.operations'
+            && $job->message->recipientId === $holder->id
+            && $payload['kind'] === 'legacy-payment-reversal'
+            && str_ends_with($payload['url'], '/admin/orders/'.$order->id);
+    });
+}
+
+it('logs a Stripe dashboard refund on an Eventula sale and hands it to operations without moving the order', function (): void {
+    $brand = $this->withBrand();
+    config(['services.stripe.webhook_secret' => LEGACY_ORDER_STRIPE_SECRET]);
+    $holder = legacyOrderOperationsHolder($brand->id);
+    [$order, $payment] = legacyOrderWithStripePayment();
+
+    Queue::fake();
+    Log::spy();
+    Event::fake([OrderRefunded::class, PaymentReversed::class]);
+
+    legacyOrderStripePost('charge.refunded', 'charge', [
+        'id' => 'ch_eventula_1',
+        'payment_intent' => 'pi_eventula_1',
+        'amount' => 11900,
+        'amount_refunded' => 11900,
+        'currency' => 'eur',
+        'created' => Carbon::parse('2026-09-07 09:00:00')->getTimestamp(),
+        'refunds' => ['object' => 'list', 'data' => [['id' => 're_eventula_1', 'reason' => 'requested_by_customer']]],
+    ])->assertOk();
+
+    expect(Order::withoutBrandScope()->findOrFail($order->id)->status)->toBe(OrderStatus::Paid)
+        ->and(Payment::withoutBrandScope()->findOrFail($payment->id)->status)->toBe(PaymentStatus::Succeeded)
+        ->and(PaymentReversal::withoutBrandScope()->count())->toBe(0)
+        ->and(CreditNote::withoutBrandScope()->count())->toBe(0);
+
+    Event::assertNotDispatched(OrderRefunded::class);
+    Event::assertNotDispatched(PaymentReversed::class);
+
+    Log::shouldHaveReceived('warning')
+        ->with('Payment reversal for an order settled outside this instance; nothing recorded, operations notified.', [
+            'order_id' => $order->id,
+            'brand_id' => $brand->id,
+            'legacy_source' => 'eventula',
+            'payment_id' => $payment->id,
+            'provider' => 'stripe',
+            'provider_reference' => 're_eventula_1',
+            'kind' => 'external_refund',
+            'status' => 'final',
+            // 11900 minor units of EUR, as the charge's amount_refunded says.
+            'amount' => '119.00',
+        ])
+        ->once();
+
+    legacyOrderAssertNoticeRaised($holder, $order);
+});
+
+it('logs a Stripe dispute on an Eventula sale and hands it to operations without reviving a receivable', function (): void {
+    $brand = $this->withBrand();
+    config(['services.stripe.webhook_secret' => LEGACY_ORDER_STRIPE_SECRET]);
+    $holder = legacyOrderOperationsHolder($brand->id);
+    [$order, $payment] = legacyOrderWithStripePayment();
+
+    Queue::fake();
+    Event::fake([OrderRefunded::class, PaymentReversed::class]);
+
+    // Born lost: Stripe's shape for a SEPA return, final at once — the
+    // path that would otherwise move the order to payment_reversed and
+    // start the repayment deadline.
+    legacyOrderStripePost('charge.dispute.created', 'dispute', [
+        'id' => 'dp_eventula_1',
+        'amount' => 11900,
+        'currency' => 'eur',
+        'charge' => 'ch_eventula_1',
+        'payment_intent' => 'pi_eventula_1',
+        'reason' => 'insufficient_funds',
+        'status' => 'lost',
+        'created' => Carbon::parse('2026-09-07 09:00:00')->getTimestamp(),
+        'balance_transactions' => [['fee' => 1500]],
+    ])->assertOk();
+
+    $after = Order::withoutBrandScope()->findOrFail($order->id);
+
+    expect($after->status)->toBe(OrderStatus::Paid)
+        ->and(Payment::withoutBrandScope()->findOrFail($payment->id)->status)->toBe(PaymentStatus::Succeeded)
+        ->and(PaymentReversal::withoutBrandScope()->count())->toBe(0);
+
+    Event::assertNotDispatched(OrderRefunded::class);
+    Event::assertNotDispatched(PaymentReversed::class);
+
+    legacyOrderAssertNoticeRaised($holder, $order);
+});
+
+it('refuses to cancel a legacy order for an unpaid reversal', function (): void {
+    $this->withBrand();
+    // payment_reversed, so the ordinary "only a payment_reversed order"
+    // guard lets it through and only the legacy marker can refuse it — the
+    // state a webhook could have written before the reversal guard existed.
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+
+    Event::fake([OrderCancelled::class]);
+
+    expect(fn () => app(CancelOrderForUnpaidReversal::class)->handle($order))
+        ->toThrow(RuntimeException::class, "Order [{$order->id}] was settled outside this instance (eventula); it cannot be cancelled here.");
+
+    expect($order->refresh()->status)->toBe(OrderStatus::PaymentReversed);
+    Event::assertNotDispatched(OrderCancelled::class);
+});
+
+it('422s the billing-address retrofit for a legacy order and leaves the party as it was', function (): void {
+    [, $admin] = commerceOperator(['platform.access-admin', 'commerce.view-orders', 'commerce.issue-invoices']);
+
+    $this->withBrand();
+    // Over the 250 € small-amount ceiling with no postal address: exactly
+    // the order the retrofit form exists for, were it not legacy.
+    $party = BillingPartyData::ofAccount('Erika Musterfrau', 'erika@musterfrau.example');
+    $order = Order::factory()->legacy('eventula', 'purchase:4711')->create([
+        'settles_type' => 'cart',
+        'total_net' => '210.08',
+        'total_tax' => '39.92',
+        'total_gross' => '250.01',
+        'billing_party' => $party,
+    ]);
+    OrderLine::factory()->forOrder($order)->create();
+
+    $this->actingAs($admin)
+        ->postJson("http://admin.commerce.test/admin/orders/{$order->id}/billing-address", [
+            'recipientName' => 'Erika Musterfrau',
+            'addressLine' => 'Hauptstraße 1',
+            'postalCode' => '10115',
+            'city' => 'Berlin',
+            'countryCode' => 'DE',
+        ])
+        ->assertStatus(422)
+        ->assertInvalid(['billing' => 'settled outside this instance']);
+
+    $after = Order::withoutBrandScope()->findOrFail($order->id);
+
+    expect($after->billing_party?->addressLine)->toBeNull()
+        ->and($after->billing_party?->recipientName)->toBe('Erika Musterfrau')
+        ->and(Invoice::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0)
+        ->and(InvoiceNumberRange::withoutBrandScope()->count())->toBe(0);
 });

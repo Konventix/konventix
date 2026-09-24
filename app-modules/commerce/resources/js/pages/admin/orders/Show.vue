@@ -170,10 +170,12 @@ function submitBookPayment(): void {
  * issued one is frozen for good (ADR-0031). Pre-filled from whatever the
  * order's own party already carries (name and email survive from the
  * account, ADR-0048), so this reads as completing the party, not starting
- * one from nothing.
+ * one from nothing. Never on a sale settled outside this instance (#295):
+ * no invoice may be issued for it, so there is no address to complete.
  */
 const showBillingAddressForm = computed(
     () =>
+        props.order.legacy === null &&
         props.order.billingAddressRequired &&
         !props.order.billingParty?.hasPostalAddress &&
         props.invoice === null,
@@ -580,7 +582,9 @@ const refundOpen = ref(false);
                     already-paid order the invoice is issued the moment
                     this form is saved.
                 -->
-                <Card v-if="order.billingAddressRequired">
+                <Card
+                    v-if="order.legacy === null && order.billingAddressRequired"
+                >
                     <CardHeader>
                         <CardTitle>{{ $t('Billing address') }}</CardTitle>
                     </CardHeader>

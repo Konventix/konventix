@@ -16,6 +16,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Platform\Operators\OperatorSettings;
+use RuntimeException;
 
 /**
  * The operator's retrofit for the gap `IssueInvoiceOnOrderPaid` deliberately
@@ -36,6 +37,10 @@ use Konventix\Platform\Operators\OperatorSettings;
  * once a registration's `invoiced_at` is set — correcting it from there
  * needs a credit note and a re-issued invoice, not an edit here.
  *
+ * Refuses a sale settled outside this instance (#295) with a
+ * `RuntimeException`: its invoice, if any, was Eventula's, and completing
+ * the party here would only lead into `IssueInvoice`'s own legacy refusal.
+ *
  * The order row is locked (`lockForUpdate`) before either check, so two
  * concurrent submissions for the same order serialize rather than racing
  * the "does an invoice already exist" check the way `IssueInvoice` itself
@@ -53,6 +58,10 @@ final class AddBillingAddressToOrder
         return DB::transaction(function () use ($order, $data): Order {
             /** @var Order $locked */
             $locked = Order::withoutBrandScope()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->isLegacy()) {
+                throw new RuntimeException("Order [{$locked->id}] was settled outside this instance ({$locked->legacy_source}); no invoice may be issued for it, so there is no billing address to add.");
+            }
 
             if (Invoice::withoutBrandScope()->where('order_id', $locked->id)->exists()) {
                 throw ValidationException::withMessages([

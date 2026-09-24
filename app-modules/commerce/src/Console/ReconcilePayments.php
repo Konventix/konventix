@@ -860,7 +860,9 @@ final class ReconcilePayments extends Command
 
         // A replay converges on the existing row (ADR-0057 point 1), so only
         // a row that did not exist before is a notification we never got.
-        if (! $reversal->wasRecentlyCreated) {
+        // Null is a legacy order (#295), which the Action has already
+        // logged and handed to operations without writing a row.
+        if ($reversal === null || ! $reversal->wasRecentlyCreated) {
             return;
         }
 

@@ -333,7 +333,9 @@ Schritt 3 schreibt jeden Eventula-Kauf in genau dieser Form:
   `paypal|stripe|cash`, `provider_transaction_id` = Eventula-Transaktions-Id,
   `external_id` NULL (das hält den Pending-Lauf von `ReconcilePayments` und
   die Mollie-/Unzer-Rückfragen fern; den Stripe-Settled-Lauf hält der Marker
-  an der Bestellung fern), `settlement_account_id` NULL.
+  an der Bestellung fern), `settlement_account_id` NULL,
+  `received_at` = Kaufzeitpunkt (die Konsole sortiert die Zahlungen einer
+  Bestellung danach, um den Anbieter zu zeigen).
 - Kein `OrderPaid`, nur `RegistrationConfirmed`.
 
 Die Stripe-Sandbox kennt die Produktionsvorgänge nicht, und PayPal wird nicht
