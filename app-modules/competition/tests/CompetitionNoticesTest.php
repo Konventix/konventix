@@ -21,6 +21,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Identity\Events\UserProfileUpdated;
+use Konventix\Identity\Models\User;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Mail\TemplatedMail;
