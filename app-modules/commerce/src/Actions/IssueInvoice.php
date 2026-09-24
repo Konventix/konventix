@@ -15,6 +15,7 @@ use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Platform\Data\OperatorSellerData;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
+use RuntimeException;
 
 /**
  * Issues the invoice for an order (ADR-0031): draws the gapless number,
@@ -51,6 +52,9 @@ use Konventix\Platform\Locales\Locales;
  * translated text snapshotted onto the row, the `paid_via` label, is
  * translated in that same locale here, so the row and its document never
  * speak two languages.
+ *
+ * A legacy order — a sale settled outside this instance (#295) — is refused
+ * with a `RuntimeException` before anything is locked or drawn.
  */
 final class IssueInvoice
 {
@@ -67,6 +71,13 @@ final class IssueInvoice
         int $termsDays,
         ?PaymentSnapshotData $paid = null,
     ): Invoice {
+        // #295: never draw a number for a sale settled outside this
+        // instance (ADR-0031, ADR-0058). A throw, not a log: this method
+        // promises an Invoice, and there is none to give.
+        if ($order->isLegacy()) {
+            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); no invoice may be issued for it.");
+        }
+
         return DB::transaction(function () use ($order, $billingParty, $seller, $termsDays, $paid): Invoice {
             // Lock first, then check (see class docblock): a second,
             // concurrent call for the same order blocks here rather than

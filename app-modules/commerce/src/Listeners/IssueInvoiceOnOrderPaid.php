@@ -30,8 +30,9 @@ use Konventix\Platform\Operators\OperatorSettings;
  * genuinely recorded.
  *
  * Guard order matters: an order that no longer exists (impossible in
- * practice, but a replayed event should not blow up on it) is a no-op; one
- * with no `billing_party` predates ADR-0048 or was booked manually with no
+ * practice, but a replayed event should not blow up on it) is a no-op; a
+ * legacy order settled outside this instance (#295) is logged and skipped;
+ * one with no `billing_party` predates ADR-0048 or was booked manually with no
  * billing information — logged, not guessed at; one whose gross exceeds
  * `GermanVat::requiresBillingAddress()`'s ceiling and whose billing party
  * carries no postal address (#4) is withheld the same way — an issued
@@ -54,6 +55,20 @@ final class IssueInvoiceOnOrderPaid
         $order = Order::withoutBrandScope()->whereKey($event->orderId)->with('lines')->first();
 
         if ($order === null) {
+            return;
+        }
+
+        // #295: a sale settled outside this instance (an Eventula purchase
+        // copied in by hand) is historical (ADR-0058) and must never draw
+        // a number from the gapless series (ADR-0031). Logged and left
+        // alone, so a replay does not blow up; IssueInvoice refuses it too.
+        if ($order->isLegacy()) {
+            Log::info('Order settled outside this instance; no invoice is issued.', [
+                'order_id' => $order->id,
+                'brand_id' => $event->brandId,
+                'legacy_source' => $order->legacy_source,
+            ]);
+
             return;
         }
 

@@ -86,6 +86,20 @@ class OrderFactory extends Factory
         ]);
     }
 
+    /**
+     * A paid sale settled outside this instance and copied in by hand
+     * (#295, ADR-0058) — paid some time ago, and marked so that no invoice
+     * number is ever drawn for it.
+     */
+    public function legacy(string $source = 'eventula', ?string $reference = null): static
+    {
+        return $this->paid()->state(fn (array $attributes): array => [
+            'legacy_source' => $source,
+            'legacy_reference' => $reference ?? 'purchase:'.fake()->numberBetween(1, 9999),
+            'paid_at' => now()->subYear(),
+        ]);
+    }
+
     public function cancelled(): static
     {
         return $this->state(fn (array $attributes): array => [
