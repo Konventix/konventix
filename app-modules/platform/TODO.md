@@ -759,6 +759,14 @@ depends on brand resolution and gating working.
       with the resolved brand's app on both the request path (ResolveBrand)
       and the queue restore path; the per-brand key reaches Echo via Inertia
       shared props.
+- [x] Hotfix (#346): `Realtime\BrandBroadcasting::apply()` no longer calls
+      `BroadcastManager::purge('reverb')` to rebuild the Pusher client for a
+      new brand — that discarded the `PusherBroadcaster` instance together
+      with every channel `routes/channels.php` registered on it, so
+      `POST /broadcasting/auth` 403'd on every brand host after the first
+      `useBrand()` call. It now swaps only the client
+      (`PusherBroadcaster::setPusher()`), leaving the driver instance and its
+      registered channels alone.
 - [x] `media:regenerate-variants` — the backfill for a variant invented
       after the uploads it applies to (round 4, Task 28; `ticket_banner` is
       the first, hence the 0.7.0 post-deploy step in `docs/operations.md`).

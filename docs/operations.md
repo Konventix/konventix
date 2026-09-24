@@ -864,7 +864,11 @@ runs over one shared Reverb server with **one application per brand**
 `reverb_app_key` / `reverb_app_secret` columns on its row sign
 subscriptions. A client holding one brand's key cannot subscribe to
 another brand's channels: the isolation is by credential, not by channel
-name and not by process.
+name and not by process. `BrandBroadcasting::useBrand()` applies a new
+brand's credentials by swapping the Pusher client on the existing
+`reverb` broadcaster (`PusherBroadcaster::setPusher()`), not by purging
+the driver, so the channels `routes/channels.php` registered on it survive
+every brand switch (#346).
 
 **Nothing has to be provisioned.** The brand model mints a key and a secret
 when the row is created, and `konventix:install` fills them in for a brand
