@@ -128,12 +128,11 @@ function ticketSigningKey(Brand $brand): EntranceSigningKey
 
 /**
  * A minimal `$page` array shaped like `TicketDocumentRenderer::
- * pageDataFor()`'s return value, for a test that renders the ticket
- * Blade view directly (`view('admission::tickets.document', [...])
- * ->render()`) rather than going through the renderer and dompdf — the
- * watermark layers' document order (§4.3) is a property of the view's
- * markup, not of anything the renderer or the database contributes, so
- * a test pinning it needs no brand, admission or database row at all.
+ * pageDataFor()`'s return value, for a test that renders the ticket page or
+ * document Blade views directly rather than going through the renderer and
+ * dompdf — the watermark layers' document order (§4.3) is a property of the
+ * view's markup, not of anything the renderer or the database contributes,
+ * so a test pinning it needs no brand, admission or database row at all.
  */
 function ticketPageFixture(array $overrides = []): array
 {
@@ -158,6 +157,23 @@ function ticketPageFixture(array $overrides = []): array
         'watermarkHtml' => '<div class="brandmark">brand mark</div>',
         'testSystemHtml' => '<div class="testsystem">TESTSYSTEM</div>',
     ], $overrides);
+}
+
+/**
+ * `admission::tickets.document`'s `$pages` are pre-rendered HTML strings,
+ * one per page (M7, #338) — `TicketDocumentRenderer` renders each one
+ * itself, inside that page's own `Locales::within()`, so the template never
+ * opens a locale window or sees raw page data. A test pinning the document
+ * markup (watermark order, banner styling) without going through the
+ * renderer and dompdf renders `ticketPageFixture()` through the page view
+ * first, exactly as the renderer does, then hands that string to the
+ * document view.
+ */
+function ticketDocumentHtml(array $overrides = [], bool $first = true): string
+{
+    $renderedPage = view('admission::tickets.page', ['page' => ticketPageFixture($overrides), 'first' => $first])->render();
+
+    return view('admission::tickets.document', ['pages' => [$renderedPage]])->render();
 }
 
 /**

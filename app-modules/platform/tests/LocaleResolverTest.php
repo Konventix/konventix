@@ -73,6 +73,30 @@ it('resolves operator → user by id without a brand', function (): void {
     expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe('de');
 });
 
+it("falls back to the only operator's locale for queued work without a brand", function (): void {
+    // M2, #338: a queue worker carries no `OperatorContext` at all — it is
+    // a scoped binding only an admin-host request ever populates — so this
+    // is not "the operator said nothing", it is "there is no operator in
+    // context to ask". On an instance that runs a single operator, that
+    // operator's own language is the one honest answer.
+    $operator = Operator::factory()->create(['locale' => 'de']);
+    $user = User::factory()->create(['locale' => null]);
+
+    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe($operator->locale);
+});
+
+it('falls back to the app locale when several operators exist', function (): void {
+    // The single-operator fallback above only applies when there is
+    // exactly one honest answer. With two, `soleOperator()` refuses to
+    // guess and `firstSupported()` falls through to `config('app.locale')`
+    // exactly as it did before M2.
+    Operator::factory()->create(['locale' => 'de']);
+    Operator::factory()->create(['locale' => 'de']);
+    $user = User::factory()->create(['locale' => null]);
+
+    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe(config('app.locale'));
+});
+
 it('builds the fallback chain through a variant', function (): void {
     config()->set('app.locale_variants', ['de_formal' => 'de']);
 

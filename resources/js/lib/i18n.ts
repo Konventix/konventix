@@ -16,6 +16,35 @@ const SOURCE_LOCALE = 'en';
 /**
  * Pure: pick every file whose basename is `<locale>.json` for each locale
  * in the chain, base first, root before modules, later files winning.
+ *
+ * Two precedences at once (M5, #338), and they run opposite ways on
+ * purpose:
+ *
+ * - **Locale**: a later chain entry overlays an earlier one — `de_formal`
+ *   (index 0) wins over `de` (index 1) for a key both carry, which is why
+ *   `locales` is built from the *reversed*, source-locale-stripped chain:
+ *   the base loads first here, so the variant's `Object.assign` runs last
+ *   and wins.
+ * - **Root vs. module, within one locale**: the `paths` sort puts every
+ *   root `lang/<locale>.json` before every module's own
+ *   `app-modules/<module>/lang/<locale>.json`, so a module's catalog is
+ *   assigned *after* root and overwrites it for a
+ *   shared key. That is deliberately the opposite of the PHP side:
+ *   `VariantAwareLoader`'s inner `FileLoader::loadJsonPaths()` merges
+ *   `jsonPaths` (every `loadJsonTranslationsFrom()` a module's
+ *   `ServiceProvider` registered) before `paths` (`path.lang`, the app's
+ *   own `lang/` — `TranslationServiceProvider::registerLoader()`'s
+ *   `[__DIR__.'/lang', $app['path.lang']]`), and a later merge wins there
+ *   too — so on PHP the root catalog wins over a module's. PHP's ordering
+ *   is Laravel's own framework default (the app's `lang/` is meant to be
+ *   the final override layer over anything a package registers); this
+ *   file's ordering is bespoke, chosen so a module's own wording for a key
+ *   it defines is never silently replaced by whatever the shell's
+ *   `lang/<locale>.json` happens to also define for the same English
+ *   sentence. In practice the two catalogs share no keys (ADR-0068 point 3:
+ *   "No two modules edit the same file", and the shell owns none a module
+ *   also owns), so which side wins is usually moot — this is only ever
+ *   read when that invariant has already been broken.
  */
 export function catalogFor(
     chain: string[],

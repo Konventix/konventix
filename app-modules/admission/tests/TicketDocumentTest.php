@@ -258,7 +258,7 @@ it('paints the TESTSYSTEM layer before the content, so the opaque QR box covers 
     // directly (no PDF, no dompdf, no database) because this is a
     // property of the view's markup order, not of anything a renderer or
     // dompdf could change.
-    $html = view('admission::tickets.document', ['pages' => [ticketPageFixture()]])->render();
+    $html = ticketDocumentHtml();
 
     $watermarkPosition = mb_strpos($html, 'class="watermark-layer"');
     $testsystemPosition = mb_strpos($html, 'class="testsystem-layer"');
@@ -303,10 +303,10 @@ it('prints the seat and the banner when they exist, and renders without them whe
 });
 
 it('paints the banner after the watermark layers and before the QR box, and names the seat', function (): void {
-    $html = view('admission::tickets.document', ['pages' => [ticketPageFixture([
+    $html = ticketDocumentHtml([
         'banner' => 'data:image/png;base64,iVBORw0KGgo=',
         'seatLabel' => 'A-12',
-    ])]])->render();
+    ]);
 
     $testsystemPosition = mb_strpos($html, 'class="testsystem-layer"');
     $bannerPosition = mb_strpos($html, 'class="banner"');
@@ -325,9 +325,9 @@ it('paints the banner as a cover background, never as an image dompdf would stre
     // so the band paints the picture as its own background. Reads the raw
     // Blade output for the same reason the layer-order pin does: this is a
     // property of the markup, not of anything the renderer contributes.
-    $html = view('admission::tickets.document', ['pages' => [ticketPageFixture([
+    $html = ticketDocumentHtml([
         'banner' => 'data:image/webp;base64,UklGRg==',
-    ])]])->render();
+    ]);
 
     preg_match('/<div class="banner"[^>]*>(.*?)<\/div>/s', $html, $band);
 

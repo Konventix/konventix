@@ -10,6 +10,17 @@ use Illuminate\Contracts\Foundation\Application;
 /**
  * The locale vocabulary (ADR-0068 §8): which locales exist, which is a
  * variant overlaying which base, and the chain a lookup walks.
+ *
+ * Every config read goes through the injected container, `$this->app->
+ * make('config')->get(…)`, never the `config()` helper (M1, #338) — this
+ * class already takes `Application` by constructor for `within()`'s
+ * `getLocale()`/`setLocale()`, so reading config the same way is one
+ * dependency, not two. `make('config')`, not `$this->app['config']`: the
+ * constructor is typed to `Illuminate\Contracts\Foundation\Application`,
+ * which — unlike the concrete `Illuminate\Foundation\Application` — does
+ * not implement `ArrayAccess`, so `$this->app['config']` fails PHPStan's
+ * offset-access check; `make()` resolves the same `Illuminate\Config\
+ * Repository` singleton without depending on that.
  */
 final class Locales
 {
@@ -24,7 +35,7 @@ final class Locales
     /** @return list<string> */
     public function supported(): array
     {
-        return array_values((array) config('app.locales', ['en']));
+        return array_values((array) $this->app->make('config')->get('app.locales', ['en']));
     }
 
     public function isSupported(?string $locale): bool
@@ -34,7 +45,7 @@ final class Locales
 
     public function base(string $locale): string
     {
-        $variants = (array) config('app.locale_variants', []);
+        $variants = (array) $this->app->make('config')->get('app.locale_variants', []);
 
         return (string) ($variants[$locale] ?? $locale);
     }
@@ -52,7 +63,7 @@ final class Locales
             $chain[] = $base;
         }
 
-        $chain[] = (string) config('app.fallback_locale', 'en');
+        $chain[] = (string) $this->app->make('config')->get('app.fallback_locale', 'en');
 
         return array_values(array_unique($chain));
     }

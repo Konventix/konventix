@@ -169,6 +169,13 @@ return [
      * key. `lang/en/validation.php` keeps its list empty: Laravel's own
      * humanised key is the English name.
      */
+    // A snapshot, not a generated map: these are the Data classes' field
+    // names as of #132, hand-translated once so a validation message reads
+    // ":Attribute" instead of the raw camelCase property. Nothing keeps this
+    // in sync with the Data classes automatically — a new user-facing field
+    // added after #132 needs its own German attribute added here, or its
+    // validation errors print the bare property name instead of a label a
+    // reader recognises (#338).
     'attributes' => [
         'acceptedEntryConditionIds' => 'Teilnahmebedingungen',
         'acceptedEntryConditionIds.*' => 'Teilnahmebedingung',

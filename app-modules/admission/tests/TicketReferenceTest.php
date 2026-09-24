@@ -47,12 +47,13 @@ it('prints the same reference on the holder page and in the PDF for one admissio
     ]);
 
     // The PDF's text cannot be read back (TicketDocumentTest's docblock),
-    // so read what the renderer hands the Blade view instead.
+    // so read what the renderer hands the Blade view instead. The document
+    // view itself only ever sees pre-rendered page HTML (M7, #338) — the
+    // renderer still composes `admission::tickets.page` per page with the
+    // raw page data, so that is the one to read here.
     $printed = [];
-    View::composer('admission::tickets.document', function ($view) use (&$printed): void {
-        foreach ($view->getData()['pages'] as $page) {
-            $printed[] = $page['doorCode'];
-        }
+    View::composer('admission::tickets.page', function ($view) use (&$printed): void {
+        $printed[] = $view->getData()['page']['doorCode'];
     });
 
     app(TicketDocumentRenderer::class)->render(collect([$admission]));

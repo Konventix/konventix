@@ -77,16 +77,34 @@ final class LocaleResolver
      * the person — resolved at call time, never captured. Without a user id
      * (an order nobody is signed in to, a ticket nobody holds yet) the chain
      * simply starts one level lower.
+     *
+     * A queue worker carries no `OperatorContext` at all (M2, #338): it is a
+     * scoped binding that only an admin-host *request* ever populates, so a
+     * job resolving a locale with no brand id finds it empty every time, not
+     * only when the operator genuinely said nothing. On an instance that
+     * runs a single operator, that operator's language is the one honest
+     * answer available — `config('app.locale')` is a generic default, never
+     * anyone's actual preference. With more than one operator there is no
+     * way to guess which one the job is for, so `firstSupported()` still
+     * falls through to the app locale exactly as before.
      */
     public function forUserId(?string $userId, ?string $brandId): string
     {
         $userLocale = $userId === null ? null : $this->userLocales->localeOf($userId);
 
         if ($brandId === null) {
-            return $this->forLocale($userLocale, null, app(OperatorContext::class)->current());
+            $operator = app(OperatorContext::class)->current() ?? $this->soleOperator();
+
+            return $this->forLocale($userLocale, null, $operator);
         }
 
         return $this->forLocale($userLocale, Brand::query()->withoutGlobalScopes()->find($brandId));
+    }
+
+    /** The instance's only operator, or null when there is more than one. */
+    private function soleOperator(): ?Operator
+    {
+        return Operator::query()->count() === 1 ? Operator::query()->first() : null;
     }
 
     private function forLocale(?string $userLocale, ?Brand $brand, ?Operator $operator = null): string

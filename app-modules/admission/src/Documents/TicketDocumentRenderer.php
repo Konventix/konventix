@@ -66,9 +66,14 @@ use Konventix\Platform\Operators\OperatorSettings;
  * current state (ADR-0061) — so it follows the holder's *current* effective
  * locale rather than freezing one: holder → brand → operator, and for a
  * ticket nobody holds yet, the buyer who is about to hand it on. The page
- * data (whose "Unassigned" and "All event days" are translated) and the
- * page markup both render inside `Locales::within()` for that locale; the
- * document shell (`<html lang>`, the title) takes the first page's.
+ * data and the page markup (`admission::tickets.page`, whose "Unassigned"
+ * and "Door code" are translated) are both built and rendered to a plain
+ * HTML string inside one `Locales::within()` call per page (M7, #338) —
+ * this renderer opens that window, never the Blade template, so a document
+ * with two holders in two languages still renders each page's `__()` calls
+ * in that page's own locale within a single PDF build. The document shell
+ * (`<html lang>`, the title) takes the first page's, from the outer window
+ * around the whole `Pdf::loadView()` call.
  */
 final class TicketDocumentRenderer
 {
@@ -138,11 +143,19 @@ final class TicketDocumentRenderer
             return $localesByUser[$userId ?? ''] ??= $this->localeResolver->forUserId($userId, $brandId);
         };
 
-        $pages = $admissions->map(function (Admission $admission) use ($localeFor, $brand, $brandLogo, $operatorLegalName, $eventSummaries, $people, $seats, $banners): array {
+        // Rendered to a plain HTML string here, per page, each inside its own
+        // `within()` — the Blade document never opens a locale window itself
+        // (M7, #338): it only concatenates what this loop already rendered.
+        $pages = $admissions->values()->map(function (Admission $admission, int $index) use ($localeFor, $brand, $brandLogo, $operatorLegalName, $eventSummaries, $people, $seats, $banners): string {
             $locale = $localeFor($admission);
 
-            return $this->locales->within($locale, fn (): array => [
-                ...$this->pageDataFor(
+            // `pageDataFor()` itself calls `__()` (the forensic lines' and
+            // `validRangeFor()`'s "Unassigned"/"All event days"), so it must
+            // run inside the same window as the page render, not before it —
+            // building it outside `within()` would translate those two
+            // through whatever locale the worker last had, not this page's.
+            return $this->locales->within($locale, function () use ($admission, $brand, $brandLogo, $operatorLegalName, $eventSummaries, $people, $seats, $banners, $index): string {
+                $pageData = $this->pageDataFor(
                     $admission,
                     $brand,
                     $brandLogo,
@@ -151,9 +164,13 @@ final class TicketDocumentRenderer
                     $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id),
                     $seats->get($admission->id),
                     $banners->get($eventSummaries->get($admission->event_id)->banner_media_id ?? ''),
-                ),
-                'locale' => $locale,
-            ]);
+                );
+
+                return view('admission::tickets.page', [
+                    'page' => $pageData,
+                    'first' => $index === 0,
+                ])->render();
+            });
         })->all();
 
         return $this->locales->within(

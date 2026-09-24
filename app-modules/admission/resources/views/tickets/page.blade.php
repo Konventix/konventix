@@ -1,11 +1,12 @@
 {{--
-    One ticket page (#72 §4), included once per admission by
-    `tickets/document.blade.php`. The document renders each page inside
-    `Locales::within($page['locale'])`, so every `__()` here speaks the
-    holder's effective locale (ADR-0068 §6) — two holders on one buyer's
-    file each get their own language. Everything else about the page —
-    the watermark order, the opaque QR box — is documented on the document
-    template.
+    One ticket page (#72 §4), rendered once per admission by
+    `TicketDocumentRenderer`, inside that page's own `Locales::within()`
+    (M7, #338) — never by `tickets/document.blade.php`, which only
+    concatenates the already-rendered strings this view produces. So every
+    `__()` here speaks the holder's effective locale (ADR-0068 §6) — two
+    holders on one buyer's file each get their own language, in one PDF
+    build. Everything else about the page — the watermark order, the
+    opaque QR box — is documented on the document template.
 
     @var array<string, mixed> $page
     @var bool $first

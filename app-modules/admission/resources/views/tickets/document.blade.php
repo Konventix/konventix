@@ -10,7 +10,11 @@
 
     One `.ticket-page` per admission (`tickets/page.blade.php`), each in its
     holder's locale, `page-break-before` on every page after the first so
-    dompdf never adds a trailing blank page.
+    dompdf never adds a trailing blank page. `$pages` arrives here already
+    rendered — plain HTML strings, one per admission — because the renderer
+    is what opens each page's locale window, not this template (M7, #338).
+
+    @var list<string> $pages
 
     Watermark stacking (§4.3): all three layers are full-page,
     absolutely-positioned siblings with no `z-index`, so dompdf paints
@@ -173,13 +177,12 @@
     </style>
 </head>
 <body>
-@foreach ($pages as $page)
-    {{-- Each page in its holder's locale (ADR-0068 §6); a page without one
-         (a test fixture) renders in the document's. --}}
-    {!! app(\Konventix\Platform\Locales\Locales::class)->within(
-        $page['locale'] ?? app()->getLocale(),
-        fn (): string => view('admission::tickets.page', ['page' => $page, 'first' => $loop->first])->render(),
-    ) !!}
+{{-- Each entry is already a fully rendered page (ADR-0068 §6, M7 #338):
+     `TicketDocumentRenderer` renders `admission::tickets.page` itself, inside
+     that page's own `Locales::within()`, so this template never opens a
+     locale window and never sees per-page data. --}}
+@foreach ($pages as $renderedPage)
+    {!! $renderedPage !!}
 @endforeach
 </body>
 </html>

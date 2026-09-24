@@ -88,6 +88,45 @@ function catalogTestIsNonCatalogKey(string $key): bool
     return false;
 }
 
+/**
+ * The keys a translation call in `$contents` spells as a literal — a quoted
+ * string, or a backtick template literal with no `${}` interpolation (M4,
+ * #338): `` $t(`Save`) `` reads exactly like `$t('Save')`, so it is a plain
+ * key like any other. One WITH interpolation is a dynamic key no grep can
+ * follow (see the file header) — the `(?!`|\$\{)` guard below stops the
+ * backtick alternative from matching at all once it hits a `${`, rather
+ * than capturing the literal `${…}` text as if that were the key.
+ *
+ * Exposed standalone (not only through `catalogTestUsedKeys()`, which
+ * caches across every real source file) so a test can pin the backtick
+ * behaviour against a small inline snippet instead of a real file.
+ *
+ * @return array<string, true>
+ */
+function catalogTestKeysInSource(string $contents, bool $entrance = false): array
+{
+    $functions = '__|trans|wTrans|transChoice|wTransChoice|trans_choice|\$t|\$tChoice';
+    $functions = $entrance ? "{$functions}|t" : $functions;
+    $quoted = '([\'"])((?:\\\\.|(?!\1).)*)\1';
+    $templateLiteral = '`((?:\\\\.|(?!`|\$\{).)*)`';
+    $literal = "(?:{$quoted}|{$templateLiteral})";
+    $boundary = $entrance ? '(?<![\\w$.])' : '(?<![\\w$])';
+    $regex = "/{$boundary}(?:{$functions})\\(\\s*{$literal}/";
+    $keys = [];
+
+    if (preg_match_all($regex, $contents, $m)) {
+        foreach ($m[1] as $i => $quote) {
+            $key = stripcslashes($quote !== '' ? $m[2][$i] : $m[3][$i]);
+
+            if (! catalogTestIsNonCatalogKey($key)) {
+                $keys[$key] = true;
+            }
+        }
+    }
+
+    return $keys;
+}
+
 /** @return array<string, true> every literal key passed to a translation call */
 function catalogTestUsedKeys(): array
 {
@@ -97,24 +136,11 @@ function catalogTestUsedKeys(): array
         return $cache;
     }
 
-    $functions = '__|trans|wTrans|transChoice|wTransChoice|trans_choice|\$t|\$tChoice';
-    $literal = '([\'"])((?:\\\\.|(?!\1).)*)\1';
-    $pattern = "/(?<![\\w$])(?:{$functions})\\(\\s*{$literal}/";
-    $entrance = "/(?<![\\w$.])(?:{$functions}|t)\\(\\s*{$literal}/";
     $keys = [];
 
     foreach (catalogTestSources() as $file) {
-        $regex = str_contains($file->getPathname(), '/resources/js/entrance/') ? $entrance : $pattern;
-
-        if (preg_match_all($regex, $file->getContents(), $m)) {
-            foreach ($m[2] as $key) {
-                $key = stripcslashes($key);
-
-                if (! catalogTestIsNonCatalogKey($key)) {
-                    $keys[$key] = true;
-                }
-            }
-        }
+        $entrance = str_contains($file->getPathname(), '/resources/js/entrance/');
+        $keys += catalogTestKeysInSource($file->getContents(), $entrance);
     }
 
     return $cache = $keys;
@@ -161,12 +187,18 @@ function catalogTestSourceLiterals(): array
 
     // Static (unbound) title/description attributes in any Vue template, and
     // the same pair a page hands its layout in `defineOptions({ layout })`,
-    // which AuthLayout renders through `$t()`.
+    // which AuthLayout (a page's own `title`/`description`) and the settings
+    // `Layout.vue` (a breadcrumb's `title`) render through `$t()`. Matched
+    // only inside `layout: { … }` itself (M4, #338) — a broader match on the
+    // whole `defineOptions({ … })` object would also register a title or
+    // description on some unrelated sibling property as if AuthLayout
+    // printed it, which it never sees.
     foreach (catalogTestSources()->name('*.vue') as $file) {
         $contents = $file->getContents();
         preg_match_all('/(?<![:\w.-])(?:title|description)="([^"]+)"/', $contents, $attributes);
         preg_match('/defineOptions\(\{.*?\}\);/s', $contents, $options);
-        preg_match_all('/\b(?:title|description):\s*\'((?:\\\\.|[^\'\\\\\n])*)\'/', $options[0] ?? '', $layout);
+        preg_match('/\blayout:\s*\{(.*?)\}\s*,?\s*\}\s*\);/s', $options[0] ?? '', $layoutBlock);
+        preg_match_all('/\b(?:title|description):\s*\'((?:\\\\.|[^\'\\\\\n])*)\'/', $layoutBlock[1] ?? '', $layout);
 
         foreach ([...$attributes[1], ...$layout[1]] as $label) {
             $literals[stripcslashes($label)] = true;
@@ -180,6 +212,26 @@ function catalogTestSourceLiterals(): array
 
     return $cache = $literals;
 }
+
+it('matches a backtick key with no interpolation, and never one with', function (): void {
+    // Inline snippet, not a real source file (M4, #338): exercises
+    // `catalogTestKeysInSource()` directly rather than a whole catalog
+    // sweep, the same way `TicketLocaleTest` reads a view composer instead
+    // of a rendered PDF.
+    $keys = catalogTestKeysInSource(<<<'VUE'
+        const a = $t(`Save changes`);
+        const b = trans(`Discard changes`);
+        const name = 'World';
+        const c = $t(`Hello ${name}`);
+        const d = $t('Quoted still works');
+        VUE);
+
+    expect($keys)->toBe([
+        'Save changes' => true,
+        'Discard changes' => true,
+        'Quoted still works' => true,
+    ]);
+});
 
 it('has a german line for every key the source uses', function (): void {
     $known = array_merge(...array_values(catalogTestCatalogs('de')));
