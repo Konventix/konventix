@@ -121,6 +121,15 @@ const previewError = ref<string | null>(null);
 const previewLoading = ref(false);
 
 function xsrfToken(): string | undefined {
+    // Only ever called from refreshPreview(), itself only reachable through
+    // the debounced watcher below — but `immediate: true` fires it during
+    // the component's own setup(), which SSR also runs. `document` does not
+    // exist there, and reading it kills the Node SSR process outright
+    // rather than failing one request (#338, #325).
+    if (typeof document === 'undefined') {
+        return undefined;
+    }
+
     const raw = document.cookie
         .split('; ')
         .find((row) => row.startsWith('XSRF-TOKEN='))

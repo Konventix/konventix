@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Realtime\BrandBroadcasting;
@@ -39,19 +39,20 @@ class ResolveBrand
         private readonly ViewFactory $view,
         private readonly ConfigRepository $config,
         private readonly PermissionRegistrar $permissions,
+        private readonly BrandHostResolver $hosts,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $host = $request->getHost();
 
-        $operator = Operator::query()->where('admin_host', $host)->first();
+        $operator = $this->hosts->operatorForHost($host);
 
         if ($operator instanceof Operator) {
             return $this->handleAsOperator($operator, $request, $next);
         }
 
-        $brand = $this->resolve($host);
+        $brand = $this->hosts->brandForHost($host);
 
         abort_if($brand === null, 404);
 
@@ -107,12 +108,5 @@ class ResolveBrand
         $this->view->share('brandIdentity', $this->identity->forOperator($operator));
 
         return $next($request);
-    }
-
-    private function resolve(string $host): ?Brand
-    {
-        return Brand::query()
-            ->whereHas('domains', fn ($query) => $query->where('host', $host))
-            ->first();
     }
 }
