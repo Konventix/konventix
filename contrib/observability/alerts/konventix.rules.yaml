@@ -7,7 +7,7 @@ groups:
   - name: konventix.app
     rules:
       - alert: KonventixMetricsDown
-        expr: up{job="__RELEASE__"} == 0
+        expr: up{job="__RELEASE__", namespace="__NAMESPACE__"} == 0
         for: 5m
         labels: {severity: critical, team: konventix}
         annotations:
@@ -15,7 +15,7 @@ groups:
           runbook: "docs/operations.md#konventixmetricsdown"
 
       - alert: KonventixHealthCheckCritical
-        expr: konventix_health_check_status{job="__RELEASE__", check=~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
+        expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check=~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
         for: 5m
         labels: {severity: critical, team: konventix}
         annotations:
@@ -23,7 +23,7 @@ groups:
           runbook: "docs/operations.md#konventixhealthcheckcritical"
 
       - alert: KonventixHealthCheckFailed
-        expr: konventix_health_check_status{job="__RELEASE__", check!~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
+        expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check!~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
         for: 15m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -31,14 +31,14 @@ groups:
           runbook: "docs/operations.md#konventixhealthcheckfailed"
 
       - alert: KonventixQueueJobsFailing
-        expr: increase(konventix_queue_jobs_failed_total{job="__RELEASE__"}[5m]) > 0
+        expr: increase(konventix_queue_jobs_failed_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]) > 0
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "{{ $labels.job_class }} failed on queue {{ $labels.queue }}"
           runbook: "docs/operations.md#konventixqueuejobsfailing"
 
       - alert: KonventixQueueBacklog
-        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__"} > 60
+        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__"} > 60
         for: 10m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -47,8 +47,8 @@ groups:
 
       - alert: KonventixWaitingRoomStuck
         expr: |
-          konventix_waiting_room_depth{job="__RELEASE__"} > 0
-          and on (brand) (time() - konventix_waiting_room_last_admission_timestamp_seconds{job="__RELEASE__"}) > 180
+          konventix_waiting_room_depth{job="__RELEASE__", namespace="__NAMESPACE__"} > 0
+          and on (brand) (time() - konventix_waiting_room_last_admission_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 180
         for: 1m
         labels: {severity: critical, team: konventix}
         annotations:
@@ -57,9 +57,9 @@ groups:
 
       - alert: KonventixWebhookSilence
         expr: |
-          (time() - konventix_payment_webhook_last_received_timestamp_seconds{job="__RELEASE__"}) > 900
+          (time() - konventix_payment_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 900
           and on ()
-          (sum(konventix_payments_pending{job="__RELEASE__"}) > 0)
+          (sum(konventix_payments_pending{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0)
         for: 1m
         labels: {severity: critical, team: konventix}
         annotations:
@@ -68,11 +68,11 @@ groups:
 
       - alert: KonventixPaymentFailureRate
         expr: |
-          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", outcome="failed"}[10m]))
+          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
           /
-          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", outcome=~"failed|received"}[10m]))
+          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m]))
           > 0.3
-          and sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", outcome=~"failed|received"}[10m])) >= 10
+          and sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m])) >= 10
         for: 10m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -81,11 +81,11 @@ groups:
 
       - alert: KonventixHttp5xxRate
         expr: |
-          sum(increase(konventix_http_requests_total{job="__RELEASE__", status=~"5.."}[5m]))
+          sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", status=~"5.."}[5m]))
           /
-          sum(increase(konventix_http_requests_total{job="__RELEASE__"}[5m]))
+          sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]))
           > 0.05
-          and sum(increase(konventix_http_requests_total{job="__RELEASE__"}[5m])) >= 20
+          and sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m])) >= 20
         for: 5m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -94,7 +94,7 @@ groups:
 
       - alert: KonventixCheckoutSlow
         expr: |
-          histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job="__RELEASE__", route="commerce.cart.checkout"}[10m]))) > 3
+          histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job="__RELEASE__", namespace="__NAMESPACE__", route="commerce.cart.checkout"}[10m]))) > 3
         for: 10m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -102,14 +102,14 @@ groups:
           runbook: "docs/operations.md#konventixcheckoutslow"
 
       - alert: KonventixErrorsLogged
-        expr: increase(konventix_log_records_total{job="__RELEASE__", level=~"error|critical|alert|emergency"}[5m]) > 0
+        expr: increase(konventix_log_records_total{job="__RELEASE__", namespace="__NAMESPACE__", level=~"error|critical|alert|emergency"}[5m]) > 0
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "The application logged {{ $labels.level }} records"
           runbook: "docs/operations.md#konventixerrorslogged"
 
       - alert: KonventixScheduleStale
-        expr: (time() - konventix_schedule_last_heartbeat_timestamp_seconds{job="__RELEASE__"}) > 300
+        expr: (time() - konventix_schedule_last_heartbeat_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 300
         for: 1m
         labels: {severity: critical, team: konventix}
         annotations:
@@ -117,7 +117,7 @@ groups:
           runbook: "docs/operations.md#konventixschedulestale"
 
       - alert: KonventixResourceHoldSweepStale
-        expr: (time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{job="__RELEASE__"}) > 600
+        expr: (time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 600
         for: 1m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -126,8 +126,8 @@ groups:
 
       - alert: KonventixClaimInviteMailFailing
         expr: |
-          sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", outcome="send_failed"}[30m]))
-          > sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", outcome="sent"}[30m]))
+          sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="send_failed"}[30m]))
+          > sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="sent"}[30m]))
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "Claim-link invitations for {{ $labels.brand }} are failing to send"
@@ -135,8 +135,8 @@ groups:
 
       - alert: KonventixMailQuotaExhausted
         expr: |
-          konventix_mail_quota_used{job="__RELEASE__"}
-          >= konventix_mail_quota_limit{job="__RELEASE__"}
+          konventix_mail_quota_used{job="__RELEASE__", namespace="__NAMESPACE__"}
+          >= konventix_mail_quota_limit{job="__RELEASE__", namespace="__NAMESPACE__"}
         for: 5m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -145,8 +145,8 @@ groups:
 
       - alert: KonventixConsentGateBlocking
         expr: |
-          sum by (brand) (increase(konventix_consent_prompts_total{job="__RELEASE__"}[15m])) > 5
-          and sum by (brand) (increase(konventix_consent_grants_total{job="__RELEASE__"}[15m])) == 0
+          sum by (brand) (increase(konventix_consent_prompts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 5
+          and sum by (brand) (increase(konventix_consent_grants_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) == 0
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "Everybody at {{ $labels.brand }} is being asked to agree and nobody is agreeing"
@@ -154,7 +154,7 @@ groups:
 
       - alert: KonventixEntryConditionRefusalsAtDoor
         expr: |
-          sum by (brand) (increase(konventix_entry_condition_decisions_total{job="__RELEASE__", state="refused", source="door"}[10m])) > 3
+          sum by (brand) (increase(konventix_entry_condition_decisions_total{job="__RELEASE__", namespace="__NAMESPACE__", state="refused", source="door"}[10m])) > 3
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "The door at {{ $labels.brand }} is refusing entry conditions"
@@ -162,7 +162,7 @@ groups:
 
       - alert: KonventixSupportPurchaseAffected
         expr: |
-          sum by (brand) (increase(konventix_support_requests_total{job="__RELEASE__", category="purchase_affected"}[10m])) > 0
+          sum by (brand) (increase(konventix_support_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", category="purchase_affected"}[10m])) > 0
         for: 0m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -171,7 +171,7 @@ groups:
 
       - alert: KonventixSupportUnseen
         expr: |
-          konventix_support_requests_unseen_oldest_age_seconds{job="__RELEASE__"} > 3600
+          konventix_support_requests_unseen_oldest_age_seconds{job="__RELEASE__", namespace="__NAMESPACE__"} > 3600
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "A support report has been waiting unopened for more than an hour"
@@ -179,11 +179,11 @@ groups:
 
       - alert: KonventixShoutboxBroadcastFailing
         expr: |
-          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", outcome="failed"}[10m]))
+          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
           /
-          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__"}[10m]))
+          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m]))
           > 0.2
-          and sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__"}[10m])) >= 5
+          and sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m])) >= 5
         for: 5m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -192,7 +192,7 @@ groups:
 
       - alert: KonventixCompetitionDisputeWaiting
         expr: |
-          max by (brand) (konventix_competition_disputes_open{job="__RELEASE__"}) > 0
+          max by (brand) (konventix_competition_disputes_open{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
         for: 30m
         labels: {severity: warning, team: konventix}
         annotations:
@@ -203,7 +203,7 @@ groups:
     rules:
       - alert: KonventixDatabaseBackupMissing
         expr: |
-          (time() - max(cnpg_collector_last_available_backup_timestamp{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"})) > 26 * 3600
+          (time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"})) > 26 * 3600
         for: 30m
         labels: {severity: critical, team: konventix}
         annotations:
