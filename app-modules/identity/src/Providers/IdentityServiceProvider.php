@@ -25,6 +25,7 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
 use Konventix\Identity\Actions\CreateNewUser;
 use Konventix\Identity\Actions\ResetUserPassword;
+use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
@@ -58,6 +59,7 @@ use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SteamProvider;
+use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
@@ -222,6 +224,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // importing User (ADR-0004, ADR-0068 §5). The resolver is a
         // singleton and keeps this instance; the lookup holds no state.
         $this->app->singleton(UserLocaleLookup::class, UsersTableLocaleLookup::class);
+
+        // Messaging's announcement wave asks who belongs to a brand without
+        // importing BrandMembership (ADR-0004, #354); stateless.
+        $this->app->singleton(BrandAudience::class, MembershipBrandAudience::class);
 
         // Compliance's import grant asks who belongs to a brand without
         // importing BrandMembership (ADR-0004, #350). The lookup holds no

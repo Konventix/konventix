@@ -45,6 +45,7 @@ class ContentEntryFactory extends Factory
             'urgency' => null,
             'published_at' => null,
             'comments_enabled' => false,
+            'mail_full_text' => false,
         ];
     }
 

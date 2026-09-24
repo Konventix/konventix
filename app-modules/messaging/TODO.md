@@ -65,14 +65,12 @@
       only — the console walk carries no `ConsoleSelection`, so the screen
       redirects rather than rendering. A walk that makes a pick first would
       cover the render.
-- [ ] Announcement audience narrowing: both `everyone` and `logged-in`
-      currently reach every known account, operator-wide — Messaging's
-      recipient read model has no notion of brand membership. Needs an
-      Identity contract signal (brand first-seen / membership) before the
-      fan-out can respect the brand boundary of the announcement. **GitLab
-      #25.** ADR-0054 §3 makes "audiences follow the membership" the rule and
-      this fan-out the known exception: a deployment with more than one
-      brand must not publish to `everyone` or `logged-in` until it closes.
+- [x] Announcement audience narrowing: both `everyone` and `logged-in`
+      used to reach every known account, operator-wide. Closed by #354
+      (GitLab #25): the listener iterates Identity's answer to
+      `Contracts\BrandAudience` — the announcing brand's active members,
+      each once per entry — so ADR-0054 §3's "audiences follow the
+      membership" now holds for this fan-out too.
 
 - [ ] Push end-to-end against a real browser: the channel, worker and
       subscription flow are tested on fakes; a manual pass against Chrome and

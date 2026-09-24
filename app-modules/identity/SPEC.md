@@ -203,7 +203,11 @@ binds: signup asks for each required text the brand names, one checkbox per
 version, and records the agreement together with the account. In the other
 direction Identity binds `Platform\Brands\BrandMemberLookup`, so Compliance's
 import grant learns who belongs to a brand without reading
-`brand_memberships` itself.
+`brand_memberships` itself; and it binds Messaging's
+`Contracts\BrandAudience` (`Audience\MembershipBrandAudience`, #354), so an
+announcement reaches the brand's active members — placeholder accounts
+included, locked, anonymized and merged ones not — without Messaging reading
+either table.
 
 ## Capabilities
 

@@ -313,7 +313,7 @@ maintains from them.
 | `UserRegistered` | Identity | Seed the recipient read model — ULID, display name, locale |
 | `UserProfileUpdated` | Identity | Keep display name, locale and timezone current for rendering |
 | `UserAnonymized` | Identity | Drop the recipient read model entry |
-| `AnnouncementPublished` | Content | Intent event (ADR-0041 point 8, D-CNT-08): fan out to every account on the `content.announcements` topic; urgent bypasses digests and quiet hours |
+| `AnnouncementPublished` | Content | Intent event (ADR-0041 point 8, D-CNT-08): fan out to every active member of the announcing brand (Identity's `Contracts\BrandAudience`), once per entry, on the `content.announcements` topic; urgent bypasses digests and quiet hours, never the mail quota (`bulk`, #354) |
 | `DunningLevelRaised` | Commerce | Intent event (ADR-0041 point 8): mail the billing contact a payment reminder on the non-suppressible `commerce.dunning` topic |
 | `BrandCreated` | Platform | Seed the brand read model — name, canonical domain, sender identity |
 | `BrandThemeUpdated` | Platform | Refresh the tokens used to render branded mail |
@@ -343,9 +343,18 @@ notice` — Content and Commerce declare only the event, Messaging owns the
 template), one is the coalesced-hold carrier, and one is operator-only and
 never reachable from a domain event.
 
+`messaging.announcement` carries the title and the `/news/{slug}` link, and
+— when the editor switched on "full text by mail" and the event brings a
+`body` (#354) — the entry's plain text as `paragraphs` (paragraphs split on
+blank lines, lines within them; `Announcements\AnnouncementPayloadFactory`,
+shared with the test send). The template prints each line with `{{ }}`, so
+Blade escapes it and the default stays guard-legal; the loop sits inside
+`@isset ($paragraphs)` because a row held or resent from before the key
+existed re-renders from its stored payload.
+
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
-| `messaging.announcement` | `Listeners\SendAnnouncementNotifications` on `AnnouncementPublished` (Content) | Every known recipient (fan-out; per-brand narrowing waits on an Identity signal, TODO.md) | `content.announcements` |
+| `messaging.announcement` | `Listeners\SendAnnouncementNotifications` on `AnnouncementPublished` (Content) | Every active member of the announcing brand (Identity's `BrandAudience`), once per entry (`correlation_key = entry:<id>`; a replayed event or unpublish → publish re-notifies nobody); a member missing from the recipient read model is skipped with a warning | `content.announcements` |
 | `messaging.dunning-notice` | `Listeners\SendDunningNotice` on `DunningLevelRaised` (Commerce) | The invoice's billing contact, by address (no account required) | `commerce.dunning` |
 | `messaging.digest` | `Actions\FlushHeldMessages`, run by the `messaging:flush-held` sweep, coalescing a recipient/channel's due holds into one send | The recipient whose held sends coalesced | — (meta; carries the coalesced topics' own subjects and links, not one of its own) |
 | `messaging.test-mail` | `Actions\SendTestMail`, the "Send test mail to me" button on the mail-settings edit page | The signed-in operator's own account email | — (never a domain event, gated `ManageSenderIdentity`) |

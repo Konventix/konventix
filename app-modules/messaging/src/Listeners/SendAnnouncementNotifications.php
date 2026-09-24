@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Listeners;
 
+use Generator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\LazyCollection;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Messaging\Actions\SendMessage;
-use Konventix\Messaging\Data\AnnouncementData;
+use Konventix\Messaging\Announcements\AnnouncementPayloadFactory;
+use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
-use Konventix\Platform\Brands\BrandUrl;
-use Konventix\Platform\Models\Brand;
 
 /**
  * The intent-event exception (ADR-0041 point 8, D-CNT-08): Content
@@ -22,57 +24,94 @@ use Konventix\Platform\Models\Brand;
  * a normal announcement coalesces per recipient through the
  * `content.announcements` topic's digest window.
  *
- * Queued (on Messaging's own queue): publishing an entry must not wait on
- * a fan-out across every known account. Both audience values reach every
- * account today — `everyone` vs `logged-in` only differs for the public
- * site, and Messaging can only ever reach accounts; per-brand audience
- * narrowing waits on an Identity signal for brand membership (TODO.md).
+ * The audience is the announcing brand's own members, as Identity answers
+ * `Contracts\BrandAudience` (#354): every active account with a membership
+ * of the brand, each once — nobody from another brand, no locked,
+ * anonymized or merged account. Both audience values mean that set:
+ * `everyone` vs `logged-in` differs only for the public site, and Messaging
+ * can only ever reach accounts.
  *
- * The notification links to the entry's own page (`content.show`,
- * `/news/{slug}`), built once before the fan-out — absolute against the
- * brand's own host where `BrandUrl` knows one, because a queued listener
- * has no request to derive it from; a brand with no domain yet falls back
- * to the application's root. The stored inbox URL is always absolute
- * (SPEC.md, "In-app notification inbox").
+ * One wave per entry, ever: every send carries `correlation_key =
+ * entry:<id>`, and before a chunk of members is sent to, the members that
+ * already hold a row under that key are skipped — so a retried listener, a
+ * replayed event or unpublish → publish mails nobody twice. A member with
+ * no row in the recipient read model cannot be addressed (`SendMessage`
+ * would throw); they are skipped with one warning per chunk instead of
+ * aborting the wave (`identity:replay-profiles` fills the gap).
+ *
+ * Every send is `bulk`: the mail quota holds the wave, urgent or not, to
+ * the bulk share of each window. The payload — title, link, and the full
+ * text as paragraphs when the editor asked for it — is built once
+ * (`AnnouncementPayloadFactory`, shared with the test send).
+ *
+ * Queued (on Messaging's own queue): publishing an entry must not wait on
+ * a fan-out across a brand's whole membership.
  */
 final class SendAnnouncementNotifications implements ShouldQueue
 {
     use InteractsWithQueue;
 
+    private const int CHUNK = 500;
+
     public string $queue = 'messaging';
 
     public function __construct(
         private readonly SendMessage $sendMessage,
-        private readonly BrandUrl $brandUrl,
+        private readonly AnnouncementPayloadFactory $payloads,
+        private readonly BrandAudience $audience,
     ) {}
 
     public function handle(AnnouncementPublished $event): void
     {
-        $url = $this->entryUrl($event);
+        $payload = $this->payloads->make($event->brandId, $event->slug, $event->title, $event->body);
+        $key = 'entry:'.$event->entryId;
 
-        foreach (Recipient::query()->cursor() as $recipient) {
-            $this->sendMessage->handle(new SendMessageRequest(
-                recipientId: $recipient->id,
-                templateKey: 'messaging.announcement',
-                payload: new AnnouncementData(title: $event->title, url: $url),
-                brandId: $event->brandId,
-                topicKey: 'content.announcements',
-                urgent: $event->urgency === 'urgent',
-            ));
+        // A generator over whatever iterable the binding answers — a list,
+        // a generator or a LazyCollection — keeps the chunking lazy.
+        $members = LazyCollection::make(
+            /** @return Generator<int, string> */
+            function () use ($event): Generator {
+                foreach ($this->audience->memberIdsOf($event->brandId) as $id) {
+                    yield $id;
+                }
+            },
+        );
+
+        foreach ($members->chunk(self::CHUNK) as $chunk) {
+            $ids = $chunk->values()->all();
+
+            $present = Recipient::query()->whereKey($ids)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+            $done = MessageRecord::withoutBrandScope()
+                ->where('correlation_key', $key)
+                ->whereIn('recipient_id', $ids)
+                ->distinct()
+                ->pluck('recipient_id')
+                ->map(static fn (mixed $id): string => (string) $id)
+                ->all();
+
+            $missing = array_values(array_diff($ids, $present));
+
+            if ($missing !== []) {
+                Log::warning('Announcement member has no recipient projection; skipped.', [
+                    'entry_id' => $event->entryId,
+                    'brand_id' => $event->brandId,
+                    'count' => count($missing),
+                    'user_ids' => $missing,
+                ]);
+            }
+
+            foreach (array_diff($ids, $missing, $done) as $recipientId) {
+                $this->sendMessage->handle(new SendMessageRequest(
+                    recipientId: $recipientId,
+                    templateKey: 'messaging.announcement',
+                    payload: $payload,
+                    brandId: $event->brandId,
+                    topicKey: 'content.announcements',
+                    urgent: $event->urgency === 'urgent',
+                    correlationKey: $key,
+                    bulk: true,
+                ));
+            }
         }
-    }
-
-    private function entryUrl(AnnouncementPublished $event): ?string
-    {
-        if (! Route::has('content.show')) {
-            return null;
-        }
-
-        $brand = Brand::query()->find($event->brandId);
-        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
-
-        return $base === null
-            ? route('content.show', ['slug' => $event->slug], absolute: true)
-            : rtrim($base, '/').route('content.show', ['slug' => $event->slug], absolute: false);
     }
 }

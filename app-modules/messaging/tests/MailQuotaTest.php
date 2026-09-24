@@ -3,9 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Konventix\Content\Actions\PublishEntry;
+use Konventix\Content\Enums\Urgency;
+use Konventix\Content\Models\ContentEntry;
+use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -19,6 +26,23 @@ use Konventix\Platform\Models\Brand;
 function mailQuotaSettingsFor(Brand $brand, array $attributes = []): BrandMailSettings
 {
     return BrandMailSettings::factory()->create(['brand_id' => $brand->getKey(), ...$attributes]);
+}
+
+/**
+ * Three members of `$brand` and one announcement to them (#354); returns
+ * the wave's mail rows reader.
+ *
+ * @return Closure(): Collection<int, MessageRecord>
+ */
+function mailQuotaWave(Brand $brand, Urgency $urgency): Closure
+{
+    foreach (['one', 'two', 'three'] as $name) {
+        announcementWaveMember($brand->getKey(), "{$name}@example.test", 'de');
+    }
+
+    app(PublishEntry::class)->handle(ContentEntry::factory()->announcement($urgency)->create());
+
+    return fn (): Collection => MessageRecord::withoutBrandScope()->where('channel', Channel::Mail)->get();
 }
 
 it('shares the default budget between brands without a transport and gives a brand with one its own', function (): void {
@@ -266,4 +290,60 @@ it('never lets the bulk limit fall below one', function (): void {
 
     config(['messaging.mail_quota.bulk_share' => 2.5]);
     expect($quota->scopeFor($brand->getKey())->bulkShare)->toBe(1.0);
+});
+
+it('waves a normal announcement through the hourly budget after the digest window', function (): void {
+    // 3 an hour × bulk share 0.7 = 2.1, floored: two wave mails an hour.
+    config([
+        'messaging.mail_quota.per_hour' => 3,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = $this->withBrand();
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:00', 'UTC'));
+
+    $mailRows = mailQuotaWave($brand, Urgency::Normal);
+
+    // A normal announcement waits for its digest window (17:00 + 30 min)
+    // first; the quota is not asked yet.
+    expect($mailRows()->pluck('status')->unique()->all())->toBe([MessageStatus::Held])
+        ->and($mailRows())->toHaveCount(3);
+
+    // 17:31: the window is due. Two fit the hour's bulk share, the third is
+    // re-held for the quota until the next UTC hour, 18:00.
+    $this->travelTo(Carbon::parse('2026-09-22 17:31:00', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    $rows = $mailRows();
+    $held = $rows->where('status', MessageStatus::Held);
+    expect($rows->where('status', MessageStatus::Sent))->toHaveCount(2)
+        ->and($held)->toHaveCount(1)
+        ->and($held->sole()->hold_reason)->toBe(MailQuota::HOLD_REASON)
+        ->and($held->sole()->hold_until?->toDateTimeString())->toBe('2026-09-22 18:00:00');
+
+    // 18:00:30: a fresh hour, the last one leaves.
+    $this->travelTo(Carbon::parse('2026-09-22 18:00:30', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    expect($mailRows()->pluck('status')->unique()->all())->toBe([MessageStatus::Sent]);
+});
+
+it('holds an urgent announcement over the budget at accept time', function (): void {
+    // Same budget: two wave mails an hour. Urgent skips the digest window,
+    // but a wave is `bulk`, so the quota still holds the third.
+    config([
+        'messaging.mail_quota.per_hour' => 3,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = $this->withBrand();
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:00', 'UTC'));
+
+    $rows = mailQuotaWave($brand, Urgency::Urgent)();
+
+    $held = $rows->where('status', MessageStatus::Held);
+    expect($rows->where('status', MessageStatus::Sent))->toHaveCount(2)
+        ->and($held)->toHaveCount(1)
+        ->and($held->sole()->hold_reason)->toBe(MailQuota::HOLD_REASON)
+        ->and($held->sole()->hold_until?->toDateTimeString())->toBe('2026-09-22 18:00:00');
 });

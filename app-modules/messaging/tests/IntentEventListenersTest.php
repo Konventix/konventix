@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Events\DunningLevelRaised;
 use Konventix\Content\Events\AnnouncementPublished;
-use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
@@ -17,20 +16,11 @@ use Konventix\Platform\Models\BrandDomain;
  * DunningLevelRaised address Messaging without naming a template, so their
  * listeners live here — with Messaging-owned topics and wording.
  */
-function intentEventsRecipient(string $email = 'erika@example.test'): string
+function intentEventsRecipient(string $brandId, string $email = 'erika@example.test'): string
 {
-    $userId = (string) Str::ulid();
-    event(new UserRegistered(
-        userId: $userId,
-        brandId: (string) Str::ulid(),
-        email: $email,
-        displayName: 'Erika',
-        username: 'erika',
-        locale: 'en',
-        registeredAt: now()->toIso8601String(),
-    ));
-
-    return $userId;
+    // An announcement reaches the brand's members (#354): the recipient
+    // needs a membership of the announcing brand, not only a projection.
+    return announcementWaveMember($brandId, $email, 'en');
 }
 
 function intentEventsDunning(string $brandId, ?string $email = 'billing@example.test', string $locale = 'de'): DunningLevelRaised
@@ -95,8 +85,8 @@ it('skips a dunning notice with no billing address rather than aborting the swee
 
 it('holds a normal announcement for the digest window on every channel', function (): void {
     $brand = $this->withBrand();
-    $first = intentEventsRecipient();
-    $second = intentEventsRecipient('max@example.test');
+    $first = intentEventsRecipient($brand->getKey());
+    $second = intentEventsRecipient($brand->getKey(), 'max@example.test');
 
     Mail::fake();
 
@@ -125,7 +115,7 @@ it('holds a normal announcement for the digest window on every channel', functio
 
 it('delivers an urgent announcement immediately, bell included', function (): void {
     $brand = $this->withBrand();
-    $userId = intentEventsRecipient();
+    $userId = intentEventsRecipient($brand->getKey());
 
     Mail::fake();
 
@@ -153,7 +143,7 @@ it('delivers an urgent announcement immediately, bell included', function (): vo
 it('links the announcement to the news entry on the brand\'s own host', function (): void {
     $brand = $this->withBrand();
     BrandDomain::factory()->for($brand)->create(['host' => 'sxlan.example', 'is_primary' => true]);
-    intentEventsRecipient();
+    intentEventsRecipient($brand->getKey());
 
     Mail::fake();
 
@@ -182,7 +172,7 @@ it('links the announcement to the news entry on the brand\'s own host', function
 
 it('falls back to the application\'s absolute route for a brand with no domain', function (): void {
     $brand = $this->withBrand();
-    intentEventsRecipient();
+    intentEventsRecipient($brand->getKey());
 
     Mail::fake();
 
