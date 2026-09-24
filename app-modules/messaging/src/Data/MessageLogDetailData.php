@@ -53,6 +53,10 @@ final class MessageLogDetailData extends Data
         public readonly bool $urgent,
         public readonly ?string $providerMessageId,
         public readonly array $resends,
+        // The wave the row belongs to (#354, `entry:<id>`) and why it was
+        // refused (`suppressed`/`skipped`); null otherwise.
+        public readonly ?string $correlationKey,
+        public readonly ?string $statusReason,
     ) {}
 
     /**
@@ -95,6 +99,8 @@ final class MessageLogDetailData extends Data
             urgent: $record->urgent,
             providerMessageId: $record->provider_message_id,
             resends: $resends,
+            correlationKey: $record->correlation_key,
+            statusReason: $record->status_reason,
         );
     }
 }

@@ -32,6 +32,10 @@ final class MessageLogRowData extends Data
         public readonly ?string $failedAt,
         public readonly ?string $lastError,
         public readonly ?string $resentFromId,
+        // The wave the row belongs to (#354, `entry:<id>`) and why it was
+        // refused (`suppressed`/`skipped`); null otherwise.
+        public readonly ?string $correlationKey,
+        public readonly ?string $statusReason,
     ) {}
 
     public static function ofModel(MessageRecord $record, string $brandName): self
@@ -51,6 +55,8 @@ final class MessageLogRowData extends Data
             failedAt: $record->failed_at?->toIso8601String(),
             lastError: $record->last_error === null ? null : mb_substr($record->last_error, 0, 120),
             resentFromId: $record->resent_from_id,
+            correlationKey: $record->correlation_key,
+            statusReason: $record->status_reason,
         );
     }
 }

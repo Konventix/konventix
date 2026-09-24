@@ -1566,6 +1566,16 @@ declare namespace Konventix {
                 mailQuotaPerHour: number | null;
                 mailQuotaPerDay: number | null;
             };
+            export type MailWaveSummaryData = {
+                readonly sent: number;
+                readonly queued: number;
+                readonly held: number;
+                readonly failed: number;
+                readonly suppressed: number;
+                readonly skipped: number;
+                readonly total: number;
+                readonly expectedDoneAt: string | null;
+            };
             export type MessageLogDetailData = {
                 readonly id: string;
                 readonly brandName: string;
@@ -1589,6 +1599,8 @@ declare namespace Konventix {
                 readonly urgent: boolean;
                 readonly providerMessageId: string | null;
                 readonly resends: Konventix.Messaging.Data.MessageResendRowData[];
+                readonly correlationKey: string | null;
+                readonly statusReason: string | null;
             };
             export type MessageLogRowData = {
                 readonly id: string;
@@ -1603,6 +1615,8 @@ declare namespace Konventix {
                 readonly failedAt: string | null;
                 readonly lastError: string | null;
                 readonly resentFromId: string | null;
+                readonly correlationKey: string | null;
+                readonly statusReason: string | null;
             };
             export type MessageResendRowData = {
                 readonly id: string;

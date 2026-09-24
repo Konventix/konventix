@@ -53,6 +53,9 @@ class MessageLogAdminController
             'status' => $this->statusValues(),
             'channel' => $this->channelValues(),
             'template' => null,
+            // One wave's rows (#354): `entry:<id>`, a free value like
+            // `template`, reached from the announcement's Mail card.
+            'correlation' => null,
         ]);
 
         $brandNames = Brand::query()->pluck('name', 'id');
@@ -62,6 +65,7 @@ class MessageLogAdminController
             ->when($filters['status'] !== null, fn ($query) => $query->where('status', $filters['status']))
             ->when($filters['channel'] !== null, fn ($query) => $query->where('channel', $filters['channel']))
             ->when($filters['template'] !== null, fn ($query) => $query->where('template_key', $filters['template']))
+            ->when($filters['correlation'] !== null, fn ($query) => $query->where('correlation_key', $filters['correlation']))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
                 $query->where('recipient_email', 'ilike', $term);

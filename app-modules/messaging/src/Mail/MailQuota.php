@@ -143,6 +143,64 @@ final class MailQuota
     }
 
     /**
+     * When the quota will have let `$pending` more bulk mails through (#354,
+     * spec §3 decision 8): the start of the window the last of them leaves
+     * in — `$now` itself when they all fit into the current hour — or null
+     * when nothing is pending, or when the walk finds no end within 31 days.
+     *
+     * Walks forward hour by hour from the scope's current usage, spending
+     * what is left of the hourly window and of the daily one, the day's
+     * remainder reset at the budget's midnight (in the scope's timezone,
+     * like the counter). The limits are the bulk share's (see "Bulk share"
+     * above): a wave is bulk, so the estimate must not promise it the
+     * reserve kept for transactional mail.
+     *
+     * An approximation: it ignores other mail sharing the budget in the
+     * windows to come and the queue's own latency, which is why the console
+     * says "about".
+     */
+    public function estimateDrain(MailQuotaScope $scope, int $pending, ?CarbonImmutable $now = null): ?CarbonImmutable
+    {
+        if ($pending <= 0) {
+            return null;
+        }
+
+        $now ??= CarbonImmutable::now();
+        $usage = $this->usage($scope, $now);
+
+        $perHour = $this->bulkLimit($scope->perHour, $scope->bulkShare);
+        $perDay = $this->bulkLimit($scope->perDay, $scope->bulkShare);
+
+        $hourLeft = max(0, $perHour - $usage[self::WINDOW_HOUR]);
+        $dayLeft = max(0, $perDay - $usage[self::WINDOW_DAY]);
+
+        $window = $now;
+        $day = $now->setTimezone($scope->timezone)->format('Y-m-d');
+
+        for ($step = 0; $step < 24 * 31; $step++) {
+            $sent = min($hourLeft, $dayLeft, $pending);
+            $pending -= $sent;
+            $dayLeft -= $sent;
+
+            if ($pending === 0) {
+                return $window;
+            }
+
+            $window = $window->utc()->addHour()->startOfHour();
+            $hourLeft = $perHour;
+
+            $windowDay = $window->setTimezone($scope->timezone)->format('Y-m-d');
+
+            if ($windowDay !== $day) {
+                $day = $windowDay;
+                $dayLeft = $perDay;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * One mail left the transport for this brand: count it in both windows.
      */
     public function record(string $brandId, ?CarbonImmutable $now = null): void

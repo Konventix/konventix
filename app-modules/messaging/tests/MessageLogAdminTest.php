@@ -303,3 +303,43 @@ it('filters the index by template and by channel', function (): void {
             ->has('messages.data', 1)
             ->where('messages.data.0.recipientEmail', 'announcement@example.test'));
 });
+
+/**
+ * #354: one announcement's wave is found by its correlation key (a free
+ * value, like `template`), and a refusal's reason is shown on the detail
+ * page — `skipped` alone does not say why.
+ */
+it('filters the log by correlation key and shows the reason on the detail page', function (): void {
+    [, $admin] = messageLogOperator();
+    $brand = Brand::factory()->create(['slug' => 'ml-wave']);
+
+    messageLogOf($brand, ['recipient_email' => 'sent@example.test', 'correlation_key' => 'entry:A', 'status' => MessageStatus::Sent]);
+    $skipped = messageLogOf($brand, [
+        'recipient_email' => 'steam-1@pending.invalid',
+        'correlation_key' => 'entry:A',
+        'status' => MessageStatus::Skipped,
+        'status_reason' => 'undeliverable_address',
+    ]);
+    messageLogOf($brand, ['recipient_email' => 'other-wave@example.test', 'correlation_key' => 'entry:B']);
+    messageLogOf($brand, ['recipient_email' => 'no-wave@example.test']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages?brand='.$brand->getKey().'&correlation=entry:A')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/messages/Index')
+            ->has('messages.data', 2)
+            ->where('messages.data', fn ($rows): bool => collect($rows)->pluck('correlationKey')->unique()->values()->all() === ['entry:A'])
+            ->where('filters.correlation', 'entry:A'));
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages/'.$skipped->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/messages/Show')
+            ->where('message.status', 'skipped')
+            ->where('message.statusReason', 'undeliverable_address')
+            ->where('message.correlationKey', 'entry:A'));
+});
