@@ -154,9 +154,11 @@ function toggleReaction(
         >
             <h2 class="text-xl font-semibold">
                 {{
-                    $t('Comments (:count)', {
-                        count: String(props.comments.length),
-                    })
+                    $tChoice(
+                        '{1} Comment (:count)|[0,*] Comments (:count)',
+                        props.comments.length,
+                        { count: String(props.comments.length) },
+                    )
                 }}
             </h2>
 

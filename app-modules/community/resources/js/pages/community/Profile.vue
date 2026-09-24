@@ -221,9 +221,11 @@ const memberSinceLabel = computed(() =>
         >
             <h2 class="text-lg font-medium">
                 {{
-                    $t('Comments (:count)', {
-                        count: String(props.comments.length),
-                    })
+                    $tChoice(
+                        '{1} Comment (:count)|[0,*] Comments (:count)',
+                        props.comments.length,
+                        { count: String(props.comments.length) },
+                    )
                 }}
             </h2>
 

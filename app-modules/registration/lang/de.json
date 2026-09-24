@@ -218,7 +218,6 @@
     "Search types…": "Anmeldearten suchen …",
     "Seat categories come from the Resources module, which is switched off for this brand — a seating grant cannot be configured until it is on.": "Platzkategorien kommen aus dem Ressourcen-Modul, das für diese Brand ausgeschaltet ist — eine Sitzplatz-Berechtigung lässt sich erst einrichten, wenn es eingeschaltet ist.",
     "Seating": "Sitzplatz",
-    "See all :count names": "Alle :count Namen ansehen",
     "Select :name": ":name auswählen",
     "Self-declared": "Selbsterklärung",
     "Settlement": "Abrechnung",
@@ -308,6 +307,7 @@
     "{1} :count place is already taken and cannot be given back by lowering this.|[0,*] :count places are already taken and cannot be given back by lowering this.": "{1} :count Platz ist bereits vergeben und lässt sich durch Senken nicht zurückholen.|[0,*] :count Plätze sind bereits vergeben und lassen sich durch Senken nicht zurückholen.",
     "{1} :count registration — terms frozen|[2,*] :count registrations — terms frozen": "{1} :count Anmeldung — Bedingungen festgeschrieben|[2,*] :count Anmeldungen — Bedingungen festgeschrieben",
     "{1} Everything you registered for was cancelled — the link below brings it back.|[2,*] Everything you registered for was cancelled — the link below brings them back.": "{1} Alles, wofür du dich angemeldet hast, wurde storniert — über den Link unten holst du es zurück.|[2,*] Alles, wofür du dich angemeldet hast, wurde storniert — über den Link unten holst du sie zurück.",
+    "{1} See the name|[0,*] See all :count names": "{1} Namen ansehen|[0,*] Alle :count Namen ansehen",
     "{1} Showing :count registration, :cancelled cancelled hidden.|[0,*] Showing :count registrations, :cancelled cancelled hidden.": "{1} :count Anmeldung angezeigt, :cancelled stornierte ausgeblendet.|[0,*] :count Anmeldungen angezeigt, :cancelled stornierte ausgeblendet.",
     "{1} Showing all :count registration, cancelled ones included.|[0,*] Showing all :count registrations, cancelled ones included.": "{1} Alle :count Anmeldung angezeigt, stornierte eingeschlossen.|[0,*] Alle :count Anmeldungen angezeigt, stornierte eingeschlossen.",
     "{1} — invoiced, payable within :count day.|[0,*] — invoiced, payable within :count days.": "{1} — per Rechnung, zahlbar innerhalb von :count Tag.|[0,*] — per Rechnung, zahlbar innerhalb von :count Tagen."

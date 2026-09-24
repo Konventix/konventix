@@ -9,7 +9,6 @@
     "Cancel": "Abbrechen",
     "Checked in": "Eingecheckt",
     "Closed": "Geschlossen",
-    "Comments (:count)": "Kommentare (:count)",
     "Dashboard": "Übersicht",
     "Delete comment by :author": "Kommentar von :author löschen",
     "Dismiss report": "Meldung verwerfen",
@@ -96,5 +95,6 @@
     "you": "du",
     "{1} :count hour|[2,*] :count hours": "{1} :count Stunde|[2,*] :count Stunden",
     "{1} :count minute|[2,*] :count minutes": "{1} :count Minute|[2,*] :count Minuten",
-    "{1} :count second|[2,*] :count seconds": "{1} :count Sekunde|[2,*] :count Sekunden"
+    "{1} :count second|[2,*] :count seconds": "{1} :count Sekunde|[2,*] :count Sekunden",
+    "{1} Comment (:count)|[0,*] Comments (:count)": "{1} Kommentar (:count)|[0,*] Kommentare (:count)"
 }

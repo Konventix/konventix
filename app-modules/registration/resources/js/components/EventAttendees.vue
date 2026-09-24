@@ -85,9 +85,11 @@ const headingId = useId();
                 class="inline-flex items-center gap-1 text-accent underline-offset-4 hover:underline"
             >
                 {{
-                    $t('See all :count names', {
-                        count: String(props.listing.namedCount),
-                    })
+                    $tChoice(
+                        '{1} See the name|[0,*] See all :count names',
+                        props.listing.namedCount,
+                        { count: String(props.listing.namedCount) },
+                    )
                 }}
                 <ArrowRight class="size-4" aria-hidden="true" />
             </Link>

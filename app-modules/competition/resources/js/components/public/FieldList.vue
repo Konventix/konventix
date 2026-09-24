@@ -29,7 +29,11 @@ function href(teamId: string): string {
         <section class="flex flex-col gap-3" aria-labelledby="teams-heading">
             <h2 id="teams-heading" class="text-lg font-medium text-text">
                 {{
-                    $t('Teams (:count)', { count: String(props.teams.length) })
+                    $tChoice(
+                        '{1} Team (:count)|[0,*] Teams (:count)',
+                        props.teams.length,
+                        { count: String(props.teams.length) },
+                    )
                 }}
             </h2>
 
@@ -71,9 +75,11 @@ function href(teamId: string): string {
         >
             <h2 id="interested-heading" class="text-lg font-medium text-text">
                 {{
-                    $t('Looking for a team (:count)', {
-                        count: String(props.interested.length),
-                    })
+                    $tChoice(
+                        '{1} Looking for a team (:count)|[0,*] Looking for a team (:count)',
+                        props.interested.length,
+                        { count: String(props.interested.length) },
+                    )
                 }}
             </h2>
 

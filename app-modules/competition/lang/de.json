@@ -177,7 +177,6 @@
     "Lifecycle": "Status",
     "Link your :provider account": ":provider-Konto verknüpfen",
     "Live": "Live",
-    "Looking for a team (:count)": "Suchen ein Team (:count)",
     "Losers": "Loser-Bracket",
     "Losers bracket": "Loser-Bracket",
     "Losses": "Niederlagen",
@@ -368,7 +367,6 @@
     "Team size :size. :full full roster(s), :incomplete incomplete.": "Teamgröße :size. :full vollständige(s) Team(s), :incomplete unvollständig.",
     "Team size, duration hint and draws come from the discipline.": "Teamgröße, Dauerhinweis und Unentschieden kommen aus der Disziplin.",
     "Teams": "Teams",
-    "Teams (:count)": "Teams (:count)",
     "Teams have already entered; this competition stays with its event.": "Es haben sich schon Teams angemeldet; dieser Wettbewerb bleibt bei seiner Veranstaltung.",
     "That did not work. Reload the page and try again.": "Das hat nicht geklappt. Lade die Seite neu und versuch es noch einmal.",
     "That discipline does not belong to this brand.": "Diese Disziplin gehört nicht zu dieser Brand.",
@@ -544,6 +542,8 @@
     "{1} :count entrant, incomplete rosters included.|[0,*] :count entrants, incomplete rosters included.": "{1} :count Teilnehmer:in, unvollständige Teams eingeschlossen.|[0,*] :count Teilnehmende, unvollständige Teams eingeschlossen.",
     "{1} :count player short|[0,*] :count players short": "{1} :count Person fehlt|[0,*] :count Personen fehlen",
     "{1} :count team|[0,*] :count teams": "{1} :count Team|[0,*] :count Teams",
+    "{1} Looking for a team (:count)|[0,*] Looking for a team (:count)": "{1} Sucht ein Team (:count)|[0,*] Suchen ein Team (:count)",
+    "{1} Team (:count)|[0,*] Teams (:count)": "{1} Team (:count)|[0,*] Teams (:count)",
     "Ø match minutes": "Ø Spielminuten",
     "— every roster member must have been scanned at the event door.": "— alle im Team müssen am Einlass der Veranstaltung gescannt worden sein."
 }

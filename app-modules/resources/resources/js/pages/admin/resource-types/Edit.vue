@@ -92,9 +92,11 @@ function submit(): void {
                 class="inline-flex rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"
             >
                 {{
-                    $t(':count bookable places — event and mode frozen', {
-                        count: String(props.places),
-                    })
+                    $tChoice(
+                        '{1} :count bookable place — event and mode frozen|[0,*] :count bookable places — event and mode frozen',
+                        props.places,
+                        { count: String(props.places) },
+                    )
                 }}
             </span>
             <Button variant="outline" as-child>

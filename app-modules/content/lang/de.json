@@ -20,7 +20,6 @@
     "Comment moderated.": "Kommentar moderiert.",
     "Comment posted.": "Kommentar veröffentlicht.",
     "Comments": "Kommentare",
-    "Comments (:count)": "Kommentare (:count)",
     "Comments are closed on this entry.": "Kommentare sind für diesen Eintrag geschlossen.",
     "Content": "Inhalte",
     "Create": "Anlegen",
@@ -104,5 +103,6 @@
     "by": "von",
     "comments": "Kommentare",
     "entries": "Einträge",
-    "you": "du"
+    "you": "du",
+    "{1} Comment (:count)|[0,*] Comments (:count)": "{1} Kommentar (:count)|[0,*] Kommentare (:count)"
 }
