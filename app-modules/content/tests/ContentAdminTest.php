@@ -772,3 +772,41 @@ it('stores the full-text switch from the editor', function (): void {
 
     expect($entry->refresh()->mail_full_text)->toBeTrue();
 });
+
+it('limits test sends to ten a minute on their own counter, not the one unnamed throttles share', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // An unnamed `throttle:10,1` elsewhere (Compliance's verification link)
+    // keys by the account alone; a hit there must not eat the test budget.
+    $this->actingAs($admin)->get('http://localhost/privacy/request/not-a-token');
+
+    // Ten sends pass, the eleventh within the minute is refused.
+    foreach (range(1, 10) as $attempt) {
+        $this->actingAs($admin)
+            ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ["tester{$attempt}@example.test"]])
+            ->assertRedirect();
+    }
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['eleven@example.test']])
+        ->assertStatus(429);
+});
+
+it('toasts one address in the singular and warns when no test mail could be sent', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['one@example.test']])
+        ->assertSessionHas('inertia.flash_data.toast', ['type' => 'success', 'message' => 'Test mail queued for 1 address.']);
+
+    // `.invalid` can never receive mail: SendMessage skips it, nothing is queued.
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['nobody@pending.invalid']])
+        ->assertSessionHas('inertia.flash_data.toast', ['type' => 'warning', 'message' => 'No test mail could be sent; the addresses are refused — see the message log.']);
+});

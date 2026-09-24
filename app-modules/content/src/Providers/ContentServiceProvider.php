@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
 use Konventix\Content\Data\AnnouncementsCardData;
@@ -48,6 +51,29 @@ class ContentServiceProvider extends ModuleServiceProvider
         return [
             DefaultRole::of('content.editor', 'Content Editor', ...Permission::cases()),
         ];
+    }
+
+    /**
+     * `parent::boot()` first — routes, listeners and blocks come from the
+     * base class hooks; the rate limiter has no hook of its own.
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->configureRateLimiting();
+    }
+
+    /**
+     * An announcement's test send (#354): ten a minute per account — every
+     * call is up to ten real mails. Named, so it is Content's own counter
+     * rather than the one every unnamed `throttle:N,M` shares by account
+     * (the `admission-console-check-in` precedent).
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('content-test-mail', fn (Request $request): Limit => Limit::perMinute(10)
+            ->by('content-test-mail:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

@@ -56,10 +56,12 @@ class AnnouncementMailController
             array_values($validated['addresses']),
         );
 
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => __('Test mail queued for :count addresses.', ['count' => $queued]),
-        ]);
+        // Messaging counts only what it accepted: an address on the
+        // suppression list or one that can never receive mail is logged and
+        // left out, so zero means every address was refused.
+        Inertia::flash('toast', $queued === 0
+            ? ['type' => 'warning', 'message' => __('No test mail could be sent; the addresses are refused — see the message log.')]
+            : ['type' => 'success', 'message' => trans_choice('{1} Test mail queued for :count address.|[2,*] Test mail queued for :count addresses.', $queued)]);
 
         return back();
     }

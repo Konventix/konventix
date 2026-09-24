@@ -159,15 +159,15 @@ const testMailForm = useForm({
     addresses: props.testMailAddresses.join('\n'),
 });
 
-/** `addresses` and every `addresses.N` the server refused. */
-const testMailErrors = computed<string[]>(() =>
+/** `addresses` and every `addresses.N` the server refused, keyed by field. */
+const testMailErrors = computed<{ field: string; message: string }[]>(() =>
     Object.entries(testMailForm.errors as Record<string, string | undefined>)
         .filter(
-            ([key, message]) =>
-                (key === 'addresses' || key.startsWith('addresses.')) &&
+            ([field, message]) =>
+                (field === 'addresses' || field.startsWith('addresses.')) &&
                 message !== undefined,
         )
-        .map(([, message]) => message as string),
+        .map(([field, message]) => ({ field, message: message as string })),
 );
 
 function sendTestMail(): void {
@@ -517,9 +517,9 @@ function sendTestMail(): void {
                                 class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                             />
                             <InputError
-                                v-for="message in testMailErrors"
-                                :key="message"
-                                :message="message"
+                                v-for="error in testMailErrors"
+                                :key="error.field"
+                                :message="error.message"
                             />
                             <Button
                                 type="submit"
