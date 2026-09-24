@@ -25,6 +25,16 @@ function fakeRouter() {
     };
 }
 
+function stubMainContent() {
+    const mainContent = { focus: vi.fn() };
+    vi.stubGlobal('document', {
+        getElementById: (id: string) =>
+            id === 'main-content' ? mainContent : null,
+    });
+
+    return mainContent;
+}
+
 describe('closeOnNavigate', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -33,7 +43,7 @@ describe('closeOnNavigate', () => {
     it('registers on navigate, the event a landed visit fires', () => {
         const { router } = fakeRouter();
 
-        closeOnNavigate(router, () => {});
+        closeOnNavigate(router, { isOpen: () => true, close: () => {} });
 
         expect(router.on).toHaveBeenCalledWith(
             'navigate',
@@ -49,24 +59,40 @@ describe('closeOnNavigate', () => {
         const { router, fireNavigate } = fakeRouter();
         const close = vi.fn();
 
-        closeOnNavigate(router, close);
+        closeOnNavigate(router, { isOpen: () => true, close });
         fireNavigate();
 
         expect(close).toHaveBeenCalledOnce();
     });
 
-    it('moves focus to #main-content when it is present', () => {
-        const mainContent = { focus: vi.fn() };
-        vi.stubGlobal('document', {
-            getElementById: (id: string) =>
-                id === 'main-content' ? mainContent : null,
-        });
+    it('closes even when the menu was already closed (idempotent)', () => {
+        const { router, fireNavigate } = fakeRouter();
+        const close = vi.fn();
+
+        closeOnNavigate(router, { isOpen: () => false, close });
+        fireNavigate();
+
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('moves focus to #main-content when the menu was open', () => {
+        const mainContent = stubMainContent();
         const { router, fireNavigate } = fakeRouter();
 
-        closeOnNavigate(router, () => {});
+        closeOnNavigate(router, { isOpen: () => true, close: () => {} });
         fireNavigate();
 
         expect(mainContent.focus).toHaveBeenCalledOnce();
+    });
+
+    it('does not move focus when the menu was already closed', () => {
+        const mainContent = stubMainContent();
+        const { router, fireNavigate } = fakeRouter();
+
+        closeOnNavigate(router, { isOpen: () => false, close: () => {} });
+        fireNavigate();
+
+        expect(mainContent.focus).not.toHaveBeenCalled();
     });
 
     it('does nothing when #main-content is absent from the page', () => {
@@ -77,7 +103,7 @@ describe('closeOnNavigate', () => {
         const close = vi.fn();
 
         expect(() => {
-            closeOnNavigate(router, close);
+            closeOnNavigate(router, { isOpen: () => true, close });
             fireNavigate();
         }).not.toThrow();
         expect(close).toHaveBeenCalledOnce();
@@ -89,7 +115,7 @@ describe('closeOnNavigate', () => {
         const close = vi.fn();
 
         expect(() => {
-            closeOnNavigate(router, close);
+            closeOnNavigate(router, { isOpen: () => true, close });
             fireNavigate();
         }).not.toThrow();
         expect(close).toHaveBeenCalledOnce();
@@ -99,7 +125,7 @@ describe('closeOnNavigate', () => {
         const { router, fireNavigate } = fakeRouter();
         const close = vi.fn();
 
-        const off = closeOnNavigate(router, close);
+        const off = closeOnNavigate(router, { isOpen: () => true, close });
         off();
         fireNavigate();
 

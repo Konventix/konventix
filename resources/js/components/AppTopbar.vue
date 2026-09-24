@@ -107,8 +107,11 @@ function handleLogout(): void {
  * across a navigation that should have closed it.
  */
 onMounted(() => {
-    const off = closeOnNavigate(router, () => {
-        mobileMenuOpen.value = false;
+    const off = closeOnNavigate(router, {
+        isOpen: () => mobileMenuOpen.value,
+        close: () => {
+            mobileMenuOpen.value = false;
+        },
     });
 
     onUnmounted(off);

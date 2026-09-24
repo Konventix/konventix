@@ -65,16 +65,20 @@ const admin = computed(
 
 const { favorites, isPinned, toggle, reorder } = useAdminFavorites();
 const { open: openCookieSettings } = useCookieSettingsDialog();
-const { setOpenMobile } = useSidebar();
+const { openMobile, setOpenMobile } = useSidebar();
 
 /**
  * `AdminLayout` keeps this sidebar mounted across visits (`resources/js/app.ts`),
  * so the mobile sheet would otherwise stay open across a navigation that
- * should have closed it.
+ * should have closed it. A tap on the already-active item never reaches this
+ * handler — Inertia forces `replace` for a same-URL visit and skips the
+ * `navigate` event for it — so `AdminNavLink` and `AdminFavoritesNav` also
+ * close the sheet directly, from their own `activate` emit.
  */
 onMounted(() => {
-    const off = closeOnNavigate(router, () => {
-        setOpenMobile(false);
+    const off = closeOnNavigate(router, {
+        isOpen: () => openMobile.value,
+        close: () => setOpenMobile(false),
     });
 
     onUnmounted(off);
@@ -168,6 +172,7 @@ const groups = computed(() => {
                 :external-urls="externalUrls"
                 @unpin="toggle"
                 @reorder="reorder"
+                @activate="setOpenMobile(false)"
             />
 
             <AdminNavGroup
@@ -187,6 +192,7 @@ const groups = computed(() => {
                         :badge="item.badge"
                         :pinned="isPinned(item.url)"
                         @toggle-pin="toggle(item)"
+                        @activate="setOpenMobile(false)"
                     />
                 </SidebarMenu>
             </AdminNavGroup>

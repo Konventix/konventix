@@ -6,6 +6,12 @@ type NavigateRouter = {
     on(event: 'navigate', callback: () => void): () => void;
 };
 
+type CloseOnNavigateOptions = {
+    /** Whether the menu is open right now, read at navigation time. */
+    isOpen: () => boolean;
+    close: () => void;
+};
+
 /**
  * Both persistent shells (AppTopbar's mobile drawer, AdminSidebar's mobile
  * sheet) stay mounted across Inertia visits (`resources/js/app.ts`), so an
@@ -15,21 +21,25 @@ type NavigateRouter = {
  * `start`, which also fires for a visit that gets cancelled before it lands,
  * which would close the menu under a visitor who never actually left.
  *
- * `close()` runs first, then, guarded for SSR, focus moves to the page's
- * `#main-content` landmark (`.ai/rules/js.md`: a client-side navigation
- * always ends with focus there) — a closed menu would otherwise leave focus
- * on a control that just vanished.
+ * `close()` always runs; the focus move to `#main-content` (`.ai/rules/js.md`)
+ * runs only when `isOpen()` was true at the moment the visit landed, guarded
+ * for SSR. Both shells register this handler unconditionally for every
+ * navigation on the page — a desktop visitor with the menu never open must
+ * not have their focus wrenched onto `#main-content` on every visit, only a
+ * visitor whose open menu this handler is actually closing.
  *
  * Returns the `router.on` cleanup, for `onUnmounted`.
  */
 export function closeOnNavigate(
     router: NavigateRouter,
-    close: () => void,
+    { isOpen, close }: CloseOnNavigateOptions,
 ): () => void {
     return router.on('navigate', () => {
+        const wasOpen = isOpen();
+
         close();
 
-        if (typeof document !== 'undefined') {
+        if (wasOpen && typeof document !== 'undefined') {
             document.getElementById('main-content')?.focus();
         }
     });
