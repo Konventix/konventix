@@ -8,22 +8,6 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 
-/**
- * Steam proves who somebody is and tells us nothing else — no email, and
- * (without a Web API key) not even a name. So a signup that starts at Steam
- * still has to ask, and the account it produces has no password at all.
- */
-function identityPendingSteamSignup(array $overrides = []): array
-{
-    return array_merge([
-        'provider' => 'steam',
-        'providerUserId' => '76561198000000900',
-        'nickname' => 'gaben',
-        'avatarUrl' => null,
-        'email' => null,
-    ], $overrides);
-}
-
 it('creates a passwordless account and links the identity', function (): void {
     $this->withBrand();
 

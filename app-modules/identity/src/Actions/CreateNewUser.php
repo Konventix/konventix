@@ -11,6 +11,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 /**
@@ -53,6 +54,15 @@ use Laravel\Fortify\Contracts\CreatesNewUsers;
  * resolves the request lazily via the `request()` helper instead, and
  * `AuthMailer` is resolved at call time (`app(AuthMailer::class)`) rather
  * than injected, for the same reason (`.ai/rules/providers.md`).
+ *
+ * #350 option A: the account and its agreement to the brand's required
+ * policy versions are one fact, so `SignupLegalTexts::recordAgreement()`
+ * runs in the same transaction as `User::create()` — a failure rolls both
+ * back, and the first request after signup finds nothing outstanding. It is
+ * resolved at call time for the singleton reason above. The duplicate branch
+ * records nothing: there is no account of the requester's to record it for,
+ * and the missing-tick 422 already happened in validation, before either
+ * branch, so the two stay indistinguishable (ADR-0016).
  */
 final class CreateNewUser implements CreatesNewUsers
 {
@@ -88,6 +98,8 @@ final class CreateNewUser implements CreatesNewUsers
                     // ADR-0068 §4: a new account follows the brand until the person chooses.
                     'locale' => null,
                 ]);
+
+                app(SignupLegalTexts::class)->recordAgreement($user->id, $data->acceptedPolicyVersionIds());
 
                 // Identity's own contract event (SPEC.md), distinct from
                 // Fortify's framework `Registered` — fired by

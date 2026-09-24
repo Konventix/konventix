@@ -22,6 +22,7 @@ use Konventix\Identity\Social\SocialIdentityData;
 use Konventix\Identity\Social\SocialProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\UnknownSocialProvider;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Operators\OperatorPresence;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -117,6 +118,7 @@ final class SocialAuthController
         string $provider,
         SocialProviderRegistry $registry,
         OperatorPresence $operatorPresence,
+        SignupLegalTexts $legalTexts,
     ): Response|RedirectResponse {
         $driver = $this->provider($provider, $registry);
         $pending = $this->pendingIdentity($request, $driver->key());
@@ -132,6 +134,9 @@ final class SocialAuthController
             // Steam persona shown at an event, and a deployment with no Web API
             // key has nothing to suggest at all.
             'suggestedName' => $pending->nickname,
+            // #350: one checkbox per policy version the brand requires, the
+            // same list the email form shows.
+            'legalTexts' => $legalTexts->required(),
             // This page creates an account, so it says whose (#184) — the
             // same prop every Fortify auth view carries.
             ...$operatorPresence->props(),

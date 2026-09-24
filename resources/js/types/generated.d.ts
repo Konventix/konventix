@@ -1450,6 +1450,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly username: string;
                 readonly email: string;
+                readonly consents: Record<string, any>;
             };
             export type LinkedAccountData = {
                 readonly provider: string;
@@ -1498,6 +1499,7 @@ declare namespace Konventix {
                 readonly username: string;
                 readonly email: string;
                 readonly password: string;
+                readonly consents: Record<string, any>;
             };
             export type RegistrationAttemptMailData = {
                 readonly resetUrl: string;

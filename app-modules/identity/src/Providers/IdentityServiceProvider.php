@@ -65,6 +65,7 @@ use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -417,6 +418,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
+            // #350: one checkbox per policy version the brand requires.
+            'legalTexts' => app(SignupLegalTexts::class)->required(),
             ...app(OperatorPresence::class)->props(),
         ]));
 
