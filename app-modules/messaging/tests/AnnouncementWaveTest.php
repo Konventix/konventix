@@ -165,6 +165,7 @@ it('keeps going when a member has no recipient projection', function (): void {
 it('queues one wave per entry at a time, retried where it stopped', function (): void {
     $brand = $this->withBrand();
     Queue::fake();
+    $this->freezeTime();
 
     $entryId = (string) Str::ulid();
     event(new AnnouncementPublished(
@@ -179,18 +180,22 @@ it('queues one wave per entry at a time, retried where it stopped', function ():
     ));
 
     // A second wave of the same entry waits for the lock (overlap across
-    // workers); a wave that fails part-way is retried twice, 30 s and
-    // 120 s later, and the correlation-key read resumes it.
+    // workers). Retries are bounded by 30 minutes, not a count — lock
+    // releases count as attempts; the lock expires after 90 s (the 75 s
+    // timeout ≤ 90 ≤ retry_after), so a re-delivered timed-out wave finds it
+    // free and the correlation-key read resumes it. Exceptions back off
+    // 30 s, then 120 s.
     Queue::assertPushed(CallQueuedListener::class, function (CallQueuedListener $job) use ($entryId): bool {
         $locks = collect($job->middleware)->filter(fn (object $middleware): bool => $middleware instanceof WithoutOverlapping);
 
         return $job->class === SendAnnouncementNotifications::class
-            && $job->tries === 3
+            && $job->tries === null
+            && $job->retryUntil?->getTimestamp() === now()->addMinutes(30)->getTimestamp()
             && $job->backoff === [30, 120]
             && $locks->count() === 1
             && $locks->sole()->key === 'announcement-wave:'.$entryId
             && $locks->sole()->releaseAfter === 30
-            && $locks->sole()->expiresAfter === 600;
+            && $locks->sole()->expiresAfter === 90;
     });
 });
 

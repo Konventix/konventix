@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Listeners;
 
+use DateTimeInterface;
 use Generator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
@@ -51,9 +52,21 @@ use Konventix\Messaging\Models\Recipient;
  * run at once (`WithoutOverlapping` on `announcement-wave:<entry id>`, a
  * cache lock): a second dispatch — publish, unpublish, publish in quick
  * succession on more than one worker — is released and, when it runs,
- * re-reads the log and sends nothing already sent. A wave that times out or
- * throws part-way is retried (`$tries`, `$backoff`), and the same
- * correlation-key read makes the retry resume where the wave stopped.
+ * re-reads the log and sends nothing already sent.
+ *
+ * Retries are bounded by time, not by count (`retryUntil()`, 30 minutes):
+ * every release by the lock counts as an attempt, so a `$tries` budget would
+ * be burnt by a duplicate waiting behind a long wave, or by a wave finding
+ * its own orphaned lock. The lock's expiry is tied to one attempt's
+ * lifetime — at least the messaging supervisor's 75 s timeout, at most the
+ * queue's `retry_after` of 90 s — because a timed-out worker is killed
+ * before the middleware releases the lock. A timed-out wave is therefore
+ * re-delivered by the queue after `retry_after` (~90 s, not the backoff),
+ * finds the lock expired, and resumes where it stopped: the correlation-key
+ * read skips everyone already sent to, so a wave that needs more than 75 s
+ * per attempt converges over attempts. `$backoff` spaces the retries after a
+ * thrown exception. A duplicate waits at most the same 30 minutes behind a
+ * running wave, then fails without mailing anyone.
  */
 final class SendAnnouncementNotifications implements ShouldQueue
 {
@@ -65,8 +78,6 @@ final class SendAnnouncementNotifications implements ShouldQueue
 
     public string $queue = 'messaging';
 
-    public int $tries = 3;
-
     /** @var list<int> */
     public array $backoff = [30, 120];
 
@@ -76,12 +87,17 @@ final class SendAnnouncementNotifications implements ShouldQueue
         private readonly BrandAudience $audience,
     ) {}
 
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addMinutes(30);
+    }
+
     /**
      * @return list<WithoutOverlapping>
      */
     public function middleware(AnnouncementPublished $event): array
     {
-        return [(new WithoutOverlapping('announcement-wave:'.$event->entryId))->releaseAfter(30)->expireAfter(600)];
+        return [(new WithoutOverlapping('announcement-wave:'.$event->entryId))->releaseAfter(30)->expireAfter(90)];
     }
 
     public function handle(AnnouncementPublished $event): void
