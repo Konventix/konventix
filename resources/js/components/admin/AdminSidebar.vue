@@ -4,8 +4,8 @@
 // `admin.navigation` prop Platform's NavigationRegistry contributes — plus a
 // live client-side search filter and pinned favorites the user can drag into
 // their own order (ADR-0042).
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AdminFavoritesNav from '@/components/admin/AdminFavoritesNav.vue';
 import AdminNavGroup from '@/components/admin/AdminNavGroup.vue';
 import AdminNavLink from '@/components/admin/AdminNavLink.vue';
@@ -21,9 +21,11 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarFooter,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { useAdminFavorites } from '@/composables/useAdminFavorites';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
+import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { iconFor } from '@/lib/navIcons';
 import { dashboard } from '@/routes/admin';
 
@@ -63,6 +65,20 @@ const admin = computed(
 
 const { favorites, isPinned, toggle, reorder } = useAdminFavorites();
 const { open: openCookieSettings } = useCookieSettingsDialog();
+const { setOpenMobile } = useSidebar();
+
+/**
+ * `AdminLayout` keeps this sidebar mounted across visits (`resources/js/app.ts`),
+ * so the mobile sheet would otherwise stay open across a navigation that
+ * should have closed it.
+ */
+onMounted(() => {
+    const off = closeOnNavigate(router, () => {
+        setOpenMobile(false);
+    });
+
+    onUnmounted(off);
+});
 
 /**
  * A pinned favorite stores only a label and a URL; whether that URL is an

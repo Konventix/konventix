@@ -17,6 +17,14 @@ import type { BrandMenuEntry } from '@/types/navigation';
  */
 defineProps<{ entries: BrandMenuEntry[] }>();
 
+/**
+ * Bubbled up to `AppTopbar`, which closes the mobile drawer on it — a tap of
+ * one of these links may not always trigger a fresh Inertia navigation (the
+ * currently active entry, say), so the drawer needs its own signal rather
+ * than relying solely on `router.on('navigate')`.
+ */
+const emit = defineEmits<{ close: [] }>();
+
 const { isCurrentUrl } = useCurrentUrl();
 
 const rowClass =
@@ -58,6 +66,7 @@ const rowClass =
                             : undefined
                     "
                     :class="rowClass"
+                    @click="emit('close')"
                 >
                     {{ child.label }}
                 </component>
@@ -73,6 +82,7 @@ const rowClass =
                 entry.url && isCurrentUrl(entry.url) ? 'page' : undefined
             "
             :class="rowClass"
+            @click="emit('close')"
         >
             {{ entry.label }}
         </component>
