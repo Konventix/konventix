@@ -11,7 +11,7 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 
 /**
- * Reconciles the `Invoice`/`CreditNote` rows against the archive disk
+ * Reconciles the `Invoice`/`CreditNote` rows against the archive disk(s)
  * (#167, ADR-0070). It is the step a restore runs last (`docs/restore.md`):
  * a recovered database can point at document paths a recovered Garage
  * bucket does not actually hold, and this is what proves — or disproves —
@@ -24,6 +24,17 @@ use Konventix\Commerce\Models\Invoice;
  * `ReportInvoiceRetention` uses for a console command with no ambient
  * brand. Scheduled nowhere: this is a restore step and an on-demand
  * operator check, not a daily sweep.
+ *
+ * Each row is checked on its own `document_disk` (falling back to the
+ * currently configured `invoices_disk` for the rows written before that
+ * column existed, which is null exactly when `document_path` is null and so
+ * never reaches this fallback for a checked row in practice) rather than
+ * the single currently-configured disk — every download path
+ * (`InvoiceDocumentController`, `MyInvoiceDocumentController`,
+ * `SendInvoiceMail`, and the credit-note twins) reads the row's own
+ * `document_disk`, and a proof that disagrees with what a download actually
+ * does is not a proof. The orphan sweep runs per disk too: a file is only
+ * an orphan on the disk it was found on.
  */
 final class VerifyInvoiceDocuments extends Command
 {
@@ -34,10 +45,9 @@ final class VerifyInvoiceDocuments extends Command
 
     public function handle(): int
     {
-        $disk = (string) config('filesystems.invoices_disk', 'invoices');
-        $storage = Storage::disk($disk);
+        $fallbackDisk = (string) config('filesystems.invoices_disk', 'invoices');
 
-        /** @var list<array{type: string, number: string, path: string}> $documents */
+        /** @var list<array{type: string, number: string, path: string, disk: string}> $documents */
         $documents = [];
 
         foreach (Invoice::withoutBrandScope()->whereNotNull('document_path')->get() as $invoice) {
@@ -45,6 +55,7 @@ final class VerifyInvoiceDocuments extends Command
                 'type' => 'invoice',
                 'number' => $invoice->invoice_number,
                 'path' => (string) $invoice->document_path,
+                'disk' => (string) ($invoice->document_disk ?? $fallbackDisk),
             ];
         }
 
@@ -53,23 +64,43 @@ final class VerifyInvoiceDocuments extends Command
                 'type' => 'credit note',
                 'number' => $creditNote->credit_note_number,
                 'path' => (string) $creditNote->document_path,
+                'disk' => (string) ($creditNote->document_disk ?? $fallbackDisk),
             ];
         }
 
-        /** @var list<array{type: string, number: string, path: string}> $missing */
-        $missing = [];
+        /** @var array<string, list<array{type: string, number: string, path: string, disk: string}>> $documentsByDisk */
+        $documentsByDisk = [];
 
         foreach ($documents as $document) {
-            if (! $storage->exists($document['path'])) {
-                $missing[] = $document;
-            }
+            $documentsByDisk[$document['disk']][] = $document;
         }
 
-        // The path shape is brand/year/number.pdf at the disk's own root
-        // (GenerateInvoiceDocument.php), so the whole disk is the prefix
-        // the documents use — there is no separate subdirectory to scope to.
-        $referencedPaths = array_column($documents, 'path');
-        $orphans = array_values(array_diff($storage->allFiles(), $referencedPaths));
+        /** @var list<array{type: string, number: string, path: string, disk: string}> $missing */
+        $missing = [];
+        /** @var list<string> $orphans */
+        $orphans = [];
+
+        foreach ($documentsByDisk as $disk => $diskDocuments) {
+            $storage = Storage::disk($disk);
+
+            foreach ($diskDocuments as $document) {
+                if (! $storage->exists($document['path'])) {
+                    $missing[] = $document;
+                }
+            }
+
+            // The path shape is brand/year/number.pdf at the disk's own root
+            // (GenerateInvoiceDocument.php), so the whole disk is the prefix
+            // the documents use — there is no separate subdirectory to scope
+            // to. Scoped to this disk's own documents: a file is an orphan
+            // only where nothing on that disk references it.
+            $referencedPaths = array_column($diskDocuments, 'path');
+            $diskOrphans = array_diff($storage->allFiles(), $referencedPaths);
+
+            foreach ($diskOrphans as $orphan) {
+                $orphans[] = $orphan;
+            }
+        }
 
         $checked = count($documents);
         $missingCount = count($missing);

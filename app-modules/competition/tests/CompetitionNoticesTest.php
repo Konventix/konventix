@@ -262,6 +262,13 @@ it('tells a German recipient about a reported result in German when the reporter
     $this->activateModule('competition', $brand);
     [, $match, $sides, $members] = noticesTestMatch();
 
+    // C2: `noticesTestMatch()`'s roster members are bare ULIDs with no
+    // `users` row. `SendMessage` resolves the locale through
+    // `LocaleResolver::forUserId()`, which reads Identity's `users.locale`
+    // column — never the `Recipient` projection `UserProfileUpdated` feeds
+    // below — so the recipient needs an actual account here.
+    User::factory()->create(['id' => $members[$sides[2]], 'locale' => 'de']);
+
     // The recipient's own account locale, projected into Messaging's
     // recipient read model exactly the way a real account does (#338: this
     // is the locale `SendMessage`/`TemplateRenderer` must render in, never

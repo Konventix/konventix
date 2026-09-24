@@ -91,20 +91,22 @@ here that could run one.
 
 ## 4. Chart install against the recovered database
 
-Point the chart at the recovered cluster's own connection secret
-(`konventix-db-restored-app`, the CNPG-generated equivalent of the live
-cluster's), with the post-install bootstrap hook off — the database
-already has an operator, a first brand and their data; `konventix:install`
+The live release is owned by Fleet, not run by hand: it is a `HelmOp`
+(`fleet-workloads/apps/konventix-app/helmop.yaml`, inline values), and a
+manual `helm upgrade --install` here would only win until Fleet's next
+reconcile, which reads the bundle's own values and reverts
+`database.existingSecret` straight back. Point the chart at the recovered
+cluster's own connection secret (`konventix-db-restored-app`, the
+CNPG-generated equivalent of the live cluster's) by editing the `HelmOp`
+in `fleet-workloads` — set `database.existingSecret:
+konventix-db-restored-app` and `install.enabled: false` there — the
+post-install bootstrap hook must stay off, because the database already
+has an operator, a first brand and their data, and `konventix:install`
 would either find them and no-op or, worse, be run against the wrong
-target by mistake:
-
-```
-helm upgrade --install konventix konventix/konventix \
-  -n konventix \
-  --set install.enabled=false \
-  --set database.existingSecret=konventix-db-restored-app \
-  -f <the deployment's own values file>
-```
+target by mistake. If the values change cannot land immediately, pause the
+bundle first (Fleet's `Bundle`/`HelmOp` `spec.paused: true`) so a manual
+`helm upgrade` survives long enough to verify, then land the values change
+and unpause before leaving this rehearsal.
 
 ## 5. Migrate
 

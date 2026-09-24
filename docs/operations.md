@@ -1168,7 +1168,8 @@ still runs the previous release's image. The job's
 `helm.sh/hook-delete-policy` is `before-hook-creation,hook-succeeded` — a
 failed job is *not* deleted on failure, only when the next release's hook
 is about to create a new one — which is why the alert survives on
-`kube_job_status_failed` for kube-state-metrics to scrape.
+`kube_job_failed{condition="true"}`, kube-state-metrics's own record of
+whether the Job (not a single retried pod) failed, until then.
 
 `kubectl -n konventix logs job/konventix-migrate` has the exception; a
 migration that references a table or column the previous release does not

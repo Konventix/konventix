@@ -79,22 +79,28 @@ it("falls back to the only operator's locale for queued work without a brand", f
     // is not "the operator said nothing", it is "there is no operator in
     // context to ask". On an instance that runs a single operator, that
     // operator's own language is the one honest answer.
-    $operator = Operator::factory()->create(['locale' => 'de']);
+    //
+    // C1: TestCase::setUp() already created a brand, and BrandFactory gives
+    // every brand an operator — so the instance already has exactly one
+    // operator before this test runs. Use it rather than minting a second
+    // one, or soleOperator() sees two and refuses to guess.
+    $operator = Operator::query()->sole();
+    $operator->forceFill(['locale' => 'de'])->save();
     $user = User::factory()->create(['locale' => null]);
 
-    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe($operator->locale);
+    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe('de');
 });
 
 it('falls back to the app locale when several operators exist', function (): void {
     // The single-operator fallback above only applies when there is
-    // exactly one honest answer. With two, `soleOperator()` refuses to
-    // guess and `firstSupported()` falls through to `config('app.locale')`
-    // exactly as it did before M2.
-    Operator::factory()->create(['locale' => 'de']);
+    // exactly one honest answer. With two — the operator TestCase::setUp()
+    // already created (locale 'en', OperatorFactory's default) plus this
+    // one — `soleOperator()` refuses to guess and `firstSupported()` falls
+    // through to `config('app.locale')` exactly as it did before M2.
     Operator::factory()->create(['locale' => 'de']);
     $user = User::factory()->create(['locale' => null]);
 
-    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe(config('app.locale'));
+    expect(app(LocaleResolver::class)->forUserId($user->id, null))->toBe('en');
 });
 
 it('builds the fallback chain through a variant', function (): void {

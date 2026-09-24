@@ -46,13 +46,16 @@ assumes the cluster itself is.
 
 ## Decision
 
-**RPO 5 minutes, RTO 60 minutes, for the database.** The WAL archiving
-alert fires at fifteen minutes of failed archiving, well inside a 5-minute
-recovery point objective's margin for someone to react; a PITR restore
-against a warm standby-class cluster, a chart install and a smoke test are
-sized to fit inside 60 minutes end to end (`docs/restore.md` is that
-sequence, in order, with the commands). Neither number is a promise about
-the buckets or about Valkey — see below.
+**RPO 5 minutes, RTO 60 minutes, for the database.** The 5-minute recovery
+point objective holds while WAL archiving is actually working (CNPG's
+`archive_timeout`); a failure is only detected once archiving has been
+broken for fifteen minutes (`KonventixWalArchivingFailing`, severity
+warning), and the RPO is degraded for however long it stays broken before
+someone reacts. A PITR restore into a fresh recovery cluster built from the
+object store, a chart install and a smoke test are sized to fit inside 60
+minutes end to end (`docs/restore.md` is that sequence, in order, with the
+commands). Neither number is a promise about the buckets or about Valkey —
+see below.
 
 **Accepted risk: the invoice and media buckets have no independent backup,
 only Garage's own replication, until the Hypercare bucket-copy item lands.**
@@ -94,9 +97,9 @@ one before the sale.** Rehearsing on staging is out of this task's scope
 (operator-run); `docs/restore.md`'s "Rehearsals" heading holds the table
 that each rehearsal fills in — date, duration, findings — so the runbook
 accumulates evidence instead of staying a document nobody has tried against
-a real recovery. The CNPG recovery manifest `docs/restore.md` step 2 gives
-has not been applied to a live cluster yet; that first rehearsal is what
-validates it before the runbook is trusted as written.
+a real recovery. The CNPG recovery manifest that `docs/restore.md` step 2
+gives has not been applied to a live cluster yet; that first rehearsal is
+what validates it before the runbook is trusted as written.
 
 ## Consequences
 

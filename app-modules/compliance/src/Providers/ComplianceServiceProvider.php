@@ -365,7 +365,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                     @elseif ($requestType === 'rectification')
                     a rectification of the data we hold.
                     @else
-                    a withdrawal of their consent.
+                    a withdrawal of your consent.
                     @endif
                     </p>
                     <p>To proceed: <a href="{{ $verifyUrl }}">Confirm the request</a>.</p>

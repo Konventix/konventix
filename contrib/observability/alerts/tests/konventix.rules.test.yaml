@@ -262,7 +262,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kube_job_status_failed{namespace="konventix", job_name="konventix-migrate"}'
+      - series: 'kube_job_failed{namespace="konventix", job_name="konventix-migrate", condition="true"}'
         values: '0 0 1 1'
     alert_rule_test:
       - eval_time: 3m

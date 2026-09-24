@@ -141,26 +141,35 @@ return Application::configure(basePath: dirname(__DIR__))
                 return;
             }
 
-            $host = $request->getHost();
-            $hosts = app(BrandHostResolver::class);
-            $locales = app(LocaleResolver::class);
+            // I1: this hook runs from inside the exception handler itself, so
+            // it must never throw — a database outage is exactly when a
+            // ResolveBrand failure lands here with no context resolved, and
+            // the lookups below would otherwise hit the same failing query a
+            // second time and take the whole error page down with it.
+            try {
+                $host = $request->getHost();
+                $hosts = app(BrandHostResolver::class);
+                $locales = app(LocaleResolver::class);
 
-            $operator = $hosts->operatorForHost($host);
+                $operator = $hosts->operatorForHost($host);
 
-            if ($operator instanceof Operator) {
-                $locale = $locales->forOperator($operator);
-            } else {
-                $brand = $hosts->brandForHost($host);
+                if ($operator instanceof Operator) {
+                    $locale = $locales->forOperator($operator);
+                } else {
+                    $brand = $hosts->brandForHost($host);
 
-                if ($brand === null) {
-                    return;
+                    if ($brand === null) {
+                        return;
+                    }
+
+                    $locale = $locales->forBrand($brand);
                 }
 
-                $locale = $locales->forBrand($brand);
+                app()->setLocale($locale);
+                Carbon::setLocale($locale);
+            } catch (Throwable) {
+                return;
             }
-
-            app()->setLocale($locale);
-            Carbon::setLocale($locale);
         });
 
         // A failed validation flashes the request body into the session as

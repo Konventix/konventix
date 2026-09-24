@@ -230,11 +230,14 @@ groups:
       # The migrate Job's hook-delete-policy is before-hook-creation,hook-succeeded
       # (job-migrate.yaml): a failed run is deleted only when the next release's
       # hook is about to be created, not on failure, so kube-state-metrics keeps
-      # scraping its kube_job_status_failed series between now and then. That
-      # series (not kube_job_failed, which kube-state-metrics does not expose)
-      # is what survives for this rule to read.
+      # scraping the Job's series between now and then. kube_job_failed IS
+      # exposed by kube-state-metrics — a stable KSM job metric set only when
+      # the Job itself (not a single retried pod) has failed, via its
+      # `condition` label — so it reads what backoffLimit actually decided,
+      # unlike kube_job_status_failed, which counts failed *pods* and fires
+      # on a retry that then succeeds.
       - alert: KonventixMigrateJobFailed
-        expr: max(kube_job_status_failed{namespace="__NAMESPACE__", job_name=~"__RELEASE__-migrate.*"}) > 0
+        expr: max(kube_job_failed{namespace="__NAMESPACE__", job_name=~"__RELEASE__-migrate.*", condition="true"}) > 0
         for: 0m
         labels: {severity: critical, team: konventix}
         annotations:
