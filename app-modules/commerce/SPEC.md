@@ -366,7 +366,13 @@ BaFin/ZAG licensing.
   code 381), archived once to the `credit_notes.document_*` columns
   (idempotent on `document_path`, same as an invoice) on the same
   `invoices_disk` an invoice archives to — one archive, one retention rule,
-  for both document kinds. It never reads `Order`/`OrderLine`: what a
+  for both document kinds. `commerce:verify-invoice-documents`
+  (`{--json}`, ADR-0070, #167) reconciles that archive on demand and after
+  any restore: every `Invoice`/`CreditNote` with a `document_path` is
+  checked against the disk, and a file the disk holds that no row
+  references is reported as an orphan — counts always printed, exit
+  `FAILURE` on any missing document, `SUCCESS` otherwise, logged like
+  `commerce:invoice-retention` is. It never reads `Order`/`OrderLine`: what a
   **partial** credit note credits is the credit note's own snapshot,
   `credit_note_lines` (#7, D-0.8.2-1), so both halves render the credited
   subset line by line — the visual table like the invoice's, with each

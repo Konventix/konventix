@@ -998,6 +998,19 @@ Nothing else revokes a link inside its 30 days, and a link grants read and
 reply on **one** report. Once the retention sweep has purged a report, its
 link answers 404 and a re-issue sends nothing.
 
+## Backup and restore
+
+The targets, the accepted risk and the restore order are ADR-0070; the
+runbook with the commands is `docs/restore.md`. Two console commands
+belong to that story: `commerce:invoice-retention` reports (never deletes)
+archived invoices past their §147 AO retention window, and
+`commerce:verify-invoice-documents` is the reconciliation step run after
+any restore — it checks every `Invoice`/`CreditNote` with a `document_path`
+against the `invoices` disk and flags a file no row references, exiting
+non-zero on a missing document. A restore rehearsal is a quarterly operator
+calendar item, the first one before the sale; `docs/restore.md`'s
+"Rehearsals" table is where each one is recorded.
+
 ## Alerts
 
 ### KonventixMetricsDown
