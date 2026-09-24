@@ -22,10 +22,12 @@ describe('LinkedAccounts page', () => {
     });
 
     it('names the account by nickname, else SteamID64, and links its profile', () => {
-        // Whitespace collapsed: prettier wraps the interpolation.
-        expect(page.replace(/\s+/g, ' ')).toContain(
-            "account.nickname ?? account.providerUserId ?? $t('Connected')",
+        expect(page).toContain(
+            "account.nickname ?? account.providerUserId ?? trans('Connected')",
         );
+        expect(
+            page.match(/\{\{\s*accountName\(account\)\s*\}\}/g),
+        ).toHaveLength(2);
         expect(page).toContain(':href="account.profileUrl"');
         expect(page).toContain('rel="noopener noreferrer"');
     });

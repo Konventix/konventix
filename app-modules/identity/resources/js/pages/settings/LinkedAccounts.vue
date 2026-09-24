@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, usePage } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -37,6 +38,17 @@ defineOptions({
  */
 const page = usePage();
 const providerError = computed(() => page.props.errors.provider);
+
+/**
+ * What a linked account is called here: its nickname, else the provider's
+ * id for it — the SteamID64 of an imported or older identity that never had
+ * a nickname copied (#349) — and only then a bare "Connected".
+ */
+function accountName(
+    account: Konventix.Identity.Data.LinkedAccountData,
+): string {
+    return account.nickname ?? account.providerUserId ?? trans('Connected');
+}
 </script>
 
 <template>
@@ -84,8 +96,7 @@ const providerError = computed(() => page.props.errors.provider);
                             class="text-xs text-text-muted"
                         >
                             <!--
-                                The id stands in for a missing nickname, and
-                                the profile link lets the holder check which
+                                The profile link lets the holder check which
                                 Steam account this is (#349).
                             -->
                             <a
@@ -95,19 +106,11 @@ const providerError = computed(() => page.props.errors.provider);
                                 rel="noopener noreferrer"
                                 class="text-text-muted underline underline-offset-2 hover:text-text"
                             >
-                                {{
-                                    account.nickname ??
-                                    account.providerUserId ??
-                                    $t('Connected')
-                                }}
+                                {{ accountName(account) }}
                             </a>
-                            <template v-else>
-                                {{
-                                    account.nickname ??
-                                    account.providerUserId ??
-                                    $t('Connected')
-                                }}
-                            </template>
+                            <template v-else>{{
+                                accountName(account)
+                            }}</template>
                             <span v-if="account.linkedAt">
                                 ·
                                 {{

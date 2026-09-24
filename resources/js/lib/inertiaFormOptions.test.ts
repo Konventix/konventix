@@ -98,6 +98,11 @@ describe('Inertia <Form> visit options', () => {
      * `action`. Bound bare, the form submits to the page's own URL instead —
      * a 405 wherever that URL does not also take the form's method. Only the
      * `.form()` variant is `{ action, method }`.
+     *
+     * A textual check with two known gaps: a ternary whose one branch is
+     * `.form()` and the other bare passes unnoticed, and a `v-bind="attrs"`
+     * naming a computed object is flagged even when that object is built
+     * from `.form()` — spell the call out in the template instead.
      */
     it('binds every <Form> to a route’s .form() variant', () => {
         const offenders = Object.entries(sources).flatMap(([path, source]) =>
