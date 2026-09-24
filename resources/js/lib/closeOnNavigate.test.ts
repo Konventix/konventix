@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { closeOnNavigate } from './closeOnNavigate';
 
 /**
@@ -75,6 +76,59 @@ describe('closeOnNavigate', () => {
         expect(close).toHaveBeenCalledOnce();
     });
 
+    it('closeFromTap: a tap that goes on to navigate moves focus exactly once (#343 I1)', async () => {
+        const mainContent = stubMainContent();
+        const { router, fireNavigate } = fakeRouter();
+        // Mirrors the real call sites: `isOpen`/`close` read and write the
+        // same piece of state (`mobileMenuOpen.value`, `openMobile.value`),
+        // so once `closeFromTap` has closed the menu, `navigate`'s own
+        // `isOpen()` read — for a content link navigating away while the
+        // menu was open, the *other* path to this handler — sees it closed.
+        let open = true;
+        const close = vi.fn(() => {
+            open = false;
+        });
+
+        const { closeFromTap } = closeOnNavigate(router, {
+            isOpen: () => open,
+            close,
+        });
+
+        // The tap: menu closes synchronously, same as before.
+        closeFromTap();
+        expect(close).toHaveBeenCalledOnce();
+
+        // The visit lands later (`navigate` needs a request round trip,
+        // which always outlasts a `nextTick`), so the pending-focus flag is
+        // already consumed by then — `navigate`'s own `close()` still runs,
+        // but it must not focus a second time.
+        await nextTick();
+        fireNavigate();
+
+        expect(mainContent.focus).toHaveBeenCalledOnce();
+    });
+
+    it('closeFromTap: a tap on the active item, which fires no navigate, still moves focus on next tick', async () => {
+        const mainContent = stubMainContent();
+        const { router } = fakeRouter();
+        const close = vi.fn();
+
+        const { closeFromTap } = closeOnNavigate(router, {
+            isOpen: () => true,
+            close,
+        });
+
+        closeFromTap();
+
+        // Inertia forces `replace` and skips `navigate` entirely for a
+        // same-URL visit, so nothing but the `nextTick` fallback ever runs.
+        expect(mainContent.focus).not.toHaveBeenCalled();
+
+        await nextTick();
+
+        expect(mainContent.focus).toHaveBeenCalledOnce();
+    });
+
     it('moves focus to #main-content when the menu was open', () => {
         const mainContent = stubMainContent();
         const { router, fireNavigate } = fakeRouter();
@@ -125,7 +179,7 @@ describe('closeOnNavigate', () => {
         const { router, fireNavigate } = fakeRouter();
         const close = vi.fn();
 
-        const off = closeOnNavigate(router, { isOpen: () => true, close });
+        const { off } = closeOnNavigate(router, { isOpen: () => true, close });
         off();
         fireNavigate();
 

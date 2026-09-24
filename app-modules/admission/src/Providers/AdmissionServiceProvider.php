@@ -393,7 +393,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             key: 'admission.my-ticket-link',
             label: 'My ticket',
             url: static fn (ActiveEventData $event, Authenticatable $user): ?string => app(MyTicketLink::class)($event, $user),
-            icon: 'qr-code',
+            icon: 'ticket',
             order: 10,
         ));
     }

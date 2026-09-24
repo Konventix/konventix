@@ -15,10 +15,9 @@ use Konventix\Platform\Data\ActiveEventData;
  * The payload behind the hub's `content.announcements` card (D-HUB-05,
  * design §5.2): what the organizers said about *this* event, newest first.
  *
- * An invokable builder rather than a Laravel Action, for the reason
- * Admission's `MyTicketCard` gives: this answers a question for one
- * render, and the answer's shape is what `HubCard`'s payload closure has
- * to return.
+ * An invokable builder rather than a Laravel Action: this answers a
+ * question for one render, and the answer's shape is what `HubCard`'s
+ * payload closure has to return.
  *
  * `scopeLive()` rather than a second publication rule of its own: an entry
  * is published in one place (state *and* date — a scheduled one is not

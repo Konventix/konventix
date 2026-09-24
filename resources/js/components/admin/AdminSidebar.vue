@@ -72,16 +72,23 @@ const { openMobile, setOpenMobile } = useSidebar();
  * so the mobile sheet would otherwise stay open across a navigation that
  * should have closed it. A tap on the already-active item never reaches this
  * handler — Inertia forces `replace` for a same-URL visit and skips the
- * `navigate` event for it — so `AdminNavLink` and `AdminFavoritesNav` also
- * close the sheet directly, from their own `activate` emit.
+ * `navigate` event for it — so `AdminNavLink` and `AdminFavoritesNav` close
+ * the sheet from their own `activate` emit instead, through `closeFromTap`
+ * below, which also hands focus to `#main-content` for that case (#343 I1).
  */
+let closeHandlers: ReturnType<typeof closeOnNavigate> | null = null;
+
+function closeMobileSheetFromTap(): void {
+    closeHandlers?.closeFromTap();
+}
+
 onMounted(() => {
-    const off = closeOnNavigate(router, {
+    closeHandlers = closeOnNavigate(router, {
         isOpen: () => openMobile.value,
         close: () => setOpenMobile(false),
     });
 
-    onUnmounted(off);
+    onUnmounted(closeHandlers.off);
 });
 
 /**
@@ -172,7 +179,7 @@ const groups = computed(() => {
                 :external-urls="externalUrls"
                 @unpin="toggle"
                 @reorder="reorder"
-                @activate="setOpenMobile(false)"
+                @activate="closeMobileSheetFromTap"
             />
 
             <AdminNavGroup
@@ -192,7 +199,7 @@ const groups = computed(() => {
                         :badge="item.badge"
                         :pinned="isPinned(item.url)"
                         @toggle-pin="toggle(item)"
-                        @activate="setOpenMobile(false)"
+                        @activate="closeMobileSheetFromTap"
                     />
                 </SidebarMenu>
             </AdminNavGroup>

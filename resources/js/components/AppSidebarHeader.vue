@@ -57,10 +57,12 @@ const runningEvents = computed(() => selection.value?.running ?? []);
                 class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
             >
                 <span
-                    class="size-2 rounded-full bg-success"
+                    class="size-2 shrink-0 rounded-full bg-success"
                     aria-hidden="true"
                 />
-                {{ trans('Live: :name', { name: event.name }) }}
+                <span class="max-w-[12rem] truncate">{{
+                    trans('Live: :name', { name: event.name })
+                }}</span>
             </Link>
             <AdminSelectionBar />
             <component

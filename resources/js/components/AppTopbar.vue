@@ -106,15 +106,28 @@ function handleLogout(): void {
  * survives every visit — an open mobile menu would otherwise stay open
  * across a navigation that should have closed it.
  */
+let closeHandlers: ReturnType<typeof closeOnNavigate> | null = null;
+
+/**
+ * Every tap inside the mobile menu (a nav item, the live pill, a brand-menu
+ * or account-menu entry, sign in/up) closes through this instead of setting
+ * `mobileMenuOpen` directly — most taps navigate, but a tap on the
+ * currently active item does not, and only `closeFromTap` hands focus to
+ * `#main-content` for that case too (#343 I1).
+ */
+function closeMobileMenuFromTap(): void {
+    closeHandlers?.closeFromTap();
+}
+
 onMounted(() => {
-    const off = closeOnNavigate(router, {
+    closeHandlers = closeOnNavigate(router, {
         isOpen: () => mobileMenuOpen.value,
         close: () => {
             mobileMenuOpen.value = false;
         },
     });
 
-    onUnmounted(off);
+    onUnmounted(closeHandlers.off);
 });
 </script>
 
@@ -161,7 +174,7 @@ onMounted(() => {
                         :href="livePill.href"
                         data-test="live-pill"
                         class="rounded-lg px-3 py-2 text-sm font-medium text-text"
-                        @click="mobileMenuOpen = false"
+                        @click="closeMobileMenuFromTap"
                     >
                         <span
                             class="mr-1 inline-block size-2 rounded-full"
@@ -183,7 +196,7 @@ onMounted(() => {
                         "
                         :aria-label="navItemAriaLabel(item)"
                         class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
-                        @click="mobileMenuOpen = false"
+                        @click="closeMobileMenuFromTap"
                     >
                         {{ item.label }}
                         <span
@@ -197,7 +210,7 @@ onMounted(() => {
 
                     <BrandMenuMobile
                         :entries="brandMenu"
-                        @close="mobileMenuOpen = false"
+                        @close="closeMobileMenuFromTap"
                     />
 
                     <template v-if="user">
@@ -206,21 +219,21 @@ onMounted(() => {
                             :user="user"
                             variant="plain"
                             @logout="handleLogout"
-                            @close="mobileMenuOpen = false"
+                            @close="closeMobileMenuFromTap"
                         />
                     </template>
                     <template v-else>
                         <Link
                             :href="login()"
                             class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
-                            @click="mobileMenuOpen = false"
+                            @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Log in') }}
                         </Link>
                         <Link
                             :href="register()"
                             class="rounded-lg bg-accent px-4 py-2.5 text-center text-sm font-medium text-on-accent hover:bg-accent/90"
-                            @click="mobileMenuOpen = false"
+                            @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Sign up') }}
                         </Link>

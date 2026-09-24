@@ -114,5 +114,11 @@ it('renders a saved hub layout that still lists admission.my-ticket', function (
         ['key' => 'admission.my-ticket', 'visible' => true],
     ], false));
 
-    $this->actingAs($user)->get('/live')->assertOk();
+    $this->actingAs($user)->get('/live')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('platform/live/Hub')
+            ->where('hub.links', fn (Collection $links): bool => $links->contains(
+                fn (array $link): bool => $link['key'] === 'admission.my-ticket-link'
+            )));
 });
