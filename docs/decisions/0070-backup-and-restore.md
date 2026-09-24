@@ -94,7 +94,9 @@ one before the sale.** Rehearsing on staging is out of this task's scope
 (operator-run); `docs/restore.md`'s "Rehearsals" heading holds the table
 that each rehearsal fills in — date, duration, findings — so the runbook
 accumulates evidence instead of staying a document nobody has tried against
-a real recovery.
+a real recovery. The CNPG recovery manifest `docs/restore.md` step 2 gives
+has not been applied to a live cluster yet; that first rehearsal is what
+validates it before the runbook is trusted as written.
 
 ## Consequences
 

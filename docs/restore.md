@@ -66,6 +66,9 @@ spec:
         barmanObjectName: konventix-db
 ```
 
+This manifest has not been applied to a live cluster yet; the first
+rehearsal must validate it before this runbook is trusted as written.
+
 Apply it, then watch it come up:
 
 ```
