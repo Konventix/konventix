@@ -198,6 +198,14 @@ it('renders every registered template\'s sample without error, in every locale i
  * last one, and GitLab #9 closed it — its ternary moved into an `@if` block
  * over a payload field the class now computes. A template that needs an
  * exception here needs a payload field instead.
+ *
+ * #338 added a shape rather than an exception: `{{ __($field) }}` /
+ * `{{ __($field, $field) }}`, so a `detail`/`title` field a producer module
+ * fills in with the English catalog sentence (never translating it itself)
+ * renders in the recipient's own locale, inside `TemplateRenderer`'s
+ * `Locales::within()` window — see `competition.roster-filled` and
+ * `support.request-notice`. Still field-only on both sides, same as every
+ * other allowed echo.
  */
 it('keeps every registered template\'s subjects and bodies guard-legal, so the editor can round-trip its own defaults', function (): void {
     $registry = app(TemplateRegistry::class);

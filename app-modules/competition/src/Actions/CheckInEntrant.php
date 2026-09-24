@@ -136,8 +136,8 @@ final class CheckInEntrant
                     competitionName: $competition->name,
                     teamName: $team->name ?? '',
                     detail: $selfServiceUserId === null
-                        ? __('The organizers checked your team in.')
-                        : __('Your captain checked your team in.'),
+                        ? 'The organizers checked your team in.'
+                        : 'Your captain checked your team in.',
                 ),
             );
 

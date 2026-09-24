@@ -459,14 +459,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Deine Teams und Anmeldungen findest du unter „Meine Turniere".</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Your teams and entries are under "My tournaments".</p>
@@ -503,14 +503,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Gegner: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" kannst du das Ergebnis bestätigen oder widersprechen.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Opponent: <strong>{{ $teamName }}</strong></p>
                     <p>Confirm it or report your own result under "My tournaments".</p>
@@ -536,14 +536,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Angefochten von: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" siehst du das Spiel und später die Entscheidung.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Disputed by: <strong>{{ $teamName }}</strong></p>
                     <p>The match and, later, the decision are under "My tournaments".</p>
@@ -566,14 +566,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Eure Spiele findest du unter „Meine Turniere".</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Your matches are under "My tournaments".</p>
@@ -596,14 +596,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Der Platz ist wieder frei. Wenn ihr vollzählig werdet, sprecht die Turnierleitung an.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>{{ $detail }}</p>
+                    <p>{{ __($detail) }}</p>
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>The slot is free again. Talk to the organizers if you can field a full roster.</p>

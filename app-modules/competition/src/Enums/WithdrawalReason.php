@@ -22,14 +22,28 @@ enum WithdrawalReason: string
     case OrganizerWithdrew = 'organizer_withdrew';
     case Disqualified = 'disqualified';
 
+    /**
+     * The untranslated catalog-key sentence (#338): for a synchronous,
+     * same-request read (`MyTournamentsController`) `label()` below is the
+     * right call, but a queued notice (`DeclineIncompleteEntrant` ->
+     * `EntrantNoticeData`) must hand this raw sentence on instead and let the
+     * `competition.entry-declined` template's `{{ __($detail) }}` translate
+     * it in the *recipient's* locale — calling `__()` here would bake in
+     * whichever locale the acting request happened to run under.
+     */
+    public function sentence(): string
+    {
+        return match ($this) {
+            self::IncompleteRoster => 'The team was not complete when signup closed.',
+            self::CaptainWithdrew => 'The team withdrew itself.',
+            self::OrganizerWithdrew => 'The organizers withdrew the team.',
+            self::Disqualified => 'The team was disqualified.',
+        };
+    }
+
     /** In the reader's locale (ADR-0068); the English is the catalog key. */
     public function label(): string
     {
-        return match ($this) {
-            self::IncompleteRoster => __('The team was not complete when signup closed.'),
-            self::CaptainWithdrew => __('The team withdrew itself.'),
-            self::OrganizerWithdrew => __('The organizers withdrew the team.'),
-            self::Disqualified => __('The team was disqualified.'),
-        };
+        return __($this->sentence());
     }
 }

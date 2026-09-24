@@ -70,7 +70,7 @@ final class DeclineIncompleteEntrant
                 new EntrantNoticeData(
                     competitionName: $competition->name,
                     teamName: $team->name,
-                    detail: WithdrawalReason::IncompleteRoster->label(),
+                    detail: WithdrawalReason::IncompleteRoster->sentence(),
                 ),
             );
 

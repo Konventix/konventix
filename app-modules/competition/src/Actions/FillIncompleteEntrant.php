@@ -76,7 +76,7 @@ final class FillIncompleteEntrant
                 new EntrantNoticeData(
                     competitionName: $competition->name,
                     teamName: $team->name,
-                    detail: __('The organizers added you to the team for this tournament.'),
+                    detail: 'The organizers added you to the team for this tournament.',
                 ),
             );
 

@@ -127,8 +127,6 @@ final class NotifyOperatorsOnRequestOpened
         $reference = $request->reference();
         $categories = $this->categoryLabels($request);
 
-        $title = __('New support request :reference · :categories', ['reference' => $reference, 'categories' => $categories]);
-
         $detail = implode(' ', array_filter([
             Str::limit($request->message, self::DETAIL_EXCERPT),
             '—',
@@ -139,7 +137,8 @@ final class NotifyOperatorsOnRequestOpened
 
         return new SupportNoticeData(
             reference: $reference,
-            title: $title,
+            title: 'New support request :reference · :categories',
+            titleParams: ['reference' => $reference, 'categories' => $categories],
             detail: $detail,
             url: $this->links->consoleUrl($request),
         );

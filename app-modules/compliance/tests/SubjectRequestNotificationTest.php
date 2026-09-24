@@ -215,7 +215,10 @@ it('acknowledges an export request with its deadline', function (): void {
     $brand = $this->withBrand();
     Storage::fake('exports');
 
-    $user = User::factory()->create();
+    // The locale `LocaleResolver::forUserId()` actually reads is Identity's
+    // own `users.locale` column (`UsersTableLocaleLookup`), not Messaging's
+    // recipient projection below — that one only resolves the address.
+    $user = User::factory()->create(['locale' => 'de']);
     BrandMembership::factory()->create(['user_id' => $user->id]);
     Recipient::query()->create([
         'id' => $user->id,
@@ -231,8 +234,14 @@ it('acknowledges an export request with its deadline', function (): void {
         $brand->getKey(),
     );
 
-    expect(MessageRecord::withoutBrandScope()
+    $record = MessageRecord::withoutBrandScope()
         ->where('template_key', NotifySubjectOfRequestOutcome::REQUEST_ACKNOWLEDGED)
         ->where('recipient_id', $user->getKey())
-        ->exists())->toBeTrue();
+        ->firstOrFail();
+
+    // #338: a label per `DataSubjectRequestType` case, not the raw English
+    // enum value glued onto "-Anfrage".
+    expect($record->rendered_body)
+        ->toContain('Auskunfts-Anfrage')
+        ->not->toContain('export-Anfrage');
 });

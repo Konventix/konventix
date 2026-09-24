@@ -310,13 +310,40 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 'en' => 'Please confirm your request',
             ],
             bodies: [
+                // A label per enum case (#338) rather than the raw
+                // `DataSubjectRequestType` value: `RequestVerificationMailData`
+                // carries the scalar (ADR-0009), so the branch lives here, not
+                // as a fifth typed field per case. Every `@if`/`@elseif`/
+                // `@else`/`@endif` sits on its own line — glued to a
+                // neighbouring word it compiles as literal text instead of a
+                // directive (`.ai/rules/app-modules-src.md`).
                 'de' => <<<'BLADE'
-                    <p>Jemand — hoffentlich du — hat unter dieser Adresse eine {{ $requestType }}-Anfrage zu den bei uns gespeicherten Daten gestellt.</p>
+                    <p>Jemand — hoffentlich du — hat unter dieser Adresse
+                    @if ($requestType === 'export')
+                    eine Auskunfts-Anfrage zu den bei uns gespeicherten Daten gestellt.
+                    @elseif ($requestType === 'deletion')
+                    eine Löschanfrage zu den bei uns gespeicherten Daten gestellt.
+                    @elseif ($requestType === 'rectification')
+                    eine Berichtigungsanfrage zu den bei uns gespeicherten Daten gestellt.
+                    @else
+                    eine Anfrage zum Widerruf deiner Einwilligung gestellt.
+                    @endif
+                    </p>
                     <p>Um fortzufahren: <a href="{{ $verifyUrl }}">Anfrage bestätigen</a>.</p>
                     <p>Der Link ist {{ $expiresInHours }} Stunden gültig. Falls du diese Anfrage nicht gestellt hast, kannst du diese Nachricht ignorieren — es passiert nichts, solange der Link nicht geöffnet wird.</p>
                     BLADE,
                 'en' => <<<'BLADE'
-                    <p>Someone — hopefully you — asked, at this address, for a {{ $requestType }} of the data we hold.</p>
+                    <p>Someone — hopefully you — asked, at this address, for
+                    @if ($requestType === 'export')
+                    an export of the data we hold.
+                    @elseif ($requestType === 'deletion')
+                    a deletion of the data we hold.
+                    @elseif ($requestType === 'rectification')
+                    a rectification of the data we hold.
+                    @else
+                    a withdrawal of their consent.
+                    @endif
+                    </p>
                     <p>To proceed: <a href="{{ $verifyUrl }}">Confirm the request</a>.</p>
                     <p>The link is valid for {{ $expiresInHours }} hours. If you did not make this request, you can ignore this message — nothing happens unless the link is opened.</p>
                     BLADE,
@@ -334,12 +361,36 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 'en' => 'We received your request',
             ],
             bodies: [
+                // Same enum-label branch as REQUEST_VERIFICATION above, and
+                // the same reason: `SubjectRequestMailData::$requestType` is
+                // the enum's raw scalar (ADR-0009), never the reader's own
+                // language.
                 'de' => <<<'BLADE'
-                    <p>Wir haben deine {{ $requestType }}-Anfrage erhalten und bearbeiten sie bis spätestens {{ $deadline }}.</p>
+                    <p>Wir haben deine
+                    @if ($requestType === 'export')
+                    Auskunfts-Anfrage
+                    @elseif ($requestType === 'deletion')
+                    Löschanfrage
+                    @elseif ($requestType === 'rectification')
+                    Berichtigungsanfrage
+                    @else
+                    Anfrage zum Widerruf deiner Einwilligung
+                    @endif
+                    erhalten und bearbeiten sie bis spätestens {{ $deadline }}.</p>
                     <p>Du bekommst eine weitere Nachricht, sobald sie abgeschlossen ist.</p>
                     BLADE,
                 'en' => <<<'BLADE'
-                    <p>We received your {{ $requestType }} request and will complete it by {{ $deadline }} at the latest.</p>
+                    <p>We received your
+                    @if ($requestType === 'export')
+                    access request
+                    @elseif ($requestType === 'deletion')
+                    deletion request
+                    @elseif ($requestType === 'rectification')
+                    rectification request
+                    @else
+                    consent-withdrawal request
+                    @endif
+                    and will complete it by {{ $deadline }} at the latest.</p>
                     <p>You will hear from us again once it is done.</p>
                     BLADE,
             ],

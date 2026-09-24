@@ -76,8 +76,11 @@ it('notifies exactly the triage holders of the brand a report was filed on', fun
     expect($first->topicKey)->toBe('support.requests')
         ->and($first->urgent)->toBeTrue()
         ->and($payload['reference'])->toBe($request->reference())
-        ->and($payload['title'])->toContain($request->reference())
-        ->and($payload['title'])->toContain('Purchase affected')
+        // `title` is the English catalog-key sentence (#338), not a rendered
+        // one — `titleParams` carries what it needs, and the template
+        // resolves both together, in the recipient's own locale.
+        ->and($payload['title'])->toBe('New support request :reference · :categories')
+        ->and($payload['titleParams'])->toBe(['reference' => $request->reference(), 'categories' => 'Purchase affected'])
         ->and($payload['detail'])->toContain('The pay button does nothing')
         ->and($payload['detail'])->toContain('Brand: '.$brand->slug)
         // Absolute, on the operator's own console origin — a relative

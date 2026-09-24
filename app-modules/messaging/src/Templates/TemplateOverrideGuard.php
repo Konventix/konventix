@@ -15,7 +15,12 @@ use Konventix\Messaging\Exceptions\UnsafeTemplateException;
  * draft without ever saving it — a deny-list of "bad words" cannot close
  * this off, so this is an allow-list instead: an override may contain plain
  * text, a `{{ $field }}` / `{{ $field ?? 'literal' }}` echo of a payload
- * field, and `@if`/`@elseif`/`@unless`/`@isset`/`@empty`/`@foreach` gated on
+ * field, `{{ __($field) }}` / `{{ __($field, $field) }}` — a translation of
+ * a payload field a producer module filled in with the English catalog
+ * sentence rather than the rendered one (#338, `TemplateRenderer`'s
+ * `Locales::within()`), the second field a payload array of that
+ * sentence's `:placeholder` values — and `@if`/`@elseif`/`@unless`/
+ * `@isset`/`@empty`/`@foreach` gated on
  * a payload field with at most one comparison against a scalar *literal*
  * (`===`, `!==`, `<`, `<=`, `>`, `>=` — #9 added the four ordering ones so
  * a template can say "overdue" without a ternary). Everything else is
@@ -23,6 +28,14 @@ use Konventix\Messaging\Exceptions\UnsafeTemplateException;
  * `@inject`, `@component`, `@livewire`, `@json`, `@method`, `@csrf`, `@dd`,
  * …) — allow-listing is what keeps this closed against a directive nobody
  * thought to deny yet.
+ *
+ * `__()` is allow-listed as a call, not as a directive, because it cannot
+ * do what this guard exists to stop: it takes a string and an optional
+ * replacement array and returns a looked-up or `strtr()`-substituted
+ * string — no code execution, no file or network access, unlike `@php`,
+ * `@include` or an unescaped `{!! !!}`. Both of its arguments here are
+ * still field-only (no literal, no expression), so an override cannot pass
+ * it anything the payload does not already contain.
  *
  * An `@` that Blade itself would never read as a directive is left alone:
  * Blade's directive regex demands a non-word boundary before the `@`, so
@@ -81,7 +94,11 @@ final class TemplateOverrideGuard
 
     private function assertEchoesSafe(string $blade): void
     {
-        $allowed = '/^\{\{\s*'.self::FIELD.'\s*(?:\?\?\s*\'[^\'\\\\]*\')?\s*\}\}$/';
+        $field = self::FIELD;
+        $allowed = '/^\{\{\s*(?:'
+            .$field.'\s*(?:\?\?\s*\'[^\'\\\\]*\')?' // {{ $field }} / {{ $field ?? 'literal' }}
+            .'|__\(\s*'.$field.'\s*(?:,\s*'.$field.'\s*)?\)' // {{ __($field) }} / {{ __($field, $field) }}
+            .')\s*\}\}$/';
 
         if (preg_match_all('/\{\{.*?\}\}/s', $blade, $matches, PREG_OFFSET_CAPTURE) > 0) {
             foreach ($matches[0] as [$echo, $offset]) {

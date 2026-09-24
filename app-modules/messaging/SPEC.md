@@ -85,7 +85,13 @@ scalars and ULIDs, which is exactly what the rule asks for.
 - **Templates**: template keys registered by the owning module at boot,
   per-brand overrides, localisation per recipient locale, and rendering against
   a typed payload rather than a free-form array (ADR-0009,
-  lessons-from-lancore #11). Every registered `MessageTemplate` carries a
+  lessons-from-lancore #11). `TemplateRenderer::render()`/`renderString()`
+  run both `Blade::render()` calls inside `Locales::within($locale, …)`
+  (ADR-0068 §5–6, #338): a template body may call `__()` on a payload field a
+  producer module filled in with the English catalog sentence rather than the
+  translated one (`{{ __($detail) }}`), and that call resolves in the
+  envelope's own locale, never the worker's ambient one left over from an
+  unrelated job. Every registered `MessageTemplate` carries a
   `sample` — a realistic payload for its variables — used for nothing but
   the template editor below; a real send always renders against the caller's
   own typed payload.

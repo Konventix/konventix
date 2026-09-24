@@ -160,7 +160,7 @@ final class DisputeMatchResult
             new EntrantNoticeData(
                 competitionName: $this->competitionOf($match)->name,
                 teamName: $team->name ?? '',
-                detail: __('Your opponent disputed the result. The organizers decide.'),
+                detail: 'Your opponent disputed the result. The organizers decide.',
             ),
         );
     }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\CheckInEntrant;
 use Konventix\Competition\Actions\CreateTeam;
@@ -19,8 +20,10 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Mail\TemplatedMail;
 
 /**
  * The two §12 notices built in Task 8's fix round (design §14, "The two §12
@@ -252,4 +255,46 @@ it('sends no notice at all for a brand that has the module off', function (): vo
         ->and($sent->count())->toBe(0);
 
     expect($competition->exists)->toBeTrue();
+});
+
+it('tells a German recipient about a reported result in German when the reporter\'s request ran in English', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [, $match, $sides, $members] = noticesTestMatch();
+
+    // The recipient's own account locale, projected into Messaging's
+    // recipient read model exactly the way a real account does (#338: this
+    // is the locale `SendMessage`/`TemplateRenderer` must render in, never
+    // the acting request's).
+    event(new UserProfileUpdated(
+        userId: $members[$sides[2]],
+        email: 'opponent@example.test',
+        displayName: 'Opponent',
+        username: 'opponent',
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: 'internal',
+        listedInAttendees: true,
+        locale: 'de',
+        updatedAt: now()->toIso8601String(),
+    ));
+
+    // The reporter's own request ran in English — the acting locale, not the
+    // recipient's, and the bug this test guards against is the two getting
+    // conflated.
+    app()->setLocale('en');
+    Mail::fake();
+
+    app(ReportMatchResult::class)->handle($match, noticesTestEntrant($sides[1]), new MatchReportData(scores: [1 => 16, 2 => 9]), $members[$sides[1]]);
+
+    Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail): bool {
+        $html = $mail->render();
+
+        expect($html)
+            ->toContain('Das gegnerische Team hat ein Ergebnis gemeldet. Bestätige es oder melde dein eigenes.')
+            ->not->toContain('The opposing team reported a result. Confirm it or report your own.');
+
+        return true;
+    });
 });

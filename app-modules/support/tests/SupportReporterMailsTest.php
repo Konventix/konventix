@@ -213,8 +213,11 @@ it('mails nobody the reporter when the reporter is the one who wrote, and tells 
 
     expect($notices->first()->message->topicKey)->toBe('support.requests')
         ->and($notices->first()->message->urgent)->toBeTrue()
-        ->and($payload['title'])->toContain($request->reference())
-        ->and($payload['title'])->toContain('New reply')
+        // `title` is the English catalog-key sentence (#338), not a rendered
+        // one — `titleParams` carries the reference the template resolves it
+        // with, in the recipient's own locale.
+        ->and($payload['title'])->toBe('New reply on support request :reference')
+        ->and($payload['titleParams'])->toBe(['reference' => $request->reference()])
         ->and($payload['detail'])->toContain('still happens on Safari')
         ->and($payload['url'])->toContain('/admin/support-requests/'.$request->getKey());
 });

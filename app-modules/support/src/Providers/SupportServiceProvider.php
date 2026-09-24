@@ -419,8 +419,14 @@ class SupportServiceProvider extends ModuleServiceProvider
         $registry->register(new MessageTemplate(
             key: 'support.request-notice',
             subjects: [
-                'de' => '{{ $title }}',
-                'en' => '{{ $title }}',
+                // `$title` is the English catalog-key sentence, not a
+                // rendered one (#338, SupportNoticeData) — both locales
+                // call `__()` themselves, inside `TemplateRenderer`'s
+                // `Locales::within()` window, so it speaks the envelope's
+                // locale rather than whichever locale the producer's own
+                // request happened to run under.
+                'de' => '{{ __($title, $titleParams) }}',
+                'en' => '{{ __($title, $titleParams) }}',
             ],
             bodies: [
                 'de' => '<p>{{ $detail }}</p><p><a href="{{ $url }}">In der Konsole öffnen</a></p>',
@@ -429,7 +435,8 @@ class SupportServiceProvider extends ModuleServiceProvider
             defaultLocale: 'en',
             sample: [
                 'reference' => 'A1B2C3D4',
-                'title' => 'New support request A1B2C3D4 · Purchase affected',
+                'title' => 'New support request :reference · :categories',
+                'titleParams' => ['reference' => 'A1B2C3D4', 'categories' => 'Purchase affected, Something does not work'],
                 'detail' => 'The pay button does nothing on my phone. — Brand: sxlan. Route: commerce.pay.show. Release: 0.8.0.',
                 'url' => 'https://admin.example.test/admin/support-requests/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
             ],

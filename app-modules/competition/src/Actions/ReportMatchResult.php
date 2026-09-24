@@ -284,7 +284,7 @@ final class ReportMatchResult
             new EntrantNoticeData(
                 competitionName: $competition->name,
                 teamName: $team->name ?? '',
-                detail: __('The opposing team reported a result. Confirm it or report your own.'),
+                detail: 'The opposing team reported a result. Confirm it or report your own.',
             ),
         );
     }

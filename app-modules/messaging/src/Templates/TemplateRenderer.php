@@ -7,6 +7,7 @@ namespace Konventix\Messaging\Templates;
 use Illuminate\Support\Facades\Blade;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Models\TemplateOverride;
+use Konventix\Platform\Locales\Locales;
 
 /**
  * Turns a queued message into subject/body strings: registry default,
@@ -16,6 +17,14 @@ use Konventix\Messaging\Models\TemplateOverride;
  * `.blade.php` view — the smallest thing that satisfies "key + typed payload
  * -> localized, brand-rendered mail" without requiring a view file per brand
  * override (a brand's override is a database row, not a deploy).
+ *
+ * Both `Blade::render()` calls run inside `Locales::within()` for the
+ * resolved locale: a template body is free to call `__()` itself (a
+ * catalog-key `detail`/`title` field a producer module fills in without
+ * translating it — ADR-0068 §5–6, #338), and that call must speak the
+ * envelope's locale, never whatever locale the worker last had — a queue
+ * worker's ambient locale is leftover state from an unrelated job, not the
+ * recipient's.
  */
 final class TemplateRenderer
 {
@@ -43,11 +52,11 @@ final class TemplateRenderer
             ? $template->bodyFor($locale)
             : $override->body;
 
-        return new RenderedMessage(
+        return app(Locales::class)->within($locale, fn (): RenderedMessage => new RenderedMessage(
             subject: Blade::render($subjectTemplate, $data),
             body: Blade::render($bodyTemplate, $data),
             locale: $locale,
-        );
+        ));
     }
 
     /**
@@ -61,10 +70,10 @@ final class TemplateRenderer
      */
     public function renderString(string $subject, string $body, string $locale, array $payload): RenderedMessage
     {
-        return new RenderedMessage(
+        return app(Locales::class)->within($locale, fn (): RenderedMessage => new RenderedMessage(
             subject: Blade::render($subject, $payload),
             body: Blade::render($body, $payload),
             locale: $locale,
-        );
+        ));
     }
 }
