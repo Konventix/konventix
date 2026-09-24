@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
+import { computed } from 'vue';
 import AdminSelectionBar from '@/components/admin/AdminSelectionBar.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
+import { show as showEvent } from '@/routes/admin/events';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
@@ -20,6 +25,17 @@ withDefaults(
 const NotificationBell = resolveRegisteredComponent(
     'messaging/NotificationBell',
 );
+
+/**
+ * The console's own live pill (#342), one per event any of the operator's
+ * brands has `running` right now — the brand-side equivalent is
+ * `AppTopbar.vue`'s `livePill`, for a single admitted participant's own
+ * event. Several at once is expected to stay rare (operator decision
+ * 2026-09-24), so unlike the brief's original sketch there is no ">3
+ * collapses to a count" behaviour here: the header just wraps.
+ */
+const selection = useConsoleSelection();
+const runningEvents = computed(() => selection.value?.running ?? []);
 </script>
 
 <template>
@@ -32,7 +48,20 @@ const NotificationBell = resolveRegisteredComponent(
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </template>
         </div>
-        <div class="ml-auto flex items-center gap-2">
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+            <Link
+                v-for="event in runningEvents"
+                :key="event.id"
+                :href="showEvent(event.id).url"
+                :data-test="`live-pill-${event.id}`"
+                class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
+            >
+                <span
+                    class="size-2 rounded-full bg-success"
+                    aria-hidden="true"
+                />
+                {{ trans('Live: :name', { name: event.name }) }}
+            </Link>
             <AdminSelectionBar />
             <component
                 :is="NotificationBell"

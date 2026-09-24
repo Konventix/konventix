@@ -8,16 +8,19 @@ use Illuminate\Database\Eloquent\Builder;
 use Konventix\Event\Blocks\CountdownBlock;
 use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
+use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Metrics\EventMetrics;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 
@@ -154,7 +157,9 @@ class EventServiceProvider extends ModuleServiceProvider
      */
     protected function registerConsoleEventSources(): void
     {
-        $this->app->make(ConsoleEventSources::class)->add(
+        $sources = $this->app->make(ConsoleEventSources::class);
+
+        $sources->add(
             static fn (?string $brandId): array => array_values(
                 Event::withoutBrandScope()
                     ->whereNull('archived_at')
@@ -168,6 +173,44 @@ class EventServiceProvider extends ModuleServiceProvider
                     ])
                     ->all(),
             ),
+        );
+
+        // The console header's live pill (#342): every event in `running`
+        // state, restricted to the admin host's own operator — Platform
+        // hands this closure `null` for "every one of the operator's
+        // brands" (HandleInertiaRequests::consoleSelection()), and unlike
+        // the selector above there is no ambient brand-scoped session pick
+        // to lean on, so the operator's own brand ids are read here
+        // explicitly, the same escape hatch `ScopesToOperator` traits use
+        // in other modules' console controllers. No operator resolved (a
+        // request that never reached the admin host) answers nothing
+        // rather than every brand's running events.
+        $sources->addRunning(
+            static function (?string $brandId): array {
+                $operator = app(OperatorContext::class)->current();
+
+                if ($operator === null) {
+                    return [];
+                }
+
+                $operatorBrandIds = Brand::query()->where('operator_id', $operator->getKey())->pluck('id');
+
+                return array_values(
+                    Event::withoutBrandScope()
+                        ->where('state', EventLifecycleState::Running)
+                        ->whereIn('brand_id', $operatorBrandIds)
+                        ->when($brandId !== null, fn (Builder $query) => $query->forBrand($brandId))
+                        ->orderByDesc('starts_at')
+                        ->get(['id', 'name', 'brand_id', 'slug'])
+                        ->map(fn (Event $event): array => [
+                            'id' => (string) $event->getKey(),
+                            'name' => $event->name,
+                            'brandId' => (string) $event->brand_id,
+                            'slug' => $event->slug,
+                        ])
+                        ->all(),
+                );
+            },
         );
     }
 

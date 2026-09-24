@@ -247,7 +247,15 @@ class HandleInertiaRequests extends Middleware
      * the pick itself, the brands to pick from, and the events some module
      * offered for the picked brand.
      *
-     * @return array{brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool}
+     * `running` is the console header's live pill (#342): every event in
+     * `running` state, across every one of the operator's brands rather than
+     * just the picked one — the pill is meant to be seen from any console
+     * page, not only while that brand is selected. Asked with `null` for
+     * that reason; a contributing source is the one that keeps it inside
+     * the operator's own brands (there is no ambient brand to scope it with
+     * on the admin host, ADR-0029).
+     *
+     * @return array{brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>}
      */
     private function consoleSelection(): array
     {
@@ -264,6 +272,7 @@ class HandleInertiaRequests extends Middleware
             ),
             'events' => $sources->hasAny() ? $sources->eventsFor($selection->brandId()) : [],
             'eventsAvailable' => $sources->hasAny(),
+            'running' => $sources->runningFor(null),
         ];
     }
 

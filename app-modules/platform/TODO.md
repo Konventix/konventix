@@ -183,6 +183,19 @@ depends on brand resolution and gating working.
 
 ## Done
 
+- [x] `ConsoleEventSources` gains a second, independent registry for the
+      console header's live pill (#342): `addRunning()`/`runningFor()`,
+      beside the event selector's own `add()`/`eventsFor()` — a module may
+      want to contribute to one and not the other, and the pill answers a
+      different question ("what is running right now" vs. "what can be
+      picked"). `HandleInertiaRequests::consoleSelection()` shares the result
+      as `admin.selection.running`, asked with `null` (every one of the
+      operator's brands, not just the picked one) because the pill is meant
+      to be visible from any console page. Platform still reads none of
+      Event's tables; the operator scoping for `null` is the contributing
+      module's job, the same escape hatch the `ScopesToOperator` traits use
+      elsewhere. Rendered in `AppSidebarHeader.vue`.
+
 - [x] A theme export is a theme file somebody can author from (operator ask
       2026-09-22, release 0.8.1 Task 6). The export envelope is now
       `konventix.brand-theme/v2`: `tokens`/`darkTokens` carry the *effective*

@@ -615,6 +615,12 @@ card key, and `KonventixErrorsLogged` is what pages for it. Admission's side
 is `konventix_admission_hub_access_total{brand,outcome}`, with `outcome`
 `admitted` or one of the four end reasons.
 
+**The console has its own, unrelated pill** (#342): the operator-console
+header shows a `Live: {name}` pill for every event in `running` state across
+any of the operator's brands, linking to that event's dashboard — sourced
+from Event's own contribution to `ConsoleEventSources::runningFor()`, never
+from `platform_hub_access`.
+
 ## Programme
 
 The event's timetable (`app-modules/agenda`, design
