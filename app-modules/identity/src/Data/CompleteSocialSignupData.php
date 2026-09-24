@@ -63,6 +63,9 @@ final class CompleteSocialSignupData extends Data
             'name' => self::nameRules(),
             'username' => self::usernameRules(),
             'email' => self::emailFormatRules(),
+            // Replaces the `required|array` laravel-data infers whenever the key
+            // is posted: the form sends `{}` when it shows no box (#350).
+            'consents' => ['sometimes', 'array'],
             ...self::signupConsentRules(),
         ];
     }

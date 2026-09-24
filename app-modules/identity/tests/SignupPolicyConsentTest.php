@@ -205,3 +205,53 @@ it('shows the Steam completion page the texts to agree to', function (): void {
             ->has('legalTexts', 1)
             ->where('legalTexts.0.id', $version->id));
 });
+
+/**
+ * Review fix round 1: the form sends `consents` even when it shows no box —
+ * `useForm({ consents: {} })` posts `{}` — so an empty value must not be
+ * refused as a missing field.
+ */
+it('accepts an empty consents value when the brand has no required text', function (): void {
+    $this->withBrand();
+
+    $this->post('http://localhost/register', identitySignupConsentEmailFields([
+        'consents' => [],
+    ]))->assertSessionHasNoErrors();
+
+    $this->assertAuthenticated();
+    expect(Consent::withoutBrandScope()->count())->toBe(0);
+});
+
+it('accepts an empty JSON object for consents when the brand has no required text', function (): void {
+    $this->withBrand();
+
+    $this->postJson('http://localhost/register', identitySignupConsentEmailFields([
+        'consents' => new stdClass,
+    ]))->assertSuccessful();
+
+    $this->assertAuthenticated();
+});
+
+it('refuses a consents value that is not a list of ticks with a 422, not a 500', function (): void {
+    $this->withBrand();
+
+    $this->postJson('http://localhost/register', identitySignupConsentEmailFields([
+        'consents' => 'foo',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['consents']);
+
+    $this->assertGuest();
+});
+
+it('answers a duplicate address without the tick with the same 422 as a fresh one', function (): void {
+    $this->withBrand();
+    $version = identitySignupConsentText();
+    User::factory()->create(['email' => 'ada@example.test']);
+
+    $this->postJson('http://localhost/register', identitySignupConsentEmailFields())
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(["consents.{$version->id}"]);
+
+    expect(Consent::withoutBrandScope()->count())->toBe(0);
+});
