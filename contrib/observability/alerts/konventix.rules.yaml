@@ -227,6 +227,20 @@ groups:
           summary: "{{ $labels.pod }} restarted more than 3 times in 30 minutes"
           runbook: "docs/operations.md#konventixpodsrestarting"
 
+      # The migrate Job's hook-delete-policy is before-hook-creation,hook-succeeded
+      # (job-migrate.yaml): a failed run is deleted only when the next release's
+      # hook is about to be created, not on failure, so kube-state-metrics keeps
+      # scraping its kube_job_status_failed series between now and then. That
+      # series (not kube_job_failed, which kube-state-metrics does not expose)
+      # is what survives for this rule to read.
+      - alert: KonventixMigrateJobFailed
+        expr: max(kube_job_status_failed{namespace="__NAMESPACE__", job_name=~"__RELEASE__-migrate.*"}) > 0
+        for: 0m
+        labels: {severity: critical, team: konventix}
+        annotations:
+          summary: "The migrate hook job failed — the Helm upgrade did not complete"
+          runbook: "docs/operations.md#konventixmigratejobfailed"
+
       - alert: KonventixRoleUnavailable
         expr: kube_deployment_status_replicas_unavailable{namespace="__NAMESPACE__", deployment=~"__RELEASE__-.*"} > 0
         for: 10m

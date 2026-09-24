@@ -27,6 +27,16 @@ in time order.
 Acceptance for #168: every alert fired on purpose and received. Record
 date, alert names and recipient under the alert's section when done.
 
+**Recipient and on-call.** Every alert carries `team=konventix`, and every
+`team=konventix` alert takes Alertmanager's default route (there is no
+per-team routing tree) in `fleet-workloads/infrastructure/victoria-metrics/fleet.yaml`
+to the `email` receiver, which names one address:
+`ops@example.org`, with `send_resolved: true` so the same
+address hears when an alert clears. That person is also the on-call for the
+sale day; there is no separate escalation contact. A second recipient is a
+comma added to that receiver's address list, in git, in the fleet-workloads
+repo — not a change this repo can make.
+
 - `kubectl -n konventix scale deploy konventix-horizon --replicas=0`, wait
   ten minutes: KonventixHealthCheckCritical (Horizon), KonventixRoleUnavailable,
   and once jobs queue up, KonventixQueueBacklog. Scale back to 1.
@@ -39,23 +49,24 @@ date, alert names and recipient under the alert's section when done.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other thirteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other fourteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
-KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing and
-KonventixMailQuotaExhausted — are not triggered
+KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
+KonventixMailQuotaExhausted and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
-reports, which is the acceptance in place of a live trigger. Two of those thirteen
-need more than the unit test to prove the *metric*, not just the rule, is
-honest: KonventixWebhookSilence and KonventixPaymentFailureRate are proven by
-running a sandbox payment flow — a Stripe test-mode webhook withheld, and a
-run of declined test cards. KonventixWalArchivingFailing and
-KonventixPodsRestarting are platform-side, sourced from CNPG's and kubelet's
-own exporters rather than anything this application emits, so they are
-observed when they occur in the cluster rather than provoked.
+reports, which is the acceptance in place of a live trigger. Two of those
+fourteen need more than the unit test to prove the *metric*, not just the
+rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
+proven by running a sandbox payment flow — a Stripe test-mode webhook
+withheld, and a run of declined test cards. KonventixWalArchivingFailing,
+KonventixPodsRestarting and KonventixMigrateJobFailed are platform-side,
+sourced from CNPG's and kube-state-metrics' own exporters rather than
+anything this application emits, so they are observed when they occur in the
+cluster rather than provoked.
 
 ## A console page answers 403 to the operator admin
 
@@ -1134,6 +1145,26 @@ A pod restarted more than three times in thirty minutes. `kubectl -n
 konventix describe pod <pod>` shows OOMKilled or a failing probe;
 `kubectl logs --previous` shows the last words. Memory limits per role
 are in the chart values.
+
+### KonventixMigrateJobFailed
+
+The pre-install/pre-upgrade migrate hook (`job-migrate.yaml`, chart
+requirement §2, ADR-0049 §3) ran `konventix:migrate` and failed: `helm
+upgrade` stopped before the rollout of the new release, and every pod
+still runs the previous release's image. The job's
+`helm.sh/hook-delete-policy` is `before-hook-creation,hook-succeeded` — a
+failed job is *not* deleted on failure, only when the next release's hook
+is about to create a new one — which is why the alert survives on
+`kube_job_status_failed` for kube-state-metrics to scrape.
+
+`kubectl -n konventix logs job/konventix-migrate` has the exception; a
+migration that references a table or column the previous release does not
+have, or a stale secret the migration needs, are the usual causes.
+`kubectl -n konventix get job` shows the failed job and how many of
+`backoffLimit`'s attempts it used. Fix the migration or the secret, then
+re-run the upgrade: the job is idempotent — `konventix:migrate` records
+what has applied and only re-runs what did not, so re-running the same
+release is always safe.
 
 ### KonventixClaimInviteMailFailing
 
