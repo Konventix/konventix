@@ -453,11 +453,19 @@ for a changed generator and nothing else.
 ## Live hub
 
 While an event runs, a participant who has been let in at the door gets a
-**pill in the topbar** and a page at `/live` — their ticket, the event's
-announcements, their seat and the help dialog (design
+**pill in the topbar** and a page at `/live` — a link to their ticket, the
+event's announcements, their seat and the help dialog (design
 `docs/superpowers/specs/2026-09-22-event-hub-design.md`). Access is presence,
 not a permission: nobody grants it and nobody has to revoke it. It appears on
 the first accepted `in` scan and goes away on its own.
+
+The hub itself carries no ticket card and no QR (operator decision
+2026-09-24, confirmed twice, #341): a scan code visible to everybody
+standing around is unsafe, so `/live` offers only a plain "My ticket" link
+to `/my/tickets/{admission}`, which renders the QR on its own page. Opening
+the hub no longer mints an entrance token either, since nothing on it reads
+the token any more — the ticket page still mints one on its own request
+(#310's hub half).
 
 Two things run it. **Admission** owns who is inside: an accepted scan writes
 `admission_event_presence` and emits `ParticipantAdmitted`; the event ending,

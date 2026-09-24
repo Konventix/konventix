@@ -92,12 +92,14 @@ reading either.
   is its buyer's, offered on the registration page only. The ticket page
   offers its own ticket and nothing more, and hands `registrationId` to
   the manager alone. The claim link's signed URL serves both the
-  landing page (GET) and the claim (POST). On the live hub the same code is
-  the `admission.my-ticket` card (`Hub\MyTicketCard`, registered as a
-  Platform `HubCard` at boot, D-HUB-05): the scan code, who it admits as
-  what, and the one sentence that says whether they may walk back in —
-  always `IssueAdmissionToken::current()`, never `rotate()`, because
-  opening the hub must not invalidate a code already on screen or on paper.
+  landing page (GET) and the claim (POST). The live hub carries no ticket
+  card and no QR at all (operator decision 2026-09-24, confirmed twice,
+  #341 — a scan code everybody standing around can see is unsafe): only
+  the `admission.my-ticket-link` link (`Hub\MyTicketLink`, registered as a
+  Platform `HubLink` at boot, D-HUB-05), pointing at this page. Removing
+  the card also removed the hub's own `IssueAdmissionToken::current()`
+  call — opening `/live` no longer mints an entrance token (#310's hub
+  half; the ticket page above still does, on its own request).
 - **`Models\AdmissionSeat`** (`admission_seats`) — which place an admission
   sits on, projected from Resources' `ResourceBookingConfirmed`/`Released`
   once they name an admission (#292 §5); the ticket page and the PDF name

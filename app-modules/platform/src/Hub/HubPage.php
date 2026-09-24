@@ -106,11 +106,11 @@ final class HubPage
      *
      * Platform cannot vet a foreign module's payload — it does not know what
      * the closure reads or what it may throw, and by ADR-0003 it must not
-     * care. So the shell holds the guarantee instead: a brand whose entrance
-     * signing key has been retired makes `IssueAdmissionToken` refuse to sign
-     * and `admission.my-ticket` throw, and without this the event-day page
-     * would 500 for everyone on that brand — including the `Hilfe` link that
-     * is the participant's only way to say so.
+     * care. So the shell holds the guarantee instead: a card or link whose
+     * closure throws for any reason of its own is dropped rather than
+     * taking the whole page down, and without this the event-day page would
+     * 500 for everyone on that brand — including the `Hilfe` link that is
+     * the participant's only way to say so.
      *
      * A dropped card is not a blank card: the page renders without it, the
      * same way a component name nothing ships under renders nothing. The
