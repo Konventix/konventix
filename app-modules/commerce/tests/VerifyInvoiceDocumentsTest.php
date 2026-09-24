@@ -88,8 +88,12 @@ it('fails and names a missing document', function (): void {
 
     $this->artisan('commerce:verify-invoice-documents')
         ->expectsOutputToContain('1 checked, 1 missing, 0 orphan')
-        ->expectsOutputToContain($invoice->invoice_number)
-        ->expectsOutputToContain('brand/2026/INV-2026-00002.pdf')
+        // One substring for the one "Missing …" line: `expectsOutputToContain`
+        // registers a Mockery expectation per substring, and a written line
+        // satisfies only the first expectation that matches it — two
+        // substrings from the same line leave the second one unmet
+        // (pipeline 13748).
+        ->expectsOutputToContain('Missing invoice '.$invoice->invoice_number.': brand/2026/INV-2026-00002.pdf')
         ->assertFailed();
 });
 
