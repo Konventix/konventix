@@ -83,7 +83,31 @@ const providerError = computed(() => page.props.errors.provider);
                             v-if="account.linked"
                             class="text-xs text-text-muted"
                         >
-                            {{ account.nickname ?? $t('Connected') }}
+                            <!--
+                                The id stands in for a missing nickname, and
+                                the profile link lets the holder check which
+                                Steam account this is (#349).
+                            -->
+                            <a
+                                v-if="account.profileUrl"
+                                :href="account.profileUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-text-muted underline underline-offset-2 hover:text-text"
+                            >
+                                {{
+                                    account.nickname ??
+                                    account.providerUserId ??
+                                    $t('Connected')
+                                }}
+                            </a>
+                            <template v-else>
+                                {{
+                                    account.nickname ??
+                                    account.providerUserId ??
+                                    $t('Connected')
+                                }}
+                            </template>
                             <span v-if="account.linkedAt">
                                 ·
                                 {{
@@ -119,7 +143,7 @@ const providerError = computed(() => page.props.errors.provider);
 
                     <Form
                         v-if="account.linked && account.canUnlink"
-                        v-bind="destroy(account.provider)"
+                        v-bind="destroy.form(account.provider)"
                         v-slot="{ processing }"
                     >
                         <Button

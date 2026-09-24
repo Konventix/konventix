@@ -1459,6 +1459,8 @@ declare namespace Konventix {
                 readonly avatarUrl: string | null;
                 readonly linkedAt: string | null;
                 readonly canUnlink: boolean;
+                readonly providerUserId: string | null;
+                readonly profileUrl: string | null;
             };
             export type MergeUserAccountData = {
                 readonly email: string;

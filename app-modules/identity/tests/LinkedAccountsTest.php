@@ -25,6 +25,8 @@ it('lists every registered provider, linked or not', function (): void {
             ->where('accounts.0.provider', 'steam')
             ->where('accounts.0.label', 'Steam')
             ->where('accounts.0.linked', false)
+            ->where('accounts.0.providerUserId', null)
+            ->where('accounts.0.profileUrl', null)
             ->where('hasPassword', true));
 });
 
@@ -110,20 +112,33 @@ it('allows a passwordless account holding two identities to drop one', function 
     expect($user->socialIdentities()->count())->toBe(1);
 });
 
-it('does not expose the provider identifier to the settings page', function (): void {
+/**
+ * #349: an identity without a nickname (an Eventula import, or a login from
+ * before the nickname was copied) used to read only "Connected", so nobody
+ * could tell *which* Steam account was attached. The page now shows the
+ * SteamID64 and links the public profile. It is the account holder's own
+ * identifier, shown to them alone on their own settings page.
+ */
+it('names a linked Steam account by its SteamID64 and links its profile', function (): void {
     $this->withBrand();
 
     $user = User::factory()->create(['password' => Hash::make('secret-password')]);
     SocialIdentity::factory()->for($user)->create([
         'provider' => 'steam',
         'provider_user_id' => '76561198000000777',
+        'nickname' => null,
     ]);
 
-    $response = $this->actingAs($user)->get('http://localhost/settings/linked-accounts');
-
-    // A SteamID64 identifies a natural person. The page has no use for it, so
-    // it does not travel — it belongs in the GDPR export instead.
-    expect($response->getContent())->not->toContain('76561198000000777');
+    $this->actingAs($user)
+        ->get('http://localhost/settings/linked-accounts')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('accounts.0.linked', true)
+            ->where('accounts.0.nickname', null)
+            ->where('accounts.0.providerUserId', '76561198000000777')
+            // Steam's public profile of a SteamID64 is
+            // https://steamcommunity.com/profiles/ followed by the id itself.
+            ->where('accounts.0.profileUrl', 'https://steamcommunity.com/profiles/76561198000000777'));
 });
 
 /**

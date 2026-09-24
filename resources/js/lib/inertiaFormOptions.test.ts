@@ -93,6 +93,26 @@ describe('Inertia <Form> visit options', () => {
         expect(offenders).toEqual([]);
     });
 
+    /**
+     * #349: a Wayfinder route call is `{ url, method }`, and `<Form>` reads
+     * `action`. Bound bare, the form submits to the page's own URL instead —
+     * a 405 wherever that URL does not also take the form's method. Only the
+     * `.form()` variant is `{ action, method }`.
+     */
+    it('binds every <Form> to a route’s .form() variant', () => {
+        const offenders = Object.entries(sources).flatMap(([path, source]) =>
+            formOpeningTags(source)
+                .map((tag) => /\sv-bind="([^"]*)"/.exec(tag)?.[1])
+                .filter(
+                    (bound): bound is string =>
+                        bound !== undefined && !bound.includes('.form('),
+                )
+                .map((bound) => `${path}: ${bound.trim()}`),
+        );
+
+        expect(offenders).toEqual([]);
+    });
+
     it('keeps the seat picker scrolled where it was after a save (#317)', () => {
         const seatPickForm =
             sources[
