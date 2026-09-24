@@ -24,7 +24,7 @@ it('registers the four launch contributions', function (): void {
 
     $keys = app(HubRegistry::class)->all()->pluck('key')->all();
 
-    expect($keys)->toContain('admission.my-ticket', 'content.announcements', 'resources.my-seat', 'support.help');
+    expect($keys)->toContain('admission.my-ticket-link', 'content.announcements', 'resources.my-seat', 'support.help');
 });
 
 /**

@@ -41,6 +41,14 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     (e: 'togglePin'): void;
+    /**
+     * Fired on every click of the link itself, including the currently
+     * active page: Inertia forces `replace` for a same-URL visit and skips
+     * the `navigate` event for it (`@inertiajs/core`'s `Page.set()`), so a
+     * tap of the active item never reaches a `router.on('navigate')`
+     * handler — the console's mobile sheet needs this instead to close.
+     */
+    (e: 'activate'): void;
 }>();
 
 const { isCurrentUrl } = useCurrentUrl();
@@ -60,6 +68,7 @@ const isActive = computed(() => isCurrentUrl(props.url));
                 :is="external ? 'a' : Link"
                 :href="url"
                 :aria-current="isActive ? 'page' : undefined"
+                @click="emit('activate')"
             >
                 <component :is="icon" />
                 <span>{{ label }}</span>

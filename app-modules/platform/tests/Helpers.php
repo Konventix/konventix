@@ -101,8 +101,8 @@ function operatorWithThemeAdmin(array $capabilities = ['platform.access-admin', 
  * `$admissionId` defaults to an invented ULID, which is all a test about
  * the *context* needs. A test that renders the hub against the real
  * registry passes a real admission's id instead: since D-HUB-05 the
- * `admission.my-ticket` card looks that admission up, and an id nobody
- * issued would be dropped by `HubPage`'s guard rather than rendered.
+ * `admission.my-ticket-link` link looks that admission up, and an id
+ * nobody issued withdraws the link (`HubLink`) rather than offering it.
  */
 function hubAdmitted(string $brandId, string $userId, string $eventId, string $admittedAt = '2026-10-16T18:00:00Z', ?string $admissionId = null): ParticipantAdmitted
 {

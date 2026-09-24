@@ -33,6 +33,14 @@ const props = withDefaults(
 const emit = defineEmits<{
     (e: 'unpin', favorite: AdminFavorite): void;
     (e: 'reorder', ids: string[]): void;
+    /**
+     * Fired on every click of a favorite's own link, including the
+     * currently active page: Inertia forces `replace` for a same-URL visit
+     * and skips the `navigate` event for it, so a tap of the active item
+     * never reaches a `router.on('navigate')` handler — the console's
+     * mobile sheet needs this instead to close.
+     */
+    (e: 'activate'): void;
 }>();
 
 const { isCurrentUrl } = useCurrentUrl();
@@ -110,6 +118,7 @@ const {
                         :is="externalUrls.has(favorite.url) ? 'a' : Link"
                         :href="favorite.url"
                         draggable="false"
+                        @click="emit('activate')"
                     >
                         <span>{{ $t(favorite.label) }}</span>
                     </component>

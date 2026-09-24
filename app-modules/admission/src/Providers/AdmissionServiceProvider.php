@@ -15,7 +15,6 @@ use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
-use Konventix\Admission\Data\MyTicketCardData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
@@ -29,7 +28,7 @@ use Konventix\Admission\Events\ConsoleCheckInRecorded;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
-use Konventix\Admission\Hub\MyTicketCard;
+use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
@@ -69,7 +68,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
-use Konventix\Platform\Hub\HubCard;
+use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -368,17 +367,20 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The first thing an admitted participant wants on the day (D-HUB-05):
-     * the code the door scans. Registered unconditionally at boot like the
-     * navigation entry above — `HubRegistry` gates by module activation and
-     * viewer capability when the hub renders (ADR-0003), and this module is
-     * Core, so the gate is a formality it still goes through.
+     * The first thing an admitted participant wants on the day (D-HUB-05)
+     * is a way to their ticket, not the ticket itself: the operator decided
+     * 2026-09-24 (#341) that no QR sits on the hub at all — a code
+     * everybody standing around can see is unsafe, and a plain link to the
+     * ticket page is not a card. Registered unconditionally at boot like
+     * the navigation entry above — `HubRegistry` gates by module activation
+     * and viewer capability when the hub renders (ADR-0003), and this
+     * module is Core, so the gate is a formality it still goes through.
      *
-     * No `permission`, and none is missing: the card is built from the
+     * No `permission`, and none is missing: the link is built from the
      * member's *own* hub access, which is not a capability anybody can be
      * granted — the same reasoning `registerNavigation()` gives above.
      *
-     * `static fn`, and `MyTicketCard` resolved inside it: the registry is a
+     * `static fn`, and `MyTicketLink` resolved inside it: the registry is a
      * singleton that outlives the request under Octane, and a closure
      * capturing `$this` would pin this provider — with its container — in
      * the worker's memory (`.ai/rules/providers.md`). `SlotRegistry`'s
@@ -386,12 +388,12 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      */
     protected function registerHub(): void
     {
-        $this->app->make(HubRegistry::class)->add(new HubCard(
+        $this->app->make(HubRegistry::class)->add(new HubLink(
             module: 'admission',
-            key: 'admission.my-ticket',
+            key: 'admission.my-ticket-link',
             label: 'My ticket',
-            component: 'admission/hub/MyTicketCard',
-            payload: static fn (ActiveEventData $event, Authenticatable $user): MyTicketCardData => app(MyTicketCard::class)($event, $user),
+            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => app(MyTicketLink::class)($event, $user),
+            icon: 'ticket',
             order: 10,
         ));
     }

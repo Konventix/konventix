@@ -82,6 +82,39 @@ it('saves tracks, locations and an item in one submit', function (): void {
 });
 
 /**
+ * #335: the editor's own bug was the client keeping `id: null` in its form
+ * after a save that the server had already assigned an id to, so the next
+ * save posted `null` again. `SaveTracks` upserts by id (its docblock), so
+ * the fix is entirely in the client re-seeding from the response — this
+ * pins the server half of that contract: replaying the id the first save
+ * returned updates the same row rather than deleting it and creating a
+ * new one, which is what the client now does on every successful save.
+ */
+it('does not duplicate a track when the same payload is saved twice with the ids the first save returned', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda');
+    $event = agendaPublishedEvent($brand);
+    [$operator, $admin] = agendaAdminOperator($brand);
+
+    $console = $this->actingAs($admin);
+
+    $console->put("http://{$operator->admin_host}/admin/events/{$event->getKey()}/agenda", [
+        'tracks' => [['id' => null, 'name' => 'Bühne', 'position' => 1]],
+        'locations' => [],
+    ])->assertRedirect();
+
+    $track = Track::withoutBrandScope()->where('event_id', $event->getKey())->sole();
+
+    $console->put("http://{$operator->admin_host}/admin/events/{$event->getKey()}/agenda", [
+        'tracks' => [['id' => $track->getKey(), 'name' => 'Bühne', 'position' => 1]],
+        'locations' => [],
+    ])->assertRedirect();
+
+    expect(Track::withoutBrandScope()->where('event_id', $event->getKey())->count())->toBe(1)
+        ->and(Track::withoutBrandScope()->whereKey($track->getKey())->exists())->toBeTrue();
+});
+
+/**
  * `agenda_tracks` and `agenda_locations` are both unique on
  * (event_id, name), and a unique violation inside the Action's transaction
  * would be a 500 *and* the loss of every other rename and reorder in the

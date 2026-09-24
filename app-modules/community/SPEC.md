@@ -153,6 +153,25 @@ with the IP as the fallback:
 - ~~Chat transport~~ — closed by ADR-0021/ADR-0025 (Reverb, one application
   per brand), as ADR-0067's consequences note; the shoutbox broadcasts on a
   private per-room channel.
+- A dropped socket freezing the wall (#340) — the client
+  (`useShoutboxWall.ts`) no longer waits on the channel forever: a
+  `pusher:subscription_error`, ten seconds with no `subscribed`, or no
+  Reverb key on the page at all each flip its `pushState` to `down` and
+  start polling for new lines every 15 seconds while the tab is visible, and
+  the wall shows a muted line saying so. `subscribed` firing later — the
+  first subscription or any reconnect — flips it back and stops the poll.
+  The actual #340 root cause was the key read itself
+  (`resources/js/lib/reverbKey.ts`): it read the Reverb key from
+  `#app[data-page]`, but Inertia v3 puts the payload in `<script
+  data-page>`, so every page ran keyless until that read was fixed. This
+  does not cover every drop, though: a socket that goes away *after*
+  subscribing fires no channel event, so `pushState` stays `up` and the
+  wall goes quiet with no status line until pusher's own reconnect
+  resubscribes it — that catch-up, not a detected drop, is what ends the
+  freeze, and it is pre-existing behaviour this round did not change.
+  `BroadcastToRoom` logs a `Shoutbox broadcast failed` warning beside its
+  `outcome=failed` metric, so the server side of an outage shows up without
+  a metric query.
 - ~~Moderation obligations and retention~~ — settled for the shoutbox by
   D-COM-05: messages, mutes and reports are deleted 30 days after
   `EventConcluded`, the room row stays as a tombstone, and GDPR export and

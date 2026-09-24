@@ -2,7 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Menu, X } from '@lucide/vue';
 import { transChoice } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import BrandMenuDesktop from '@/components/BrandMenuDesktop.vue';
 import BrandMenuMobile from '@/components/BrandMenuMobile.vue';
@@ -19,6 +19,7 @@ import {
 import UserInfo from '@/components/UserInfo.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { livePillFor } from '@/lib/livePill';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { home, login, register } from '@/routes';
@@ -99,6 +100,35 @@ const NotificationBell = resolveRegisteredComponent(
 function handleLogout(): void {
     router.flushAll();
 }
+
+/**
+ * The topbar is inside a persistent layout (`resources/js/app.ts`), so it
+ * survives every visit — an open mobile menu would otherwise stay open
+ * across a navigation that should have closed it.
+ */
+let closeHandlers: ReturnType<typeof closeOnNavigate> | null = null;
+
+/**
+ * Every tap inside the mobile menu (a nav item, the live pill, a brand-menu
+ * or account-menu entry, sign in/up) closes through this instead of setting
+ * `mobileMenuOpen` directly — most taps navigate, but a tap on the
+ * currently active item does not, and only `closeFromTap` hands focus to
+ * `#main-content` for that case too (#343 I1).
+ */
+function closeMobileMenuFromTap(): void {
+    closeHandlers?.closeFromTap();
+}
+
+onMounted(() => {
+    closeHandlers = closeOnNavigate(router, {
+        isOpen: () => mobileMenuOpen.value,
+        close: () => {
+            mobileMenuOpen.value = false;
+        },
+    });
+
+    onUnmounted(closeHandlers.off);
+});
 </script>
 
 <template>
@@ -144,6 +174,7 @@ function handleLogout(): void {
                         :href="livePill.href"
                         data-test="live-pill"
                         class="rounded-lg px-3 py-2 text-sm font-medium text-text"
+                        @click="closeMobileMenuFromTap"
                     >
                         <span
                             class="mr-1 inline-block size-2 rounded-full"
@@ -165,6 +196,7 @@ function handleLogout(): void {
                         "
                         :aria-label="navItemAriaLabel(item)"
                         class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
+                        @click="closeMobileMenuFromTap"
                     >
                         {{ item.label }}
                         <span
@@ -176,7 +208,10 @@ function handleLogout(): void {
                         </span>
                     </component>
 
-                    <BrandMenuMobile :entries="brandMenu" />
+                    <BrandMenuMobile
+                        :entries="brandMenu"
+                        @close="closeMobileMenuFromTap"
+                    />
 
                     <template v-if="user">
                         <span class="my-2 border-t border-border" />
@@ -184,18 +219,21 @@ function handleLogout(): void {
                             :user="user"
                             variant="plain"
                             @logout="handleLogout"
+                            @close="closeMobileMenuFromTap"
                         />
                     </template>
                     <template v-else>
                         <Link
                             :href="login()"
                             class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
+                            @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Log in') }}
                         </Link>
                         <Link
                             :href="register()"
                             class="rounded-lg bg-accent px-4 py-2.5 text-center text-sm font-medium text-on-accent hover:bg-accent/90"
+                            @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Sign up') }}
                         </Link>

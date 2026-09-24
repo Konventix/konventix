@@ -23,6 +23,9 @@ A person's own zone is `users.timezone`, shared as `auth.user.timezone`; `null` 
 
 A controller or Data class sends an instant as `toIso8601String()` and a calendar date as `toDateString()`. `toDateTimeString()` is neither: it drops the offset, the browser reads the digits as local time, and the reader's zone is applied a second time on top.
 
+## Persistent layouts keep menu state — close menus on `router.on('navigate')`
+`AppTopbarLayout` and `AdminLayout` are persistent Inertia layouts (`resources/js/app.ts`), so a mobile menu open when a visit lands is still open on the next page; register the close (and, guarded for SSR, the focus move to `#main-content`) on `navigate` — a landed visit — never `start`, which also fires for a visit that gets cancelled. `resources/js/lib/closeOnNavigate.ts` is the shared helper (#343): it returns `{ off, closeFromTap }`, not a bare cleanup function. Wire every tap inside the menu itself (`@click`/`@close`/`@activate` on its links) through `closeFromTap`, not a direct `menuOpen = false` — Inertia skips `navigate` for a same-URL visit (a tap on the currently active item), so that path is the only place focus ever moves for it, on `nextTick`; a tap that does go on to navigate still lands on `#main-content` exactly once, because the same pending-focus flag is what the `navigate` handler checks first.
+
 ## Regenerate Wayfinder with --with-form or you silently delete `.form` everywhere
 `vite.config.ts` configures `wayfinder({ formVariants: true })`, but
 `php artisan wayfinder:generate` on its own does NOT generate them: it

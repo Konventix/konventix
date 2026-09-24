@@ -12,22 +12,31 @@ import { mergeAll, newestId, oldestId, remove, upsert } from './wall';
  * dropped socket, the optimistic compose box and the refusal countdown.
  *
  * **The channel is the notification bell's path** (`useNotificationInbox`):
- * `echo().private(…)` on the brand's Reverb app, skipped where there is no
- * key, and guarded so a page whose realtime is broken still shows the lines
- * it was rendered with.
+ * `echo().private(…)` on the brand's Reverb app, guarded so a page whose
+ * realtime is broken still shows the lines it was rendered with.
  *
- * **A dropped socket must not freeze the wall silently.** Every time the
- * room channel reports `subscribed` — the first subscription, which catches
- * what was posted between the server render and the subscription even when
- * the socket itself was already open (the bell opens it on every page), and
- * every re-subscription pusher makes after a reconnect — the wall asks for
- * everything after the newest line it holds, plus every removal since its
- * last answer (`syncedAt`), so a line it already showed does not survive a
- * removal it missed. Removals come back in the broadcast's own tombstone
- * shape. A mount onto a channel another holder already subscribed catches
- * up once by itself, since `subscribed` will not fire again for it.
+ * **A dropped socket must not freeze the wall silently (#340).** Every time
+ * the room channel reports `subscribed` — the first subscription, which
+ * catches what was posted between the server render and the subscription
+ * even when the socket itself was already open (the bell opens it on every
+ * page), and every re-subscription pusher makes after a reconnect — the wall
+ * asks for everything after the newest line it holds, plus every removal
+ * since its last answer (`syncedAt`), so a line it already showed does not
+ * survive a removal it missed. Removals come back in the broadcast's own
+ * tombstone shape. A mount onto a channel another holder already subscribed
+ * catches up once by itself, since `subscribed` will not fire again for it.
  * Overlapping requests for a catch-up collapse into one run plus at most one
  * follow-up.
+ *
+ * **`pushState` names what used to be silent.** `echo()` itself throwing (no
+ * usable Reverb key), a `pusher:subscription_error`, or ten seconds with no
+ * `subscribed` at all each flip it to `'down'` and start a 15 s poll —
+ * `catchUp()` while the tab is visible — instead of leaving the wall frozen
+ * until a reload; a page with no Reverb key on it at all (`page.props.reverb
+ * .key` empty) starts `'down'` outright. `subscribed` firing later, the
+ * first time or on any reconnect, flips it back to `'up'` and stops the
+ * poll. The caller renders a muted line under the wall while it reads
+ * `'down'`.
  *
  * **Optimistic, then reconciled** (design §8): a sent line shows at once as
  * pending; the server's answer replaces it with the real line, the
@@ -67,6 +76,15 @@ const FIRST_ULID = '00000000000000000000000000';
 
 /** A catch-up that keeps finding more stops here and waits for the next reconnect. */
 const MAX_CATCH_UP_PAGES = 10;
+
+/** How long a fresh subscription has to confirm before the wall assumes the push is down (#340). */
+const SUBSCRIBE_GRACE_MS = 10_000;
+
+/** How often the wall polls for missed lines while the push is down (#340). */
+const POLL_INTERVAL_MS = 15_000;
+
+/** Whether the room's private channel is delivering broadcasts right now. */
+export type PushState = 'up' | 'down';
 
 /**
  * Channels are shared per page: the card and the room are never mounted
@@ -136,6 +154,17 @@ export function useShoutboxWall(
     /** Seconds until a timed hold lifts; null while none is counting. */
     const remaining = ref<number | null>(wall.retryAfterSeconds);
 
+    /**
+     * The client fallback (#340): a dropped socket must not freeze the wall
+     * silently. This flips to `'down'` on a channel error, when `subscribed`
+     * never fires within the grace window, or when the page carries no
+     * Reverb key at all, and back to `'up'` once `subscribed` fires — the
+     * first subscription or any later reconnect.
+     */
+    const pushState = ref<PushState>('up');
+
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let subscribeTimeout: ReturnType<typeof setTimeout> | null = null;
     let countdown: ReturnType<typeof setInterval> | null = null;
     let sequence = 0;
 
@@ -332,8 +361,67 @@ export function useShoutboxWall(
     /** False once unmounted: a shared channel keeps this callback. */
     let active = true;
 
+    function stopPolling(): void {
+        if (pollTimer !== null) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    /** `catchUp()` every 15 s while the push is down and the tab is visible. */
+    function startPolling(): void {
+        if (pollTimer !== null) {
+            return;
+        }
+
+        pollTimer = setInterval(() => {
+            if (
+                pushState.value !== 'up' &&
+                document.visibilityState === 'visible'
+            ) {
+                void catchUp();
+            }
+        }, POLL_INTERVAL_MS);
+    }
+
+    function clearSubscribeTimeout(): void {
+        if (subscribeTimeout !== null) {
+            clearTimeout(subscribeTimeout);
+            subscribeTimeout = null;
+        }
+    }
+
+    /**
+     * A channel error, a subscription that never confirmed within the grace
+     * window, or no Reverb key at all. `warn` is false only for the last
+     * case — there is nothing wrong to report, the page simply has no push
+     * to try.
+     */
+    function goDown(warn: boolean): void {
+        clearSubscribeTimeout();
+
+        if (pushState.value !== 'down') {
+            pushState.value = 'down';
+
+            if (warn) {
+                console.warn(
+                    'Shoutbox: the live channel is down; polling for new lines instead.',
+                );
+            }
+        }
+
+        startPolling();
+    }
+
+    function goUp(): void {
+        clearSubscribeTimeout();
+        pushState.value = 'up';
+        stopPolling();
+    }
+
     const onSubscribed = (): void => {
         if (active) {
+            goUp();
             void catchUp();
         }
     };
@@ -348,6 +436,10 @@ export function useShoutboxWall(
         const reverb = page.props.reverb as { key?: string | null } | undefined;
 
         if (!reverb?.key) {
+            // No brand Reverb app on this page (#340): there is nothing to
+            // subscribe to, but the reader still deserves fresh lines.
+            goDown(false);
+
             return;
         }
 
@@ -359,12 +451,35 @@ export function useShoutboxWall(
             echo()
                 .private(name)
                 .subscribed(onSubscribed)
+                .error(() => {
+                    if (active) {
+                        goDown(true);
+                    }
+                })
                 .listen('.shoutbox.message.posted', onPosted)
                 .listen('.shoutbox.message.removed', onRemoved);
             holders.set(name, (holders.get(name) ?? 0) + 1);
             subscribed = true;
-        } catch {
-            // No push on this page; the rendered lines stand.
+
+            // A holder that finds the channel already subscribed never sees
+            // `subscribed` fire again for it — nothing to time out.
+            if (!alreadyHeld) {
+                // Reaching this callback at all means `subscribed` did not
+                // fire in time: `goUp()` clears this timer the moment it does.
+                subscribeTimeout = setTimeout(() => {
+                    subscribeTimeout = null;
+
+                    if (active) {
+                        goDown(true);
+                    }
+                }, SUBSCRIBE_GRACE_MS);
+            }
+        } catch (error) {
+            // `echo()` itself throws when Echo was never configured with a
+            // usable key (#340) — no push on this page, so poll instead of
+            // freezing silently.
+            console.error('Shoutbox: realtime unavailable', error);
+            goDown(true);
         }
 
         if (alreadyHeld) {
@@ -375,6 +490,8 @@ export function useShoutboxWall(
     onBeforeUnmount(() => {
         active = false;
         stopCountdown();
+        stopPolling();
+        clearSubscribeTimeout();
 
         if (!subscribed) {
             return;
@@ -407,6 +524,7 @@ export function useShoutboxWall(
         refusal,
         remaining,
         canWrite,
+        pushState,
         post,
         loadOlder,
     };

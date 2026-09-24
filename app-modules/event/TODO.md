@@ -30,6 +30,18 @@
 
 ## Done
 
+- [x] The console header's live pill (#342). A second, independent
+      registration on `ConsoleEventSources` (`addRunning()`/`runningFor()`,
+      alongside the event selector's `add()`/`eventsFor()`) — this module's
+      own contribution restricts `running`-state events to the admin host's
+      operator by reading `Brand::where('operator_id', …)` itself, since
+      Platform hands the closure `null` (every brand, not just the picked
+      one) and there is no ambient brand to scope it with (ADR-0029).
+      Rendered in `AppSidebarHeader.vue` as one `Live: {name}` pill per
+      running event, linking to `admin.events.show`. Operator decision
+      2026-09-24: several at once is expected to stay rare, so there is no
+      ">3 collapses to a count" behaviour — the header just wraps.
+
 - [x] Legacy slug for the cutover (#309). `events.legacy_slug`, nullable,
       unique per brand; `Actions\Concerns\GuardsEventSlugs` makes `slug` and
       `legacy_slug` one namespace per brand (a legacy slug never equals any

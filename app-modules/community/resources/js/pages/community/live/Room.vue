@@ -48,6 +48,7 @@ const {
     refusal,
     remaining,
     canWrite,
+    pushState,
     post,
     loadOlder,
 } = useShoutboxWall(props.room.wall, {
@@ -235,6 +236,18 @@ function statusLabel(
                     :max-length="props.room.wall.maxLength"
                     :send="post"
                 />
+
+                <p
+                    v-if="pushState === 'down'"
+                    class="text-xs text-text-muted"
+                    role="status"
+                >
+                    {{
+                        $t(
+                            'Live updates are paused; new messages appear every few seconds.',
+                        )
+                    }}
+                </p>
             </section>
 
             <aside

@@ -89,14 +89,6 @@ declare namespace Konventix {
                 readonly invite: Konventix.Admission.Data.InviteStateData | null;
                 readonly seat: Konventix.Admission.Data.TicketSeatData | null;
             };
-            export type MyTicketCardData = {
-                readonly admissionId: string;
-                readonly eventName: string | null;
-                readonly role: string;
-                readonly qrSvg: string;
-                readonly ticketUrl: string;
-                readonly reentryHint: string;
-            };
             export type MyTicketData = {
                 readonly id: string;
                 readonly eventId: string;

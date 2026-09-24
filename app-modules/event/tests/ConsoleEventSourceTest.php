@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Inertia\Testing\AssertableInertia;
+use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleEventSources;
 
 /**
@@ -29,4 +32,59 @@ it('lists unarchived events for the console, newest first, narrowed by brand', f
         ->and(array_column($all, 'id'))->not->toContain(Event::withoutBrandScope()->where('name', 'Gone')->value('id'))
         ->and(array_column($mine, 'name'))->toBe(['SXLan 2026', 'SXLan 2025'])
         ->and($mine[0]['brandId'])->toBe($sxlan->getKey());
+});
+
+/**
+ * The console header's live pill (#342): a second, independent contribution
+ * on the same registry, shared as `admin.selection.running`
+ * (`HandleInertiaRequests::consoleSelection()`). Brand-owned rows are
+ * created before the admin-host request that reads them — such a request
+ * resolves no brand and `BrandScope` hardens brand-owned queries to nothing
+ * (ADR-0029, .ai/rules/tests.md) — and `eventsAdminOperator()`
+ * (`tests/Helpers.php`) is the shared operator/admin fixture every console
+ * test in this module already uses.
+ */
+it('lists a running event of the operator in the console shell props', function (): void {
+    [$operator, $admin] = eventsAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+
+    app(BrandContext::class)->set($brand);
+    $event = Event::factory()->create(['name' => 'SXLan 2026', 'state' => EventLifecycleState::Running]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.eventsadmin.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->count('admin.selection.running', 1)
+            ->where('admin.selection.running.0.id', $event->getKey())
+            ->where('admin.selection.running.0.name', 'SXLan 2026')
+            ->where('admin.selection.running.0.brandId', $brand->getKey())
+            ->where('admin.selection.running.0.slug', $event->slug));
+});
+
+it('lists nothing when no event is running', function (): void {
+    [$operator, $admin] = eventsAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+
+    app(BrandContext::class)->set($brand);
+    Event::factory()->create(['state' => EventLifecycleState::Published]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.eventsadmin.test/admin')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.selection.running', []));
+});
+
+it('never lists another operator\'s running event', function (): void {
+    [, $admin] = eventsAdminOperator();
+    $stranger = Operator::factory()->create();
+    $strangerBrand = Brand::factory()->for($stranger)->create();
+
+    app(BrandContext::class)->set($strangerBrand);
+    Event::factory()->create(['name' => 'Stranger LAN', 'state' => EventLifecycleState::Running]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.eventsadmin.test/admin')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.selection.running', []));
 });

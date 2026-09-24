@@ -30,7 +30,7 @@ const props = defineProps<Props>();
 /** `WallReader::CARD_LINES` — what the server opened the card with. */
 const CARD_LINES = 5;
 
-const { entries, pending, refusal, remaining, canWrite, post } =
+const { entries, pending, refusal, remaining, canWrite, pushState, post } =
     useShoutboxWall(props.wall, {
         messages: props.messagesUrl,
         post: props.postUrl,
@@ -71,6 +71,18 @@ const { entries, pending, refusal, remaining, canWrite, post } =
             :max-length="props.wall.maxLength"
             :send="post"
         />
+
+        <p
+            v-if="pushState === 'down'"
+            class="text-xs text-text-muted"
+            role="status"
+        >
+            {{
+                $t(
+                    'Live updates are paused; new messages appear every few seconds.',
+                )
+            }}
+        </p>
 
         <Link
             :href="props.roomUrl"

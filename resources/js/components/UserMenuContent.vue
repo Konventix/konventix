@@ -32,7 +32,7 @@ type Props = {
 
 const { variant = 'menu' } = defineProps<Props>();
 
-const emit = defineEmits<{ logout: [] }>();
+const emit = defineEmits<{ logout: []; close: [] }>();
 
 const page = usePage();
 
@@ -102,6 +102,7 @@ const entries = computed(() => [
             :key="entry.label"
             :href="entry.href"
             class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
+            @click="emit('close')"
         >
             <component :is="entry.icon" class="size-4" />
             {{ entry.label }}
@@ -111,7 +112,12 @@ const entries = computed(() => [
             as="button"
             data-test="logout-button"
             class="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
-            @click="emit('logout')"
+            @click="
+                () => {
+                    emit('logout');
+                    emit('close');
+                }
+            "
         >
             <LogOut class="size-4" />
             {{ $t('Log out') }}

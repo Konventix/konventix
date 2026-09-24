@@ -26,9 +26,9 @@ final class HubCard
 {
     /**
      * @param  string  $module  the owning module, used to gate visibility (ADR-0003)
-     * @param  string  $key  stable identifier the operator's layout refers to — 'admission.my-ticket'
+     * @param  string  $key  stable identifier the operator's layout refers to — 'content.announcements'
      * @param  string  $label  translation key or literal label
-     * @param  string  $component  the Vue component that renders the card — 'admission/hub/MyTicketCard'
+     * @param  string  $component  the Vue component that renders the card — 'content/hub/AnnouncementsCard'
      * @param  Closure(ActiveEventData, Authenticatable): Data  $payload  the card's props for this member at this event
      * @param  string|null  $permission  capability required to see the card (ADR-0013)
      * @param  int  $order  lower sorts first

@@ -453,11 +453,19 @@ for a changed generator and nothing else.
 ## Live hub
 
 While an event runs, a participant who has been let in at the door gets a
-**pill in the topbar** and a page at `/live` — their ticket, the event's
-announcements, their seat and the help dialog (design
+**pill in the topbar** and a page at `/live` — a link to their ticket, the
+event's announcements, their seat and the help dialog (design
 `docs/superpowers/specs/2026-09-22-event-hub-design.md`). Access is presence,
 not a permission: nobody grants it and nobody has to revoke it. It appears on
 the first accepted `in` scan and goes away on its own.
+
+The hub itself carries no ticket card and no QR (operator decision
+2026-09-24, confirmed twice, #341): a scan code visible to everybody
+standing around is unsafe, so `/live` offers only a plain "My ticket" link
+to `/my/tickets/{admission}`, which renders the QR on its own page. Opening
+the hub no longer mints an entrance token either, since nothing on it reads
+the token any more — the ticket page still mints one on its own request
+(#310's hub half).
 
 Two things run it. **Admission** owns who is inside: an accepted scan writes
 `admission_event_presence` and emits `ParticipantAdmitted`; the event ending,
@@ -606,6 +614,12 @@ means a participant is looking at a gap — the matching `Log::error` names the
 card key, and `KonventixErrorsLogged` is what pages for it. Admission's side
 is `konventix_admission_hub_access_total{brand,outcome}`, with `outcome`
 `admitted` or one of the four end reasons.
+
+**The console has its own, unrelated pill** (#342): the operator-console
+header shows a `Live: {name}` pill for every event in `running` state across
+any of the operator's brands, linking to that event's dashboard — sourced
+from Event's own contribution to `ConsoleEventSources::runningFor()`, never
+from `platform_hub_access`.
 
 ## Programme
 
@@ -798,6 +812,25 @@ its `closed_at` is empty, and leaves it empty for an event that has neither
 concluded nor been cancelled. The next daily sweep deletes the room's
 contents once 30 days have passed since that instant — at once, if they
 already have.
+
+**A dropped push channel polls instead of freezing (#340).** The wall
+(`useShoutboxWall.ts`) marks its channel down — and starts asking for new
+lines every 15 seconds while the tab stays visible — on a
+`pusher:subscription_error`, on ten seconds with no `subscribed` at all, or
+outright when the page carries no Reverb key; it reverts and stops polling
+the moment `subscribed` fires, the first time or on a reconnect. The real
+#340 root cause was `resources/js/lib/reverbKey.ts` reading the Reverb key
+from `#app[data-page]`, which Inertia v3 no longer populates — the payload
+moved to `<script data-page>` — so the page ran keyless until that read was
+fixed; after 0.10.1 a visible "Live-Updates sind pausiert" line on dev means
+the push really is down, not that the key never arrived. The reader sees a
+muted line under the wall the whole time it is down
+("Live-Updates sind pausiert; neue Nachrichten erscheinen alle paar
+Sekunden."). On the server, a broadcast that fails leaves both a
+`community_shoutbox_broadcasts_total{outcome="failed"}` count and a
+`Shoutbox broadcast failed` warning (`room_id`, `brand_id`, `failure` —
+the exception class) in the web pod's log, so an outage shows up without a
+metric query.
 
 **GDPR.** Community's handler exports the subject's own lines (removed ones
 too), the reports they filed, the mutes held against them and their

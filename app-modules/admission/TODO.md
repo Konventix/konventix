@@ -270,6 +270,11 @@
       is `resources/js/components/hub/MyTicketCard.vue`, which imports
       nothing outside this module — `tests/Feature/HubComponentBoundaryTest.php`
       in the host suite is what keeps it that way.
+      **Superseded by #341**: the operator decided 2026-09-24 that no QR or
+      card belongs on the live hub at all. `Hub\MyTicketCard`,
+      `Data\MyTicketCardData` and the Vue component above are gone; a plain
+      `admission.my-ticket-link` `HubLink` (`Hub\MyTicketLink`) takes their
+      place.
 - [x] Presence and hub access (D-HUB-01/02): `Models\EventPresence`
       (`admission_event_presence`) projected off an accepted scan by
       `ProjectPresenceOnAdmissionCheckedIn` (queued after commit);

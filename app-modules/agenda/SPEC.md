@@ -182,6 +182,9 @@ struck through with its reason, because a participant who memorised 15:00
 needs to learn it is off, not to find it missing. A cancelled competition
 block stays the same way. The editor's competition selection is its own
 form and its own endpoint, `PUT admin/events/{event}/agenda/competitions`.
+The tracks-and-places form re-seeds its defaults from the response on a
+successful save, so a track or place added in one save carries the id the
+server assigned it into the next instead of being recreated (#335).
 
 ## GDPR
 
