@@ -90,7 +90,22 @@ const form = useForm({
 });
 
 function submit(): void {
-    form.put(updateAgenda(props.event.id).url, { preserveScroll: true });
+    form.put(updateAgenda(props.event.id).url, {
+        preserveScroll: true,
+        // Re-seed from what the server now holds, so a track or location
+        // added this save carries the id the server assigned it into the
+        // next one instead of being created (and the old row deleted)
+        // again — the same pattern as CompetitionSelection.vue's submit.
+        onSuccess: () => {
+            form.defaults({
+                tracks: props.tracks.map((track): TrackRow => ({ ...track })),
+                locations: props.locations.map((location): LocationRow => ({
+                    ...location,
+                })),
+            });
+            form.reset();
+        },
+    });
 }
 
 function addTrack(): void {
