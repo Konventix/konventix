@@ -13,7 +13,8 @@ export type MessageRow = Konventix.Messaging.Data.MessageLogRowData;
  * list, one arm per `MessageStatus` case. `queued`/`held` share the same
  * "still on its way" tone; `suppressed` reads as muted rather than as an
  * error, since it is a deliberate refusal (preferences or the suppression
- * list), not a failure.
+ * list), not a failure. `skipped` is muted too: an address that can never
+ * receive mail (#354) is nothing to fix and nothing to retry.
  */
 const statusClasses: Record<string, string> = {
     sent: 'bg-success/15 text-success',
@@ -21,6 +22,7 @@ const statusClasses: Record<string, string> = {
     queued: 'bg-warning/15 text-warning',
     held: 'bg-warning/15 text-warning',
     suppressed: 'bg-subtle text-text-muted',
+    skipped: 'bg-subtle text-text-muted',
 };
 
 /**

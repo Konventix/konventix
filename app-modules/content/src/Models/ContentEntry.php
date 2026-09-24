@@ -87,6 +87,18 @@ class ContentEntry extends Model
     }
 
     /**
+     * The plain text that travels with the announcement's mail, or null when
+     * the mail carries only the title and the link (#354): the editor's
+     * full-text switch is off, or there is no text to send. One rule for the
+     * wave (`PublishEntry::announce()`) and for the console's test send, so
+     * the test is the later mail.
+     */
+    public function mailBody(): ?string
+    {
+        return $this->mail_full_text && trim((string) $this->body) !== '' ? $this->body : null;
+    }
+
+    /**
      * @return HasMany<ContentComment, $this>
      */
     public function comments(): HasMany

@@ -6,6 +6,7 @@ import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import DataTable from '@/components/admin/DataTable.vue';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
@@ -41,6 +42,8 @@ const props = defineProps<{
         status: string | null;
         channel: string | null;
         template: string | null;
+        /** One wave's rows (#354), reached from an announcement's Mail card. */
+        correlation: string | null;
     };
 }>();
 
@@ -140,6 +143,27 @@ const pagination = computed(() => ({
             @update:per-page="setPerPage"
             @update:filter="setFilter"
         />
+
+        <p
+            v-if="props.filters.correlation"
+            class="flex flex-wrap items-center gap-2 text-sm text-text-muted"
+            role="status"
+        >
+            <span>
+                {{
+                    $t('Showing one wave: :key', {
+                        key: props.filters.correlation,
+                    })
+                }}
+            </span>
+            <Button
+                variant="outline"
+                size="sm"
+                @click="setFilter('correlation', null)"
+            >
+                {{ $t('Clear') }}
+            </Button>
+        </p>
 
         <DataTable
             data-test="messages-table"

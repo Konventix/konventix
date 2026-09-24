@@ -173,3 +173,23 @@ it('sends the test mail to each address with the full text and tags it as a test
             ->and($row->topic_key)->toBe('content.announcements');
     }
 });
+
+it('counts only the test mails it could queue, not an address that can never receive mail', function (): void {
+    $brand = $this->withBrand();
+    $entryId = (string) Str::ulid();
+
+    // Two addresses; `.invalid` is refused by SendMessage (skipped,
+    // `undeliverable_address`), so one is queued.
+    $sent = app(SendAnnouncementTestMail::class)->handle(
+        $brand->getKey(),
+        $entryId,
+        'willkommen',
+        'Willkommen',
+        null,
+        ['one@example.test', 'placeholder@pending.invalid'],
+    );
+
+    expect($sent)->toBe(1)
+        ->and(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(1)
+        ->and(MessageRecord::withoutBrandScope()->where('status', MessageStatus::Skipped)->count())->toBe(1);
+});

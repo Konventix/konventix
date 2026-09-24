@@ -101,7 +101,7 @@ final class PublishEntry
             publishedAt: $entry->published_at->toIso8601String(),
             // The plain text `/news/{slug}` shows, only when the editor asked
             // for it to travel with the notification (#354).
-            body: $entry->mail_full_text && trim((string) $entry->body) !== '' ? $entry->body : null,
+            body: $entry->mailBody(),
         );
 
         DB::afterCommit(fn () => event($announced));

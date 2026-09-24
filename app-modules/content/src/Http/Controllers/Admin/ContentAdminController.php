@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Content\Actions\CreateEntry;
@@ -22,6 +23,8 @@ use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Messaging\Actions\SummariseMailWave;
+use Konventix\Messaging\Enums\Permission as MessagingPermission;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
@@ -144,7 +147,7 @@ class ContentAdminController
         return to_route('admin.content.edit', $entry->getKey());
     }
 
-    public function edit(string $entry, BrandUrl $brandUrl): Response
+    public function edit(Request $request, string $entry, BrandUrl $brandUrl, SummariseMailWave $summarise): Response
     {
         Gate::authorize(Permission::ManageEntries->value);
 
@@ -172,6 +175,16 @@ class ContentAdminController
             // the console never offers a button that would be refused.
             'transitions' => $this->legalTransitions($model),
             'comments' => $this->commentSummary($model),
+            // The announcement's mail wave (#354, spec §3 decision 8), read
+            // through Messaging's Action — never its tables. Test sends
+            // carry their own key (`entry:<id>:test`) and are not counted.
+            'mailWave' => $model->type === ContentType::Announcement
+                ? $summarise->handle($model->brand_id, $this->waveKey($model))->toArray()
+                : null,
+            'mailLogUrl' => $this->mailLogUrl($model),
+            // Prefilled with the operator's own address; the list is theirs
+            // to change before each send.
+            'testMailAddresses' => [(string) $request->user()->email],
         ]);
     }
 
@@ -209,6 +222,29 @@ class ContentAdminController
         }
 
         return $brandBase.route('content.show', ['slug' => $entry->slug], absolute: false);
+    }
+
+    private function waveKey(ContentEntry $entry): string
+    {
+        return 'entry:'.$entry->getKey();
+    }
+
+    /**
+     * The delivery log filtered to this announcement's wave, or null for a
+     * reader who could not open it (or an entry that sends no wave).
+     */
+    private function mailLogUrl(ContentEntry $entry): ?string
+    {
+        if ($entry->type !== ContentType::Announcement
+            || ! Route::has('admin.messages.index')
+            || ! Gate::allows(MessagingPermission::ViewMessageLog->value)) {
+            return null;
+        }
+
+        return route('admin.messages.index', [
+            'correlation' => $this->waveKey($entry),
+            'brand' => $entry->brand_id,
+        ], absolute: false);
     }
 
     private function find(string $entry): ContentEntry

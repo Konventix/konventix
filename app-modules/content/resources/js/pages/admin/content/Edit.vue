@@ -17,6 +17,7 @@ import {
     archive as archiveEntry,
     index as contentIndex,
     publish as publishEntry,
+    testMail,
     unpublish as unpublishEntry,
     update as updateEntry,
 } from '@/routes/admin/content';
@@ -55,6 +56,12 @@ type Props = {
     urgencies: Konventix.Content.Enums.Urgency[];
     transitions: string[];
     comments: { pending: number; total: number };
+    /** The announcement's mail wave (#354); null for news and pages. */
+    mailWave: Konventix.Messaging.Data.MailWaveSummaryData | null;
+    /** The delivery log filtered to this wave, for a reader who may open it. */
+    mailLogUrl: string | null;
+    /** The test send's prefill: the operator's own address. */
+    testMailAddresses: string[];
 };
 
 const props = defineProps<Props>();
@@ -68,6 +75,7 @@ const form = useForm({
     teaser: props.entry.teaser,
     body: props.entry.body,
     urgency: props.entry.urgency,
+    mailFullText: props.entry.mailFullText,
     // Empty string in the field, null on the wire — the column is nullable
     // and an empty ULID is not a value the Data object would accept.
     eventId: props.entry.eventId ?? '',
@@ -119,6 +127,58 @@ function unpublish(): void {
 
 function archive(): void {
     router.post(archiveEntry(props.entry.id).url, {}, { preserveScroll: true });
+}
+
+/**
+ * The wave's counts in the order an operator reads them: what went out,
+ * what is still on its way, and what never will.
+ */
+const mailWaveCounts = computed<{ label: string; count: number }[]>(() => {
+    const wave = props.mailWave;
+
+    if (wave === null) {
+        return [];
+    }
+
+    return [
+        { label: trans('Sent'), count: wave.sent },
+        { label: trans('Queued'), count: wave.queued },
+        { label: trans('Held'), count: wave.held },
+        { label: trans('Failed'), count: wave.failed },
+        { label: trans('Suppressed'), count: wave.suppressed },
+        { label: trans('Skipped'), count: wave.skipped },
+    ];
+});
+
+/**
+ * The test send is a one-shot action, not an edit form, so it carries no
+ * unsaved-changes guard (ADR-0038 covers edit forms). It sends the *saved*
+ * entry, which is why it waits while the entry form is dirty.
+ */
+const testMailForm = useForm({
+    addresses: props.testMailAddresses.join('\n'),
+});
+
+/** `addresses` and every `addresses.N` the server refused. */
+const testMailErrors = computed<string[]>(() =>
+    Object.entries(testMailForm.errors as Record<string, string | undefined>)
+        .filter(
+            ([key, message]) =>
+                (key === 'addresses' || key.startsWith('addresses.')) &&
+                message !== undefined,
+        )
+        .map(([, message]) => message as string),
+);
+
+function sendTestMail(): void {
+    testMailForm
+        .transform((data) => ({
+            addresses: data.addresses
+                .split('\n')
+                .map((line) => line.trim())
+                .filter(Boolean),
+        }))
+        .post(testMail(props.entry.id).url, { preserveScroll: true });
 }
 </script>
 
@@ -267,6 +327,31 @@ function archive(): void {
                             <InputError :message="form.errors.urgency" />
                         </div>
 
+                        <div v-if="isAnnouncement" class="grid gap-2">
+                            <div class="flex items-center gap-2">
+                                <Checkbox
+                                    id="entry-mail-full-text"
+                                    :model-value="form.mailFullText"
+                                    @update:model-value="
+                                        (value: boolean | 'indeterminate') => {
+                                            form.mailFullText = value === true;
+                                        }
+                                    "
+                                />
+                                <Label for="entry-mail-full-text">{{
+                                    $t('Send the full text by mail')
+                                }}</Label>
+                            </div>
+                            <p class="text-xs text-text-muted">
+                                {{
+                                    $t(
+                                        'Off: the mail carries the title and a link to the article. On: the whole text travels in the mail; the link stays.',
+                                    )
+                                }}
+                            </p>
+                            <InputError :message="form.errors.mailFullText" />
+                        </div>
+
                         <div class="grid gap-2">
                             <Label for="entry-event">{{
                                 $t('Event ID')
@@ -372,6 +457,90 @@ function archive(): void {
                         >
                             {{ $t('Archived entries stay as they are.') }}
                         </p>
+                    </CardContent>
+                </Card>
+
+                <Card v-if="props.mailWave !== null">
+                    <CardHeader>
+                        <CardTitle>{{ $t('Mail') }}</CardTitle>
+                    </CardHeader>
+                    <CardContent class="flex flex-col gap-4">
+                        <dl class="grid grid-cols-3 gap-2">
+                            <div
+                                v-for="tile in mailWaveCounts"
+                                :key="tile.label"
+                                class="rounded-md border border-border px-2 py-1.5"
+                            >
+                                <dt class="text-xs text-text-muted">
+                                    {{ tile.label }}
+                                </dt>
+                                <dd class="text-lg font-semibold tabular-nums">
+                                    {{ tile.count }}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <p
+                            v-if="props.mailWave.expectedDoneAt"
+                            class="text-sm text-text-muted"
+                        >
+                            {{
+                                $t('About done at :time', {
+                                    time: formatDateTime(
+                                        props.mailWave.expectedDoneAt,
+                                        withZoneName,
+                                    ),
+                                })
+                            }}
+                        </p>
+
+                        <Button
+                            v-if="props.mailLogUrl"
+                            variant="outline"
+                            as-child
+                        >
+                            <Link :href="props.mailLogUrl">
+                                {{ $t('Open in message log') }}
+                            </Link>
+                        </Button>
+
+                        <form class="grid gap-2" @submit.prevent="sendTestMail">
+                            <Label for="entry-test-mail">{{
+                                $t(
+                                    'Test recipients (one address per line, up to 10)',
+                                )
+                            }}</Label>
+                            <textarea
+                                id="entry-test-mail"
+                                v-model="testMailForm.addresses"
+                                rows="3"
+                                class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                            />
+                            <InputError
+                                v-for="message in testMailErrors"
+                                :key="message"
+                                :message="message"
+                            />
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                :disabled="
+                                    form.isDirty || testMailForm.processing
+                                "
+                            >
+                                {{ $t('Send test') }}
+                            </Button>
+                            <p
+                                v-if="form.isDirty"
+                                class="text-xs text-text-muted"
+                            >
+                                {{
+                                    $t(
+                                        'Save first — the test uses the saved text.',
+                                    )
+                                }}
+                            </p>
+                        </form>
                     </CardContent>
                 </Card>
 
