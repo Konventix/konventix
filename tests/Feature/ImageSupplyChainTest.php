@@ -60,7 +60,9 @@ it('publishes the image from no workflow but the gitlab pipeline', function (): 
  * old verdict — but it must be *unable* to block: `when: manual` on every
  * rule and an explicit `allow_failure: true`, because the security templates
  * set `false` and a manual job that may not fail holds the pipeline while
- * it waits to be played.
+ * it waits to be played. Since #345 the gate has no `$CI_COMMIT_TAG` rule at
+ * all: a tag pipeline runs only `release:image`, so a release never runs
+ * this job (or any scanner) — there is nothing for a tag to press.
  */
 it('keeps the container gate manual and advisory', function (): void {
     $ci = (string) file_get_contents(base_path('.gitlab-ci.yml'));
@@ -73,7 +75,7 @@ it('keeps the container gate manual and advisory', function (): void {
     preg_match('/\n  rules:\n((?:    .*\n)+)/', $gate, $rules);
 
     expect($rules)->not->toBeEmpty('scan:gate:image has no rules block')
-        ->and($rules[1])->toMatch('/- if: \$CI_COMMIT_TAG\n\s+when: manual/')
+        ->and($rules[1])->not->toMatch('/\$CI_COMMIT_TAG/')
         ->and($rules[1])->not->toMatch('/- if: (?!\$PIPELINE_SHAPE)[^\n]*\n(?!\s+when: manual)/')
         ->and($gate)->toMatch('/^  allow_failure: true$/m')
         // The report is read by stage order, not `needs:` — a job that needs
@@ -147,8 +149,10 @@ it('lets no scan job into the publishing chain', function (): void {
 
     $publish = substr($ci, (int) strpos($ci, "\npublish:image:"));
     $publish = substr($publish, 0, (int) strpos($publish, "\n  script:"));
+    // `release:image` is the last job in the file, so nothing needs to be cut
+    // off the end — and the preflight this test checks for lives under its
+    // `script:`, which the old cut point would have excluded.
     $release = substr($ci, (int) strpos($ci, "\nrelease:image:"));
-    $release = substr($release, 0, (int) strpos($release, "\n  script:"));
     // The comments may say what the job no longer waits for; the keys may not.
     $release = (string) preg_replace('/^\s*#.*\n/m', '', $release);
     $publish = (string) preg_replace('/^\s*#.*\n/m', '', $publish);
@@ -156,7 +160,12 @@ it('lets no scan job into the publishing chain', function (): void {
     expect($publish)->toMatch('/needs:(?:.*\n)*?\s+- test:php/')
         ->and($publish)->toMatch('/needs:(?:.*\n)*?\s+- build:image/')
         ->and($publish)->not->toMatch('/needs:(?:.*\n)*?\s+- (?:job: )?scan:gate\b/')
-        ->and($release)->toMatch('/needs:(?:.*\n)*?\s+- job: publish:image/')
+        // #345: a tag no longer runs `publish:image` at all, so `release:image`
+        // cannot `needs:` it — it carries no needs, and a preflight against the
+        // sha tag stands in for the wait, failing loudly if main has not
+        // published that commit's image yet.
+        ->and($release)->toMatch('/needs: \[\]/')
+        ->and($release)->toContain('imagetools inspect "$CI_REGISTRY_IMAGE:$IMAGE_SHA_TAG"')
         ->and($release)->not->toContain('scan:gate:image')
         ->and($release)->not->toContain('container_scanning');
 });
