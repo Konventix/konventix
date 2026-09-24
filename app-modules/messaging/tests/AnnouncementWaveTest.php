@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Events\CallQueuedListener;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\UnpublishEntry;
 use Konventix\Content\Enums\Urgency;
@@ -14,6 +18,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Listeners\SendAnnouncementNotifications;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Models\Brand;
@@ -155,4 +160,55 @@ it('keeps going when a member has no recipient projection', function (): void {
 
     expect(announcementWaveMails()->keys()->all())->toBe(['erika@example.test'])
         ->and(MessageRecord::withoutBrandScope()->where('recipient_id', $unprojected->getKey())->count())->toBe(0);
+});
+
+it('queues one wave per entry at a time, retried where it stopped', function (): void {
+    $brand = $this->withBrand();
+    Queue::fake();
+
+    $entryId = (string) Str::ulid();
+    event(new AnnouncementPublished(
+        entryId: $entryId,
+        brandId: $brand->getKey(),
+        eventId: null,
+        slug: 'doors-open-at-noon',
+        title: 'Doors open at noon',
+        urgency: 'urgent',
+        audience: 'everyone',
+        publishedAt: now()->toIso8601String(),
+    ));
+
+    // A second wave of the same entry waits for the lock (overlap across
+    // workers); a wave that fails part-way is retried twice, 30 s and
+    // 120 s later, and the correlation-key read resumes it.
+    Queue::assertPushed(CallQueuedListener::class, function (CallQueuedListener $job) use ($entryId): bool {
+        $locks = collect($job->middleware)->filter(fn (object $middleware): bool => $middleware instanceof WithoutOverlapping);
+
+        return $job->class === SendAnnouncementNotifications::class
+            && $job->tries === 3
+            && $job->backoff === [30, 120]
+            && $locks->count() === 1
+            && $locks->sole()->key === 'announcement-wave:'.$entryId
+            && $locks->sole()->releaseAfter === 30
+            && $locks->sole()->expiresAfter === 600;
+    });
+});
+
+it('logs at most twenty unprojected member ids per chunk, with the full count', function (): void {
+    $brand = $this->withBrand();
+
+    // 21 members with no recipient projection: count 21, ids capped at 20.
+    foreach (range(1, 21) as $ignored) {
+        BrandMembership::factory()->create(['user_id' => User::factory()->create()->getKey()]);
+    }
+
+    Log::spy();
+
+    announcementWaveEntry('Die Türen öffnen um 12 Uhr.');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => $message === 'Announcement member has no recipient projection; skipped.'
+            && $context['count'] === 21
+            && count($context['user_ids']) === 20)
+        ->once();
 });

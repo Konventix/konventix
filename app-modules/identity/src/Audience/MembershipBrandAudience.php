@@ -22,8 +22,8 @@ use Konventix\Messaging\Contracts\BrandAudience;
  * accounts are nobody Messaging should reach. Placeholder addresses stay
  * in; Messaging decides what their mail channel can do.
  *
- * A cursor, not a list: a brand's audience is the whole membership, and the
- * listener chunks it.
+ * A cursor over plain rows, not models and not a list: a brand's audience is
+ * the whole membership, and the listener chunks it.
  */
 final class MembershipBrandAudience implements BrandAudience
 {
@@ -38,7 +38,8 @@ final class MembershipBrandAudience implements BrandAudience
             ->where('users.state', AccountState::Active)
             ->orderBy('brand_memberships.user_id')
             ->select('brand_memberships.user_id')
+            ->toBase()
             ->cursor()
-            ->map(static fn (BrandMembership $membership): string => (string) $membership->user_id);
+            ->map(static fn (object $row): string => (string) $row->user_id);
     }
 }

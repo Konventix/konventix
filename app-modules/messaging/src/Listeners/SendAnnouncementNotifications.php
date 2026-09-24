@@ -7,6 +7,7 @@ namespace Konventix\Messaging\Listeners;
 use Generator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -37,7 +38,8 @@ use Konventix\Messaging\Models\Recipient;
  * replayed event or unpublish → publish mails nobody twice. A member with
  * no row in the recipient read model cannot be addressed (`SendMessage`
  * would throw); they are skipped with one warning per chunk instead of
- * aborting the wave (`identity:replay-profiles` fills the gap).
+ * aborting the wave (count plus the first 20 ids; `identity:replay-profiles`
+ * fills the gap).
  *
  * Every send is `bulk`: the mail quota holds the wave, urgent or not, to
  * the bulk share of each window. The payload — title, link, and the full
@@ -45,7 +47,13 @@ use Konventix\Messaging\Models\Recipient;
  * (`AnnouncementPayloadFactory`, shared with the test send).
  *
  * Queued (on Messaging's own queue): publishing an entry must not wait on
- * a fan-out across a brand's whole membership.
+ * a fan-out across a brand's whole membership. Two waves of one entry never
+ * run at once (`WithoutOverlapping` on `announcement-wave:<entry id>`, a
+ * cache lock): a second dispatch — publish, unpublish, publish in quick
+ * succession on more than one worker — is released and, when it runs,
+ * re-reads the log and sends nothing already sent. A wave that times out or
+ * throws part-way is retried (`$tries`, `$backoff`), and the same
+ * correlation-key read makes the retry resume where the wave stopped.
  */
 final class SendAnnouncementNotifications implements ShouldQueue
 {
@@ -53,13 +61,28 @@ final class SendAnnouncementNotifications implements ShouldQueue
 
     private const int CHUNK = 500;
 
+    private const int LOGGED_IDS = 20;
+
     public string $queue = 'messaging';
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [30, 120];
 
     public function __construct(
         private readonly SendMessage $sendMessage,
         private readonly AnnouncementPayloadFactory $payloads,
         private readonly BrandAudience $audience,
     ) {}
+
+    /**
+     * @return list<WithoutOverlapping>
+     */
+    public function middleware(AnnouncementPublished $event): array
+    {
+        return [(new WithoutOverlapping('announcement-wave:'.$event->entryId))->releaseAfter(30)->expireAfter(600)];
+    }
 
     public function handle(AnnouncementPublished $event): void
     {
@@ -81,6 +104,7 @@ final class SendAnnouncementNotifications implements ShouldQueue
             $ids = $chunk->values()->all();
 
             $present = Recipient::query()->whereKey($ids)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+            // No `brand_id` filter needed: entry ULIDs are globally unique.
             $done = MessageRecord::withoutBrandScope()
                 ->where('correlation_key', $key)
                 ->whereIn('recipient_id', $ids)
@@ -96,7 +120,7 @@ final class SendAnnouncementNotifications implements ShouldQueue
                     'entry_id' => $event->entryId,
                     'brand_id' => $event->brandId,
                     'count' => count($missing),
-                    'user_ids' => $missing,
+                    'user_ids' => array_slice($missing, 0, self::LOGGED_IDS),
                 ]);
             }
 
