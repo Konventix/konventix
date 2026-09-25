@@ -11,9 +11,10 @@ use InvalidArgumentException;
 /**
  * One default role a module ships (ADR-0045): a stable key under the
  * module's own prefix, a display name, and the module's own capabilities.
- * `everything` is Platform's "Brand Admin" — expanded against the whole
- * catalogue at materialization time, because Platform may not name another
- * module's enum (ADR-0013) but it does own the catalogue.
+ * `everything` is Platform's "Brand Admin" — expanded against the
+ * brand-grantable catalogue (everything minus operator-only cases, #163) at
+ * materialization time, because Platform may not name another module's enum
+ * (ADR-0013) but it does own the catalogue.
  */
 final readonly class DefaultRole
 {

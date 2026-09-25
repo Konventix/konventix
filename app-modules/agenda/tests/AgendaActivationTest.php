@@ -109,7 +109,8 @@ it('materializes the Programme Editor when the brand activates the module, and n
     $role = $editor();
 
     expect($role)->not->toBeNull()
-        ->and($role?->permissions->pluck('name')->all())->toBe([Permission::ManageAgenda->value]);
+        // #163 D-CON-06: Platform appends console entry to every brand default.
+        ->and($role?->permissions->pluck('name')->sort()->values()->all())->toBe([Permission::ManageAgenda->value, 'platform.access-admin']);
 });
 
 /**

@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
@@ -130,7 +131,12 @@ final class MaterializeDefaultRoles
      */
     private function rowsFor(DefaultRole $default): array
     {
-        $names = $default->everything ? $this->catalog->all() : $default->permissions;
+        $names = $default->everything ? $this->catalog->forBrandRoles() : $default->permissions;
+
+        // D-CON-06: every brand default enters the console. Platform's own
+        // capability, appended by Platform — the module still declared only
+        // its own enum (ADR-0045).
+        $names = array_values(array_unique([...$names, PlatformPermission::AccessAdmin->value]));
 
         return array_map(
             fn (string $name): Permission => Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']),

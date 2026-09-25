@@ -42,7 +42,9 @@ it('materialises the planner and desk roles through permissions:sync', function 
     expect(PermissionModel::query()->where('name', 'resources.manage-plans')->exists())->toBeTrue()
         ->and($planner)->not->toBeNull()
         ->and($planner->name)->toBe('Planner')
+        // #163 D-CON-06: Platform appends console entry to every brand default.
         ->and($planner->permissions->pluck('name')->sort()->values()->all())->toBe([
+            'platform.access-admin',
             'resources.book-on-behalf',
             'resources.manage-plans',
             'resources.manage-resource-types',
@@ -52,6 +54,7 @@ it('materialises the planner and desk roles through permissions:sync', function 
         ])
         ->and($desk)->not->toBeNull()
         ->and($desk->permissions->pluck('name')->sort()->values()->all())->toBe([
+            'platform.access-admin',
             'resources.book-on-behalf',
             'resources.release-bookings',
             'resources.view-resources',

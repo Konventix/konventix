@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Enums;
 
+use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
@@ -12,7 +13,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `permissions:sync`.
  */
 #[TypeScript]
-enum Permission: string
+enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {
     case AccessAdmin = 'platform.access-admin';
     case ViewBrands = 'platform.view-brands';
@@ -44,4 +45,17 @@ enum Permission: string
      * see that the system is slow.
      */
     case ViewRequestLog = 'platform.view-request-log';
+
+    /**
+     * Cases only the operator may hold (#163, D-CON-05): never in a brand
+     * default role, refused on any brand-scoped role.
+     */
+    public static function operatorOnly(): array
+    {
+        return [
+            self::ManageOperator, self::ViewCrossBrand, self::ViewRequestLog, self::ViewDiagnostics,
+            self::ManageBrands, self::ManageBrandDomains, self::ManageModuleActivation,
+            self::ManageStorageSettings, self::ManageRoles,
+        ];
+    }
 }

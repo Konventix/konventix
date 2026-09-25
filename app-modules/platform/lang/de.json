@@ -151,6 +151,7 @@
     "Operator": "Betreiber",
     "Operator settings": "Betreibereinstellungen",
     "Operator settings updated.": "Betreibereinstellungen aktualisiert.",
+    "Operator-only capabilities cannot be granted to a brand role: :capabilities": "Nur-Betreiber-Fähigkeiten können keiner Brand-Rolle zugewiesen werden: :capabilities",
     "Operator-wide": "Für den ganzen Betreiber",
     "Operator-wide columns": "Spalten für den ganzen Betreiber",
     "Own storage": "Eigener Speicher",

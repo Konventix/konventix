@@ -9,6 +9,7 @@ use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Data\BrandData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Permissions\PermissionCatalog;
@@ -36,18 +37,41 @@ it('discovers every module\'s default roles keyed by module', function (): void 
         ->and($sets['platform'][0]->everything)->toBeTrue();
 });
 
-it('materializes Brand Admin with every capability in the catalogue', function (): void {
+it('materializes Brand Admin with every brand-grantable capability and console entry', function (): void {
     $brand = Brand::factory()->create(['slug' => 'dr-admin']);
 
     $report = app(MaterializeDefaultRoles::class)->handle($brand);
 
     $role = defaultRoleOf($brand, 'platform.brand-admin');
+    $granted = $role->permissions->pluck('name')->sort()->values()->all();
 
     expect($report->created)->toContain('Brand Admin')
-        ->and($role)->not->toBeNull()
-        ->and($role->permissions->pluck('name')->sort()->values()->all())
-        ->toBe(collect(app(PermissionCatalog::class)->all())->sort()->values()->all())
+        ->and($granted)->toBe(collect(app(PermissionCatalog::class)->forBrandRoles())->sort()->values()->all())
+        ->and($granted)->toContain('platform.access-admin')
+        ->and($granted)->not->toContain('platform.manage-operator', 'platform.view-request-log', 'identity.impersonate-user')
         ->and($role->customized_at)->toBeNull();
+});
+
+it('re-materialises Brand Admin without operator-only capabilities it held before', function (): void {
+    $brand = Brand::factory()->create(['slug' => 'dr-strip']);
+    $action = app(MaterializeDefaultRoles::class);
+
+    $action->handle($brand);
+    $role = defaultRoleOf($brand, 'platform.brand-admin');
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.manage-operator', 'guard_name' => 'web']);
+    $role->givePermissionTo('platform.manage-operator');
+
+    $action->handle($brand);
+
+    expect($role->refresh()->hasPermissionTo('platform.manage-operator'))->toBeFalse();
+});
+
+it('appends console entry to a module default role', function (): void {
+    $brand = Brand::factory()->create(['slug' => 'dr-entry']);
+
+    app(MaterializeDefaultRoles::class)->handle($brand);
+
+    expect(defaultRoleOf($brand, 'registration.desk')->hasPermissionTo('platform.access-admin'))->toBeTrue();
 });
 
 it('is idempotent and re-grants a capability an untouched default lost', function (): void {
@@ -56,14 +80,14 @@ it('is idempotent and re-grants a capability an untouched default lost', functio
 
     $action->handle($brand);
     $role = defaultRoleOf($brand, 'platform.brand-admin');
-    $role->revokePermissionTo('platform.manage-roles');
-    expect($role->refresh()->hasPermissionTo('platform.manage-roles'))->toBeFalse();
+    $role->revokePermissionTo('platform.view-static-pages');
+    expect($role->refresh()->hasPermissionTo('platform.view-static-pages'))->toBeFalse();
 
     $report = $action->handle($brand);
 
     expect($report->created)->toBe([])
         ->and($report->updated)->toContain('Brand Admin')
-        ->and($role->refresh()->hasPermissionTo('platform.manage-roles'))->toBeTrue()
+        ->and($role->refresh()->hasPermissionTo('platform.view-static-pages'))->toBeTrue()
         ->and(Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'platform.brand-admin')->count())->toBe(1);
 });
 

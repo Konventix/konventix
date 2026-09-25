@@ -125,12 +125,15 @@ describe('capabilities and roles (§11)', function (): void {
             'competition.record-results',
             'competition.view-competitions',
             'competition.view-entrant-contacts',
+            // #163 D-CON-06: Platform appends console entry to every brand default.
+            'platform.access-admin',
         ])
             ->and(activationTestGrants(activationTestRole($brand, 'competition.tournament-desk')))->toBe([
                 'competition.check-in-entrants',
                 'competition.manage-schedule',
                 'competition.record-results',
                 'competition.view-competitions',
+                'platform.access-admin',
             ]);
     });
 });
