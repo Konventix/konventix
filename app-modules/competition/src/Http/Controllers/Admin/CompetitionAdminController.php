@@ -34,8 +34,8 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -187,8 +187,7 @@ class CompetitionAdminController
         $model = $this->find($competition);
         $stage = $this->firstStage($model);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($model->brand_id)->first();
+        $brand = app(ConsoleScope::class)->brand($model->brand_id);
 
         return Inertia::render('admin/competitions/Edit', [
             'competition' => [

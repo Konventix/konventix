@@ -26,9 +26,8 @@ use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\EventSummary;
 use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: the programme editor (design §6, ADR-0029).
@@ -280,27 +279,22 @@ final class AgendaAdminController
 
     /**
      * The event as this module knows it, or a 404 — for an event nobody
-     * projected, for one on a brand of another operator, and for one whose
-     * brand has Agenda switched off.
+     * projected, for one on a brand this console user may not see, and for
+     * one whose brand has Agenda switched off.
      *
      * The summary is found by event id across the whole installation, so
-     * the operator check is what keeps this editor to the admin host's own
-     * brands: the capability was checked against that operator's team, and
-     * without it a programme editor of operator Y who knew an event id of
-     * operator X could rewrite X's programme. Platform's own consoles scope
-     * the same way (`BrandMenuAdminController`).
+     * the scope check is what keeps this editor to the brands this console
+     * user may see (`ConsoleScope`, #163): every brand of the admin host's
+     * operator for an operator user, the brands they hold a role on for a
+     * brand user. Without it a programme editor of operator Y, or of one
+     * brand, who knew another brand's event id could rewrite its programme.
      */
     private function summary(string $event): EventSummary
     {
         /** @var EventSummary $summary */
         $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->firstOrFail();
 
-        $operator = app(OperatorContext::class)->current() ?? abort(404);
-
-        abort_unless(
-            Brand::query()->whereKey($summary->brand_id)->where('operator_id', $operator->getKey())->exists(),
-            404,
-        );
+        abort_unless(app(ConsoleScope::class)->allows($summary->brand_id), 404);
 
         abort_unless(
             app(ModuleGate::class)->isActiveForBrand('agenda', $summary->brand_id),

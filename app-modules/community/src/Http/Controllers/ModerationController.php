@@ -25,9 +25,8 @@ use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Rooms\ModerationDesk;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: one event's shoutbox desk (design §8, ADR-0029) — the
@@ -212,12 +211,11 @@ final class ModerationController
      * Two things the room lookup cannot say by itself, because it finds the
      * room by event id across every brand of the installation:
      *
-     * 1. **the room's brand belongs to the operator whose admin host this
-     *    is** (`OperatorContext`, set by `EnsureOperatorHost`) — the
-     *    capability was checked against that operator's team, so without
-     *    this a moderator of operator Y who knew an event id of operator X
-     *    could read X's queue and act on X's wall. Platform's own consoles
-     *    scope the same way (`BrandMenuAdminController`);
+     * 1. **the room's brand is one this console user may see**
+     *    (`ConsoleScope`, #163: every brand of the admin host's operator for
+     *    an operator user, the brands they hold a role on for a brand user)
+     *    — without this a moderator of operator Y, or of one brand, who knew
+     *    another brand's event id could read its queue and act on its wall;
      * 2. `community` is active for that brand (ADR-0003) — the admin host
      *    resolves no brand for the route middleware to gate on.
      *
@@ -226,12 +224,7 @@ final class ModerationController
      */
     private function ensureReachable(Room $room): void
     {
-        $operator = app(OperatorContext::class)->current() ?? abort(404);
-
-        abort_unless(
-            Brand::query()->whereKey($room->brand_id)->where('operator_id', $operator->getKey())->exists(),
-            404,
-        );
+        abort_unless(app(ConsoleScope::class)->allows($room->brand_id), 404);
 
         abort_unless(
             app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $room->brand_id),

@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Competition\Http\Controllers\Admin\Concerns;
 
 use Konventix\Competition\Providers\CompetitionServiceProvider;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Keeps a competition console to the admin host's own brands (ADR-0029).
@@ -40,8 +39,8 @@ use Konventix\Platform\Operators\OperatorContext;
 trait ScopesToOperator
 {
     /**
-     * 404 unless the brand belongs to the operator whose admin host this is
-     * and runs Competition.
+     * 404 unless the brand is one this console user may see (#163) and runs
+     * Competition.
      */
     private function ensureOperatorOwns(string $brandId): void
     {
@@ -49,48 +48,43 @@ trait ScopesToOperator
     }
 
     /**
-     * The brands of the admin host's operator that have `competition` switched
-     * on. A console request without a resolved operator cannot reach here
-     * past `EnsureOperatorHost`, so its absence is a 404 like any other
-     * stranger's request.
+     * The brands this console user may see (`ConsoleScope`, #163: every brand
+     * of the admin host's operator for an operator user, the brands they hold
+     * a role on for a brand user) that have `competition` switched on.
      *
      * The gate is asked per brand through `isActiveForBrand()`, which never
      * touches the ambient brand context. An operator has a handful of brands,
      * so this costs a handful of Pennant lookups per console request.
      *
      * Asked afresh on every call and never kept on `$this`: a controller
-     * instance can outlive its request under Octane, and an operator's
-     * brand list held on it would answer for the next request's operator.
+     * instance can outlive its request under Octane, and a brand list held
+     * on it would answer for the next request's user.
      *
      * @return list<string>
      */
     private function operatorBrandIds(): array
     {
-        $operator = app(OperatorContext::class)->current() ?? abort(404);
         $gate = app(ModuleGate::class);
 
         return array_values(array_filter(
-            array_map(
-                strval(...),
-                Brand::query()->where('operator_id', $operator->getKey())->pluck('id')->all(),
-            ),
+            app(ConsoleScope::class)->brandIds(),
             static fn (string $brandId): bool => $gate->isActiveForBrand(CompetitionServiceProvider::moduleName(), $brandId),
         ));
     }
 
     /**
-     * The brand picker, narrowed to the operator's own brands that run
-     * Competition.
+     * The brand picker, narrowed to the brands this console user may see
+     * that run Competition.
      *
      * @return list<array{id: string, name: string}>
      */
     private function operatorBrandOptions(): array
     {
-        return array_values(Brand::query()
-            ->whereIn('id', $this->operatorBrandIds())
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-            ->all());
+        $ids = $this->operatorBrandIds();
+
+        return array_values(array_filter(
+            app(ConsoleScope::class)->brandOptions(),
+            static fn (array $option): bool => in_array($option['id'], $ids, true),
+        ));
     }
 }

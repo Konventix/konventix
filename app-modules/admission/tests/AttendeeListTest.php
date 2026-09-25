@@ -549,3 +549,26 @@ it('marks the check-in state last known when no event day covers now', function 
             ->where('outsideEventDay', false)
             ->where('attendees.data.0.checkIn.lastKnown', false));
 });
+
+it('404s a brand user of another brand on the attendee list', function (): void {
+    $brand = $this->withBrand(ticketOperatorBrand());
+    ['eventId' => $event] = attendeeFixture($brand);
+    [$operator] = attendeeConsoleOperator($brand);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'att-other']);
+    $stranger = brandConsoleUser($other, ['platform.access-admin', 'admission.check-in-attendees']);
+
+    $this->actingAs($stranger)
+        ->get(attendeeListUrl($operator, $event))
+        ->assertNotFound();
+});
+
+it('opens the attendee list for a brand user of that brand', function (): void {
+    $brand = $this->withBrand(ticketOperatorBrand());
+    ['eventId' => $event] = attendeeFixture($brand);
+    [$operator] = attendeeConsoleOperator($brand);
+    $desk = brandConsoleUser($brand, ['platform.access-admin', 'admission.check-in-attendees']);
+
+    $this->actingAs($desk)
+        ->get(attendeeListUrl($operator, $event))
+        ->assertOk();
+});

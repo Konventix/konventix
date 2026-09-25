@@ -20,7 +20,7 @@ use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -54,7 +54,7 @@ class DisciplineAdminController
             'kind' => $this->resolveFilters($request, ['kind' => array_column(DisciplineKind::cases(), 'value')])['kind'],
         ];
 
-        $brandNames = Brand::query()->whereIn('id', $this->operatorBrandIds())->pluck('name', 'id');
+        $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($this->operatorBrandIds()));
 
         $disciplines = Discipline::withoutBrandScope()
             ->whereIn('brand_id', $this->operatorBrandIds())
@@ -115,8 +115,7 @@ class DisciplineAdminController
 
         $model = $this->find($discipline);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($model->brand_id)->first();
+        $brand = app(ConsoleScope::class)->brand($model->brand_id);
 
         return Inertia::render('admin/disciplines/Edit', [
             'discipline' => [
