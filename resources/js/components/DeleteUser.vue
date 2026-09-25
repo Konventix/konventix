@@ -17,15 +17,17 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { useFormField } from '@/composables/useFormField';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 
-const passwordInput = useTemplateRef('passwordInput');
+const deleteForm = useTemplateRef('deleteForm');
 
 /**
  * Scoped: the dialog opens on the profile page, whose own fields could one
- * day include a `password`. A failed submit focuses this field directly
- * rather than through `focusFirstInvalid()` — the dialog traps focus, and a
- * document-wide lookup could pick a field behind it (#180).
+ * day include a `password`. A failed submit looks for the first refused
+ * field inside the dialog's own form only — the dialog traps focus, and a
+ * document-wide lookup could pick a field behind it (#180). Through
+ * `focusFirstInvalid()` rather than a direct `focus()`, so focus moves after
+ * the error has rendered and the field is read out with it.
  */
 const passwordField = useFormField('password', { scope: 'delete-account' });
 </script>
@@ -62,7 +64,8 @@ const passwordField = useFormField('password', { scope: 'delete-account' });
                     <Form
                         v-bind="ProfileController.destroy.form()"
                         reset-on-success
-                        @error="() => passwordInput?.focus()"
+                        ref="deleteForm"
+                        @error="focusFirstInvalid(deleteForm?.$el ?? null)"
                         :options="{
                             preserveScroll: true,
                         }"
@@ -94,7 +97,6 @@ const passwordField = useFormField('password', { scope: 'delete-account' });
                                     passwordField.inputAttrs(errors.password)
                                 "
                                 name="password"
-                                ref="passwordInput"
                                 :placeholder="$t('Password')"
                             />
                             <InputError

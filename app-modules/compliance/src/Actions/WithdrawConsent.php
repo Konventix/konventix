@@ -110,8 +110,8 @@ final class WithdrawConsent
             $consent->loadMissing(['policyVersion' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)]);
             $policyId = $consent->policyVersion->policy_id;
 
-            // Each row is its own evidence, so each gets its own event and
-            // its own line in the audit trail.
+            // Each row is its own evidence, so each gets its own event (today
+            // consumed by the metrics listener only).
             foreach ([$consent, ...$siblings] as $row) {
                 $row->forceFill(['withdrawn_at' => $withdrawnAt])->save();
 

@@ -32,7 +32,7 @@ defineOptions({
 });
 
 const fields = {
-    email: useFormField('email'),
+    email: useFormField('email', { hint: true }),
 };
 </script>
 
@@ -69,7 +69,7 @@ const fields = {
                     :id="fields.email.errorId"
                     :message="errors.email"
                 />
-                <p class="text-xs text-text-muted">
+                <p :id="fields.email.hintId" class="text-xs text-text-muted">
                     {{
                         $t(
                             'We will send you a link to confirm this address. Until it is confirmed, orders and settings stay locked.',

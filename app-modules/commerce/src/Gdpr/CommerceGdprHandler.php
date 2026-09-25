@@ -53,7 +53,8 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * a withdrawn dispute is exported too. It is kept on deletion for the
  * invoice's reason, and `delete()` never touches it. `fee_amount` is not
  * exported: the fee is the organizer's cost on their own provider statement
- * (ADR-0007), not data about the payer.
+ * (ADR-0007), not data about the payer. A reversal whose payment row no
+ * longer exists is not exported.
  */
 final class CommerceGdprHandler implements GdprHandler
 {

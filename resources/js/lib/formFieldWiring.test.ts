@@ -118,7 +118,11 @@ describe('consent checkboxes (#361)', () => {
         const template = templateOf(checkbox ?? '');
 
         expect(template).toContain('as-child');
-        expect(template).toContain(':aria-required="ariaRequired"');
+        // Read from `$attrs` in the template: `useAttrs()` is not reactive
+        // inside a `computed`.
+        expect(template).toMatch(
+            /:aria-required="\(?\$attrs\['aria-required'\]/,
+        );
     });
 });
 
@@ -158,13 +162,27 @@ const FIELD_WIRED_FILES: Record<string, number> = {
 };
 
 /**
- * Forms whose dialog moves focus itself instead of calling
- * `focusFirstInvalid()`: the delete-account dialog traps focus and its one
- * field is the first invalid one, while a document-wide lookup could pick a
- * field of the page behind the dialog. Such a form still owes an `@error`
- * handler; only which one is left to it.
+ * The files whose `router`/`useForm` visits can come back with a refused
+ * field, with the number of `onError: () => focusFirstInvalid(` they owe —
+ * a visit has no `<Form>` tag the check below could see.
  */
-const DIALOG_FOCUS_FILES = new Set(['/resources/js/components/DeleteUser.vue']);
+/**
+ * The `<Form>`s in `FIELD_WIRED_FILES` whose slot takes `errors`, counted by
+ * hand: one each in registration/Register, auth/Register,
+ * CompleteSocialSignup, Login, ForgotPassword, ResetPassword,
+ * ConfirmPassword, TwoFactorChallenge, SetEmail, Profile, Security,
+ * DeleteUser and TwoFactorAuthentication's confirm form = 13.
+ */
+const MATCHED_FORMS = 13;
+
+const VISIT_FOCUS_FILES: Record<string, number> = {
+    '/app-modules/commerce/resources/js/pages/cart/Show.vue': 1,
+    '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
+    '/app-modules/commerce/resources/js/pages/pay/Confirm.vue': 1,
+    '/app-modules/commerce/resources/js/pages/shop/Show.vue': 1,
+    '/resources/js/pages/settings/Profile.vue': 2,
+    '/resources/js/components/PasskeyList.vue': 1,
+};
 
 describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
@@ -216,15 +234,20 @@ describe('form errors reach the field (#180)', () => {
                 '',
             );
 
-            expect(source, file).not.toMatch(/['"`][\w-]*-error['"`]/);
+            expect(source, file).not.toMatch(/['"`][\w-]*[-_]error['"`]/);
         }
     });
 
     /**
      * `novalidate` lets the server's message reach the page instead of a
      * browser bubble that leaves nothing behind (#229); `@error` moves focus
-     * to the first refused field once it has rendered — or, in a dialog
-     * listed in `DIALOG_FOCUS_FILES`, to the dialog's own field.
+     * to the first refused field once it has rendered. A form inside a
+     * dialog passes its root, so the lookup stays inside the dialog
+     * (`DeleteUser`); either way it is the shared helper, which waits for the
+     * error to render before it moves focus.
+     *
+     * The number of matched forms is pinned: a slot that stops destructuring
+     * `errors` would otherwise let a form drop out of the check unnoticed.
      *
      * Only Inertia's `<Form>` is matched. `PasskeyList`'s plain `<form>` is
      * outside this rule by design: it keeps a native `required` on the name,
@@ -233,22 +256,31 @@ describe('form errors reach the field (#180)', () => {
      * other.
      */
     it('turns native validation off on every form that shows errors', () => {
+        let matched = 0;
+
         for (const [file] of files) {
             for (const form of openingTags(sources[file] ?? '', 'Form')) {
                 if (/v-slot="\{[^}]*\berrors\b/.test(form)) {
+                    matched++;
                     expect(attributeNames(form), file).toMatch(
                         /\snovalidate(?=[\s=/>])/,
                     );
-
-                    if (DIALOG_FOCUS_FILES.has(file)) {
-                        expect(form, file).toMatch(/\s@error="[^"]+"/);
-                    } else {
-                        expect(form, file).toContain(
-                            '@error="focusFirstInvalid()"',
-                        );
-                    }
+                    expect(form, file).toMatch(/\s@error="focusFirstInvalid\(/);
                 }
             }
+        }
+
+        expect(matched).toBe(MATCHED_FORMS);
+    });
+
+    it('moves focus after a failed router or useForm visit', () => {
+        for (const [file, count] of Object.entries(VISIT_FOCUS_FILES)) {
+            expect(sources[file], file).toBeDefined();
+            expect(
+                (sources[file] ?? '').split('onError: () => focusFirstInvalid(')
+                    .length - 1,
+                file,
+            ).toBe(count);
         }
     });
 });
