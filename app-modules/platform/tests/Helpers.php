@@ -93,6 +93,41 @@ function operatorWithThemeAdmin(array $capabilities = ['platform.access-admin', 
 }
 
 /**
+ * A console user holding ONE brand-scoped role with `$capabilities` on
+ * `$brand` (#163 option A). Pass `$user` to add a second brand's role to the
+ * same account. The team id is restored afterwards so the caller's own
+ * scope is untouched.
+ *
+ * @param  list<string>  $capabilities
+ */
+function brandConsoleUser(Brand $brand, array $capabilities = ['platform.access-admin'], ?User $user = null): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $previousTeam = $registrar->getPermissionsTeamId();
+    $registrar->setPermissionsTeamId($brand->getKey());
+
+    foreach ($capabilities as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Brand console '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $brand->getKey(),
+    ]);
+    $role->givePermissionTo($capabilities);
+
+    $user ??= User::factory()->create();
+    $user->assignRole($role);
+    $user->unsetRelation('roles');
+
+    $registrar->setPermissionsTeamId($previousTeam);
+    $registrar->forgetCachedPermissions();
+
+    return $user;
+}
+
+/**
  * The Admission event that opens the live hub for a person (design §5.1):
  * what `ActiveEventContextTest` and `ActiveEventSharedPropTest` feed the
  * `platform_hub_access` projection with. Display fields are fixed so the
