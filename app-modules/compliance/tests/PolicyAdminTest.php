@@ -9,6 +9,7 @@ use Konventix\Compliance\Events\PolicyPublished;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -33,9 +34,9 @@ it('403s an admin without the view-policies capability', function (): void {
 });
 
 it('lists policies with their published version across brands', function (): void {
-    [, $admin] = complianceOperator();
+    [$operator, $admin] = complianceOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $policy = Policy::factory()->create(['name' => 'Privacy policy', 'slug' => 'privacy']);
     PolicyVersion::factory()->for($policy)->published()->create(['version' => '2026-01']);
     PolicyVersion::factory()->for($policy)->create(['version' => '2026-02']);
@@ -237,8 +238,8 @@ it('drafts and publishes a version of an operator-wide policy without stamping a
 });
 
 it('marks each row with its scope and says when a brand shadows an operator text', function (): void {
-    [, $admin] = complianceOperator();
-    $brand = $this->withBrand();
+    [$operator, $admin] = complianceOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
 
     Policy::factory()->operatorWide()->terms()->create(['name' => 'Operator Terms']);
     Policy::factory()->operatorWide()->withdrawal()->create();

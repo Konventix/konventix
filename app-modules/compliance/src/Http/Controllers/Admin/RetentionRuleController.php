@@ -13,7 +13,7 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: how long each category of data may be kept (ADR-0029).
@@ -29,12 +29,11 @@ use Konventix\Platform\Models\Brand;
  */
 class RetentionRuleController
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageRetentionRules->value);
 
-        /** @var array<string, string> $brandNames */
-        $brandNames = Brand::query()->pluck('name', 'id')->all();
+        $brandNames = $scope->brandNames();
 
         return Inertia::render('admin/retention/Index', [
             'rules' => RetentionRule::query()
@@ -59,9 +58,7 @@ class RetentionRuleController
                         ? now()->subMonths($rule->retention_months)->toDateString()
                         : null,
                 ])->all(),
-            'brands' => array_values(Brand::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-                ->all()),
+            'brands' => $scope->brandOptions(),
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // How many events have concluded and are therefore counting.
             'clocks' => RetentionClock::query()->count(),

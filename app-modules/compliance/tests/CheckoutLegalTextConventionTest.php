@@ -60,10 +60,10 @@ it('names one role per checkout slug, in the order the checkout names them', fun
 });
 
 it('offers the two checkout roles on the policy list and names the brands the checkout resolves nothing for', function (): void {
-    [, $admin] = complianceOperator();
+    [$operator, $admin] = complianceOperator();
 
-    $covered = Brand::factory()->create(['name' => 'Covered Con']);
-    $bare = Brand::factory()->create(['name' => 'Bare Con']);
+    $covered = Brand::factory()->for($operator)->create(['name' => 'Covered Con']);
+    $bare = Brand::factory()->for($operator)->create(['name' => 'Bare Con']);
 
     $this->withBrand($covered);
     checkoutRolePublishedPolicy('terms');
@@ -91,9 +91,9 @@ it('offers the two checkout roles on the policy list and names the brands the ch
 });
 
 it('treats a brand policy under a checkout slug with no published version as a gap, because the checkout does', function (): void {
-    [, $admin] = complianceOperator();
+    [$operator, $admin] = complianceOperator();
 
-    $brand = Brand::factory()->create(['name' => 'Draft Con']);
+    $brand = Brand::factory()->for($operator)->create(['name' => 'Draft Con']);
     $this->withBrand($brand);
 
     // The operator publishes both; the brand shadows one with a draft-only
@@ -175,9 +175,9 @@ it('resolves every brand\'s gaps in the same number of queries, however many bra
  * — including the policy editor they land on while fixing it.
  */
 it('warns on the policy editor too, for that policy\'s own brand', function (): void {
-    [, $admin] = complianceOperator();
+    [$operator, $admin] = complianceOperator();
 
-    $bare = Brand::factory()->create(['name' => 'Bare Con']);
+    $bare = Brand::factory()->for($operator)->create(['name' => 'Bare Con']);
     $this->withBrand($bare);
     $policy = Policy::factory()->create(['slug' => 'privacy', 'name' => 'Privacy']);
 
