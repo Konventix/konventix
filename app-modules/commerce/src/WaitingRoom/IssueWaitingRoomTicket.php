@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Commerce\WaitingRoom;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\Metrics;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -105,14 +108,14 @@ final class IssueWaitingRoomTicket
             $ipHash = hash('sha256', $request->ip() ?? '');
 
             if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
-                $this->refuse('ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
+                $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
             }
 
             $clientId = $issuedClientId = (string) Str::ulid();
         }
 
         if ($this->store->incrementClientAttempts($brandId, $clientId) > $this->configuredCap('commerce.waiting_room.client_cap', self::DEFAULT_CLIENT_CAP)) {
-            $this->refuse('client', $this->store->clientWindowResetsIn($brandId, $clientId));
+            $this->refuse($brandId, 'client', $this->store->clientWindowResetsIn($brandId, $clientId));
         }
 
         $ticketId = (string) Str::ulid();
@@ -139,10 +142,20 @@ final class IssueWaitingRoomTicket
      * ticket becomes available again, and the message repeats it in words
      * so the rendered page says the same thing the header does.
      *
+     * Every refusal is counted on `waiting_room_tickets_refused_total` by
+     * brand and cap and logged as a warning. The log line carries the cap
+     * and the wait only: `RequestContext` adds brand and route, and the
+     * address (raw or hashed) and the client id never go in. `Metrics`
+     * reports a storage failure itself, so counting cannot turn a 429
+     * into a 500.
+     *
      * @param  'client'|'ip'  $cap
      */
-    private function refuse(string $cap, int $retryAfter): never
+    private function refuse(string $brandId, string $cap, int $retryAfter): never
     {
+        app(Metrics::class)->increment('waiting_room_tickets_refused_total', ['brand' => BrandSlugs::of($brandId), 'cap' => $cap]);
+        Log::warning('Waiting room refused a new ticket.', ['cap' => $cap, 'retry_after' => $retryAfter]);
+
         abort(
             Response::HTTP_TOO_MANY_REQUESTS,
             $this->waitMessage($cap, $retryAfter),

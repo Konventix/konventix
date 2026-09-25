@@ -17,6 +17,7 @@ use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
+use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
@@ -143,6 +144,34 @@ it('reports waiting room depth, admissions and the last admission per brand', fu
         ->toMatch('/konventix_waiting_room_depth\{brand="'.$slug.'"\} [012]\n/')
         ->toMatch('/konventix_waiting_room_admissions_total\{brand="'.$slug.'"\} [12]\n/')
         ->toMatch('/konventix_waiting_room_last_admission_timestamp_seconds\{brand="'.$slug.'"\} 1\d{9}/');
+});
+
+it('counts refused waiting room tickets per brand and cap', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.client_cap' => 1, 'commerce.waiting_room.ip_cap' => 1]);
+
+    // First arrival, no cookie: IP counter 1 <= 1, client counter 1 <= 1,
+    // ticket issued and the browser cookie handed out.
+    $first = $this->get('/shop');
+    $first->assertRedirectContains('/waiting-room');
+    $clientCookie = $first->getCookie(ClientCookie::NAME)?->getValue();
+    expect($clientCookie)->not->toBeNull();
+
+    // Same browser again: the network is not charged, client counter 2 > 1.
+    $this->withCookie(ClientCookie::NAME, $clientCookie)->get('/shop')->assertStatus(429);
+
+    // A cookie-less arrival from the same address: IP counter 2 > 1.
+    $this->defaultCookies = [];
+    $this->get('/shop')->assertStatus(429);
+
+    // One refusal per cap. No forgetScopedInstances() before the scrape:
+    // under test the registry is InMemory and bound scoped, so forgetting
+    // scoped instances would drop the very counts being asserted.
+    expect(commerceMetricsScrape())
+        ->toContain('konventix_waiting_room_tickets_refused_total{brand="'.$brand->slug.'",cap="client"} 1')
+        ->toContain('konventix_waiting_room_tickets_refused_total{brand="'.$brand->slug.'",cap="ip"} 1');
 });
 
 it('seeds the webhook last-received timestamp once and keeps a real one', function (): void {

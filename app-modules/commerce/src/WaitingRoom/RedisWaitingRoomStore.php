@@ -193,6 +193,10 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
      * crash between two round trips can leave a counter without a
      * deadline — a TTL-less IP key would refuse that address for good.
      * `NX` leaves a running window's deadline alone, and `INCR` keeps it.
+     *
+     * `transaction()` goes straight to phpredis and so bypasses
+     * `command()`'s reconnect handling: after a "went away" this one
+     * request fails, and the next command on the connection reconnects.
      */
     private function incrementWithin(string $key, int $ttlSeconds): int
     {
@@ -212,7 +216,7 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         // An aborted transaction answers false; counting it as zero would
         // wave the request past the cap, so it fails loudly like a failed
         // INCR always did.
-        if (! is_array($results) || ! isset($results[1])) {
+        if (! is_array($results) || ! is_int($results[1] ?? null)) {
             throw new RuntimeException("Waiting-room counter {$key} could not be incremented.");
         }
 

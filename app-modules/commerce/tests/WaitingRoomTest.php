@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -460,10 +461,19 @@ it('refuses cookie-less arrivals from one network past the IP ceiling', function
     }
 
     // The fourth: IP counter 4 > 3.
+    Log::spy();
     $response = $this->get('/shop');
 
     $response->assertStatus(429)->assertSee('for your network');
     expect((int) $response->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(3600);
+
+    // The refusal is logged by cap, and never with the address it counted,
+    // hashed or not (the brand and route ride in from RequestContext).
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => $message === 'Waiting room refused a new ticket.'
+            && $context['cap'] === 'ip'
+            && ! array_key_exists('ip', $context))
+        ->once();
 });
 
 it('charges the network only for the request that arrives without the browser cookie', function (): void {
