@@ -133,6 +133,28 @@ tests:
               summary: "stripe webhooks are being throttled"
               runbook: "docs/operations.md#konventixwebhookthrottled"
 
+  # One burst of throttled calls that stops: the counter steps from 0 to 5
+  # at 1m and stays there. `increase(...[5m])` is positive only while the
+  # window still reaches back to the step (evaluations at 1m-5m) and zero
+  # from 6m, one evaluation short of `for: 5m`, so the alert never fires.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
+        values: '0 5 5 5 5 5 5 5 5 5 5 5 5'
+    alert_rule_test:
+      - eval_time: 6m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts: []
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts: []
+
   # Accepted webhooks, however many, never fire the throttle alert.
   - interval: 1m
     input_series:

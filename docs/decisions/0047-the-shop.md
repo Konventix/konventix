@@ -39,6 +39,13 @@ arrivals without selling a seat twice.
    gate contract, Commerce the implementation, Registration applies the
    alias to its forms. Not an anti-bot system: one ticket per account, a
    per-IP cap, Horizon-visible admission, nothing more.
+
+   *Amended 2026-09-25 (#133, operator decision):* "a per-IP cap" above
+   becomes a per-browser cap (a signed cookie, five new tickets an hour)
+   with a per-IP ceiling only for arrivals without that cookie (200 an
+   hour). A LAN party behind one NAT is one address and many visitors. The
+   original wording is left standing because it is what was decided. Still
+   not an anti-bot system: no fingerprinting, no proof-of-work.
 6. **Done means load-tested**: a thousand arrivals against the seeded rush
    brand, no 5xx, no over-sold quota or stock.
 

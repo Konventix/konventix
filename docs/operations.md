@@ -1010,6 +1010,58 @@ behind it had never reached. Setting a brand's timezone still moves its
 quiet hours and its own day; it moves the daily mail budget only once the
 brand has its own SMTP transport.
 
+## Waiting room caps
+
+Each brand's waiting room hands one browser five new tickets an hour
+(`WAITING_ROOM_CLIENT_CAP`, #133). The browser is recognised by the signed
+`wr_client` cookie, which the waiting room sets on the redirect after a new
+ticket. A returning ticket costs nothing: a visitor whose ticket cookie, or
+whose signed-in account, still names a ticket the queue knows keeps it and is
+charged nothing. The hour is a fixed window that starts with the first charge
+against the counter, not a rolling one.
+
+An arrival without that cookie (a first visit, cleared cookies, curl, a
+crawler) is also charged to its network address, with a ceiling of 200 new
+tickets an hour (`WAITING_ROOM_IP_CAP`). That ceiling is what a LAN party
+behind one NAT address shares, and it is sized so a hall of people never
+meets it: each of them spends one slot of it once, and every later ticket is
+charged to their browser alone. The largest number of new tickets one address
+can take in an hour is therefore 200 × 5 = 1,000.
+
+**Sale-day tuning.** Set either value in the HelmOp's `extraEnv` (a
+name/value list the chart merges into every role), wait for the Fleet poll,
+and the changed pod spec rolls the pods, which read the new value on start.
+Zero or a non-numeric value means "the default", not "off".
+
+**What the address is.** With `TRUSTED_PROXIES` set to the pod CIDR (chart
+value `app.trustedProxies`, required since chart 0.10.5), the address is the
+visitor's own, taken from the ingress's `X-Forwarded-For`. A sender outside
+that list is counted by its real connection address, whatever
+`X-Forwarded-For` it claims.
+
+**What to watch.** The sale dashboard's "Tickets refused per minute by cap"
+(`waiting_room_tickets_refused_total`) and the `Waiting room refused a new
+ticket.` warnings, whose `cap` is `client` or `ip`. Neither carries an
+address or a client id. A steady `ip` line during a sale means a network is
+bigger than the ceiling: raise `WAITING_ROOM_IP_CAP`. A refused visitor sees
+a 429 page naming the wait and whether the browser or the network ran out,
+and `Retry-After` says when that counter's window resets.
+
+## Webhook throttle
+
+The three PSP webhook endpoints take 120 calls a minute per provider per
+source address (`COMMERCE_WEBHOOK_RATE_LIMIT`, `WebhookThrottle`, #178). A
+call past that answers 429 with `Retry-After` and never reaches its handler.
+The providers retry a 429 on their own schedule (Stripe with exponential
+backoff over up to three days, Mollie on a fixed schedule), so a throttled
+webhook is delayed, not lost. The per-source budget relies on the ingress
+preserving the client address (`TRUSTED_PROXIES`, #258); an ingress that
+SNATs would make every caller share one budget per provider. Each refusal is
+the `throttled` outcome on the sale dashboard's "Webhooks per minute by
+provider and outcome" panel and a `PSP webhook throttled.` warning. Set the
+limit through `extraEnv` as above; zero or a non-numeric value falls back to
+120. The alert and what to do about it: [KonventixWebhookThrottled](#konventixwebhookthrottled).
+
 ## Support requests
 
 Since Round 4 (#88, #304, ADR-0063) a visitor can say that something is
@@ -1225,9 +1277,13 @@ NetworkPolicy or an ingress rule that drops that source answers it for good.
 How to raise the limit: set `COMMERCE_WEBHOOK_RATE_LIMIT` through the chart's
 `extraEnv` in the HelmOp; zero or a non-numeric value falls back to 120.
 
-The alert is a warning, not critical: Stripe, Mollie and Unzer all retry a
-429 and honour `Retry-After`, so a throttled webhook is delayed, not lost.
-If it lasts, `KonventixWebhookSilence` is what escalates.
+The alert is a warning, not critical: the providers retry a 429 on their
+own schedule (Stripe with exponential backoff over up to three days, Mollie
+on a fixed schedule), so a throttled webhook is delayed, not lost. If it
+lasts, `KonventixWebhookSilence` is what escalates. The per-source budget
+relies on the ingress preserving the client address (`TRUSTED_PROXIES`,
+#258); an ingress that SNATs would make every caller share one budget per
+provider.
 
 ### KonventixPaymentFailureRate
 
