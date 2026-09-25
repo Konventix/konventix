@@ -161,6 +161,13 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         return $ttl > 0 ? $ttl : self::IP_TTL_SECONDS;
     }
 
+    public function clientWindowIsOpen(string $brandId, string $clientId): bool
+    {
+        // The key exists exactly while its window runs: it is created
+        // with its deadline in one transaction (incrementWithin()).
+        return (int) $this->connection()->exists($this->clientKey($brandId, $clientId)) > 0;
+    }
+
     public function incrementClientAttempts(string $brandId, string $clientId): int
     {
         return $this->incrementWithin($this->clientKey($brandId, $clientId), self::CLIENT_TTL_SECONDS);

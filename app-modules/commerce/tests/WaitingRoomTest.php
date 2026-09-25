@@ -471,8 +471,8 @@ it('refuses cookie-less arrivals from one network past the IP ceiling', function
     // hashed or not (the brand and route ride in from RequestContext).
     Log::shouldHaveReceived('warning')
         ->withArgs(fn (string $message, array $context): bool => $message === 'Waiting room refused a new ticket.'
-            && $context['cap'] === 'ip'
-            && ! array_key_exists('ip', $context))
+            && array_keys($context) === ['cap', 'retry_after']
+            && $context['cap'] === 'ip')
         ->once();
 });
 
@@ -535,6 +535,54 @@ it('treats a forged or foreign browser cookie as none and charges the network', 
     expect(waitingRoomClientCookie($response))->toBeNull();
 });
 
+it('charges the network for a remembered browser\'s first ticket of each hour, so a cookie minted ahead buys nothing', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 2]);
+
+    // Minted an hour ahead: IP counter 1, client counter 1.
+    $clientCookie = waitingRoomClientCookie($this->get('/shop'));
+
+    // Both windows lapse (3600 s from the first charge).
+    $this->travel(3601)->seconds();
+
+    // Two cookie-less arrivals fill the fresh network window: IP 1, 2.
+    $this->get('/shop')->assertRedirectContains('/waiting-room');
+    $this->get('/shop')->assertRedirectContains('/waiting-room');
+
+    // The old cookie opens a new client window, and that first ticket is
+    // charged to the network: IP 3 > 2. Refused, and the browser window
+    // stays unopened — so the second try is charged (IP 4 > 2) and
+    // refused too, instead of slipping through as the window's second
+    // ticket.
+    $this->withCookie(ClientCookie::NAME, $clientCookie);
+
+    $this->get('/shop')->assertStatus(429)->assertSee('for your network');
+    $this->get('/shop')->assertStatus(429)->assertSee('for your network');
+});
+
+it('treats a browser cookie signed for another brand as none', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 1]);
+
+    // IP counter 1, the ceiling.
+    $this->get('/shop')->assertRedirectContains('/waiting-room');
+
+    // A valid `wr_client` — for a different brand id. The HMAC binds the
+    // brand, so here it parses as no cookie and is charged to the
+    // network: IP 2 > 1.
+    $foreign = ClientCookie::issue((string) Str::ulid(), (string) Str::ulid());
+
+    expect(ClientCookie::parse($brand->getKey(), $foreign))->toBeNull();
+
+    $this->withCookie(ClientCookie::NAME, $foreign)->get('/shop')
+        ->assertStatus(429)
+        ->assertSee('for your network');
+});
+
 it('issues the browser cookie once and leaves it alone on later visits', function (): void {
     $brand = $this->withBrand();
     $this->activateFeature('commerce:shop', $brand);
@@ -543,7 +591,7 @@ it('issues the browser cookie once and leaves it alone on later visits', functio
     $first = $this->get('/shop');
     $clientCookie = waitingRoomClientCookie($first);
 
-    expect(ClientCookie::parse($clientCookie))->toBeString()->toHaveLength(26);
+    expect(ClientCookie::parse($brand->getKey(), $clientCookie))->toBeString()->toHaveLength(26);
 
     $second = $this->withCookie(ClientCookie::NAME, $clientCookie)->get('/shop');
 

@@ -14,11 +14,19 @@ namespace Konventix\Commerce\WaitingRoom;
  *
  * What it is not: it never admits anyone, never names a ticket and never
  * outranks the ticket cookie ({@see TicketCookie}) — it only decides which
- * counter a new ticket is charged to. The HMAC runs over `client:`.$id, so
- * it lives in its own signing domain: a ticket cookie or a handoff token
- * ({@see TicketHandoff}, `handoff:`) can never pass as one, nor the other
- * way round. Clearing cookies buys a new client, and the request that
- * arrives without one is charged to the network ceiling instead.
+ * counter a new ticket is charged to. The HMAC runs over
+ * `client:{brandId}:{id}`, so it lives in its own signing domain — a
+ * ticket cookie or a handoff token ({@see TicketHandoff}, `handoff:`) can
+ * never pass as one, nor the other way round — and is bound to the brand
+ * that minted it: on another brand it reads as no cookie at all.
+ *
+ * Age buys nothing. The cookie carries no issue time and the server keeps
+ * no record of it, so a stock of cookies minted ahead would otherwise
+ * bypass the network ceiling. `IssueWaitingRoomTicket` therefore charges
+ * each browser's first ticket of every hourly window to the network, as
+ * it does a cookie-less arrival; only the window's later tickets are the
+ * browser's alone. Clearing cookies buys a new client, and that request
+ * is charged to the network ceiling too.
  *
  * It is not personal data beyond a random ULID, and it carries no expiry
  * of its own beyond the cookie's year. Like the ticket cookie it is also
@@ -33,12 +41,12 @@ final class ClientCookie
     /** One year. */
     public const MINUTES = 525_600;
 
-    public static function issue(string $clientId): string
+    public static function issue(string $brandId, string $clientId): string
     {
-        return $clientId.'.'.self::signature($clientId);
+        return $clientId.'.'.self::signature($brandId, $clientId);
     }
 
-    public static function parse(?string $cookie): ?string
+    public static function parse(string $brandId, ?string $cookie): ?string
     {
         if ($cookie === null || $cookie === '') {
             return null;
@@ -53,11 +61,11 @@ final class ClientCookie
         [$clientId, $signature] = $parts;
 
         // Constant-time compare, as in TicketCookie::parse().
-        return hash_equals(self::signature($clientId), $signature) ? $clientId : null;
+        return hash_equals(self::signature($brandId, $clientId), $signature) ? $clientId : null;
     }
 
-    private static function signature(string $clientId): string
+    private static function signature(string $brandId, string $clientId): string
     {
-        return hash_hmac('sha256', 'client:'.$clientId, (string) config('app.key'));
+        return hash_hmac('sha256', 'client:'.$brandId.':'.$clientId, (string) config('app.key'));
     }
 }

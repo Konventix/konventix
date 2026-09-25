@@ -33,27 +33,31 @@ use Symfony\Component\HttpFoundation\Response;
  *    admitted — stuck until the mapping itself expires.
  * 3. Neither — a genuinely new arrival, including a signed-in user whose
  *    remembered ticket the store no longer knows. Only here are the caps
- *    charged, in this order: when the request brought no valid browser
- *    cookie ({@see ClientCookie}), the network ceiling
- *    (`commerce.waiting_room.ip_cap`, 200 an hour); then, always, the
- *    per-browser cap (`client_cap`, 5 an hour). Then a fresh ticket is
+ *    charged, in this order: for a cookie-less arrival and for each
+ *    browser's first ticket of the hour ({@see ClientCookie}), the network
+ *    ceiling (`commerce.waiting_room.ip_cap`, 200 an hour); then, always,
+ *    the per-browser cap (`client_cap`, 5 an hour). Then a fresh ticket is
  *    enqueued — `enqueue()` overwrites the user mapping too, so case 2
  *    finds the new ticket next time.
  *
  * Why two counters (#133): a LAN party is one NAT address, so a per-IP
  * cap of five let five people queue and refused the rest of the hall. The
- * browser cookie is the visitor; the address is only a sanity ceiling for
- * clients that keep no cookies, and one that clears its cookies is charged
- * to that ceiling again. A browser without a cookie is handed one here
+ * browser cookie is the visitor; the address is only a sanity ceiling,
+ * charged for cookie-less arrivals and each browser's first ticket of the
+ * hour. That second charge is what keeps cookies minted ahead from
+ * bypassing it: the cookie has no issue time and no server-side record,
+ * so its age buys nothing. A person behind a NAT spends one slot of the
+ * ceiling per hour, however many tickets they take. A browser without a cookie is handed one here
  * (`WaitingRoomTicket::$issuedClientId`) only in case 3, after the
  * network ceiling has let it through, and the gate sets it on the
  * redirect. Cases 1 and 2 charge nothing and so hand out no cookie: were
  * they to, repeating a request with a known ticket would mint uncharged
  * cookies without end, each worth another `client_cap` tickets. A refusal
  * aborts before the redirect exists, so a refused cookie-less visitor
- * stays cookie-less and is charged to the network again next time. The
- * effective bound per address is therefore `ip_cap × client_cap` new
- * tickets an hour (200 × 5 = 1,000 by default).
+ * stays cookie-less and is charged to the network again next time. Every
+ * browser window is opened by a network charge, so the effective bound
+ * per address is `ip_cap × client_cap` new tickets an hour (200 × 5 =
+ * 1,000 by default).
  *
  * Once a cap is spent the refusal says so (#221): a 429 carrying
  * `Retry-After` in seconds until that counter's own window resets, and a
@@ -95,22 +99,24 @@ final class IssueWaitingRoomTicket
             }
         }
 
-        // The network first, and only for a browser that brought no valid
-        // cookie; then the browser. A client id is minted only here, after
-        // the ceiling has let the request through — never in cases 1 and 2,
-        // which charge nothing, or every reused ticket would hand out a
-        // fresh, uncharged cookie worth five more tickets.
+        // The network first, then the browser. The network is charged for
+        // a browser that brought no valid cookie AND for a remembered
+        // browser's first ticket of each hour: the cookie has no issue time
+        // and no server-side record, so without that charge a stock of
+        // cookies minted ahead would bypass the ceiling. Asked before the
+        // browser is counted, so a network refusal leaves the browser's
+        // window unopened and the next try is charged again. A client id is
+        // minted only here, after the ceiling let the request through —
+        // never in cases 1 and 2, which charge nothing.
         $rawClient = $request->cookie(ClientCookie::NAME);
-        $clientId = ClientCookie::parse(is_string($rawClient) ? $rawClient : null);
+        $clientId = ClientCookie::parse($brandId, is_string($rawClient) ? $rawClient : null);
         $issuedClientId = null;
 
+        if ($clientId === null || ! $this->store->clientWindowIsOpen($brandId, $clientId)) {
+            $this->chargeNetwork($brandId, $request);
+        }
+
         if ($clientId === null) {
-            $ipHash = hash('sha256', $request->ip() ?? '');
-
-            if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
-                $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
-            }
-
             $clientId = $issuedClientId = (string) Str::ulid();
         }
 
@@ -122,6 +128,21 @@ final class IssueWaitingRoomTicket
         $this->store->enqueue($brandId, $ticketId, $request->fullUrl(), $userId);
 
         return $this->ticketFor($brandId, $ticketId, $issuedClientId);
+    }
+
+    /**
+     * One slot of the network ceiling for this request's address, or the
+     * `ip` refusal once the ceiling is spent. Concurrent first tickets of
+     * one browser may each be charged here; that errs towards the network,
+     * which is the safe side.
+     */
+    private function chargeNetwork(string $brandId, Request $request): void
+    {
+        $ipHash = hash('sha256', $request->ip() ?? '');
+
+        if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
+            $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
+        }
     }
 
     /**

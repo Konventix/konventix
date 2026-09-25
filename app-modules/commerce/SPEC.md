@@ -180,16 +180,22 @@ BaFin/ZAG licensing.
   :{clientId}` (a counter, 1h TTL: new tickets per browser, capped at
   `commerce.waiting_room.client_cap`, default 5) and `waiting-room:{brand}
   :ip:{sha256(ip)}` (a counter, 1h TTL: the network ceiling
-  `commerce.waiting_room.ip_cap`, default 200, charged only for a request
-  that arrives without the browser cookie — the raw IP is never stored).
+  `commerce.waiting_room.ip_cap`, default 200, charged for cookie-less
+  arrivals and each browser's first ticket of the hour — the raw IP is
+  never stored).
   Both caps count per brand in a fixed one-hour window from the first
-  arrival; zero or non-numeric falls back to the default. The effective
+  arrival; zero or non-numeric falls back to the default. Every browser
+  window is opened by a network charge (`clientWindowIsOpen()` is asked
+  first, so a network refusal leaves it unopened), hence the effective
   bound per address is `ip_cap × client_cap` new tickets an hour (200 × 5
   = 1,000 by default). Each counter's seed-with-TTL and `INCR` run in one
   MULTI/EXEC, so no counter is ever left without its deadline. The browser cookie (`ClientCookie`) is `wr_client`,
   `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
-  `id.hash_hmac('sha256', 'client:'.id, config('app.key'))`, its own HMAC
-  domain, so neither a ticket cookie nor a handoff token passes as one. It
+  `id.hash_hmac('sha256', 'client:'.brandId.':'.id, config('app.key'))`,
+  its own HMAC domain bound to the brand, so neither a ticket cookie, a
+  handoff token nor another brand's `wr_client` passes as one. It has no
+  issue time and no server-side record; its age buys nothing, because
+  each window's first ticket is charged to the network anyway. It
   never admits and never names a ticket; it only decides which counter a
   new ticket is charged to, so a LAN party behind one NAT address is many
   browsers rather than one visitor (#133). It is minted only for a new
@@ -219,7 +225,8 @@ BaFin/ZAG licensing.
   queue behind their own rush); an admitted, unexpired ticket → pass;
   otherwise `IssueWaitingRoomTicket::handle()` reuses a still-known ticket
   (from the cookie, then from the user mapping) or mints a new one after
-  the network ceiling (cookie-less arrivals only) and the per-browser cap,
+  the network ceiling (cookie-less arrivals and each browser's first ticket
+  of the hour) and the per-browser cap,
   sets the ticket cookie — and `wr_client` when the browser had none — on
   the response, and redirects to
   `route('commerce.waiting-room.show')`. A signed-in user's ticket from

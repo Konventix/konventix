@@ -133,6 +133,13 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
         return $this->resetsIn($this->ipAttempts, $brandId, $ipHash);
     }
 
+    public function clientWindowIsOpen(string $brandId, string $clientId): bool
+    {
+        $state = $this->clientAttempts[$brandId][$clientId] ?? null;
+
+        return $state !== null && $state['resetAt'] > CarbonImmutable::now()->getTimestamp();
+    }
+
     public function incrementClientAttempts(string $brandId, string $clientId): int
     {
         return $this->increment($this->clientAttempts, $brandId, $clientId);
@@ -155,13 +162,14 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
 
     /**
      * One hourly window per brand and key, shared by the IP and the
-     * browser counters.
+     * browser counters. The clock is Carbon's, not `time()`, so a test can
+     * travel past a window.
      *
      * @param  array<string, array<string, array{count: int, resetAt: int}>>  $counters
      */
     private function increment(array &$counters, string $brandId, string $key): int
     {
-        $now = time();
+        $now = CarbonImmutable::now()->getTimestamp();
         $state = $counters[$brandId][$key] ?? null;
 
         if ($state === null || $state['resetAt'] <= $now) {
@@ -185,6 +193,6 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
             return self::WINDOW_SECONDS;
         }
 
-        return max(1, $state['resetAt'] - time());
+        return max(1, $state['resetAt'] - CarbonImmutable::now()->getTimestamp());
     }
 }

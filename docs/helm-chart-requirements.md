@@ -337,6 +337,12 @@ runs only in `scheduler`.
   required: the chart refuses to render without it, and there is no `*`
   default. The waiting room's network ceiling and the webhook throttle both
   count by the address this list lets `X-Forwarded-For` name (#133, #178).
+  The list alone is not enough: a source NAT in front of the ingress (a load
+  balancer without proxy protocol, `externalTrafficPolicy: Cluster`) makes
+  the whole audience one address and one ceiling of 200. Before a sale,
+  check that the ingress access log (or a logged `$request->ip()`) shows
+  real client addresses, and that the sale dashboard's refused-by-`ip` line
+  stays flat during a smoke test through the public host.
 - **The value is the cluster's pod network, and it is not sufficient on its
   own.** On the dev cluster (RKE2) that network is `10.42.0.0/16` — each node
   carries a `/24` out of it (`kubectl get nodes -o

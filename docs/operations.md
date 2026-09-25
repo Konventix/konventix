@@ -1020,13 +1020,17 @@ whose signed-in account, still names a ticket the queue knows keeps it and is
 charged nothing. The hour is a fixed window that starts with the first charge
 against the counter, not a rolling one.
 
-An arrival without that cookie (a first visit, cleared cookies, curl, a
-crawler) is also charged to its network address, with a ceiling of 200 new
-tickets an hour (`WAITING_ROOM_IP_CAP`). That ceiling is what a LAN party
-behind one NAT address shares, and it is sized so a hall of people never
-meets it: each of them spends one slot of it once, and every later ticket is
-charged to their browser alone. The largest number of new tickets one address
-can take in an hour is therefore 200 × 5 = 1,000.
+Cookie-less arrivals (a first visit, cleared cookies, curl, a crawler) and
+each browser's first ticket of the hour are also charged to their network
+address, with a ceiling of 200 new tickets an hour (`WAITING_ROOM_IP_CAP`).
+The second charge is what stops a stock of cookies minted ahead from
+bypassing the ceiling: the cookie carries no issue time, so its age buys
+nothing. That ceiling is what a LAN party behind one NAT address shares:
+each person spends one slot of it per hour, and the rest of their hour's
+tickets are charged to their browser alone. Size it at about twice the
+attendees behind the NAT (phones and PCs, private windows). Every browser
+hour is opened by a network charge, so the largest number of new tickets one
+address can take in an hour is 200 × 5 = 1,000.
 
 **Sale-day tuning.** Set either value in the HelmOp's `extraEnv` (a
 name/value list the chart merges into every role), wait for the Fleet poll,
@@ -1037,7 +1041,14 @@ Zero or a non-numeric value means "the default", not "off".
 value `app.trustedProxies`, required since chart 0.10.5), the address is the
 visitor's own, taken from the ingress's `X-Forwarded-For`. A sender outside
 that list is counted by its real connection address, whatever
-`X-Forwarded-For` it claims.
+`X-Forwarded-For` it claims. A trusted proxy list is not enough on its own:
+if anything in front of the ingress source-NATs (a cloud load balancer
+without proxy protocol, a kube-proxy `externalTrafficPolicy: Cluster`
+service), every visitor arrives from the same few addresses and the whole
+audience shares one ceiling of 200. Check it before a sale: the ingress
+access log, or a logged `$request->ip()`, shows real client addresses, and
+during a smoke test through the public host the "refused by cap" panel's
+`ip` line stays flat.
 
 **What to watch.** The sale dashboard's "Tickets refused per minute by cap"
 (`waiting_room_tickets_refused_total`) and the `Waiting room refused a new
@@ -1262,8 +1273,9 @@ valkey-cli del` on the app's Redis; the next scrape rewrites it.
 
 ### KonventixWebhookThrottled
 
-A provider's webhook calls have been refused by the rate limit for five
-minutes: `payment_webhooks_total{outcome="throttled"}` kept rising. The limit
+A provider's throttled webhook calls have kept appearing for five minutes (a
+burst of a couple of minutes is enough): `payment_webhooks_total{outcome=
+"throttled"}` kept rising. The limit
 is per provider per source address, 120 a minute by default (#178); a refused
 call answers 429 with `Retry-After` and never reaches its handler.
 

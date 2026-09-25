@@ -108,6 +108,15 @@ interface WaitingRoomStore
     public function ipWindowResetsIn(string $brandId, string $ipHash): int;
 
     /**
+     * True while this browser's attempt counter has a running window —
+     * i.e. some ticket of this hour has already been charged to it. The
+     * caller charges the network for a browser's first ticket of each
+     * window, and asks this before counting so a refusal by the network
+     * leaves the window unopened.
+     */
+    public function clientWindowIsOpen(string $brandId, string $clientId): bool;
+
+    /**
      * Records one more new-ticket attempt from this browser (the random id
      * in its `wr_client` cookie, {@see ClientCookie}) and returns the count
      * so far in the current hour. The per-browser cap is

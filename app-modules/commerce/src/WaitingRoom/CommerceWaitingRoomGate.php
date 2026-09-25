@@ -80,7 +80,7 @@ final class CommerceWaitingRoomGate implements WaitingRoomGate
         if ($ticket->issuedClientId !== null) {
             $response->headers->setCookie(cookie(
                 name: ClientCookie::NAME,
-                value: ClientCookie::issue($ticket->issuedClientId),
+                value: ClientCookie::issue($brand->getKey(), $ticket->issuedClientId),
                 minutes: ClientCookie::MINUTES,
                 path: '/',
                 secure: $request->secure(),

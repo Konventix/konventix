@@ -13,7 +13,8 @@ namespace Konventix\Commerce\WaitingRoom;
  * `/waiting-room` → `/shop` forever, minting a fresh ticket on every round
  * and spending one of the per-IP cap's then five per hour each time. A
  * single `curl -L https://…/shop` locked an IP out for an hour. (Since
- * #133 that counter is only the network ceiling for cookie-less arrivals.)
+ * #133 that counter is only the network ceiling, charged for cookie-less
+ * arrivals and each browser's first ticket of the hour.)
  *
  * The fix carries the ticket the gate just issued through the redirect as a
  * query parameter, so the holding page can answer the very first arrival
