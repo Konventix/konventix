@@ -34,7 +34,7 @@ final class CommerceMetrics
             new MetricDefinition('stock_exhausted_total', MetricKind::Counter, 'Variants that ran out while someone was buying.', ['brand']),
             new MetricDefinition('waiting_room_admissions_total', MetricKind::Counter, 'Tickets admitted from the waiting room.', ['brand']),
             new MetricDefinition('waiting_room_tickets_refused_total', MetricKind::Counter, 'New waiting-room tickets refused, by the cap that refused them: client (one browser) or ip (the network ceiling).', ['brand', 'cap']),
-            new MetricDefinition('payment_webhooks_total', MetricKind::Counter, 'PSP webhooks by provider and outcome: accepted (2xx), rejected (4xx), error (5xx).', ['provider', 'outcome']),
+            new MetricDefinition('payment_webhooks_total', MetricKind::Counter, 'PSP webhooks by provider and outcome: accepted (2xx), rejected (4xx), error (5xx), throttled (refused by the rate limit before any handler ran).', ['provider', 'outcome']),
             new MetricDefinition('payment_webhook_duration_seconds', MetricKind::Histogram, 'Time to answer a PSP webhook.', ['provider'], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
             new MetricDefinition('payments_pending', MetricKind::Gauge, 'Orders still awaiting payment.', ['brand']),
             new MetricDefinition('waiting_room_depth', MetricKind::Gauge, 'Tickets queued in the waiting room.', ['brand']),

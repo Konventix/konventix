@@ -1208,6 +1208,27 @@ every scrape, `0` included. A stale row from an older release goes away with
 `valkey-cli --scan --pattern 'konventix:metrics:*payments_pending*' | xargs
 valkey-cli del` on the app's Redis; the next scrape rewrites it.
 
+### KonventixWebhookThrottled
+
+A provider's webhook calls have been refused by the rate limit for five
+minutes: `payment_webhooks_total{outcome="throttled"}` kept rising. The limit
+is per provider per source address, 120 a minute by default (#178); a refused
+call answers 429 with `Retry-After` and never reaches its handler.
+
+What to check: every refusal writes a `PSP webhook throttled.` warning that
+carries `provider`, the source `ip` and `retry_after`. Compare the address
+with the provider's published webhook egress ranges. A PSP address means a
+replayed backlog or an unusually busy sale settling, so raise the limit. A
+foreign address means a flood, and the limit is doing its job; a
+NetworkPolicy or an ingress rule that drops that source answers it for good.
+
+How to raise the limit: set `COMMERCE_WEBHOOK_RATE_LIMIT` through the chart's
+`extraEnv` in the HelmOp; zero or a non-numeric value falls back to 120.
+
+The alert is a warning, not critical: Stripe, Mollie and Unzer all retry a
+429 and honour `Retry-After`, so a throttled webhook is delayed, not lost.
+If it lasts, `KonventixWebhookSilence` is what escalates.
+
 ### KonventixPaymentFailureRate
 
 More than 30 percent of at least ten payments failed in ten minutes at

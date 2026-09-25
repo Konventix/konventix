@@ -66,6 +66,15 @@ groups:
           summary: "No {{ $labels.provider }} webhook for 15 minutes while payments are pending"
           runbook: "docs/operations.md#konventixwebhooksilence"
 
+      - alert: KonventixWebhookThrottled
+        expr: |
+          sum by (provider) (increase(konventix_payment_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="throttled"}[5m])) > 0
+        for: 5m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "{{ $labels.provider }} webhooks are being throttled"
+          runbook: "docs/operations.md#konventixwebhookthrottled"
+
       - alert: KonventixPaymentFailureRate
         expr: |
           sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))

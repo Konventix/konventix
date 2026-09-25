@@ -37,6 +37,7 @@ use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
+use Konventix\Commerce\Http\WebhookThrottle;
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
@@ -172,25 +173,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The PSP webhook throttle (#71). `bootstrap/app.php` declares no `api`
-     * throttler, so without this the three endpoints of
-     * `routes/api/commerce.php` are unlimited — and Mollie's and Unzer's
-     * handlers answer *every* request with a call to the provider's own API
-     * (ADR-0039's fetch-back model), so a flood spends the organizer's own
-     * API quota, not just log lines. Stripe's is cheaper (a signature check
-     * first), but the limiter is per route group so all three share it.
-     *
-     * 120 per minute per IP is deliberately generous: it is a ceiling on
-     * abuse, never a shaper of real traffic. A provider replaying a backlog
-     * after an outage, or a busy sale settling, arrives in bursts from a
-     * small set of provider IPs, and a webhook the PSP retries for days
-     * because we answered 429 is worse than the flood this guards against.
-     * Keyed by IP rather than by route: one attacker must not be able to
-     * lock out a provider by flooding a different endpoint.
+     * The PSP webhook throttle (#71, #178): limit, key and refusal live in
+     * `WebhookThrottle`, which explains why each is what it is.
      */
     private function configureRateLimiting(): void
     {
-        RateLimiter::for('commerce-webhooks', fn (Request $request): Limit => Limit::perMinute(120)->by($request->ip() ?? 'unknown'));
+        RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
     }
 
     /**

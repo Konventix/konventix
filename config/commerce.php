@@ -41,6 +41,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | PSP Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | #178: `rate_limit` is how many webhook calls one provider may receive
+    | from one source address per minute (`WebhookThrottle`). It is a ceiling
+    | on abuse and never a shaper of PSP traffic: a provider replaying a
+    | backlog must not be turned away, so raise it rather than lower it. A
+    | zero or non-numeric value falls back to the default of 120 in code.
+    |
+    */
+
+    'webhooks' => [
+        'rate_limit' => (int) env('COMMERCE_WEBHOOK_RATE_LIMIT', 120),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Expiry Sweeps
     |--------------------------------------------------------------------------
     |

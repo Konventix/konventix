@@ -112,6 +112,38 @@ tests:
               summary: "No stripe webhook for 15 minutes while payments are pending"
               runbook: "docs/operations.md#konventixwebhooksilence"
 
+  # #178: a throttled webhook increases the counter from the first minute,
+  # so `increase(...[5m]) > 0` holds from about 1m; `for: 5m` fires it by
+  # about 6m. At 3m it is still pending, at 12m it fires.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts: []
+      - eval_time: 12m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts:
+          - exp_labels: {provider: stripe, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "stripe webhooks are being throttled"
+              runbook: "docs/operations.md#konventixwebhookthrottled"
+
+  # Accepted webhooks, however many, never fire the throttle alert.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="accepted"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 12m
+        groupname: konventix.app
+        alertname: KonventixWebhookThrottled
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'konventix_payments_total{job="konventix", namespace="konventix", brand="sxlan", provider="stripe", outcome="failed"}'

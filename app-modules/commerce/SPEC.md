@@ -664,7 +664,11 @@ BaFin/ZAG licensing.
   says it sells through it. ADR-0039 pins the mechanics: hosted checkout
   only, settlement truth exclusively from verified webhooks, per-brand
   credentials encrypted on the account row, Stripe's own key operator-level
-  (`stripe_settings`) or from the environment.
+  (`stripe_settings`) or from the environment. The webhook routes
+  (`routes/api/commerce.php`) sit behind `WebhookThrottle`, a limit per
+  provider per source address (`commerce.webhooks.rate_limit`, 120 a
+  minute) that answers 429 with `Retry-After` and counts the refusal as
+  `payment_webhooks_total{outcome="throttled"}` (#178).
 - **`SettlementAccount`** — one live account per provider per brand
   (ADR-0046): a brand may connect Stripe for cards and Mollie for PayPal
   and iDEAL at once, and the checkout page offers every account that is

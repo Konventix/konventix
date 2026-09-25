@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Konventix\Commerce\Http\WebhookThrottle;
 use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Platform\Observability\Metrics;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,7 +19,9 @@ use Throwable;
  * provider needs no change here. Outcome follows the status the handler
  * answered: 2xx accepted, 4xx rejected (bad signature, unknown payment),
  * 5xx error. An accepted webhook also stamps the provider's last-received
- * time, which is what KonventixWebhookSilence watches (#168).
+ * time, which is what KonventixWebhookSilence watches (#168). A throttled
+ * call never reaches this middleware, and `WebhookThrottle` counts it as
+ * `throttled` (#178).
  */
 final class RecordWebhookMetrics
 {
@@ -35,8 +38,7 @@ final class RecordWebhookMetrics
 
     private function record(Request $request, int $status, float $seconds): void
     {
-        $name = (string) $request->route()?->getName();
-        $provider = substr($name, (int) strrpos($name, '.') + 1) ?: 'unknown';
+        $provider = WebhookThrottle::providerOf($request);
 
         $outcome = match (true) {
             $status < 300 => 'accepted',
