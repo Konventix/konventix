@@ -81,9 +81,9 @@ it('403s an admin without the view-entries capability', function (): void {
 });
 
 it('lists entries across brands and filters by state', function (): void {
-    [, $admin] = contentOperator();
+    [$operator, $admin] = contentOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $draft = ContentEntry::factory()->create(['title' => 'Draft piece']);
     ContentEntry::factory()->published()->create(['title' => 'Live piece']);
 
@@ -425,10 +425,10 @@ it('403s moderation without the moderate-comments capability', function (): void
  * point back at the console. Proved from both surfaces the editor uses.
  */
 it('links a live entry at its own brand\'s domain, from the index and the editor', function (): void {
-    [, $admin] = contentOperator();
+    [$operator, $admin] = contentOperator();
 
     // The base TestCase's brand answers on `localhost`.
-    $this->withBrand();
+    $this->withBrand()->forceFill(['operator_id' => $operator->getKey()])->save();
     $entry = ContentEntry::factory()->published()->create(['slug' => 'doors-open-late']);
 
     $expected = 'http://localhost/news/doors-open-late';
@@ -947,4 +947,22 @@ it('toasts one address in the singular and warns when no test mail could be sent
     $this->actingAs($admin)
         ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['nobody@pending.invalid']])
         ->assertSessionHas('inertia.flash_data.toast', ['type' => 'warning', 'message' => 'No test mail could be sent; the addresses are refused — see the message log.']);
+});
+
+it('shows a brand user only their brand\'s entries', function (): void {
+    // #163: the rows, and the brand filter beside them, stop at the brand
+    // user's own brand — the operator's other brands are not theirs to see.
+    [$operator] = contentOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    ContentEntry::factory()->create(['brand_id' => $a->getKey(), 'title' => 'Mine']);
+    ContentEntry::factory()->create(['brand_id' => $b->getKey(), 'title' => 'Theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'content.view-entries']);
+
+    $this->actingAs($user)
+        ->get('http://admin.content.test/admin/content?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('entries.data', fn ($rows) => collect($rows)->pluck('title')->all() === ['Mine'])
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
 });
