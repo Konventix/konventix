@@ -207,7 +207,10 @@ import grant learns who belongs to a brand without reading
 `Contracts\BrandAudience` (`Audience\MembershipBrandAudience`, #354), so an
 announcement reaches the brand's active members — placeholder accounts
 included, locked, anonymized and merged ones not — without Messaging reading
-either table.
+either table. Its `activeMembersAmong()` narrows a list of ids an
+event-based audience produced (Registration's confirmed registrants,
+Admission's ticket holders — #102) to the same active members, one chunk at
+a time.
 
 ## Capabilities
 

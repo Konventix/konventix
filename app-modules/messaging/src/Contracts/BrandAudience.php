@@ -25,4 +25,15 @@ interface BrandAudience
      * @return iterable<string> user ids, each once
      */
     public function memberIdsOf(string $brandId): iterable;
+
+    /**
+     * The narrowing an event-based audience goes through (#102): Registration
+     * and Admission answer who is registered or holds a ticket, but only
+     * Identity knows whether that account is active and a member of the
+     * brand. Callers pass at most one chunk (500 ids).
+     *
+     * @param  list<string>  $userIds
+     * @return list<string> the subset that are active members of the brand, sorted, each once
+     */
+    public function activeMembersAmong(string $brandId, array $userIds): array;
 }

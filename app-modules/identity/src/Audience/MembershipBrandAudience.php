@@ -23,7 +23,9 @@ use Konventix\Messaging\Contracts\BrandAudience;
  * in; Messaging decides what their mail channel can do.
  *
  * A cursor over plain rows, not models and not a list: a brand's audience is
- * the whole membership, and the listener chunks it.
+ * the whole membership, and the listener chunks it. `activeMembersAmong()`
+ * is the same question asked of one chunk of ids an event-based audience
+ * produced (#102), answered as a list.
  */
 final class MembershipBrandAudience implements BrandAudience
 {
@@ -41,5 +43,28 @@ final class MembershipBrandAudience implements BrandAudience
             ->toBase()
             ->cursor()
             ->map(static fn (object $row): string => (string) $row->user_id);
+    }
+
+    /**
+     * @param  list<string>  $userIds
+     * @return list<string>
+     */
+    public function activeMembersAmong(string $brandId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return array_values(BrandMembership::withoutBrandScope()
+            ->join('users', 'users.id', '=', 'brand_memberships.user_id')
+            ->where('brand_memberships.brand_id', $brandId)
+            ->where('users.state', AccountState::Active)
+            ->whereIn('brand_memberships.user_id', $userIds)
+            ->orderBy('brand_memberships.user_id')
+            ->select('brand_memberships.user_id')
+            ->toBase()
+            ->pluck('user_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
     }
 }

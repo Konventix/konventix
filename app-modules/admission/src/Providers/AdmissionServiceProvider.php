@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Actions\SendClaimLink;
+use Konventix\Admission\Audience\AdmissionHolderAudience;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
@@ -64,6 +65,7 @@ use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Contracts\AdmittedAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Data\ActiveEventData;
@@ -132,6 +134,17 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,
         ]);
+    }
+
+    /**
+     * Messaging's `Contracts\AdmittedAudience` (#102), the same inversion as
+     * Identity's `BrandAudience` binding: Messaging owns the interface and
+     * asks who holds a ticket for an event; this module answers from its own
+     * `admissions` table and never hands a model across.
+     */
+    protected function registerBindings(): void
+    {
+        $this->app->bind(AdmittedAudience::class, AdmissionHolderAudience::class);
     }
 
     /**

@@ -32,6 +32,7 @@ use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Contracts\RegisteredAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -44,6 +45,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Registration\Audience\ConfirmedRegistrantsAudience;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
 use Konventix\Registration\Blocks\TicketsForEventBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
@@ -146,6 +148,9 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->bind(RegistrantAudience::class, RegistrationRegistrantAudience::class);
+
+        // Messaging's `Contracts\RegisteredAudience` (#102): an event's confirmed registrants.
+        $this->app->bind(RegisteredAudience::class, ConfirmedRegistrantsAudience::class);
     }
 
     /**

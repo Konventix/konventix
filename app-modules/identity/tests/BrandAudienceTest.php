@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -78,4 +79,40 @@ it('leaves out members of another brand only', function (): void {
         // Theirs: the dual member and their own, never ours alone.
         ->and(brandAudienceOf($other))
         ->toBe(collect([$both, $theirs])->map(fn (User $user): string => (string) $user->getKey())->sort()->values()->all());
+});
+
+it('narrows a list of ids to the brand\'s active members', function (): void {
+    $brand = $this->withBrand();
+
+    $active = brandAudienceMember(User::factory()->create());
+    $locked = brandAudienceMember(User::factory()->locked()->create());
+    $merged = brandAudienceMember(User::factory()->merged()->create());
+
+    $other = Brand::factory()->create();
+    $this->withBrand($other);
+    $theirs = brandAudienceMember(User::factory()->create());
+    $this->withBrand($brand);
+
+    $nobody = (string) Str::ulid();
+
+    // Five candidates plus the active member a second time: the locked and
+    // merged members are not active, `theirs` has no membership here and
+    // `nobody` has no account at all — one id stays, once.
+    $narrowed = app(BrandAudience::class)->activeMembersAmong($brand->getKey(), [
+        (string) $active->getKey(),
+        (string) $locked->getKey(),
+        (string) $merged->getKey(),
+        (string) $theirs->getKey(),
+        $nobody,
+        (string) $active->getKey(),
+    ]);
+
+    expect($narrowed)->toBe([(string) $active->getKey()]);
+});
+
+it('answers nothing for an empty list', function (): void {
+    $brand = $this->withBrand();
+    brandAudienceMember(User::factory()->create());
+
+    expect(app(BrandAudience::class)->activeMembersAmong($brand->getKey(), []))->toBe([]);
 });
