@@ -204,9 +204,10 @@ module built before it will otherwise be retrofitted.
       exemption against what the operator actually sells (a fixed-date event
       is exempt; a shipped item of merchandise is not, and the shop sells
       both — the notice at checkout currently states the event case only).
-- [ ] `CheckoutConsentGiven` (#2) carries no order reference (`brandId`,
+- [x] `CheckoutConsentGiven` (#2) carries no order reference (`brandId`,
       `subjectId`, `captureContext`, `acceptedAt` only): the recorded Consent
-      cannot be traced back to the order it was captured for.
+      cannot be traced back to the order it was captured for. — done in
+      0.10.5 (#192): the event carries orderId, one consent row per order
 - [ ] The policy editor takes markdown as a textarea with a server-rendered
       preview behind a toggle. Live preview needs a client-side renderer,
       which means a second markdown implementation and a second XSS surface

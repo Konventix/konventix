@@ -745,6 +745,7 @@ class CheckoutController
             captureContext: 'checkout',
             acceptedAt: now()->toIso8601String(),
             bindingContext: self::eventBindingContext($context),
+            orderId: (string) $order->getKey(),
         ));
     }
 

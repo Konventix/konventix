@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Actions\WithdrawConsent;
 use Konventix\Compliance\Enums\LawfulBasis;
@@ -170,4 +171,35 @@ it('counts people, not rows, on the policy editor', function (): void {
         ->get("http://admin.compliance.test/admin/policies/{$version->policy_id}/edit")
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('versions.0.consents', 2));
+});
+
+it('turns two checkout events for two orders into two rows each carrying its order', function (): void {
+    $brand = $this->withBrand();
+    consentPerOrderVersion();
+    $subject = (string) Str::ulid();
+    $a = (string) Str::ulid();
+    $b = (string) Str::ulid();
+
+    event(new CheckoutConsentGiven($brand->getKey(), $subject, 'checkout', now()->toIso8601String(), [], orderId: $a));
+    event(new CheckoutConsentGiven($brand->getKey(), $subject, 'checkout', now()->toIso8601String(), [], orderId: $b));
+
+    // One published text x two orders = two rows; the policy is bound to
+    // nothing, so neither row names a binding.
+    $rows = Consent::query()->where('subject_id', $subject)->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows->map(fn (Consent $c): mixed => $c->binding_context['order_id'])->sort()->values()->all())
+        ->toBe(collect([$a, $b])->sort()->values()->all())
+        ->and($rows->pluck('policy_binding_id')->unique()->all())->toBe([null]);
+});
+
+it('lets the event\'s order id win over the bag\'s', function (): void {
+    $brand = $this->withBrand();
+    consentPerOrderVersion();
+    $subject = (string) Str::ulid();
+    $a = (string) Str::ulid();
+
+    event(new CheckoutConsentGiven($brand->getKey(), $subject, 'checkout', now()->toIso8601String(), ['order_id' => 'stale'], orderId: $a));
+
+    // Commerce owns the order id, and the event's own field is its answer.
+    expect(Consent::query()->where('subject_id', $subject)->sole()->binding_context['order_id'])->toBe($a);
 });

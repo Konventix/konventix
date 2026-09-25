@@ -40,12 +40,20 @@ final class RecordCheckoutConsent
 
     public function handle(CheckoutConsentGiven $event): void
     {
+        // The event's own order id wins over whatever the bag said: Commerce
+        // owns the order, and the field is its answer (#192).
+        $bag = $event->bindingContext;
+
+        if ($event->orderId !== null) {
+            $bag['order_id'] = $event->orderId;
+        }
+
         $this->recordResolvedConsents(
             $event->brandId,
             $event->subjectId,
             $event->captureContext,
             $event->acceptedAt,
-            $event->bindingContext,
+            $bag,
         );
     }
 }

@@ -864,8 +864,9 @@ provider**, so the provider is chosen first and the texts are shown after.
    saw.
 3. **Start.** `…/start` and `/cart/checkout` validate `account` against the
    provider on record and `accept_terms` where something applies, emit
-   `CheckoutConsentGiven` with the full binding context, and hand the payer
-   to the provider.
+   `CheckoutConsentGiven` with the full binding context and the order id (on
+   the cart, once `PlaceOrderFromCart` has placed or reused the order and
+   before the provider is called), and hand the payer to the provider.
 
 **A brand with a single offered account skips step one** on both pay pages:
 there is no choice to make, so the payer lands on the confirmation with that

@@ -456,23 +456,36 @@ final class CartController
             $billing['billingCountryCode'],
         );
 
-        // Recorded before the order is placed: the declaration is what
-        // authorizes it, and an adapter failure a moment later must not lose
-        // the record that it was made. Compliance decides which documents
-        // and which version — Commerce never writes a consent row (ADR-0004)
-        // — and it resolves the very context this page rendered, which
-        // travels on the event (D-CPL-07 point 4).
+        // Recorded as soon as the order it authorises exists, and before
+        // the provider is called (#192): the declaration names the order, so
+        // it cannot go out earlier, and an adapter failure a moment later
+        // must not lose the record that it was made. `PlaceOrderFromCart`
+        // runs the closure once it has placed or reused the order; a
+        // checkout refused before that (a missing billing address, a closed
+        // cart) authorised nothing and records nothing. Dated at this POST,
+        // which is when the payer declared. Compliance decides which
+        // documents and which version — Commerce never writes a consent row
+        // (ADR-0004) — and it resolves the very context this page rendered,
+        // which travels on the event (D-CPL-07 point 4).
+        $declare = null;
+
         if ($this->consentSlots->declarationRequired($consentSlots)) {
             $bag = $context['bindingContext'];
             $bag['settlement_provider'] = $account->provider;
+            $acceptedAt = now()->toIso8601String();
 
-            event(new CheckoutConsentGiven(
-                brandId: $cart->brand_id,
-                subjectId: (string) $request->user()->getAuthIdentifier(),
-                captureContext: 'checkout',
-                acceptedAt: now()->toIso8601String(),
-                bindingContext: $bag,
-            ));
+            $declare = function (Order $order) use ($request, $cart, $bag, $acceptedAt): void {
+                $bag['order_id'] = (string) $order->getKey();
+
+                event(new CheckoutConsentGiven(
+                    brandId: $cart->brand_id,
+                    subjectId: (string) $request->user()->getAuthIdentifier(),
+                    captureContext: 'checkout',
+                    acceptedAt: $acceptedAt,
+                    bindingContext: $bag,
+                    orderId: (string) $order->getKey(),
+                ));
+            };
         }
 
         // Only the Action's own guards (cart state, account offered) are
@@ -493,6 +506,7 @@ final class CartController
                 $account,
                 fn (Order $order): string => route('commerce.mine.show', ['order' => $order->getKey()]),
                 $billingParty,
+                $declare,
             );
         } catch (CartCheckoutRefusedException $e) {
             abort(409, $e->getMessage());

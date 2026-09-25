@@ -311,6 +311,95 @@ it('records one consent per purchase text for the signed-in payer starting a che
 });
 
 /**
+ * A second pending registration order for the same payer, shaped like
+ * `checkoutPageOrder()`'s, under its own registration ULID.
+ *
+ * @return array{0: string, 1: Order}
+ */
+function checkoutPageSecondOrder(User $payer): array
+{
+    $registrationId = (string) Str::ulid();
+
+    $order = Order::factory()->create([
+        'status' => OrderStatus::Pending,
+        'settles_type' => 'registration',
+        'settles_id' => $registrationId,
+        'payer_user_id' => $payer->getKey(),
+        'total_gross' => '119.00',
+        'currency' => 'EUR',
+    ]);
+
+    OrderLine::factory()->create([
+        'order_id' => $order->id,
+        'label' => 'Weekend ticket',
+        'line_gross' => '119.00',
+        'settles_kind' => 'registration',
+        'settles_ref' => $registrationId,
+    ]);
+
+    return [$registrationId, $order];
+}
+
+it('records a second start of the same order as the same agreement', function (): void {
+    [$registrationId, $order, $account, $payer] = checkoutPageOrder();
+    checkoutPageLegalTexts();
+
+    $start = fn () => $this->post('/pay/registration/'.$registrationId.'/start', [
+        'account' => $account->id,
+        'accept_terms' => true,
+    ])->assertRedirect('https://checkout.stripe.test/session');
+
+    $start();
+    expect(Consent::query()->count())->toBe(2);
+
+    // The request boundary; the brand has one account, so the second start
+    // needs no re-choice and takes another attempt while pending (#5).
+    $this->app->forgetScopedInstances();
+    $start();
+
+    // Two texts x one order: still two rows, both naming this order (#192).
+    $consents = Consent::query()->where('subject_id', $payer->getKey())->get();
+    expect($consents)->toHaveCount(2)
+        ->and($consents->map(fn (Consent $consent): mixed => $consent->binding_context['order_id'])->unique()->values()->all())
+        ->toBe([$order->getKey()]);
+});
+
+it('records a second purchase under the same texts as its own consents', function (): void {
+    [$registrationId, $order, $account, $payer] = checkoutPageOrder();
+    checkoutPageLegalTexts();
+
+    $this->post('/pay/registration/'.$registrationId.'/start', ['account' => $account->id, 'accept_terms' => true])
+        ->assertRedirect('https://checkout.stripe.test/session');
+
+    [$secondRegistrationId, $secondOrder] = checkoutPageSecondOrder($payer);
+    $this->app->forgetScopedInstances();
+
+    $this->post('/pay/registration/'.$secondRegistrationId.'/start', ['account' => $account->id, 'accept_terms' => true])
+        ->assertRedirect('https://checkout.stripe.test/session');
+
+    // Two texts (terms, withdrawal) x two orders = four rows (#192): the
+    // first order's rows cannot stand for the second purchase.
+    $consents = Consent::query()->where('subject_id', $payer->getKey())->get();
+    expect($consents)->toHaveCount(4);
+
+    $versionsByOrder = $consents
+        ->groupBy(fn (Consent $consent): string => $consent->binding_context['order_id'])
+        ->map(fn ($rows): array => PolicyVersion::withoutBrandScope()
+            ->whereIn('id', $rows->pluck('policy_version_id'))
+            ->pluck('version')
+            ->sort()
+            ->values()
+            ->all())
+        ->sortKeys()
+        ->all();
+
+    expect($versionsByOrder)->toBe(collect([
+        $order->getKey() => ['terms-v1', 'withdrawal-v1'],
+        $secondOrder->getKey() => ['terms-v1', 'withdrawal-v1'],
+    ])->sortKeys()->all());
+});
+
+/**
  * Fix round 1 of #2: both pay routes carry `auth` now. A declaration that
  * cannot be recorded is not a declaration — a guest used to be shown the
  * texts, forced to tick the box, and have the answer discarded because
