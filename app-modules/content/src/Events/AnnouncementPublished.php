@@ -27,6 +27,12 @@ namespace Konventix\Content\Events;
  * intent about *content*, not a channel: Messaging still decides where it
  * goes, and escapes it wherever it meets HTML.
  *
+ * `notificationAudience` is `members|registered|admitted` — whom the
+ * notification is for (#25, #102); `registered` and `admitted` are relative
+ * to `eventId`. Intent, not delivery: Messaging resolves the set and decides
+ * how it is reached. Distinct from `audience`, which is who may read the page
+ * (D-CNT-07).
+ *
  * Payload is scalars/ULIDs only (ADR-0004).
  */
 final readonly class AnnouncementPublished
@@ -41,5 +47,6 @@ final readonly class AnnouncementPublished
         public string $audience,
         public string $publishedAt,
         public ?string $body = null,
+        public string $notificationAudience = 'members',
     ) {}
 }

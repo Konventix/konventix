@@ -77,7 +77,7 @@ firm up as the first content types are built.
 | `ContentEntryUpdated` (proposed) | A published entry is edited | `entry_id`, `brand_id`, `updated_by_user_id`, `updated_at` |
 | `ContentEntryUnpublished` (proposed) | A published entry is withdrawn from public view | `entry_id`, `brand_id`, `unpublished_by_user_id`, `unpublished_at` |
 | `ContentEntryArchived` (proposed) | An entry is retired from listings but kept | `entry_id`, `brand_id`, `archived_at` |
-| `AnnouncementPublished` | An entry of an announcement-style type is published — the signal Messaging acts on (its listener landed with ADR-0041 point 8) | `entry_id`, `brand_id`, `event_id` (nullable), `slug` (the entry's public address, `/news/{slug}`), `title`, `urgency`, `audience` (scalar selector), `published_at`, `body` (nullable — the entry's plain text as `/news/{slug}` shows it, only when the editor switched on "send the full text by mail" and the text is not blank; #354) |
+| `AnnouncementPublished` | An entry of an announcement-style type is published — the signal Messaging acts on (its listener landed with ADR-0041 point 8) | `entry_id`, `brand_id`, `event_id` (nullable), `slug` (the entry's public address, `/news/{slug}`), `title`, `urgency`, `audience` (scalar selector), `published_at`, `body` (nullable — the entry's plain text as `/news/{slug}` shows it, only when the editor switched on "send the full text by mail" and the text is not blank; #354), `notification_audience` (`members`/`registered`/`admitted` — whom the notification is for, the last two relative to `event_id`; an announcement without an event cannot choose them; #25, #102) |
 | `CommentPosted` (proposed) | A comment is submitted, whether or not it is yet visible | `comment_id`, `entry_id`, `brand_id`, `author_user_id`, `requires_moderation`, `posted_at` |
 | `CommentApproved` (proposed) | A moderator releases a comment | `comment_id`, `entry_id`, `moderated_by_user_id`, `approved_at` |
 | `CommentRejected` (proposed) | A moderator refuses or hides a comment | `comment_id`, `entry_id`, `moderated_by_user_id`, `reason_code`, `rejected_at` |
@@ -145,8 +145,11 @@ no bearing on which listeners and routes exist.
    how an announcement should reach people versus how much Messaging decides
    from its own rules.~~ **Decision log Round 7 (D-CNT-08):** Content declares
    intent only — urgency (`normal`/`urgent`) and audience
-   (`everyone`/`logged-in`) on `AnnouncementPublished`; Messaging alone maps
-   intent to channels and timing (urgent bypasses digests and quiet hours).
+   (`everyone`/`logged-in`) on `AnnouncementPublished`, and since #25/#102
+   the notification audience (`members`/`registered`/`admitted`, relative to
+   the entry's event — a set named by intent, which never gates reading);
+   Messaging alone maps intent to channels and timing (urgent bypasses
+   digests and quiet hours) and resolves the set.
 5. ~~**Revisions.** Whether published entries keep an edit history, and
    whether editors need diff and rollback.~~ **Decision log Round 7
    (D-CNT-09):** no revision history at release; the audit trail records who

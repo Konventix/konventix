@@ -102,6 +102,8 @@ final class PublishEntry
             // The plain text `/news/{slug}` shows, only when the editor asked
             // for it to travel with the notification (#354).
             body: $entry->mailBody(),
+            // Whom the notification is for, relative to `eventId` (#25, #102).
+            notificationAudience: $entry->notification_audience->value,
         );
 
         DB::afterCommit(fn () => event($announced));

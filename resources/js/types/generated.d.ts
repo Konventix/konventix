@@ -1276,6 +1276,7 @@ declare namespace Konventix {
                 readonly urgency: Konventix.Content.Enums.Urgency | null;
                 readonly eventId: string | null;
                 readonly mailFullText: boolean;
+                readonly notificationAudience: Konventix.Content.Enums.NotificationAudience;
             };
             export type LatestNewsBlockData = {
                 readonly heading: string | null;
@@ -1312,6 +1313,8 @@ declare namespace Konventix {
             export type CommentState =
                 'pending' | 'approved' | 'rejected' | 'hidden';
             export type ContentType = 'news' | 'page' | 'announcement';
+            export type NotificationAudience =
+                'members' | 'registered' | 'admitted';
             export type Permission =
                 | 'content.view-entries'
                 | 'content.manage-entries'

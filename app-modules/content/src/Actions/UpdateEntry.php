@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Content\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\GuardsNotificationAudience;
 use Konventix\Content\Actions\Concerns\GuardsUniqueSlug;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Models\ContentEntry;
 
 /**
@@ -24,12 +26,14 @@ use Konventix\Content\Models\ContentEntry;
  */
 final class UpdateEntry
 {
+    use GuardsNotificationAudience;
     use GuardsUniqueSlug;
 
     public function handle(ContentEntry $entry, ContentEntryData $data): ContentEntry
     {
         return DB::transaction(function () use ($entry, $data): ContentEntry {
             $this->guardUniqueSlug($entry->brand_id, $data->slug, $entry->getKey());
+            $this->guardNotificationAudience($data);
 
             $entry->forceFill([
                 'event_id' => $data->eventId,
@@ -41,6 +45,7 @@ final class UpdateEntry
                 'audience' => $data->audience,
                 'urgency' => $data->type === ContentType::Announcement ? $data->urgency : null,
                 'mail_full_text' => $data->type === ContentType::Announcement && $data->mailFullText,
+                'notification_audience' => $data->type === ContentType::Announcement ? $data->notificationAudience : NotificationAudience::Members,
                 'comments_enabled' => $data->commentsEnabled,
             ])->save();
 

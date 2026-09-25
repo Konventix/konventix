@@ -6,17 +6,20 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Konventix\Content\Actions\CreateEntry;
 use Konventix\Content\Actions\ModerateComment;
 use Konventix\Content\Actions\PostComment;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\PublishScheduledEntries;
 use Konventix\Content\Actions\UnpublishEntry;
+use Konventix\Content\Actions\UpdateEntry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -81,10 +84,105 @@ it('carries intent only, never a channel or a delivery time', function (): void 
     // `body` is content, not delivery: it is the entry's own plain text, sent
     // along only when the editor asked for the full text to travel with the
     // notification (#354). Which channel carries it, and when, is still
-    // Messaging's to decide.
+    // Messaging's to decide. `notificationAudience` (#25, #102) names a set of
+    // people by intent — all members, the event's registrants, its ticket
+    // holders — which Messaging resolves; it is still not a channel.
     expect($properties)->toEqualCanonicalizing([
         'entryId', 'brandId', 'eventId', 'slug', 'title', 'urgency', 'audience', 'publishedAt', 'body',
+        'notificationAudience',
     ]);
+});
+
+it('carries the notification audience and the event on the announcement', function (): void {
+    // #25, #102: `admitted` is relative to the entry's event, so the event
+    // must travel beside it. A default announcement keeps the pre-#102 value.
+    $this->withBrand();
+
+    $eventId = '01JEVENTAAAA0000000000000A';
+
+    $narrowed = ContentEntry::factory()->announcement()
+        ->notificationAudience(NotificationAudience::Admitted)
+        ->create(['event_id' => $eventId]);
+    $default = ContentEntry::factory()->announcement()->create();
+
+    Event::fake([AnnouncementPublished::class]);
+
+    app(PublishEntry::class)->handle($narrowed);
+    app(PublishEntry::class)->handle($default);
+
+    Event::assertDispatchedTimes(AnnouncementPublished::class, 2);
+    Event::assertDispatched(
+        AnnouncementPublished::class,
+        fn (AnnouncementPublished $e): bool => $e->entryId === $narrowed->id
+            && $e->notificationAudience === 'admitted'
+            && $e->eventId === $eventId,
+    );
+    Event::assertDispatched(
+        AnnouncementPublished::class,
+        fn (AnnouncementPublished $e): bool => $e->entryId === $default->id && $e->notificationAudience === 'members',
+    );
+});
+
+it('stores members as the notification audience of an entry that is not an announcement', function (): void {
+    // Like `urgency` and `mailFullText`: an intent nobody will read is not
+    // stored; the column holds its neutral value instead.
+    $brand = $this->withBrand();
+
+    $entry = app(CreateEntry::class)->handle($brand->id, new ContentEntryData(
+        type: ContentType::News,
+        title: 'Plain news',
+        slug: 'plain-news-audience',
+        audience: Audience::Everyone,
+        commentsEnabled: false,
+        notificationAudience: NotificationAudience::Registered,
+    ));
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('refuses an event-bound notification audience on an announcement without an event', function (): void {
+    // There is no brand-level "current event" to fall back to, so saving
+    // `registered`/`admitted` without an event would promise a narrowing that
+    // cannot happen. Refused on create and on update, as a field error.
+    $brand = $this->withBrand();
+
+    $data = fn (NotificationAudience $audience, ?string $eventId, string $slug): ContentEntryData => new ContentEntryData(
+        type: ContentType::Announcement,
+        title: 'Doors open',
+        slug: $slug,
+        audience: Audience::Everyone,
+        commentsEnabled: false,
+        urgency: Urgency::Normal,
+        eventId: $eventId,
+        notificationAudience: $audience,
+    );
+
+    $refusal = function (callable $save): ?array {
+        try {
+            $save();
+        } catch (ValidationException $e) {
+            return $e->errors();
+        }
+
+        return null;
+    };
+
+    expect($refusal(fn () => app(CreateEntry::class)->handle($brand->id, $data(NotificationAudience::Registered, null, 'doors-open'))))
+        ->toBe(['notificationAudience' => ['An event-bound audience needs an event on the announcement.']])
+        ->and(ContentEntry::query()->where('slug', 'doors-open')->exists())->toBeFalse();
+
+    $entry = app(CreateEntry::class)->handle($brand->id, $data(NotificationAudience::Members, null, 'doors-open'));
+
+    expect($refusal(fn () => app(UpdateEntry::class)->handle($entry, $data(NotificationAudience::Admitted, null, 'doors-open'))))
+        ->toBe(['notificationAudience' => ['An event-bound audience needs an event on the announcement.']])
+        ->and($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+
+    // With an event, the same choice saves.
+    $eventId = '01JEVENTAAAA0000000000000A';
+    $saved = app(UpdateEntry::class)->handle($entry, $data(NotificationAudience::Admitted, $eventId, 'doors-open'));
+
+    expect($saved->notification_audience)->toBe(NotificationAudience::Admitted)
+        ->and($saved->event_id)->toBe($eventId);
 });
 
 it('puts the body on the announcement only when the full-text switch is on', function (): void {
