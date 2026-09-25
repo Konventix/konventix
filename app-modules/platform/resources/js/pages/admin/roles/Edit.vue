@@ -26,6 +26,8 @@ type Props = {
     };
     granted: string[];
     catalog: { module: string; permissions: string[] }[];
+    operatorScope: boolean;
+    consoleEntry: string;
 };
 
 const props = defineProps<Props>();
@@ -146,6 +148,15 @@ function submit(): void {
                                 >
                                     {{ shortLabel(permission) }}
                                 </Label>
+                                <span
+                                    v-if="
+                                        !props.operatorScope &&
+                                        permission === props.consoleEntry
+                                    "
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ $t('Needed to open the console') }}
+                                </span>
                             </div>
                         </div>
                     </fieldset>

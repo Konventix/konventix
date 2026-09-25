@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus, ShieldMinus } from '@lucide/vue';
+import { Building2, Pencil, Plus, ShieldMinus } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
@@ -45,7 +45,7 @@ type RoleRow = {
 };
 
 const props = defineProps<{
-    brands: { id: string; name: string }[];
+    brands: { id: string; name: string; operator?: boolean }[];
     selectedBrandId: string | null;
     roles: RoleRow[];
 }>();
@@ -124,6 +124,7 @@ function submitCreate(): void {
                         :key="brand.id"
                         :value="brand.id"
                     >
+                        <Building2 v-if="brand.operator" class="size-4" />
                         {{ brand.name }}
                     </SelectItem>
                 </SelectContent>
