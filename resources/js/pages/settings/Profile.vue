@@ -9,6 +9,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { browserTimezone } from '@/lib/datetime';
 import { edit } from '@/routes/profile';
 
@@ -86,6 +87,45 @@ const timezone = ref(profile.timezone ?? '');
 // `Intl` on every re-render.
 const browserZone = computed(() => browserTimezone());
 
+/**
+ * Every field of the profile form tied to its error through `useFormField`
+ * (#180). The ones with a line of help under them name it as a hint, so the
+ * control is described by the hint first and the refusal after it.
+ */
+const fields = {
+    name: useFormField('name'),
+    email: useFormField('email'),
+    username: useFormField('username', { hint: true }),
+    tagline: useFormField('tagline'),
+    statusEmoji: useFormField('statusEmoji', { hint: true }),
+    visibility: useFormField('visibility'),
+    listedInAttendees: useFormField('listedInAttendees', { hint: true }),
+    timezone: useFormField('timezone', { hint: true }),
+    locale: useFormField('locale', { hint: true }),
+};
+
+/** `socialLinks.steam` → id `socialLinks-steam`, and so on. */
+const socialFields = {
+    steam: useFormField('socialLinks.steam', { hint: true }),
+    discord: useFormField('socialLinks.discord', { hint: true }),
+    twitch: useFormField('socialLinks.twitch', { hint: true }),
+    youtube: useFormField('socialLinks.youtube', { hint: true }),
+    x: useFormField('socialLinks.x', { hint: true }),
+    instagram: useFormField('socialLinks.instagram', { hint: true }),
+    website: useFormField('socialLinks.website', { hint: true }),
+};
+
+/**
+ * The uploads post on their own (`useForm`), not through the profile form.
+ * The Steam copy's refusal is about a button, so the button is described by
+ * it and nothing is marked invalid (`aria-invalid` is not a button state).
+ */
+const imageFields = {
+    avatar: useFormField('avatar'),
+    banner: useFormField('banner'),
+    steam: useFormField('steam', { scope: 'avatar' }),
+};
+
 const avatarForm = useForm<{ file: File | null }>({ file: null });
 const bannerForm = useForm<{ file: File | null }>({ file: null });
 const page = usePage();
@@ -112,6 +152,7 @@ function submitAvatar(event: Event): void {
     avatarForm.post(MembershipImageController.storeAvatar().url, {
         forceFormData: true,
         preserveScroll: true,
+        onError: () => focusFirstInvalid(),
         onFinish: () => {
             avatarForm.reset('file');
             input.value = '';
@@ -138,6 +179,7 @@ function submitBanner(event: Event): void {
     bannerForm.post(MembershipImageController.storeBanner().url, {
         forceFormData: true,
         preserveScroll: true,
+        onError: () => focusFirstInvalid(),
         onFinish: () => {
             bannerForm.reset('file');
             input.value = '';
@@ -162,11 +204,13 @@ function submitBanner(event: Event): void {
             v-bind="ProfileController.update.form()"
             class="space-y-6"
             v-slot="{ errors, processing }"
+            novalidate
+            @error="focusFirstInvalid()"
         >
             <div class="grid gap-2">
-                <Label for="name">{{ $t('Name') }}</Label>
+                <Label :for="fields.name.id">{{ $t('Name') }}</Label>
                 <Input
-                    id="name"
+                    v-bind="fields.name.inputAttrs(errors.name)"
                     class="mt-1 block w-full"
                     name="name"
                     :default-value="profile.name"
@@ -174,13 +218,17 @@ function submitBanner(event: Event): void {
                     autocomplete="name"
                     :placeholder="$t('Full name')"
                 />
-                <InputError class="mt-2" :message="errors.name" />
+                <InputError
+                    :id="fields.name.errorId"
+                    class="mt-2"
+                    :message="errors.name"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     type="email"
                     class="mt-1 block w-full"
                     name="email"
@@ -189,13 +237,17 @@ function submitBanner(event: Event): void {
                     autocomplete="username"
                     :placeholder="$t('Email address')"
                 />
-                <InputError class="mt-2" :message="errors.email" />
+                <InputError
+                    :id="fields.email.errorId"
+                    class="mt-2"
+                    :message="errors.email"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="username">{{ $t('Username') }}</Label>
+                <Label :for="fields.username.id">{{ $t('Username') }}</Label>
                 <Input
-                    id="username"
+                    v-bind="fields.username.inputAttrs(errors.username)"
                     class="mt-1 block w-full"
                     name="username"
                     :default-value="profile.username"
@@ -203,42 +255,59 @@ function submitBanner(event: Event): void {
                     autocomplete="off"
                     :placeholder="'ada-lovelace'"
                 />
-                <p class="text-sm text-text-muted">
+                <p :id="fields.username.hintId" class="text-sm text-text-muted">
                     {{
                         $t(
                             'Lowercase letters, numbers and hyphens only — starts and ends with a letter or number.',
                         )
                     }}
                 </p>
-                <InputError class="mt-2" :message="errors.username" />
+                <InputError
+                    :id="fields.username.errorId"
+                    class="mt-2"
+                    :message="errors.username"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="tagline">{{ $t('Tagline') }}</Label>
+                <Label :for="fields.tagline.id">{{ $t('Tagline') }}</Label>
                 <Input
-                    id="tagline"
+                    v-bind="fields.tagline.inputAttrs(errors.tagline)"
                     class="mt-1 block w-full"
                     name="tagline"
                     :default-value="profile.tagline ?? ''"
                     maxlength="140"
                     :placeholder="$t('A short line about you')"
                 />
-                <InputError class="mt-2" :message="errors.tagline" />
+                <InputError
+                    :id="fields.tagline.errorId"
+                    class="mt-2"
+                    :message="errors.tagline"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="statusEmoji">{{ $t('Status emoji') }}</Label>
+                <Label :for="fields.statusEmoji.id">{{
+                    $t('Status emoji')
+                }}</Label>
                 <Input
-                    id="statusEmoji"
+                    v-bind="fields.statusEmoji.inputAttrs(errors.statusEmoji)"
                     class="mt-1 block w-32"
                     name="statusEmoji"
                     :default-value="profile.statusEmoji ?? ''"
                     :placeholder="'🚀'"
                 />
-                <p class="text-sm text-text-muted">
+                <p
+                    :id="fields.statusEmoji.hintId"
+                    class="text-sm text-text-muted"
+                >
                     {{ $t('A single emoji.') }}
                 </p>
-                <InputError class="mt-2" :message="errors.statusEmoji" />
+                <InputError
+                    :id="fields.statusEmoji.errorId"
+                    class="mt-2"
+                    :message="errors.statusEmoji"
+                />
             </div>
 
             <fieldset class="grid gap-2">
@@ -252,6 +321,9 @@ function submitBanner(event: Event): void {
                         value="public"
                         class="mt-1 size-4 accent-accent"
                         :checked="profile.visibility === 'public'"
+                        v-bind="
+                            fields.visibility.memberAttrs(errors.visibility)
+                        "
                     />
                     <span>
                         <span class="block">{{ $t('Public') }}</span>
@@ -267,6 +339,9 @@ function submitBanner(event: Event): void {
                         value="internal"
                         class="mt-1 size-4 accent-accent"
                         :checked="profile.visibility === 'internal'"
+                        v-bind="
+                            fields.visibility.memberAttrs(errors.visibility)
+                        "
                     />
                     <span>
                         <span class="block">{{ $t('Internal') }}</span>
@@ -282,6 +357,9 @@ function submitBanner(event: Event): void {
                         value="event"
                         class="mt-1 size-4 accent-accent"
                         :checked="profile.visibility === 'event'"
+                        v-bind="
+                            fields.visibility.memberAttrs(errors.visibility)
+                        "
                     />
                     <span>
                         <span class="block">{{ $t('Event only') }}</span>
@@ -290,7 +368,11 @@ function submitBanner(event: Event): void {
                         }}</span>
                     </span>
                 </label>
-                <InputError class="mt-2" :message="errors.visibility" />
+                <InputError
+                    :id="fields.visibility.errorId"
+                    class="mt-2"
+                    :message="errors.visibility"
+                />
             </fieldset>
 
             <!-- ADR-0064 §1: a second, separate choice — a public profile
@@ -305,7 +387,11 @@ function submitBanner(event: Event): void {
                         value="1"
                         class="mt-1 size-4 accent-accent"
                         :checked="profile.listedInAttendees"
-                        aria-describedby="listed-in-attendees-hint"
+                        v-bind="
+                            fields.listedInAttendees.inputAttrs(
+                                errors.listedInAttendees,
+                            )
+                        "
                     />
                     <span>
                         <span class="block">{{
@@ -314,7 +400,7 @@ function submitBanner(event: Event): void {
                             )
                         }}</span>
                         <span
-                            id="listed-in-attendees-hint"
+                            :id="fields.listedInAttendees.hintId"
                             class="block text-text-muted"
                             >{{
                                 $t(
@@ -324,18 +410,20 @@ function submitBanner(event: Event): void {
                         >
                     </span>
                 </label>
-                <InputError class="mt-2" :message="errors.listedInAttendees" />
+                <InputError
+                    :id="fields.listedInAttendees.errorId"
+                    class="mt-2"
+                    :message="errors.listedInAttendees"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="timezone">{{ $t('Timezone') }}</Label>
+                <Label :for="fields.timezone.id">{{ $t('Timezone') }}</Label>
                 <select
-                    id="timezone"
+                    v-bind="fields.timezone.inputAttrs(errors.timezone)"
                     v-model="timezone"
                     name="timezone"
                     class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    :aria-invalid="errors.timezone ? true : undefined"
-                    aria-describedby="timezone-hint timezone-error"
                 >
                     <option value="">
                         {{ $t('Browser (:zone)', { zone: browserZone }) }}
@@ -344,7 +432,7 @@ function submitBanner(event: Event): void {
                         {{ zone }}
                     </option>
                 </select>
-                <p id="timezone-hint" class="text-sm text-text-muted">
+                <p :id="fields.timezone.hintId" class="text-sm text-text-muted">
                     {{
                         $t(
                             'Every date and time on this site is shown in this zone. Leave it on “Browser” to follow whichever device you are reading on.',
@@ -352,21 +440,19 @@ function submitBanner(event: Event): void {
                     }}
                 </p>
                 <InputError
-                    id="timezone-error"
+                    :id="fields.timezone.errorId"
                     class="mt-2"
                     :message="errors.timezone"
                 />
             </div>
 
             <div class="grid gap-2">
-                <Label for="locale">{{ $t('Language') }}</Label>
+                <Label :for="fields.locale.id">{{ $t('Language') }}</Label>
                 <select
-                    id="locale"
+                    v-bind="fields.locale.inputAttrs(errors.locale)"
                     v-model="locale"
                     name="locale"
                     class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    :aria-invalid="errors.locale ? true : undefined"
-                    aria-describedby="locale-hint locale-error"
                 >
                     <option value="">
                         {{ $t('Default (:name)', { name: siteLanguage }) }}
@@ -379,13 +465,13 @@ function submitBanner(event: Event): void {
                         {{ option.name }}
                     </option>
                 </select>
-                <p id="locale-hint" class="text-sm text-text-muted">
+                <p :id="fields.locale.hintId" class="text-sm text-text-muted">
                     {{
                         $t('Leave it on Default to follow the site’s language.')
                     }}
                 </p>
                 <InputError
-                    id="locale-error"
+                    :id="fields.locale.errorId"
                     class="mt-2"
                     :message="errors.locale"
                 />
@@ -397,15 +483,22 @@ function submitBanner(event: Event): void {
                 </p>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.steam">{{ 'Steam' }}</Label>
+                    <Label :for="socialFields.steam.id">{{ 'Steam' }}</Label>
                     <Input
-                        id="socialLinks.steam"
+                        v-bind="
+                            socialFields.steam.inputAttrs(
+                                errors['socialLinks.steam'],
+                            )
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[steam]"
                         :default-value="profile.socialLinks.steam ?? ''"
                         :placeholder="$t('Steam handle')"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.steam.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{
                             $t(
                                 'Your custom URL name, not the full link: 2-32 letters, digits, - or _.',
@@ -413,21 +506,31 @@ function submitBanner(event: Event): void {
                         }}
                     </p>
                     <InputError
+                        :id="socialFields.steam.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.steam']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.discord">{{ 'Discord' }}</Label>
+                    <Label :for="socialFields.discord.id">{{
+                        'Discord'
+                    }}</Label>
                     <Input
-                        id="socialLinks.discord"
+                        v-bind="
+                            socialFields.discord.inputAttrs(
+                                errors['socialLinks.discord'],
+                            )
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[discord]"
                         :default-value="profile.socialLinks.discord ?? ''"
                         :placeholder="$t('Discord username')"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.discord.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{
                             $t(
                                 'Username only: 2-32 lowercase letters, digits, . or _.',
@@ -435,39 +538,57 @@ function submitBanner(event: Event): void {
                         }}
                     </p>
                     <InputError
+                        :id="socialFields.discord.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.discord']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.twitch">{{ 'Twitch' }}</Label>
+                    <Label :for="socialFields.twitch.id">{{ 'Twitch' }}</Label>
                     <Input
-                        id="socialLinks.twitch"
+                        v-bind="
+                            socialFields.twitch.inputAttrs(
+                                errors['socialLinks.twitch'],
+                            )
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[twitch]"
                         :default-value="profile.socialLinks.twitch ?? ''"
                         :placeholder="$t('Twitch channel')"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.twitch.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{ $t('Channel name: 3-25 letters, digits or _.') }}
                     </p>
                     <InputError
+                        :id="socialFields.twitch.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.twitch']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.youtube">{{ 'YouTube' }}</Label>
+                    <Label :for="socialFields.youtube.id">{{
+                        'YouTube'
+                    }}</Label>
                     <Input
-                        id="socialLinks.youtube"
+                        v-bind="
+                            socialFields.youtube.inputAttrs(
+                                errors['socialLinks.youtube'],
+                            )
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[youtube]"
                         :default-value="profile.socialLinks.youtube ?? ''"
                         :placeholder="'@channel'"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.youtube.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{
                             $t(
                                 'Handle: 3-30 letters, digits, . _ or -; the @ is optional.',
@@ -475,21 +596,27 @@ function submitBanner(event: Event): void {
                         }}
                     </p>
                     <InputError
+                        :id="socialFields.youtube.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.youtube']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.x">{{ 'X' }}</Label>
+                    <Label :for="socialFields.x.id">{{ 'X' }}</Label>
                     <Input
-                        id="socialLinks.x"
+                        v-bind="
+                            socialFields.x.inputAttrs(errors['socialLinks.x'])
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[x]"
                         :default-value="profile.socialLinks.x ?? ''"
                         :placeholder="$t('Handle')"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.x.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{
                             $t(
                                 'Handle without the @: 1-15 letters, digits or _.',
@@ -497,43 +624,64 @@ function submitBanner(event: Event): void {
                         }}
                     </p>
                     <InputError
+                        :id="socialFields.x.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.x']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.instagram">{{ 'Instagram' }}</Label>
+                    <Label :for="socialFields.instagram.id">{{
+                        'Instagram'
+                    }}</Label>
                     <Input
-                        id="socialLinks.instagram"
+                        v-bind="
+                            socialFields.instagram.inputAttrs(
+                                errors['socialLinks.instagram'],
+                            )
+                        "
                         class="mt-1 block w-full"
                         name="socialLinks[instagram]"
                         :default-value="profile.socialLinks.instagram ?? ''"
                         :placeholder="$t('Instagram handle')"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.instagram.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{ $t('Username: 1-30 letters, digits, . or _.') }}
                     </p>
                     <InputError
+                        :id="socialFields.instagram.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.instagram']"
                     />
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="socialLinks.website">{{ $t('Website') }}</Label>
+                    <Label :for="socialFields.website.id">{{
+                        $t('Website')
+                    }}</Label>
                     <Input
-                        id="socialLinks.website"
+                        v-bind="
+                            socialFields.website.inputAttrs(
+                                errors['socialLinks.website'],
+                            )
+                        "
                         type="url"
                         class="mt-1 block w-full"
                         name="socialLinks[website]"
                         :default-value="profile.socialLinks.website ?? ''"
                         :placeholder="'https://example.com'"
                     />
-                    <p class="text-sm text-text-muted">
+                    <p
+                        :id="socialFields.website.hintId"
+                        class="text-sm text-text-muted"
+                    >
                         {{ $t('Full address including https://.') }}
                     </p>
                     <InputError
+                        :id="socialFields.website.errorId"
                         class="mt-2"
                         :message="errors['socialLinks.website']"
                     />
@@ -563,7 +711,7 @@ function submitBanner(event: Event): void {
 
         <div class="grid gap-6 sm:grid-cols-2">
             <div class="grid gap-2">
-                <Label for="avatar">{{ $t('Avatar') }}</Label>
+                <Label :for="imageFields.avatar.id">{{ $t('Avatar') }}</Label>
                 <div class="flex items-center gap-4">
                     <div
                         class="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-border bg-surface-muted"
@@ -578,24 +726,37 @@ function submitBanner(event: Event): void {
                     </div>
                     <div class="flex flex-col gap-2">
                         <Input
-                            id="avatar"
+                            v-bind="
+                                imageFields.avatar.inputAttrs(
+                                    avatarForm.errors.file,
+                                )
+                            "
                             type="file"
                             accept="image/png,image/jpeg,image/gif,image/webp"
                             data-test="avatar-input"
                             @change="submitAvatar"
                         />
-                        <InputError :message="avatarForm.errors.file" />
+                        <InputError
+                            :id="imageFields.avatar.errorId"
+                            :message="avatarForm.errors.file"
+                        />
                         <Button
                             v-if="steamAvatarUrl"
                             type="button"
                             variant="secondary"
                             size="sm"
                             data-test="use-steam-avatar-button"
+                            :aria-describedby="
+                                imageFields.steam.describedBy(
+                                    (page.props.errors as any)?.steam,
+                                )
+                            "
                             @click="copySteamAvatar"
                         >
                             {{ $t('Use my Steam avatar') }}
                         </Button>
                         <InputError
+                            :id="imageFields.steam.errorId"
                             :message="(page.props.errors as any)?.steam"
                         />
                         <Form
@@ -620,7 +781,7 @@ function submitBanner(event: Event): void {
             </div>
 
             <div class="grid gap-2">
-                <Label for="banner">{{ $t('Banner') }}</Label>
+                <Label :for="imageFields.banner.id">{{ $t('Banner') }}</Label>
                 <div class="flex flex-col gap-2">
                     <div
                         class="h-24 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-surface-muted"
@@ -634,14 +795,21 @@ function submitBanner(event: Event): void {
                         />
                     </div>
                     <Input
-                        id="banner"
+                        v-bind="
+                            imageFields.banner.inputAttrs(
+                                bannerForm.errors.file,
+                            )
+                        "
                         type="file"
                         class="max-w-sm"
                         accept="image/png,image/jpeg,image/gif,image/webp"
                         data-test="banner-input"
                         @change="submitBanner"
                     />
-                    <InputError :message="bannerForm.errors.file" />
+                    <InputError
+                        :id="imageFields.banner.errorId"
+                        :message="bannerForm.errors.file"
+                    />
                     <Form
                         v-if="membershipImages.bannerUrl"
                         v-bind="MembershipImageController.destroyBanner.form()"

@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { useFormField } from '@/composables/useFormField';
 import { formatDateTime } from '@/lib/datetime';
 import { edit } from '@/routes/linked-accounts';
 import { destroy } from '@/routes/linked-accounts';
@@ -40,6 +41,13 @@ const page = usePage();
 const providerError = computed(() => page.props.errors.provider);
 
 /**
+ * The refusal gets its id and nothing points at it: it arrives after the
+ * round trip through the provider with no control focused, and the
+ * `role="alert"` box around it already announces it.
+ */
+const providerField = useFormField('provider', { scope: 'linked-accounts' });
+
+/**
  * What a linked account is called here: its nickname, else the provider's
  * id for it — the SteamID64 of an imported or older identity that never had
  * a nickname copied (#349) — and only then a bare "Connected".
@@ -73,7 +81,7 @@ function accountName(
             class="rounded-lg border border-danger/20 bg-danger-surface p-4"
             data-test="provider-error"
         >
-            <InputError :message="providerError" />
+            <InputError :id="providerField.errorId" :message="providerError" />
         </div>
 
         <ul class="divide-y divide-border rounded-lg border border-border">

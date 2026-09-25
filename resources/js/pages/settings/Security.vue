@@ -9,6 +9,7 @@ import SessionList from '@/components/SessionList.vue';
 import TwoFactorAuthentication from '@/components/TwoFactorAuthentication.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { edit } from '@/routes/security';
 
 type Props = {
@@ -25,6 +26,12 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const fields = {
+    current_password: useFormField('current_password'),
+    password: useFormField('password'),
+    password_confirmation: useFormField('password_confirmation'),
+};
 
 defineOptions({
     layout: {
@@ -73,47 +80,68 @@ defineOptions({
             ]"
             class="space-y-6"
             v-slot="{ errors, processing }"
+            novalidate
+            @error="focusFirstInvalid()"
         >
             <div v-if="props.hasPassword" class="grid gap-2">
-                <Label for="current_password">{{
+                <Label :for="fields.current_password.id">{{
                     $t('Current password')
                 }}</Label>
                 <PasswordInput
-                    id="current_password"
+                    v-bind="
+                        fields.current_password.inputAttrs(
+                            errors.current_password,
+                        )
+                    "
                     name="current_password"
                     class="mt-1 block w-full"
                     autocomplete="current-password"
                     :placeholder="$t('Current password')"
                 />
-                <InputError :message="errors.current_password" />
+                <InputError
+                    :id="fields.current_password.errorId"
+                    :message="errors.current_password"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password">{{ $t('New password') }}</Label>
+                <Label :for="fields.password.id">{{
+                    $t('New password')
+                }}</Label>
                 <PasswordInput
-                    id="password"
+                    v-bind="fields.password.inputAttrs(errors.password)"
                     name="password"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
                     :placeholder="$t('New password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError
+                    :id="fields.password.errorId"
+                    :message="errors.password"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password_confirmation">{{
+                <Label :for="fields.password_confirmation.id">{{
                     $t('Confirm password')
                 }}</Label>
                 <PasswordInput
-                    id="password_confirmation"
+                    v-bind="
+                        fields.password_confirmation.inputAttrs(
+                            errors.password_confirmation,
+                        )
+                    "
                     name="password_confirmation"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
                     :placeholder="$t('Confirm password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :id="fields.password_confirmation.errorId"
+                    :message="errors.password_confirmation"
+                />
             </div>
 
             <div class="flex items-center gap-4">

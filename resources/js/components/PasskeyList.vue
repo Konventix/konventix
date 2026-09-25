@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatDateTime } from '@/lib/datetime';
 import { createPasskey, isWebAuthnSupported } from '@/lib/webauthn';
 import { ceremonyFailureMessage } from '@/lib/webauthnCodec';
@@ -48,6 +49,13 @@ const serverError = computed(
     () => page.props.errors.credential ?? page.props.errors.name,
 );
 
+/**
+ * The add form is a plain `<form>` and keeps the native `required` on the
+ * name: that check stops the WebAuthn ceremony from starting without one.
+ * The server's refusal after the ceremony is tied to the field (#180).
+ */
+const nameField = useFormField('name', { scope: 'passkey' });
+
 async function addPasskey(): Promise<void> {
     notice.value = null;
     busy.value = true;
@@ -81,6 +89,7 @@ async function addPasskey(): Promise<void> {
                 onSuccess: () => {
                     name.value = '';
                 },
+                onError: () => focusFirstInvalid(),
             },
         );
     } finally {
@@ -163,12 +172,12 @@ async function addPasskey(): Promise<void> {
             data-test="add-passkey-form"
             @submit.prevent="addPasskey"
         >
-            <Label for="passkey_name">{{
+            <Label :for="nameField.id">{{
                 $t('Name for the new passkey')
             }}</Label>
             <div class="flex flex-wrap items-start gap-2">
                 <Input
-                    id="passkey_name"
+                    v-bind="nameField.inputAttrs(serverError)"
                     v-model="name"
                     name="name"
                     class="max-w-xs"
@@ -176,10 +185,6 @@ async function addPasskey(): Promise<void> {
                     autocomplete="off"
                     required
                     maxlength="255"
-                    :aria-invalid="serverError ? true : undefined"
-                    :aria-describedby="
-                        serverError ? 'passkey_name_error' : undefined
-                    "
                 />
                 <Button
                     type="submit"
@@ -190,7 +195,7 @@ async function addPasskey(): Promise<void> {
                     {{ $t('Add passkey') }}
                 </Button>
             </div>
-            <InputError id="passkey_name_error" :message="serverError" />
+            <InputError :id="nameField.errorId" :message="serverError" />
             <p
                 v-if="notice"
                 class="text-sm text-danger"

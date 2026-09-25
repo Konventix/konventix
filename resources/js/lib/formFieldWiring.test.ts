@@ -149,10 +149,34 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/resources/js/pages/auth/ConfirmPassword.vue': 1,
     '/resources/js/pages/auth/TwoFactorChallenge.vue': 2,
     '/app-modules/identity/resources/js/pages/auth/SetEmail.vue': 1,
+    '/resources/js/pages/settings/Profile.vue': 19,
+    '/resources/js/pages/settings/Security.vue': 3,
+    '/app-modules/identity/resources/js/pages/settings/LinkedAccounts.vue': 1,
+    '/resources/js/components/DeleteUser.vue': 1,
+    '/resources/js/components/PasskeyList.vue': 1,
+    '/resources/js/components/TwoFactorAuthentication.vue': 1,
 };
+
+/**
+ * Forms whose dialog moves focus itself instead of calling
+ * `focusFirstInvalid()`: the delete-account dialog traps focus and its one
+ * field is the first invalid one, while a document-wide lookup could pick a
+ * field of the page behind the dialog. Such a form still owes an `@error`
+ * handler; only which one is left to it.
+ */
+const DIALOG_FOCUS_FILES = new Set(['/resources/js/components/DeleteUser.vue']);
 
 describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
+
+    /**
+     * The purchase path in full (plan 2026-09-25): 69 tags in 26 files —
+     * 51 in 18 pages plus 18 in 8 components.
+     */
+    it('covers the whole purchase path', () => {
+        expect(files).toHaveLength(26);
+        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(69);
+    });
 
     it('finds every listed file with its InputError count', () => {
         for (const [file, count] of files) {
@@ -199,7 +223,14 @@ describe('form errors reach the field (#180)', () => {
     /**
      * `novalidate` lets the server's message reach the page instead of a
      * browser bubble that leaves nothing behind (#229); `@error` moves focus
-     * to the first refused field once it has rendered.
+     * to the first refused field once it has rendered — or, in a dialog
+     * listed in `DIALOG_FOCUS_FILES`, to the dialog's own field.
+     *
+     * Only Inertia's `<Form>` is matched. `PasskeyList`'s plain `<form>` is
+     * outside this rule by design: it keeps a native `required` on the name,
+     * because that check is what stops the WebAuthn ceremony from starting
+     * without one; the server's error after the ceremony is wired like any
+     * other.
      */
     it('turns native validation off on every form that shows errors', () => {
         for (const [file] of files) {
@@ -208,9 +239,14 @@ describe('form errors reach the field (#180)', () => {
                     expect(attributeNames(form), file).toMatch(
                         /\snovalidate(?=[\s=/>])/,
                     );
-                    expect(form, file).toContain(
-                        '@error="focusFirstInvalid()"',
-                    );
+
+                    if (DIALOG_FOCUS_FILES.has(file)) {
+                        expect(form, file).toMatch(/\s@error="[^"]+"/);
+                    } else {
+                        expect(form, file).toContain(
+                            '@error="focusFirstInvalid()"',
+                        );
+                    }
                 }
             }
         }

@@ -17,8 +17,17 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useFormField } from '@/composables/useFormField';
 
 const passwordInput = useTemplateRef('passwordInput');
+
+/**
+ * Scoped: the dialog opens on the profile page, whose own fields could one
+ * day include a `password`. A failed submit focuses this field directly
+ * rather than through `focusFirstInvalid()` — the dialog traps focus, and a
+ * document-wide lookup could pick a field behind it (#180).
+ */
+const passwordField = useFormField('password', { scope: 'delete-account' });
 </script>
 
 <template>
@@ -59,6 +68,7 @@ const passwordInput = useTemplateRef('passwordInput');
                         }"
                         class="space-y-6"
                         v-slot="{ errors, processing, reset, clearErrors }"
+                        novalidate
                     >
                         <DialogHeader class="space-y-3">
                             <DialogTitle>{{
@@ -76,16 +86,21 @@ const passwordInput = useTemplateRef('passwordInput');
                         </DialogHeader>
 
                         <div class="grid gap-2">
-                            <Label for="password" class="sr-only">{{
+                            <Label :for="passwordField.id" class="sr-only">{{
                                 $t('Password')
                             }}</Label>
                             <PasswordInput
-                                id="password"
+                                v-bind="
+                                    passwordField.inputAttrs(errors.password)
+                                "
                                 name="password"
                                 ref="passwordInput"
                                 :placeholder="$t('Password')"
                             />
-                            <InputError :message="errors.password" />
+                            <InputError
+                                :id="passwordField.errorId"
+                                :message="errors.password"
+                            />
                         </div>
 
                         <DialogFooter class="gap-2">
