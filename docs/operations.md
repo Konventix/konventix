@@ -952,11 +952,15 @@ for example SES, Postmark, or Brevo/SendGrid over SMTP) and a matching
 quota override on the same page.
 
 **An announcement wave.** Publishing an announcement mails every active
-member of its brand once (Identity's `BrandAudience`), whatever the
+member of its brand once by default (Identity's `BrandAudience`), whatever the
 entry's visibility; every row the wave writes carries `correlation_key =
 entry:<id>`, and a member who already holds a row under that key is
 skipped, so a retry, a replayed event or unpublish → publish mails nobody
-twice. Only a *mail* row counts as done: a wave killed between a member's
+twice. The editor's "Notify" picker narrows the wave to the event's
+confirmed registrants or its ticket holders (still only active members of
+the brand); an entry without an event falls back to all members and logs
+`Announcement audience needs an event; notifying all members instead.`
+Only a *mail* row counts as done: a wave killed between a member's
 in-app row and their mail row still mails them on the retry (and shows
 the in-app notice twice). A placeholder address (`@pending.invalid`) gets a `skipped` row with
 `status_reason = undeliverable_address`; a member missing from Messaging's

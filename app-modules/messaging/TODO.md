@@ -71,6 +71,13 @@
       `Contracts\BrandAudience` — the announcing brand's active members,
       each once per entry — so ADR-0054 §3's "audiences follow the
       membership" now holds for this fan-out too.
+- [x] Event audiences (#102): an announcement's notification can be meant
+      for its event's confirmed registrants (Registration binds
+      `Contracts\RegisteredAudience`) or assigned ticket holders (Admission
+      binds `Contracts\AdmittedAudience`); the listener narrows either list
+      to the brand's active members through
+      `BrandAudience::activeMembersAmong()`, and falls back to all members
+      with a warning when the entry names no event.
 
 - [ ] Push end-to-end against a real browser: the channel, worker and
       subscription flow are tested on fakes; a manual pass against Chrome and

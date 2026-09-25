@@ -14,11 +14,14 @@ use Illuminate\Support\LazyCollection;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Announcements\AnnouncementPayloadFactory;
+use Konventix\Messaging\Contracts\AdmittedAudience;
 use Konventix\Messaging\Contracts\BrandAudience;
+use Konventix\Messaging\Contracts\RegisteredAudience;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
+use ReflectionProperty;
 
 /**
  * The intent-event exception (ADR-0041 point 8, D-CNT-08): Content
@@ -27,12 +30,19 @@ use Konventix\Messaging\Models\Recipient;
  * a normal announcement coalesces per recipient through the
  * `content.announcements` topic's digest window.
  *
- * The audience is the announcing brand's own members, as Identity answers
- * `Contracts\BrandAudience` (#354): every active account with a membership
- * of the brand, each once — nobody from another brand, no locked,
- * anonymized or merged account. Both audience values mean that set:
- * `everyone` vs `logged-in` differs only for the public site, and Messaging
- * can only ever reach accounts.
+ * The notification audience (`AnnouncementPublished::$notificationAudience`,
+ * #102) picks the set: `members` from Identity's `Contracts\BrandAudience`
+ * (#354), `registered` from Registration's `Contracts\RegisteredAudience`
+ * (confirmed registrants), `admitted` from Admission's
+ * `Contracts\AdmittedAudience` (assigned ticket holders) — the last two
+ * relative to the entry's event, and each id list narrowed chunk by chunk by
+ * Identity (`BrandAudience::activeMembersAmong()`) to the brand's active
+ * members, so nobody from another brand and no locked, anonymized or merged
+ * account is reached. An event-based audience on an entry without an event
+ * falls back to all members with a warning: no brand-level "active event"
+ * exists to stand in for it. Page visibility (`audience`: `everyone` vs
+ * `logged-in`) plays no part — it differs only for the public site, and
+ * Messaging can only ever reach accounts.
  *
  * One wave per entry, ever: every send carries `correlation_key =
  * entry:<id>`, and before a chunk of members is sent to, the members that
@@ -41,7 +51,9 @@ use Konventix\Messaging\Models\Recipient;
  * Only the mail row counts: `SendMessage` writes the in-app row before the
  * mail row, and a worker killed between the two must not cost the member
  * the mail. Such a member sees the in-app notice twice after the retry —
- * the cheaper of the two mistakes. A member with
+ * the cheaper of the two mistakes. The key stays per entry whatever the
+ * audience, so changing the audience and then unpublish → publish reaches
+ * only the people not notified yet. A member with
  * no row in the recipient read model cannot be addressed (`SendMessage`
  * would throw); they are skipped with one warning per chunk instead of
  * aborting the wave (count plus the first 20 ids; `identity:replay-profiles`
@@ -91,6 +103,8 @@ final class SendAnnouncementNotifications implements ShouldQueue
         private readonly SendMessage $sendMessage,
         private readonly AnnouncementPayloadFactory $payloads,
         private readonly BrandAudience $audience,
+        private readonly RegisteredAudience $registered,
+        private readonly AdmittedAudience $admitted,
     ) {}
 
     public function retryUntil(): DateTimeInterface
@@ -111,19 +125,28 @@ final class SendAnnouncementNotifications implements ShouldQueue
         $payload = $this->payloads->make($event->brandId, $event->slug, $event->title, $event->body);
         $key = 'entry:'.$event->entryId;
 
+        [$source, $narrow] = $this->recipientsOf($event);
         // A generator over whatever iterable the binding answers — a list,
         // a generator or a LazyCollection — keeps the chunking lazy.
         $members = LazyCollection::make(
             /** @return Generator<int, string> */
-            function () use ($event): Generator {
-                foreach ($this->audience->memberIdsOf($event->brandId) as $id) {
+            function () use ($source): Generator {
+                foreach ($source as $id) {
                     yield $id;
                 }
             },
         );
 
         foreach ($members->chunk(self::CHUNK) as $chunk) {
-            $ids = $chunk->values()->all();
+            $ids = array_values($chunk->all());
+
+            if ($narrow) {
+                $ids = $this->audience->activeMembersAmong($event->brandId, $ids);
+
+                if ($ids === []) {
+                    continue;
+                }
+            }
 
             $present = Recipient::query()->whereKey($ids)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
             // No `brand_id` filter needed: entry ULIDs are globally unique.
@@ -160,5 +183,46 @@ final class SendAnnouncementNotifications implements ShouldQueue
                 ));
             }
         }
+    }
+
+    /**
+     * The id source for the event's notification audience, and whether its
+     * ids still have to be narrowed to the brand's active members.
+     *
+     * @return array{iterable<string>, bool}
+     */
+    private function recipientsOf(AnnouncementPublished $event): array
+    {
+        $audience = self::audienceOf($event);
+        $context = [
+            'entry_id' => $event->entryId,
+            'brand_id' => $event->brandId,
+            'audience' => $audience,
+        ];
+
+        if (! in_array($audience, ['members', 'registered', 'admitted'], true)) {
+            Log::warning('Unknown announcement audience; notifying all members instead.', $context);
+        } elseif ($audience !== 'members' && $event->eventId === null) {
+            Log::warning('Announcement audience needs an event; notifying all members instead.', $context);
+        }
+
+        return match (true) {
+            $audience === 'registered' && $event->eventId !== null => [$this->registered->registeredIdsOf($event->brandId, $event->eventId), true],
+            $audience === 'admitted' && $event->eventId !== null => [$this->admitted->admittedIdsOf($event->brandId, $event->eventId), true],
+            default => [$this->audience->memberIdsOf($event->brandId), false],
+        };
+    }
+
+    /**
+     * A job queued before #102 unserialises without the property, and
+     * reading an uninitialised typed property throws; `??`/`isset` on a
+     * non-nullable promoted property would be flagged by PHPStan. Such a
+     * wave meant all members.
+     */
+    private static function audienceOf(AnnouncementPublished $event): string
+    {
+        return (new ReflectionProperty($event, 'notificationAudience'))->isInitialized($event)
+            ? $event->notificationAudience
+            : 'members';
     }
 }
