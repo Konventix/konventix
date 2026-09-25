@@ -19,11 +19,20 @@ return [
     | (REDIS_WAITING_ROOM_DB), separate from cache and sessions, so a
     | flush of one never drops the other.
     |
+    | The caps on new tickets (#133): `client_cap` per browser — the signed
+    | `wr_client` cookie — is the real limit. `ip_cap` is only a ceiling for
+    | arrivals that bring no such cookie, sized for a LAN party behind one
+    | NAT address. Both count per brand per rolling hour. A zero or
+    | non-numeric value falls back to the default in code, as the sweeps
+    | below do, because a zero cap would refuse every visitor.
+    |
     */
 
     'waiting_room' => [
         'store' => env('WAITING_ROOM_STORE', 'redis'),
         'connection' => 'waiting-room',
+        'client_cap' => (int) env('WAITING_ROOM_CLIENT_CAP', 5),
+        'ip_cap' => (int) env('WAITING_ROOM_IP_CAP', 200),
     ],
 
     /*

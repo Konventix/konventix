@@ -18,6 +18,8 @@ use Carbon\CarbonImmutable;
  */
 final class ArrayWaitingRoomStore implements WaitingRoomStore
 {
+    private const WINDOW_SECONDS = 3600;
+
     /** @var array<string, array<string, float>> brandId => [ticketId => arrival score] */
     private array $queues = [];
 
@@ -29,6 +31,9 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
 
     /** @var array<string, array<string, array{count: int, resetAt: int}>> brandId => [ipHash => state] */
     private array $ipAttempts = [];
+
+    /** @var array<string, array<string, array{count: int, resetAt: int}>> brandId => [clientId => state] */
+    private array $clientAttempts = [];
 
     /** @var array<string, CarbonImmutable> brandId => last admission run */
     private array $lastAdmission = [];
@@ -120,28 +125,22 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
 
     public function incrementIpAttempts(string $brandId, string $ipHash): int
     {
-        $now = time();
-        $state = $this->ipAttempts[$brandId][$ipHash] ?? null;
-
-        if ($state === null || $state['resetAt'] <= $now) {
-            $state = ['count' => 0, 'resetAt' => $now + 3600];
-        }
-
-        $state['count']++;
-        $this->ipAttempts[$brandId][$ipHash] = $state;
-
-        return $state['count'];
+        return $this->increment($this->ipAttempts, $brandId, $ipHash);
     }
 
     public function ipWindowResetsIn(string $brandId, string $ipHash): int
     {
-        $state = $this->ipAttempts[$brandId][$ipHash] ?? null;
+        return $this->resetsIn($this->ipAttempts, $brandId, $ipHash);
+    }
 
-        if ($state === null) {
-            return 3600;
-        }
+    public function incrementClientAttempts(string $brandId, string $clientId): int
+    {
+        return $this->increment($this->clientAttempts, $brandId, $clientId);
+    }
 
-        return max(1, $state['resetAt'] - time());
+    public function clientWindowResetsIn(string $brandId, string $clientId): int
+    {
+        return $this->resetsIn($this->clientAttempts, $brandId, $clientId);
     }
 
     public function recordAdmissionRun(string $brandId): void
@@ -152,5 +151,40 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
     public function lastAdmissionAt(string $brandId): ?CarbonImmutable
     {
         return $this->lastAdmission[$brandId] ?? null;
+    }
+
+    /**
+     * One hourly window per brand and key, shared by the IP and the
+     * browser counters.
+     *
+     * @param  array<string, array<string, array{count: int, resetAt: int}>>  $counters
+     */
+    private function increment(array &$counters, string $brandId, string $key): int
+    {
+        $now = time();
+        $state = $counters[$brandId][$key] ?? null;
+
+        if ($state === null || $state['resetAt'] <= $now) {
+            $state = ['count' => 0, 'resetAt' => $now + self::WINDOW_SECONDS];
+        }
+
+        $state['count']++;
+        $counters[$brandId][$key] = $state;
+
+        return $state['count'];
+    }
+
+    /**
+     * @param  array<string, array<string, array{count: int, resetAt: int}>>  $counters
+     */
+    private function resetsIn(array $counters, string $brandId, string $key): int
+    {
+        $state = $counters[$brandId][$key] ?? null;
+
+        if ($state === null) {
+            return self::WINDOW_SECONDS;
+        }
+
+        return max(1, $state['resetAt'] - time());
     }
 }

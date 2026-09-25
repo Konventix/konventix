@@ -15,5 +15,11 @@ final readonly class WaitingRoomTicket
         /** Null once the ticket has been admitted (popped from the queue). */
         public ?int $position,
         public bool $isAdmitted,
+        /**
+         * The browser id the gate must set as the `wr_client` cookie
+         * ({@see ClientCookie}), because the request carried no valid one.
+         * Null means the browser already holds its cookie.
+         */
+        public ?string $issuedClientId = null,
     ) {}
 }

@@ -30,7 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
  * holding page answer a client that could not keep it, instead of bouncing
  * it back here for a second ticket. That bounce was the loop of #221: a
  * cookie-less `curl -L /shop` spent all five of the hour's per-IP tickets
- * in one walk.
+ * in one walk. A browser that arrived without the `wr_client` cookie
+ * ({@see ClientCookie}) is handed it on the same redirect.
  *
  * `BrandContext` is resolved at call time, not constructor-injected — this
  * class is bound with `bind()` (a fresh instance per resolution), so
@@ -75,6 +76,18 @@ final class CommerceWaitingRoomGate implements WaitingRoomGate
             httpOnly: true,
             sameSite: 'lax',
         ));
+
+        if ($ticket->issuedClientId !== null) {
+            $response->headers->setCookie(cookie(
+                name: ClientCookie::NAME,
+                value: ClientCookie::issue($ticket->issuedClientId),
+                minutes: ClientCookie::MINUTES,
+                path: '/',
+                secure: $request->secure(),
+                httpOnly: true,
+                sameSite: 'lax',
+            ));
+        }
 
         return $response;
     }

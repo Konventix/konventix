@@ -70,6 +70,18 @@
       already uses, not a second one. The size of the cap is #133's and
       `TRUSTED_PROXIES` is #178's; neither moved.
 
+- [x] The waiting room caps new tickets per browser, not per network
+      (#133, #178). A signed `wr_client` cookie (`WaitingRoom/ClientCookie`,
+      its own `client:` HMAC domain, one year) identifies the browser;
+      `IssueWaitingRoomTicket` charges every new ticket to
+      `commerce.waiting_room.client_cap` (5 an hour) and only a cookie-less
+      arrival to the network ceiling `ip_cap` (200 an hour), so a LAN party
+      behind one NAT can queue. The refusal names which ran out ("for this
+      browser" / "for your network"). Pest proves that a spoofed
+      `X-Forwarded-For` from an untrusted sender counts as the real remote
+      address, and that a trusted proxy's forwarded address gets its own
+      counter.
+
 - [x] The checkout's contract-consent gate is a route alias now (round 4,
       Task 33, ADR-0066; D-CPL-13/14). The six routes that conclude a
       purchase — `cart.choose`/`cart.confirm`/`cart.checkout` and the two

@@ -176,28 +176,47 @@ BaFin/ZAG licensing.
   atomic admission), `waiting-room:{brand}:ticket:{id}` (a hash: `url`,
   `user`, `admitted_at`, `expires_at`; 2h TTL), `waiting-room:{brand}:user
   :{userId}` (a ticket id, so a signed-in visitor's second visit reuses
-  the same ticket instead of queueing twice), `waiting-room:{brand}:ip
-  :{sha256(ip)}` (a counter, 1h TTL, capped at five new tickets — the raw
-  IP is never stored). The cap counts `$request->ip()`, which is the
-  forwarded address whenever the peer is a trusted proxy — with
-  `TRUSTED_PROXIES=*` a client can set `X-Forwarded-For` itself and mint
-  unlimited tickets, so the cap is only as strong as the proxy list
-  (`config/trustedproxy.php`). `tests/Load/ticket-rush.js` relies on
-  exactly this to simulate a thousand distinct arrivals. The cookie
+  the same ticket instead of queueing twice), `waiting-room:{brand}:client
+  :{clientId}` (a counter, 1h TTL: new tickets per browser, capped at
+  `commerce.waiting_room.client_cap`, default 5) and `waiting-room:{brand}
+  :ip:{sha256(ip)}` (a counter, 1h TTL: the network ceiling
+  `commerce.waiting_room.ip_cap`, default 200, charged only for a request
+  that arrives without the browser cookie — the raw IP is never stored).
+  Both caps count per brand per rolling hour; zero or non-numeric falls
+  back to the default. The browser cookie (`ClientCookie`) is `wr_client`,
+  `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
+  `id.hash_hmac('sha256', 'client:'.id, config('app.key'))`, its own HMAC
+  domain, so neither a ticket cookie nor a handoff token passes as one. It
+  never admits and never names a ticket; it only decides which counter a
+  new ticket is charged to, so a LAN party behind one NAT address is many
+  browsers rather than one visitor (#133). A browser without it is handed
+  one on the gate's redirect; a refused request gets none, because the
+  429 aborts before the redirect exists. The network ceiling counts
+  `$request->ip()`, which is the forwarded address only when the peer is
+  in `TRUSTED_PROXIES` (`config/trustedproxy.php`): a spoofed
+  `X-Forwarded-For` from an untrusted sender counts as the sender's real
+  address, and a spoofer behind a trusted proxy is capped at the ceiling
+  of whatever address the proxy list lets it claim. The chart now
+  requires that list rather than defaulting it (#178).
+  `tests/Load/ticket-rush.js` relies on a trusted forwarded address to
+  simulate a thousand distinct arrivals. The cookie
   (`TicketCookie`) is
   `waiting_room_{brandId}`, `httpOnly`, `sameSite: lax`, 30 minutes:
   `id.hash_hmac('sha256', id, config('app.key'))`, parsed back with a
   constant-time signature check — a forged or tampered cookie reads as no
   ticket at all. Declared to the cookie dialog as the necessary,
   pattern-named `waiting_room_*` ("Your place in the queue while a sale
-  is busy").
+  is busy"), next to the necessary `wr_client` ("Recognises this browser
+  in the waiting room …", 1 year).
   `CommerceWaitingRoomGate::guard()`'s order: the brand's
   `commerce:waiting-room` feature off → pass; a signed-in user holding
   `commerce.manage-products` on this brand → pass (an operator must never
   queue behind their own rush); an admitted, unexpired ticket → pass;
   otherwise `IssueWaitingRoomTicket::handle()` reuses a still-known ticket
   (from the cookie, then from the user mapping) or mints a new one after
-  the per-IP cap, sets the cookie on the response, and redirects to
+  the network ceiling (cookie-less arrivals only) and the per-browser cap,
+  sets the ticket cookie — and `wr_client` when the browser had none — on
+  the response, and redirects to
   `route('commerce.waiting-room.show')`. A signed-in user's ticket from
   the user mapping is only ever reused when it is still known — admitted
   and unexpired, or still queued; between an expired admission and the

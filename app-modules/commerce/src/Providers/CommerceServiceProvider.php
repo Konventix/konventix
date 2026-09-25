@@ -80,6 +80,7 @@ use Konventix\Commerce\Storage\InvoiceStorageMigration;
 use Konventix\Commerce\Targets\SettlementProviderTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Commerce\WaitingRoom\ArrayWaitingRoomStore;
+use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\CommerceWaitingRoomGate;
 use Konventix\Commerce\WaitingRoom\RedisWaitingRoomStore;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -251,7 +252,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The waiting room's ticket cookie (ADR-0047 point 5). Its name carries
+     * The waiting room's ticket cookie (ADR-0047 point 5) and its browser
+     * cookie `wr_client` (#133, `ClientCookie`). The ticket cookie's name carries
      * the brand id (`TicketCookie::name()`), so the declared name here is a
      * pattern, not a literal value — the same idiom Platform's own
      * `registerCookies()` uses for the brand-prefixed session cookie.
@@ -260,6 +262,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $this->app->make(CookieRegistry::class)->register(
             new CookieDeclaration('waiting_room_*', 'Your place in the queue while a sale is busy.', CookieCategory::Necessary, '30 minutes', 'commerce'),
+            new CookieDeclaration(ClientCookie::NAME, 'Recognises this browser in the waiting room, so a network shared by many people is not counted as one visitor.', CookieCategory::Necessary, '1 year', 'commerce'),
         );
     }
 

@@ -14,7 +14,9 @@ use Illuminate\Support\Facades\Redis;
  * `microtime(true)`, so `ZPOPMIN` always pops arrival order); one hash per
  * ticket holding what a holding page (Task 13) needs to show; one string
  * per signed-in user so a second visit finds the same ticket; one counter
- * per brand+IP-hash for the per-IP cap.
+ * per brand+IP-hash for the network ceiling, and one per brand+browser
+ * (`waiting-room:{brand}:client:{clientId}`, the id in the `wr_client`
+ * cookie) for the per-browser cap (#133), both living one hour.
  *
  * `Redis::connection(config('commerce.waiting_room.connection'))` — its own
  * connection (`config/database.php`'s `waiting-room` block, a separate
@@ -34,6 +36,8 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
     private const USER_TTL_SECONDS = 7200;
 
     private const IP_TTL_SECONDS = 3600;
+
+    private const CLIENT_TTL_SECONDS = 3600;
 
     public function enqueue(string $brandId, string $ticketId, string $intendedUrl, ?string $userId): int
     {
@@ -163,6 +167,28 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         return $ttl > 0 ? $ttl : self::IP_TTL_SECONDS;
     }
 
+    public function incrementClientAttempts(string $brandId, string $clientId): int
+    {
+        $redis = $this->connection();
+        $key = $this->clientKey($brandId, $clientId);
+        $count = (int) $redis->incr($key);
+
+        if ($count === 1) {
+            $redis->expire($key, self::CLIENT_TTL_SECONDS);
+        }
+
+        return $count;
+    }
+
+    public function clientWindowResetsIn(string $brandId, string $clientId): int
+    {
+        // -1 (no expiry) and -2 (gone) read as the whole window, as for
+        // the IP counter.
+        $ttl = (int) $this->connection()->ttl($this->clientKey($brandId, $clientId));
+
+        return $ttl > 0 ? $ttl : self::CLIENT_TTL_SECONDS;
+    }
+
     public function recordAdmissionRun(string $brandId): void
     {
         $this->connection()->set($this->lastAdmissionKey($brandId), CarbonImmutable::now()->toIso8601String());
@@ -205,6 +231,11 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
     private function ipKey(string $brandId, string $ipHash): string
     {
         return "waiting-room:{$brandId}:ip:{$ipHash}";
+    }
+
+    private function clientKey(string $brandId, string $clientId): string
+    {
+        return "waiting-room:{$brandId}:client:{$clientId}";
     }
 
     private function lastAdmissionKey(string $brandId): string

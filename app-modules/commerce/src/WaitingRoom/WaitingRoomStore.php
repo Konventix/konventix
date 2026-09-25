@@ -90,8 +90,10 @@ interface WaitingRoomStore
     /**
      * Records one more new-ticket attempt from this IP (hashed — the
      * caller never passes a raw address) and returns the count so far in
-     * the current window. The per-IP cap itself is `IssueWaitingRoomTicket`'s
-     * call, not this store's; it only counts.
+     * the current window. Since #133 this is the network ceiling, charged
+     * only for arrivals that bring no browser cookie ({@see ClientCookie});
+     * the ceiling itself is `IssueWaitingRoomTicket`'s call, not this
+     * store's; it only counts.
      */
     public function incrementIpAttempts(string $brandId, string $ipHash): int;
 
@@ -104,6 +106,22 @@ interface WaitingRoomStore
      * unchecked.
      */
     public function ipWindowResetsIn(string $brandId, string $ipHash): int;
+
+    /**
+     * Records one more new-ticket attempt from this browser (the random id
+     * in its `wr_client` cookie, {@see ClientCookie}) and returns the count
+     * so far in the current hour. The per-browser cap is
+     * `IssueWaitingRoomTicket`'s call, not this store's; it only counts.
+     */
+    public function incrementClientAttempts(string $brandId, string $clientId): int;
+
+    /**
+     * How many seconds are left before this browser's attempt counter
+     * resets — the per-browser refusal's `Retry-After`. Same contract as
+     * {@see ipWindowResetsIn()}: the full window when there is no readable
+     * deadline, never less than a second.
+     */
+    public function clientWindowResetsIn(string $brandId, string $clientId): int;
 
     /**
      * Stamps "an admission run happened for this brand, now" (Task 13) —

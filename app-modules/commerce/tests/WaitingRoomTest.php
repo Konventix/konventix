@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -11,6 +12,7 @@ use Konventix\Commerce\Health\WaitingRoomCheck;
 use Konventix\Commerce\Jobs\AdmitWaitingRoomBatch;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
+use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\TicketCookie;
 use Konventix\Commerce\WaitingRoom\TicketHandoff;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -371,18 +373,51 @@ it('never lets a handoff token open the door the cookie opens', function (): voi
         ->assertRedirectContains('/waiting-room');
 });
 
-it('refuses the sixth new ticket from one IP with Retry-After and a page that names the wait', function (): void {
+/**
+ * #133: a LAN party is one NAT address, so the real cap counts per browser
+ * (the signed `wr_client` cookie, `commerce.waiting_room.client_cap`, 5 an
+ * hour) and the per-IP counter is only a ceiling for arrivals that bring no
+ * such cookie (`ip_cap`, 200 an hour). The test client keeps no cookie jar,
+ * so a browser that keeps its cookie is `withCookie(ClientCookie::NAME, …)`,
+ * which persists for the rest of the test. The ticket cookie is never
+ * carried, so every request here is a new arrival that costs a ticket.
+ */
+function waitingRoomClientCookie($response): ?string
+{
+    return $response->getCookie(ClientCookie::NAME)?->getValue();
+}
+
+/**
+ * One browser's hour: a cookie-less first arrival that is handed its
+ * `wr_client`, four more arrivals carrying it, and the sixth refused.
+ * Returns the refused response.
+ */
+function waitingRoomSpendOneBrowser($test): TestResponse
+{
+    // Arrival 1, no cookie: IP counter 1, client counter 1, cookie issued.
+    $first = $test->get('/shop');
+    $first->assertRedirectContains('/waiting-room');
+    $clientCookie = waitingRoomClientCookie($first);
+    expect($clientCookie)->not->toBeNull();
+
+    $test->withCookie(ClientCookie::NAME, $clientCookie);
+
+    // Arrivals 2..5 carry the cookie: the IP counter stays at 1, the client
+    // counter reaches 2..5, which is the cap and still allowed.
+    for ($i = 2; $i <= 5; $i++) {
+        $test->get('/shop')->assertRedirectContains('/waiting-room');
+    }
+
+    // Arrival 6: client counter 6 > 5.
+    return $test->get('/shop');
+}
+
+it('gives one browser five new tickets an hour and refuses the sixth with Retry-After and a page that names the wait', function (): void {
     $brand = $this->withBrand();
     $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
-    // Five separate arrivals, each holding no cookie — five tickets, which
-    // is the cap (#133 owns its size, not this test).
-    for ($i = 0; $i < 5; $i++) {
-        $this->get('/shop')->assertRedirectContains('/waiting-room');
-    }
-
-    $response = $this->get('/shop');
+    $response = waitingRoomSpendOneBrowser($this);
 
     $response->assertStatus(429);
 
@@ -392,8 +427,147 @@ it('refuses the sixth new ticket from one IP with Retry-After and a page that na
 
     // The header and the page say the same thing, and the page says it in
     // words: a fresh hourly window is 3600s, which reads as 60 minutes.
-    $response->assertSee('Please try again in about 60 minutes.')
+    $response->assertSee('for this browser')
+        ->assertSee('Please try again in about 60 minutes.')
         ->assertSee('429');
+});
+
+it('still queues a second browser on the same network after the first browser is refused', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+
+    waitingRoomSpendOneBrowser($this)->assertStatus(429);
+
+    // A second browser behind the same NAT: no cookie, so it is charged to
+    // the network (IP counter 2 <= 200) and gets its own client counter 1.
+    // The test client's `withCookie()` persists, so drop it to stand in
+    // for a different browser.
+    $this->defaultCookies = [];
+
+    $this->get('/shop')->assertRedirectContains('/waiting-room');
+});
+
+it('refuses cookie-less arrivals from one network past the IP ceiling', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 3]);
+
+    // Three cookie-less arrivals: IP counter 1..3, the ceiling, allowed.
+    for ($i = 0; $i < 3; $i++) {
+        $this->get('/shop')->assertRedirectContains('/waiting-room');
+    }
+
+    // The fourth: IP counter 4 > 3.
+    $response = $this->get('/shop');
+
+    $response->assertStatus(429)->assertSee('for your network');
+    expect((int) $response->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(3600);
+});
+
+it('charges the network only for the request that arrives without the browser cookie', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 1]);
+
+    // No cookie: IP counter 1 (the ceiling), client counter 1.
+    $first = $this->get('/shop');
+    $first->assertRedirectContains('/waiting-room');
+    $clientCookie = waitingRoomClientCookie($first);
+
+    // With the cookie: the IP counter is not touched and stays at 1, the
+    // client counter goes 2..5 — all allowed although the ceiling is 1.
+    $this->withCookie(ClientCookie::NAME, $clientCookie);
+
+    for ($i = 2; $i <= 5; $i++) {
+        $this->get('/shop')->assertRedirectContains('/waiting-room');
+    }
+
+    // Another cookie-less arrival: IP counter 2 > 1.
+    $this->defaultCookies = [];
+
+    $this->get('/shop')->assertStatus(429)->assertSee('for your network');
+});
+
+it('falls back to the default caps when they are configured as zero', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.client_cap' => 0, 'commerce.waiting_room.ip_cap' => 0]);
+
+    // A zero cap would refuse the very first arrival; the defaults (5 per
+    // browser, 200 per network) give the same five-then-refuse sequence as
+    // the unconfigured case.
+    waitingRoomSpendOneBrowser($this)
+        ->assertStatus(429)
+        ->assertSee('for this browser');
+});
+
+it('treats a forged or foreign browser cookie as none and charges the network', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 1]);
+
+    // No cookie: IP counter 1, the ceiling.
+    $this->get('/shop')->assertRedirectContains('/waiting-room');
+
+    // A genuine ticket-cookie value under the wrong HMAC domain: it does
+    // not parse as a client, so the request counts as cookie-less and is
+    // charged to the network — IP counter 2 > 1.
+    $response = $this->withCookie(ClientCookie::NAME, TicketCookie::issue((string) Str::ulid()))->get('/shop');
+
+    $response->assertStatus(429)->assertSee('for your network');
+
+    // The refusal aborts before the redirect that would carry the cookie.
+    expect(waitingRoomClientCookie($response))->toBeNull();
+});
+
+it('issues the browser cookie once and leaves it alone on later visits', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+
+    $first = $this->get('/shop');
+    $clientCookie = waitingRoomClientCookie($first);
+
+    expect(ClientCookie::parse($clientCookie))->toBeString()->toHaveLength(26);
+
+    $second = $this->withCookie(ClientCookie::NAME, $clientCookie)->get('/shop');
+
+    $second->assertRedirectContains('/waiting-room');
+    expect($second->getCookie(ClientCookie::NAME))->toBeNull();
+});
+
+it('counts the real remote address, not a spoofed X-Forwarded-For, when the sender is no trusted proxy', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    TrustProxies::at('10.99.99.99');
+    config(['commerce.waiting_room.ip_cap' => 2]);
+
+    // The test client connects from 127.0.0.1, which is not 10.99.99.99, so
+    // `X-Forwarded-For` is ignored and `$request->ip()` is 127.0.0.1 for all
+    // three: one shared counter, 1, 2, then 3 > 2.
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.1'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.2'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertStatus(429);
+});
+
+it('believes X-Forwarded-For from a trusted proxy, one counter per forwarded address', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    TrustProxies::at('127.0.0.1');
+    config(['commerce.waiting_room.ip_cap' => 2]);
+
+    // 127.0.0.1 is trusted, so each forwarded address is the client's own
+    // and has its own counter: 1, 1, 1 — all under the ceiling of 2.
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.1'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.2'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertRedirectContains('/waiting-room');
 });
 
 it('reads the seconds left in the per-IP window from the store', function (): void {
@@ -411,6 +585,20 @@ it('reads the seconds left in the per-IP window from the store', function (): vo
         ->and($store->ipWindowResetsIn($brand->getKey(), $ipHash))->toBeLessThanOrEqual(3600);
 });
 
+it('reads the seconds left in a browser\'s window from the store', function (): void {
+    $brand = $this->withBrand();
+    $store = app(WaitingRoomStore::class);
+    $clientId = (string) Str::ulid();
+
+    // Nothing counted yet: the whole window, as for the network counter.
+    expect($store->clientWindowResetsIn($brand->getKey(), $clientId))->toBe(3600);
+
+    $store->incrementClientAttempts($brand->getKey(), $clientId);
+
+    expect($store->clientWindowResetsIn($brand->getKey(), $clientId))->toBeGreaterThan(0)
+        ->and($store->clientWindowResetsIn($brand->getKey(), $clientId))->toBeLessThanOrEqual(3600);
+});
+
 it('lets an operator holding commerce.manage-products on this brand bypass the queue', function (): void {
     $brand = $this->withBrand();
     $this->activateFeature('commerce:shop', $brand);
@@ -421,10 +609,11 @@ it('lets an operator holding commerce.manage-products on this brand bypass the q
     $this->actingAs($operator)->get('/shop')->assertOk();
 });
 
-it('declares the ticket cookie', function (): void {
+it('declares the ticket and browser cookies', function (): void {
     $declared = collect(app(CookieRegistry::class)->all())->pluck('name');
 
-    expect($declared->contains('waiting_room_*'))->toBeTrue();
+    expect($declared->contains('waiting_room_*'))->toBeTrue()
+        ->and($declared->contains('wr_client'))->toBeTrue();
 });
 
 it('saves the waiting room settings for a brand', function (): void {
