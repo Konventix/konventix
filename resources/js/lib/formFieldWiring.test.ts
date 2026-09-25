@@ -121,3 +121,73 @@ describe('consent checkboxes (#361)', () => {
         expect(template).toContain(':aria-required="ariaRequired"');
     });
 });
+
+/**
+ * The purchase path's forms (#180 "Kaufpfad zuerst"): each file with the
+ * number of `<InputError` tags its template holds. A new error on a listed
+ * page changes the count and fails the first test below — the reminder to
+ * wire it through `useFormField` as well.
+ */
+const FIELD_WIRED_FILES: Record<string, number> = {
+    '/app-modules/registration/resources/js/pages/registration/Register.vue': 1,
+    '/app-modules/registration/resources/js/components/RegistrationBillingFields.vue': 8,
+    '/app-modules/registration/resources/js/components/EntryConditionCheckbox.vue': 1,
+    '/app-modules/compliance/resources/js/components/CheckoutConsent.vue': 1,
+    '/app-modules/compliance/resources/js/components/RegistrationConsent.vue': 1,
+    '/app-modules/commerce/resources/js/components/CartBillingFields.vue': 4,
+    '/app-modules/commerce/resources/js/pages/cart/Show.vue': 2,
+    '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
+    '/app-modules/commerce/resources/js/pages/pay/Show.vue': 1,
+    '/app-modules/commerce/resources/js/pages/pay/Order.vue': 1,
+    '/app-modules/commerce/resources/js/pages/pay/Confirm.vue': 1,
+    '/app-modules/commerce/resources/js/pages/shop/Show.vue': 1,
+};
+
+describe('form errors reach the field (#180)', () => {
+    const files = Object.entries(FIELD_WIRED_FILES);
+
+    it('finds every listed file with its InputError count', () => {
+        for (const [file, count] of files) {
+            expect(sources[file], file).toBeDefined();
+            expect(
+                openingTags(sources[file] ?? '', 'InputError').length,
+                file,
+            ).toBe(count);
+        }
+    });
+
+    it('binds every InputError id through useFormField', () => {
+        for (const [file] of files) {
+            for (const tag of openingTags(sources[file] ?? '', 'InputError')) {
+                expect(tag, file).toMatch(/\s:id="[^"]*errorId[^"]*"/);
+                expect(tag, file).not.toMatch(/\sid="/);
+            }
+        }
+    });
+
+    it('imports useFormField from the composable', () => {
+        for (const [file] of files) {
+            expect(sources[file], file).toContain(
+                "from '@/composables/useFormField'",
+            );
+        }
+    });
+
+    it('leaves no hand-written error id', () => {
+        for (const [file] of files) {
+            expect(sources[file], file).not.toMatch(/['"`][\w-]*-error['"`]/);
+        }
+    });
+
+    it('turns native validation off on every form that shows errors', () => {
+        for (const [file] of files) {
+            for (const form of openingTags(sources[file] ?? '', 'Form')) {
+                if (/v-slot="\{[^}]*\berrors\b/.test(form)) {
+                    expect(attributeNames(form), file).toMatch(
+                        /\snovalidate(?=[\s=/>])/,
+                    );
+                }
+            }
+        }
+    });
+});

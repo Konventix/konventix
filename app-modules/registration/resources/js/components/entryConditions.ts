@@ -8,9 +8,19 @@
  * values into a `<label>`, an `aria-describedby` and a disabled button is
  * proven by the Pest page tests instead.
  *
+ * The ids are `useFormField`'s (#180) under the `entry-condition` scope —
+ * the one way a form field is tied to its error — and the four id helpers
+ * below are thin wrappers over it that keep their names and their output.
+ * `EntryConditionCheckbox.vue` calls the composable itself.
+ *
  * Imports nothing from `@/routes/*` on purpose — a vitest module may not
  * pull in the generated route helpers.
  */
+
+import { useFormField } from '@/composables/useFormField';
+
+/** The scope every entry-condition field's ids carry. */
+export const ENTRY_CONDITION_SCOPE = 'entry-condition';
 
 /** The public shape, structurally — the generated Data type minus Inertia. */
 export type EntryConditionField = {
@@ -23,15 +33,15 @@ export type EntryConditionField = {
 
 /** The id of the checkbox itself, and of the two things that describe it. */
 export function entryConditionInputId(conditionId: string): string {
-    return `entry-condition-${conditionId}`;
+    return useFormField(conditionId, { scope: ENTRY_CONDITION_SCOPE }).id;
 }
 
 export function entryConditionHintId(conditionId: string): string {
-    return `entry-condition-${conditionId}-hint`;
+    return useFormField(conditionId, { scope: ENTRY_CONDITION_SCOPE }).hintId;
 }
 
 export function entryConditionErrorId(conditionId: string): string {
-    return `entry-condition-${conditionId}-error`;
+    return useFormField(conditionId, { scope: ENTRY_CONDITION_SCOPE }).errorId;
 }
 
 /**
@@ -55,12 +65,10 @@ export function entryConditionDescribedBy(
     conditionId: string,
     options: { hasHint: boolean; hasError: boolean },
 ): string | undefined {
-    const ids = [
-        options.hasHint ? entryConditionHintId(conditionId) : null,
-        options.hasError ? entryConditionErrorId(conditionId) : null,
-    ].filter((id): id is string => id !== null);
-
-    return ids.length > 0 ? ids.join(' ') : undefined;
+    return useFormField(conditionId, {
+        scope: ENTRY_CONDITION_SCOPE,
+        hint: options.hasHint,
+    }).describedBy(options.hasError ? 'error' : null);
 }
 
 /**

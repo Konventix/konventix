@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { login } from '@/routes';
 import { store as storeCartLine } from '@/routes/commerce/cart/lines';
@@ -30,6 +31,8 @@ const props = defineProps<{
 const page = usePage();
 const isGuest = computed(() => page.props.auth.user === null);
 const quantityError = computed(() => page.props.errors.quantity);
+// #180: a refused quantity is tied to the quantity field.
+const quantityField = useFormField('quantity', { scope: 'shop' });
 const adding = ref(false);
 
 const firstAvailable = props.product.variants.find(
@@ -67,7 +70,11 @@ function addToCart(): void {
     router.post(
         storeCartLine().url,
         { variantId: selectedVariantId.value, quantity: quantity.value },
-        { preserveScroll: true, onFinish: () => (adding.value = false) },
+        {
+            preserveScroll: true,
+            onError: () => focusFirstInvalid(),
+            onFinish: () => (adding.value = false),
+        },
     );
 }
 </script>
@@ -152,10 +159,10 @@ function addToCart(): void {
             </div>
 
             <div class="grid gap-2">
-                <Label for="shop-quantity">{{ $t('Quantity') }}</Label>
+                <Label :for="quantityField.id">{{ $t('Quantity') }}</Label>
                 <Input
-                    id="shop-quantity"
                     v-model.number="quantity"
+                    v-bind="quantityField.inputAttrs(quantityError)"
                     type="number"
                     min="1"
                     :max="selectedVariant?.remaining ?? 1"
@@ -176,7 +183,10 @@ function addToCart(): void {
                 >
                     {{ $t('Add to cart') }}
                 </Button>
-                <InputError :message="quantityError" />
+                <InputError
+                    :id="quantityField.errorId"
+                    :message="quantityError"
+                />
             </template>
         </div>
     </div>

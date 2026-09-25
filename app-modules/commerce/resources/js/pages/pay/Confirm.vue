@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
@@ -71,6 +72,9 @@ const page = usePage();
 const accountError = computed(() => page.props.errors.account);
 const consentError = computed(() => page.props.errors.accept_terms);
 
+// #180: a refused account is about the pay button, which names it.
+const accountField = useFormField('account', { scope: 'pay-confirm' });
+
 const acceptTerms = ref(false);
 const starting = ref(false);
 
@@ -101,7 +105,11 @@ function pay(): void {
     router.post(
         props.startUrl,
         { account: props.account.id, accept_terms: acceptTerms.value },
-        { onFinish: () => (starting.value = false) },
+        {
+            // A refused `accept_terms` lands on the consent box.
+            onError: () => focusFirstInvalid(),
+            onFinish: () => (starting.value = false),
+        },
     );
 }
 </script>
@@ -205,7 +213,11 @@ function pay(): void {
         </template>
 
         <div class="flex flex-col items-start gap-2">
-            <Button :disabled="starting || !canPay" @click="pay()">
+            <Button
+                :disabled="starting || !canPay"
+                :aria-describedby="accountField.describedBy(accountError)"
+                @click="pay()"
+            >
                 <CreditCard class="size-4" />
                 {{ orderWithObligationToPay() }}
             </Button>
@@ -214,9 +226,7 @@ function pay(): void {
                 {{ $t('Confirm the documents above to pay.') }}
             </p>
 
-            <div id="pay-confirm-account-error">
-                <InputError :message="accountError" />
-            </div>
+            <InputError :id="accountField.errorId" :message="accountError" />
 
             <Link
                 v-if="props.backUrl !== null"

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { choose as chooseOrderAccount } from '@/routes/commerce/pay/order';
@@ -66,6 +67,8 @@ const props = defineProps<Props>();
 
 const page = usePage();
 const accountError = computed(() => page.props.errors.account);
+// #180: the refusal is about the button group, which names it.
+const accountField = useFormField('account', { scope: 'pay-order' });
 
 // Only the account whose button was pressed disables, so a second attempt
 // on another account stays reachable — same rule as `pay/Show.vue`.
@@ -239,9 +242,7 @@ const holdUntilLabel = computed(() =>
                 v-if="props.accounts.length > 0"
                 role="group"
                 :aria-label="$t('Payment options')"
-                :aria-describedby="
-                    accountError ? 'pay-order-account-error' : undefined
-                "
+                :aria-describedby="accountField.describedBy(accountError)"
                 class="flex flex-col items-start gap-2"
             >
                 <Button
@@ -270,15 +271,10 @@ const holdUntilLabel = computed(() =>
                     }}
                 </p>
 
-                <!--
-                    The refusal is linked to the control it is about
-                    (.ai/rules/js.md): `InputError` carries no `id` prop of
-                    its own yet, so the id sits on the wrapper the button
-                    group points at (review 6 parked nit D).
-                -->
-                <div id="pay-order-account-error">
-                    <InputError :message="accountError" />
-                </div>
+                <InputError
+                    :id="accountField.errorId"
+                    :message="accountError"
+                />
             </div>
 
             <p v-else class="text-sm text-text-muted">

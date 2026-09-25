@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useFormField } from '@/composables/useFormField';
 import { consentLabelSegments } from './consentLabel';
 import type { ConsentPolicy } from './consentLabel';
 
@@ -68,14 +69,11 @@ const props = defineProps<{
     outstandingUrl?: string | null;
 }>();
 
-const checkboxId = 'checkout-accept-terms';
-const noticeId = 'checkout-consent-notice';
-const errorId = 'checkout-consent-error';
-
-// ADR-0055: the error is linked to the control, not merely printed near it.
-const describedBy = computed(() =>
-    props.error ? `${noticeId} ${errorId}` : noticeId,
-);
+// ADR-0055, #180: the error is linked to the control, not merely printed
+// near it — and the exemption notice, always rendered, is its hint. Posted
+// as `accept_terms`; the `checkout` scope keeps the ids clear of anything
+// else on the page.
+const field = useFormField('accept_terms', { scope: 'checkout', hint: true });
 
 // The wording lives in a pure function, not in the template: Vue's default
 // `whitespace: 'condense'` drops a whitespace-only text node between two
@@ -97,11 +95,9 @@ const anything = computed(() => props.required || notices.value.length > 0);
     <div v-if="anything" class="flex flex-col gap-2">
         <div v-if="props.required" class="flex items-start gap-2">
             <Checkbox
-                :id="checkboxId"
+                v-bind="field.inputAttrs(props.error)"
                 :model-value="accepted"
                 aria-required="true"
-                :aria-invalid="props.error ? 'true' : undefined"
-                :aria-describedby="describedBy"
                 class="mt-0.5"
                 @update:model-value="
                     (value: boolean | 'indeterminate') => {
@@ -109,7 +105,7 @@ const anything = computed(() => props.required || notices.value.length > 0);
                     }
                 "
             />
-            <label :for="checkboxId" class="text-sm text-text">
+            <label :for="field.id" class="text-sm text-text">
                 <template
                     v-for="(segment, index) in labelSegments"
                     :key="index"
@@ -139,12 +135,10 @@ const anything = computed(() => props.required || notices.value.length > 0);
             </template>
         </p>
 
-        <p :id="noticeId" class="text-xs text-text-muted">
+        <p :id="field.hintId" class="text-xs text-text-muted">
             {{ props.exemptionNotice }}
         </p>
 
-        <div :id="errorId">
-            <InputError :message="props.error" />
-        </div>
+        <InputError :id="field.errorId" :message="props.error" />
     </div>
 </template>
