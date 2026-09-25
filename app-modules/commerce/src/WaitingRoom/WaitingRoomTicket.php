@@ -17,8 +17,10 @@ final readonly class WaitingRoomTicket
         public bool $isAdmitted,
         /**
          * The browser id the gate must set as the `wr_client` cookie
-         * ({@see ClientCookie}), because the request carried no valid one.
-         * Null means the browser already holds its cookie.
+         * ({@see ClientCookie}): set only for a new ticket (case 3) whose
+         * request carried no valid one and passed the network ceiling.
+         * Null means the browser already holds its cookie, or the ticket
+         * was reused and nothing was charged.
          */
         public ?string $issuedClientId = null,
     ) {}

@@ -541,6 +541,72 @@ it('issues the browser cookie once and leaves it alone on later visits', functio
     expect($second->getCookie(ClientCookie::NAME))->toBeNull();
 });
 
+it('hands no browser cookie to a visitor whose existing ticket is reused', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+
+    $ticketCookie = waitingRoomCookieValue($this->get('/shop'), $brand);
+
+    // Case 1 (the ticket cookie names a queued ticket) with no `wr_client`:
+    // no counter is charged, so no browser cookie may be handed out —
+    // otherwise repeating this request mints uncharged cookies without end.
+    $response = $this->withCookie(TicketCookie::name($brand->getKey()), $ticketCookie)->get('/shop');
+
+    $response->assertRedirectContains('/waiting-room');
+    expect(waitingRoomClientCookie($response))->toBeNull();
+});
+
+it('mints a browser cookie only for a new arrival the network ceiling let through', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+    config(['commerce.waiting_room.ip_cap' => 1]);
+
+    // First cookie-less arrival: IP 1 (the ceiling), gets a client; with it,
+    // client 1..5 are its five tickets and the sixth is refused for the
+    // browser (client 6 > 5) — the IP counter is never touched again.
+    waitingRoomSpendOneBrowser($this)->assertStatus(429)->assertSee('for this browser');
+
+    // Second cookie-less arrival: IP 2 > 1, refused for the network, and
+    // it gets no cookie because the client id is minted only after the
+    // ceiling has let a request through.
+    $this->defaultCookies = [];
+    $refused = $this->get('/shop');
+
+    $refused->assertStatus(429)->assertSee('for your network');
+    expect(waitingRoomClientCookie($refused))->toBeNull();
+
+    // Case 2: a signed-in account whose remembered ticket is still queued,
+    // arriving with no cookies at all, reuses it — uncharged, so no cookie.
+    $user = User::factory()->create();
+    app(WaitingRoomStore::class)->enqueue($brand->getKey(), (string) Str::ulid(), 'http://localhost/shop', (string) $user->getKey());
+
+    $reused = $this->actingAs($user)->get('/shop');
+
+    $reused->assertRedirectContains('/waiting-room');
+    expect(waitingRoomClientCookie($reused))->toBeNull();
+});
+
+it('ignores a spoofed X-Forwarded-For when the proxy list comes from config as a comma string', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:shop', $brand);
+    $this->activateFeature('commerce:waiting-room', $brand);
+
+    // The production shape: `TRUSTED_PROXIES` as a comma-separated string
+    // in `trustedproxy.proxies`, read by the middleware on each request.
+    // 127.0.0.1 is in neither entry, so the header is ignored and all
+    // three share the counter for 127.0.0.1: 1, 2, then 3 > 2.
+    config([
+        'trustedproxy.proxies' => '10.99.99.99,192.0.2.0/24',
+        'commerce.waiting_room.ip_cap' => 2,
+    ]);
+
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.1'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.2'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertStatus(429)->assertSee('for your network');
+});
+
 it('counts the real remote address, not a spoofed X-Forwarded-For, when the sender is no trusted proxy', function (): void {
     $brand = $this->withBrand();
     $this->activateFeature('commerce:shop', $brand);
@@ -553,7 +619,7 @@ it('counts the real remote address, not a spoofed X-Forwarded-For, when the send
     // three: one shared counter, 1, 2, then 3 > 2.
     $this->get('/shop', ['X-Forwarded-For' => '198.51.100.1'])->assertRedirectContains('/waiting-room');
     $this->get('/shop', ['X-Forwarded-For' => '198.51.100.2'])->assertRedirectContains('/waiting-room');
-    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertStatus(429);
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertStatus(429)->assertSee('for your network');
 });
 
 it('believes X-Forwarded-For from a trusted proxy, one counter per forwarded address', function (): void {

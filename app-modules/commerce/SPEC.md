@@ -182,16 +182,21 @@ BaFin/ZAG licensing.
   :ip:{sha256(ip)}` (a counter, 1h TTL: the network ceiling
   `commerce.waiting_room.ip_cap`, default 200, charged only for a request
   that arrives without the browser cookie — the raw IP is never stored).
-  Both caps count per brand per rolling hour; zero or non-numeric falls
-  back to the default. The browser cookie (`ClientCookie`) is `wr_client`,
+  Both caps count per brand in a fixed one-hour window from the first
+  arrival; zero or non-numeric falls back to the default. The effective
+  bound per address is `ip_cap × client_cap` new tickets an hour (200 × 5
+  = 1,000 by default). Each counter's seed-with-TTL and `INCR` run in one
+  MULTI/EXEC, so no counter is ever left without its deadline. The browser cookie (`ClientCookie`) is `wr_client`,
   `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
   `id.hash_hmac('sha256', 'client:'.id, config('app.key'))`, its own HMAC
   domain, so neither a ticket cookie nor a handoff token passes as one. It
   never admits and never names a ticket; it only decides which counter a
   new ticket is charged to, so a LAN party behind one NAT address is many
-  browsers rather than one visitor (#133). A browser without it is handed
-  one on the gate's redirect; a refused request gets none, because the
-  429 aborts before the redirect exists. The network ceiling counts
+  browsers rather than one visitor (#133). It is minted only for a new
+  ticket whose request passed the network ceiling, and set on the gate's
+  redirect; a reused ticket (cookie or user mapping) charges nothing and
+  hands out no cookie, and a refused request gets none, because the 429
+  aborts before the redirect exists. The network ceiling counts
   `$request->ip()`, which is the forwarded address only when the peer is
   in `TRUSTED_PROXIES` (`config/trustedproxy.php`): a spoofed
   `X-Forwarded-For` from an untrusted sender counts as the sender's real

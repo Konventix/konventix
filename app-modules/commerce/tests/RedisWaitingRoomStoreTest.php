@@ -111,6 +111,12 @@ it('drives the real Redis store through arrival order, admission, and cleanup', 
             ->and($store->clientWindowResetsIn($brandId, $clientId))->toBeGreaterThan(0)
             ->and($store->clientWindowResetsIn($brandId, $clientId))->toBeLessThanOrEqual(3600);
 
+        // Both counters carry their one-hour deadline from the first
+        // increment on (-1 would mean a key that never expires).
+        $redis = Redis::connection(config('commerce.waiting_room.connection'));
+        expect((int) $redis->ttl("waiting-room:{$brandId}:ip:{$ipHash}"))->toBeGreaterThan(0)->toBeLessThanOrEqual(3600)
+            ->and((int) $redis->ttl("waiting-room:{$brandId}:client:{$clientId}"))->toBeGreaterThan(0)->toBeLessThanOrEqual(3600);
+
         $store->forget($brandId, $first);
         expect($store->intendedUrl($brandId, $first))->toBeNull();
 

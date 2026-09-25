@@ -22,7 +22,11 @@ return [
     | The caps on new tickets (#133): `client_cap` per browser — the signed
     | `wr_client` cookie — is the real limit. `ip_cap` is only a ceiling for
     | arrivals that bring no such cookie, sized for a LAN party behind one
-    | NAT address. Both count per brand per rolling hour. A zero or
+    | NAT address. Both count per brand in a fixed one-hour window from
+    | the first arrival. A browser cookie is minted only after the ceiling
+    | let its request through, so the effective bound per address is
+    | `ip_cap × client_cap` new tickets an hour (200 × 5 = 1,000 by
+    | default) — size the ceiling with that product in mind. A zero or
     | non-numeric value falls back to the default in code, as the sweeps
     | below do, because a zero cap would refuse every visitor.
     |

@@ -42,10 +42,15 @@ use Symfony\Component\HttpFoundation\Response;
  * browser cookie is the visitor; the address is only a sanity ceiling for
  * clients that keep no cookies, and one that clears its cookies is charged
  * to that ceiling again. A browser without a cookie is handed one here
- * (`WaitingRoomTicket::$issuedClientId`) and the gate sets it on the
- * redirect — a refusal aborts before that redirect exists, so a refused
- * cookie-less visitor stays cookie-less and is charged to the network
- * again next time, which is correct.
+ * (`WaitingRoomTicket::$issuedClientId`) only in case 3, after the
+ * network ceiling has let it through, and the gate sets it on the
+ * redirect. Cases 1 and 2 charge nothing and so hand out no cookie: were
+ * they to, repeating a request with a known ticket would mint uncharged
+ * cookies without end, each worth another `client_cap` tickets. A refusal
+ * aborts before the redirect exists, so a refused cookie-less visitor
+ * stays cookie-less and is charged to the network again next time. The
+ * effective bound per address is therefore `ip_cap × client_cap` new
+ * tickets an hour (200 × 5 = 1,000 by default).
  *
  * Once a cap is spent the refusal says so (#221): a 429 carrying
  * `Retry-After` in seconds until that counter's own window resets, and a
@@ -69,19 +74,11 @@ final class IssueWaitingRoomTicket
     {
         $brandId = $brand->getKey();
 
-        $rawClient = $request->cookie(ClientCookie::NAME);
-        $clientId = ClientCookie::parse(is_string($rawClient) ? $rawClient : null);
-        $issuedClientId = null;
-
-        if ($clientId === null) {
-            $clientId = $issuedClientId = (string) Str::ulid();
-        }
-
         $rawCookie = $request->cookie(TicketCookie::name($brandId));
         $cookieTicketId = TicketCookie::parse(is_string($rawCookie) ? $rawCookie : null);
 
         if ($cookieTicketId !== null && $this->isKnown($brandId, $cookieTicketId)) {
-            return $this->ticketFor($brandId, $cookieTicketId, $issuedClientId);
+            return $this->ticketFor($brandId, $cookieTicketId, null);
         }
 
         $userId = $request->user()?->getAuthIdentifier();
@@ -91,19 +88,27 @@ final class IssueWaitingRoomTicket
             $existing = $this->store->ticketForUser($brandId, $userId);
 
             if ($existing !== null && $this->isKnown($brandId, $existing)) {
-                return $this->ticketFor($brandId, $existing, $issuedClientId);
+                return $this->ticketFor($brandId, $existing, null);
             }
         }
 
-        // The network first, and only for a browser that brought no cookie;
-        // then the browser. Never the other way round: a cookie-less
-        // arrival refused by the network must not spend a browser slot.
-        if ($issuedClientId !== null) {
+        // The network first, and only for a browser that brought no valid
+        // cookie; then the browser. A client id is minted only here, after
+        // the ceiling has let the request through — never in cases 1 and 2,
+        // which charge nothing, or every reused ticket would hand out a
+        // fresh, uncharged cookie worth five more tickets.
+        $rawClient = $request->cookie(ClientCookie::NAME);
+        $clientId = ClientCookie::parse(is_string($rawClient) ? $rawClient : null);
+        $issuedClientId = null;
+
+        if ($clientId === null) {
             $ipHash = hash('sha256', $request->ip() ?? '');
 
             if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
                 $this->refuse('ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
             }
+
+            $clientId = $issuedClientId = (string) Str::ulid();
         }
 
         if ($this->store->incrementClientAttempts($brandId, $clientId) > $this->configuredCap('commerce.waiting_room.client_cap', self::DEFAULT_CLIENT_CAP)) {
