@@ -667,6 +667,9 @@ BaFin/ZAG licensing.
   repayment deadline, and the unapplied-payment callout of ADR-0057
   point 9. A withdrawn dispute is deliberately absent from the list: it
   moved no money and is no operator task.
+  The Commerce GDPR export lists every reversal, withdrawn ones included,
+  under the payment it reversed, and erasure keeps them like the invoice
+  (#189).
 - **Settlement adapters** behind a single contract, **account-scoped from
   day one** (ADR-0007): each brand or operator connects its own Mollie or
   Unzer account, and every adapter call carries that account. Stripe is the

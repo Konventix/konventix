@@ -13,6 +13,7 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
@@ -43,6 +44,16 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * `expired` cart is left alone: the former is already an order (the
  * retention case above), and the latter already released its own stock
  * through the sweep.
+ *
+ * A payment reversal (ADR-0057) is exported under the payment it reversed
+ * (#189): its provider reference and the bank's reason code are the payer's
+ * own transaction data (Art. 15 GDPR). It is loaded by the indexed
+ * `order_id` and grouped strictly by `payment_id`, because an order can hold
+ * several payment attempts and a reversal took money back from one of them;
+ * a withdrawn dispute is exported too. It is kept on deletion for the
+ * invoice's reason, and `delete()` never touches it. `fee_amount` is not
+ * exported: the fee is the organizer's cost on their own provider statement
+ * (ADR-0007), not data about the payer.
  */
 final class CommerceGdprHandler implements GdprHandler
 {
@@ -70,6 +81,7 @@ final class CommerceGdprHandler implements GdprHandler
         $invoices = Invoice::withoutBrandScope()->whereIn('order_id', $orderIds)->orderBy('issued_on')->get()->groupBy('order_id');
         $payments = Payment::withoutBrandScope()->whereIn('order_id', $orderIds)->orderBy('created_at')->get()->groupBy('order_id');
         $creditNotes = CreditNote::withoutBrandScope()->whereIn('order_id', $orderIds)->orderBy('issued_on')->get()->groupBy('order_id');
+        $reversals = PaymentReversal::withoutBrandScope()->whereIn('order_id', $orderIds)->orderBy('occurred_at')->get()->groupBy('payment_id');
 
         $carts = Cart::withoutBrandScope()
             ->where('payer_user_id', $subjectId)
@@ -108,6 +120,17 @@ final class CommerceGdprHandler implements GdprHandler
                     'amount' => $payment->amount,
                     'received_at' => $payment->received_at?->toIso8601String(),
                     'failed_at' => $payment->failed_at?->toIso8601String(),
+                    'reversals' => ($reversals[$payment->getKey()] ?? collect())->map(fn (PaymentReversal $reversal): array => [
+                        'kind' => $reversal->kind->value,
+                        'status' => $reversal->status->value,
+                        'amount' => $reversal->amount,
+                        'currency' => $reversal->currency,
+                        'provider_reference' => $reversal->provider_reference,
+                        'reason_code' => $reversal->reason_code,
+                        'occurred_at' => $reversal->occurred_at->toIso8601String(),
+                        'finalized_at' => $reversal->finalized_at?->toIso8601String(),
+                        'repay_due_on' => $reversal->repay_due_on?->toDateString(),
+                    ])->values()->all(),
                 ])->all(),
                 'credit_notes' => ($creditNotes[$order->getKey()] ?? collect())->map(fn (CreditNote $note): array => [
                     'credit_note_number' => $note->credit_note_number,

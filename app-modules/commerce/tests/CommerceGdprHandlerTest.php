@@ -7,12 +7,16 @@ use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -145,3 +149,113 @@ it('leaves a checked-out or expired cart alone on erasure', function (): void {
     expect(Cart::query()->whereKey($checkedOut->getKey())->exists())->toBeTrue()
         ->and(Cart::query()->whereKey($expired->getKey())->exists())->toBeTrue();
 });
+
+it('exports a payment reversal under the payment it reversed', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $succeeded = Payment::factory()->succeeded()->create(['order_id' => $order->getKey(), 'amount' => '119.00']);
+    Payment::factory()->failed()->create(['order_id' => $order->getKey()]);
+
+    PaymentReversal::factory()->create([
+        'payment_id' => $succeeded->getKey(),
+        'order_id' => $order->getKey(),
+        'provider_reference' => 'dp_gdpr189',
+        'reason_code' => 'fraudulent',
+        'occurred_at' => '2026-09-20 10:00:00',
+        'finalized_at' => '2026-09-21 09:00:00',
+        'repay_due_on' => '2026-09-27',
+    ]);
+
+    $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
+    $payments = collect($export['orders'][0]['payments']);
+    $reversed = $payments->firstWhere('status', PaymentStatus::Succeeded->value);
+    $failed = $payments->firstWhere('status', PaymentStatus::Failed->value);
+
+    // The factory's defaults are kind `return`, status `final`, 119.00 EUR;
+    // the timestamps are stored in UTC, so ISO 8601 carries +00:00.
+    expect($reversed['reversals'])->toBe([[
+        'kind' => 'return',
+        'status' => 'final',
+        'amount' => '119.00',
+        'currency' => 'EUR',
+        'provider_reference' => 'dp_gdpr189',
+        'reason_code' => 'fraudulent',
+        'occurred_at' => '2026-09-20T10:00:00+00:00',
+        'finalized_at' => '2026-09-21T09:00:00+00:00',
+        'repay_due_on' => '2026-09-27',
+    ]])
+        // Grouped by payment_id: the failed attempt on the same order reversed nothing.
+        ->and($failed['reversals'])->toBe([])
+        ->and($reversed['reversals'][0])->not->toHaveKey('fee_amount');
+});
+
+it('exports an open dispute and a withdrawn reversal as well, oldest first', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $payment = Payment::factory()->succeeded()->create(['order_id' => $order->getKey()]);
+
+    PaymentReversal::factory()->open()->create([
+        'payment_id' => $payment->getKey(),
+        'order_id' => $order->getKey(),
+        'occurred_at' => '2026-09-22 08:00:00',
+    ]);
+    PaymentReversal::factory()->create([
+        'payment_id' => $payment->getKey(),
+        'order_id' => $order->getKey(),
+        'status' => ReversalStatus::Withdrawn,
+        'occurred_at' => '2026-09-19 08:00:00',
+    ]);
+
+    $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
+    $reversals = $export['orders'][0]['payments'][0]['reversals'];
+
+    // 2026-09-19 (withdrawn) precedes 2026-09-22 (open); no status filter.
+    expect(array_column($reversals, 'status'))->toBe(['withdrawn', 'open'])
+        ->and($reversals[1]['finalized_at'])->toBeNull()
+        ->and($reversals[1]['repay_due_on'])->toBeNull();
+});
+
+it('exports no reversal of another payer', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $mine = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $myPayment = Payment::factory()->succeeded()->create(['order_id' => $mine->getKey()]);
+    PaymentReversal::factory()->create([
+        'payment_id' => $myPayment->getKey(),
+        'order_id' => $mine->getKey(),
+        'provider_reference' => 'dp_mine',
+    ]);
+
+    $theirs = Order::factory()->forPayer(User::factory()->create()->getKey())->paid()->create();
+    $theirPayment = Payment::factory()->succeeded()->create(['order_id' => $theirs->getKey()]);
+    PaymentReversal::factory()->create([
+        'payment_id' => $theirPayment->getKey(),
+        'order_id' => $theirs->getKey(),
+        'provider_reference' => 'dp_not_mine',
+    ]);
+
+    $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
+
+    $references = collect($export['orders'])
+        ->flatMap(fn (array $order): array => $order['payments'])
+        ->flatMap(fn (array $payment): array => $payment['reversals'])
+        ->pluck('provider_reference');
+
+    // Only the subject's own reversal: the query is bounded by the subject's order ids.
+    expect($references->all())->toBe(['dp_mine']);
+});
+
+it('keeps payment reversals on erasure', function (DeletionMode $mode): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $payment = Payment::factory()->succeeded()->create(['order_id' => $order->getKey()]);
+    PaymentReversal::factory()->create(['payment_id' => $payment->getKey(), 'order_id' => $order->getKey()]);
+
+    (new CommerceGdprHandler)->delete(SubjectRef::forUser($user->getKey()), $mode);
+
+    // A reversal is retained like the invoice it corrects (ADR-0057).
+    expect(PaymentReversal::withoutBrandScope()->count())->toBe(1);
+})->with([DeletionMode::Anonymize, DeletionMode::Erase]);
