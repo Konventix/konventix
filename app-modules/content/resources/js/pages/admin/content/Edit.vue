@@ -384,6 +384,11 @@ function sendTestMail(): void {
                                         'Separate from who may read the page. Registered and ticket holders need the event ID below.',
                                     )
                                 }}
+                                {{
+                                    $t(
+                                        'Ticket holders are accounts a ticket is assigned to; buyers of unclaimed tickets are under Registered.',
+                                    )
+                                }}
                             </p>
                             <InputError
                                 :message="form.errors.notificationAudience"

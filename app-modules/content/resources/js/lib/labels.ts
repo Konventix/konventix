@@ -65,7 +65,7 @@ export function urgencyLabel(urgency: string): string {
 export function notificationAudienceLabel(audience: string): string {
     const labels: Record<string, string> = {
         members: trans('All members of the brand'),
-        registered: trans('Everyone registered for the event'),
+        registered: trans('Confirmed registrants of the event'),
         admitted: trans('Ticket holders of the event'),
     };
 

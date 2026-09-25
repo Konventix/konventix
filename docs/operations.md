@@ -958,8 +958,13 @@ entry:<id>`, and a member who already holds a row under that key is
 skipped, so a retry, a replayed event or unpublish → publish mails nobody
 twice. The editor's "Notify" picker narrows the wave to the event's
 confirmed registrants or its ticket holders (still only active members of
-the brand); an entry without an event falls back to all members and logs
-`Announcement audience needs an event; notifying all members instead.`
+the brand). A wave for such an audience that reaches nobody — a mistyped
+or foreign event ID, or an event nobody is confirmed for or holds a
+ticket of — logs `Announcement audience is empty; nobody notified.` with
+the `event_id`. The editor refuses an event-based audience without an
+event; should an event arrive without one anyway, the wave falls back to
+all members as a defensive net and logs `Announcement audience needs an
+event; notifying all members instead.`
 Only a *mail* row counts as done: a wave killed between a member's
 in-app row and their mail row still mails them on the retry (and shows
 the in-app notice twice). A placeholder address (`@pending.invalid`) gets a `skipped` row with

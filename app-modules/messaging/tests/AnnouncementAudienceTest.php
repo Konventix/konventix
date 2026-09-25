@@ -96,7 +96,7 @@ function announcementAudienceMails(): array
     return $addresses;
 }
 
-// Brand A's nine members minus `locked@` (not active); `outsider@` is no
+// Brand A's eight members minus `locked@` (not active); `outsider@` is no
 // member of A. Seven, urgent bulk and below the bulk share of the hourly
 // budget, so all are released by one flush.
 const ANNOUNCEMENT_AUDIENCE_MEMBERS = [
@@ -141,6 +141,27 @@ it('falls back to all members with a warning when the audience needs an event an
         ->once();
 
     expect(announcementAudienceMails())->toBe(ANNOUNCEMENT_AUDIENCE_MEMBERS);
+});
+
+it('warns when an event-based audience reaches nobody', function (): void {
+    $a = $this->withBrand();
+    announcementAudienceCast($a, Brand::factory()->create(), (string) Str::ulid(), (string) Str::ulid());
+
+    Log::spy();
+
+    // An event id nobody is registered for — a typo, or another brand's event.
+    $unknown = (string) Str::ulid();
+    $entry = announcementAudienceEntry(NotificationAudience::Admitted, $unknown);
+    announcementAudiencePublish($entry);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => $message === 'Announcement audience is empty; nobody notified.'
+            && $context['entry_id'] === $entry->id
+            && $context['audience'] === 'admitted'
+            && $context['event_id'] === $unknown)
+        ->once();
+
+    expect(announcementAudienceMails())->toBe([]);
 });
 
 it('notifies nobody twice when the audience widens and the entry is published again', function (): void {

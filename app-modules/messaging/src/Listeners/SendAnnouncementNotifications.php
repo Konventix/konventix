@@ -38,9 +38,11 @@ use ReflectionProperty;
  * relative to the entry's event, and each id list narrowed chunk by chunk by
  * Identity (`BrandAudience::activeMembersAmong()`) to the brand's active
  * members, so nobody from another brand and no locked, anonymized or merged
- * account is reached. An event-based audience on an entry without an event
- * falls back to all members with a warning: no brand-level "active event"
- * exists to stand in for it. Page visibility (`audience`: `everyone` vs
+ * account is reached; an event-based wave that ends up reaching nobody logs
+ * a warning. The editor refuses an event-based audience without an event;
+ * should one arrive anyway (a replayed or hand-built event), the wave falls
+ * back to all members with a warning — a defensive net, since no
+ * brand-level "active event" exists to stand in for it. Page visibility (`audience`: `everyone` vs
  * `logged-in`) plays no part — it differs only for the public site, and
  * Messaging can only ever reach accounts.
  *
@@ -137,11 +139,14 @@ final class SendAnnouncementNotifications implements ShouldQueue
             },
         );
 
+        $reached = 0;
+
         foreach ($members->chunk(self::CHUNK) as $chunk) {
             $ids = array_values($chunk->all());
 
             if ($narrow) {
                 $ids = $this->audience->activeMembersAmong($event->brandId, $ids);
+                $reached += count($ids);
 
                 if ($ids === []) {
                     continue;
@@ -182,6 +187,18 @@ final class SendAnnouncementNotifications implements ShouldQueue
                     bulk: true,
                 ));
             }
+        }
+
+        // A typo'd or foreign event id, or an event nobody is confirmed for
+        // or holds a ticket of, answers an empty set — say so rather than
+        // finish silently (the editor cannot check the id yet).
+        if ($narrow && $reached === 0) {
+            Log::warning('Announcement audience is empty; nobody notified.', [
+                'entry_id' => $event->entryId,
+                'brand_id' => $event->brandId,
+                'audience' => self::audienceOf($event),
+                'event_id' => $event->eventId,
+            ]);
         }
     }
 

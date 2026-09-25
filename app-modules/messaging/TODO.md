@@ -76,8 +76,10 @@
       `Contracts\RegisteredAudience`) or assigned ticket holders (Admission
       binds `Contracts\AdmittedAudience`); the listener narrows either list
       to the brand's active members through
-      `BrandAudience::activeMembersAmong()`, and falls back to all members
-      with a warning when the entry names no event.
+      `BrandAudience::activeMembersAmong()` and warns when the wave reaches
+      nobody. The editor refuses an event-based audience without an event;
+      the listener's fallback to all members (with a warning) is a
+      defensive net only.
 
 - [ ] Push end-to-end against a real browser: the channel, worker and
       subscription flow are tested on fakes; a manual pass against Chrome and
