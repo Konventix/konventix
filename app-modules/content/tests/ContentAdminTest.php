@@ -468,12 +468,12 @@ it('offers no public link for an entry no reader can reach yet', function (): vo
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = contentOperator();
+    [$operator, $admin] = contentOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     ContentEntry::factory()->create(['title' => 'SXLan news']);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     ContentEntry::factory()->create(['title' => 'Xpertise news']);
 
     $this->actingAs($admin)
@@ -585,13 +585,13 @@ it('names an author the projection never saw "Participant" rather than showing t
 });
 
 it('moves the moderation state filter onto the declared contract and defaults the brand from the selection', function (): void {
-    [, $admin] = contentOperator();
+    [$operator, $admin] = contentOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     $sxlanEntry = ContentEntry::factory()->published()->withComments()->create(['title' => 'SXLan piece']);
     ContentComment::factory()->pending()->create(['content_entry_id' => $sxlanEntry->id]);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     $xpertiseEntry = ContentEntry::factory()->published()->withComments()->create(['title' => 'Xpertise piece']);
     ContentComment::factory()->pending()->create(['content_entry_id' => $xpertiseEntry->id]);
 

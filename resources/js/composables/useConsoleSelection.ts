@@ -12,6 +12,11 @@ import { computed } from 'vue';
  * need to know whether a selection exists at all.
  */
 export type ConsoleSelection = {
+    // Who is looking (#163): an operator user sees every brand and may pick
+    // "All brands"; a brand user sees only the brands they hold a role on.
+    // null for a guest on the admin host.
+    kind: 'operator' | 'brand' | null;
+    allBrandsAllowed: boolean;
     brandId: string | null;
     eventId: string | null;
     brands: { id: string; name: string }[];

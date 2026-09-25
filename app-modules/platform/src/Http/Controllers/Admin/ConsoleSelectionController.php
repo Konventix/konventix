@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\ConsoleSelectionData;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -22,7 +23,22 @@ class ConsoleSelectionController
         ConsoleSelectionData $data,
         ConsoleSelection $selection,
         ConsoleEventSources $sources,
+        ConsoleScope $scope,
     ): RedirectResponse {
+        // A brand user always works inside one of their brands (#163): no
+        // "All brands", and no brand they hold no role on.
+        if ($data->brandId === null && ! $scope->allBrandsAllowed()) {
+            throw ValidationException::withMessages([
+                'brandId' => __('Pick one of your brands.'),
+            ]);
+        }
+
+        if ($data->brandId !== null && ! $scope->allows($data->brandId)) {
+            throw ValidationException::withMessages([
+                'brandId' => __('That brand is not one you hold a role on.'),
+            ]);
+        }
+
         $eventId = $data->eventId;
 
         if ($eventId !== null) {

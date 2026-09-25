@@ -84,8 +84,8 @@ it('lists the selected brand\'s products and searches them', function (): void {
 });
 
 it('creates a product with an implicit variant, resolving the brand from the console selection', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-create']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-create']);
 
     $this->actingAs($admin)
         ->put('http://admin.products.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => null])

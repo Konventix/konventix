@@ -384,12 +384,12 @@ it('403s the order detail without the view-orders capability', function (): void
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = commerceOperator();
+    [$operator, $admin] = commerceOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     $sxlanOrder = Order::factory()->create();
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     Order::factory()->create();
 
     $this->actingAs($admin)

@@ -23,13 +23,13 @@ use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Models\AdminFavorite;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Navigation\BrandMenu;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
@@ -159,7 +159,10 @@ class HandleInertiaRequests extends Middleware
                         ])
                         ->all()
                     : [],
-                'selection' => $this->consoleSelection(),
+                // Lazy: share() runs before the route middleware, and the
+                // selection must read the ConsoleScope that
+                // ResolveConsoleScope fills in behind `auth` (#163).
+                'selection' => fn (): array => $this->consoleSelection(),
                 // Whether the media picker may offer its own upload (#292).
                 // The route checks the capability again; this only decides
                 // whether the button is drawn.
@@ -261,15 +264,20 @@ class HandleInertiaRequests extends Middleware
     {
         $selection = app(ConsoleSelection::class);
         $sources = app(ConsoleEventSources::class);
+        $scope = app(ConsoleScope::class);
+
+        // ResolveConsoleScope runs only behind `auth`; a guest page on the
+        // admin host (login) reaches here with the scope untouched.
+        if (! $scope->isResolved() && $scope->operatorId() === null && app(OperatorContext::class)->current() !== null) {
+            $scope->resolve(app(OperatorContext::class)->current(), null);
+        }
 
         return [
+            'kind' => $scope->kind(),
+            'allBrandsAllowed' => $scope->allBrandsAllowed(),
             'brandId' => $selection->brandId(),
             'eventId' => $selection->eventId(),
-            'brands' => array_values(
-                Brand::query()->orderBy('name')->get(['id', 'name'])
-                    ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-                    ->all(),
-            ),
+            'brands' => $scope->brandOptions(),
             'events' => $sources->hasAny() ? $sources->eventsFor($selection->brandId()) : [],
             'eventsAvailable' => $sources->hasAny(),
             'running' => $sources->runningFor(null),

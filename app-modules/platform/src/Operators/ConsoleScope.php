@@ -129,7 +129,9 @@ final class ConsoleScope
      */
     public function brands(): Collection
     {
-        if ($this->brandIds === []) {
+        // A guest's brandIds() still hold the operator's brands (the query
+        // hatch needs them), but there is nobody to show a picker to.
+        if ($this->kind === null || $this->brandIds === []) {
             return new Collection;
         }
 
@@ -141,6 +143,10 @@ final class ConsoleScope
      */
     public function brandOptions(): array
     {
+        if ($this->kind === null) {
+            return [];
+        }
+
         return array_values($this->brands()
             ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
             ->all());
@@ -151,6 +157,10 @@ final class ConsoleScope
      */
     public function brandNames(): array
     {
+        if ($this->kind === null) {
+            return [];
+        }
+
         $names = [];
 
         foreach ($this->brands() as $brand) {

@@ -146,12 +146,14 @@ it('403s role assignment without the manage-roles capability', function (): void
 });
 
 it('defaults the brand to the console selection when the page carries none', function (): void {
-    [, $admin] = rolesOperator();
+    [$operator, $admin] = rolesOperator();
 
     // Named so the alphabetical fallback is deterministic: the suite's own
     // brand would otherwise sort at random against the selected one.
     $this->withBrand()->forceFill(['name' => 'Aardvark Brand'])->save();
-    $selected = Brand::factory()->create(['name' => 'Zeta Brand']);
+    // The operator's own brand: the console selection only takes brands
+    // in the user's scope (#163).
+    $selected = Brand::factory()->for($operator)->create(['name' => 'Zeta Brand']);
 
     $this->actingAs($admin)
         ->get('http://admin.roles.test/admin/roles')

@@ -196,12 +196,12 @@ it('lists assigned venues on the admin edit page', function (): void {
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = eventsAdminOperator();
+    [$operator, $admin] = eventsAdminOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     Event::factory()->create(['name' => 'SXLan 2027']);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     Event::factory()->create(['name' => 'Xpertise 2027']);
 
     $this->actingAs($admin)

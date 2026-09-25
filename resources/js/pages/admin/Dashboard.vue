@@ -18,7 +18,8 @@ type SlotContribution = {
 
 defineProps<{
     operator: { name: string | null };
-    counts: { brands: number; pages: number };
+    // null for a brand user (#163): operator-wide counts are not theirs.
+    counts: { brands: number; pages: number } | null;
     slots: SlotContribution[];
 }>();
 </script>
@@ -32,7 +33,7 @@ defineProps<{
             :description="$t('Everything the operator runs, across all brands')"
         />
 
-        <div class="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
+        <div v-if="counts" class="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
             <div class="rounded-xl border border-border p-4">
                 <div class="text-3xl font-semibold">{{ counts.brands }}</div>
                 <div class="text-sm text-text-muted">{{ $t('Brands') }}</div>

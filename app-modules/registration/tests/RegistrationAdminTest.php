@@ -181,12 +181,12 @@ it('drops a status filter value the enum does not know instead of querying it', 
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = registrationsOperator();
+    [$operator, $admin] = registrationsOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     Registration::factory()->forType(RegistrationType::factory()->create())->create(['organization_name' => 'SXLan Crew']);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     Registration::factory()->forType(RegistrationType::factory()->create())->create(['organization_name' => 'Xpertise Crew']);
 
     $this->actingAs($admin)
@@ -211,9 +211,9 @@ it('defaults the brand filter to the console selection and lets the list clear i
 });
 
 it('defaults the event filter to the console selection, offering names from its own read model', function (): void {
-    [, $admin] = registrationsOperator();
+    [$operator, $admin] = registrationsOperator();
 
-    $brand = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
 
     // ADR-0004: Registration learns which events exist from Event's contract
     // event, never from Event's tables.

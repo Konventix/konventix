@@ -109,15 +109,15 @@ it('still enforces the view-users capability under query filtering', function ()
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = usersAdminOperator();
+    [$operator, $admin] = usersAdminOperator();
 
     // Accounts are operator-global (ADR-0016) — a brand narrows the list
     // through membership, not through the account itself.
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     $ada = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.test']);
     BrandMembership::factory()->create(['user_id' => $ada->getKey()]);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     $grace = User::factory()->create(['name' => 'Grace Hopper', 'email' => 'grace@example.test']);
     BrandMembership::factory()->create(['user_id' => $grace->getKey()]);
 
