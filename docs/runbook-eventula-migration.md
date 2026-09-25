@@ -245,10 +245,10 @@ psq -c "select capture_context, count(*) from consents group by 1;"
 
 - **Kein Guthaben.** `credit_total` und die 213 `credit_log`-Zeilen bleiben in
   Eventula.
-- **Keine Mail.** `UserRegistered` hat genau einen Listener
-  (`Admission\ProjectPerson`), und der schreibt nur die Personen-Projektion.
+- **Keine Mail.** Kein Listener auf `UserRegistered` verschickt etwas; sie
+  schreiben nur Projektionen (Personen, Empfänger, Autor:innen, Profile).
   Die Begrüßungsmail an alle importierten Konten ist ein eigener, gewollter
-  Schritt (#158, C18) und der Point of no return.
+  Schritt (Schritt 4, #158, C18) und der Point of no return.
 - **Keine Sitzungen, keine Tokens, keine Passwort-Resets.** Wer ein Passwort
   hatte, hat es weiter; der Rest kommt über Steam oder „Passwort vergessen".
 - **Keine Zustimmung ohne veröffentlichten Text, und keine erneute Zustimmung
@@ -414,6 +414,167 @@ mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
 
 Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
 aufzubewahren.
+
+## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
+
+Die Begrüßungsmail geht als **eine Ankündigung** der Brand hinaus: der ganze
+Text per Mail, an jedes aktive Mitglied der Brand genau einmal, in den Wellen,
+die das Kontingent des Mail-Providers erlaubt. Das ist der Point of no return
+(C18) — was hinausging, lässt sich nicht zurückholen. Deshalb in dieser
+Reihenfolge: Empfänger prüfen, Vorlage prüfen, Budget kennen, Test an die
+Allowlist, erst dann veröffentlichen (#158).
+
+Vorher die Vorbedingung vom Anfang dieses Runbooks **umkehren**: Mail-Driver
+wieder auf den echten Transport, Queue nicht mehr pausiert (C2). Ohne das
+landet die Welle im Log oder bleibt in der Queue liegen.
+
+### 4.1 Empfänger-Read-Model prüfen
+
+Messaging kann nur Konten erreichen, die in seinem Empfänger-Read-Model
+stehen. Ein Mitglied ohne Zeile dort wird von der Welle übersprungen — mit
+einer Warnung im Log, aber ohne Mail:
+
+```bash
+psq -c "
+select count(*) from brand_memberships m
+  join brands b on b.id = m.brand_id
+  left join messaging_recipients r on r.id = m.user_id
+ where b.slug = 'sxlan' and r.id is null;"
+```
+
+Erwartet `0`. Sonst das Read-Model aus Identity neu füllen und erneut prüfen:
+
+```bash
+kx exec $POD -c web -- php artisan identity:replay-profiles
+```
+
+### 4.2 Vorlage prüfen
+
+Konsole → Message templates (Nachrichtenvorlagen) → `messaging.announcement`.
+Die Standardvorlage druckt den Volltext über eine Schleife über
+`$paragraphs`. Hat die Brand eine eigene Anpassung aus der Zeit davor, fehlt
+diese Schleife, und die Mail trägt nur Titel und Link. Dann je Sprache „Reset
+to default" (Auf Standard zurücksetzen) oder die Schleife aus der
+Standardvorlage in die Anpassung übernehmen.
+
+### 4.3 Budget kennen
+
+Konsole → Mail settings (Mail-Einstellungen): die Übersicht zeigt je Brand
+das wirksame Budget (Standard 100 pro Stunde, 500 pro Tag; ohne eigenen
+SMTP-Transport teilen sich alle Brands eines).
+
+Eine Ankündigungswelle ist ein *Bulk*-Versand und nutzt nur einen Anteil
+jedes Fensters — `MAIL_QUOTA_BULK_SHARE`, Standard `0.7`; der Rest bleibt für
+Bestellbestätigungen, Passwort-Resets und Ähnliches. Der Anteil ist eine
+Umgebungsvariable der Anwendung (im Chart über `extraEnv`), keine
+Einstellung der Brand.
+
+Rechnung für `sxlan`: 253 Konten, davon 14 Platzhalter-Adressen, die nie eine
+Mail bekommen (4.7) — bleiben 239 Mails.
+
+| Anteil | pro Stunde | pro Tag | 239 Mails dauern |
+|---|---|---|---|
+| `0.7` (Standard) | 70 | 350 | etwa 4 h (vier Stundenfenster) |
+| `1.0` | 100 | 500 | etwa 3 h (drei Stundenfenster) |
+
+Die Grenzen zählen alles, was über das Budget ging, nicht nur die Welle.
+Das erste Stundenfenster ist der Rest der laufenden UTC-Stunde; zur vollen
+Stunde veröffentlicht, sind es wirklich etwa 4 h, und die Karte „E-Mail"
+nennt die genaue Zeit (4.7). Das Tagesbudget reicht, solange an dem Tag
+vorher nicht schon mehr als 111 Mails (bei `0.7`) über das Budget liefen —
+der Tag des gemeinsamen Budgets endet um Mitternacht UTC; sonst läuft der
+Rest am nächsten Tag weiter. `1.0` ist schneller, lässt aber während der
+Welle keinen Platz für Transaktionsmails; die warten dann aufs nächste
+Fenster.
+
+### 4.4 Ankündigung anlegen
+
+Konsole → Inhalte (Content) → Neuer Eintrag:
+
+- Typ **Ankündigung**.
+- Sichtbarkeit ist für die Mail egal: „Alle" und „Eingeloggte Nutzer:innen"
+  erreichen beide alle aktiven Mitglieder der Brand. Sie steuert nur, wer
+  die Seite ohne Login sieht.
+- Dringlichkeit „normal" oder „dringend" — **beide laufen in Wellen**, auch
+  „dringend" wartet auf das Kontingent. „Dringend" zeigt zusätzlich das
+  Banner auf der Seite und überspringt das 30-Minuten-Sammelfenster;
+  „normal" wartet erst dieses Fenster ab, in den Ruhezeiten (22 bis 8 Uhr)
+  bis 8 Uhr.
+- Schalter „Den ganzen Text per Mail senden" an, speichern.
+
+### 4.5 Testversand an die Allowlist
+
+Auf derselben Seite, Karte „E-Mail" (englisch „Mail"): unter
+„Testempfänger:innen" bis zu 10 Adressen, eine pro Zeile, dann „Test
+senden". Der Test
+nutzt den **gespeicherten** Text — der Knopf ist gesperrt, solange Änderungen
+ungespeichert sind. Er veröffentlicht nichts, braucht das Recht
+`content.manage-entries`, wartet weder auf Kontingent noch Sammelfenster
+(zählt aber mit) und ist auf 10 Versuche pro Minute je Operator begrenzt.
+
+Im Postfach lesen: Absender, Betreff, Text vollständig, Link auf die
+Ankündigung, Sprache der Brand. Die Testzeilen stehen im Message-Log unter
+`entry:<id>:test` und zählen nicht zur Welle.
+
+### 4.6 Veröffentlichen
+
+„Veröffentlichen" (Recht `content.publish-entries`). Bei „normal" keine
+zweite Ankündigung innerhalb von 30 Minuten davor oder danach
+veröffentlichen — sonst fasst das Sammelfenster beide zu einer Sammelmail
+mit Titeln und Links zusammen, ohne Volltext. Ein erneutes Veröffentlichen
+(zurücknehmen, wieder veröffentlichen) verschickt nichts noch einmal: jede
+Zeile der Welle trägt `entry:<id>`, und wer darunter schon eine Zeile hat,
+wird übersprungen.
+
+Die Welle ist ein Job auf der `messaging`-Queue und kommt ohne Eingriff
+durch:
+
+- Bricht sie mit einer Exception ab, versucht sie es selbst nach 30 s und
+  dann nach 120 s erneut.
+- Läuft sie über das Timeout des Messaging-Supervisors (75 s), holt die Queue
+  sie nach etwa 90 s (`REDIS_QUEUE_RETRY_AFTER`) wieder ab; die Sperre der
+  Welle läuft nach 90 s ab und steht dann nicht mehr im Weg.
+- In beiden Fällen setzt sie dort fort, wo sie stand — wer schon eine Mail
+  hat, bekommt keine zweite. Eine Welle, die pro Versuch mehr als 75 s
+  braucht, erreicht so über mehrere Versuche innerhalb von 30 Minuten alle.
+- Erst nach diesen 30 Minuten landet eine hängende Welle bei den Failed Jobs
+  in Horizon; ein Retry dort ist aus demselben Grund gefahrlos.
+- Ein zweites Veröffentlichen desselben Eintrags, während die Welle läuft,
+  wartet hinter ihr und verschickt nichts Neues; wartet es länger als
+  30 Minuten, schlägt es fehl, ohne jemandem zu mailen.
+
+### 4.7 Beobachten
+
+- **Karte „E-Mail"** auf der Ankündigung: Gesendet, Eingereiht,
+  Zurückgehalten, Fehlgeschlagen, Gesperrt, Übersprungen, dazu
+  „Voraussichtlich fertig um …" (rechnet mit dem Bulk-Anteil).
+- **„Im Nachrichtenprotokoll öffnen"** führt ins Message-Log, gefiltert auf
+  `correlation=entry:<id>` (braucht `messaging.view-message-log`).
+- **Übersprungen** sind die Platzhalter-Adressen (`@pending.invalid`, #293):
+  erwartet **14**. Gesperrt sind Mitglieder, die Ankündigungen per Mail
+  abbestellt haben oder auf der Sperrliste stehen.
+- Dieselben Zahlen per SQL (die Id steht in der URL des Editors):
+
+  ```bash
+  psq -c "
+  select status, status_reason, count(*) from messaging_messages
+   where correlation_key = 'entry:<id>' and channel = 'mail'
+   group by 1, 2 order by 1;"
+  ```
+
+  Fertig ist die Welle, wenn nichts mehr `queued` oder `held` ist; die
+  Summe aller Zeilen ist dann die Zahl der aktiven Mitglieder (direkt nach
+  der Migration 253, siehe 1.4).
+- **Provider-Dashboard** für Zustellung und Bounces. Jeden harten Bounce in
+  die Sperrliste der Brand eintragen (#158), damit spätere Mails ihn nicht
+  wieder versuchen:
+
+  ```bash
+  kx exec $POD -c web -- php artisan tinker --execute='
+    $b = \Konventix\Platform\Models\Brand::query()->where("slug", "sxlan")->firstOrFail();
+    app(\Konventix\Messaging\Actions\AddSuppression::class)->handle(
+      $b->id, \Konventix\Messaging\Enums\Channel::Mail, "<adresse>", null, "hard_bounce");'
+  ```
 
 ## Aufräumen
 

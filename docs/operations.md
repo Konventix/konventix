@@ -915,8 +915,9 @@ free window — the next UTC clock hour, or the budget's next midnight —
 and the every-minute `messaging:flush-held` sweep releases it, checking
 the quota again as it does so an exhausted window re-holds instead of
 bursting. Nothing is dropped; in-app and push rows are not mail and never
-wait; an urgent send (a console resend, an urgent announcement) is never
-held but still counts. Identity's address verification, password reset
+wait; a console resend and an announcement's test mail are never held but
+still count. An announcement's fan-out is a *bulk* send and waits for the
+window even when the announcement is urgent (#354). Identity's address verification, password reset
 and registration-attempt notice go out urgent and are therefore never held,
 so a person locked out during an announcement wave does not wait for the
 next window (#355).
@@ -929,6 +930,53 @@ quota"; blank keeps the configured default) and the index shows the
 effective pair per brand. The sale dashboard's Messages row shows the
 share of each window already used and the mails held per hour;
 `KonventixMailQuotaExhausted` fires when a window is full.
+
+**Bulk share.** A bulk send may use only `MAIL_QUOTA_BULK_SHARE` of each
+hourly and daily window (default `0.7`, clamped to 0.1–1.0; an application
+environment variable — `extraEnv` in the chart — not a brand setting). On
+the default budget a wave therefore gets 70 mails an hour and 350 a day;
+the other 30 and 150 stay free for order confirmations, password resets
+and the like. The limits compare against everything the budget has sent
+in the window, not only the wave. The drain estimate on an announcement
+counts with the share. A send that must go faster than a shared mailbox
+budget allows needs no code: give the brand its own transport at a
+provider built for volume (ADR-0028; the console's mail-settings page —
+for example SES, Postmark, or Brevo/SendGrid over SMTP) and a matching
+quota override on the same page.
+
+**An announcement wave.** Publishing an announcement mails every active
+member of its brand once (Identity's `BrandAudience`), whatever the
+entry's visibility; every row the wave writes carries `correlation_key =
+entry:<id>`, and a member who already holds a row under that key is
+skipped, so a retry, a replayed event or unpublish → publish mails nobody
+twice. A placeholder address (`@pending.invalid`) gets a `skipped` row with
+`status_reason = undeliverable_address`; a member missing from Messaging's
+recipient read model gets no row and one warning per chunk
+(`Announcement member has no recipient projection; skipped.`) —
+`php artisan identity:replay-profiles` fills the gap. The editor's "Mail"
+card shows the wave's mail rows by status and an "About done at" time;
+"Open in message log" opens the log filtered to `correlation=entry:<id>`.
+The test send on the same card writes `entry:<id>:test` rows, which the
+card does not count; it is limited to ten sends a minute per operator. The
+estimate knows the quota, the bulk share and a pending digest window — a
+normal announcement's mail first waits the topic's 30-minute window, or
+until 08:00 in quiet hours — and nothing else: a stopped worker, a paused
+queue or a provider refusing mail makes it wrong.
+
+The wave is one job on the `messaging` queue. A wave that throws part-way
+retries by itself after 30 s, then after 120 s. A wave that runs past the
+messaging supervisor's 75 s timeout is picked up again after about 90 s
+(`REDIS_QUEUE_RETRY_AFTER`); the wave's lock (`announcement-wave:<id>`)
+expires after 90 s, so the redelivered job is not locked out. Either way
+it resumes where it stopped, because nobody already mailed is mailed
+again, and a wave that needs more than 75 s per attempt reaches everyone
+over several attempts within 30 minutes. Only after those 30 minutes does
+a stuck wave land in Horizon's failed jobs; a manual retry there is safe
+for the same reason. A second publish of the same entry while a wave runs
+waits behind it and sends nothing new; if it waits longer than 30 minutes
+it fails without mailing anyone. If the messaging supervisor's timeout or
+`retry_after` ever changes, the lock's 90 s expiry
+(`SendAnnouncementNotifications::middleware()`) has to change with it.
 
 A budget's day is a day in the budget's own timezone, and since 2026-09-21
 (Round 4, D-MSG-10) that is the brand's mail-settings timezone only for a
