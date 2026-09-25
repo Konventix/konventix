@@ -6,7 +6,9 @@ namespace Konventix\Commerce\WaitingRoom;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Redis\Connections\Connection;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\Facades\Redis;
+use RuntimeException;
 
 /**
  * `WaitingRoomStore` on Redis (ADR-0047 point 5) — the door a real rush
@@ -14,7 +16,9 @@ use Illuminate\Support\Facades\Redis;
  * `microtime(true)`, so `ZPOPMIN` always pops arrival order); one hash per
  * ticket holding what a holding page (Task 13) needs to show; one string
  * per signed-in user so a second visit finds the same ticket; one counter
- * per brand+IP-hash for the per-IP cap.
+ * per brand+IP-hash for the network ceiling, and one per brand+browser
+ * (`waiting-room:{brand}:client:{clientId}`, the id in the `wr_client`
+ * cookie) for the per-browser cap (#133), both living one hour.
  *
  * `Redis::connection(config('commerce.waiting_room.connection'))` — its own
  * connection (`config/database.php`'s `waiting-room` block, a separate
@@ -34,6 +38,8 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
     private const USER_TTL_SECONDS = 7200;
 
     private const IP_TTL_SECONDS = 3600;
+
+    private const CLIENT_TTL_SECONDS = 3600;
 
     public function enqueue(string $brandId, string $ticketId, string $intendedUrl, ?string $userId): int
     {
@@ -142,15 +148,7 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
 
     public function incrementIpAttempts(string $brandId, string $ipHash): int
     {
-        $redis = $this->connection();
-        $key = $this->ipKey($brandId, $ipHash);
-        $count = (int) $redis->incr($key);
-
-        if ($count === 1) {
-            $redis->expire($key, self::IP_TTL_SECONDS);
-        }
-
-        return $count;
+        return $this->incrementWithin($this->ipKey($brandId, $ipHash), self::IP_TTL_SECONDS);
     }
 
     public function ipWindowResetsIn(string $brandId, string $ipHash): int
@@ -163,6 +161,27 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         return $ttl > 0 ? $ttl : self::IP_TTL_SECONDS;
     }
 
+    public function clientWindowIsOpen(string $brandId, string $clientId): bool
+    {
+        // The key exists exactly while its window runs: it is created
+        // with its deadline in one transaction (incrementWithin()).
+        return (int) $this->connection()->exists($this->clientKey($brandId, $clientId)) > 0;
+    }
+
+    public function incrementClientAttempts(string $brandId, string $clientId): int
+    {
+        return $this->incrementWithin($this->clientKey($brandId, $clientId), self::CLIENT_TTL_SECONDS);
+    }
+
+    public function clientWindowResetsIn(string $brandId, string $clientId): int
+    {
+        // -1 (no expiry) and -2 (gone) read as the whole window, as for
+        // the IP counter.
+        $ttl = (int) $this->connection()->ttl($this->clientKey($brandId, $clientId));
+
+        return $ttl > 0 ? $ttl : self::CLIENT_TTL_SECONDS;
+    }
+
     public function recordAdmissionRun(string $brandId): void
     {
         $this->connection()->set($this->lastAdmissionKey($brandId), CarbonImmutable::now()->toIso8601String());
@@ -173,6 +192,42 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         $value = $this->connection()->get($this->lastAdmissionKey($brandId));
 
         return is_string($value) && $value !== '' ? CarbonImmutable::parse($value) : null;
+    }
+
+    /**
+     * One fixed window per key, counted from its first increment. The
+     * seed (`SET … EX … NX`) and the `INCR` run in one MULTI/EXEC, so no
+     * crash between two round trips can leave a counter without a
+     * deadline — a TTL-less IP key would refuse that address for good.
+     * `NX` leaves a running window's deadline alone, and `INCR` keeps it.
+     *
+     * `transaction()` goes straight to phpredis and so bypasses
+     * `command()`'s reconnect handling: after a "went away" this one
+     * request fails, and the next command on the connection reconnects.
+     */
+    private function incrementWithin(string $key, int $ttlSeconds): int
+    {
+        $connection = $this->connection();
+
+        // MULTI/EXEC through phpredis, the client this store is written
+        // and tested against (see admitNext()'s return shapes).
+        if (! $connection instanceof PhpRedisConnection) {
+            throw new RuntimeException('The waiting-room store needs the phpredis client (REDIS_CLIENT=phpredis).');
+        }
+
+        $results = $connection->transaction(function (\Redis $transaction) use ($key, $ttlSeconds): void {
+            $transaction->set($key, 0, ['nx', 'ex' => $ttlSeconds]);
+            $transaction->incr($key);
+        });
+
+        // An aborted transaction answers false; counting it as zero would
+        // wave the request past the cap, so it fails loudly like a failed
+        // INCR always did.
+        if (! is_array($results) || ! is_int($results[1] ?? null)) {
+            throw new RuntimeException("Waiting-room counter {$key} could not be incremented.");
+        }
+
+        return (int) $results[1];
     }
 
     private function stringField(string $brandId, string $ticketId, string $field): ?string
@@ -205,6 +260,11 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
     private function ipKey(string $brandId, string $ipHash): string
     {
         return "waiting-room:{$brandId}:ip:{$ipHash}";
+    }
+
+    private function clientKey(string $brandId, string $clientId): string
+    {
+        return "waiting-room:{$brandId}:client:{$clientId}";
     }
 
     private function lastAdmissionKey(string $brandId): string

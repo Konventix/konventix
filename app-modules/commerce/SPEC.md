@@ -176,28 +176,63 @@ BaFin/ZAG licensing.
   atomic admission), `waiting-room:{brand}:ticket:{id}` (a hash: `url`,
   `user`, `admitted_at`, `expires_at`; 2h TTL), `waiting-room:{brand}:user
   :{userId}` (a ticket id, so a signed-in visitor's second visit reuses
-  the same ticket instead of queueing twice), `waiting-room:{brand}:ip
-  :{sha256(ip)}` (a counter, 1h TTL, capped at five new tickets — the raw
-  IP is never stored). The cap counts `$request->ip()`, which is the
-  forwarded address whenever the peer is a trusted proxy — with
-  `TRUSTED_PROXIES=*` a client can set `X-Forwarded-For` itself and mint
-  unlimited tickets, so the cap is only as strong as the proxy list
-  (`config/trustedproxy.php`). `tests/Load/ticket-rush.js` relies on
-  exactly this to simulate a thousand distinct arrivals. The cookie
+  the same ticket instead of queueing twice), `waiting-room:{brand}:client
+  :{clientId}` (a counter, 1h TTL: new tickets per browser, capped at
+  `commerce.waiting_room.client_cap`, default 5) and `waiting-room:{brand}
+  :ip:{sha256(ip)}` (a counter, 1h TTL: the network ceiling
+  `commerce.waiting_room.ip_cap`, default 200, charged for cookie-less
+  arrivals and each browser's first ticket of the hour — the raw IP is
+  never stored).
+  Both caps count per brand in a fixed one-hour window from the first
+  arrival; zero or non-numeric falls back to the default. Every browser
+  window is opened by a network charge (`clientWindowIsOpen()` is asked
+  first, so a network refusal leaves it unopened), hence the effective
+  bound per address is `ip_cap × client_cap` new tickets an hour (200 × 5
+  = 1,000 by default). Each counter's seed-with-TTL and `INCR` run in one
+  MULTI/EXEC, so no counter is ever left without its deadline. The
+  `EXISTS` read behind `clientWindowIsOpen()` runs outside that MULTI, so
+  at the exact moment a browser window expires one ticket can re-seed it
+  uncharged to the network; accepted for a sanity ceiling (follow-up
+  #367). The browser cookie (`ClientCookie`) is `wr_client`,
+  `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
+  `id.hash_hmac('sha256', 'client:'.brandId.':'.id, config('app.key'))`,
+  its own HMAC domain bound to the brand, so neither a ticket cookie, a
+  handoff token nor another brand's `wr_client` passes as one. It has no
+  issue time and no server-side record; its age buys nothing, because
+  each window's first ticket is charged to the network anyway. It
+  never admits and never names a ticket; it only decides which counter a
+  new ticket is charged to, so a LAN party behind one NAT address is many
+  browsers rather than one visitor (#133). It is minted only for a new
+  ticket whose request passed the network ceiling, and set on the gate's
+  redirect; a reused ticket (cookie or user mapping) charges nothing and
+  hands out no cookie, and a refused request gets none, because the 429
+  aborts before the redirect exists. The network ceiling counts
+  `$request->ip()`, which is the forwarded address only when the peer is
+  in `TRUSTED_PROXIES` (`config/trustedproxy.php`): a spoofed
+  `X-Forwarded-For` from an untrusted sender counts as the sender's real
+  address, and a spoofer behind a trusted proxy is capped at the ceiling
+  of whatever address the proxy list lets it claim. The chart now
+  requires that list rather than defaulting it (#178).
+  `tests/Load/ticket-rush.js` relies on a trusted forwarded address to
+  simulate a thousand distinct arrivals. The cookie
   (`TicketCookie`) is
   `waiting_room_{brandId}`, `httpOnly`, `sameSite: lax`, 30 minutes:
   `id.hash_hmac('sha256', id, config('app.key'))`, parsed back with a
   constant-time signature check — a forged or tampered cookie reads as no
   ticket at all. Declared to the cookie dialog as the necessary,
   pattern-named `waiting_room_*` ("Your place in the queue while a sale
-  is busy").
+  is busy"), next to the necessary `wr_client` ("Recognises this browser
+  in the waiting room …", 1 year).
   `CommerceWaitingRoomGate::guard()`'s order: the brand's
   `commerce:waiting-room` feature off → pass; a signed-in user holding
   `commerce.manage-products` on this brand → pass (an operator must never
   queue behind their own rush); an admitted, unexpired ticket → pass;
   otherwise `IssueWaitingRoomTicket::handle()` reuses a still-known ticket
   (from the cookie, then from the user mapping) or mints a new one after
-  the per-IP cap, sets the cookie on the response, and redirects to
+  the network ceiling (cookie-less arrivals and each browser's first ticket
+  of the hour) and the per-browser cap,
+  sets the ticket cookie — and `wr_client` when the browser had none — on
+  the response, and redirects to
   `route('commerce.waiting-room.show')`. A signed-in user's ticket from
   the user mapping is only ever reused when it is still known — admitted
   and unexpired, or still queued; between an expired admission and the
@@ -632,6 +667,9 @@ BaFin/ZAG licensing.
   repayment deadline, and the unapplied-payment callout of ADR-0057
   point 9. A withdrawn dispute is deliberately absent from the list: it
   moved no money and is no operator task.
+  The Commerce GDPR export lists every reversal, withdrawn ones included,
+  under the payment it reversed, and erasure keeps them like the invoice
+  (#189).
 - **Settlement adapters** behind a single contract, **account-scoped from
   day one** (ADR-0007): each brand or operator connects its own Mollie or
   Unzer account, and every adapter call carries that account. Stripe is the
@@ -640,7 +678,11 @@ BaFin/ZAG licensing.
   says it sells through it. ADR-0039 pins the mechanics: hosted checkout
   only, settlement truth exclusively from verified webhooks, per-brand
   credentials encrypted on the account row, Stripe's own key operator-level
-  (`stripe_settings`) or from the environment.
+  (`stripe_settings`) or from the environment. The webhook routes
+  (`routes/api/commerce.php`) sit behind `WebhookThrottle`, a limit per
+  provider per source address (`commerce.webhooks.rate_limit`, 120 a
+  minute) that answers 429 with `Retry-After` and counts the refusal as
+  `payment_webhooks_total{outcome="throttled"}` (#178).
 - **`SettlementAccount`** — one live account per provider per brand
   (ADR-0046): a brand may connect Stripe for cards and Mollie for PayPal
   and iDEAL at once, and the checkout page offers every account that is
@@ -822,8 +864,9 @@ provider**, so the provider is chosen first and the texts are shown after.
    saw.
 3. **Start.** `…/start` and `/cart/checkout` validate `account` against the
    provider on record and `accept_terms` where something applies, emit
-   `CheckoutConsentGiven` with the full binding context, and hand the payer
-   to the provider.
+   `CheckoutConsentGiven` with the full binding context and the order id (on
+   the cart, once `PlaceOrderFromCart` has placed or reused the order and
+   before the provider is called), and hand the payer to the provider.
 
 **A brand with a single offered account skips step one** on both pay pages:
 there is no choice to make, so the payer lands on the confirmation with that

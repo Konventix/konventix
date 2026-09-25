@@ -87,22 +87,42 @@ final class WithdrawConsent
      * brand-owned too, so loading it back has to escape the scope on this
      * relation explicitly (.ai/rules/app-modules-src.md) or it comes back
      * null even though the row exists.
+     *
+     * Since #192 a version can hold one live row per order. Withdrawing
+     * agreement to a text withdraws all of them in that brand, because "no
+     * longer agreed" has to hold for the gate (`OutstandingConsents` asks
+     * whether *any* live row exists), and withdrawal per order is not a
+     * thing (#192 scope).
      */
     public function withdrawImmediately(Consent $consent, ?CarbonInterface $withdrawnAt = null): Consent
     {
         return DB::transaction(function () use ($consent, $withdrawnAt): Consent {
             $withdrawnAt ??= now();
 
-            $consent->forceFill(['withdrawn_at' => $withdrawnAt])->save();
-            $consent->loadMissing(['policyVersion' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)]);
+            $siblings = Consent::withoutBrandScope()
+                ->where('brand_id', $consent->brand_id)
+                ->where('subject_id', $consent->subject_id)
+                ->where('policy_version_id', $consent->policy_version_id)
+                ->whereNull('withdrawn_at')
+                ->whereKeyNot($consent->getKey())
+                ->get();
 
-            event(new ConsentWithdrawn(
-                consentId: $consent->id,
-                subjectId: $consent->subject_id,
-                policyId: $consent->policyVersion->policy_id,
-                withdrawnAt: $withdrawnAt->toIso8601String(),
-                brandId: $consent->brand_id,
-            ));
+            $consent->loadMissing(['policyVersion' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)]);
+            $policyId = $consent->policyVersion->policy_id;
+
+            // Each row is its own evidence, so each gets its own event (today
+            // consumed by the metrics listener only).
+            foreach ([$consent, ...$siblings] as $row) {
+                $row->forceFill(['withdrawn_at' => $withdrawnAt])->save();
+
+                event(new ConsentWithdrawn(
+                    consentId: $row->id,
+                    subjectId: $row->subject_id,
+                    policyId: $policyId,
+                    withdrawnAt: $withdrawnAt->toIso8601String(),
+                    brandId: $row->brand_id,
+                ));
+            }
 
             return $consent;
         });

@@ -70,6 +70,28 @@
       already uses, not a second one. The size of the cap is #133's and
       `TRUSTED_PROXIES` is #178's; neither moved.
 
+- [x] The waiting room caps new tickets per browser, not per network
+      (#133, #178). A signed `wr_client` cookie (`WaitingRoom/ClientCookie`,
+      its own `client:` HMAC domain, one year) identifies the browser;
+      `IssueWaitingRoomTicket` charges every new ticket to
+      `commerce.waiting_room.client_cap` (5 an hour) and only a cookie-less
+      arrival to the network ceiling `ip_cap` (200 an hour), so a LAN party
+      behind one NAT can queue. The refusal names which ran out ("for this
+      browser" / "for your network"). Pest proves that a spoofed
+      `X-Forwarded-For` from an untrusted sender counts as the real remote
+      address, and that a trusted proxy's forwarded address gets its own
+      counter.
+
+- [x] The PSP webhook throttle is per provider and source address (#178).
+      `Http/WebhookThrottle` keys `provider|ip`, reads
+      `commerce.webhooks.rate_limit` (`COMMERCE_WEBHOOK_RATE_LIMIT`, 120 a
+      minute, zero falls back), answers JSON 429 with `Retry-After`, logs
+      `PSP webhook throttled.` with provider and source address, and counts
+      `payment_webhooks_total{outcome="throttled"}` in the limiter's
+      response callback, because a refused call never reaches
+      `RecordWebhookMetrics`. The warning alert `KonventixWebhookThrottled`
+      watches that outcome; its runbook is in `docs/operations.md`.
+
 - [x] The checkout's contract-consent gate is a route alias now (round 4,
       Task 33, ADR-0066; D-CPL-13/14). The six routes that conclude a
       purchase — `cart.choose`/`cart.confirm`/`cart.checkout` and the two
@@ -496,8 +518,10 @@
 
 - [x] ADR-0057, the reversal deadline sweep and the operator/payer surface.
       The PSP webhook routes carry a rate limiter (#71): the named limiter
-      `commerce-webhooks` in `CommerceServiceProvider`, 120/min per IP,
-      applied to the `commerce/webhooks` group in `routes/api/commerce.php`.
+      `commerce-webhooks` (`Http/WebhookThrottle`, registered in
+      `CommerceServiceProvider`), 120/min per provider per source address
+      since #178, applied to the `commerce/webhooks` group in
+      `routes/api/commerce.php`.
       Generous on purpose — Mollie and Unzer answer every request with a
       provider call (ADR-0039), so this is a ceiling on abuse, never a
       shaper of real PSP traffic. `tests/WebhookThrottleTest.php`.

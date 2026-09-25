@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Events;
 
 /**
- * A payer confirmed the purchase terms before placing an order (GitLab #2):
- * the cart checkout and the registration checkout both emit this the moment
- * `accept_terms` is accepted, before the order is placed.
+ * A payer confirmed the purchase terms for an order (GitLab #2): the cart
+ * checkout and the registration checkout both emit this once the order it
+ * authorises exists (the cart path: right after `PlaceOrderFromCart` placed
+ * or reused it), and before the payer is sent to the provider.
  *
  * Commerce says only *that* a declaration was made, and by whom. Which legal
  * documents that covers, and which version of each was in force, is
@@ -41,5 +42,12 @@ final readonly class CheckoutConsentGiven
         public string $acceptedAt,
         /** @var array<string, mixed> */
         public array $bindingContext = [],
+        /**
+         * The order this declaration authorised. Compliance writes one
+         * consent row per order with it (#192). It is null only for a
+         * payload queued before 0.10.5, which replays under the
+         * per-version rule it was recorded under.
+         */
+        public ?string $orderId = null,
     ) {}
 }

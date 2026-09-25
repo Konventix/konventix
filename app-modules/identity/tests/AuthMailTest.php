@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Messaging\Mail\MailQuota;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -175,6 +179,46 @@ it('logs a warning and sends nothing when no brand can be resolved for the welco
     Log::shouldHaveReceived('warning')
         ->withArgs(fn (string $message, array $context): bool => str_contains($message, 'no brand could be resolved')
             && $context['user_id'] === $user->getKey());
+});
+
+/**
+ * #355: a password reset is what a person locked out during an announcement
+ * wave needs *now*, so `AuthMailer` sends it urgent — never held for the
+ * mail budget, though it still counts against it. The brand has no transport
+ * of its own, so it spends the shared `default` budget (`MailQuota::scopeFor()`),
+ * which `record()` fills for it. 12:00 UTC keeps quiet hours out of the way.
+ */
+it('sends a password reset even when the mail budget is exhausted', function (): void {
+    $this->skipUnlessFortifyHas(Features::resetPasswords());
+    $brand = $this->withBrand();
+    config(['messaging.mail_quota.per_hour' => 1]);
+    $this->travelTo(Carbon::parse('2026-09-21 12:00:00', 'UTC'));
+    app(MailQuota::class)->record($brand->getKey());
+
+    User::factory()->create(['email' => 'locked-out@example.test']);
+
+    $this->post(route('password.email'), ['email' => 'locked-out@example.test']);
+
+    $row = MessageRecord::withoutBrandScope()->where('template_key', 'identity.password-reset')->sole();
+    expect($row->status)->toBeIn([MessageStatus::Queued, MessageStatus::Sent])
+        ->and($row->hold_reason)->toBeNull()
+        ->and($row->urgent)->toBeTrue();
+});
+
+it('holds the welcome mail under the same budget', function (): void {
+    $brand = $this->withBrand();
+    config(['messaging.mail_quota.per_hour' => 1]);
+    $this->travelTo(Carbon::parse('2026-09-21 12:00:00', 'UTC'));
+    app(MailQuota::class)->record($brand->getKey());
+
+    $user = User::factory()->unverified()->create();
+
+    event(new Verified($user));
+
+    $row = MessageRecord::withoutBrandScope()->where('template_key', 'identity.welcome')->sole();
+    expect($row->status)->toBe(MessageStatus::Held)
+        ->and($row->hold_reason)->toBe(MailQuota::HOLD_REASON)
+        ->and($row->urgent)->toBeFalse();
 });
 
 it('references no Laravel stock auth notification anywhere under app-modules', function (): void {

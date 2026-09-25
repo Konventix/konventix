@@ -333,7 +333,16 @@ runs only in `scheduler`.
   from values (`app.trustedProxies`), never left on the application's RFC 1918
   default — a pod CIDR falls inside `10.0.0.0/8`, so that default trusts every
   pod in the cluster to say which brand a request is for and which host signed
-  URLs are built against (#258).
+  URLs are built against (#258). Since chart 0.10.5 `app.trustedProxies` is
+  required: the chart refuses to render without it, and there is no `*`
+  default. The waiting room's network ceiling and the webhook throttle both
+  count by the address this list lets `X-Forwarded-For` name (#133, #178).
+  The list alone is not enough: a source NAT in front of the ingress (a load
+  balancer without proxy protocol, `externalTrafficPolicy: Cluster`) makes
+  the whole audience one address and one ceiling of 200. Before a sale,
+  check that the ingress access log (or a logged `$request->ip()`) shows
+  real client addresses, and that the sale dashboard's refused-by-`ip` line
+  stays flat during a smoke test through the public host.
 - **The value is the cluster's pod network, and it is not sufficient on its
   own.** On the dev cluster (RKE2) that network is `10.42.0.0/16` — each node
   carries a `/24` out of it (`kubectl get nodes -o
@@ -392,6 +401,10 @@ PULSE_PATH HEALTH_TO_ADDRESS
 BACKUP_DESTINATION_DISK BACKUP_NOTIFICATION_EMAIL SENTRY_ENVIRONMENT
 SENTRY_RELEASE SENTRY_TRACES_SAMPLE_RATE VAPID_SUBJECT INERTIA_SSR_ENABLED
 INERTIA_SSR_URL`
+
+Optional, through `extraEnv` (unset means the application's default; see
+`docs/operations.md` "Waiting room caps" and "Webhook throttle"):
+`WAITING_ROOM_CLIENT_CAP WAITING_ROOM_IP_CAP COMMERCE_WEBHOOK_RATE_LIMIT`
 
 `APP_ENV` is the one switch for "is this production" (ADR-0053): anything
 but the literal `production` — a staging instance, a typo, a value the chart

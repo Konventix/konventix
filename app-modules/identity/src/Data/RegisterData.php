@@ -6,6 +6,7 @@ namespace Konventix\Identity\Data;
 
 use Konventix\Identity\Concerns\PasswordValidationRules;
 use Konventix\Identity\Concerns\ProfileValidationRules;
+use Konventix\Identity\Concerns\SignupConsentRules;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -29,18 +30,28 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * Amended 2026-09-02 (#143, ADR-0051 §3): the person picks their username at
  * registration under the same rules as the profile form; nothing is generated.
+ *
+ * #350 option A: `consents` carries one tick per policy version the brand
+ * requires at signup, keyed by version id (`SignupConsentRules`). A missing
+ * tick is a validation error on `consents.<version id>`, raised before the
+ * duplicate-address check, so it reads the same for a fresh and an existing
+ * address (ADR-0016). The Action hands `acceptedPolicyVersionIds()` to
+ * `SignupLegalTexts::recordAgreement()` in the account's own transaction.
  */
 #[TypeScript]
 final class RegisterData extends Data
 {
     use PasswordValidationRules;
     use ProfileValidationRules;
+    use SignupConsentRules;
 
     public function __construct(
         public readonly string $name,
         public readonly string $username,
         public readonly string $email,
         public readonly string $password,
+        /** @var array<string, mixed> */
+        public readonly array $consents = [],
     ) {}
 
     /**
@@ -53,6 +64,10 @@ final class RegisterData extends Data
             'username' => self::usernameRules(),
             'email' => self::emailFormatRules(),
             'password' => self::passwordRules(),
+            // Replaces the `required|array` laravel-data infers whenever the key
+            // is posted: the form sends `{}` when it shows no box (#350).
+            'consents' => ['sometimes', 'array'],
+            ...self::signupConsentRules(),
         ];
     }
 
@@ -61,6 +76,14 @@ final class RegisterData extends Data
      */
     public static function messages(): array
     {
-        return self::usernameMessages();
+        return array_merge(self::usernameMessages(), self::signupConsentMessages());
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function acceptedPolicyVersionIds(): array
+    {
+        return self::acceptedIdsIn($this->consents);
     }
 }

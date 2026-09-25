@@ -43,16 +43,26 @@ use Konventix\Messaging\Templates\TemplateRenderer;
  * instead of letting the whole backlog burst onto the transport. The sweep
  * counts its own releases per budget while it runs, because the counter
  * only moves once the job has actually sent — without that tally one run
- * would release an hour's worth against a counter still reading zero. A
+ * would release an hour's worth against a counter still reading zero. For
+ * the same reason it starts each budget's tally at the mail still in flight
+ * from earlier runs (`MailQuota::inFlight()`), so a slow or backing-off
+ * transport does not let the next run release the window a second time. A
  * digest whose window is exhausted is written `held` under the same reason
  * and goes out as itself on a later sweep.
+ *
+ * This sweep is also the only place a bulk mail is paced (#354):
+ * `SendMessage` writes every mail of a fan-out `held` under `mail_quota`,
+ * due at once, because an accept-time check reads a counter the queued
+ * sends have not moved yet. The next run releases the wave in creation
+ * order up to the bulk share of the window and moves the rest's hold to
+ * the next free one.
  *
  * Due rows are claimed under row locks inside one transaction, so two
  * overlapping sweeps cannot double-send; jobs dispatch only after commit.
  */
 final class FlushHeldMessages
 {
-    /** @var array<string, int> mail released this run, per quota scope key */
+    /** @var array<string, int> mail reserved per quota scope key: in flight when the run began, plus released by it */
     private array $released = [];
 
     /** @var array<string, MailQuotaScope> */
@@ -88,6 +98,15 @@ final class FlushHeldMessages
                 ->orderBy('queued_at')
                 ->orderBy('id')
                 ->get();
+
+            // Seeded before anything is released or coalesced, one count per
+            // scope: mail an earlier run released that a slow or backing-off
+            // worker has not sent yet is not on the counter, and must not be
+            // released a second time over (`MailQuota::inFlight()`).
+            foreach ($due->filter(fn (MessageRecord $row): bool => $row->channel === Channel::Mail)->map(fn (MessageRecord $row): string => $row->brand_id)->unique() as $brandId) {
+                $scope = $this->scopes[$brandId] ??= $this->quota->scopeFor($brandId);
+                $this->released[$scope->key] ??= $this->quota->inFlight($scope);
+            }
 
             $dispatches = [];
             $queuedEvents = [];
@@ -180,17 +199,21 @@ final class FlushHeldMessages
 
     /**
      * True when the row is a mail that has to wait for the quota; the row
-     * is then re-held in place. Anything that is not mail, or is urgent,
-     * passes.
+     * is then re-held in place. Anything that is not mail, or is urgent
+     * without being bulk, passes. A bulk row (#354) — urgent or not — is
+     * checked against the bulk share: this is where a wave is paced.
      */
     private function reholdForQuota(MessageRecord $row): bool
     {
-        if ($row->channel !== Channel::Mail || $row->urgent) {
+        if ($row->channel !== Channel::Mail || ($row->urgent && ! $row->bulk)) {
             return false;
         }
 
         $scope = $this->scopes[$row->brand_id] ??= $this->quota->scopeFor($row->brand_id);
-        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0);
+        // Every row reaching here has `bulk` set: a held row was read back
+        // with its cast, and a digest row built in this run was given it
+        // explicitly in `coalesce()`.
+        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0, bulk: $row->bulk);
 
         if ($hold === null) {
             $this->released[$scope->key] = ($this->released[$scope->key] ?? 0) + 1;
@@ -258,6 +281,9 @@ final class FlushHeldMessages
             'template_key' => $envelope->templateKey,
             'status' => MessageStatus::Queued,
             'payload' => $envelope->payload->toArray(),
+            // A digest carrying a wave's mail is still that wave's mail: it
+            // keeps to the bulk share rather than slipping past it (#354).
+            'bulk' => array_any($rows, fn (MessageRecord $row): bool => $row->bulk),
             'queued_at' => now(),
         ]);
         $record->forceFill(['brand_id' => $envelope->brandId])->save();

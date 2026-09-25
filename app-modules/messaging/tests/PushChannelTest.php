@@ -109,6 +109,28 @@ it('delivers the typed payload to every subscribed device', function (): void {
         ->and(MessageRecord::withoutBrandScope()->sole()->status)->toBe(MessageStatus::Sent);
 });
 
+it('cuts a long body to 240 characters for the push payload', function (): void {
+    // A web push payload is capped near 4 KB, and a full-text announcement
+    // renders its whole body. 300 × "x" plus the template's own words, cut
+    // by Str::limit to 240 characters and its "..." marker = 243.
+    $this->withBrand();
+    [$userId, $sender] = pushChannelSetup();
+
+    PushSubscription::factory()->create(['recipient_id' => $userId]);
+
+    app(SendMessage::class)->handle(new SendMessageRequest(
+        recipientId: $userId,
+        templateKey: 'test.push',
+        payload: new PushChannelTestPayload(name: str_repeat('x', 300)),
+        topicKey: 'test.push-topic',
+    ));
+
+    $body = $sender->sent[0]['message']->body;
+    expect(mb_strlen($body))->toBe(243)
+        ->and($body)->toStartWith('Push body for xxx')
+        ->and($body)->toEndWith('...');
+});
+
 it('prunes a subscription the push service reports gone', function (): void {
     $this->withBrand();
     [$userId, $sender] = pushChannelSetup();

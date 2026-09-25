@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import OfferPrice from '../../components/OfferPrice.vue';
 import RegistrationBillingFields from '../../components/RegistrationBillingFields.vue';
@@ -72,6 +73,12 @@ const needsBillingAddress = props.settlement === 'invoice';
 const offersQuantity = props.maxQuantity > 1;
 
 /**
+ * #180: the hint stays named while an error shows — hint first, then the
+ * refusal — where the hand-wired version swapped one for the other.
+ */
+const quantity = useFormField('quantity', { hint: true });
+
+/**
  * Whether every entry condition this type demands has been declared
  * (ADR-0066 §6.2) — owned by `RegistrationEntryConditions`, which holds the
  * boxes. A type that demands nothing starts satisfied and the form behaves
@@ -121,7 +128,9 @@ const consentRequired = props.consentSlots.some(
                         })
                     "
                     class="space-y-6"
+                    novalidate
                     v-slot="{ errors, processing }"
+                    @error="focusFirstInvalid()"
                 >
                     <!--
                         #218: a refusal that belongs to no single input — the
@@ -139,9 +148,9 @@ const consentRequired = props.consentSlots.some(
                     </div>
 
                     <div v-if="offersQuantity" class="grid gap-2">
-                        <Label for="quantity">{{ $t('How many?') }}</Label>
+                        <Label :for="quantity.id">{{ $t('How many?') }}</Label>
                         <Input
-                            id="quantity"
+                            v-bind="quantity.inputAttrs(errors.quantity)"
                             name="quantity"
                             type="number"
                             inputmode="numeric"
@@ -149,14 +158,11 @@ const consentRequired = props.consentSlots.some(
                             :max="props.maxQuantity"
                             :default-value="1"
                             class="max-w-24"
-                            :aria-invalid="errors.quantity ? 'true' : undefined"
-                            :aria-describedby="
-                                errors.quantity
-                                    ? 'quantity-error'
-                                    : 'quantity-hint'
-                            "
                         />
-                        <p id="quantity-hint" class="text-xs text-text-muted">
+                        <p
+                            :id="quantity.hintId"
+                            class="text-xs text-text-muted"
+                        >
                             {{
                                 $t('Up to :max per registration.', {
                                     max: String(props.maxQuantity),
@@ -164,7 +170,7 @@ const consentRequired = props.consentSlots.some(
                             }}
                         </p>
                         <InputError
-                            id="quantity-error"
+                            :id="quantity.errorId"
                             :message="errors.quantity"
                         />
                     </div>

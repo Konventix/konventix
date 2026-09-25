@@ -1275,6 +1275,8 @@ declare namespace Konventix {
                 readonly body: string | null;
                 readonly urgency: Konventix.Content.Enums.Urgency | null;
                 readonly eventId: string | null;
+                readonly mailFullText: boolean;
+                readonly notificationAudience: Konventix.Content.Enums.NotificationAudience;
             };
             export type LatestNewsBlockData = {
                 readonly heading: string | null;
@@ -1311,6 +1313,8 @@ declare namespace Konventix {
             export type CommentState =
                 'pending' | 'approved' | 'rejected' | 'hidden';
             export type ContentType = 'news' | 'page' | 'announcement';
+            export type NotificationAudience =
+                'members' | 'registered' | 'admitted';
             export type Permission =
                 | 'content.view-entries'
                 | 'content.manage-entries'
@@ -1450,6 +1454,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly username: string;
                 readonly email: string;
+                readonly consents: Record<string, any>;
             };
             export type LinkedAccountData = {
                 readonly provider: string;
@@ -1498,6 +1503,7 @@ declare namespace Konventix {
                 readonly username: string;
                 readonly email: string;
                 readonly password: string;
+                readonly consents: Record<string, any>;
             };
             export type RegistrationAttemptMailData = {
                 readonly resetUrl: string;
@@ -1563,6 +1569,16 @@ declare namespace Konventix {
                 mailQuotaPerHour: number | null;
                 mailQuotaPerDay: number | null;
             };
+            export type MailWaveSummaryData = {
+                readonly sent: number;
+                readonly queued: number;
+                readonly held: number;
+                readonly failed: number;
+                readonly suppressed: number;
+                readonly skipped: number;
+                readonly total: number;
+                readonly expectedDoneAt: string | null;
+            };
             export type MessageLogDetailData = {
                 readonly id: string;
                 readonly brandName: string;
@@ -1586,6 +1602,8 @@ declare namespace Konventix {
                 readonly urgent: boolean;
                 readonly providerMessageId: string | null;
                 readonly resends: Konventix.Messaging.Data.MessageResendRowData[];
+                readonly correlationKey: string | null;
+                readonly statusReason: string | null;
             };
             export type MessageLogRowData = {
                 readonly id: string;
@@ -1600,6 +1618,8 @@ declare namespace Konventix {
                 readonly failedAt: string | null;
                 readonly lastError: string | null;
                 readonly resentFromId: string | null;
+                readonly correlationKey: string | null;
+                readonly statusReason: string | null;
             };
             export type MessageResendRowData = {
                 readonly id: string;
@@ -1659,7 +1679,12 @@ declare namespace Konventix {
         namespace Enums {
             export type Channel = 'mail' | 'in_app' | 'push';
             export type MessageStatus =
-                'queued' | 'held' | 'sent' | 'failed' | 'suppressed';
+                | 'queued'
+                | 'held'
+                | 'sent'
+                | 'failed'
+                | 'suppressed'
+                | 'skipped';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'
@@ -1887,6 +1912,12 @@ declare namespace Konventix {
                 readonly dateFormat: Konventix.Platform.Enums.DateFormat;
                 readonly timeFormat: Konventix.Platform.Enums.TimeFormat;
                 readonly locale: string;
+            };
+            export type SignupLegalTextData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly url: string;
             };
             export type StaticPageData = {
                 readonly id: string;

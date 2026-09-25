@@ -23,7 +23,7 @@ use Spatie\LaravelData\Data;
 
 /**
  * #293: a reserved-TLD address (RFC 2606 `.invalid`) is refused on the mail
- * channel and logged as suppressed, while the in-app channel — which reaches
+ * channel and logged as skipped (#354), while the in-app channel — which reaches
  * the account, not the address — still delivers. `undeliverable*` helper
  * names are scoped to this file (.ai/rules/tests.md).
  */
@@ -57,7 +57,7 @@ it('recognises the reserved TLD and nothing else', function (): void {
         ->and(UndeliverableAddress::is('x@invalid.example.com'))->toBeFalse();
 });
 
-it('refuses the mail channel for a reserved-TLD address and logs the refusal', function (): void {
+it('refuses the mail channel for a reserved-TLD address and logs it as skipped', function (): void {
     $this->withBrand();
     undeliverableSetup();
     Queue::fake();
@@ -74,7 +74,10 @@ it('refuses the mail channel for a reserved-TLD address and logs the refusal', f
     Queue::assertNotPushed(SendQueuedMessage::class);
 
     $record = MessageRecord::query()->where('template_key', 'test.undeliverable')->sole();
-    expect($record->status)->toBe(MessageStatus::Suppressed)
+    // Skipped, not suppressed (#354): the address can never receive mail,
+    // which is neither a choice nor a list entry. The contract event stays.
+    expect($record->status)->toBe(MessageStatus::Skipped)
+        ->and($record->status_reason)->toBe('undeliverable_address')
         ->and($record->channel)->toBe(Channel::Mail);
 
     Event::assertDispatched(
@@ -115,5 +118,6 @@ it('still delivers in-app to an account whose address is a reserved-TLD placehol
         ->where('template_key', 'test.undeliverable')
         ->where('channel', Channel::Mail)
         ->sole();
-    expect($mail->status)->toBe(MessageStatus::Suppressed);
+    expect($mail->status)->toBe(MessageStatus::Skipped)
+        ->and($mail->status_reason)->toBe('undeliverable_address');
 });

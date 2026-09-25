@@ -174,16 +174,86 @@ python3 verify-users.py "$WORK/work/users.ndjson" "$WORK/kx-users.tsv"
 Erwartet: `verglichen: 253 Konten, Abweichungen: 0`. Jede Abweichung ist zu
 erklären, sonst gilt C12 (Abbruch).
 
+### 1.5 Zustimmungen
+
+Die importierten Konten sind nie durch ein Registrierungsformular gegangen
+und haben den Pflichttexten der Brand deshalb nie zugestimmt (#350). Dieser
+Schritt trägt die Zustimmung nach, datiert auf den Import und nicht auf einen
+Login, und schreibt sie erst, wenn es die Texte auch gibt — deshalb ein
+eigener Schritt statt eines Teils von 1.3.
+
+Voraussetzung: die Pflichttexte der Brand (oder des Betreibers) sind
+veröffentlicht und in Kraft. Sonst meldet der Befehl „nothing to grant", und
+die Konten werden wie bisher beim ersten Login gefragt.
+
+`granted_at` ist der Import-Zeitpunkt aus 1.3 — der Moment, in dem
+`apply-users.php` die `brand_memberships`-Zeilen geschrieben hat —, in UTC.
+Deren `created_at` ist der echte Schreibzeitpunkt; das Skript datiert nur
+`first_seen_at` zurück. **Nicht** `users.created_at` nehmen: das ist Eventulas
+Registrierungsdatum jedes Kontos, und das jüngste davon kann Monate vor der
+Migration liegen. Die `created_at`-Spalten halten UTC, weil `APP_TIMEZONE`
+UTC ist:
+
+```bash
+psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from brand_memberships m join brands b on b.id=m.brand_id where b.slug='sxlan';"
+```
+
+Das Maximum stimmt nur, solange seit 1.3 keine neue Mitgliedschaft
+dazugekommen ist (Registrierung oder erster Login eines nicht importierten
+Kontos, etwa des Operator-Admins, auf der Brand). Deshalb 1.5 möglichst
+direkt nach 1.4 ausführen, bevor die Brand öffnet.
+
+Ist die Brand schon offen, den Zeitpunkt aus dem Protokoll des 1.3-Laufs
+nehmen, oder das Maximum auf die zurückdatierten Zeilen beschränken —
+`apply-users.php` datiert nur bei importierten Konten `first_seen_at` zurück:
+
+```bash
+psq -At -c "select to_char(max(m.created_at), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from brand_memberships m join brands b on b.id=m.brand_id where b.slug='sxlan' and m.first_seen_at < m.created_at - interval '1 day';"
+```
+
+Der Befehl selbst lässt jede Mitgliedschaft aus, deren `created_at` nach
+`--joined-by` liegt (ohne die Option: nach `--granted-at`): wer nach dem
+Import dazukam, bekommt keine Zeile.
+
+Wurden die Pflichttexte erst **nach** dem Import veröffentlicht, das Datum
+vorher entscheiden: dann `--granted-at=<effective_at der Texte>` **und**
+`--joined-by=<Import-Zeitpunkt>` übergeben. So behauptet keine Zeile die
+Zustimmung zu einem Text, den es noch nicht gab, und wer zwischen Import und
+Veröffentlichung dazukam, gilt trotzdem nicht als importiert. Der Befehl
+warnt pro Version, deren `effective_at` nach `--granted-at` liegt.
+
+Erst trocken, dann echt:
+
+```bash
+kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sxlan --granted-at=<Wert> --dry-run
+kx exec $POD -c web -- php artisan compliance:grant-imported-consents --brand=sxlan --granted-at=<Wert>
+```
+
+Erwartet (Gegenprobe): `member(s)` = `brand memberships` aus 1.4, und auf einer leeren
+Instanz `granted` = Mitglieder × Pflichtversionen. Ein zweiter Lauf meldet
+`Granted 0`. Eine Warnung „took effect after --granted-at" heißt, dass ein
+Text erst nach dem Import in Kraft trat — die Zeile wird trotzdem
+geschrieben; ob das so datiert sein soll, entscheidet der Betreiber.
+
+Gegenprüfung — `eventula-import` muss die ausgegebene Zahl sein:
+
+```bash
+psq -c "select capture_context, count(*) from consents group by 1;"
+```
+
 ### Was Schritt 1 bewusst nicht tut
 
 - **Kein Guthaben.** `credit_total` und die 213 `credit_log`-Zeilen bleiben in
   Eventula.
-- **Keine Mail.** `UserRegistered` hat genau einen Listener
-  (`Admission\ProjectPerson`), und der schreibt nur die Personen-Projektion.
+- **Keine Mail.** Kein Listener auf `UserRegistered` verschickt etwas; sie
+  schreiben nur Projektionen (Personen, Empfänger, Autor:innen, Profile).
   Die Begrüßungsmail an alle importierten Konten ist ein eigener, gewollter
-  Schritt (#158, C18) und der Point of no return.
+  Schritt (Schritt 4, #158, C18) und der Point of no return.
 - **Keine Sitzungen, keine Tokens, keine Passwort-Resets.** Wer ein Passwort
   hatte, hat es weiter; der Rest kommt über Steam oder „Passwort vergessen".
+- **Keine Zustimmung ohne veröffentlichten Text, und keine erneute Zustimmung
+  über einen Widerruf.** 1.5 schreibt nur, was die Brand heute verlangt, und
+  wer einer Version schon zugestimmt oder sie widerrufen hat, bleibt unberührt.
 
 ## Schritt 2 — Events und Registrierungsarten
 
@@ -344,6 +414,174 @@ mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
 
 Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
 aufzubewahren.
+
+## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
+
+Die Begrüßungsmail geht als **eine Ankündigung** der Brand hinaus: der ganze
+Text per Mail, an jedes aktive Mitglied der Brand genau einmal, in den Wellen,
+die das Kontingent des Mail-Providers erlaubt. Das ist der Point of no return
+(C18) — was hinausging, lässt sich nicht zurückholen. Deshalb in dieser
+Reihenfolge: Empfänger prüfen, Vorlage prüfen, Budget kennen, Test an die
+Allowlist, erst dann veröffentlichen (#158).
+
+Vorher die Vorbedingung vom Anfang dieses Runbooks **umkehren**: Mail-Driver
+wieder auf den echten Transport, Queue nicht mehr pausiert (C2). Ohne das
+landet die Welle im Log oder bleibt in der Queue liegen.
+
+### 4.1 Empfänger-Read-Model prüfen
+
+Messaging kann nur Konten erreichen, die in seinem Empfänger-Read-Model
+stehen. Ein Mitglied ohne Zeile dort wird von der Welle übersprungen — mit
+einer Warnung im Log, aber ohne Mail:
+
+```bash
+psq -c "
+select count(*) from brand_memberships m
+  join brands b on b.id = m.brand_id
+  left join messaging_recipients r on r.id = m.user_id
+ where b.slug = 'sxlan' and r.id is null;"
+```
+
+Erwartet `0`. Sonst das Read-Model aus Identity neu füllen und erneut prüfen:
+
+```bash
+kx exec $POD -c web -- php artisan identity:replay-profiles
+```
+
+### 4.2 Vorlage prüfen
+
+Konsole → Message templates (Nachrichtenvorlagen) → `messaging.announcement`.
+Die Standardvorlage druckt den Volltext über eine Schleife über
+`$paragraphs`. Hat die Brand eine eigene Anpassung aus der Zeit davor, fehlt
+diese Schleife, und die Mail trägt nur Titel und Link. Dann je Sprache „Reset
+to default" (Auf Standard zurücksetzen) oder die Schleife aus der
+Standardvorlage in die Anpassung übernehmen.
+
+### 4.3 Budget kennen
+
+Konsole → Mail settings (Mail-Einstellungen): die Übersicht zeigt je Brand
+das wirksame Budget (Standard 100 pro Stunde, 500 pro Tag; ohne eigenen
+SMTP-Transport teilen sich alle Brands eines).
+
+Eine Ankündigungswelle ist ein *Bulk*-Versand und nutzt nur einen Anteil
+jedes Fensters — `MAIL_QUOTA_BULK_SHARE`, Standard `0.7`; der Rest bleibt für
+Bestellbestätigungen, Passwort-Resets und Ähnliches. Der Anteil ist eine
+Umgebungsvariable der Anwendung (im Chart über `extraEnv`), keine
+Einstellung der Brand.
+
+Rechnung für `sxlan`: 253 Konten, davon 14 Platzhalter-Adressen, die nie eine
+Mail bekommen (4.7) — bleiben 239 Mails.
+
+| Anteil | pro Stunde | pro Tag | Wellen | letzte Welle (veröffentlicht 19:00 UTC) |
+|---|---|---|---|---|
+| `0.7` (Standard) | 70 | 350 | 70 / 70 / 70 / 29 | 22:00 — etwa 3 h |
+| `1.0` | 100 | 500 | 100 / 100 / 39 | 21:00 — etwa 2 h |
+
+Die Welle beginnt mit dem nächsten minütlichen Lauf der Freigabe
+(`messaging:flush-held`, höchstens eine Minute nach dem Veröffentlichen),
+jede weitere zur nächsten vollen UTC-Stunde. Die Dauer reicht bis zum
+*Beginn* der Stunde, in der die letzte Welle hinausgeht; „normal" kommt nur
+das 30-Minuten-Sammelfenster davor dazu (4.4), kein ganzes Stundenfenster.
+Die Grenzen zählen alles, was über das Budget ging, nicht nur die Welle:
+Wurde in der laufenden Stunde schon gemailt oder mitten in der Stunde
+veröffentlicht, ist die erste Welle kleiner. Die Karte „E-Mail" nennt die
+genaue Zeit (4.7). Das Tagesbudget reicht, solange an dem Tag
+vorher nicht schon mehr als 111 Mails (bei `0.7`) über das Budget liefen —
+der Tag des gemeinsamen Budgets endet um Mitternacht UTC; sonst läuft der
+Rest am nächsten Tag weiter. `1.0` ist schneller, lässt aber während der
+Welle keinen Platz für Transaktionsmails; die warten dann aufs nächste
+Fenster.
+
+### 4.4 Ankündigung anlegen
+
+Konsole → Inhalte (Content) → Neuer Eintrag:
+
+- Typ **Ankündigung**.
+- Sichtbarkeit ist für die Mail egal: „Alle" und „Eingeloggte Nutzer:innen"
+  erreichen beide alle aktiven Mitglieder der Brand. Sie steuert nur, wer
+  die Seite ohne Login sieht.
+- Dringlichkeit „normal" oder „dringend" — **beide laufen in Wellen**: jede
+  Mail der Welle wird zurückgehalten, und die minütliche Freigabe
+  (`messaging:flush-held`) lässt sie im Rahmen des Bulk-Anteils hinaus.
+  „Dringend" überspringt nur das 30-Minuten-Sammelfenster und zeigt das
+  Banner auf der Seite; „normal" wartet erst dieses Fenster ab, in den
+  Ruhezeiten (22 bis 8 Uhr) bis 8 Uhr.
+- Schalter „Den ganzen Text per Mail senden" an, speichern.
+
+### 4.5 Testversand an die Allowlist
+
+Auf derselben Seite, Karte „E-Mail" (englisch „Mail"): unter
+„Testempfänger:innen" bis zu 10 Adressen, eine pro Zeile, dann „Test
+senden". Der Test
+nutzt den **gespeicherten** Text — der Knopf ist gesperrt, solange Änderungen
+ungespeichert sind. Er veröffentlicht nichts, braucht das Recht
+`content.manage-entries`, wartet weder auf Kontingent noch Sammelfenster
+(zählt aber mit) und ist je Operator auf 10 Versuche pro Minute und
+30 Adressen pro Stunde begrenzt.
+
+Im Postfach lesen: Absender, Betreff, Text vollständig, Link auf die
+Ankündigung, Sprache der Brand. Die Testzeilen stehen im Message-Log unter
+`entry:<id>:test` und zählen nicht zur Welle.
+
+### 4.6 Veröffentlichen
+
+„Veröffentlichen" (Recht `content.publish-entries`). Bei „normal" keine
+zweite Ankündigung innerhalb von 30 Minuten davor oder danach
+veröffentlichen — sonst fasst das Sammelfenster beide zu einer Sammelmail
+mit Titeln und Links zusammen, ohne Volltext. Ein erneutes Veröffentlichen
+(zurücknehmen, wieder veröffentlichen) verschickt nichts noch einmal: jede
+Zeile der Welle trägt `entry:<id>`, und wer darunter schon eine Mail-Zeile
+hat, wird übersprungen.
+
+Die Welle ist ein Job auf der `messaging`-Queue und kommt ohne Eingriff
+durch:
+
+- Bricht sie mit einer Exception ab, versucht sie es selbst nach 30 s,
+  dann nach 120 s und danach alle 120 s erneut, bis die 30 Minuten um sind.
+- Läuft sie über das Timeout des Messaging-Supervisors (75 s), holt die Queue
+  sie nach etwa 90 s (`REDIS_QUEUE_RETRY_AFTER`) wieder ab; die Sperre der
+  Welle läuft nach 90 s ab und steht dann nicht mehr im Weg.
+- In beiden Fällen setzt sie dort fort, wo sie stand — wer schon eine Mail
+  hat, bekommt keine zweite. Eine Welle, die pro Versuch mehr als 75 s
+  braucht, erreicht so über mehrere Versuche innerhalb von 30 Minuten alle.
+- Erst nach diesen 30 Minuten landet eine hängende Welle bei den Failed Jobs
+  in Horizon; ein Retry dort ist aus demselben Grund gefahrlos.
+- Ein zweites Veröffentlichen desselben Eintrags, während die Welle läuft,
+  wartet hinter ihr und verschickt nichts Neues; wartet es länger als
+  30 Minuten, schlägt es fehl, ohne jemandem zu mailen.
+
+### 4.7 Beobachten
+
+- **Karte „E-Mail"** auf der Ankündigung: Gesendet, Eingereiht,
+  Zurückgehalten, Fehlgeschlagen, Gesperrt, Übersprungen, dazu
+  „Voraussichtlich fertig um …" (rechnet mit dem Bulk-Anteil).
+- **„Im Nachrichtenprotokoll öffnen"** führt ins Message-Log, gefiltert auf
+  `correlation=entry:<id>` (braucht `messaging.view-message-log`).
+- **Übersprungen** sind die Platzhalter-Adressen (`@pending.invalid`, #293):
+  erwartet **14**. Gesperrt sind Mitglieder, die Ankündigungen per Mail
+  abbestellt haben oder auf der Sperrliste stehen.
+- Dieselben Zahlen per SQL (die Id steht in der URL des Editors):
+
+  ```bash
+  psq -c "
+  select status, status_reason, count(*) from messaging_messages
+   where correlation_key = 'entry:<id>' and channel = 'mail'
+   group by 1, 2 order by 1;"
+  ```
+
+  Fertig ist die Welle, wenn nichts mehr `queued` oder `held` ist; die
+  Summe aller Zeilen ist dann die Zahl der aktiven Mitglieder (direkt nach
+  der Migration 253, siehe 1.4).
+- **Provider-Dashboard** für Zustellung und Bounces. Jeden harten Bounce in
+  die Sperrliste der Brand eintragen (#158), damit spätere Mails ihn nicht
+  wieder versuchen:
+
+  ```bash
+  kx exec $POD -c web -- php artisan tinker --execute='
+    $b = \Konventix\Platform\Models\Brand::query()->where("slug", "sxlan")->firstOrFail();
+    app(\Konventix\Messaging\Actions\AddSuppression::class)->handle(
+      $b->id, \Konventix\Messaging\Enums\Channel::Mail, "<adresse>", null, "hard_bounce");'
+  ```
 
 ## Aufräumen
 

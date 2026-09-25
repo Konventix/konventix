@@ -62,6 +62,32 @@ final class OutstandingConsents
             ->get();
     }
 
+    /**
+     * The versions a new account must agree to at signup (#350): everything
+     * `forSubject()` would call outstanding for a subject who has agreed to
+     * nothing — so a signup that ticks each one leaves nothing outstanding
+     * for any gate.
+     *
+     * Empty without a brand, like every other answer here; signup always
+     * runs inside one.
+     *
+     * @return Collection<int, PolicyVersion>
+     */
+    public function requiredForSignup(): Collection
+    {
+        $required = $this->requiredVersions();
+
+        if ($required === null) {
+            return new Collection;
+        }
+
+        return $required
+            // Escapes the scope for the reason `forSubject()` gives.
+            ->with(['policy' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
+            ->orderBy('created_at')
+            ->get();
+    }
+
     public function subjectHasOutstanding(string $subjectId): bool
     {
         $required = $this->requiredVersions();

@@ -915,8 +915,19 @@ free window — the next UTC clock hour, or the budget's next midnight —
 and the every-minute `messaging:flush-held` sweep releases it, checking
 the quota again as it does so an exhausted window re-holds instead of
 bursting. Nothing is dropped; in-app and push rows are not mail and never
-wait; an urgent send (a console resend, an urgent announcement) is never
-held but still counts.
+wait; a console resend and an announcement's test mail are never held but
+still count. An announcement's fan-out is a *bulk* send and waits for the
+window even when the announcement is urgent (#354): every bulk mail is
+written `held` under `mail_quota`, due at once, and the next
+`messaging:flush-held` run releases it as far as the bulk share allows.
+The pacing has to happen there, not when the mail is accepted: the counter
+only moves once a worker has handed a mail to the transport, so the
+hundreds of sends a wave accepts within seconds would all read the same
+empty counter, while the sweep counts what it has released in its own run.
+A wave therefore starts at most a minute after publishing. Identity's address verification, password reset
+and registration-attempt notice go out urgent and are therefore never held,
+so a person locked out during an announcement wave does not wait for the
+next window (#355).
 
 Budgets follow the account the provider is counting: a brand with its own
 SMTP transport has its own hourly and daily count, keyed by its brand id;
@@ -926,6 +937,67 @@ quota"; blank keeps the configured default) and the index shows the
 effective pair per brand. The sale dashboard's Messages row shows the
 share of each window already used and the mails held per hour;
 `KonventixMailQuotaExhausted` fires when a window is full.
+
+**Bulk share.** A bulk send may use only `MAIL_QUOTA_BULK_SHARE` of each
+hourly and daily window (default `0.7`, clamped to 0.1–1.0; an application
+environment variable — `extraEnv` in the chart — not a brand setting). On
+the default budget a wave therefore gets 70 mails an hour and 350 a day;
+the other 30 and 150 stay free for order confirmations, password resets
+and the like. The limits compare against everything the budget has sent
+in the window, not only the wave. The drain estimate on an announcement
+counts with the share. A send that must go faster than a shared mailbox
+budget allows needs no code: give the brand its own transport at a
+provider built for volume (ADR-0028; the console's mail-settings page —
+for example SES, Postmark, or Brevo/SendGrid over SMTP) and a matching
+quota override on the same page.
+
+**An announcement wave.** Publishing an announcement mails every active
+member of its brand once by default (Identity's `BrandAudience`), whatever the
+entry's visibility; every row the wave writes carries `correlation_key =
+entry:<id>`, and a member who already holds a row under that key is
+skipped, so a retry, a replayed event or unpublish → publish mails nobody
+twice. The editor's "Notify" picker narrows the wave to the event's
+confirmed registrants or its ticket holders (still only active members of
+the brand). A wave for such an audience that reaches nobody — a mistyped
+or foreign event ID, or an event nobody is confirmed for or holds a
+ticket of — logs `Announcement audience is empty; nobody notified.` with
+the `event_id`. The editor refuses an event-based audience without an
+event; should an event arrive without one anyway, the wave falls back to
+all members as a defensive net and logs `Announcement audience needs an
+event; notifying all members instead.`
+Only a *mail* row counts as done: a wave killed between a member's
+in-app row and their mail row still mails them on the retry (and shows
+the in-app notice twice). A placeholder address (`@pending.invalid`) gets a `skipped` row with
+`status_reason = undeliverable_address`; a member missing from Messaging's
+recipient read model gets no row and one warning per chunk
+(`Announcement member has no recipient projection; skipped.`) —
+`php artisan identity:replay-profiles` fills the gap. The editor's "Mail"
+card shows the wave's mail rows by status and an "About done at" time;
+"Open in message log" opens the log filtered to `correlation=entry:<id>`.
+The test send on the same card writes `entry:<id>:test` rows, which the
+card does not count; it is limited to ten sends a minute and thirty
+addresses an hour per operator (the test mail is not paced by the quota,
+so the address cap is what keeps it from eating the budget). The
+estimate knows the quota, the bulk share and a pending digest window — a
+normal announcement's mail first waits the topic's 30-minute window, or
+until 08:00 in quiet hours — and nothing else: a stopped worker, a paused
+queue or a provider refusing mail makes it wrong.
+
+The wave is one job on the `messaging` queue. A wave that throws part-way
+retries by itself after 30 s, then after 120 s, then every 120 s until
+its 30 minutes are up. A wave that runs past the
+messaging supervisor's 75 s timeout is picked up again after about 90 s
+(`REDIS_QUEUE_RETRY_AFTER`); the wave's lock (`announcement-wave:<id>`)
+expires after 90 s, so the redelivered job is not locked out. Either way
+it resumes where it stopped, because nobody already mailed is mailed
+again, and a wave that needs more than 75 s per attempt reaches everyone
+over several attempts within 30 minutes. Only after those 30 minutes does
+a stuck wave land in Horizon's failed jobs; a manual retry there is safe
+for the same reason. A second publish of the same entry while a wave runs
+waits behind it and sends nothing new; if it waits longer than 30 minutes
+it fails without mailing anyone. If the messaging supervisor's timeout or
+`retry_after` ever changes, the lock's 90 s expiry
+(`SendAnnouncementNotifications::middleware()`) has to change with it.
 
 A budget's day is a day in the budget's own timezone, and since 2026-09-21
 (Round 4, D-MSG-10) that is the brand's mail-settings timezone only for a
@@ -937,6 +1009,69 @@ and let a hold taken by one of them reopen at a midnight the counter
 behind it had never reached. Setting a brand's timezone still moves its
 quiet hours and its own day; it moves the daily mail budget only once the
 brand has its own SMTP transport.
+
+## Waiting room caps
+
+Each brand's waiting room hands one browser five new tickets an hour
+(`WAITING_ROOM_CLIENT_CAP`, #133). The browser is recognised by the signed
+`wr_client` cookie, which the waiting room sets on the redirect after a new
+ticket. A returning ticket costs nothing: a visitor whose ticket cookie, or
+whose signed-in account, still names a ticket the queue knows keeps it and is
+charged nothing. The hour is a fixed window that starts with the first charge
+against the counter, not a rolling one.
+
+Cookie-less arrivals (a first visit, cleared cookies, curl, a crawler) and
+each browser's first ticket of the hour are also charged to their network
+address, with a ceiling of 200 new tickets an hour (`WAITING_ROOM_IP_CAP`).
+The second charge is what stops a stock of cookies minted ahead from
+bypassing the ceiling: the cookie carries no issue time, so its age buys
+nothing. That ceiling is what a LAN party behind one NAT address shares:
+each person spends one slot of it per hour, and the rest of their hour's
+tickets are charged to their browser alone. Size it at about twice the
+attendees behind the NAT (phones and PCs, private windows). Every browser
+hour is opened by a network charge, so the largest number of new tickets one
+address can take in an hour is 200 × 5 = 1,000.
+
+**Sale-day tuning.** Set either value in the HelmOp's `extraEnv` (a
+name/value list the chart merges into every role), wait for the Fleet poll,
+and the changed pod spec rolls the pods, which read the new value on start.
+Zero or a non-numeric value means "the default", not "off".
+
+**What the address is.** With `TRUSTED_PROXIES` set to the pod CIDR (chart
+value `app.trustedProxies`, required since chart 0.10.5), the address is the
+visitor's own, taken from the ingress's `X-Forwarded-For`. A sender outside
+that list is counted by its real connection address, whatever
+`X-Forwarded-For` it claims. A trusted proxy list is not enough on its own:
+if anything in front of the ingress source-NATs (a cloud load balancer
+without proxy protocol, a kube-proxy `externalTrafficPolicy: Cluster`
+service), every visitor arrives from the same few addresses and the whole
+audience shares one ceiling of 200. Check it before a sale: the ingress
+access log, or a logged `$request->ip()`, shows real client addresses, and
+during a smoke test through the public host the "refused by cap" panel's
+`ip` line stays flat.
+
+**What to watch.** The sale dashboard's "Tickets refused per minute by cap"
+(`waiting_room_tickets_refused_total`) and the `Waiting room refused a new
+ticket.` warnings, whose `cap` is `client` or `ip`. Neither carries an
+address or a client id. A steady `ip` line during a sale means a network is
+bigger than the ceiling: raise `WAITING_ROOM_IP_CAP`. A refused visitor sees
+a 429 page naming the wait and whether the browser or the network ran out,
+and `Retry-After` says when that counter's window resets.
+
+## Webhook throttle
+
+The three PSP webhook endpoints take 120 calls a minute per provider per
+source address (`COMMERCE_WEBHOOK_RATE_LIMIT`, `WebhookThrottle`, #178). A
+call past that answers 429 with `Retry-After` and never reaches its handler.
+The providers retry a 429 on their own schedule (Stripe with exponential
+backoff over up to three days, Mollie on a fixed schedule), so a throttled
+webhook is delayed, not lost. The per-source budget relies on the ingress
+preserving the client address (`TRUSTED_PROXIES`, #258); an ingress that
+SNATs would make every caller share one budget per provider. Each refusal is
+the `throttled` outcome on the sale dashboard's "Webhooks per minute by
+provider and outcome" panel and a `PSP webhook throttled.` warning. Set the
+limit through `extraEnv` as above; zero or a non-numeric value falls back to
+120. The alert and what to do about it: [KonventixWebhookThrottled](#konventixwebhookthrottled).
 
 ## Support requests
 
@@ -1135,6 +1270,32 @@ against an empty table (2026-09-13). Since 0.6.2 every brand is written on
 every scrape, `0` included. A stale row from an older release goes away with
 `valkey-cli --scan --pattern 'konventix:metrics:*payments_pending*' | xargs
 valkey-cli del` on the app's Redis; the next scrape rewrites it.
+
+### KonventixWebhookThrottled
+
+A provider's throttled webhook calls have kept appearing for five minutes (a
+burst of a couple of minutes is enough): `payment_webhooks_total{outcome=
+"throttled"}` kept rising. The limit
+is per provider per source address, 120 a minute by default (#178); a refused
+call answers 429 with `Retry-After` and never reaches its handler.
+
+What to check: every refusal writes a `PSP webhook throttled.` warning that
+carries `provider`, the source `ip` and `retry_after`. Compare the address
+with the provider's published webhook egress ranges. A PSP address means a
+replayed backlog or an unusually busy sale settling, so raise the limit. A
+foreign address means a flood, and the limit is doing its job; a
+NetworkPolicy or an ingress rule that drops that source answers it for good.
+
+How to raise the limit: set `COMMERCE_WEBHOOK_RATE_LIMIT` through the chart's
+`extraEnv` in the HelmOp; zero or a non-numeric value falls back to 120.
+
+The alert is a warning, not critical: the providers retry a 429 on their
+own schedule (Stripe with exponential backoff over up to three days, Mollie
+on a fixed schedule), so a throttled webhook is delayed, not lost. If it
+lasts, `KonventixWebhookSilence` is what escalates. The per-source budget
+relies on the ingress preserving the client address (`TRUSTED_PROXIES`,
+#258); an ingress that SNATs would make every caller share one budget per
+provider.
 
 ### KonventixPaymentFailureRate
 

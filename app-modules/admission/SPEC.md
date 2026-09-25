@@ -258,6 +258,12 @@ reading either.
   reserved for genuine offline requirements, and this is the one named case
   (ADR-0002, `docs/architecture/overview.md`): the door must keep working when
   the venue's uplink does not. Admission owns both sides of that sync contract.
+- **Who holds a ticket for an event, for Messaging** — answers Messaging's
+  `Contracts\AdmittedAudience` (`Audience\AdmissionHolderAudience`, #102):
+  every account holding an assigned admission (`holder_user_id`) for the
+  event on that brand, each once — crew included, revoked and expired not,
+  check-in irrelevant. Messaging narrows the ids to the brand's active
+  members through Identity; no model crosses.
 
 ## Does not own
 

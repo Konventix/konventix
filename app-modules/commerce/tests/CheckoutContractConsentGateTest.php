@@ -243,11 +243,16 @@ it('keeps recording terms and withdrawal from the inline box on the checkout tha
 
     $names = PolicyVersion::withoutBrandScope()->whereIn('id', $versions)->pluck('version')->sort()->values()->all();
 
-    // The AGB row is the one the consent screen already wrote (`GrantConsent`
-    // is idempotent per subject and live version, so the checkout does not
-    // duplicate it); the Widerrufsbelehrung is the one the inline box adds.
+    // The consent-screen agreement carries no order, so it cannot stand for
+    // this purchase (#192): the inline box records both terms and withdrawal
+    // for this order, and the `consent_form` row stays beside them.
+    $orderId = Order::query()->sole()->getKey();
+    $checkoutRows = Consent::query()->where('subject_id', $user->getKey())->where('capture_context', 'checkout')->get();
+
     expect($names)->toBe(['terms-v1', 'withdrawal-v1'])
-        ->and(Consent::query()->where('subject_id', $user->getKey())->where('capture_context', 'checkout')->count())->toBe(1);
+        ->and($checkoutRows)->toHaveCount(2)
+        ->and($checkoutRows->map(fn (Consent $consent): mixed => $consent->binding_context['order_id'])->all())->toBe([$orderId, $orderId])
+        ->and(Consent::query()->where('subject_id', $user->getKey())->where('capture_context', 'consent_form')->count())->toBe(1);
 });
 
 it('does not block a checkout over a consent-based required text', function (): void {
@@ -527,17 +532,22 @@ it('records the versions the confirmation step rendered, with the chosen provide
 
     $consents = Consent::query()->where('subject_id', $user->getKey())->get();
 
-    // Two texts applied to this purchase and two rows exist: the
-    // pre-existing agreement to `terms-v1` is idempotent, and `withdrawal`
-    // is recorded now.
-    expect($consents)->toHaveCount(2)
+    // Two texts applied to this purchase, and each is recorded for this
+    // order: 1 pre-existing order-less `terms-v1` row + 2 rows now. The
+    // order-less row cannot prove agreement for this purchase, so it does
+    // not stand in for the order's `terms-v1` row (#192).
+    expect($consents)->toHaveCount(3)
         ->and($consents->pluck('brand_id')->unique()->all())->toBe([$brand->getKey()]);
 
-    $withdrawal = $consents->first(fn (Consent $consent): bool => $consent->binding_context !== null);
+    $forOrder = $consents->filter(fn (Consent $consent): bool => $consent->binding_context !== null);
 
     // D-CPL-09: the snapshot names the provider the payer chose in step one,
     // which is what makes "why was this person asked, and for which
     // purchase" one row rather than a reconstruction.
-    expect($withdrawal->binding_context['settlement_provider'])->toBe('stripe')
-        ->and($withdrawal->binding_context['order_id'])->not->toBeNull();
+    expect($forOrder)->toHaveCount(2);
+
+    foreach ($forOrder as $consent) {
+        expect($consent->binding_context['settlement_provider'])->toBe('stripe')
+            ->and($consent->binding_context['order_id'])->toBe(Order::query()->where('settles_id', $registrationId)->value('id'));
+    }
 });

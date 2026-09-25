@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { isWebAuthnSupported, requestPasskeyAssertion } from '@/lib/webauthn';
 import { ceremonyFailureMessage } from '@/lib/webauthnCodec';
 import { register } from '@/routes';
@@ -29,6 +30,11 @@ defineProps<{
     canResetPassword: boolean;
     canRegister: boolean;
 }>();
+
+const fields = {
+    email: useFormField('email'),
+    password: useFormField('password'),
+};
 
 /**
  * The same tick the password form submits, mirrored here so the Steam link
@@ -108,12 +114,14 @@ async function signInWithPasskey(): Promise<void> {
         :reset-on-success="['password']"
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
+        novalidate
+        @error="focusFirstInvalid()"
     >
         <div class="grid gap-6">
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     type="email"
                     name="email"
                     required
@@ -122,12 +130,17 @@ async function signInWithPasskey(): Promise<void> {
                     autocomplete="email"
                     :placeholder="'email@example.com'"
                 />
-                <InputError :message="errors.email" />
+                <InputError
+                    :id="fields.email.errorId"
+                    :message="errors.email"
+                />
             </div>
 
             <div class="grid gap-2">
                 <div class="flex items-center justify-between">
-                    <Label for="password">{{ $t('Password') }}</Label>
+                    <Label :for="fields.password.id">{{
+                        $t('Password')
+                    }}</Label>
                     <TextLink
                         v-if="canResetPassword"
                         :href="request()"
@@ -138,14 +151,17 @@ async function signInWithPasskey(): Promise<void> {
                     </TextLink>
                 </div>
                 <PasswordInput
-                    id="password"
+                    v-bind="fields.password.inputAttrs(errors.password)"
                     name="password"
                     required
                     :tabindex="2"
                     autocomplete="current-password"
                     :placeholder="$t('Password')"
                 />
-                <InputError :message="errors.password" />
+                <InputError
+                    :id="fields.password.errorId"
+                    :message="errors.password"
+                />
             </div>
 
             <div class="flex items-center justify-between">

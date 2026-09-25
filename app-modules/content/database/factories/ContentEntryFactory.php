@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\ContentEntry;
@@ -45,6 +46,8 @@ class ContentEntryFactory extends Factory
             'urgency' => null,
             'published_at' => null,
             'comments_enabled' => false,
+            'mail_full_text' => false,
+            'notification_audience' => NotificationAudience::Members,
         ];
     }
 
@@ -62,6 +65,26 @@ class ContentEntryFactory extends Factory
             'type' => ContentType::Announcement,
             'urgency' => $urgency,
         ]);
+    }
+
+    /**
+     * The editor's full-text switch (#354). Announcement-only — combine with
+     * `announcement()`; on any other type `CreateEntry`/`UpdateEntry` would
+     * never store it.
+     */
+    public function mailFullText(): static
+    {
+        return $this->state(fn (array $attributes): array => ['mail_full_text' => true]);
+    }
+
+    /**
+     * Whom the announcement's notification is for (#25, #102).
+     * Announcement-only — combine with `announcement()`; for the event-based
+     * values set `event_id` in `create([...])`, which the editor insists on.
+     */
+    public function notificationAudience(NotificationAudience $audience): static
+    {
+        return $this->state(fn (array $attributes): array => ['notification_audience' => $audience]);
     }
 
     public function withComments(): static

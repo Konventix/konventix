@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Content\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\GuardsNotificationAudience;
 use Konventix\Content\Actions\Concerns\GuardsUniqueSlug;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
 
@@ -24,12 +26,14 @@ use Konventix\Content\Models\ContentEntry;
  */
 final class CreateEntry
 {
+    use GuardsNotificationAudience;
     use GuardsUniqueSlug;
 
     public function handle(string $brandId, ContentEntryData $data, ?string $authorUserId = null): ContentEntry
     {
         return DB::transaction(function () use ($brandId, $data, $authorUserId): ContentEntry {
             $this->guardUniqueSlug($brandId, $data->slug);
+            $this->guardNotificationAudience($data);
 
             $entry = new ContentEntry([
                 'event_id' => $data->eventId,
@@ -44,6 +48,8 @@ final class CreateEntry
                 // Announcement-only intent (D-CNT-08) — never stored on a
                 // type that has no notification meaning.
                 'urgency' => $data->type === ContentType::Announcement ? $data->urgency : null,
+                'mail_full_text' => $data->type === ContentType::Announcement && $data->mailFullText,
+                'notification_audience' => $data->type === ContentType::Announcement ? $data->notificationAudience : NotificationAudience::Members,
                 'published_at' => null,
                 'comments_enabled' => $data->commentsEnabled,
             ]);

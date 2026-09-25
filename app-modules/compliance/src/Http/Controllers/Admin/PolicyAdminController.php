@@ -213,12 +213,14 @@ class PolicyAdminController
             ->orderByDesc('created_at')
             ->get();
 
-        // Consent counts per version — the number that makes "this text is
-        // frozen" concrete for whoever is looking at the editor.
+        // Per version, the number of people holding a live agreement — the
+        // number that makes "this text is frozen" concrete for whoever is
+        // looking at the editor. Distinct subjects, not rows: a buyer can
+        // hold one row per order (#192).
         $consents = Consent::withoutBrandScope()
             ->whereIn('policy_version_id', $versions->pluck('id'))
             ->whereNull('withdrawn_at')
-            ->selectRaw('policy_version_id, count(*) as aggregate')
+            ->selectRaw('policy_version_id, count(distinct subject_id) as aggregate')
             ->groupBy('policy_version_id')
             ->pluck('aggregate', 'policy_version_id');
 

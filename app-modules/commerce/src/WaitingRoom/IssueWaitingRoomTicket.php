@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Konventix\Commerce\WaitingRoom;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\Metrics;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Issues, or re-reads, the visitor's waiting-room ticket (ADR-0047 point
  * 5). Three cases, checked in order — each one that matches skips the
- * rest, so a returning visitor never spends a second slot of the per-IP
- * cap or loses their place in the queue:
+ * rest, so a returning visitor never spends a second slot of either cap
+ * or loses their place in the queue:
  *
  * 1. The request already carries a signed cookie naming a ticket the store
  *    still knows (queued or admitted) — reused as-is. A forged or stale
@@ -29,27 +32,48 @@ use Symfony\Component\HttpFoundation\Response;
  *    mapping has not would get back a ticket that is neither queued nor
  *    admitted — stuck until the mapping itself expires.
  * 3. Neither — a genuinely new arrival, including a signed-in user whose
- *    remembered ticket the store no longer knows. The per-IP cap (five
- *    new tickets per hour, ADR-0047 point 5's "nothing more" anti-abuse
- *    floor) is charged only here, then a fresh ticket is enqueued —
- *    `enqueue()` overwrites the user mapping too, so case 2 finds the new
- *    ticket next time.
+ *    remembered ticket the store no longer knows. Only here are the caps
+ *    charged, in this order: for a cookie-less arrival and for each
+ *    browser's first ticket of the hour ({@see ClientCookie}), the network
+ *    ceiling (`commerce.waiting_room.ip_cap`, 200 an hour); then, always,
+ *    the per-browser cap (`client_cap`, 5 an hour). Then a fresh ticket is
+ *    enqueued — `enqueue()` overwrites the user mapping too, so case 2
+ *    finds the new ticket next time.
  *
- * Once the cap is spent the refusal says so (#221): a 429 carrying
- * `Retry-After` in seconds until the counter's own window resets, and a
- * message naming that wait, rendered by `resources/views/errors/429.blade.php`
- * through the framework's error views — the same mechanism every other
- * error page in this application already uses. It used to be a bare
- * `abort(429)`: a blank page, no header, no hint when to come back.
+ * Why two counters (#133): a LAN party is one NAT address, so a per-IP
+ * cap of five let five people queue and refused the rest of the hall. The
+ * browser cookie is the visitor; the address is only a sanity ceiling,
+ * charged for cookie-less arrivals and each browser's first ticket of the
+ * hour. That second charge is what keeps cookies minted ahead from
+ * bypassing it: the cookie has no issue time and no server-side record,
+ * so its age buys nothing. A person behind a NAT spends one slot of the
+ * ceiling per hour, however many tickets they take. A browser without a cookie is handed one here
+ * (`WaitingRoomTicket::$issuedClientId`) only in case 3, after the
+ * network ceiling has let it through, and the gate sets it on the
+ * redirect. Cases 1 and 2 charge nothing and so hand out no cookie: were
+ * they to, repeating a request with a known ticket would mint uncharged
+ * cookies without end, each worth another `client_cap` tickets. A refusal
+ * aborts before the redirect exists, so a refused cookie-less visitor
+ * stays cookie-less and is charged to the network again next time. Every
+ * browser window is opened by a network charge, so the effective bound
+ * per address is `ip_cap × client_cap` new tickets an hour (200 × 5 =
+ * 1,000 by default).
  *
- * The size of the cap is not this issue's (#133 owns it) and neither is
- * `TRUSTED_PROXIES` (#178) — but note that closing the redirect loop
- * changes what five tickets buy in practice, because a cookie-less walk
- * now costs one of them instead of all five.
+ * Once a cap is spent the refusal says so (#221): a 429 carrying
+ * `Retry-After` in seconds until that counter's own window resets, and a
+ * message naming the wait and whether the browser or the network ran out,
+ * rendered by `resources/views/errors/429.blade.php`. The address the
+ * network ceiling counts is `$request->ip()`, which believes
+ * `X-Forwarded-For` only from a proxy in `TRUSTED_PROXIES` (#178): a
+ * spoofer is capped at the ceiling of whatever address the proxy list
+ * lets it claim. With the redirect loop closed (#221) a cookie-less walk
+ * now costs one slot of the network ceiling, not one of five.
  */
 final class IssueWaitingRoomTicket
 {
-    private const IP_CAP = 5;
+    private const DEFAULT_CLIENT_CAP = 5;
+
+    private const DEFAULT_IP_CAP = 200;
 
     public function __construct(private readonly WaitingRoomStore $store) {}
 
@@ -61,7 +85,7 @@ final class IssueWaitingRoomTicket
         $cookieTicketId = TicketCookie::parse(is_string($rawCookie) ? $rawCookie : null);
 
         if ($cookieTicketId !== null && $this->isKnown($brandId, $cookieTicketId)) {
-            return $this->ticketFor($brandId, $cookieTicketId);
+            return $this->ticketFor($brandId, $cookieTicketId, null);
         }
 
         $userId = $request->user()?->getAuthIdentifier();
@@ -71,33 +95,91 @@ final class IssueWaitingRoomTicket
             $existing = $this->store->ticketForUser($brandId, $userId);
 
             if ($existing !== null && $this->isKnown($brandId, $existing)) {
-                return $this->ticketFor($brandId, $existing);
+                return $this->ticketFor($brandId, $existing, null);
             }
         }
 
-        $ipHash = hash('sha256', $request->ip() ?? '');
+        // The network first, then the browser. The network is charged for
+        // a browser that brought no valid cookie AND for a remembered
+        // browser's first ticket of each hour: the cookie has no issue time
+        // and no server-side record, so without that charge a stock of
+        // cookies minted ahead would bypass the ceiling. Asked before the
+        // browser is counted, so a network refusal leaves the browser's
+        // window unopened and the next try is charged again. A client id is
+        // minted only here, after the ceiling let the request through —
+        // never in cases 1 and 2, which charge nothing.
+        $rawClient = $request->cookie(ClientCookie::NAME);
+        $clientId = ClientCookie::parse($brandId, is_string($rawClient) ? $rawClient : null);
+        $issuedClientId = null;
 
-        if ($this->store->incrementIpAttempts($brandId, $ipHash) > self::IP_CAP) {
-            $this->refuse($this->store->ipWindowResetsIn($brandId, $ipHash));
+        if ($clientId === null || ! $this->store->clientWindowIsOpen($brandId, $clientId)) {
+            $this->chargeNetwork($brandId, $request);
+        }
+
+        if ($clientId === null) {
+            $clientId = $issuedClientId = (string) Str::ulid();
+        }
+
+        if ($this->store->incrementClientAttempts($brandId, $clientId) > $this->configuredCap('commerce.waiting_room.client_cap', self::DEFAULT_CLIENT_CAP)) {
+            $this->refuse($brandId, 'client', $this->store->clientWindowResetsIn($brandId, $clientId));
         }
 
         $ticketId = (string) Str::ulid();
         $this->store->enqueue($brandId, $ticketId, $request->fullUrl(), $userId);
 
-        return $this->ticketFor($brandId, $ticketId);
+        return $this->ticketFor($brandId, $ticketId, $issuedClientId);
     }
 
     /**
-     * The refusal the per-IP cap answers with. `Retry-After` is the
-     * seconds the counter's window still has to run, which is exactly when
-     * a new ticket becomes available again, and the message repeats it in
-     * words so the rendered page says the same thing the header does.
+     * One slot of the network ceiling for this request's address, or the
+     * `ip` refusal once the ceiling is spent. Concurrent first tickets of
+     * one browser may each be charged here; that errs towards the network,
+     * which is the safe side.
      */
-    private function refuse(int $retryAfter): never
+    private function chargeNetwork(string $brandId, Request $request): void
     {
+        $ipHash = hash('sha256', $request->ip() ?? '');
+
+        if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
+            $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
+        }
+    }
+
+    /**
+     * A cap from config, or its default when the value is zero or not an
+     * integer — a zero cap would refuse every visitor, and a non-numeric
+     * env var casts to exactly that (`HostedPaymentProbe::configuredOrDefault()`).
+     */
+    private function configuredCap(string $key, int $fallback): int
+    {
+        $value = config($key);
+
+        return is_int($value) && $value > 0 ? $value : $fallback;
+    }
+
+    /**
+     * The refusal either cap answers with. `Retry-After` is the seconds the
+     * spent counter's window still has to run, which is exactly when a new
+     * ticket becomes available again, and the message repeats it in words
+     * so the rendered page says the same thing the header does.
+     *
+     * Every refusal is counted on `waiting_room_tickets_refused_total` by
+     * brand and cap and logged as a warning. The log line carries the cap
+     * and the wait only: `RequestContext` adds brand and route, and the
+     * address (raw or hashed) and the client id never go in. `Metrics`
+     * reports a storage failure itself, so counting cannot turn a 429
+     * into a 500.
+     *
+     * @param  'client'|'ip'  $cap
+     */
+    private function refuse(string $brandId, string $cap, int $retryAfter): never
+    {
+        app(Metrics::class)->increment('waiting_room_tickets_refused_total', ['brand' => BrandSlugs::of($brandId), 'cap' => $cap]);
+        Log::warning('Waiting room refused a new ticket.', ['cap' => $cap, 'retry_after' => $retryAfter]);
+
         abort(
             Response::HTTP_TOO_MANY_REQUESTS,
-            $this->waitMessage($retryAfter),
+            $this->waitMessage($cap, $retryAfter),
             ['Retry-After' => (string) $retryAfter],
         );
     }
@@ -106,19 +188,25 @@ final class IssueWaitingRoomTicket
      * Whole minutes once the wait is a minute or more — a visitor reads
      * "about 47 minutes" and knows what to do with it, where "2820
      * seconds" is arithmetic homework. Under a minute it stays in seconds
-     * rather than rounding up to a minute that has already passed.
+     * rather than rounding up to a minute that has already passed. The
+     * keys are spelled out per cap, not assembled, so the catalog scanner
+     * and a reader both see every sentence whole.
      */
-    private function waitMessage(int $retryAfter): string
+    private function waitMessage(string $cap, int $retryAfter): string
     {
         if ($retryAfter < 60) {
             return trans_choice(
-                'The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about a second.|The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about :count seconds.',
+                $cap === 'client'
+                    ? 'The waiting room has handed out every ticket it can for this browser in the past hour. Please try again in about a second.|The waiting room has handed out every ticket it can for this browser in the past hour. Please try again in about :count seconds.'
+                    : 'The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about a second.|The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about :count seconds.',
                 max(1, $retryAfter),
             );
         }
 
         return trans_choice(
-            'The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about a minute.|The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about :count minutes.',
+            $cap === 'client'
+                ? 'The waiting room has handed out every ticket it can for this browser in the past hour. Please try again in about a minute.|The waiting room has handed out every ticket it can for this browser in the past hour. Please try again in about :count minutes.'
+                : 'The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about a minute.|The waiting room has handed out every ticket it can for your network in the past hour. Please try again in about :count minutes.',
             (int) ceil($retryAfter / 60),
         );
     }
@@ -128,12 +216,13 @@ final class IssueWaitingRoomTicket
         return $this->store->isAdmitted($brandId, $ticketId) || $this->store->positionOf($brandId, $ticketId) !== null;
     }
 
-    private function ticketFor(string $brandId, string $ticketId): WaitingRoomTicket
+    private function ticketFor(string $brandId, string $ticketId, ?string $issuedClientId): WaitingRoomTicket
     {
         return new WaitingRoomTicket(
             id: $ticketId,
             position: $this->store->positionOf($brandId, $ticketId),
             isAdmitted: $this->store->isAdmitted($brandId, $ticketId),
+            issuedClientId: $issuedClientId,
         );
     }
 }

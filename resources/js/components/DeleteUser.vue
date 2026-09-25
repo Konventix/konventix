@@ -17,8 +17,19 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 
-const passwordInput = useTemplateRef('passwordInput');
+const deleteForm = useTemplateRef('deleteForm');
+
+/**
+ * Scoped: the dialog opens on the profile page, whose own fields could one
+ * day include a `password`. A failed submit looks for the first refused
+ * field inside the dialog's own form only — the dialog traps focus, and a
+ * document-wide lookup could pick a field behind it (#180). Through
+ * `focusFirstInvalid()` rather than a direct `focus()`, so focus moves after
+ * the error has rendered and the field is read out with it.
+ */
+const passwordField = useFormField('password', { scope: 'delete-account' });
 </script>
 
 <template>
@@ -53,12 +64,14 @@ const passwordInput = useTemplateRef('passwordInput');
                     <Form
                         v-bind="ProfileController.destroy.form()"
                         reset-on-success
-                        @error="() => passwordInput?.focus()"
+                        ref="deleteForm"
+                        @error="focusFirstInvalid(deleteForm?.$el ?? null)"
                         :options="{
                             preserveScroll: true,
                         }"
                         class="space-y-6"
                         v-slot="{ errors, processing, reset, clearErrors }"
+                        novalidate
                     >
                         <DialogHeader class="space-y-3">
                             <DialogTitle>{{
@@ -76,16 +89,20 @@ const passwordInput = useTemplateRef('passwordInput');
                         </DialogHeader>
 
                         <div class="grid gap-2">
-                            <Label for="password" class="sr-only">{{
+                            <Label :for="passwordField.id" class="sr-only">{{
                                 $t('Password')
                             }}</Label>
                             <PasswordInput
-                                id="password"
+                                v-bind="
+                                    passwordField.inputAttrs(errors.password)
+                                "
                                 name="password"
-                                ref="passwordInput"
                                 :placeholder="$t('Password')"
                             />
-                            <InputError :message="errors.password" />
+                            <InputError
+                                :id="passwordField.errorId"
+                                :message="errors.password"
+                            />
                         </div>
 
                         <DialogFooter class="gap-2">

@@ -78,7 +78,23 @@ scalars and ULIDs, which is exactly what the rule asks for.
   application's default mailer share one budget, whose day is a UTC day
   (Round 4 Task 24, D-MSG-10) — one mailbox account, one day, so brands in
   different zones cannot count overlapping days against it. In-app and
-  push never wait; `urgent` bypasses the hold but still counts. Observed as
+  push never wait; `urgent` bypasses the hold but still counts — except for
+  a `bulk` send (`SendMessageRequest::$bulk`, #354, stored on the row), one
+  mail of a fan-out such as an announcement's wave: it waits for the
+  quota even when urgent, and may use only `bulk_share` of each window
+  (`MAIL_QUOTA_BULK_SHARE`, default 0.7, clamped to 0.1..1.0; limits
+  floored, never below one), so transactional mail keeps the rest of the
+  budget (operator decision 2026-09-24). A bulk mail is never queued at
+  accept time: `SendMessage` writes it `held` under `mail_quota`, due at
+  once (unless the digest window holds it anyway), and the every-minute
+  flush sweep paces it — the counter only moves once a worker has sent a
+  mail, so an accept-time check would read the same empty counter for a
+  whole wave, while the sweep reserves its own releases per run, starting
+  each budget's tally at the mail still `queued` from earlier runs
+  (`MailQuota::inFlight()`, rows touched within two hours) so a slow or
+  backing-off transport does not let the next run release more. The sweep
+  checks a bulk row against the share, and a digest that coalesces a bulk
+  row is bulk too. Observed as
   `mail_quota_held_total`, `mail_quota_used` and `mail_quota_limit` (per
   brand and window, every brand on every scrape) and the
   `KonventixMailQuotaExhausted` alert (ADR-0059).
@@ -199,7 +215,16 @@ scalars and ULIDs, which is exactly what the rule asks for.
   `attachments` (a list of `{disk, path, as, mime}`, what actually rode on the
   envelope — `SendMessage::log()` writes it from the request's attachment
   collection) and `resent_from_id`, set on a resend's fresh row to point back
-  at the record an operator resent.
+  at the record an operator resent. Since #354 also `status_reason` — the
+  refusal code of a refused row (`preferences`, `suppression_list`,
+  `undeliverable_address`, the `reasonCode` `MessageSuppressed` carries),
+  null for a row that was not refused — `correlation_key` (string 64, indexed
+  with `recipient_id`), grouping the rows of one wave (`entry:<id>` for an
+  announcement; null for a single send), and `bulk` (Mail quota above). A
+  refusal for an address that can never receive mail (a reserved-TLD
+  placeholder, #293) is logged `skipped`, not `suppressed`: it is neither a
+  choice nor a list entry, and nothing about it changes by waiting; the other
+  two refusals stay `suppressed`.
   The operator console (ADR-0048 decision 6, `/admin/messages`, gated
   `ViewMessageLog`) is the screen this exists for: an index filtered by
   brand/status/channel/template and searched by recipient email, and a detail
@@ -217,7 +242,8 @@ scalars and ULIDs, which is exactly what the rule asks for.
   row's `resent_from_id` links it to the one it came from. `urgent: true` on a
   resend, so it bypasses digest/quiet-hours holds rather than joining an
   unrelated window. Refuses (`LogicException`, mapped to a redirect with
-  errors) a record still `Queued`/`Held` — nothing to resend yet.
+  errors) a record still `Queued`/`Held` — nothing to resend yet — and a
+  `Skipped` one, whose address can never receive the resend either.
 - **Two forms of attachment** (ADR-0061, narrowing the disk-only contract
   this module deliberately drew at Slice 2): `AttachmentData`'s constructor
   accepts either a disk and a path, or inline `content` capped at 64 KiB —
@@ -295,7 +321,7 @@ maintains from them.
 | `UserRegistered` | Identity | Seed the recipient read model — ULID, display name, locale |
 | `UserProfileUpdated` | Identity | Keep display name, locale and timezone current for rendering |
 | `UserAnonymized` | Identity | Drop the recipient read model entry |
-| `AnnouncementPublished` | Content | Intent event (ADR-0041 point 8, D-CNT-08): fan out to every account on the `content.announcements` topic; urgent bypasses digests and quiet hours |
+| `AnnouncementPublished` | Content | Intent event (ADR-0041 point 8, D-CNT-08): fan out to the announcement's notification audience — the brand's members (Identity's `Contracts\BrandAudience`), the event's confirmed registrants (Registration's `Contracts\RegisteredAudience`) or its assigned ticket holders (Admission's `Contracts\AdmittedAudience`), the last two narrowed to the brand's active members (`BrandAudience::activeMembersAmong()`); an empty event-based set logs a warning; no event (refused by the editor) → all members and a warning as a defensive net (#102) — once per entry, on the `content.announcements` topic; urgent bypasses digests and quiet hours, never the mail quota (`bulk`, #354) |
 | `DunningLevelRaised` | Commerce | Intent event (ADR-0041 point 8): mail the billing contact a payment reminder on the non-suppressible `commerce.dunning` topic |
 | `BrandCreated` | Platform | Seed the brand read model — name, canonical domain, sender identity |
 | `BrandThemeUpdated` | Platform | Refresh the tokens used to render branded mail |
@@ -325,9 +351,18 @@ notice` — Content and Commerce declare only the event, Messaging owns the
 template), one is the coalesced-hold carrier, and one is operator-only and
 never reachable from a domain event.
 
+`messaging.announcement` carries the title and the `/news/{slug}` link, and
+— when the editor switched on "full text by mail" and the event brings a
+`body` (#354) — the entry's plain text as `paragraphs` (paragraphs split on
+blank lines, lines within them; `Announcements\AnnouncementPayloadFactory`,
+shared with the test send). The template prints each line with `{{ }}`, so
+Blade escapes it and the default stays guard-legal; the loop sits inside
+`@isset ($paragraphs)` because a row held or resent from before the key
+existed re-renders from its stored payload.
+
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
-| `messaging.announcement` | `Listeners\SendAnnouncementNotifications` on `AnnouncementPublished` (Content) | Every known recipient (fan-out; per-brand narrowing waits on an Identity signal, TODO.md) | `content.announcements` |
+| `messaging.announcement` | `Listeners\SendAnnouncementNotifications` on `AnnouncementPublished` (Content) | The announcement's notification audience (#102): every active member of the announcing brand (Identity's `BrandAudience`), the confirmed registrants of its event (`RegisteredAudience`) or the event's assigned ticket holders (`AdmittedAudience`), the last two narrowed to the brand's active members, an empty result logged; no event (refused by the editor) → all members and a warning as a defensive net. Once per entry (`correlation_key = entry:<id>`; a replayed event or unpublish → publish re-notifies nobody); a member missing from the recipient read model is skipped with a warning | `content.announcements` |
 | `messaging.dunning-notice` | `Listeners\SendDunningNotice` on `DunningLevelRaised` (Commerce) | The invoice's billing contact, by address (no account required) | `commerce.dunning` |
 | `messaging.digest` | `Actions\FlushHeldMessages`, run by the `messaging:flush-held` sweep, coalescing a recipient/channel's due holds into one send | The recipient whose held sends coalesced | — (meta; carries the coalesced topics' own subjects and links, not one of its own) |
 | `messaging.test-mail` | `Actions\SendTestMail`, the "Send test mail to me" button on the mail-settings edit page | The signed-in operator's own account email | — (never a domain event, gated `ManageSenderIdentity`) |

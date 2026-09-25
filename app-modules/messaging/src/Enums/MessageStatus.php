@@ -24,4 +24,15 @@ enum MessageStatus: string
      * declined to send.
      */
     case Suppressed = 'suppressed';
+
+    /**
+     * Never attempted, because the address can never receive it (#354) —
+     * today a reserved-TLD placeholder such as `…@pending.invalid` (#293).
+     * Differs from `Suppressed`, which is a choice (preferences) or a
+     * deliverability fact the suppression list records: nothing about a
+     * skipped row can change by waiting or by lifting an entry, so a resend
+     * is refused. `MessageSuppressed` still fires, with the reason in
+     * `status_reason`.
+     */
+    case Skipped = 'skipped';
 }

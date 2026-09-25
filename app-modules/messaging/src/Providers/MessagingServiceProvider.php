@@ -237,6 +237,10 @@ class MessagingServiceProvider extends ModuleServiceProvider
     {
         $registry = $this->app->make(TemplateRegistry::class);
 
+        // The full text (#354) prints as escaped paragraphs of lines. The
+        // loop sits inside `@isset`: a row held (digest, quiet hours, quota)
+        // or resent from before the paragraphs existed is re-rendered from
+        // its stored payload, which has no such key.
         $registry->register(new MessageTemplate(
             key: 'messaging.announcement',
             subjects: [
@@ -246,12 +250,30 @@ class MessagingServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Neue Ankündigung: <strong>{{ $title }}</strong></p>
+                    @isset ($paragraphs)
+                    @foreach ($paragraphs as $paragraph)
+                    <p>
+                    @foreach ($paragraph as $line)
+                    {{ $line }}<br>
+                    @endforeach
+                    </p>
+                    @endforeach
+                    @endisset
                     @if ($url)
                     <p><a href="{{ $url }}">Zum Beitrag</a></p>
                     @endif
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>New announcement: <strong>{{ $title }}</strong></p>
+                    @isset ($paragraphs)
+                    @foreach ($paragraphs as $paragraph)
+                    <p>
+                    @foreach ($paragraph as $line)
+                    {{ $line }}<br>
+                    @endforeach
+                    </p>
+                    @endforeach
+                    @endisset
                     @if ($url)
                     <p><a href="{{ $url }}">Read the article</a></p>
                     @endif
@@ -261,6 +283,10 @@ class MessagingServiceProvider extends ModuleServiceProvider
             sample: [
                 'title' => 'Neue Programmpunkte veröffentlicht',
                 'url' => 'https://sxlan.example/news/neue-programmpunkte',
+                'paragraphs' => [
+                    ['Die Türen öffnen um 12 Uhr.'],
+                    ['Bring dein Netzwerkkabel mit.', 'Strom gibt es am Platz.'],
+                ],
             ],
         ));
 

@@ -19,11 +19,42 @@ return [
     | (REDIS_WAITING_ROOM_DB), separate from cache and sessions, so a
     | flush of one never drops the other.
     |
+    | The caps on new tickets (#133): `client_cap` per browser — the signed
+    | `wr_client` cookie — is the real limit. `ip_cap` is only a ceiling,
+    | charged for cookie-less arrivals and each browser's first ticket of
+    | the hour, sized for a LAN party behind one NAT address: about twice
+    | the attendees behind it (phones and PCs, private windows). Both count
+    | per brand in a fixed one-hour window from the first arrival. Every
+    | browser window is opened by a network charge, so the effective bound
+    | per address is `ip_cap × client_cap` new tickets an hour (200 × 5 =
+    | 1,000 by default) — size the ceiling with that product in mind. A zero or
+    | non-numeric value falls back to the default in code, as the sweeps
+    | below do, because a zero cap would refuse every visitor.
+    |
     */
 
     'waiting_room' => [
         'store' => env('WAITING_ROOM_STORE', 'redis'),
         'connection' => 'waiting-room',
+        'client_cap' => (int) env('WAITING_ROOM_CLIENT_CAP', 5),
+        'ip_cap' => (int) env('WAITING_ROOM_IP_CAP', 200),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | PSP Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | #178: `rate_limit` is how many webhook calls one provider may receive
+    | from one source address per minute (`WebhookThrottle`). It is a ceiling
+    | on abuse and never a shaper of PSP traffic: a provider replaying a
+    | backlog must not be turned away, so raise it rather than lower it. A
+    | zero or non-numeric value falls back to the default of 120 in code.
+    |
+    */
+
+    'webhooks' => [
+        'rate_limit' => (int) env('COMMERCE_WEBHOOK_RATE_LIMIT', 120),
     ],
 
     /*

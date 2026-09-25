@@ -2,6 +2,7 @@
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useFormField } from '@/composables/useFormField';
 
 /**
  * The billing-address block of the cart page's step one (#4).
@@ -21,8 +22,10 @@ import { Label } from '@/components/ui/label';
  * on the page, which is what sends them.
  *
  * Each error is linked to its field with `aria-invalid` +
- * `aria-describedby` (ADR-0055, `.ai/rules/js.md`): this is the public
- * purchase flow, where an unlinked error is the thing the rule exists for.
+ * `aria-describedby` through `useFormField` under the posted name (ADR-0055,
+ * #180, `.ai/rules/js.md`): this is the public purchase flow, where an
+ * unlinked error is the thing the rule exists for. The page's `choose()`
+ * moves focus to the first refused field when `/cart/choose` sends them back.
  */
 const addressLine = defineModel<string>('addressLine', { required: true });
 const postalCode = defineModel<string>('postalCode', { required: true });
@@ -32,6 +35,13 @@ const countryCode = defineModel<string>('countryCode', { required: true });
 defineProps<{
     errors: Record<string, string>;
 }>();
+
+const fields = {
+    billingAddressLine: useFormField('billingAddressLine'),
+    billingPostalCode: useFormField('billingPostalCode'),
+    billingCity: useFormField('billingCity'),
+    billingCountryCode: useFormField('billingCountryCode'),
+};
 </script>
 
 <template>
@@ -40,78 +50,72 @@ defineProps<{
             {{ $t('Orders over 250 € need a billing address on the invoice.') }}
         </p>
         <div class="grid gap-2">
-            <Label for="billingAddressLine">{{
+            <Label :for="fields.billingAddressLine.id">{{
                 $t('Street and number')
             }}</Label>
             <Input
-                id="billingAddressLine"
+                v-bind="
+                    fields.billingAddressLine.inputAttrs(
+                        errors.billingAddressLine,
+                    )
+                "
                 v-model="addressLine"
                 autocomplete="street-address"
-                :aria-invalid="errors.billingAddressLine ? true : undefined"
-                :aria-describedby="
-                    errors.billingAddressLine
-                        ? 'billingAddressLine-error'
-                        : undefined
-                "
             />
             <InputError
-                id="billingAddressLine-error"
+                :id="fields.billingAddressLine.errorId"
                 :message="errors.billingAddressLine"
             />
         </div>
         <div class="grid grid-cols-3 gap-2">
             <div class="grid gap-2">
-                <Label for="billingPostalCode">{{ $t('Postal code') }}</Label>
+                <Label :for="fields.billingPostalCode.id">{{
+                    $t('Postal code')
+                }}</Label>
                 <Input
-                    id="billingPostalCode"
+                    v-bind="
+                        fields.billingPostalCode.inputAttrs(
+                            errors.billingPostalCode,
+                        )
+                    "
                     v-model="postalCode"
                     autocomplete="postal-code"
-                    :aria-invalid="errors.billingPostalCode ? true : undefined"
-                    :aria-describedby="
-                        errors.billingPostalCode
-                            ? 'billingPostalCode-error'
-                            : undefined
-                    "
                 />
                 <InputError
-                    id="billingPostalCode-error"
+                    :id="fields.billingPostalCode.errorId"
                     :message="errors.billingPostalCode"
                 />
             </div>
             <div class="col-span-2 grid gap-2">
-                <Label for="billingCity">{{ $t('City') }}</Label>
+                <Label :for="fields.billingCity.id">{{ $t('City') }}</Label>
                 <Input
-                    id="billingCity"
+                    v-bind="fields.billingCity.inputAttrs(errors.billingCity)"
                     v-model="city"
                     autocomplete="address-level2"
-                    :aria-invalid="errors.billingCity ? true : undefined"
-                    :aria-describedby="
-                        errors.billingCity ? 'billingCity-error' : undefined
-                    "
                 />
                 <InputError
-                    id="billingCity-error"
+                    :id="fields.billingCity.errorId"
                     :message="errors.billingCity"
                 />
             </div>
         </div>
         <div class="grid gap-2">
-            <Label for="billingCountryCode">{{ $t('Country code') }}</Label>
+            <Label :for="fields.billingCountryCode.id">{{
+                $t('Country code')
+            }}</Label>
             <Input
-                id="billingCountryCode"
+                v-bind="
+                    fields.billingCountryCode.inputAttrs(
+                        errors.billingCountryCode,
+                    )
+                "
                 v-model="countryCode"
                 autocomplete="country"
                 maxlength="2"
                 class="max-w-24 uppercase"
-                :aria-invalid="errors.billingCountryCode ? true : undefined"
-                :aria-describedby="
-                    errors.billingCountryCode
-                        ? 'billingCountryCode-error'
-                        : undefined
-                "
             />
             <InputError
-                id="billingCountryCode-error"
+                :id="fields.billingCountryCode.errorId"
                 :message="errors.billingCountryCode"
             />
         </div>

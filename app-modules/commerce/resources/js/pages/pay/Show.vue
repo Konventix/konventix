@@ -11,6 +11,7 @@ import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
@@ -71,6 +72,8 @@ const props = defineProps<Props>();
 // Inertia shares it on `errors.account` for the page that follows.
 const page = usePage();
 const accountError = computed(() => page.props.errors.account);
+// #180: the refusal is about the button group, which names it.
+const accountField = useFormField('account', { scope: 'pay-show' });
 
 /**
  * A visible, explained time limit rather than a ticking counter
@@ -255,9 +258,7 @@ const lastAttemptFailed = computed(
                     v-if="props.accounts.length > 0"
                     role="group"
                     :aria-label="$t('Payment options')"
-                    :aria-describedby="
-                        accountError ? 'pay-show-account-error' : undefined
-                    "
+                    :aria-describedby="accountField.describedBy(accountError)"
                     class="flex flex-col items-start gap-2"
                 >
                     <Button
@@ -286,15 +287,10 @@ const lastAttemptFailed = computed(
                         }}
                     </p>
 
-                    <!--
-                        The refusal is linked to the control it is about
-                        (.ai/rules/js.md): `InputError` carries no `id` prop
-                        of its own yet, so the id sits on the wrapper the
-                        button group points at (review 6 parked nit D).
-                    -->
-                    <div id="pay-show-account-error">
-                        <InputError :message="accountError" />
-                    </div>
+                    <InputError
+                        :id="accountField.errorId"
+                        :message="accountError"
+                    />
                 </div>
             </template>
         </template>

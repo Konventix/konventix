@@ -24,11 +24,15 @@
 // even *view*, so there is no page to scrape them off of before one).
 //
 // Every request also carries a per-arrival `X-Forwarded-For` (see
-// `forwardedForHeader()`): `IssueWaitingRoomTicket::IP_CAP` refuses a
-// sixth *new* ticket from the same source IP inside its rolling window —
-// a deliberate anti-abuse guard against one visitor flooding the queue
-// with fake arrivals — and every k6 VU shares this container's one real
-// IP. Iterations 1–3 (task-14-report.md) missed this and mis-attributed
+// `forwardedForHeader()`). It was needed for the old cap of five new
+// tickets per source IP, since every k6 VU shares this container's one
+// real IP. Since #133 the cap is per browser (the signed `wr_client`
+// cookie), with a ceiling of 200 an hour per address for arrivals that
+// bring no such cookie — and k6 empties each VU's cookie jar between
+// iterations, so every arrival here is one of those. The header is
+// therefore still what spreads a thousand arrivals across addresses.
+// #133's third acceptance criterion, a run without it, belongs to #171.
+// Iterations 1–3 (task-14-report.md) missed the old cap and mis-attributed
 // the resulting wall of 429s to raw concurrency limits; a synthetic,
 // per-arrival forwarded-for address is exactly what a real reverse proxy
 // hands the app for 1,000 different visitors, and `TRUSTED_PROXIES`
@@ -59,7 +63,8 @@ http.setResponseCallback(http.expectedStatuses(200, 302));
 
 // Iteration 4 (task-14-report.md) found and fixed a real bug — every k6 VU
 // shares this container's one source IP, and `IssueWaitingRoomTicket`'s
-// per-IP cap (five new tickets) refused nearly all of them; the
+// per-IP cap of that time (five new tickets; per browser since #133)
+// refused nearly all of them; the
 // `X-Forwarded-For` header above fixes that for good. But fixing it
 // exposed the box's other, genuine limit underneath: 1,000 *concurrently
 // open* connections against this single-process FrankenPHP/Octane dev

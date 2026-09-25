@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Konventix\Content\Database\Factories\ContentEntryFactory;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
@@ -34,6 +35,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property PublicationState $state
  * @property Audience $audience
  * @property Urgency|null $urgency
+ * @property bool $mail_full_text
+ * @property NotificationAudience $notification_audience
  * @property Carbon|null $published_at
  * @property bool $comments_enabled
  * @property Carbon|null $created_at
@@ -57,6 +60,8 @@ class ContentEntry extends Model
         'state',
         'audience',
         'urgency',
+        'mail_full_text',
+        'notification_audience',
         'published_at',
         'comments_enabled',
     ];
@@ -85,6 +90,18 @@ class ContentEntry extends Model
     }
 
     /**
+     * The plain text that travels with the announcement's mail, or null when
+     * the mail carries only the title and the link (#354): the editor's
+     * full-text switch is off, or there is no text to send. One rule for the
+     * wave (`PublishEntry::announce()`) and for the console's test send, so
+     * the test is the later mail.
+     */
+    public function mailBody(): ?string
+    {
+        return $this->mail_full_text && trim((string) $this->body) !== '' ? $this->body : null;
+    }
+
+    /**
      * @return HasMany<ContentComment, $this>
      */
     public function comments(): HasMany
@@ -102,6 +119,8 @@ class ContentEntry extends Model
             'state' => PublicationState::class,
             'audience' => Audience::class,
             'urgency' => Urgency::class,
+            'mail_full_text' => 'boolean',
+            'notification_audience' => NotificationAudience::class,
             'published_at' => 'datetime',
             'comments_enabled' => 'boolean',
         ];

@@ -49,3 +49,20 @@ function identityCallbackFrom(object $test, string $steamId, ?string $nonce = 'n
     return $test->withSession(['identity.social.steam.nonce' => $nonce])
         ->get('http://localhost/auth/steam/callback?'.http_build_query($query));
 }
+
+/**
+ * Steam proves who somebody is and tells us nothing else — no email, and
+ * (without a Web API key) not even a name. So a signup that starts at Steam
+ * still has to ask, and the account it produces has no password at all.
+ * Shared by SocialSignupTest and SignupPolicyConsentTest.
+ */
+function identityPendingSteamSignup(array $overrides = []): array
+{
+    return array_merge([
+        'provider' => 'steam',
+        'providerUserId' => '76561198000000900',
+        'nickname' => 'gaben',
+        'avatarUrl' => null,
+        'email' => null,
+    ], $overrides);
+}

@@ -9,10 +9,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/datetime';
 import {
+    index as messagesIndex,
     show as showMessage,
     resend as resendMessage,
 } from '@/routes/admin/messages';
-import { channelLabel, messageStatusLabel } from '../../../lib/labels';
+import {
+    channelLabel,
+    messageStatusLabel,
+    messageStatusReasonLabel,
+} from '../../../lib/labels';
 
 type MessageDetail = Konventix.Messaging.Data.MessageLogDetailData;
 
@@ -28,7 +33,11 @@ function statusVariant(
     return status === 'failed' ? 'destructive' : 'secondary';
 }
 
-const inFlight = ['queued', 'held'];
+/**
+ * No resend for a message still on its way, nor for one skipped because its
+ * address can never receive mail (#354) — a fresh copy would be skipped too.
+ */
+const noResend = ['queued', 'held', 'skipped'];
 const isSuppressed = computed(() => props.message.status === 'suppressed');
 
 function resend(): void {
@@ -73,7 +82,7 @@ function resend(): void {
                 messageStatusLabel(message.status)
             }}</Badge>
             <Button
-                v-if="!inFlight.includes(message.status)"
+                v-if="!noResend.includes(message.status)"
                 variant="outline"
                 :disabled="isSuppressed"
                 @click="resend"
@@ -126,6 +135,35 @@ function resend(): void {
                         <dd class="font-mono text-xs">
                             {{ message.providerMessageId ?? '—' }}
                         </dd>
+                        <template v-if="message.statusReason">
+                            <dt class="text-text-muted">{{ $t('Reason') }}</dt>
+                            <dd>
+                                {{
+                                    messageStatusReasonLabel(
+                                        message.statusReason,
+                                    )
+                                }}
+                            </dd>
+                        </template>
+                        <template v-if="message.correlationKey">
+                            <dt class="text-text-muted">{{ $t('Wave') }}</dt>
+                            <dd>
+                                <a
+                                    :href="
+                                        messagesIndex({
+                                            query: {
+                                                correlation:
+                                                    message.correlationKey,
+                                                brand: 'all',
+                                            },
+                                        }).url
+                                    "
+                                    class="font-mono text-xs underline-offset-4 hover:underline"
+                                >
+                                    {{ message.correlationKey }}
+                                </a>
+                            </dd>
+                        </template>
                         <template v-if="message.resentFromId">
                             <dt class="text-text-muted">
                                 {{ $t('Resent from') }}

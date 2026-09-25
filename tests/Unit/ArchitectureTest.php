@@ -93,9 +93,12 @@ it('never imports another module internals across a boundary', function (): void
             // `ModuleServiceProvider::registerMessageTopics()`'s own hook —
             // ADR-0048 point 3 is the first module besides Messaging to use
             // it) and the `Channel` enum a topic declaration needs to name
-            // its default channels. Models stay forbidden: no module may
-            // touch Messaging's log/settings tables.
-            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Data', 'Templates', 'Topics', 'Enums'], true)) {
+            // its default channels, and `Contracts\BrandAudience`,
+            // `Contracts\RegisteredAudience`, `Contracts\AdmittedAudience`,
+            // the consumer-owned audience contracts Identity, Registration
+            // and Admission bind (#354, #102). Models stay forbidden: no
+            // module may touch Messaging's log/settings tables.
+            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts'], true)) {
                 continue;
             }
 

@@ -6,6 +6,7 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
 import { consentListSignature } from '../pay/confirmation';
@@ -52,6 +53,9 @@ const page = usePage();
 const accountError = computed(() => page.props.errors.account);
 const consentError = computed(() => page.props.errors.accept_terms);
 
+// #180: a refused account is about the order button, which names it.
+const accountField = useFormField('account', { scope: 'cart-confirm' });
+
 const acceptTerms = ref(false);
 const placing = ref(false);
 
@@ -72,7 +76,11 @@ function checkout(): void {
     router.post(
         props.startUrl,
         { account: props.account.id, accept_terms: acceptTerms.value },
-        { onFinish: () => (placing.value = false) },
+        {
+            // A refused `accept_terms` lands on the consent box.
+            onError: () => focusFirstInvalid(),
+            onFinish: () => (placing.value = false),
+        },
     );
 }
 </script>
@@ -138,7 +146,11 @@ function checkout(): void {
         </template>
 
         <div class="flex flex-col items-start gap-2">
-            <Button :disabled="placing || !canCheckout" @click="checkout()">
+            <Button
+                :disabled="placing || !canCheckout"
+                :aria-describedby="accountField.describedBy(accountError)"
+                @click="checkout()"
+            >
                 <CreditCard class="size-4" />
                 {{ orderWithObligationToPay() }}
             </Button>
@@ -151,7 +163,7 @@ function checkout(): void {
                 {{ $t('Confirm the documents above to place your order.') }}
             </p>
 
-            <InputError :message="accountError" />
+            <InputError :id="accountField.errorId" :message="accountError" />
 
             <Link
                 :href="props.backUrl"

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import twoFactor from '@/routes/two-factor';
 import {
     becameEnabled,
@@ -22,6 +23,9 @@ const props = defineProps<{
 }>();
 
 const qrCodeSvg = ref<string | null>(null);
+
+// Scoped: the sign-in challenge page has a `code` field of its own.
+const codeField = useFormField('code', { scope: 'two-factor' });
 
 /**
  * The recovery codes are never fetched on mount and never listed on the page:
@@ -120,19 +124,19 @@ watch(
                 :options="{ preserveScroll: true }"
                 v-slot="{ errors, processing }"
                 class="flex flex-col gap-2"
+                novalidate
+                @error="focusFirstInvalid()"
             >
-                <Label for="two_factor_code">{{
-                    $t('Confirmation code')
-                }}</Label>
+                <Label :for="codeField.id">{{ $t('Confirmation code') }}</Label>
                 <Input
-                    id="two_factor_code"
+                    v-bind="codeField.inputAttrs(errors.code)"
                     name="code"
                     inputmode="numeric"
                     autocomplete="one-time-code"
                     class="max-w-40"
                     :placeholder="$t('Code')"
                 />
-                <InputError :message="errors.code" />
+                <InputError :id="codeField.errorId" :message="errors.code" />
                 <Button
                     type="submit"
                     class="w-fit"

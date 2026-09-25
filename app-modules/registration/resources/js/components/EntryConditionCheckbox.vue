@@ -1,11 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
-import {
-    entryConditionDescribedBy,
-    entryConditionErrorId,
-    entryConditionHintId,
-    entryConditionInputId,
-} from './entryConditions';
+import { useFormField } from '@/composables/useFormField';
+import { ENTRY_CONDITION_SCOPE } from './entryConditions';
 import type { EntryConditionField } from './entryConditions';
 
 /**
@@ -18,7 +15,8 @@ import type { EntryConditionField } from './entryConditions';
  *   truncated sentence with the rest behind a link — somebody who cannot
  *   read what they are agreeing to has not agreed to it.
  * - the document hint and the error are named by `aria-describedby`, and
- *   the input carries `aria-invalid` when it was refused.
+ *   the input carries `aria-invalid` when it was refused — through
+ *   `useFormField` (#180), the ids `entry-condition-<id>[-hint|-error]`.
  * - a native `<input type="checkbox">` rather than the shadcn control: the
  *   form posts through Inertia's `<Form>` with plain field names, and a
  *   button-with-a-role is one indirection too many on the page where a
@@ -40,6 +38,17 @@ const props = withDefaults(
     { error: null, disabled: false, name: undefined },
 );
 
+/**
+ * Computed, because the preview re-renders one component while the operator
+ * edits the condition it shows. The hint is named only when it renders.
+ */
+const field = computed(() =>
+    useFormField(props.condition.id, {
+        scope: ENTRY_CONDITION_SCOPE,
+        hint: Boolean(props.condition.documentHint),
+    }),
+);
+
 const emit = defineEmits<{ 'update:modelValue': [boolean] }>();
 
 function onChange(event: Event): void {
@@ -50,38 +59,28 @@ function onChange(event: Event): void {
 <template>
     <div class="flex items-start gap-3">
         <input
-            :id="entryConditionInputId(props.condition.id)"
+            v-bind="field.inputAttrs(props.error)"
             type="checkbox"
             :name="props.name"
             :value="props.condition.id"
             :checked="props.modelValue"
             :disabled="props.disabled"
-            :aria-invalid="props.error ? 'true' : undefined"
-            :aria-describedby="
-                entryConditionDescribedBy(props.condition.id, {
-                    hasHint: props.condition.documentHint !== null,
-                    hasError: Boolean(props.error),
-                })
-            "
             class="mt-1 size-4 shrink-0 rounded border-border text-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none"
             @change="onChange"
         />
         <div class="grid gap-1">
-            <label
-                :for="entryConditionInputId(props.condition.id)"
-                class="text-sm text-text"
-            >
+            <label :for="field.id" class="text-sm text-text">
                 {{ props.condition.assertionText }}
             </label>
             <p
                 v-if="props.condition.documentHint"
-                :id="entryConditionHintId(props.condition.id)"
+                :id="field.hintId"
                 class="text-xs text-text-muted"
             >
                 {{ props.condition.documentHint }}
             </p>
             <InputError
-                :id="entryConditionErrorId(props.condition.id)"
+                :id="field.errorId"
                 :message="props.error ?? undefined"
             />
         </div>

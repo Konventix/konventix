@@ -16,6 +16,10 @@ namespace Konventix\Messaging\Mail;
  * different zones would otherwise count overlapping days against the one
  * mailbox account the provider is metering. Only a brand with its own
  * transport carries its own mail-settings timezone here.
+ *
+ * `bulkShare` is the share of each window a bulk fan-out may use (#354,
+ * `messaging.mail_quota.bulk_share`, already clamped to 0.1..1.0); there is
+ * no per-brand override of it yet.
  */
 final readonly class MailQuotaScope
 {
@@ -25,5 +29,6 @@ final readonly class MailQuotaScope
         public int $perDay,
         public string $timezone,
         public bool $shared,
+        public float $bulkShare = 1.0,
     ) {}
 }

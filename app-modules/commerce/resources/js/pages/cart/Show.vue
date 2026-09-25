@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { choose as chooseCartAccount } from '@/routes/commerce/cart';
 import {
@@ -49,6 +50,17 @@ const page = usePage();
 const accountError = computed(() => page.props.errors.account);
 const quantityError = computed(() => page.props.errors.quantity);
 
+/**
+ * #180: neither refusal has a field of its own. A refused account is about
+ * the Continue buttons, a refused quantity about the stepper of the line
+ * that was changed — both bind the message through `aria-describedby`
+ * (`aria-invalid` is not a button state). The billing fields' own errors
+ * are wired inside `CartBillingFields`.
+ */
+const accountField = useFormField('account', { scope: 'cart' });
+const cartQuantity = useFormField('quantity', { scope: 'cart' });
+const quantityLineId = ref<string | null>(null);
+
 // Only the line currently being changed disables its own controls, so the
 // rest of the cart stays usable while one request is in flight.
 const busyLineId = ref<string | null>(null);
@@ -78,6 +90,7 @@ function changeQuantity(line: CartLine, quantity: number): void {
     }
 
     busyLineId.value = line.id;
+    quantityLineId.value = line.id;
     router.patch(
         updateLine(line.id).url,
         { quantity },
@@ -114,7 +127,12 @@ function choose(accountId: string): void {
             billingCity: billingCity.value || null,
             billingCountryCode: billingCountryCode.value || null,
         },
-        { onFinish: () => (startingAccount.value = null) },
+        {
+            // A refused billing field comes back from `/cart/choose`; focus
+            // lands on the first one.
+            onError: () => focusFirstInvalid(),
+            onFinish: () => (startingAccount.value = null),
+        },
     );
 }
 
@@ -202,6 +220,13 @@ const expiresInMinutes = computed<number | null>(() => {
                                 :disabled="
                                     busyLineId === line.id || line.quantity <= 1
                                 "
+                                :aria-describedby="
+                                    cartQuantity.describedBy(
+                                        quantityLineId === line.id
+                                            ? quantityError
+                                            : null,
+                                    )
+                                "
                                 :aria-label="
                                     $t('Decrease quantity of :item', {
                                         item: line.label,
@@ -224,6 +249,13 @@ const expiresInMinutes = computed<number | null>(() => {
                                     busyLineId === line.id ||
                                     (line.maxQuantity !== null &&
                                         line.quantity >= line.maxQuantity)
+                                "
+                                :aria-describedby="
+                                    cartQuantity.describedBy(
+                                        quantityLineId === line.id
+                                            ? quantityError
+                                            : null,
+                                    )
                                 "
                                 :aria-label="
                                     $t('Increase quantity of :item', {
@@ -266,7 +298,7 @@ const expiresInMinutes = computed<number | null>(() => {
                 </li>
             </ul>
 
-            <InputError :message="quantityError" />
+            <InputError :id="cartQuantity.errorId" :message="quantityError" />
 
             <div class="flex flex-col gap-1 border-t border-border pt-4">
                 <div
@@ -326,6 +358,7 @@ const expiresInMinutes = computed<number | null>(() => {
                     v-for="account in cart.accounts"
                     :key="account.id"
                     :disabled="startingAccount === account.id"
+                    :aria-describedby="accountField.describedBy(accountError)"
                     @click="choose(account.id)"
                 >
                     <CreditCard class="size-4" />
@@ -340,7 +373,10 @@ const expiresInMinutes = computed<number | null>(() => {
                     }}
                 </p>
 
-                <InputError :message="accountError" />
+                <InputError
+                    :id="accountField.errorId"
+                    :message="accountError"
+                />
             </div>
         </template>
     </div>

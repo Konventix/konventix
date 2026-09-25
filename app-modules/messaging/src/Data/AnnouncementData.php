@@ -14,11 +14,21 @@ use Spatie\LaravelData\Data;
  * channels read it off the payload as the notification's link, and the
  * mail template prints it as a guarded "Read the article" line. Null only
  * when Content's public route is not registered.
+ *
+ * `paragraphs` is the entry's full text when the editor asked for it to
+ * travel by mail (#354), split into paragraphs of lines by
+ * `Announcements\AnnouncementPayloadFactory`. Empty means title and link
+ * only. Plain strings, never HTML — the template prints each line with
+ * `{{ }}`, so Blade escapes it.
  */
 final class AnnouncementData extends Data
 {
+    /**
+     * @param  list<list<string>>  $paragraphs
+     */
     public function __construct(
         public readonly string $title,
         public readonly ?string $url = null,
+        public readonly array $paragraphs = [],
     ) {}
 }

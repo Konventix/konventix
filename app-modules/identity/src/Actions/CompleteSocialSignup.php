@@ -13,6 +13,7 @@ use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Social\SocialIdentityData;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Legal\SignupLegalTexts;
 
 /**
  * Turn a verified provider identity plus the details it could not supply into
@@ -50,6 +51,12 @@ use Konventix\Platform\Brands\BrandContext;
  * same `Timebox` floor `CreateNewUser` and `Illuminate\Auth\Passwords\
  * PasswordBroker::sendResetLink()` use (200ms), so that remaining
  * difference does not reach the response either.
+ *
+ * #350 option A: the account and its agreement to the brand's required
+ * policy versions are one fact, recorded through
+ * `SignupLegalTexts::recordAgreement()` in the same transaction as the user
+ * row and the identity link. The duplicate branch records nothing, as in
+ * `CreateNewUser`.
  */
 final class CompleteSocialSignup
 {
@@ -79,6 +86,8 @@ final class CompleteSocialSignup
                 ]);
 
                 $this->link->handle($user, $identity);
+
+                app(SignupLegalTexts::class)->recordAgreement($user->id, $data->acceptedPolicyVersionIds());
 
                 event(new UserRegistered(
                     userId: $user->id,

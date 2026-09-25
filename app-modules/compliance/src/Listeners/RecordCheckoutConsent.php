@@ -29,8 +29,10 @@ use Konventix\Compliance\Listeners\Concerns\RecordsResolvedConsents;
  * demands the declaration when there is something to declare), which is what
  * keeps a fresh instance from being unable to sell anything at all.
  *
- * `GrantConsent` is idempotent per (subject, live version), so a
- * double-submitted checkout or a retried payment start is one agreement.
+ * `GrantConsent` is idempotent per (subject, live version, order) for a
+ * checkout, so a double-submitted checkout or a retried payment start of the
+ * same order is one agreement while a second order is its own (#192); where
+ * no order is known it falls back to per (subject, live version).
  */
 final class RecordCheckoutConsent
 {
@@ -38,12 +40,20 @@ final class RecordCheckoutConsent
 
     public function handle(CheckoutConsentGiven $event): void
     {
+        // The event's own order id wins over whatever the bag said: Commerce
+        // owns the order, and the field is its answer (#192).
+        $bag = $event->bindingContext;
+
+        if ($event->orderId !== null) {
+            $bag['order_id'] = $event->orderId;
+        }
+
         $this->recordResolvedConsents(
             $event->brandId,
             $event->subjectId,
             $event->captureContext,
             $event->acceptedAt,
-            $event->bindingContext,
+            $bag,
         );
     }
 }

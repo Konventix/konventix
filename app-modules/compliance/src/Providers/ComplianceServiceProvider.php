@@ -12,6 +12,7 @@ use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Compliance\Bindings\BindingContext;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Console\ApplyRetentionRulesCommand;
+use Konventix\Compliance\Console\GrantImportedConsentsCommand;
 use Konventix\Compliance\Console\SweepUnverifiedRequestsCommand;
 use Konventix\Compliance\Console\WatchSubjectRequestDeadlinesCommand;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
@@ -30,6 +31,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Http\Middleware\EnsurePoliciesAccepted;
 use Konventix\Compliance\Legal\PolicyPublicLegalTexts;
+use Konventix\Compliance\Legal\PolicySignupLegalTexts;
 use Konventix\Compliance\Listeners\DispatchSubjectRequestFanOut;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Listeners\Metrics\RecordConsentMetrics;
@@ -50,6 +52,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Legal\PublicLegalTexts;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -107,6 +110,11 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // code outside this module links to a published legal text. Replaces
         // Platform's null default.
         $this->app->singleton(PublicLegalTexts::class, PolicyPublicLegalTexts::class);
+
+        // The same shape for signup (#350 option A): which versions a new
+        // account agrees to, and the record that it did. Replaces Platform's
+        // empty default.
+        $this->app->singleton(SignupLegalTexts::class, PolicySignupLegalTexts::class);
     }
 
     public function boot(): void
@@ -469,7 +477,8 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The retention sweep, the deadline watch, and the unverified request sweep.
+     * The retention sweep, the deadline watch, and the unverified request sweep,
+     * and the one-off import grant (#350, not scheduled).
      * Registered explicitly rather than by discovery: a sweep that silently
      * failed to register would look like "nothing is out of retention" rather
      * than like a bug.
@@ -477,7 +486,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ApplyRetentionRulesCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
+            $this->commands([ApplyRetentionRulesCommand::class, GrantImportedConsentsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

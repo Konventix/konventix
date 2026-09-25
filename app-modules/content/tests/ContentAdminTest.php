@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
+use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Content\Events\ContentEntryPublished;
 use Konventix\Content\Models\ContentComment;
@@ -19,6 +24,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\Mime\Email;
 
 /**
  * ADR-0029: Content's operator-console surface — the editorial index, the
@@ -633,4 +639,312 @@ it('sorts the moderation queue by reaction_count', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('comments.data.0.id', $liked->id)
             ->where('comments.data.0.reactionCount', 5));
+});
+
+it('sends a test mail of a draft announcement to the listed addresses without publishing it', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->mailFullText()->create([
+        'slug' => 'welcome',
+        'title' => 'Welcome',
+        'body' => "Hello everyone.\n\nThe doors open at noon.",
+    ]);
+
+    Event::fake([AnnouncementPublished::class, ContentEntryPublished::class]);
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", [
+            'addresses' => ['one@example.test', 'two@example.test'],
+        ])
+        ->assertRedirect();
+
+    expect($entry->refresh()->state)->toBe(PublicationState::Draft);
+    Event::assertNotDispatched(AnnouncementPublished::class);
+    Event::assertNotDispatched(ContentEntryPublished::class);
+
+    // One mail per listed address; the switch is on, so the body's second
+    // paragraph travels in each of them.
+    $mails = collect(Mail::mailer()->getSymfonyTransport()->messages())
+        ->map(fn ($message): Email => $message->getOriginalMessage());
+
+    expect($mails)->toHaveCount(2)
+        ->and($mails->every(fn (Email $mail): bool => str_contains((string) $mail->getHtmlBody(), 'The doors open at noon.')))->toBeTrue();
+});
+
+it('refuses more than ten, duplicate or invalid test addresses', function (array $addresses, string $field): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => $addresses])
+        ->assertInvalid([$field]);
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(0);
+})->with([
+    // Eleven distinct addresses: one over the cap of ten.
+    'more than ten' => [array_map(fn (int $n): string => "tester{$n}@example.test", range(1, 11)), 'addresses'],
+    'a duplicate' => [['same@example.test', 'same@example.test'], 'addresses.1'],
+    'a duplicate in other case' => [['same@example.test', 'Same@Example.test'], 'addresses.1'],
+    'not an address' => [['ok@example.test', 'not-an-address'], 'addresses.1'],
+]);
+
+it('refuses a test mail for an entry that is not an announcement', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->create(['type' => ContentType::News]);
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['one@example.test']])
+        ->assertInvalid(['addresses']);
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(0);
+});
+
+it('403s a test mail without the manage-entries capability', function (): void {
+    [, $admin] = contentOperator(['platform.access-admin', 'content.view-entries']);
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['one@example.test']])
+        ->assertForbidden();
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(0);
+});
+
+it('shows the wave summary, the log link and the operator\'s own address on an announcement\'s editor', function (): void {
+    [, $admin] = contentOperator([
+        'platform.access-admin',
+        'content.view-entries',
+        'content.manage-entries',
+        'messaging.view-message-log',
+    ]);
+
+    $brand = $this->withBrand();
+    announcementWaveMember($brand->getKey(), 'member@example.test', null);
+
+    // Urgent: a normal announcement's mail may wait for the member's digest,
+    // and this test wants the one mail sent.
+    $entry = ContentEntry::factory()->announcement(Urgency::Urgent)->mailFullText()->create([
+        'body' => "Hello everyone.\n\nThe doors open at noon.",
+    ]);
+    $news = ContentEntry::factory()->create(['type' => ContentType::News]);
+
+    app(PublishEntry::class)->handle($entry);
+    // The wave's mail waits for the every-minute flush, which paces it.
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    // One member, one mail: sent 1 of 1.
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$entry->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('mailWave.sent', 1)
+            ->where('mailWave.total', 1)
+            ->where('mailLogUrl', fn (string $url): bool => str_contains($url, 'correlation=entry%3A'.$entry->id))
+            ->where('testMailAddresses.0', $admin->email));
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$news->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('mailWave', null));
+});
+
+it('stores the full-text switch from the editor', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'switch']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", [
+            'type' => 'announcement',
+            'title' => 'Switch',
+            'slug' => 'switch',
+            'audience' => 'everyone',
+            'commentsEnabled' => false,
+            'urgency' => 'normal',
+            'mailFullText' => true,
+        ])
+        ->assertRedirect();
+
+    expect($entry->refresh()->mail_full_text)->toBeTrue();
+});
+
+/**
+ * The PUT payload of the editor's save, as `Edit.vue` sends it — the shape
+ * `stores the full-text switch from the editor` pins, plus the audience.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function contentAudiencePayload(array $overrides = []): array
+{
+    return [
+        'type' => 'announcement',
+        'title' => 'Doors',
+        'slug' => 'doors',
+        'audience' => 'everyone',
+        'commentsEnabled' => false,
+        'urgency' => 'normal',
+        'mailFullText' => false,
+        ...$overrides,
+    ];
+}
+
+it('stores the notification audience from the editor and shows it again', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'admitted',
+            'eventId' => (string) Str::ulid(),
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Admitted);
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$entry->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('entry.notificationAudience', 'admitted'));
+});
+
+it('offers the editor every notification audience, members first', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // NotificationAudience::cases() in declaration order.
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$entry->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('notificationAudiences', ['members', 'registered', 'admitted']));
+});
+
+it('refuses an unknown notification audience', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'everyone-ever',
+        ]))
+        ->assertInvalid(['notificationAudience']);
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('answers an event-bound audience without an event with an error under the picker', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'registered',
+        ]))
+        ->assertInvalid(['notificationAudience' => 'An event-bound audience needs an event on the announcement.']);
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('keeps members for a news entry whatever the editor sends', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->create(['type' => ContentType::News, 'slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'type' => 'news',
+            'notificationAudience' => 'registered',
+            'eventId' => (string) Str::ulid(),
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('limits test sends to ten a minute on their own counter, not the one unnamed throttles share', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // An unnamed `throttle:10,1` elsewhere (Compliance's verification link)
+    // keys by the account alone; a hit there must not eat the test budget.
+    $this->actingAs($admin)->get('http://localhost/privacy/request/not-a-token');
+
+    // Ten sends pass, the eleventh within the minute is refused.
+    foreach (range(1, 10) as $attempt) {
+        $this->actingAs($admin)
+            ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ["tester{$attempt}@example.test"]])
+            ->assertRedirect();
+    }
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['eleven@example.test']])
+        ->assertStatus(429);
+});
+
+it('caps test mail at thirty addresses an hour per account, counted by address', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // Three sends of ten addresses: thirty, the hour's cap. A test mail is
+    // urgent and not bulk, so this cap is what keeps test sends from eating
+    // the mail quota (ten sends a minute × ten addresses would be 100).
+    foreach (range(1, 3) as $send) {
+        $this->actingAs($admin)
+            ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", [
+                'addresses' => array_map(fn (int $n): string => "tester{$send}-{$n}@example.test", range(1, 10)),
+            ])
+            ->assertValid();
+    }
+
+    // The 31st address within the hour is refused and nothing more is sent.
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['thirty-one@example.test']])
+        ->assertInvalid(['addresses']);
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(30);
+});
+
+it('toasts one address in the singular and warns when no test mail could be sent', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['one@example.test']])
+        ->assertSessionHas('inertia.flash_data.toast', ['type' => 'success', 'message' => 'Test mail queued for 1 address.']);
+
+    // `.invalid` can never receive mail: SendMessage skips it, nothing is queued.
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['nobody@pending.invalid']])
+        ->assertSessionHas('inertia.flash_data.toast', ['type' => 'warning', 'message' => 'No test mail could be sent; the addresses are refused — see the message log.']);
 });

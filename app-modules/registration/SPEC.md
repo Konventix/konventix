@@ -165,6 +165,11 @@ is entitled to what*; other modules materialize those entitlements.
   (ADR-0017, ADR-0030). A `free` type pins nothing, and an entry with no pin
   — every row queued before the column existed — falls back to the type's
   current declaration.
+- **Who is registered for an event, for Messaging** — answers Messaging's
+  `Contracts\RegisteredAudience` (`Audience\ConfirmedRegistrantsAudience`,
+  #102): every account with a confirmed registration for the event on that
+  brand, each once, from this module's own table. Messaging narrows the ids
+  to the brand's active members through Identity; no model crosses.
 
 ## Does not own
 

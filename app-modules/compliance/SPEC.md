@@ -41,6 +41,14 @@ what comes back (ADR-0004).
   `requires_consent` alone decides agreement versus information; there is no
   role column and no third role. `Support\CheckoutLegalTexts::forBrand()`
   stays the no-context call the #222 gap notice asks.
+- **Consent at signup and for imported accounts** (#350): Compliance answers
+  Platform's `Legal\SignupLegalTexts` with `Legal\PolicySignupLegalTexts`,
+  so a signup names each required version and records the agreement with the
+  account (`capture_context = signup`). `compliance:grant-imported-consents`
+  grants the same versions to the accounts the Eventula migration imported,
+  over Platform's `Brands\BrandMemberLookup` (Identity binds it): dated by
+  `--granted-at`, idempotent, and never over a consent already on record,
+  withdrawn ones included.
 - **The consent controls on every purchase path** (ADR-0066 §6.2, §6.3):
   one builder, `Support\ConsentContribution`, fills both slots —
   Commerce's `checkout.consent` and Registration's own
@@ -68,7 +76,9 @@ what comes back (ADR-0004).
   consent was captured in, the binding that made the text applicable and a
   snapshot of the scalars the resolution ran on (D-CPL-09 — evidence, never
   a read model; both null for an unbound policy and for every row written
-  before ADR-0066), and withdrawal. A subject is a ULID that may be a
+  before ADR-0066), and withdrawal. A checkout consent is one row per order
+  (`binding_context.order_id`, #192); withdrawing a version withdraws every
+  live row of it in the brand. A subject is a ULID that may be a
   user or — for people who registered without an account — a subject key issued
   by Compliance.
 - **The login and checkout re-consent gate** (#205): a narrower question

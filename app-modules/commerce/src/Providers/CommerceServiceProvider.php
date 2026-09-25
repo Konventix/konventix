@@ -37,6 +37,7 @@ use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
+use Konventix\Commerce\Http\WebhookThrottle;
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
@@ -80,6 +81,7 @@ use Konventix\Commerce\Storage\InvoiceStorageMigration;
 use Konventix\Commerce\Targets\SettlementProviderTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Commerce\WaitingRoom\ArrayWaitingRoomStore;
+use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\CommerceWaitingRoomGate;
 use Konventix\Commerce\WaitingRoom\RedisWaitingRoomStore;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -171,25 +173,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The PSP webhook throttle (#71). `bootstrap/app.php` declares no `api`
-     * throttler, so without this the three endpoints of
-     * `routes/api/commerce.php` are unlimited — and Mollie's and Unzer's
-     * handlers answer *every* request with a call to the provider's own API
-     * (ADR-0039's fetch-back model), so a flood spends the organizer's own
-     * API quota, not just log lines. Stripe's is cheaper (a signature check
-     * first), but the limiter is per route group so all three share it.
-     *
-     * 120 per minute per IP is deliberately generous: it is a ceiling on
-     * abuse, never a shaper of real traffic. A provider replaying a backlog
-     * after an outage, or a busy sale settling, arrives in bursts from a
-     * small set of provider IPs, and a webhook the PSP retries for days
-     * because we answered 429 is worse than the flood this guards against.
-     * Keyed by IP rather than by route: one attacker must not be able to
-     * lock out a provider by flooding a different endpoint.
+     * The PSP webhook throttle (#71, #178): limit, key and refusal live in
+     * `WebhookThrottle`, which explains why each is what it is.
      */
     private function configureRateLimiting(): void
     {
-        RateLimiter::for('commerce-webhooks', fn (Request $request): Limit => Limit::perMinute(120)->by($request->ip() ?? 'unknown'));
+        RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
     }
 
     /**
@@ -251,7 +240,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The waiting room's ticket cookie (ADR-0047 point 5). Its name carries
+     * The waiting room's ticket cookie (ADR-0047 point 5) and its browser
+     * cookie `wr_client` (#133, `ClientCookie`). The ticket cookie's name carries
      * the brand id (`TicketCookie::name()`), so the declared name here is a
      * pattern, not a literal value — the same idiom Platform's own
      * `registerCookies()` uses for the brand-prefixed session cookie.
@@ -260,6 +250,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $this->app->make(CookieRegistry::class)->register(
             new CookieDeclaration('waiting_room_*', 'Your place in the queue while a sale is busy.', CookieCategory::Necessary, '30 minutes', 'commerce'),
+            new CookieDeclaration(ClientCookie::NAME, 'Recognises this browser in the waiting room, so a network shared by many people is not counted as one visitor.', CookieCategory::Necessary, '1 year', 'commerce'),
         );
     }
 

@@ -40,6 +40,7 @@ export default dashboard({
         row('Waiting room and stock', [
             timeseries('Waiting room depth', [prom(`konventix_waiting_room_depth{${J}}`, '{{brand}}')]),
             timeseries('Admissions per minute', [prom(`sum by (brand) (rate(konventix_waiting_room_admissions_total{${J}}[5m])) * 60`, '{{brand}}')]),
+            timeseries('Tickets refused per minute by cap', [prom(`sum by (brand, cap) (rate(konventix_waiting_room_tickets_refused_total{${J}}[5m])) * 60`, '{{brand}} {{cap}}')], { description: 'client = one browser spent its hourly tickets (WAITING_ROOM_CLIENT_CAP); ip = cookie-less arrivals from one address hit the ceiling (WAITING_ROOM_IP_CAP). A steady ip line during a sale means a NAT is bigger than the ceiling — docs/operations.md "Waiting room caps".' }),
             timeseries('Seconds since last admission run', [prom(`time() - konventix_waiting_room_last_admission_timestamp_seconds{${J}}`, '{{brand}}')], { unit: 's', description: 'KonventixWaitingRoomStuck fires at 180 s with a non-empty queue.' }),
             timeseries('Carts expired and stock exhausted per hour', [
                 prom(`sum by (brand) (increase(konventix_carts_expired_total{${J}}[1h]))`, '{{brand}} carts expired'),

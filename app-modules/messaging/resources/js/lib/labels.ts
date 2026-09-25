@@ -16,9 +16,24 @@ export function messageStatusLabel(status: string): string {
         sent: trans('Sent'),
         failed: trans('Failed'),
         suppressed: trans('Suppressed'),
+        skipped: trans('Skipped'),
     };
 
     return labels[status] ?? status;
+}
+
+/**
+ * Why a message was refused rather than sent (#354) — `SendMessage`'s
+ * refusal codes. An unknown code shows raw, like an unknown status.
+ */
+export function messageStatusReasonLabel(reason: string): string {
+    const labels: Record<string, string> = {
+        undeliverable_address: trans('Address can never receive mail'),
+        preferences: trans('Opted out'),
+        suppression_list: trans('On the suppression list'),
+    };
+
+    return labels[reason] ?? reason;
 }
 
 export function channelLabel(channel: string): string {

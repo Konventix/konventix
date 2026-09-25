@@ -6,6 +6,7 @@ namespace Konventix\Content\Data;
 
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\ContentEntry;
 use Spatie\LaravelData\Attributes\Validation\BooleanType;
@@ -30,6 +31,13 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `urgency` is announcement-only (D-CNT-08). The form may send it for any
  * type; `CreateEntry`/`UpdateEntry` drop it on everything else rather than
  * storing an intent nobody will read.
+ *
+ * `mailFullText` ("send the full text by mail", #354) is announcement-only
+ * too, and dropped on other types the same way as `urgency`.
+ *
+ * `notificationAudience` (#25, #102) — whom the announcement's notification
+ * is for — is announcement-only as well and stored as `members` on other
+ * types. An unknown value fails the enum cast, a field error like any other.
  */
 #[TypeScript]
 final class ContentEntryData extends Data
@@ -61,6 +69,11 @@ final class ContentEntryData extends Data
 
         #[Nullable, Ulid]
         public readonly ?string $eventId = null,
+
+        #[BooleanType]
+        public readonly bool $mailFullText = false,
+
+        public readonly NotificationAudience $notificationAudience = NotificationAudience::Members,
     ) {}
 
     public static function fromModel(ContentEntry $entry): self
@@ -75,6 +88,8 @@ final class ContentEntryData extends Data
             body: $entry->body,
             urgency: $entry->urgency,
             eventId: $entry->event_id,
+            mailFullText: $entry->mail_full_text,
+            notificationAudience: $entry->notification_audience,
         );
     }
 }

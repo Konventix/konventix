@@ -25,6 +25,8 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
 use Konventix\Identity\Actions\CreateNewUser;
 use Konventix\Identity\Actions\ResetUserPassword;
+use Konventix\Identity\Audience\MembershipBrandAudience;
+use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\Enums\AccountState;
@@ -57,14 +59,17 @@ use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SteamProvider;
+use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
+use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -219,6 +224,15 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // importing User (ADR-0004, ADR-0068 §5). The resolver is a
         // singleton and keeps this instance; the lookup holds no state.
         $this->app->singleton(UserLocaleLookup::class, UsersTableLocaleLookup::class);
+
+        // Messaging's announcement wave asks who belongs to a brand without
+        // importing BrandMembership (ADR-0004, #354); stateless.
+        $this->app->singleton(BrandAudience::class, MembershipBrandAudience::class);
+
+        // Compliance's import grant asks who belongs to a brand without
+        // importing BrandMembership (ADR-0004, #350). The lookup holds no
+        // state and escapes the brand scope itself.
+        $this->app->singleton(BrandMemberLookup::class, BrandMembershipsMemberLookup::class);
 
         $this->registerSessionIndex();
     }
@@ -417,6 +431,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
+            // #350: one checkbox per policy version the brand requires.
+            'legalTexts' => app(SignupLegalTexts::class)->required(),
             ...app(OperatorPresence::class)->props(),
         ]));
 

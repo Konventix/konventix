@@ -78,6 +78,17 @@ use Konventix\Platform\Operators\OperatorSettings;
  * domain write, and a failure there must not roll back a real order that
  * a retried checkout can still pay through the idempotent branch above.
  *
+ * **The before-provider hook** (#192): `handle()` takes an optional
+ * `Closure(Order): void` and runs it once the order is placed or reused,
+ * immediately before `sendToProvider()`. This is where the cart controller
+ * records the payer's declaration, because the declaration names the order
+ * and the order does not exist earlier. It runs outside the order
+ * transaction, so a listener failure cannot roll back a placed order. It
+ * runs before the adapter call, so a provider failure never loses the
+ * record. A checkout refused before any order exists (a closed cart, an
+ * account no longer offered, a missing billing address) records no
+ * declaration, because nothing was authorised.
+ *
  * **The checkout grace window** (fix round 1): moving the cart to
  * `checked_out` also resets `expires_at` to `Cart::CHECKOUT_GRACE_MINUTES`
  * out — the twenty-minute shopping reservation and the sixty-minute
@@ -98,8 +109,9 @@ final class PlaceOrderFromCart
 
     /**
      * @param  Closure(Order): string  $returnUrl  Where the provider sends the payer back to, built from the placed (or reused) order
+     * @param  (Closure(Order): void)|null  $beforeProvider  Runs with the placed (or reused) order right before the provider is called (see class docblock)
      */
-    public function handle(Cart $cart, SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty): CheckoutRedirect
+    public function handle(Cart $cart, SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
     {
         $reusableOrder = $this->reusableCheckedOutOrder($cart);
 
@@ -108,6 +120,8 @@ final class PlaceOrderFromCart
 
             // Its own lookup — this branch never shares the guard call below.
             $offered = $this->guardAccountOffered($cart->brand_id, $account);
+
+            $beforeProvider?->__invoke($reusableOrder);
 
             return $this->sendToProvider($offered, $reusableOrder, $returnUrl);
         }
@@ -132,6 +146,8 @@ final class PlaceOrderFromCart
         $offered = $this->guardAccountOffered($cart->brand_id, $account);
 
         $order = DB::transaction(fn (): Order => $this->placeOrder($cart, $lines, $billingParty));
+
+        $beforeProvider?->__invoke($order);
 
         return $this->sendToProvider($offered, $order, $returnUrl);
     }

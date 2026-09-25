@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useFormField } from '@/composables/useFormField';
 import { consentLabelSegments } from './consentLabel';
 import type { ConsentPolicy } from './consentLabel';
 
@@ -45,14 +46,13 @@ const props = defineProps<{
     outstandingUrl?: string | null;
 }>();
 
-const checkboxId = 'registration-accept-legal-texts';
-const errorId = 'registration-consent-error';
-
 const notices = computed<ConsentPolicy[]>(() => props.notices ?? []);
 const anything = computed(() => props.required || notices.value.length > 0);
 
-// ADR-0055: the error is linked to the control it belongs to.
-const describedBy = computed(() => (props.error ? errorId : undefined));
+// ADR-0055, #180: the error is linked to the control it belongs to. Posted
+// as `acceptedLegalTexts`; the `registration` scope keeps the ids clear of
+// anything else on the page.
+const field = useFormField('acceptedLegalTexts', { scope: 'registration' });
 
 // A pure function rather than template text nodes, for the reason
 // `CheckoutConsent.vue` gives: Vue's `whitespace: 'condense'` eats a
@@ -64,11 +64,9 @@ const labelSegments = computed(() => consentLabelSegments(props.policies));
     <div v-if="anything" class="flex flex-col gap-2">
         <div v-if="props.required" class="flex items-start gap-2">
             <Checkbox
-                :id="checkboxId"
+                v-bind="field.inputAttrs(props.error)"
                 :model-value="accepted"
                 aria-required="true"
-                :aria-invalid="props.error ? 'true' : undefined"
-                :aria-describedby="describedBy"
                 class="mt-0.5"
                 @update:model-value="
                     (value: boolean | 'indeterminate') => {
@@ -76,7 +74,7 @@ const labelSegments = computed(() => consentLabelSegments(props.policies));
                     }
                 "
             />
-            <label :for="checkboxId" class="text-sm text-text">
+            <label :for="field.id" class="text-sm text-text">
                 <template
                     v-for="(segment, index) in labelSegments"
                     :key="index"
@@ -106,8 +104,6 @@ const labelSegments = computed(() => consentLabelSegments(props.policies));
             </template>
         </p>
 
-        <div :id="errorId">
-            <InputError :message="props.error" />
-        </div>
+        <InputError :id="field.errorId" :message="props.error" />
     </div>
 </template>

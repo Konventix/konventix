@@ -15,7 +15,9 @@ import { show as showPolicy } from '@/routes/policies';
  * One checkbox per policy, never one for all of them — consent under
  * Art. 7(2) GDPR has to be specific, and a bundled "I agree to everything"
  * is exactly what the article rules out. Submit stays disabled until each is
- * ticked, so the button cannot record an agreement nobody made.
+ * ticked, so the button cannot record an agreement nobody made. Every box is
+ * owed, so each carries `aria-required="true"` (#361); the disabled submit is
+ * the only client-side check.
  *
  * `actLabel` is what the gate said the person was about to do, as a plain
  * string the owning module's route put there — "your registration for
@@ -128,6 +130,7 @@ function submit(): void {
                 <label class="flex items-center gap-2 text-sm">
                     <Checkbox
                         :model-value="accepted[version.id]"
+                        aria-required="true"
                         :aria-label="
                             $t('I agree to :name', { name: version.name })
                         "

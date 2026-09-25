@@ -20,6 +20,7 @@ use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\CartCheckedOut;
 use Konventix\Commerce\Events\CartLineRemoved;
+use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
@@ -942,6 +943,11 @@ it('records one consent per purchase text against the current version when the c
         ->all();
 
     expect($versions)->toBe(['terms-v1', 'withdrawal-v1']);
+
+    // #192: both rows are the evidence for this purchase, so each names it.
+    $orderId = Order::query()->sole()->getKey();
+    expect($consents->map(fn (Consent $consent): mixed => $consent->binding_context['order_id'])->all())
+        ->toBe([$orderId, $orderId]);
 });
 
 it('checks out and records nothing on an instance whose purchase texts are unpublished', function (): void {
@@ -961,6 +967,96 @@ it('checks out and records nothing on an instance whose purchase texts are unpub
         ->assertRedirect('https://checkout.stripe.test/cart-session');
 
     expect(Order::query()->count())->toBe(1)
+        ->and(Consent::query()->count())->toBe(0);
+});
+
+it('carries the placed order\'s id on the cart checkout\'s consent event', function (): void {
+    Event::fake([CheckoutConsentGiven::class]);
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    cartCheckoutLegalTexts();
+    $user = User::factory()->create();
+    cartCheckoutMixedCart($brand, $user->getKey());
+    $account = cartCheckoutAccount();
+
+    test()->actingAs($user)->post('/cart/choose', ['account' => $account->id]);
+
+    test()->actingAs($user)
+        ->post('/cart/checkout', ['account' => $account->id, 'accept_terms' => true])
+        ->assertRedirect('https://checkout.stripe.test/cart-session');
+
+    // #192: the declaration names the order it authorised, which exists
+    // by the time the event goes out — in the field and in the snapshot.
+    Event::assertDispatchedTimes(CheckoutConsentGiven::class, 1);
+    Event::assertDispatched(CheckoutConsentGiven::class, fn (CheckoutConsentGiven $e): bool => $e->orderId === Order::query()->sole()->getKey()
+        && $e->bindingContext['order_id'] === $e->orderId
+        && $e->bindingContext['settlement_provider'] === 'stripe');
+});
+
+it('hands the placed order to the before-provider hook, and the reused order on a retry', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    $cart = cartCheckoutMixedCart($brand, $user->getKey());
+    $account = cartCheckoutAccount();
+    $seen = [];
+    $hook = function (Order $order) use (&$seen): void {
+        $seen[] = $order->getKey();
+    };
+
+    app(PlaceOrderFromCart::class)->handle($cart, $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user), $hook);
+    // The cart is checked out with a pending order now, so the second call
+    // takes the reuse branch rather than placing another order.
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user), $hook);
+
+    $orderId = Order::query()->sole()->getKey();
+    expect($seen)->toBe([$orderId, $orderId])
+        ->and(Order::query()->count())->toBe(1);
+});
+
+it('runs no before-provider hook when the checkout is refused before an order exists', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    // net 211.00 * 1.19 = 251.09 gross, over the 250 € ceiling, no address.
+    $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
+    $account = cartCheckoutAccount();
+    $called = false;
+
+    expect(fn () => app(PlaceOrderFromCart::class)->handle(
+        $cart,
+        $account,
+        cartCheckoutReturnUrl(),
+        cartCheckoutBillingParty($user),
+        function (Order $order) use (&$called): void {
+            $called = true;
+        },
+    ))->toThrow(ValidationException::class);
+
+    expect($called)->toBeFalse()
+        ->and(Order::query()->count())->toBe(0);
+});
+
+it('records no consent when the cart checkout is refused before an order exists', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    cartCheckoutLegalTexts();
+    $user = User::factory()->create();
+    // net 211.00 * 1.19 = 251.09 gross, over the 250 € ceiling, and step
+    // one collected no address.
+    cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
+    $account = cartCheckoutAccount();
+
+    test()->actingAs($user)->post('/cart/choose', ['account' => $account->id]);
+
+    // #192: the terms were accepted, but nothing was authorised — the
+    // billing-address check refuses before the order exists.
+    test()->actingAs($user)
+        ->post('/cart/checkout', ['account' => $account->id, 'accept_terms' => true])
+        ->assertRedirect()
+        ->assertSessionHasErrors('billingAddressLine');
+
+    expect(Order::query()->count())->toBe(0)
         ->and(Consent::query()->count())->toBe(0);
 });
 
@@ -985,4 +1081,47 @@ it('links each cart line to its registration or its shop product page', function
             ->where('cart.lines.0.url', '/shop/'.$slug)
             ->where('cart.lines.1.kind', 'registration')
             ->where('cart.lines.1.url', '/my/registrations/'.$registrationId));
+});
+
+/**
+ * #180: a refused billing field is tied to its message in the markup the
+ * payer's browser receives, not only printed near it. The error is what
+ * `/cart/choose`'s redirect-back flashes, in the form the session stores it:
+ * `config/session.php` serializes as JSON, so `Store::save()` writes the
+ * `ViewErrorBag` as `[bag => ['format', 'messages']]` and
+ * `Store::marshalErrorBag()` rebuilds it on the next request — a
+ * `ViewErrorBag` object handed to `withSession()` would be iterated as a
+ * plain object and arrive empty. Inertia shares it as `page.props.errors`.
+ *
+ * 211.00 net × 1.19 = 251.09 € gross > 250 € (§33 UStDV), so the cart
+ * renders the billing block.
+ */
+it('links a refused billing field to its message in the rendered cart page', function (): void {
+    $brand = cartCheckoutBrand();
+    test()->activateFeature('commerce:shop', $brand);
+    $user = User::factory()->create();
+    cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
+
+    $response = test()->actingAs($user)
+        ->withSession(['errors' => ['default' => [
+            'format' => ':message',
+            'messages' => ['billingAddressLine' => ['Enter the street and number.']],
+        ]]])
+        ->get('/cart')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('cart/Show')
+            ->where('errors.billingAddressLine', 'Enter the street and number.'));
+
+    $html = inertiaSsrHtmlOrSkip($response);
+
+    expect(preg_match('/<input[^>]*id="billingAddressLine"[^>]*>/', $html, $refused))->toBe(1)
+        ->and($refused[0])->toContain('aria-invalid="true"')
+        ->and($refused[0])->toContain('aria-describedby="billingAddressLine-error"')
+        ->and($html)->toMatch('/<p[^>]*id="billingAddressLine-error"[^>]*>\s*Enter the street and number\.\s*<\/p>/')
+        ->and(preg_match('/<input[^>]*id="billingCity"[^>]*>/', $html, $untouched))->toBe(1)
+        // The attribute, not the substring: the shadcn input's class carries
+        // the Tailwind variant `aria-invalid:border-destructive`.
+        ->and($untouched[0])->not->toMatch('/\saria-invalid=/')
+        ->and($untouched[0])->not->toMatch('/\saria-describedby=/');
 });

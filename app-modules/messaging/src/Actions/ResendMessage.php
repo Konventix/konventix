@@ -29,7 +29,8 @@ use Spatie\LaravelData\DataCollection;
  *
  * Refuses a record still in flight (`Queued`/`Held`): resending it would
  * race the pipeline that has not finished with it yet, and there is
- * nothing to resend — it has not failed or suppressed anything.
+ * nothing to resend — it has not failed or suppressed anything. Refuses a
+ * `Skipped` record too (#354): its address can never receive mail.
  */
 final class ResendMessage
 {
@@ -43,6 +44,12 @@ final class ResendMessage
             // Reaches the console as a validation error, so it is a catalog
             // line; the id stays out of it — the page already shows it.
             throw new LogicException(__('This message is still on its way and cannot be resent yet.'));
+        }
+
+        if ($record->status === MessageStatus::Skipped) {
+            // #354: the address can never receive mail — a resend would only
+            // be skipped again.
+            throw new LogicException(__('This address can never receive mail; there is nothing to resend.'));
         }
 
         $envelopes = $this->sendMessage->handle(new SendMessageRequest(

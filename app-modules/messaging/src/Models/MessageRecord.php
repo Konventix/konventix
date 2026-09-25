@@ -32,6 +32,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $template_key
  * @property string|null $topic_key
  * @property MessageStatus $status
+ * @property string|null $status_reason
  * @property array<string, mixed> $payload
  * @property list<array<string, mixed>>|null $attachments
  * @property string|null $rendered_subject
@@ -40,10 +41,12 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $last_error
  * @property string|null $provider_message_id
  * @property bool $urgent
+ * @property bool $bulk
  * @property Carbon|null $hold_until
  * @property string|null $hold_reason
  * @property string|null $digest_message_id
  * @property string|null $resent_from_id
+ * @property string|null $correlation_key
  * @property Carbon $queued_at
  * @property Carbon|null $sent_at
  * @property Carbon|null $failed_at
@@ -72,6 +75,7 @@ class MessageRecord extends Model
         'template_key',
         'topic_key',
         'status',
+        'status_reason',
         'payload',
         'attachments',
         'rendered_subject',
@@ -80,10 +84,12 @@ class MessageRecord extends Model
         'last_error',
         'provider_message_id',
         'urgent',
+        'bulk',
         'hold_until',
         'hold_reason',
         'digest_message_id',
         'resent_from_id',
+        'correlation_key',
         'queued_at',
         'sent_at',
         'failed_at',
@@ -101,6 +107,7 @@ class MessageRecord extends Model
             'attachments' => 'array',
             'attempts' => 'integer',
             'urgent' => 'boolean',
+            'bulk' => 'boolean',
             'hold_until' => 'datetime',
             'queued_at' => 'datetime',
             'sent_at' => 'datetime',

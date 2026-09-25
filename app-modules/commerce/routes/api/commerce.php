@@ -7,6 +7,7 @@ use Konventix\Commerce\Http\Controllers\Api\MollieWebhookController;
 use Konventix\Commerce\Http\Controllers\Api\StripeWebhookController;
 use Konventix\Commerce\Http\Controllers\Api\UnzerWebhookController;
 use Konventix\Commerce\Http\Middleware\RecordWebhookMetrics;
+use Konventix\Commerce\Http\WebhookThrottle;
 
 /*
  * Commerce's stateless machine surface (ADR-0039): PSP webhooks. No
@@ -20,14 +21,17 @@ use Konventix\Commerce\Http\Middleware\RecordWebhookMetrics;
  */
 
 /*
- * The named limiter is defined in `CommerceServiceProvider::configureRateLimiting()`
- * (#71): `bootstrap/app.php` applies no `api` throttler at all, and Mollie
- * and Unzer answer every single request with a call to the provider's own
- * API (ADR-0039's fetch-back), so an unlimited endpoint is a cost on the
- * organizer's quota rather than merely noise in the log.
+ * The named limiter is `WebhookThrottle` (#71, #178), registered in
+ * `CommerceServiceProvider::configureRateLimiting()`: `bootstrap/app.php`
+ * applies no `api` throttler at all, and Mollie and Unzer answer every
+ * single request with a call to the provider's own API (ADR-0039's
+ * fetch-back), so an unlimited endpoint is a cost on the organizer's quota
+ * rather than merely noise in the log. It keys on provider plus source
+ * address, answers 429 with `Retry-After`, and counts every refusal as
+ * `throttled`, because a refused call never reaches RecordWebhookMetrics.
  */
 Route::prefix('commerce/webhooks')
-    ->middleware(['throttle:commerce-webhooks', RecordWebhookMetrics::class])
+    ->middleware(['throttle:'.WebhookThrottle::LIMITER, RecordWebhookMetrics::class])
     ->name('api.commerce.webhooks.')
     ->group(function (): void {
         Route::post('stripe', StripeWebhookController::class)->name('stripe');

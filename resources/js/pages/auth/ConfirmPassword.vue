@@ -5,6 +5,7 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import password from '@/routes/password';
 
 defineOptions({
@@ -14,6 +15,10 @@ defineOptions({
             'This is a secure area of the application. Please confirm your password before continuing.',
     },
 });
+
+const fields = {
+    password: useFormField('password'),
+};
 </script>
 
 <template>
@@ -24,18 +29,23 @@ defineOptions({
         reset-on-success
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
+        novalidate
+        @error="focusFirstInvalid()"
     >
         <div class="grid gap-2">
-            <Label for="password">{{ $t('Password') }}</Label>
+            <Label :for="fields.password.id">{{ $t('Password') }}</Label>
             <PasswordInput
-                id="password"
+                v-bind="fields.password.inputAttrs(errors.password)"
                 name="password"
                 required
                 autofocus
                 autocomplete="current-password"
                 :placeholder="$t('Password')"
             />
-            <InputError :message="errors.password" />
+            <InputError
+                :id="fields.password.errorId"
+                :message="errors.password"
+            />
         </div>
 
         <Button type="submit" class="w-full" :disabled="processing">

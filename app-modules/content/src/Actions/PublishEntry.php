@@ -35,6 +35,12 @@ use Konventix\Content\Models\ContentEntry;
  * moment parsed as `+02:00` would be written down as its own digits and read
  * back two hours wrong (#246). Doing it in the console controller alone left
  * the next caller free to reintroduce that with nothing in the way.
+ *
+ * The events are built where the data is and dispatched through
+ * `DB::afterCommit()`: `handle()` publishes inside a transaction, and a caller
+ * that wraps it in its own and then fails must not have told Messaging about
+ * an announcement that never went live. Outside a transaction — as
+ * `PublishScheduledEntries` calls `announce()` — the dispatch runs at once.
  */
 final class PublishEntry
 {
@@ -66,7 +72,7 @@ final class PublishEntry
 
     public function announce(ContentEntry $entry): void
     {
-        event(new ContentEntryPublished(
+        $published = new ContentEntryPublished(
             entryId: $entry->id,
             brandId: $entry->brand_id,
             eventId: $entry->event_id,
@@ -75,13 +81,15 @@ final class PublishEntry
             title: $entry->title,
             audience: $entry->audience->value,
             publishedAt: $entry->published_at->toIso8601String(),
-        ));
+        );
+
+        DB::afterCommit(fn () => event($published));
 
         if ($entry->type !== ContentType::Announcement) {
             return;
         }
 
-        event(new AnnouncementPublished(
+        $announced = new AnnouncementPublished(
             entryId: $entry->id,
             brandId: $entry->brand_id,
             eventId: $entry->event_id,
@@ -91,6 +99,13 @@ final class PublishEntry
             urgency: ($entry->urgency ?? Urgency::Normal)->value,
             audience: $entry->audience->value,
             publishedAt: $entry->published_at->toIso8601String(),
-        ));
+            // The plain text `/news/{slug}` shows, only when the editor asked
+            // for it to travel with the notification (#354).
+            body: $entry->mailBody(),
+            // Whom the notification is for, relative to `eventId` (#25, #102).
+            notificationAudience: $entry->notification_audience->value,
+        );
+
+        DB::afterCommit(fn () => event($announced));
     }
 }
