@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -70,4 +71,19 @@ it('shares an empty selection to a guest on the admin host', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('admin.selection.kind', null)
             ->where('admin.selection.brands', []));
+});
+
+it('filters the console navigation by the brand user\'s brand roles', function (): void {
+    [$operator] = operatorWithAdmin();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sel-nav']);
+
+    // The shell props must be computed after ResolveConsoleScope pinned the
+    // team id to the brand, or the brand role's capabilities never show.
+    $this->actingAs(brandConsoleUser($brand, ['platform.access-admin', 'platform.view-static-pages']))
+        ->get('http://admin.op.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.navigation', fn (Collection $items): bool => $items->contains(
+                fn (array $item): bool => str_ends_with($item['url'], '/admin/pages'),
+            )));
 });

@@ -139,8 +139,13 @@ class HandleInertiaRequests extends Middleware
                 ? app(ActiveEventContext::class)->current()?->toArray()
                 : null,
             // Operator console shell data (ADR-0029): only present on the
-            // admin host, capability-filtered by the registry.
-            'admin' => app(OperatorContext::class)->hasOperator() ? [
+            // admin host, capability-filtered by the registry. Lazy as a
+            // whole: share() runs before the route middleware, and every
+            // entry here must read the team id and ConsoleScope that
+            // ResolveConsoleScope sets behind `auth` (#163) — a brand user's
+            // navigation and capabilities are their brand's, not the
+            // operator's.
+            'admin' => fn (): ?array => app(OperatorContext::class)->hasOperator() ? [
                 'operatorName' => app(OperatorContext::class)->current()?->name,
                 'navigation' => app(NavigationRegistry::class)
                     ->visible(NavigationItem::AREA_ADMIN)
@@ -159,9 +164,6 @@ class HandleInertiaRequests extends Middleware
                         ])
                         ->all()
                     : [],
-                // Lazy: share() runs before the route middleware, and the
-                // selection must read the ConsoleScope that
-                // ResolveConsoleScope fills in behind `auth` (#163).
                 'selection' => fn (): array => $this->consoleSelection(),
                 // Whether the media picker may offer its own upload (#292).
                 // The route checks the capability again; this only decides
