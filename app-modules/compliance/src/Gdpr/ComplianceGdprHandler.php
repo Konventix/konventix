@@ -58,6 +58,8 @@ final class ComplianceGdprHandler implements GdprHandler
                     'granted_at' => $consent->granted_at->toIso8601String(),
                     'withdrawn_at' => $consent->withdrawn_at?->toIso8601String(),
                     'capture_context' => $consent->capture_context,
+                    // The purchase a checkout consent was given for (#192), null for every other capture.
+                    'order_id' => is_string($consent->binding_context['order_id'] ?? null) ? $consent->binding_context['order_id'] : null,
                 ])
                 ->all(),
             'subject_requests' => DataSubjectRequest::query()

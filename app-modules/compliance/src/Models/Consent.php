@@ -21,7 +21,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `binding_context` snapshots the scalars the resolution ran on (D-CPL-09).
  * Both are null for an unbound policy, and null is what every row written
  * before that migration carries — there was no backfill, because "asked
- * brand-wide" is exactly what those rows meant.
+ * brand-wide" is exactly what those rows meant. `binding_context.order_id`
+ * is also what `GrantConsent` matches a checkout consent on (read on the
+ * row, never queried; #192).
  *
  * `subject_id` is a plain ULID with no foreign key. Today it always holds a
  * user's ULID — Phase 1 requires an account (decision-log Round 5 D-REG-08)

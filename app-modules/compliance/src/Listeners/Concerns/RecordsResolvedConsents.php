@@ -26,8 +26,10 @@ use Konventix\Compliance\Models\PolicyVersion;
  * gave: a row pointing at an unpublished text would look like evidence and
  * be none.
  *
- * `GrantConsent` is idempotent per (subject, live version), so a
- * double-submitted form or a retried payment start is one agreement.
+ * `GrantConsent` is idempotent per (subject, live version, order) for a
+ * checkout whose bag names the order (#192), and per (subject, live version)
+ * where no order is known, so a double-submitted form or a retried payment
+ * start is one agreement.
  */
 trait RecordsResolvedConsents
 {

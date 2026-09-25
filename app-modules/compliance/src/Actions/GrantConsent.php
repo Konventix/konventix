@@ -21,9 +21,17 @@ use Konventix\Platform\Brands\BrandContext;
  * Granting twice returns the consent already on record instead of writing a
  * second row: a double-submitted consent form, or a page reloaded after the
  * POST, is one agreement, and duplicate rows would make "when did they
- * agree" ambiguous and notify listeners twice. A *re-grant after withdrawal*
- * is a different fact and does create a new row — the withdrawn one stays as
- * the record of the period in between.
+ * agree" ambiguous and notify listeners twice. With no order in the
+ * `bindingContext` snapshot the rule is one agreement per (subject, live
+ * version), and any live row satisfies it; signup, the consent screen,
+ * registration and the import land here. With an order the rule is one
+ * agreement per (subject, live version, order): a second purchase is a
+ * second declaration and gets its own dated row, while a double-submitted or
+ * retried checkout of the same order is still one. A row without an order
+ * never stands in for an order's row, because it cannot prove agreement
+ * *for that purchase* (#192). A *re-grant after withdrawal* is a different
+ * fact and does create a new row — the withdrawn one stays as the record of
+ * the period in between.
  *
  * Since ADR-0066 the caller may also say *why* the text was asked for
  * (D-CPL-09): `policyBindingId` names the binding that made it applicable and
@@ -59,12 +67,19 @@ final class GrantConsent
         return DB::transaction(function () use ($subjectId, $policyVersion, $captureContext, $grantedAt, $policyBindingId, $bindingContext): Consent {
             $grantedAt ??= now();
 
+            $orderId = self::orderIdOf($bindingContext);
+
+            // Filtered in PHP on purpose: `binding_context` is evidence read
+            // back on a row, never a query predicate (D-CPL-09), and the
+            // (subject, version) index already narrows this to a handful.
             /** @var Consent|null $existing */
             $existing = Consent::query()
                 ->where('subject_id', $subjectId)
                 ->where('policy_version_id', $policyVersion->id)
                 ->whereNull('withdrawn_at')
-                ->first();
+                ->get()
+                ->first(fn (Consent $consent): bool => $orderId === null
+                    || self::orderIdOf($consent->binding_context) === $orderId);
 
             if ($existing !== null) {
                 return $existing;
@@ -109,5 +124,19 @@ final class GrantConsent
 
             return $consent;
         });
+    }
+
+    /**
+     * The order a snapshot names, or null. `BindingContext::toArray()` always
+     * carries the key, null for a registration, so null and empty both mean
+     * "no order" rather than a value to match on.
+     *
+     * @param  array<string, mixed>|null  $bag
+     */
+    private static function orderIdOf(?array $bag): ?string
+    {
+        $orderId = $bag['order_id'] ?? null;
+
+        return is_string($orderId) && $orderId !== '' ? $orderId : null;
     }
 }

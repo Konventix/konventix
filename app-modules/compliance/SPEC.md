@@ -76,7 +76,9 @@ what comes back (ADR-0004).
   consent was captured in, the binding that made the text applicable and a
   snapshot of the scalars the resolution ran on (D-CPL-09 — evidence, never
   a read model; both null for an unbound policy and for every row written
-  before ADR-0066), and withdrawal. A subject is a ULID that may be a
+  before ADR-0066), and withdrawal. A checkout consent is one row per order
+  (`binding_context.order_id`, #192); withdrawing a version withdraws every
+  live row of it in the brand. A subject is a ULID that may be a
   user or — for people who registered without an account — a subject key issued
   by Compliance.
 - **The login and checkout re-consent gate** (#205): a narrower question
