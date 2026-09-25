@@ -14,7 +14,6 @@ use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
-use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -104,7 +103,7 @@ class StorageSettingsAdminController
      */
     private function itemsOnOwnBucket(string $brandId): int
     {
-        return MediaItem::withoutGlobalScope(BrandScope::class)
+        return MediaItem::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('disk', 'media:'.$brandId)
             ->count();

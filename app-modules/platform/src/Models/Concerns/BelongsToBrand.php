@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\OperatorContext;
 
 /**
  * Every brand-owned model uses this trait (ADR-0010).
@@ -62,13 +64,33 @@ trait BelongsToBrand
 
     /**
      * The named, greppable escape hatch for deliberate cross-brand queries.
-     * Callers are responsible for checking an operator-level permission first;
-     * if you are reaching for this inside a normal request, you have a bug.
+     * Callers are responsible for checking a capability first; if you are
+     * reaching for this inside a normal brand request, you have a bug.
+     *
+     * Inside a brand user's console request "cross-brand" means the brands
+     * they hold a role on (#163, D-CON-04), and console controllers inherit
+     * that filter without naming it. Nobody else is narrowed:
+     *
+     * - an operator user sees exactly what they saw before brand roles
+     *   existed, which is D-CON-04's promise;
+     * - routes on the admin host that never run `ResolveConsoleScope`
+     *   (outside `routes/admin`), guests, commands and jobs leave the scope
+     *   unresolved and keep spanning every brand;
+     * - cross-brand domain work (account merges, projection listeners) is
+     *   only narrowed inside a brand user's request, where every capability
+     *   that reaches operator-wide data is operator-only, so the narrowing
+     *   is the intended fence rather than a truncation.
      *
      * @return Builder<static>
      */
     public static function withoutBrandScope(): Builder
     {
-        return static::query()->withoutGlobalScope(BrandScope::class);
+        $query = static::query()->withoutGlobalScope(BrandScope::class);
+
+        if (app(OperatorContext::class)->hasOperator() && app(ConsoleScope::class)->kind() === ConsoleScope::KIND_BRAND) {
+            $query->whereIn($query->qualifyColumn('brand_id'), app(ConsoleScope::class)->brandIds());
+        }
+
+        return $query;
     }
 }
