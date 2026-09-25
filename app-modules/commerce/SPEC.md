@@ -189,7 +189,11 @@ BaFin/ZAG licensing.
   first, so a network refusal leaves it unopened), hence the effective
   bound per address is `ip_cap × client_cap` new tickets an hour (200 × 5
   = 1,000 by default). Each counter's seed-with-TTL and `INCR` run in one
-  MULTI/EXEC, so no counter is ever left without its deadline. The browser cookie (`ClientCookie`) is `wr_client`,
+  MULTI/EXEC, so no counter is ever left without its deadline. The
+  `EXISTS` read behind `clientWindowIsOpen()` runs outside that MULTI, so
+  at the exact moment a browser window expires one ticket can re-seed it
+  uncharged to the network; accepted for a sanity ceiling (follow-up
+  #367). The browser cookie (`ClientCookie`) is `wr_client`,
   `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
   `id.hash_hmac('sha256', 'client:'.brandId.':'.id, config('app.key'))`,
   its own HMAC domain bound to the brand, so neither a ticket cookie, a

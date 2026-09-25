@@ -91,7 +91,8 @@ interface WaitingRoomStore
      * Records one more new-ticket attempt from this IP (hashed — the
      * caller never passes a raw address) and returns the count so far in
      * the current window. Since #133 this is the network ceiling, charged
-     * only for arrivals that bring no browser cookie ({@see ClientCookie});
+     * for cookie-less arrivals and each browser's first ticket of the hour
+     * ({@see ClientCookie});
      * the ceiling itself is `IssueWaitingRoomTicket`'s call, not this
      * store's; it only counts.
      */

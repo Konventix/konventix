@@ -9,8 +9,8 @@ namespace Konventix\Commerce\WaitingRoom;
  * that `IssueWaitingRoomTicket` counts new tickets against, so a network
  * full of people — a LAN party behind one NAT address — is many visitors,
  * not one (ADR-0047 point 5 as amended for #133). The per-browser cap is
- * the real limit; the per-IP counter only catches arrivals without this
- * cookie.
+ * the real limit; the per-IP counter only catches cookie-less arrivals
+ * and each browser's first ticket of the hour.
  *
  * What it is not: it never admits anyone, never names a ticket and never
  * outranks the ticket cookie ({@see TicketCookie}) — it only decides which

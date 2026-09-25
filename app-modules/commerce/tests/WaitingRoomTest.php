@@ -476,7 +476,7 @@ it('refuses cookie-less arrivals from one network past the IP ceiling', function
         ->once();
 });
 
-it('charges the network only for the request that arrives without the browser cookie', function (): void {
+it('charges the network only for the request that arrives without the browser cookie within the hour', function (): void {
     $brand = $this->withBrand();
     $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
