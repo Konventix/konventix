@@ -43,7 +43,10 @@ use Konventix\Messaging\Templates\TemplateRenderer;
  * instead of letting the whole backlog burst onto the transport. The sweep
  * counts its own releases per budget while it runs, because the counter
  * only moves once the job has actually sent — without that tally one run
- * would release an hour's worth against a counter still reading zero. A
+ * would release an hour's worth against a counter still reading zero. For
+ * the same reason it starts each budget's tally at the mail still in flight
+ * from earlier runs (`MailQuota::inFlight()`), so a slow or backing-off
+ * transport does not let the next run release the window a second time. A
  * digest whose window is exhausted is written `held` under the same reason
  * and goes out as itself on a later sweep.
  *
@@ -59,7 +62,7 @@ use Konventix\Messaging\Templates\TemplateRenderer;
  */
 final class FlushHeldMessages
 {
-    /** @var array<string, int> mail released this run, per quota scope key */
+    /** @var array<string, int> mail reserved per quota scope key: in flight when the run began, plus released by it */
     private array $released = [];
 
     /** @var array<string, MailQuotaScope> */
@@ -95,6 +98,15 @@ final class FlushHeldMessages
                 ->orderBy('queued_at')
                 ->orderBy('id')
                 ->get();
+
+            // Seeded before anything is released or coalesced, one count per
+            // scope: mail an earlier run released that a slow or backing-off
+            // worker has not sent yet is not on the counter, and must not be
+            // released a second time over (`MailQuota::inFlight()`).
+            foreach ($due->filter(fn (MessageRecord $row): bool => $row->channel === Channel::Mail)->map(fn (MessageRecord $row): string => $row->brand_id)->unique() as $brandId) {
+                $scope = $this->scopes[$brandId] ??= $this->quota->scopeFor($brandId);
+                $this->released[$scope->key] ??= $this->quota->inFlight($scope);
+            }
 
             $dispatches = [];
             $queuedEvents = [];

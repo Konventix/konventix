@@ -6,7 +6,10 @@ namespace Konventix\Messaging\Mail;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
 
@@ -68,6 +71,14 @@ final class MailQuota
     public const string WINDOW_HOUR = 'hour';
 
     public const string WINDOW_DAY = 'day';
+
+    /**
+     * How long a `queued` mail row counts as in flight (see `inFlight()`):
+     * well past the send job's three attempts and their 10 s / 60 s / 300 s
+     * backoff plus a queue backlog, short enough that a row whose job was
+     * lost does not keep a budget's bulk share closed for long.
+     */
+    public const int IN_FLIGHT_MINUTES = 120;
 
     public function scopeFor(string $brandId): MailQuotaScope
     {
@@ -203,6 +214,38 @@ final class MailQuota
     }
 
     /**
+     * Mail of this scope already handed to the queue but not yet sent: rows
+     * `queued` on the mail channel, touched within `IN_FLIGHT_MINUTES` (a
+     * release, an attempt's failure and the final `sent`/`failed` all write
+     * the row). The counter only moves once the transport accepted a mail,
+     * so a sweep that trusted it alone would release another batch every
+     * minute while a slow or backing-off worker still holds the last one;
+     * the flush adds this to what it reserves (#354).
+     *
+     * One count per scope. The shared budget spans every brand without a
+     * transport of its own, grouped exactly as `scopeFor()` groups them; the
+     * transport is an encrypted column, so that set is read and decided here
+     * rather than in SQL.
+     */
+    public function inFlight(MailQuotaScope $scope, ?CarbonImmutable $now = null): int
+    {
+        $now ??= CarbonImmutable::now();
+
+        $query = MessageRecord::withoutBrandScope()
+            ->where('status', MessageStatus::Queued)
+            ->where('channel', Channel::Mail)
+            ->where('updated_at', '>=', $now->subMinutes(self::IN_FLIGHT_MINUTES));
+
+        if ($scope->shared) {
+            $query->whereNotIn('brand_id', $this->brandsWithOwnTransport());
+        } else {
+            $query->where('brand_id', $scope->key);
+        }
+
+        return $query->count();
+    }
+
+    /**
      * One mail left the transport for this brand: count it in both windows.
      */
     public function record(string $brandId, ?CarbonImmutable $now = null): void
@@ -234,6 +277,21 @@ final class MailQuota
             'brand' => BrandSlugs::of($brandId),
             'window' => $hold->window,
         ]);
+    }
+
+    /**
+     * The brands `scopeFor()` gives a budget of their own.
+     *
+     * @return list<string>
+     */
+    private function brandsWithOwnTransport(): array
+    {
+        return array_values(BrandMailSettings::withoutBrandScope()
+            ->whereNotNull('transport')
+            ->get(['brand_id', 'transport'])
+            ->filter(fn (BrandMailSettings $settings): bool => $settings->transport !== null && $settings->transport !== [])
+            ->map(fn (BrandMailSettings $settings): string => $settings->brand_id)
+            ->all());
     }
 
     /**

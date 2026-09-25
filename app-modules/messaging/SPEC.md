@@ -89,7 +89,10 @@ scalars and ULIDs, which is exactly what the rule asks for.
   once (unless the digest window holds it anyway), and the every-minute
   flush sweep paces it — the counter only moves once a worker has sent a
   mail, so an accept-time check would read the same empty counter for a
-  whole wave, while the sweep reserves its own releases per run. The sweep
+  whole wave, while the sweep reserves its own releases per run, starting
+  each budget's tally at the mail still `queued` from earlier runs
+  (`MailQuota::inFlight()`, rows touched within two hours) so a slow or
+  backing-off transport does not let the next run release more. The sweep
   checks a bulk row against the share, and a digest that coalesces a bulk
   row is bulk too. Observed as
   `mail_quota_held_total`, `mail_quota_used` and `mail_quota_limit` (per

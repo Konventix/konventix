@@ -398,3 +398,61 @@ it('paces an urgent wave whose mails only count once a worker has sent them', fu
         ->and($held->map(fn (MessageRecord $row): ?string => $row->hold_until?->toDateTimeString())->unique()->values()->all())->toBe(['2026-09-22 18:00:00'])
         ->and(Queue::pushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->channel === Channel::Mail->value))->toHaveCount(2);
 });
+
+it('does not release more bulk mail while the last batch is still in flight', function (): void {
+    // 3 an hour × bulk share 0.7 = 2.1, floored: two wave mails an hour.
+    config([
+        'messaging.mail_quota.per_hour' => 3,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = $this->withBrand();
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:00', 'UTC'));
+    // No worker runs: released mail stays `queued`, as behind a slow or
+    // backing-off transport, and the counter does not move.
+    Queue::fake([SendQueuedMessage::class]);
+
+    foreach (range(1, 5) as $n) {
+        announcementWaveMember($brand->getKey(), "member{$n}@example.test", 'de');
+    }
+
+    app(PublishEntry::class)->handle(ContentEntry::factory()->announcement(Urgency::Urgent)->mailFullText()->create());
+
+    $mailRows = fn (): Collection => MessageRecord::withoutBrandScope()->where('channel', Channel::Mail)->get();
+    $releasedMail = fn (): int => Queue::pushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->channel === Channel::Mail->value)->count();
+
+    // 17:00:30: counter 0, nothing in flight → 2 released (the bulk limit),
+    // 3 re-held until 18:00.
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:30', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+    expect($releasedMail())->toBe(2)
+        ->and($mailRows()->where('status', MessageStatus::Queued))->toHaveCount(2);
+
+    // 18:00:30: a fresh hour, so the counter reads 0 — but the 2 are still
+    // queued and will count in this hour once sent: 0 + 2 in flight = 2 =
+    // limit → nothing more released, the 3 move to 19:00.
+    $this->travelTo(Carbon::parse('2026-09-22 18:00:30', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+    expect($releasedMail())->toBe(2)
+        ->and($mailRows()->where('status', MessageStatus::Held)->map(fn (MessageRecord $row): ?string => $row->hold_until?->toDateTimeString())->unique()->values()->all())
+        ->toBe(['2026-09-22 19:00:00']);
+
+    // 18:01: the worker sends the 2, exactly as the job does: counted, then
+    // marked sent. Counter 2 + 0 in flight = 2 = limit → still nothing. Held
+    // rows made due now so the sweep has to decide.
+    $this->travelTo(Carbon::parse('2026-09-22 18:01:00', 'UTC'));
+    $mailRows()->where('status', MessageStatus::Queued)->each(function (MessageRecord $row) use ($brand): void {
+        app(MailQuota::class)->record($brand->getKey());
+        $row->forceFill(['status' => MessageStatus::Sent, 'sent_at' => now()])->save();
+    });
+    MessageRecord::withoutBrandScope()->where('status', MessageStatus::Held)->update(['hold_until' => now()]);
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+    expect($releasedMail())->toBe(2)
+        ->and($mailRows()->where('status', MessageStatus::Held))->toHaveCount(3);
+
+    // 19:00:30: counter 0, nothing in flight → 2 more released, 1 left.
+    $this->travelTo(Carbon::parse('2026-09-22 19:00:30', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+    expect($releasedMail())->toBe(4)
+        ->and($mailRows()->where('status', MessageStatus::Held))->toHaveCount(1);
+});
