@@ -35,7 +35,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use RuntimeException;
 
@@ -178,7 +178,7 @@ class OrderAdminController
      * notes. Every related query escapes BrandScope explicitly — relation
      * calls would silently re-apply it on the admin host (ADR-0029).
      */
-    public function show(string $order): Response
+    public function show(string $order, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewOrders->value);
 
@@ -213,7 +213,7 @@ class OrderAdminController
         return Inertia::render('admin/orders/Show', [
             'order' => [
                 'id' => $model->getKey(),
-                'brand' => Brand::query()->find($model->brand_id)->name ?? $model->brand_id,
+                'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,
                 'settlesType' => $model->settles_type,
                 'settlesId' => $model->settles_id,
                 'status' => $model->status->value,

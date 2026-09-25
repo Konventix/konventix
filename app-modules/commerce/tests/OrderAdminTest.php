@@ -1472,3 +1472,28 @@ it('shows each order line with what is left of it to credit (#7)', function (): 
             ->where('lines.1.creditedQuantity', 0)
             ->where('lines.1.remainingQuantity', 1));
 });
+
+it('shows a brand user only their brand\'s orders', function (): void {
+    // #163: a brand user's order list spans their brand, never a sibling's.
+    [$operator] = commerceOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $mine = Order::factory()->create(['brand_id' => $a->getKey()]);
+    $theirs = Order::factory()->create(['brand_id' => $b->getKey()]);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.view-orders']);
+
+    $this->actingAs($user)
+        ->get('http://admin.commerce.test/admin/orders?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('orders.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$mine->getKey()]));
+
+    $this->actingAs($user)
+        ->get('http://admin.commerce.test/admin/orders/'.$mine->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('order.brand', 'Brand A'));
+
+    $this->actingAs($user)
+        ->get('http://admin.commerce.test/admin/orders/'.$theirs->getKey())
+        ->assertNotFound();
+});

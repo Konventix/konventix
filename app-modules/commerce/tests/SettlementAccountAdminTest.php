@@ -135,7 +135,7 @@ function settlementAdminOperator(array $permissions = ['platform.access-admin', 
 
     $registrar->setPermissionsTeamId(null);
 
-    $brand = test()->withBrand();
+    $brand = test()->withBrand(Brand::factory()->for($operator)->create());
 
     return [$admin, $brand];
 }
