@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { update } from '@/routes/password';
 
 defineOptions({
@@ -23,6 +24,12 @@ const props = defineProps<{
 }>();
 
 const inputEmail = ref(props.email);
+
+const fields = {
+    email: useFormField('email'),
+    password: useFormField('password'),
+    password_confirmation: useFormField('password_confirmation'),
+};
 </script>
 
 <template>
@@ -33,12 +40,14 @@ const inputEmail = ref(props.email);
         :transform="(data) => ({ ...data, token, email })"
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
+        novalidate
+        @error="focusFirstInvalid()"
     >
         <div class="grid gap-6">
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     type="email"
                     name="email"
                     autocomplete="email"
@@ -46,13 +55,17 @@ const inputEmail = ref(props.email);
                     class="mt-1 block w-full"
                     readonly
                 />
-                <InputError :message="errors.email" class="mt-2" />
+                <InputError
+                    :id="fields.email.errorId"
+                    :message="errors.email"
+                    class="mt-2"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password">{{ $t('Password') }}</Label>
+                <Label :for="fields.password.id">{{ $t('Password') }}</Label>
                 <PasswordInput
-                    id="password"
+                    v-bind="fields.password.inputAttrs(errors.password)"
                     name="password"
                     autocomplete="new-password"
                     class="mt-1 block w-full"
@@ -60,22 +73,32 @@ const inputEmail = ref(props.email);
                     :placeholder="$t('Password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError
+                    :id="fields.password.errorId"
+                    :message="errors.password"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password_confirmation">{{
+                <Label :for="fields.password_confirmation.id">{{
                     $t('Confirm password')
                 }}</Label>
                 <PasswordInput
-                    id="password_confirmation"
+                    v-bind="
+                        fields.password_confirmation.inputAttrs(
+                            errors.password_confirmation,
+                        )
+                    "
                     name="password_confirmation"
                     autocomplete="new-password"
                     class="mt-1 block w-full"
                     :placeholder="$t('Confirm password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :id="fields.password_confirmation.errorId"
+                    :message="errors.password_confirmation"
+                />
             </div>
 
             <Button

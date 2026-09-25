@@ -141,6 +141,14 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/app-modules/commerce/resources/js/pages/pay/Order.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/shop/Show.vue': 1,
+    '/resources/js/pages/auth/Register.vue': 6,
+    '/app-modules/identity/resources/js/pages/auth/CompleteSocialSignup.vue': 4,
+    '/resources/js/pages/auth/Login.vue': 2,
+    '/resources/js/pages/auth/ForgotPassword.vue': 1,
+    '/resources/js/pages/auth/ResetPassword.vue': 3,
+    '/resources/js/pages/auth/ConfirmPassword.vue': 1,
+    '/resources/js/pages/auth/TwoFactorChallenge.vue': 2,
+    '/app-modules/identity/resources/js/pages/auth/SetEmail.vue': 1,
 };
 
 describe('form errors reach the field (#180)', () => {
@@ -173,18 +181,35 @@ describe('form errors reach the field (#180)', () => {
         }
     });
 
+    /**
+     * A `data-test` hook is a selector, not an id an `aria-describedby` could
+     * name (Login's `passkey-login-error` box), so its value is left out.
+     */
     it('leaves no hand-written error id', () => {
         for (const [file] of files) {
-            expect(sources[file], file).not.toMatch(/['"`][\w-]*-error['"`]/);
+            const source = (sources[file] ?? '').replace(
+                /\sdata-test="[^"]*"/g,
+                '',
+            );
+
+            expect(source, file).not.toMatch(/['"`][\w-]*-error['"`]/);
         }
     });
 
+    /**
+     * `novalidate` lets the server's message reach the page instead of a
+     * browser bubble that leaves nothing behind (#229); `@error` moves focus
+     * to the first refused field once it has rendered.
+     */
     it('turns native validation off on every form that shows errors', () => {
         for (const [file] of files) {
             for (const form of openingTags(sources[file] ?? '', 'Form')) {
                 if (/v-slot="\{[^}]*\berrors\b/.test(form)) {
                     expect(attributeNames(form), file).toMatch(
                         /\snovalidate(?=[\s=/>])/,
+                    );
+                    expect(form, file).toContain(
+                        '@error="focusFirstInvalid()"',
                     );
                 }
             }

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
@@ -19,6 +20,10 @@ defineOptions({
 defineProps<{
     status?: string;
 }>();
+
+const fields = {
+    email: useFormField('email'),
+};
 </script>
 
 <template>
@@ -32,18 +37,26 @@ defineProps<{
     </div>
 
     <div class="space-y-6">
-        <Form v-bind="email.form()" v-slot="{ errors, processing }">
+        <Form
+            v-bind="email.form()"
+            v-slot="{ errors, processing }"
+            novalidate
+            @error="focusFirstInvalid()"
+        >
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     type="email"
                     name="email"
                     autocomplete="off"
                     autofocus
                     :placeholder="'email@example.com'"
                 />
-                <InputError :message="errors.email" />
+                <InputError
+                    :id="fields.email.errorId"
+                    :message="errors.email"
+                />
             </div>
 
             <div class="my-6 flex items-center justify-start">

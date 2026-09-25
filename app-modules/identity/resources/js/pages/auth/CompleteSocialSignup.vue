@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { login } from '@/routes';
 import { store } from '@/routes/social/complete';
 
@@ -23,7 +24,9 @@ import { store } from '@/routes/social/complete';
  * import a module component, so the two copies are deliberate. An unticked box
  * posts nothing, which is what the server's `accepted` rule refuses. Each box
  * carries `aria-required="true"` through `ui/checkbox`, and the `required` prop
- * stays off for the native-bubble reason explained there (#361).
+ * stays off for the native-bubble reason explained there (#361); the form is
+ * `novalidate` for the same reason (#229), and every field is tied to its error
+ * through `useFormField` (#180).
  */
 const props = defineProps<{
     provider: string;
@@ -43,6 +46,14 @@ defineOptions({
             'We still need an email address so you can verify your account and recover it later.',
     },
 });
+
+const fields = {
+    name: useFormField('name'),
+    username: useFormField('username', { hint: true }),
+    email: useFormField('email', { hint: true }),
+};
+
+const consentField = (id: string) => useFormField(`consents.${id}`);
 </script>
 
 <template>
@@ -61,12 +72,16 @@ defineOptions({
             v-bind="store.form(props.provider)"
             v-slot="{ errors, processing }"
             class="flex flex-col gap-6"
+            novalidate
+            @error="focusFirstInvalid()"
         >
             <div class="grid gap-6">
                 <div class="grid gap-2">
-                    <Label for="name">{{ $t('Display name') }}</Label>
+                    <Label :for="fields.name.id">{{
+                        $t('Display name')
+                    }}</Label>
                     <Input
-                        id="name"
+                        v-bind="fields.name.inputAttrs(errors.name)"
                         name="name"
                         type="text"
                         required
@@ -74,20 +89,31 @@ defineOptions({
                         autocomplete="name"
                         :default-value="props.suggestedName ?? ''"
                     />
-                    <InputError :message="errors.name" />
+                    <InputError
+                        :id="fields.name.errorId"
+                        :message="errors.name"
+                    />
                 </div>
                 <div class="grid gap-2">
-                    <Label for="username">{{ $t('Username') }}</Label>
+                    <Label :for="fields.username.id">{{
+                        $t('Username')
+                    }}</Label>
                     <Input
-                        id="username"
+                        v-bind="fields.username.inputAttrs(errors.username)"
                         name="username"
                         type="text"
                         required
                         autocomplete="username"
                         :placeholder="'ada-lovelace'"
                     />
-                    <InputError :message="errors.username" />
-                    <p class="text-xs text-text-muted">
+                    <InputError
+                        :id="fields.username.errorId"
+                        :message="errors.username"
+                    />
+                    <p
+                        :id="fields.username.hintId"
+                        class="text-xs text-text-muted"
+                    >
                         {{
                             $t(
                                 'Your public handle: lowercase letters, numbers and hyphens only, starting and ending with a letter or number.',
@@ -97,16 +123,24 @@ defineOptions({
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="email">{{ $t('Email address') }}</Label>
+                    <Label :for="fields.email.id">{{
+                        $t('Email address')
+                    }}</Label>
                     <Input
-                        id="email"
+                        v-bind="fields.email.inputAttrs(errors.email)"
                         name="email"
                         type="email"
                         required
                         autocomplete="email"
                     />
-                    <InputError :message="errors.email" />
-                    <p class="text-xs text-text-muted">
+                    <InputError
+                        :id="fields.email.errorId"
+                        :message="errors.email"
+                    />
+                    <p
+                        :id="fields.email.hintId"
+                        class="text-xs text-text-muted"
+                    >
                         {{
                             $t(
                                 'We will send you a link to confirm this address.',
@@ -123,23 +157,17 @@ defineOptions({
                         class="flex items-start gap-2"
                     >
                         <Checkbox
-                            :id="`consent-${text.id}`"
+                            v-bind="
+                                consentField(text.id).inputAttrs(
+                                    errors[`consents.${text.id}`],
+                                )
+                            "
                             :name="`consents[${text.id}]`"
                             aria-required="true"
-                            :aria-invalid="
-                                errors[`consents.${text.id}`]
-                                    ? 'true'
-                                    : undefined
-                            "
-                            :aria-describedby="
-                                errors[`consents.${text.id}`]
-                                    ? `consent-${text.id}-error`
-                                    : undefined
-                            "
                             class="mt-0.5"
                         />
                         <div class="grid gap-1">
-                            <Label :for="`consent-${text.id}`">{{
+                            <Label :for="consentField(text.id).id">{{
                                 $t('I agree to :name', { name: text.name })
                             }}</Label>
                             <TextLink
@@ -150,11 +178,10 @@ defineOptions({
                                     $t('Read :name', { name: text.name })
                                 }}</TextLink
                             >
-                            <div :id="`consent-${text.id}-error`">
-                                <InputError
-                                    :message="errors[`consents.${text.id}`]"
-                                />
-                            </div>
+                            <InputError
+                                :id="consentField(text.id).errorId"
+                                :message="errors[`consents.${text.id}`]"
+                            />
                         </div>
                     </div>
                 </fieldset>

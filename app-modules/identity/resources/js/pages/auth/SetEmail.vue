@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { logout } from '@/routes';
 import { store } from '@/routes/account-email';
 
@@ -29,6 +30,10 @@ defineOptions({
             'Your account was carried over without an email address. We need one to reach you and so you can recover your account.',
     },
 });
+
+const fields = {
+    email: useFormField('email'),
+};
 </script>
 
 <template>
@@ -47,20 +52,23 @@ defineOptions({
             v-bind="store.form()"
             v-slot="{ errors, processing }"
             class="flex flex-col gap-6"
+            novalidate
+            @error="focusFirstInvalid()"
         >
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     name="email"
                     type="email"
                     required
                     autofocus
                     autocomplete="email"
-                    :aria-invalid="errors.email ? 'true' : undefined"
-                    :aria-describedby="errors.email ? 'email-error' : undefined"
                 />
-                <InputError id="email-error" :message="errors.email" />
+                <InputError
+                    :id="fields.email.errorId"
+                    :message="errors.email"
+                />
                 <p class="text-xs text-text-muted">
                     {{
                         $t(

@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { login } from '@/routes';
 import register from '@/routes/register';
 
@@ -22,6 +23,14 @@ import register from '@/routes/register';
  * `ui/checkbox` hands through to its button (#361). The `required` prop stays
  * off: it would also put a native `required` on the hidden input, which blocks
  * the submit with a browser bubble instead of the server's message.
+ *
+ * The form is `novalidate` for the same reason, and every field is tied to its
+ * error through `useFormField` (#180). #229: with native validation on, an
+ * empty username got the browser's bubble first — and in a headless run that
+ * left nothing on the page at all. Now the empty field reaches the server, and
+ * its message is the one error a participant sees, under the field, with focus
+ * moved there. The `required` attributes stay: they are what tells assistive
+ * technology the field is mandatory.
  */
 const props = defineProps<{
     legalTexts: Konventix.Platform.Data.SignupLegalTextData[];
@@ -33,6 +42,16 @@ defineOptions({
         description: 'Enter your details below to create your account',
     },
 });
+
+const fields = {
+    name: useFormField('name'),
+    username: useFormField('username', { hint: true }),
+    email: useFormField('email'),
+    password: useFormField('password'),
+    password_confirmation: useFormField('password_confirmation'),
+};
+
+const consentField = (id: string) => useFormField(`consents.${id}`);
 </script>
 
 <template>
@@ -43,12 +62,14 @@ defineOptions({
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
+        novalidate
+        @error="focusFirstInvalid()"
     >
         <div class="grid gap-6">
             <div class="grid gap-2">
-                <Label for="name">{{ $t('Name') }}</Label>
+                <Label :for="fields.name.id">{{ $t('Name') }}</Label>
                 <Input
-                    id="name"
+                    v-bind="fields.name.inputAttrs(errors.name)"
                     type="text"
                     name="name"
                     required
@@ -57,13 +78,13 @@ defineOptions({
                     autocomplete="name"
                     :placeholder="$t('Full name')"
                 />
-                <InputError :message="errors.name" />
+                <InputError :id="fields.name.errorId" :message="errors.name" />
             </div>
 
             <div class="grid gap-2">
-                <Label for="username">{{ $t('Username') }}</Label>
+                <Label :for="fields.username.id">{{ $t('Username') }}</Label>
                 <Input
-                    id="username"
+                    v-bind="fields.username.inputAttrs(errors.username)"
                     type="text"
                     name="username"
                     required
@@ -71,20 +92,23 @@ defineOptions({
                     autocomplete="username"
                     :placeholder="'ada-lovelace'"
                 />
-                <p class="text-sm text-text-muted">
+                <p :id="fields.username.hintId" class="text-sm text-text-muted">
                     {{
                         $t(
                             'Your public handle: lowercase letters, numbers and hyphens only, starting and ending with a letter or number.',
                         )
                     }}
                 </p>
-                <InputError :message="errors.username" />
+                <InputError
+                    :id="fields.username.errorId"
+                    :message="errors.username"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="email">{{ $t('Email address') }}</Label>
+                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
                 <Input
-                    id="email"
+                    v-bind="fields.email.inputAttrs(errors.email)"
                     type="email"
                     name="email"
                     required
@@ -92,35 +116,48 @@ defineOptions({
                     autocomplete="email"
                     :placeholder="'email@example.com'"
                 />
-                <InputError :message="errors.email" />
+                <InputError
+                    :id="fields.email.errorId"
+                    :message="errors.email"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password">{{ $t('Password') }}</Label>
+                <Label :for="fields.password.id">{{ $t('Password') }}</Label>
                 <PasswordInput
-                    id="password"
+                    v-bind="fields.password.inputAttrs(errors.password)"
                     name="password"
                     required
                     :tabindex="4"
                     autocomplete="new-password"
                     :placeholder="$t('Password')"
                 />
-                <InputError :message="errors.password" />
+                <InputError
+                    :id="fields.password.errorId"
+                    :message="errors.password"
+                />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password_confirmation">{{
+                <Label :for="fields.password_confirmation.id">{{
                     $t('Confirm password')
                 }}</Label>
                 <PasswordInput
-                    id="password_confirmation"
+                    v-bind="
+                        fields.password_confirmation.inputAttrs(
+                            errors.password_confirmation,
+                        )
+                    "
                     name="password_confirmation"
                     required
                     :tabindex="5"
                     autocomplete="new-password"
                     :placeholder="$t('Confirm password')"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError
+                    :id="fields.password_confirmation.errorId"
+                    :message="errors.password_confirmation"
+                />
             </div>
 
             <fieldset v-if="props.legalTexts.length > 0" class="grid gap-3">
@@ -131,22 +168,18 @@ defineOptions({
                     class="flex items-start gap-2"
                 >
                     <Checkbox
-                        :id="`consent-${text.id}`"
+                        v-bind="
+                            consentField(text.id).inputAttrs(
+                                errors[`consents.${text.id}`],
+                            )
+                        "
                         :name="`consents[${text.id}]`"
                         aria-required="true"
-                        :aria-invalid="
-                            errors[`consents.${text.id}`] ? 'true' : undefined
-                        "
-                        :aria-describedby="
-                            errors[`consents.${text.id}`]
-                                ? `consent-${text.id}-error`
-                                : undefined
-                        "
                         :tabindex="6"
                         class="mt-0.5"
                     />
                     <div class="grid gap-1">
-                        <Label :for="`consent-${text.id}`">{{
+                        <Label :for="consentField(text.id).id">{{
                             $t('I agree to :name', { name: text.name })
                         }}</Label>
                         <TextLink
@@ -158,11 +191,10 @@ defineOptions({
                                 $t('Read :name', { name: text.name })
                             }}</TextLink
                         >
-                        <div :id="`consent-${text.id}-error`">
-                            <InputError
-                                :message="errors[`consents.${text.id}`]"
-                            />
-                        </div>
+                        <InputError
+                            :id="consentField(text.id).errorId"
+                            :message="errors[`consents.${text.id}`]"
+                        />
                     </div>
                 </div>
             </fieldset>
