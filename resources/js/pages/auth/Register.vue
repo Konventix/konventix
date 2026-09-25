@@ -18,9 +18,9 @@ import register from '@/routes/register';
  * server's `accepted` rule refuses; its message names the text.
  *
  * The label and the link are two elements on purpose: a link inside a `<label>`
- * toggles the box on click. There is no `aria-required`: reka-ui's
- * `CheckboxRoot` writes it from its own `required` prop over any attribute, and
- * that prop also puts a native `required` on the hidden input, which would block
+ * toggles the box on click. Each box carries `aria-required="true"`, which
+ * `ui/checkbox` hands through to its button (#361). The `required` prop stays
+ * off: it would also put a native `required` on the hidden input, which blocks
  * the submit with a browser bubble instead of the server's message.
  */
 const props = defineProps<{
@@ -133,6 +133,7 @@ defineOptions({
                     <Checkbox
                         :id="`consent-${text.id}`"
                         :name="`consents[${text.id}]`"
+                        aria-required="true"
                         :aria-invalid="
                             errors[`consents.${text.id}`] ? 'true' : undefined
                         "

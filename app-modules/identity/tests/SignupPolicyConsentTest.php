@@ -255,3 +255,29 @@ it('answers a duplicate address without the tick with the same 422 as a fresh on
 
     expect(Consent::withoutBrandScope()->count())->toBe(0);
 });
+
+/**
+ * #361: reka-ui's `CheckboxRoot` used to overwrite the consent box's
+ * `aria-required="true"` with its own `required` prop (`false`), and passing
+ * `required` instead would put a native `required` on the hidden input, which
+ * blocks the submit with a browser bubble in place of the server's message.
+ * The box is found by role and the hidden input by name, not by id — the
+ * consent ids are renamed by the #180 wiring.
+ */
+it('tells assistive technology each consent box is required, without a native required', function (): void {
+    $this->withBrand();
+    identitySignupConsentText();
+
+    $response = $this->get('http://localhost/register')->assertOk();
+
+    // Holds without SSR: one required version, so one consent box.
+    $response->assertInertia(fn ($page) => $page->has('legalTexts', 1));
+
+    $html = inertiaSsrHtmlOrSkip($response);
+
+    expect(preg_match('/<button[^>]*role="checkbox"[^>]*>/', $html, $box))->toBe(1);
+    expect($box[0])->toContain('aria-required="true"');
+
+    expect(preg_match('/<input[^>]*name="consents\[[^"]+\]"[^>]*>/', $html, $hidden))->toBe(1);
+    expect($hidden[0])->not->toMatch('/\srequired(?=[\s=>])/');
+});

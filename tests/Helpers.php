@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Testing\TestResponse;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
@@ -63,4 +64,24 @@ function seededDemoFairBrandForTest(): Brand
 function seededDemoEventsForTest(Brand $brand)
 {
     return Event::withoutBrandScope()->where('brand_id', $brand->getKey());
+}
+
+/**
+ * The server-rendered HTML of a full-page Inertia response, or a skipped test
+ * when no SSR process answered. Without one, `Inertia\View\Components\App`
+ * renders the page JSON and an empty `<div id="app"></div>`, so there is no
+ * markup to assert on. Skip rather than fail: a local run usually has no SSR
+ * process, and the merge-request pipeline starts one and is the gate. The
+ * caller asserts its SSR-independent part (the props, `assertInertia()`)
+ * before calling this, so a local run still checks that much.
+ */
+function inertiaSsrHtmlOrSkip(TestResponse $response): string
+{
+    $html = (string) $response->getContent();
+
+    if (str_contains($html, '<div id="app"></div>')) {
+        test()->markTestSkipped('No Inertia SSR process answered; the merge-request pipeline starts one (.ai/rules/tests.md).');
+    }
+
+    return $html;
 }

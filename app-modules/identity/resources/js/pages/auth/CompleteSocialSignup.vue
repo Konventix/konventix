@@ -21,8 +21,9 @@ import { store } from '@/routes/social/complete';
  * `legalTexts` is every policy version the brand requires agreement to (#350),
  * one checkbox each, the same block as `auth/Register.vue` — a root page cannot
  * import a module component, so the two copies are deliberate. An unticked box
- * posts nothing, which is what the server's `accepted` rule refuses. Why there
- * is no `aria-required` is explained there.
+ * posts nothing, which is what the server's `accepted` rule refuses. Each box
+ * carries `aria-required="true"` through `ui/checkbox`, and the `required` prop
+ * stays off for the native-bubble reason explained there (#361).
  */
 const props = defineProps<{
     provider: string;
@@ -124,6 +125,7 @@ defineOptions({
                         <Checkbox
                             :id="`consent-${text.id}`"
                             :name="`consents[${text.id}]`"
+                            aria-required="true"
                             :aria-invalid="
                                 errors[`consents.${text.id}`]
                                     ? 'true'
