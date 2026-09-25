@@ -69,11 +69,21 @@ class ContentServiceProvider extends ModuleServiceProvider
      * call is up to ten real mails. Named, so it is Content's own counter
      * rather than the one every unnamed `throttle:N,M` shares by account
      * (the `admission-console-check-in` precedent).
+     *
+     * Beside it, thirty *addresses* an hour per account
+     * (`content-test-mail-addresses`), consumed by the controller by the
+     * number of addresses rather than once per request: a test mail is
+     * urgent and not bulk, so it is sent at once and not paced by the flush,
+     * and ten sends a minute of ten addresses each would otherwise be 100
+     * mails a minute against the shared quota.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for('content-test-mail', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('content-test-mail:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        RateLimiter::for('content-test-mail-addresses', fn (Request $request): Limit => Limit::perHour(30)
+            ->by('content-test-mail-addresses:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

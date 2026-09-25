@@ -52,9 +52,18 @@ use RuntimeException;
  * `hold_until` at the start of the next free window — accepted, logged,
  * never dropped — and the flush sweep releases it. In-app and push rows
  * are not mail and never wait for it; `urgent` bypasses it as it does the
- * digest window — unless the send is `bulk` (#354): a fan-out's mail waits
- * for the quota even when urgent, and only gets the bulk share of each
- * window, so a wave never takes the whole budget from transactional mail.
+ * digest window.
+ *
+ * A `bulk` mail (one row of a fan-out such as an announcement wave, #354)
+ * never goes straight to the queue, urgent or not: it is written `held`
+ * under `mail_quota`, due at once, unless the digest window holds it anyway.
+ * An accept-time check cannot pace a fan-out — the counter only moves once
+ * a worker has handed a mail to the transport, so every send of a wave
+ * accepted within the same seconds reads the same empty counter and all of
+ * them would be queued. The pacing therefore happens where the count is
+ * authoritative: the every-minute flush (`FlushHeldMessages`), which
+ * reserves its own releases per run and re-checks a bulk row against the
+ * bulk share of each window. The cost is at most a minute's wait.
  *
  * `correlationKey` is written onto every row the request produces, so the
  * rows of one wave (`entry:<id>`) can be found together.
@@ -161,8 +170,13 @@ final class SendMessage
 
             $holdReason = null;
 
-            if ($holdUntil === null && $channel === Channel::Mail && (! $request->urgent || $request->bulk)) {
-                $quotaHold = $this->quota->holdFor($this->quota->scopeFor($brandId), bulk: $request->bulk);
+            if ($holdUntil === null && $channel === Channel::Mail && $request->bulk) {
+                // Paced by the flush, not here (class docblock): due now,
+                // released within the minute as far as the bulk share allows.
+                $holdUntil = CarbonImmutable::now();
+                $holdReason = MailQuota::HOLD_REASON;
+            } elseif ($holdUntil === null && $channel === Channel::Mail && ! $request->urgent) {
+                $quotaHold = $this->quota->holdFor($this->quota->scopeFor($brandId));
 
                 if ($quotaHold !== null) {
                     $holdUntil = $quotaHold->until;

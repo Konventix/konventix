@@ -153,11 +153,12 @@ it('writes the correlation key it was handed onto every envelope row', function 
         ->and($rows->pluck('correlation_key')->unique()->all())->toBe(['entry:01K5WAVE']);
 });
 
-it('holds an urgent bulk mail for the quota but lets an urgent single send through', function (): void {
+it('writes an urgent bulk mail held for the flush but lets an urgent single send through', function (): void {
     // #354 spec decision 5: `urgent` skips the digest window, never the
-    // quota, when the mail is part of a fan-out. per_hour 1 with one mail
-    // recorded: the bulk share 0.7 floors to 0 and is raised to 1, so the
-    // hour is spent for bulk and non-bulk alike.
+    // quota, when the mail is part of a fan-out. A bulk mail is paced where
+    // the count is authoritative — the flush — so it is written held and due
+    // at once, whatever the counter reads now. per_hour 1 with one mail
+    // recorded: the hour is spent, and the urgent single send still goes.
     $brand = $this->withBrand();
     config(['messaging.mail_quota.per_hour' => 1]);
     $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
@@ -178,6 +179,7 @@ it('holds an urgent bulk mail for the quota but lets an urgent single send throu
     $held = MessageRecord::withoutBrandScope()->findOrFail($bulk->messageId);
     expect($held->status)->toBe(MessageStatus::Held)
         ->and($held->hold_reason)->toBe('mail_quota')
+        ->and($held->hold_until?->lessThanOrEqualTo(now()))->toBeTrue()
         ->and($held->bulk)->toBeTrue();
 
     [$single] = app(SendMessage::class)->handle(messagingSendRequest((string) Str::ulid(), urgent: true));

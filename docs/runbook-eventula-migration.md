@@ -472,15 +472,20 @@ Einstellung der Brand.
 Rechnung für `sxlan`: 253 Konten, davon 14 Platzhalter-Adressen, die nie eine
 Mail bekommen (4.7) — bleiben 239 Mails.
 
-| Anteil | pro Stunde | pro Tag | 239 Mails dauern |
-|---|---|---|---|
-| `0.7` (Standard) | 70 | 350 | etwa 4 h (vier Stundenfenster) |
-| `1.0` | 100 | 500 | etwa 3 h (drei Stundenfenster) |
+| Anteil | pro Stunde | pro Tag | Wellen | letzte Welle (veröffentlicht 19:00 UTC) |
+|---|---|---|---|---|
+| `0.7` (Standard) | 70 | 350 | 70 / 70 / 70 / 29 | 22:00 — etwa 3 h |
+| `1.0` | 100 | 500 | 100 / 100 / 39 | 21:00 — etwa 2 h |
 
-Die Grenzen zählen alles, was über das Budget ging, nicht nur die Welle.
-Das erste Stundenfenster ist der Rest der laufenden UTC-Stunde; zur vollen
-Stunde veröffentlicht, sind es wirklich etwa 4 h, und die Karte „E-Mail"
-nennt die genaue Zeit (4.7). Das Tagesbudget reicht, solange an dem Tag
+Die Welle beginnt mit dem nächsten minütlichen Lauf der Freigabe
+(`messaging:flush-held`, höchstens eine Minute nach dem Veröffentlichen),
+jede weitere zur nächsten vollen UTC-Stunde. Die Dauer reicht bis zum
+*Beginn* der Stunde, in der die letzte Welle hinausgeht; „normal" kommt nur
+das 30-Minuten-Sammelfenster davor dazu (4.4), kein ganzes Stundenfenster.
+Die Grenzen zählen alles, was über das Budget ging, nicht nur die Welle:
+Wurde in der laufenden Stunde schon gemailt oder mitten in der Stunde
+veröffentlicht, ist die erste Welle kleiner. Die Karte „E-Mail" nennt die
+genaue Zeit (4.7). Das Tagesbudget reicht, solange an dem Tag
 vorher nicht schon mehr als 111 Mails (bei `0.7`) über das Budget liefen —
 der Tag des gemeinsamen Budgets endet um Mitternacht UTC; sonst läuft der
 Rest am nächsten Tag weiter. `1.0` ist schneller, lässt aber während der
@@ -495,11 +500,12 @@ Konsole → Inhalte (Content) → Neuer Eintrag:
 - Sichtbarkeit ist für die Mail egal: „Alle" und „Eingeloggte Nutzer:innen"
   erreichen beide alle aktiven Mitglieder der Brand. Sie steuert nur, wer
   die Seite ohne Login sieht.
-- Dringlichkeit „normal" oder „dringend" — **beide laufen in Wellen**, auch
-  „dringend" wartet auf das Kontingent. „Dringend" zeigt zusätzlich das
-  Banner auf der Seite und überspringt das 30-Minuten-Sammelfenster;
-  „normal" wartet erst dieses Fenster ab, in den Ruhezeiten (22 bis 8 Uhr)
-  bis 8 Uhr.
+- Dringlichkeit „normal" oder „dringend" — **beide laufen in Wellen**: jede
+  Mail der Welle wird zurückgehalten, und die minütliche Freigabe
+  (`messaging:flush-held`) lässt sie im Rahmen des Bulk-Anteils hinaus.
+  „Dringend" überspringt nur das 30-Minuten-Sammelfenster und zeigt das
+  Banner auf der Seite; „normal" wartet erst dieses Fenster ab, in den
+  Ruhezeiten (22 bis 8 Uhr) bis 8 Uhr.
 - Schalter „Den ganzen Text per Mail senden" an, speichern.
 
 ### 4.5 Testversand an die Allowlist
@@ -510,7 +516,8 @@ senden". Der Test
 nutzt den **gespeicherten** Text — der Knopf ist gesperrt, solange Änderungen
 ungespeichert sind. Er veröffentlicht nichts, braucht das Recht
 `content.manage-entries`, wartet weder auf Kontingent noch Sammelfenster
-(zählt aber mit) und ist auf 10 Versuche pro Minute je Operator begrenzt.
+(zählt aber mit) und ist je Operator auf 10 Versuche pro Minute und
+30 Adressen pro Stunde begrenzt.
 
 Im Postfach lesen: Absender, Betreff, Text vollständig, Link auf die
 Ankündigung, Sprache der Brand. Die Testzeilen stehen im Message-Log unter
@@ -523,14 +530,14 @@ zweite Ankündigung innerhalb von 30 Minuten davor oder danach
 veröffentlichen — sonst fasst das Sammelfenster beide zu einer Sammelmail
 mit Titeln und Links zusammen, ohne Volltext. Ein erneutes Veröffentlichen
 (zurücknehmen, wieder veröffentlichen) verschickt nichts noch einmal: jede
-Zeile der Welle trägt `entry:<id>`, und wer darunter schon eine Zeile hat,
-wird übersprungen.
+Zeile der Welle trägt `entry:<id>`, und wer darunter schon eine Mail-Zeile
+hat, wird übersprungen.
 
 Die Welle ist ein Job auf der `messaging`-Queue und kommt ohne Eingriff
 durch:
 
-- Bricht sie mit einer Exception ab, versucht sie es selbst nach 30 s und
-  dann nach 120 s erneut.
+- Bricht sie mit einer Exception ab, versucht sie es selbst nach 30 s,
+  dann nach 120 s und danach alle 120 s erneut, bis die 30 Minuten um sind.
 - Läuft sie über das Timeout des Messaging-Supervisors (75 s), holt die Queue
   sie nach etwa 90 s (`REDIS_QUEUE_RETRY_AFTER`) wieder ab; die Sperre der
   Welle läuft nach 90 s ab und steht dann nicht mehr im Weg.

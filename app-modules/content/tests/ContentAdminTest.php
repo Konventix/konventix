@@ -685,6 +685,7 @@ it('refuses more than ten, duplicate or invalid test addresses', function (array
     // Eleven distinct addresses: one over the cap of ten.
     'more than ten' => [array_map(fn (int $n): string => "tester{$n}@example.test", range(1, 11)), 'addresses'],
     'a duplicate' => [['same@example.test', 'same@example.test'], 'addresses.1'],
+    'a duplicate in other case' => [['same@example.test', 'Same@Example.test'], 'addresses.1'],
     'not an address' => [['ok@example.test', 'not-an-address'], 'addresses.1'],
 ]);
 
@@ -733,6 +734,8 @@ it('shows the wave summary, the log link and the operator\'s own address on an a
     $news = ContentEntry::factory()->create(['type' => ContentType::News]);
 
     app(PublishEntry::class)->handle($entry);
+    // The wave's mail waits for the every-minute flush, which paces it.
+    $this->artisan('messaging:flush-held')->assertSuccessful();
 
     // One member, one mail: sent 1 of 1.
     $this->actingAs($admin)
@@ -793,6 +796,31 @@ it('limits test sends to ten a minute on their own counter, not the one unnamed 
     $this->actingAs($admin)
         ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['eleven@example.test']])
         ->assertStatus(429);
+});
+
+it('caps test mail at thirty addresses an hour per account, counted by address', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // Three sends of ten addresses: thirty, the hour's cap. A test mail is
+    // urgent and not bulk, so this cap is what keeps test sends from eating
+    // the mail quota (ten sends a minute × ten addresses would be 100).
+    foreach (range(1, 3) as $send) {
+        $this->actingAs($admin)
+            ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", [
+                'addresses' => array_map(fn (int $n): string => "tester{$send}-{$n}@example.test", range(1, 10)),
+            ])
+            ->assertValid();
+    }
+
+    // The 31st address within the hour is refused and nothing more is sent.
+    $this->actingAs($admin)
+        ->post("http://admin.content.test/admin/content/{$entry->id}/test-mail", ['addresses' => ['thirty-one@example.test']])
+        ->assertInvalid(['addresses']);
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(30);
 });
 
 it('toasts one address in the singular and warns when no test mail could be sent', function (): void {

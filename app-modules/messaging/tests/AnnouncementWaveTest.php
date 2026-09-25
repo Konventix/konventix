@@ -37,7 +37,13 @@ function announcementWaveEntry(string $body, Urgency $urgency = Urgency::Urgent)
         'body' => $body,
     ]);
 
-    return app(PublishEntry::class)->handle($entry);
+    $published = app(PublishEntry::class)->handle($entry);
+
+    // A wave's mail is written held for the every-minute flush, which paces
+    // it by the quota (#354); run that minute here.
+    test()->artisan('messaging:flush-held')->assertSuccessful();
+
+    return $published;
 }
 
 /**
@@ -216,4 +222,37 @@ it('logs at most twenty unprojected member ids per chunk, with the full count', 
             && $context['count'] === 21
             && count($context['user_ids']) === 20)
         ->once();
+});
+
+it('still mails a member whose earlier attempt stopped after the in-app row', function (): void {
+    $brand = $this->withBrand();
+    $member = announcementWaveMember($brand->getKey(), 'erika@example.test', 'de');
+    $entryId = (string) Str::ulid();
+
+    // A worker killed between the channels: the in-app row of this wave
+    // exists, the mail row was never written. Only a mail row counts as
+    // done for the mail, so the retry still sends it.
+    MessageRecord::factory()->create([
+        'recipient_id' => $member,
+        'recipient_email' => 'erika@example.test',
+        'channel' => Channel::InApp,
+        'template_key' => 'messaging.announcement',
+        'topic_key' => 'content.announcements',
+        'correlation_key' => 'entry:'.$entryId,
+    ]);
+
+    event(new AnnouncementPublished(
+        entryId: $entryId,
+        brandId: $brand->getKey(),
+        eventId: null,
+        slug: 'doors-open-at-noon',
+        title: 'Doors open at noon',
+        urgency: 'urgent',
+        audience: 'everyone',
+        publishedAt: now()->toIso8601String(),
+    ));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    expect(announcementWaveMails()->keys()->all())->toBe(['erika@example.test'])
+        ->and(MessageRecord::withoutBrandScope()->where('recipient_id', $member)->where('channel', Channel::Mail)->count())->toBe(1);
 });

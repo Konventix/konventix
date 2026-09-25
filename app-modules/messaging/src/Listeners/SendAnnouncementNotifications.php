@@ -16,6 +16,7 @@ use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Announcements\AnnouncementPayloadFactory;
 use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 
@@ -35,17 +36,22 @@ use Konventix\Messaging\Models\Recipient;
  *
  * One wave per entry, ever: every send carries `correlation_key =
  * entry:<id>`, and before a chunk of members is sent to, the members that
- * already hold a row under that key are skipped — so a retried listener, a
- * replayed event or unpublish → publish mails nobody twice. A member with
+ * already hold a mail row under that key are skipped — so a retried
+ * listener, a replayed event or unpublish → publish mails nobody twice.
+ * Only the mail row counts: `SendMessage` writes the in-app row before the
+ * mail row, and a worker killed between the two must not cost the member
+ * the mail. Such a member sees the in-app notice twice after the retry —
+ * the cheaper of the two mistakes. A member with
  * no row in the recipient read model cannot be addressed (`SendMessage`
  * would throw); they are skipped with one warning per chunk instead of
  * aborting the wave (count plus the first 20 ids; `identity:replay-profiles`
  * fills the gap).
  *
- * Every send is `bulk`: the mail quota holds the wave, urgent or not, to
- * the bulk share of each window. The payload — title, link, and the full
- * text as paragraphs when the editor asked for it — is built once
- * (`AnnouncementPayloadFactory`, shared with the test send).
+ * Every send is `bulk`: its mail is written held and the every-minute
+ * flush releases the wave, urgent or not, within the bulk share of each
+ * window (`SendMessage` says why not at accept time). The payload — title,
+ * link, and the full text as paragraphs when the editor asked for it — is
+ * built once (`AnnouncementPayloadFactory`, shared with the test send).
  *
  * Queued (on Messaging's own queue): publishing an entry must not wait on
  * a fan-out across a brand's whole membership. Two waves of one entry never
@@ -123,6 +129,7 @@ final class SendAnnouncementNotifications implements ShouldQueue
             // No `brand_id` filter needed: entry ULIDs are globally unique.
             $done = MessageRecord::withoutBrandScope()
                 ->where('correlation_key', $key)
+                ->where('channel', Channel::Mail)
                 ->whereIn('recipient_id', $ids)
                 ->distinct()
                 ->pluck('recipient_id')

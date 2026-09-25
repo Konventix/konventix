@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\MessageRecord;
@@ -328,9 +330,10 @@ it('waves a normal announcement through the hourly budget after the digest windo
     expect($mailRows()->pluck('status')->unique()->all())->toBe([MessageStatus::Sent]);
 });
 
-it('holds an urgent announcement over the budget at accept time', function (): void {
+it('sends an urgent announcement on the next flush, paced by the bulk share', function (): void {
     // Same budget: two wave mails an hour. Urgent skips the digest window,
-    // but a wave is `bulk`, so the quota still holds the third.
+    // but a wave is `bulk`: every mail is written held for the flush, which
+    // is where the quota is counted, and the third waits for the next hour.
     config([
         'messaging.mail_quota.per_hour' => 3,
         'messaging.mail_quota.per_day' => 500,
@@ -339,11 +342,59 @@ it('holds an urgent announcement over the budget at accept time', function (): v
     $brand = $this->withBrand();
     $this->travelTo(Carbon::parse('2026-09-22 17:00:00', 'UTC'));
 
-    $rows = mailQuotaWave($brand, Urgency::Urgent)();
+    $mailRows = mailQuotaWave($brand, Urgency::Urgent);
 
+    expect($mailRows()->pluck('status')->unique()->all())->toBe([MessageStatus::Held])
+        ->and($mailRows()->pluck('hold_reason')->unique()->all())->toBe([MailQuota::HOLD_REASON]);
+
+    // The next every-minute run, still inside 17:00.
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:40', 'UTC'));
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    $rows = $mailRows();
     $held = $rows->where('status', MessageStatus::Held);
     expect($rows->where('status', MessageStatus::Sent))->toHaveCount(2)
         ->and($held)->toHaveCount(1)
         ->and($held->sole()->hold_reason)->toBe(MailQuota::HOLD_REASON)
         ->and($held->sole()->hold_until?->toDateTimeString())->toBe('2026-09-22 18:00:00');
+});
+
+it('paces an urgent wave whose mails only count once a worker has sent them', function (): void {
+    // Production: the send job runs later on a worker, and the quota
+    // counter only moves when the transport accepted a mail. Faking the
+    // send job reproduces that — the counter reads zero for the whole wave,
+    // so an accept-time check would let all five through.
+    // 3 an hour × bulk share 0.7 = 2.1, floored: two wave mails an hour.
+    config([
+        'messaging.mail_quota.per_hour' => 3,
+        'messaging.mail_quota.per_day' => 500,
+        'messaging.mail_quota.bulk_share' => 0.7,
+    ]);
+    $brand = $this->withBrand();
+    $this->travelTo(Carbon::parse('2026-09-22 17:00:00', 'UTC'));
+    Queue::fake([SendQueuedMessage::class]);
+
+    foreach (range(1, 5) as $n) {
+        announcementWaveMember($brand->getKey(), "member{$n}@example.test", 'de');
+    }
+
+    app(PublishEntry::class)->handle(ContentEntry::factory()->announcement(Urgency::Urgent)->mailFullText()->create());
+
+    $mailRows = fn (): Collection => MessageRecord::withoutBrandScope()->where('channel', Channel::Mail)->get();
+
+    $rows = $mailRows();
+    expect($rows)->toHaveCount(5)
+        ->and($rows->pluck('status')->unique()->all())->toBe([MessageStatus::Held])
+        ->and($rows->pluck('hold_reason')->unique()->all())->toBe([MailQuota::HOLD_REASON])
+        ->and($rows->every(fn (MessageRecord $row): bool => $row->hold_until !== null && $row->hold_until->lessThanOrEqualTo(now())))->toBeTrue();
+
+    $this->artisan('messaging:flush-held')->assertSuccessful();
+
+    // The flush counts its own two releases: the other three wait for 18:00.
+    $rows = $mailRows();
+    $held = $rows->where('status', MessageStatus::Held);
+    expect($rows->where('status', MessageStatus::Queued))->toHaveCount(2)
+        ->and($held)->toHaveCount(3)
+        ->and($held->map(fn (MessageRecord $row): ?string => $row->hold_until?->toDateTimeString())->unique()->values()->all())->toBe(['2026-09-22 18:00:00'])
+        ->and(Queue::pushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->channel === Channel::Mail->value))->toHaveCount(2);
 });

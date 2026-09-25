@@ -6,7 +6,9 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Events\DunningLevelRaised;
 use Konventix\Content\Events\AnnouncementPublished;
+use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Models\BrandDomain;
@@ -129,6 +131,15 @@ it('delivers an urgent announcement immediately, bell included', function (): vo
         audience: 'everyone',
         publishedAt: now()->toIso8601String(),
     ));
+
+    // The bell rings at once; the mail is a wave's bulk mail, held for the
+    // every-minute flush that paces it by the quota (#354), and leaves on
+    // its next run — no digest window in between.
+    expect(MessageRecord::withoutBrandScope()->where('channel', '!=', Channel::Mail)->pluck('status')->unique()->all())
+        ->toBe([MessageStatus::Sent])
+        ->and(MessageRecord::withoutBrandScope()->where('channel', Channel::Mail)->sole()->hold_reason)->toBe(MailQuota::HOLD_REASON);
+
+    $this->artisan('messaging:flush-held')->assertSuccessful();
 
     expect(
         MessageRecord::withoutBrandScope()->pluck('status')->unique()->all(),

@@ -19,7 +19,9 @@ use Konventix\Platform\Observability\Metrics;
  * `SendMessage` now asks this class before dispatching a non-urgent mail
  * and holds it (`hold_reason = mail_quota`) until the next window opens;
  * `Actions\FlushHeldMessages` releases holds as themselves, asking again
- * so an exhausted window re-holds instead of bursting.
+ * so an exhausted window re-holds instead of bursting. A bulk mail is not
+ * asked at accept time at all — it is held for the flush, which is the
+ * only caller that knows how much it has released but not yet sent (#354).
  *
  * **Scope.** A brand with its own SMTP transport has its own budget, keyed
  * by its brand id; every brand sending through the application's default
@@ -223,7 +225,8 @@ final class MailQuota
     /**
      * A mail was held for the quota (ADR-0059): counted per brand slug and
      * the window that closed it. Called where the hold is decided —
-     * `SendMessage` at accept time, the flush sweep on a re-hold.
+     * `SendMessage` at accept time (non-bulk mail), the flush sweep on a
+     * re-hold.
      */
     public function recordHold(string $brandId, MailQuotaHold $hold): void
     {

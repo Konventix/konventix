@@ -917,7 +917,14 @@ the quota again as it does so an exhausted window re-holds instead of
 bursting. Nothing is dropped; in-app and push rows are not mail and never
 wait; a console resend and an announcement's test mail are never held but
 still count. An announcement's fan-out is a *bulk* send and waits for the
-window even when the announcement is urgent (#354). Identity's address verification, password reset
+window even when the announcement is urgent (#354): every bulk mail is
+written `held` under `mail_quota`, due at once, and the next
+`messaging:flush-held` run releases it as far as the bulk share allows.
+The pacing has to happen there, not when the mail is accepted: the counter
+only moves once a worker has handed a mail to the transport, so the
+hundreds of sends a wave accepts within seconds would all read the same
+empty counter, while the sweep counts what it has released in its own run.
+A wave therefore starts at most a minute after publishing. Identity's address verification, password reset
 and registration-attempt notice go out urgent and are therefore never held,
 so a person locked out during an announcement wave does not wait for the
 next window (#355).
@@ -949,7 +956,9 @@ member of its brand once (Identity's `BrandAudience`), whatever the
 entry's visibility; every row the wave writes carries `correlation_key =
 entry:<id>`, and a member who already holds a row under that key is
 skipped, so a retry, a replayed event or unpublish → publish mails nobody
-twice. A placeholder address (`@pending.invalid`) gets a `skipped` row with
+twice. Only a *mail* row counts as done: a wave killed between a member's
+in-app row and their mail row still mails them on the retry (and shows
+the in-app notice twice). A placeholder address (`@pending.invalid`) gets a `skipped` row with
 `status_reason = undeliverable_address`; a member missing from Messaging's
 recipient read model gets no row and one warning per chunk
 (`Announcement member has no recipient projection; skipped.`) —
@@ -957,14 +966,17 @@ recipient read model gets no row and one warning per chunk
 card shows the wave's mail rows by status and an "About done at" time;
 "Open in message log" opens the log filtered to `correlation=entry:<id>`.
 The test send on the same card writes `entry:<id>:test` rows, which the
-card does not count; it is limited to ten sends a minute per operator. The
+card does not count; it is limited to ten sends a minute and thirty
+addresses an hour per operator (the test mail is not paced by the quota,
+so the address cap is what keeps it from eating the budget). The
 estimate knows the quota, the bulk share and a pending digest window — a
 normal announcement's mail first waits the topic's 30-minute window, or
 until 08:00 in quiet hours — and nothing else: a stopped worker, a paused
 queue or a provider refusing mail makes it wrong.
 
 The wave is one job on the `messaging` queue. A wave that throws part-way
-retries by itself after 30 s, then after 120 s. A wave that runs past the
+retries by itself after 30 s, then after 120 s, then every 120 s until
+its 30 minutes are up. A wave that runs past the
 messaging supervisor's 75 s timeout is picked up again after about 90 s
 (`REDIS_QUEUE_RETRY_AFTER`); the wave's lock (`announcement-wave:<id>`)
 expires after 90 s, so the redelivered job is not locked out. Either way

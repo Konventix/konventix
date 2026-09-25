@@ -102,6 +102,7 @@
     "Static page": "Seite",
     "Suppressed": "Gesperrt",
     "Teaser": "Vorschautext",
+    "Test mail is limited to :max addresses an hour; try again later.": "Testmails sind auf :max Adressen pro Stunde begrenzt; versuch es später noch einmal.",
     "Test recipients (one address per line, up to 10)": "Testempfänger:innen (eine Adresse pro Zeile, höchstens 10)",
     "That slug is already used by another entry in this brand.": "Dieser Slug wird in dieser Brand bereits von einem anderen Eintrag verwendet.",
     "Title": "Titel",

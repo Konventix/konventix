@@ -47,6 +47,13 @@ use Konventix\Messaging\Templates\TemplateRenderer;
  * digest whose window is exhausted is written `held` under the same reason
  * and goes out as itself on a later sweep.
  *
+ * This sweep is also the only place a bulk mail is paced (#354):
+ * `SendMessage` writes every mail of a fan-out `held` under `mail_quota`,
+ * due at once, because an accept-time check reads a counter the queued
+ * sends have not moved yet. The next run releases the wave in creation
+ * order up to the bulk share of the window and moves the rest's hold to
+ * the next free one.
+ *
  * Due rows are claimed under row locks inside one transaction, so two
  * overlapping sweeps cannot double-send; jobs dispatch only after commit.
  */
@@ -181,9 +188,8 @@ final class FlushHeldMessages
     /**
      * True when the row is a mail that has to wait for the quota; the row
      * is then re-held in place. Anything that is not mail, or is urgent
-     * without being bulk, passes. A bulk row (#354) is re-checked against
-     * the bulk share, so a released wave still stops where it did at
-     * accept time.
+     * without being bulk, passes. A bulk row (#354) — urgent or not — is
+     * checked against the bulk share: this is where a wave is paced.
      */
     private function reholdForQuota(MessageRecord $row): bool
     {
@@ -192,9 +198,10 @@ final class FlushHeldMessages
         }
 
         $scope = $this->scopes[$row->brand_id] ??= $this->quota->scopeFor($row->brand_id);
-        // A digest row built in this run has no `bulk` attribute loaded yet
-        // (the column default lives in the database), so compare, not cast.
-        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0, bulk: $row->bulk === true);
+        // Every row reaching here has `bulk` set: a held row was read back
+        // with its cast, and a digest row built in this run was given it
+        // explicitly in `coalesce()`.
+        $hold = $this->quota->holdFor($scope, $this->released[$scope->key] ?? 0, bulk: $row->bulk);
 
         if ($hold === null) {
             $this->released[$scope->key] = ($this->released[$scope->key] ?? 0) + 1;

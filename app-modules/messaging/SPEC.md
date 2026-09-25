@@ -80,13 +80,18 @@ scalars and ULIDs, which is exactly what the rule asks for.
   different zones cannot count overlapping days against it. In-app and
   push never wait; `urgent` bypasses the hold but still counts — except for
   a `bulk` send (`SendMessageRequest::$bulk`, #354, stored on the row), one
-  mail of a fan-out such as an announcement's wave: it is held for the
+  mail of a fan-out such as an announcement's wave: it waits for the
   quota even when urgent, and may use only `bulk_share` of each window
   (`MAIL_QUOTA_BULK_SHARE`, default 0.7, clamped to 0.1..1.0; limits
   floored, never below one), so transactional mail keeps the rest of the
-  budget (operator decision 2026-09-24). The flush sweep re-checks a bulk
-  row against the same share, and a digest that coalesces a bulk row is
-  bulk too. Observed as
+  budget (operator decision 2026-09-24). A bulk mail is never queued at
+  accept time: `SendMessage` writes it `held` under `mail_quota`, due at
+  once (unless the digest window holds it anyway), and the every-minute
+  flush sweep paces it — the counter only moves once a worker has sent a
+  mail, so an accept-time check would read the same empty counter for a
+  whole wave, while the sweep reserves its own releases per run. The sweep
+  checks a bulk row against the share, and a digest that coalesces a bulk
+  row is bulk too. Observed as
   `mail_quota_held_total`, `mail_quota_used` and `mail_quota_limit` (per
   brand and window, every brand on every scrape) and the
   `KonventixMailQuotaExhausted` alert (ADR-0059).
