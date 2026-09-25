@@ -17,6 +17,7 @@ use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
@@ -171,6 +172,7 @@ class ContentAdminController
             'types' => $this->typeValues(),
             'audiences' => array_map(fn (Audience $case): string => $case->value, Audience::cases()),
             'urgencies' => array_map(fn (Urgency $case): string => $case->value, Urgency::cases()),
+            'notificationAudiences' => array_map(fn (NotificationAudience $case): string => $case->value, NotificationAudience::cases()),
             // Exactly the transitions the lifecycle Actions will accept, so
             // the console never offers a button that would be refused.
             'transitions' => $this->legalTransitions($model),

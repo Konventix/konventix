@@ -5,10 +5,12 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -774,6 +776,114 @@ it('stores the full-text switch from the editor', function (): void {
         ->assertRedirect();
 
     expect($entry->refresh()->mail_full_text)->toBeTrue();
+});
+
+/**
+ * The PUT payload of the editor's save, as `Edit.vue` sends it — the shape
+ * `stores the full-text switch from the editor` pins, plus the audience.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function contentAudiencePayload(array $overrides = []): array
+{
+    return [
+        'type' => 'announcement',
+        'title' => 'Doors',
+        'slug' => 'doors',
+        'audience' => 'everyone',
+        'commentsEnabled' => false,
+        'urgency' => 'normal',
+        'mailFullText' => false,
+        ...$overrides,
+    ];
+}
+
+it('stores the notification audience from the editor and shows it again', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'admitted',
+            'eventId' => (string) Str::ulid(),
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Admitted);
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$entry->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('entry.notificationAudience', 'admitted'));
+});
+
+it('offers the editor every notification audience, members first', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    // NotificationAudience::cases() in declaration order.
+    $this->actingAs($admin)
+        ->get("http://admin.content.test/admin/content/{$entry->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('notificationAudiences', ['members', 'registered', 'admitted']));
+});
+
+it('refuses an unknown notification audience', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'everyone-ever',
+        ]))
+        ->assertInvalid(['notificationAudience']);
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('answers an event-bound audience without an event with an error under the picker', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create(['slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'notificationAudience' => 'registered',
+        ]))
+        ->assertInvalid(['notificationAudience' => 'An event-bound audience needs an event on the announcement.']);
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
+});
+
+it('keeps members for a news entry whatever the editor sends', function (): void {
+    [, $admin] = contentOperator();
+
+    $this->withBrand();
+    $entry = ContentEntry::factory()->create(['type' => ContentType::News, 'slug' => 'doors']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.content.test/admin/content/{$entry->id}", contentAudiencePayload([
+            'type' => 'news',
+            'notificationAudience' => 'registered',
+            'eventId' => (string) Str::ulid(),
+        ]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($entry->refresh()->notification_audience)->toBe(NotificationAudience::Members);
 });
 
 it('limits test sends to ten a minute on their own counter, not the one unnamed throttles share', function (): void {

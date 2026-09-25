@@ -25,6 +25,7 @@ import { index as commentsIndex } from '@/routes/admin/content/comments';
 import {
     audienceLabel,
     contentTypeLabel,
+    notificationAudienceLabel,
     publicationStateLabel,
     urgencyLabel,
 } from '../../../lib/labels';
@@ -54,6 +55,7 @@ type Props = {
     types: Konventix.Content.Enums.ContentType[];
     audiences: Konventix.Content.Enums.Audience[];
     urgencies: Konventix.Content.Enums.Urgency[];
+    notificationAudiences: Konventix.Content.Enums.NotificationAudience[];
     transitions: string[];
     comments: { pending: number; total: number };
     /** The announcement's mail wave (#354); null for news and pages. */
@@ -76,6 +78,9 @@ const form = useForm({
     body: props.entry.body,
     urgency: props.entry.urgency,
     mailFullText: props.entry.mailFullText,
+    // Whom the notification reaches (#25, #102); stored for announcements
+    // only — `UpdateEntry` keeps `members` for every other type.
+    notificationAudience: props.entry.notificationAudience,
     // Empty string in the field, null on the wire — the column is nullable
     // and an empty ULID is not a value the Data object would accept.
     eventId: props.entry.eventId ?? '',
@@ -350,6 +355,39 @@ function sendTestMail(): void {
                                 }}
                             </p>
                             <InputError :message="form.errors.mailFullText" />
+                        </div>
+
+                        <div v-if="isAnnouncement" class="grid gap-2">
+                            <Label for="entry-notification-audience">{{
+                                $t('Notify')
+                            }}</Label>
+                            <select
+                                id="entry-notification-audience"
+                                v-model="form.notificationAudience"
+                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                            >
+                                <option
+                                    v-for="notificationAudience in props.notificationAudiences"
+                                    :key="notificationAudience"
+                                    :value="notificationAudience"
+                                >
+                                    {{
+                                        notificationAudienceLabel(
+                                            notificationAudience,
+                                        )
+                                    }}
+                                </option>
+                            </select>
+                            <p class="text-xs text-text-muted">
+                                {{
+                                    $t(
+                                        'Separate from who may read the page. Registered and ticket holders need the event ID below.',
+                                    )
+                                }}
+                            </p>
+                            <InputError
+                                :message="form.errors.notificationAudience"
+                            />
                         </div>
 
                         <div class="grid gap-2">

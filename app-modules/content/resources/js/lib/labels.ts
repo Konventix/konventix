@@ -57,3 +57,17 @@ export function urgencyLabel(urgency: string): string {
 
     return labels[urgency] ?? urgency;
 }
+
+/**
+ * Whom an announcement's notification goes to (#25, #102) — never who may
+ * read the page, which is `audienceLabel`.
+ */
+export function notificationAudienceLabel(audience: string): string {
+    const labels: Record<string, string> = {
+        members: trans('All members of the brand'),
+        registered: trans('Everyone registered for the event'),
+        admitted: trans('Ticket holders of the event'),
+    };
+
+    return labels[audience] ?? audience;
+}
