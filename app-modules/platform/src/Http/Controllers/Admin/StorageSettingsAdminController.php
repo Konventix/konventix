@@ -14,6 +14,7 @@ use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -28,7 +29,7 @@ use Konventix\Platform\Storage\DiskResolver;
  */
 class StorageSettingsAdminController
 {
-    public function index(DiskResolver $disks): Response
+    public function index(DiskResolver $disks, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
 
@@ -36,7 +37,7 @@ class StorageSettingsAdminController
 
         return Inertia::render('admin/storage-settings/Index', [
             'deploymentDisk' => (string) config('filesystems.media_disk', 'media'),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
+            'brands' => $scope->brands()
                 ->map(function (Brand $brand) use ($settings, $disks): array {
                     /** @var BrandStorageSetting|null $row */
                     $row = $settings->get((string) $brand->getKey());

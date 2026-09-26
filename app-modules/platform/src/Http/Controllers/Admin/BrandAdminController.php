@@ -25,6 +25,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
 use Laravel\Pennant\Feature;
 
@@ -44,14 +45,17 @@ class BrandAdminController
      */
     private const PICKABLE_MEDIA = 200;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewBrands->value);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'created_at'], default: 'name');
 
+        // The one place a console controller still queries `Brand` itself
+        // (search, sort, pagination), bounded by the console scope (#163).
         $brands = Brand::query()
+            ->whereIn('id', $scope->brandIds())
             ->with('domains')
             ->withCount('domains')
             ->when($request->filled('search'), function ($query) use ($request): void {

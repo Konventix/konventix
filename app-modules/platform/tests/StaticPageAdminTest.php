@@ -72,8 +72,8 @@ it('lists the selected brand\'s pages and searches them', function (): void {
 });
 
 it('creates a page on the chosen brand and refuses a duplicate slug there', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-create']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-create']);
 
     $this->actingAs($admin)
         ->post('http://admin.pages.test/admin/pages', ['title' => 'Imprint', 'slug' => 'imprint', 'brandId' => $brand->getKey()])
@@ -226,8 +226,8 @@ it('refuses a block of a module that is not active for the brand', function (): 
 });
 
 it('hands the editor the brand\'s images, the console\'s events and the editable types', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->withDomain('pages-edit.test')->create(['slug' => 'pg-edit']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->withDomain('pages-edit.test')->create(['slug' => 'pg-edit']);
     $page = pageOf($brand, ['published_at' => now()]);
     $home = pageOf($brand, ['slug' => 'home', 'published_at' => now()]);
 
@@ -289,8 +289,8 @@ it('requires view-static-pages to read and manage-static-pages to write', functi
 });
 
 it('round-trips visibility and keeps the show-in-menu shortcut idempotent', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-visibility']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-visibility']);
     $page = pageOf($brand, ['slug' => 'lounge']);
 
     $save = fn (array $extra) => $this->actingAs($admin)
@@ -325,4 +325,28 @@ it('round-trips visibility and keeps the show-in-menu shortcut idempotent', func
         // No visibility in the submit means public — the form always sends
         // one; this is the default for a caller that never heard of it.
         ->and($page->refresh()->visibility)->toBe(PageVisibility::Public);
+});
+
+it('shows a brand user only their brand\'s pages, and never creates one under a sibling brand', function (): void {
+    // #163: rows, and the brand a new page lands under, stop at the brand
+    // user's own brand.
+    [$operator] = pagesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    pageOf($a, ['title' => 'Mine', 'slug' => 'mine']);
+    pageOf($b, ['title' => 'Theirs', 'slug' => 'theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.view-static-pages', 'platform.manage-static-pages']);
+
+    $this->actingAs($user)
+        ->get('http://admin.pages.test/admin/pages?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('pages.data', fn ($rows) => collect($rows)->pluck('title')->all() === ['Mine']));
+
+    $this->actingAs($user)
+        ->from('http://admin.pages.test/admin/pages')
+        ->post('http://admin.pages.test/admin/pages', ['title' => 'Sneaky', 'slug' => 'sneaky', 'brandId' => $b->getKey()])
+        ->assertSessionHasErrors('brandId');
+
+    expect(StaticPage::withoutBrandScope()->where('slug', 'sneaky')->exists())->toBeFalse();
 });

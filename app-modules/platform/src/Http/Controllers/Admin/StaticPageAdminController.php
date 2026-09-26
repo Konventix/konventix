@@ -26,12 +26,12 @@ use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -47,7 +47,7 @@ class StaticPageAdminController
     /** How many images the picker offers, mirroring BrandAdminController. */
     private const PICKABLE_MEDIA = 200;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewStaticPages->value);
 
@@ -55,7 +55,7 @@ class StaticPageAdminController
         $sort = $this->resolveSort($request, allowedSorts: ['title', 'slug', 'published_at', 'updated_at'], default: 'title');
         $filters = ['brand' => $this->resolveSelectionFilter($request, 'brand', $selection->brandId())];
 
-        $brandNames = Brand::query()->pluck('name', 'id');
+        $brandNames = $scope->brandNames();
 
         $pages = StaticPage::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -83,12 +83,12 @@ class StaticPageAdminController
         ]);
     }
 
-    public function store(CreateStaticPageData $data, CreateStaticPage $create, ConsoleSelection $selection): RedirectResponse
+    public function store(CreateStaticPageData $data, CreateStaticPage $create, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageStaticPages->value);
 
         $brandId = $data->brandId ?? $selection->brandId();
-        $brand = $brandId === null ? null : Brand::query()->find($brandId);
+        $brand = $brandId === null ? null : $scope->brand($brandId);
 
         if ($brand === null) {
             throw ValidationException::withMessages(['brandId' => __('Pick a brand first.')]);
@@ -101,12 +101,12 @@ class StaticPageAdminController
         return to_route('admin.pages.edit', $page->getKey());
     }
 
-    public function edit(string $page, BlockRegistry $registry, MediaLibrary $library, ConsoleEventSources $events, BrandContext $brandContext, BrandUrl $brandUrl): Response
+    public function edit(string $page, BlockRegistry $registry, MediaLibrary $library, ConsoleEventSources $events, BrandContext $brandContext, BrandUrl $brandUrl, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewStaticPages->value);
 
         $model = StaticPage::withoutBrandScope()->findOrFail($page);
-        $brand = Brand::query()->findOrFail($model->brand_id);
+        $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         return Inertia::render('admin/pages/Edit', [
             'page' => StaticPageData::ofModel(

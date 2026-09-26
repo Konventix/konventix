@@ -22,6 +22,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 
@@ -36,13 +37,15 @@ use Konventix\Platform\Operators\OperatorContext;
  */
 class FooterLinksAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageFooterLinks->value);
 
         $operator = $context->current() ?? abort(404);
 
-        $brands = Brand::query()->where('operator_id', $operator->getKey())->orderBy('name')->get(['id', 'name']);
+        // The console scope's brands (#163): the operator's own, and only
+        // the held ones for a brand user.
+        $brands = $scope->brands();
 
         // The brand whose own list is edited beside the operator-wide one:
         // picked on this page, else the console's selection — the same

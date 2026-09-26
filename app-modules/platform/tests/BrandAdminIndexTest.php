@@ -44,10 +44,10 @@ function brandsAdminOperator(array $permissions = ['platform.access-admin', 'pla
 }
 
 it('filters brands by search term across name and slug', function (): void {
-    [, $admin] = brandsAdminOperator();
+    [$operator, $admin] = brandsAdminOperator();
 
-    Brand::factory()->create(['name' => 'SXLan', 'slug' => 'sxlan']);
-    Brand::factory()->create(['name' => 'Xpertise', 'slug' => 'xpertise']);
+    Brand::factory()->for($operator)->create(['name' => 'SXLan', 'slug' => 'sxlan']);
+    Brand::factory()->for($operator)->create(['name' => 'Xpertise', 'slug' => 'xpertise']);
 
     $this->actingAs($admin)
         ->get('http://admin.brandsidx.test/admin/brands?search=sxlan')
@@ -59,12 +59,12 @@ it('filters brands by search term across name and slug', function (): void {
 });
 
 it('sorts brands by the requested column and direction', function (): void {
-    [, $admin] = brandsAdminOperator();
+    [$operator, $admin] = brandsAdminOperator();
 
     // Zz…/Aa… prefixes keep the assertion stable against the base TestCase's
     // seeded localhost brand, whose faker name sorts unpredictably.
-    Brand::factory()->create(['name' => 'Aa Alpha', 'slug' => 'alpha']);
-    Brand::factory()->create(['name' => 'Zz Beta', 'slug' => 'beta']);
+    Brand::factory()->for($operator)->create(['name' => 'Aa Alpha', 'slug' => 'alpha']);
+    Brand::factory()->for($operator)->create(['name' => 'Zz Beta', 'slug' => 'beta']);
 
     $this->actingAs($admin)
         ->get('http://admin.brandsidx.test/admin/brands?sort=name&dir=desc')
@@ -90,11 +90,13 @@ it('ignores an unlisted sort column and falls back to the default', function ():
 });
 
 it('paginates brands per the per_page query param', function (): void {
-    [, $admin] = brandsAdminOperator();
+    [$operator, $admin] = brandsAdminOperator();
 
-    Brand::factory()->count(3)->create();
+    Brand::factory()->for($operator)->count(3)->create();
 
-    // +1: the base TestCase seeds a localhost brand for every HTTP test.
+    // +1: the base TestCase seeds a localhost brand for every HTTP test;
+    // the list is the operator's brands (#163), so it joins this operator.
+    $this->withBrand()->forceFill(['operator_id' => $operator->getKey()])->save();
     $this->actingAs($admin)
         ->get('http://admin.brandsidx.test/admin/brands?per_page=2')
         ->assertOk()
