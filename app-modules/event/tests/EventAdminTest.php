@@ -425,3 +425,19 @@ it('offers the Attendees button to an account holding admission.check-in-attende
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.attendees', true));
 });
+
+it('shows a brand user only their brand\'s events', function (): void {
+    // #163: a brand user's event list spans their brand, never a sibling's.
+    [$operator] = eventsAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    Event::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Mine']);
+    Event::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.view-events']);
+
+    $this->actingAs($user)
+        ->get('http://admin.eventsadmin.test/admin/events?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('events.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
+});

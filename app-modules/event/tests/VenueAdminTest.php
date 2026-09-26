@@ -330,3 +330,18 @@ it('clears the opening times when the form sends none', function (): void {
 
     expect(Venue::withoutBrandScope()->findOrFail($venue->id)->opening_times)->toHaveCount(0);
 });
+
+it('offers a brand user only their own brand to create a venue under', function (): void {
+    // #163: the venue list's brand picker is the console scope, not every
+    // brand of the operator.
+    [$operator] = venuesAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.view-venues']);
+
+    $this->actingAs($user)
+        ->get('http://admin.venuesadmin.test/admin/venues')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+});

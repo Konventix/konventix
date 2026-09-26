@@ -16,7 +16,7 @@ use Konventix\Event\Enums\Permission;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: brand-owned, reusable venues (ADR-0029). Same
@@ -31,7 +31,7 @@ class VenueAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewVenues->value);
 
@@ -55,9 +55,7 @@ class VenueAdminController
                 'id' => $venue->getKey(),
                 ...VenueData::from($venue)->toArray(),
             ]),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Brand $brand): array => ['id' => $brand->getKey(), 'name' => $brand->name])
-                ->all(),
+            'brands' => $scope->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage),
         ]);
     }
