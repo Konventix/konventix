@@ -13,6 +13,7 @@ use Inertia\Response;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateQuota;
 use Konventix\Registration\Actions\UpdateQuota;
@@ -42,7 +43,7 @@ class QuotaAdminController
 
     public function __construct(private readonly SlotRegistry $slots) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageQuotas->value);
 
@@ -57,10 +58,8 @@ class QuotaAdminController
             ->paginate($perPage)
             ->withQueryString();
 
-        $brands = Brand::query()->orderBy('name')->get(['id', 'name']);
-
-        /** @var array<string, string> $brandNames */
-        $brandNames = $brands->pluck('name', 'id')->all();
+        $brands = $scope->brands();
+        $brandNames = $scope->brandNames();
         $categoriesByBrand = $this->categoriesByBrand($brands);
 
         /** @var list<string> $quotaIds */
@@ -85,11 +84,7 @@ class QuotaAdminController
                     'typeNames' => $typeNames[$quota->getKey()] ?? [],
                 ];
             }),
-            'brands' => array_map(
-                fn (string $name, string $id): array => ['id' => $id, 'name' => $name],
-                array_values($brandNames),
-                array_keys($brandNames),
-            ),
+            'brands' => $scope->brandOptions(),
             'categoriesByBrand' => $categoriesByBrand,
             'filters' => $this->currentFilters($request, $sort, $perPage),
         ]);

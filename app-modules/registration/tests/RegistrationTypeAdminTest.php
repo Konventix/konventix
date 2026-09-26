@@ -605,7 +605,8 @@ it('refuses a sales window that is not a date at all', function (): void {
 it('links the type console to the public event page a type is offered on', function (): void {
     $brand = $this->withBrand(); // TestCase gives the test brand the host `localhost`.
     $eventId = registrationTypeEvent($brand);
-    [, $admin] = registrationTypeOperator();
+    [$operator, $admin] = registrationTypeOperator();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
 
     $type = RegistrationType::factory()->create(['event_id' => $eventId, 'name' => 'Visitor']);
 
@@ -647,4 +648,27 @@ it('offers no event-page link while the event summary has not arrived', function
         ->assertInertia(fn ($page) => $page
             ->where('types.data.0.eventName', $type->event_id)
             ->where('types.data.0.eventPageUrl', null));
+});
+
+it('shows a brand user only their brand\'s registration types and quota brands', function (): void {
+    // #163: the type list, and the brand picker on the quota page, stop at
+    // the brand user's own brand.
+    [$operator] = registrationTypeOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    RegistrationType::factory()->create(['brand_id' => $a->getKey(), 'event_id' => registrationTypeEvent($a), 'name' => 'Mine']);
+    RegistrationType::factory()->create(['brand_id' => $b->getKey(), 'event_id' => registrationTypeEvent($b), 'name' => 'Theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'registration.manage-registration-types', 'registration.manage-quotas']);
+
+    $this->actingAs($user)
+        ->get('http://admin.regtypes.test/admin/registration-types')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
+
+    $this->actingAs($user)
+        ->get('http://admin.regtypes.test/admin/quotas')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
 });
