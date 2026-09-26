@@ -20,7 +20,7 @@ use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -82,7 +82,7 @@ class UserAdminController
         ]);
     }
 
-    public function edit(User $user): Response
+    public function edit(User $user, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
 
@@ -90,9 +90,9 @@ class UserAdminController
             ->where('user_id', $user->getKey())
             ->get();
 
-        $brandNames = Brand::query()
-            ->whereIn('id', $memberships->pluck('brand_id'))
-            ->pluck('name', 'id');
+        // The console scope's brands (#163): a brand user sees names only
+        // for the brands they hold; any other brand stays an id.
+        $brandNames = $scope->brandNames();
 
         // Role names across all brands, read directly off the pivot: the
         // spatie relation is scoped to one team at a time, and this page
@@ -102,10 +102,6 @@ class UserAdminController
             ->where('model_has_roles.model_id', $user->getKey())
             ->where('model_has_roles.model_type', $user->getMorphClass())
             ->get(['roles.name', 'roles.brand_id']);
-
-        $roleBrandNames = Brand::query()
-            ->whereIn('id', $roles->pluck('brand_id'))
-            ->pluck('name', 'id');
 
         // #81: the two merge-adjacent facts the edit page needs — whether
         // this account was itself closed into another one, and which
@@ -158,7 +154,7 @@ class UserAdminController
             'roles' => $roles
                 ->map(fn (object $role): array => [
                     'name' => $role->name,
-                    'brand' => $roleBrandNames[$role->brand_id] ?? $role->brand_id,
+                    'brand' => $brandNames[$role->brand_id] ?? $role->brand_id,
                 ])
                 ->values()
                 ->all(),

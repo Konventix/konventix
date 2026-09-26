@@ -56,8 +56,9 @@ function userAdminOperator(array $permissions = [
 
 it('renders the account page with memberships and roles', function (): void {
     $admin = userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
 
-    $brand = Brand::factory()->create(['name' => 'SXLan', 'slug' => 'ue-sxlan']);
+    $brand = Brand::factory()->for($operator)->create(['name' => 'SXLan', 'slug' => 'ue-sxlan']);
     $user = User::factory()->create(['name' => 'Erika Muster']);
 
     (new BrandMembership([

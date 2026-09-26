@@ -141,3 +141,27 @@ it('defaults the brand filter to the console selection and lets the list clear i
             ->where('filters.brand', null)
             ->count('users.data', 3));
 });
+
+it('shows a brand user only their own brand in the user console', function (): void {
+    // #163: the brand filter, and the brand names on a user's roles, come
+    // from the console scope — a sibling brand's name never reaches them.
+    [$operator] = usersAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+    $target = brandConsoleUser($a, ['platform.access-admin']);
+    brandConsoleUser($b, ['platform.access-admin'], $target);
+
+    $this->actingAs($user)
+        ->get('http://admin.usersidx.test/admin/users')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+
+    $this->actingAs($user)
+        ->get('http://admin.usersidx.test/admin/users/'.$target->getKey().'/edit')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('roles', fn ($roles) => collect($roles)->pluck('brand')->contains('Brand A')
+                && ! collect($roles)->pluck('brand')->contains('Brand B')));
+});
