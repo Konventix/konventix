@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Resources\Actions\CreateResourceType;
 use Konventix\Resources\Actions\UpdateResourceType;
 use Konventix\Resources\Data\ResourceTypeData;
@@ -108,14 +108,13 @@ class ResourceTypeAdminController
         return to_route('admin.resource-types.edit', $type->getKey());
     }
 
-    public function edit(string $resourceType): Response
+    public function edit(string $resourceType, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageResourceTypes->value);
 
         $type = $this->find($resourceType);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($type->brand_id)->first();
+        $brand = $scope->brand($type->brand_id);
 
         return Inertia::render('admin/resource-types/Edit', [
             'type' => [
