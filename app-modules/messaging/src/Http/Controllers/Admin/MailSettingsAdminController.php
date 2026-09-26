@@ -16,6 +16,7 @@ use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: each brand's sender identity and transport (ADR-0028).
@@ -27,14 +28,14 @@ use Konventix\Platform\Models\Brand;
  */
 class MailSettingsAdminController
 {
-    public function index(): Response
+    public function index(ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
 
         $settings = BrandMailSettings::withoutBrandScope()->get()->keyBy('brand_id');
 
         return Inertia::render('admin/mail-settings/Index', [
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
+            'brands' => $scope->brands()
                 ->map(function (Brand $brand) use ($settings): array {
                     /** @var BrandMailSettings|null $row */
                     $row = $settings->get((string) $brand->getKey());

@@ -48,9 +48,10 @@ function mailSettingsOperator(array $permissions = [
 
 it('lists every brand with its transport state', function (): void {
     $admin = mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
 
-    $configured = Brand::factory()->create(['name' => 'Configured', 'slug' => 'ms-configured']);
-    Brand::factory()->create(['name' => 'Bare', 'slug' => 'ms-bare']);
+    $configured = Brand::factory()->for($operator)->create(['name' => 'Configured', 'slug' => 'ms-configured']);
+    Brand::factory()->for($operator)->create(['name' => 'Bare', 'slug' => 'ms-bare']);
 
     BrandMailSettings::factory()
         ->withTransport(['transport' => 'smtp', 'host' => 'mail.test', 'port' => 587, 'password' => 'secret'])
