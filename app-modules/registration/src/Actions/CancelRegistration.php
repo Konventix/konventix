@@ -57,6 +57,8 @@ final class CancelRegistration
                 'cancelled_at' => now(),
                 'cancelled_by_user_id' => $cancelledByUserId,
                 'reason_code' => $reasonCode,
+                // ADR-0071: nothing is awaited any more.
+                'settlement_deferred_via' => null,
             ])->save();
 
             event(new RegistrationCancelled(

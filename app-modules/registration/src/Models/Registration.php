@@ -59,6 +59,7 @@ use Konventix\Registration\Enums\RegistrationStatus;
  * @property string|null $reason_code
  * @property Carbon|null $invoiced_at
  * @property Carbon|null $cart_hold_expires_at
+ * @property string|null $settlement_deferred_via
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $cancelled_at
  * @property string|null $cancelled_by_user_id

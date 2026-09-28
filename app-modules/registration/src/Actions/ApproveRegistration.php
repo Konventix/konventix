@@ -32,6 +32,7 @@ final class ApproveRegistration
 
     public function __construct(
         private readonly ConfirmRegistration $confirmRegistration,
+        private readonly AnnounceAwaitingDeferredSettlement $announceAwaiting,
     ) {}
 
     public function handle(Registration $registration, string $approvedByUserId): Registration
@@ -70,6 +71,17 @@ final class ApproveRegistration
                 && $registration->payment_status === PaymentStatus::Paid
             ) {
                 $registration = $this->confirmRegistration->handle($registration);
+            }
+
+            // ADR-0071: a registration whose payer chose to pay later waited
+            // only for this review before it may pick its place — the same
+            // approval precondition confirmation has. It stays unconfirmed.
+            if (
+                $registration->status === RegistrationStatus::Approved
+                && $registration->payment_status !== PaymentStatus::Paid
+                && $registration->settlement_deferred_via !== null
+            ) {
+                $this->announceAwaiting->handle($registration);
             }
 
             return $registration;

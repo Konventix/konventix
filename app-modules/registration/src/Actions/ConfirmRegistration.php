@@ -6,8 +6,8 @@ namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Registration\Actions\Concerns\BuildsGrantPayload;
 use Konventix\Registration\Actions\Concerns\LoadsRegistrationType;
-use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -47,6 +47,7 @@ use Konventix\Registration\Models\RegistrationType;
  */
 final class ConfirmRegistration
 {
+    use BuildsGrantPayload;
     use LoadsRegistrationType;
 
     public function __construct(
@@ -100,13 +101,7 @@ final class ConfirmRegistration
                 // three double tickets reach them as six admissions and six
                 // seats without any of them learning that a registration
                 // has a quantity at all.
-                grants: array_values($registrationType->grants
-                    ->toCollection()
-                    ->map(fn (GrantData $grant): array => [
-                        ...$grant->toEventPayload(),
-                        'quantity' => $grant->quantity * $registration->quantity,
-                    ])
-                    ->all()),
+                grants: $this->grantPayloadOf($registrationType, $registration),
                 // ADR-0066 §6.4, D-ADM-06: what the door will have to ask
                 // for, beside the grants and not inside them. Scalars only
                 // — Admission stamps them and never reads a Registration
