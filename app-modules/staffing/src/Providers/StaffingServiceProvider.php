@@ -21,10 +21,16 @@ use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Gdpr\StaffingGdprHandler;
 use Konventix\Staffing\Listeners\ProjectEventSummary;
 use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
+use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Policies\AssignmentPolicy;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -41,6 +47,57 @@ class StaffingServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'staffing';
+    }
+
+    /**
+     * ADR-0045, design §5: two starting points per brand. The lead runs the
+     * roster — teams, roles, shifts and other people's assignments; the
+     * helper sees the roster and claims or gives back their own shifts
+     * (D-STF-01). Platform appends console entry (`platform.access-admin`)
+     * to both on materialisation (#163 D-CON-06).
+     *
+     * Staffing is gateable, so the set waits for activation rather than
+     * arriving with the brand (ADR-0063).
+     *
+     * @return list<DefaultRole>
+     */
+    public function defaultRoles(): array
+    {
+        return [
+            DefaultRole::of('staffing.lead', 'Staffing Lead', ...Permission::cases()),
+            DefaultRole::of('staffing.helper', 'Helper', Permission::ViewRoster, Permission::ClaimOwnShifts),
+        ];
+    }
+
+    /**
+     * @return array<class-string, class-string>
+     */
+    protected function policies(): array
+    {
+        return [
+            Assignment::class => AssignmentPolicy::class,
+        ];
+    }
+
+    /**
+     * The console entry (design §4.5, ADR-0029). Admin entries carry no
+     * brand gate — there is no brand on that host — so the capability is
+     * the only filter; with the module off for every brand in scope the
+     * chooser answers 404 (`ScopesToOperator::operatorBrandIds()`).
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'staffing',
+                label: 'Staffing',
+                url: '/admin/staffing',
+                icon: 'users-round',
+                order: 45,
+                permission: Permission::ViewRoster->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 
     /**

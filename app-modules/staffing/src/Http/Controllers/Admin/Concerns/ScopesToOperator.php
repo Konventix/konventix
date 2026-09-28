@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Staffing\Http\Controllers\Admin\Concerns;
+
+use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Staffing\Models\EventSummary;
+use Konventix\Staffing\Providers\StaffingServiceProvider;
+
+/**
+ * Keeps Staffing's console to the admin host's own brands (ADR-0029, design
+ * §5). A copy of Competition's concern plus Admission's `findEventSummary()`,
+ * not an import: a module never uses another module's non-event class
+ * (ADR-0004).
+ *
+ * Every console query here escapes `BrandScope`, because the scope hardens to
+ * zero rows on the admin host — which also means nothing *else* stops a
+ * console account of operator Y that knows an event ULID of operator X from
+ * reading X's roster. The capability was checked against Y's team; this is
+ * the check that the row is Y's at all.
+ *
+ * A row of another operator answers **404, never 403**: the console does not
+ * confirm that somebody else's event exists. The capability check stays first
+ * in every method, so an account without it reads 403 whatever it asks for.
+ *
+ * **It is also the console's module gate** (ADR-0003). The admin host
+ * resolves no brand, so `ensure-module:staffing` cannot be route middleware
+ * here; a brand with `staffing` switched off counts as a stranger's.
+ */
+trait ScopesToOperator
+{
+    /**
+     * The event as Staffing knows it, if its brand is in the console scope and
+     * runs Staffing; 404 otherwise, and 404 for an event this module has no
+     * summary of.
+     */
+    private function findEventSummary(string $event): EventSummary
+    {
+        $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->first();
+
+        abort_if($summary === null, 404);
+
+        $this->ensureOperatorOwns($summary->brand_id);
+
+        return $summary;
+    }
+
+    /**
+     * 404 unless the brand is one this console user may see (#163) and runs
+     * Staffing.
+     */
+    private function ensureOperatorOwns(string $brandId): void
+    {
+        abort_unless(in_array($brandId, $this->operatorBrandIds(), true), 404);
+    }
+
+    /**
+     * The brands this console user may see (`ConsoleScope`) that have
+     * `staffing` switched on, asked per brand through `isActiveForBrand()`,
+     * which never touches the ambient brand context.
+     *
+     * Asked afresh on every call and never kept on `$this`: a controller
+     * instance can outlive its request under Octane.
+     *
+     * @return list<string>
+     */
+    private function operatorBrandIds(): array
+    {
+        $gate = app(ModuleGate::class);
+
+        return array_values(array_filter(
+            app(ConsoleScope::class)->brandIds(),
+            static fn (string $brandId): bool => $gate->isActiveForBrand(StaffingServiceProvider::moduleName(), $brandId),
+        ));
+    }
+}

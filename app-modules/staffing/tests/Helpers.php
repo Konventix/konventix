@@ -3,11 +3,18 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
 use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Enums\Permission as StaffingPermission;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * An event read model in the current brand: Fri 20 Nov 15:00 to Sun 22 Nov
@@ -45,4 +52,45 @@ function staffingTestRole(bool $requiresApproval = false, int $headcount = 1): S
     $shift = Shift::factory()->forTeam($team)->create();
 
     return ShiftRole::factory()->forShift($shift)->needing($headcount)->create();
+}
+
+/**
+ * The operator that owns `$brand`, given an admin host and a user holding
+ * the given capabilities on it, granted the way `permissions:sync`
+ * materialises them — `agendaAdminOperator()`'s shape, with every Staffing
+ * capability as the default.
+ *
+ * Pass `$operator` for somebody else's installation. The host defaults to one
+ * distinct from every other module's: `operators.admin_host` is unique.
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function staffingConsoleOperator(Brand $brand, ?array $permissions = null, ?Operator $operator = null, string $host = 'admin.staffing.test'): array
+{
+    $permissions ??= ['platform.access-admin', ...array_map(static fn (StaffingPermission $case): string => $case->value, StaffingPermission::cases())];
+
+    $operator ??= Operator::query()->findOrFail($brand->operator_id);
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Staffing Admin',
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $admin];
 }

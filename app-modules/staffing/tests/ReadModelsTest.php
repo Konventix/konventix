@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventPublished;
@@ -11,6 +13,8 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Staffing\Gdpr\StaffingGdprHandler;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
@@ -79,4 +83,30 @@ it('projects name and slug from creation and details updates', function (): void
     event(new EventCreated(eventId: $eventId, brandId: $brand->getKey(), slug: 'kon-fest', name: 'Kon Fest', startsAt: '2026-11-20 16:00:00', endsAt: '2026-11-22 12:00:00', timezone: 'Europe/Berlin', predecessorEventId: null));
 
     expect(EventSummary::withoutBrandScope()->where('event_id', $eventId)->value('name'))->toBe('Kon Fest');
+});
+
+// Spec §6: the profile and the assignments a lead handed out are the
+// subject's data too; erasure blanks the address and keeps the roster.
+it('exports the profile and the assignments the subject made, and blanks the email on deletion', function (): void {
+    $brand = $this->withBrand();
+    $subjectId = (string) Str::ulid();
+    $other = (string) Str::ulid();
+
+    event(new UserRegistered($subjectId, $brand->getKey(), 'lead@example.test', 'Lea', 'lea', null, now()->toIso8601String()));
+    $held = Assignment::factory()->create(['user_id' => $subjectId]);
+    $given = Assignment::factory()->create(['user_id' => $other, 'assigned_by_user_id' => $subjectId]);
+    Assignment::factory()->create(['user_id' => $other]);
+
+    $handler = new StaffingGdprHandler;
+    $export = $handler->exportFor(SubjectRef::forUser($subjectId));
+
+    expect($export['profile']['email'] ?? null)->toBe('lead@example.test')
+        ->and(array_column($export['assignments'], 'id'))->toBe([$held->id])
+        ->and(array_column($export['assignments_made'], 'id'))->toBe([$given->id])
+        ->and($export['assignments_made'][0]['assigned_by_user_id'])->toBe($subjectId);
+
+    $handler->delete(SubjectRef::forUser($subjectId), DeletionMode::Anonymize);
+
+    expect(StafferProfile::query()->findOrFail($subjectId)->email)->toBe('')
+        ->and(Assignment::withoutBrandScope()->whereKey([$held->id, $given->id])->count())->toBe(2);
 });
