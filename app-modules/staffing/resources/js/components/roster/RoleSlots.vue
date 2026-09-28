@@ -123,9 +123,7 @@ function onRelease(assignment: Assignment): void {
         title: trans('Release :name from this shift?', {
             name: nameOf(assignment),
         }),
-        description: trans(
-            'Releasing revokes their crew badge for this event if it was their only shift.',
-        ),
+        description: trans('Releasing revokes the crew badge for this shift.'),
         confirmLabel: trans('Release'),
         run: () =>
             post(
