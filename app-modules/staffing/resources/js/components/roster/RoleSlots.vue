@@ -98,7 +98,7 @@ function onGiveBack(assignment: Assignment): void {
     ask({
         title: trans('Give this shift back?'),
         description: trans(
-            'Giving the shift back revokes your crew badge for this event.',
+            'Giving the shift back revokes the crew badge for this shift.',
         ),
         confirmLabel: trans('Give back'),
         run: () =>

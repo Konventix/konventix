@@ -1,0 +1,233 @@
+import { toLocalDateTimeInput } from '@/lib/datetime';
+
+type Shift = Konventix.Staffing.Data.RosterShiftData;
+type Team = Konventix.Staffing.Data.RosterTeamData;
+
+/** One team's lane of the timeline: its shifts packed into sub-lanes. */
+export type Lane = { teamId: string; teamName: string; rows: Row[] };
+
+/** One sub-lane: blocks that never overlap, in start order. */
+export type Row = { blocks: Block[] };
+
+/**
+ * One shift as the timeline draws it, in minutes of the displayed day on
+ * the event's wall clock (0 = midnight, 1440 = the next midnight), clipped
+ * to that day.
+ */
+export type Block = {
+    shiftId: string;
+    startMin: number;
+    endMin: number;
+    coverage: string;
+    title: string;
+    filled: number;
+    required: number;
+};
+
+const DAY = 24 * 60;
+
+/** Whole days from `from` to `to`, both `YYYY-MM-DD`. */
+function daysBetween(from: string, to: string): number {
+    const utc = (date: string): number => {
+        const [year, month, day] = date.split('-').map(Number);
+
+        return Date.UTC(year, month - 1, day);
+    };
+
+    return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/**
+ * An instant as minutes of `date` on the event's wall clock (ADR-0027),
+ * unclipped: a night shift's end the next morning at 02:00 is 1560. The
+ * conversion goes through `@/lib/datetime`, the one place a zone is read.
+ */
+export function minutesOnDay(
+    instant: string,
+    date: string,
+    tz: string,
+): number {
+    const clock = toLocalDateTimeInput(instant, tz);
+
+    if (clock === '') {
+        return 0;
+    }
+
+    const [day, time] = clock.split('T');
+    const [hour, minute] = time.split(':').map(Number);
+
+    return daysBetween(date, day) * DAY + hour * 60 + minute;
+}
+
+/** A shift's window on `date`, clipped to it; null when it misses the day. */
+function clippedWindow(
+    shift: Shift,
+    date: string,
+    tz: string,
+): { startMin: number; endMin: number } | null {
+    const start = minutesOnDay(shift.startsAt, date, tz);
+    const end = minutesOnDay(shift.endsAt, date, tz);
+
+    if (end <= 0 || start >= DAY) {
+        return null;
+    }
+
+    return { startMin: Math.max(0, start), endMin: Math.min(DAY, end) };
+}
+
+/**
+ * The hours the day's grid spans: 08:00 to midnight at least, widened to
+ * the earliest start and the latest end of the shifts on that day.
+ */
+export function hourBounds(
+    shifts: readonly Shift[],
+    tz: string,
+    date: string,
+): { startHour: number; endHour: number } {
+    let startHour = 8;
+    let endHour = 24;
+
+    for (const shift of shifts) {
+        const window = clippedWindow(shift, date, tz);
+
+        if (window === null) {
+            continue;
+        }
+
+        startHour = Math.min(startHour, Math.floor(window.startMin / 60));
+        endHour = Math.max(endHour, Math.ceil(window.endMin / 60));
+    }
+
+    return { startHour, endHour };
+}
+
+/**
+ * The day's lanes: one per team in the roster's team order (an empty team
+ * still gets its lane, so a shift can be dropped into it), each team's
+ * shifts packed greedily into the first sub-lane they fit — start order,
+ * the first row whose last block ends at or before this one's start.
+ */
+export function layoutDay(
+    shifts: readonly Shift[],
+    teams: readonly Team[],
+    date: string,
+    tz: string,
+): Lane[] {
+    return teams.map((team) => {
+        const blocks: Block[] = [];
+
+        for (const shift of shifts) {
+            if (shift.teamId !== team.id) {
+                continue;
+            }
+
+            const window = clippedWindow(shift, date, tz);
+
+            if (window === null) {
+                continue;
+            }
+
+            blocks.push({
+                shiftId: shift.id,
+                ...window,
+                coverage: shift.coverage,
+                title: shift.title,
+                filled: shift.filled,
+                required: shift.required,
+            });
+        }
+
+        blocks.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+
+        const rows: Row[] = [];
+
+        for (const block of blocks) {
+            const row = rows.find(
+                (candidate) =>
+                    candidate.blocks.at(-1)!.endMin <= block.startMin,
+            );
+
+            if (row) {
+                row.blocks.push(block);
+            } else {
+                rows.push({ blocks: [block] });
+            }
+        }
+
+        return { teamId: team.id, teamName: team.name, rows };
+    });
+}
+
+/** Minutes rounded to the nearest step (15 by default). */
+export function snapMinutes(min: number, step = 15): number {
+    return Math.round(min / step) * step;
+}
+
+/**
+ * A block moved by `deltaMin`, kept inside `[dayStart, dayEnd]` at its own
+ * length (never shorter than `minLen`).
+ */
+export function clampMove(
+    block: Block,
+    deltaMin: number,
+    dayStart: number,
+    dayEnd: number,
+    minLen = 30,
+): { startMin: number; endMin: number } {
+    const length = Math.min(
+        Math.max(block.endMin - block.startMin, minLen),
+        dayEnd - dayStart,
+    );
+    const startMin = Math.min(
+        Math.max(block.startMin + deltaMin, dayStart),
+        dayEnd - length,
+    );
+
+    return { startMin, endMin: startMin + length };
+}
+
+/**
+ * A block with one edge dragged by `deltaMin`: the edge stays inside
+ * `[dayStart, dayEnd]` and at least `minLen` away from the other edge.
+ */
+export function clampResize(
+    block: Block,
+    edge: 'start' | 'end',
+    deltaMin: number,
+    dayStart: number,
+    dayEnd: number,
+    minLen = 30,
+): { startMin: number; endMin: number } {
+    if (edge === 'start') {
+        const startMin = Math.min(
+            Math.max(block.startMin + deltaMin, dayStart),
+            block.endMin - minLen,
+        );
+
+        return { startMin, endMin: block.endMin };
+    }
+
+    const endMin = Math.max(
+        Math.min(block.endMin + deltaMin, dayEnd),
+        block.startMin + minLen,
+    );
+
+    return { startMin: block.startMin, endMin };
+}
+
+const pad = (part: number): string => String(part).padStart(2, '0');
+
+/**
+ * Minutes of `date` as the wall clock `ShiftInput` reads
+ * (`YYYY-MM-DDTHH:mm:00`); 1440 and beyond roll into the next day, so a
+ * night shift's end keeps its date.
+ */
+export function toWallClock(date: string, minutes: number): string {
+    const [year, month, day] = date.split('-').map(Number);
+    const at = new Date(Date.UTC(year, month - 1, day) + minutes * 60_000);
+
+    return (
+        `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}` +
+        `T${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:00`
+    );
+}
