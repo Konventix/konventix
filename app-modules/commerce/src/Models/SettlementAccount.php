@@ -40,6 +40,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $statement_descriptor_suffix
  * @property string|null $provider_account_id
  * @property array<string, string>|null $credentials
+ * @property array<string, mixed>|null $details
  * @property array<string, mixed>|null $capabilities
  * @property Carbon|null $capabilities_checked_at
  * @property Carbon|null $connected_at
@@ -73,6 +74,30 @@ class SettlementAccount extends Model
     public const string PROVIDER_UNZER = 'unzer';
 
     /**
+     * Bank transfer (Vorkasse), chosen by the payer and booked by a person
+     * (ADR-0071). `details` holds the brand's bank account.
+     */
+    public const string PROVIDER_BANK_TRANSFER = 'bank_transfer';
+
+    /**
+     * Pay at the entrance (Abendkasse), chosen by the payer and booked at
+     * the door (ADR-0071). `details` holds an optional sentence for the payer.
+     */
+    public const string PROVIDER_ON_SITE = 'on_site';
+
+    /**
+     * The providers whose pending payment is waiting for a person rather
+     * than a webhook (ADR-0071 point 2). Every sweep, gauge and page that
+     * asks "is this order awaiting a deferred settlement?" reads this list.
+     *
+     * @var list<string>
+     */
+    public const array DEFERRED_PROVIDERS = [
+        self::PROVIDER_BANK_TRANSFER,
+        self::PROVIDER_ON_SITE,
+    ];
+
+    /**
      * How much of Stripe's statement descriptor a brand may claim.
      *
      * Stripe caps the account's own prefix plus this suffix at 22 characters
@@ -99,6 +124,7 @@ class SettlementAccount extends Model
         'statement_descriptor_suffix',
         'provider_account_id',
         'credentials',
+        'details',
         'capabilities',
         'capabilities_checked_at',
         'connected_at',
@@ -179,6 +205,9 @@ class SettlementAccount extends Model
             // `StripeSettings` or the environment (ADR-0058 point 2).
             'credentials' => 'encrypted:array',
             'capabilities' => 'array',
+            // ADR-0071 point 6: plain, per provider; shape owned by
+            // `BankTransferDetailsData` / `OnSiteDetailsData`.
+            'details' => 'array',
             'capabilities_checked_at' => 'datetime',
             'connected_at' => 'datetime',
             'disconnected_at' => 'datetime',

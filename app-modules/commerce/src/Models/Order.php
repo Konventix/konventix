@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Models;
 
+use Carbon\CarbonInterface;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Database\Factories\OrderFactory;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -73,6 +79,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property TaxTreatment $tax_treatment
  * @property string $price_display
  * @property Carbon|null $paid_at
+ * @property CarbonInterface|null $settlement_due_on
  * @property Carbon|null $first_failed_attempt_at
  * @property string|null $legacy_source
  * @property string|null $legacy_reference
@@ -114,6 +121,62 @@ class Order extends Model
     }
 
     /**
+     * Whether this order waits for a person to book its money (ADR-0071):
+     * at least one `pending` payment on a deferred provider. Any row, not
+     * only the latest — a payer who chose a transfer and then abandoned a
+     * card attempt may still transfer, and no sweep may cancel that order
+     * in between.
+     *
+     * The subquery names `orders.id`, so it works from any query whose
+     * outer table is `orders` — the sweeps' raw `from('orders')` included.
+     *
+     * @return Closure(QueryBuilder): QueryBuilder
+     */
+    public static function pendingDeferredPaymentExists(): Closure
+    {
+        return static fn (QueryBuilder $payments): QueryBuilder => $payments
+            ->select(DB::raw('1'))
+            ->from('payments')
+            ->whereColumn('payments.order_id', 'orders.id')
+            ->where('payments.status', PaymentStatus::Pending->value)
+            ->whereIn('payments.provider', SettlementAccount::DEFERRED_PROVIDERS);
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    public function scopeAwaitingDeferredSettlement(Builder $query): Builder
+    {
+        return $query->whereExists(self::pendingDeferredPaymentExists());
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    public function scopeNotAwaitingDeferredSettlement(Builder $query): Builder
+    {
+        return $query->whereNotExists(self::pendingDeferredPaymentExists());
+    }
+
+    /**
+     * The pending deferred payment this order waits on, newest first, or
+     * null. Escapes BrandScope (ADR-0010): sweeps, gauges and console
+     * requests run without a resolved brand.
+     */
+    public function pendingDeferredPayment(): ?Payment
+    {
+        return Payment::withoutBrandScope()
+            ->where('order_id', $this->getKey())
+            ->where('status', PaymentStatus::Pending)
+            ->whereIn('provider', SettlementAccount::DEFERRED_PROVIDERS)
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
      * @return HasMany<OrderLine, $this>
      */
     public function lines(): HasMany
@@ -134,6 +197,7 @@ class Order extends Model
             'total_gross' => 'decimal:2',
             'tax_treatment' => TaxTreatment::class,
             'paid_at' => 'datetime',
+            'settlement_due_on' => 'date',
             'first_failed_attempt_at' => 'datetime',
         ];
     }

@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -271,4 +276,47 @@ function commerceOperator(array $permissions = ['platform.access-admin', 'commer
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * A cart order whose lines settle the given kinds, in order — the shape
+ * `PlaceOrderFromCart` writes (ADR-0047 point 4), for the deferred
+ * settlement tests (ADR-0071). Brand from the ambient context.
+ *
+ * @param  list<string>  $kinds  `registration` or `product`, one line each
+ */
+function deferredCartOrder(array $kinds, OrderStatus $status = OrderStatus::Pending): Order
+{
+    $order = Order::factory()->settles('cart', (string) Str::ulid())->create([
+        'status' => $status,
+        'total_gross' => '59.50',
+        'currency' => 'EUR',
+    ]);
+
+    foreach (array_values($kinds) as $index => $kind) {
+        OrderLine::factory()->forOrder($order)->create([
+            'position' => $index + 1,
+            'settles_kind' => $kind,
+            'settles_ref' => (string) Str::ulid(),
+        ]);
+    }
+
+    return $order;
+}
+
+/**
+ * A pending payment on a deferred provider, the row `StartDeferredSettlement`
+ * writes: no `external_id`, the order's gross.
+ */
+function deferredPendingPayment(Order $order, string $provider = SettlementAccount::PROVIDER_BANK_TRANSFER, ?SettlementAccount $account = null): Payment
+{
+    return Payment::factory()->create([
+        'order_id' => $order->id,
+        'settlement_account_id' => $account?->id,
+        'provider' => $provider,
+        'status' => PaymentStatus::Pending,
+        'external_id' => null,
+        'amount' => $order->total_gross,
+        'currency' => $order->currency,
+    ]);
 }
