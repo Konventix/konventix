@@ -11,6 +11,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Classifies the signed-in console user and pins the permission team id
@@ -38,7 +39,10 @@ class ResolveConsoleScope
 
         $this->scope->resolve($operator, $request->user());
 
-        abort_unless($this->scope->isResolved(), 403, __('Your account has no console role for this operator.'));
+        if (! $this->scope->isResolved()) {
+            // 'no-role' is a marker for the exception handler, not user copy.
+            throw new HttpException(403, 'no-role');
+        }
 
         if ($this->scope->kind() === ConsoleScope::KIND_BRAND) {
             $selected = $this->selection->brandId();

@@ -290,7 +290,6 @@
     "Where each brand’s media is kept — the deployment uses “:disk” unless a brand brings its own bucket": "Wo die Medien jeder Brand liegen — die Installation nutzt „:disk“, sofern eine Brand keinen eigenen Bucket mitbringt",
     "Where operator-facing notices go — a statutory deadline needs one owner, not a distribution list.": "Wohin Hinweise an den Betreiber gehen — eine gesetzliche Frist braucht eine verantwortliche Stelle, keinen Verteiler.",
     "YYYY-MM-DD": "JJJJ-MM-TT",
-    "Your account has no console role for this operator.": "Dein Konto hat keine Konsolenrolle bei diesem Betreiber.",
     "customized": "angepasst",
     "default": "Standard",
     "deployment": "Installation",

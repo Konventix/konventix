@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -38,7 +39,21 @@ it('403s a user with no role on this operator', function (): void {
 
     $this->actingAs(User::factory()->create())
         ->get('http://admin.op.test/admin')
-        ->assertForbidden();
+        ->assertForbidden()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/Forbidden')
+            ->where('reason', 'no-role'));
+});
+
+it('renders the console 403 page for a missing capability', function (): void {
+    [, , $a] = scopeBrands();
+
+    $this->actingAs(brandConsoleUser($a))
+        ->get('http://admin.op.test/admin/pages')
+        ->assertForbidden()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/Forbidden')
+            ->where('reason', 'capability'));
 });
 
 it('ignores roles on another operator\'s brands', function (): void {

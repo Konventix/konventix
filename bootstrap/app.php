@@ -10,6 +10,7 @@ use App\Http\Middleware\RecordHttpMetrics;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyHealthSecret;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -27,6 +29,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorContext;
 use Sentry\Laravel\Integration;
 use Spatie\Health\Http\Controllers\HealthCheckJsonResultsController;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -170,6 +173,24 @@ return Application::configure(basePath: dirname(__DIR__))
             } catch (Throwable) {
                 return;
             }
+        });
+
+        // The console's own 403 (#163): a brand-role or role-less account on
+        // the admin host gets a page that says what to do, not Laravel's
+        // bare error. Brand hosts keep the framework page.
+        $exceptions->render(function (Throwable $e, Request $request) {
+            $is403 = $e instanceof AuthorizationException
+                || ($e instanceof HttpExceptionInterface && $e->getStatusCode() === 403);
+
+            if (! $is403 || ! app(OperatorContext::class)->hasOperator() || $request->expectsJson()) {
+                return null;
+            }
+
+            $reason = $e instanceof HttpExceptionInterface && $e->getMessage() === 'no-role' ? 'no-role' : 'capability';
+
+            return Inertia::render('admin/Forbidden', ['reason' => $reason])
+                ->toResponse($request)
+                ->setStatusCode(403);
         });
 
         // A failed validation flashes the request body into the session as
