@@ -39,7 +39,7 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
-use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Commerce\Tax\TaxCalculator;
@@ -72,6 +72,7 @@ final class CartController
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
         private readonly CheckoutConsentSlots $consentSlots,
+        private readonly OfferedSettlementAccounts $offered,
     ) {}
 
     public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
@@ -169,7 +170,7 @@ final class CartController
                 $totalTax,
                 $totalGross,
                 $this->operatorSettings->currencyForBrand($brand->id),
-                array_values($this->offeredAccounts($brand->id)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
+                array_values($this->offeredAccounts($brand->id, $cart)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
                 ))->all()),
@@ -286,7 +287,7 @@ final class CartController
 
         $cart = $this->cartForCheckout($request);
 
-        $account = $this->offeredAccounts($cart->brand_id)->firstWhere('id', $validated['account']);
+        $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
 
         if ($account === null) {
             throw ValidationException::withMessages([
@@ -558,7 +559,7 @@ final class CartController
             return null;
         }
 
-        return $this->offeredAccounts($cart->brand_id)->firstWhere('id', $chosen);
+        return $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $chosen);
     }
 
     private function billingKey(Cart $cart): string
@@ -666,16 +667,15 @@ final class CartController
     }
 
     /**
-     * Every account the payer may choose from (ADR-0046), same as
-     * `CheckoutController::offeredAccounts()`.
+     * Every account the payer may choose from (ADR-0046, ADR-0071), same
+     * predicate as `CheckoutController::offeredAccounts()`. With a cart in
+     * hand, `on_site` drops out when every live line is a shop product
+     * (spec §2.3); without one (an empty cart page) the brand's full list.
      *
      * @return Collection<int, SettlementAccount>
      */
-    private function offeredAccounts(string $brandId): Collection
+    private function offeredAccounts(string $brandId, ?Cart $cart = null): Collection
     {
-        return SettlementAccount::liveAccountsFor($brandId)
-            ->filter(fn (SettlementAccount $account): bool => $account->isOffered()
-                && $this->registry->forProvider($account->provider) instanceof ProvidesHostedCheckout)
-            ->values();
+        return $cart === null ? $this->offered->forBrand($brandId) : $this->offered->forCart($cart);
     }
 }

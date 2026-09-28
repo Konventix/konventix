@@ -19,6 +19,8 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
+use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
@@ -38,6 +40,8 @@ use Konventix\Platform\Operators\OperatorSettings;
  * double-submit or a retried checkout must not fork the cart into two
  * orders); otherwise the cart must be `open` and non-empty, and the chosen
  * account must be live, offered (ADR-0046) and able to host a checkout page,
+ * or to defer settlement to a person (ADR-0071), and — for on_site — not a
+ * cart of shop products only (spec §2.3),
  * checked *before* the order is created so an unreachable account never
  * leaves a stray pending order behind — a later retry with a good account
  * still finds nothing to reuse, since no order was ever placed. One guard
@@ -105,6 +109,7 @@ final class PlaceOrderFromCart
         private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
+        private readonly OfferedSettlementAccounts $offered,
     ) {}
 
     /**
@@ -119,7 +124,7 @@ final class PlaceOrderFromCart
             $cart->forceFill(['expires_at' => now()->addMinutes(Cart::CHECKOUT_GRACE_MINUTES)])->save();
 
             // Its own lookup — this branch never shares the guard call below.
-            $offered = $this->guardAccountOffered($cart->brand_id, $account);
+            $offered = $this->guardAccountOffered($cart, $account);
 
             $beforeProvider?->__invoke($reusableOrder);
 
@@ -143,7 +148,7 @@ final class PlaceOrderFromCart
         }
 
         // Vetted before the order exists (see class docblock).
-        $offered = $this->guardAccountOffered($cart->brand_id, $account);
+        $offered = $this->guardAccountOffered($cart, $account);
 
         $order = DB::transaction(fn (): Order => $this->placeOrder($cart, $lines, $billingParty));
 
@@ -311,16 +316,21 @@ final class PlaceOrderFromCart
         ));
     }
 
-    private function guardAccountOffered(string $brandId, SettlementAccount $account): SettlementAccount
+    private function guardAccountOffered(Cart $cart, SettlementAccount $account): SettlementAccount
     {
-        $offered = SettlementAccount::liveAccountsFor($brandId)->firstWhere('id', $account->id);
+        $offered = SettlementAccount::liveAccountsFor($cart->brand_id)->firstWhere('id', $account->id);
 
         if ($offered === null || ! $offered->isOffered()) {
-            throw CartCheckoutRefusedException::accountNotOffered($account->id, $brandId);
+            throw CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id);
         }
 
-        if (! $this->registry->forProvider($offered->provider) instanceof ProvidesHostedCheckout) {
+        if (! $this->offered->isPayerSelectable($offered)) {
             throw CartCheckoutRefusedException::noOnlinePayment();
+        }
+
+        // Spec §2.3: nothing to collect at an entrance for merchandise.
+        if (! $this->offered->fitsCart($offered, $cart)) {
+            throw CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id);
         }
 
         return $offered;
@@ -333,9 +343,15 @@ final class PlaceOrderFromCart
     {
         $adapter = $this->registry->forProvider($offered->provider);
 
-        // guardAccountOffered() already resolved and vetted this account —
-        // unreachable in practice, but narrows the type for PHPStan (mirrors
-        // CheckoutController).
+        // ADR-0071: a deferred provider writes its pending row and sends the
+        // payer to the order page; the return URL is a hosted provider's
+        // concern only.
+        if ($adapter instanceof ProvidesDeferredSettlement) {
+            return $adapter->startSettlement($offered, $order);
+        }
+
+        // guardAccountOffered() already vetted the account — unreachable in
+        // practice, but narrows the type for PHPStan.
         if (! $adapter instanceof ProvidesHostedCheckout) {
             throw CartCheckoutRefusedException::noOnlinePayment();
         }

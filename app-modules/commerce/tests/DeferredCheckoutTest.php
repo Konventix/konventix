@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+use Konventix\Commerce\Actions\OpenCart;
+use Konventix\Commerce\Actions\PlaceOrderFromCart;
+use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
+use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
+
+/**
+ * ADR-0071 point 1, spec §2.1/§2.3: a live, connected deferred row is a
+ * button like any PSP's, on the registration pay page, the order pay page
+ * and the cart — except `on_site` for a cart of shop products only. The
+ * bank details never leave the console.
+ */
+beforeEach(function (): void {
+    $this->travelTo(Carbon::parse('2026-09-28 10:00:00'));
+});
+
+function deferredCheckoutBrand(): Brand
+{
+    $brand = test()->withBrand();
+    $brand->operator()->associate(Operator::factory()->create())->save();
+
+    return $brand;
+}
+
+/**
+ * @return array{0: User, 1: Order, 2: string}
+ */
+function deferredCheckoutRegistrationOrder(OrderStatus $status = OrderStatus::Pending): array
+{
+    $payer = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $order = Order::factory()->create([
+        'status' => $status,
+        'settles_type' => 'registration',
+        'settles_id' => $registrationId,
+        'payer_user_id' => $payer->getKey(),
+        'total_gross' => '119.00',
+        'currency' => 'EUR',
+    ]);
+
+    return [$payer, $order, $registrationId];
+}
+
+it('offers each live deferred row as a button beside a PSP, and never hands the page its details', function (): void {
+    $this->withBrand();
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    SettlementAccount::factory()->bankTransfer()->create();
+    SettlementAccount::factory()->onSite()->create(['checkout_label' => 'An der Abendkasse']);
+    SettlementAccount::factory()->bankTransfer()->disconnected()->create();
+    [$payer, , $registrationId] = deferredCheckoutRegistrationOrder();
+
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Show')
+            ->has('accounts', 3)
+            ->where('accounts.0.provider', 'mollie')
+            ->where('accounts.1.provider', 'bank_transfer')
+            ->where('accounts.1.label', __('Bank transfer (prepayment)'))
+            ->where('accounts.2.provider', 'on_site')
+            ->where('accounts.2.label', 'An der Abendkasse')
+            ->missing('accounts.1.details')
+            ->missing('accounts.1.iban'));
+
+    expect($this->get('/pay/registration/'.$registrationId)->getContent())->not->toContain('DE89370400440532013000');
+});
+
+it('starts a bank transfer from the pay page and lands the payer on their order', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class]);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+
+    $this->actingAs($payer)
+        ->post('/pay/registration/'.$registrationId.'/start', ['account' => $account->id])
+        ->assertRedirect(route('commerce.mine.show', ['order' => $order->id]));
+
+    $payment = Payment::query()->where('order_id', $order->id)->sole();
+    expect($payment->provider)->toBe('bank_transfer')
+        ->and($payment->status)->toBe(PaymentStatus::Pending)
+        ->and($order->fresh()->settlement_due_on?->toDateString())->toBe('2026-10-05');
+    Event::assertDispatched(OrderSettlementDeferred::class);
+});
+
+it('answers a repeated start with the same order page and no second payment', function (): void {
+    $this->withBrand();
+    $account = SettlementAccount::factory()->onSite()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+
+    $this->actingAs($payer)->post('/pay/registration/'.$registrationId.'/start', ['account' => $account->id])
+        ->assertRedirect(route('commerce.mine.show', ['order' => $order->id]));
+    $this->actingAs($payer)->post('/pay/registration/'.$registrationId.'/start', ['account' => $account->id])
+        ->assertRedirect(route('commerce.mine.show', ['order' => $order->id]));
+
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(1);
+});
+
+it('keeps an overdue bank transfer order payable — the deadline is shown, never enforced', function (): void {
+    $this->withBrand();
+    // A hosted account too, so the sixty-minute rule would otherwise apply.
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $transfer);
+    $order->forceFill(['settlement_due_on' => '2026-09-30'])->save();
+
+    $this->travel(30)->days();
+
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Show')
+            ->where('payable', true)
+            ->where('refusalReason', null));
+});
+
+it('offers the deferred providers to a payment_reversed order', function (): void {
+    $this->withBrand();
+    $account = SettlementAccount::factory()->onSite()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder(OrderStatus::PaymentReversed);
+
+    $this->actingAs($payer)
+        ->post('/pay/registration/'.$registrationId.'/start', ['account' => $account->id])
+        ->assertRedirect(route('commerce.mine.show', ['order' => $order->id]));
+
+    expect($order->fresh()->pendingDeferredPayment()?->provider)->toBe('on_site');
+});
+
+it('offers on_site to a cart holding a registration, never to a cart of shop products only', function (): void {
+    $brand = deferredCheckoutBrand();
+    SettlementAccount::factory()->bankTransfer()->create();
+    SettlementAccount::factory()->onSite()->create();
+    $offered = app(OfferedSettlementAccounts::class);
+
+    $shopOnly = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    CartLine::factory()->forCart($shopOnly)->create(['kind' => CartLineKind::Product]);
+
+    $mixed = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    CartLine::factory()->forCart($mixed)->create(['kind' => CartLineKind::Product]);
+    CartLine::factory()->forCart($mixed)->registration()->create(['position' => 1]);
+
+    expect($offered->forCart($shopOnly)->pluck('provider')->all())->toBe(['bank_transfer'])
+        ->and($offered->forCart($mixed)->pluck('provider')->all())->toBe(['bank_transfer', 'on_site']);
+});
+
+it('ignores removed lines when it decides a cart is shop products only', function (): void {
+    $brand = deferredCheckoutBrand();
+    SettlementAccount::factory()->onSite()->create();
+
+    $cart = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    CartLine::factory()->forCart($cart)->create(['kind' => CartLineKind::Product]);
+    CartLine::factory()->forCart($cart)->registration()->create(['position' => 1, 'removed_at' => now()]);
+
+    expect(app(OfferedSettlementAccounts::class)->forCart($cart))->toHaveCount(0);
+});
+
+it('checks a cart out on site: order placed, pending on_site payment, payer sent to the order', function (): void {
+    $brand = deferredCheckoutBrand();
+    $user = User::factory()->create();
+    $account = SettlementAccount::factory()->onSite()->create();
+    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    CartLine::factory()->forCart($cart)->registration()->create(['unit_amount_net' => '50.00']);
+
+    $redirect = app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
+    expect($redirect->url)->toBe(route('commerce.mine.show', ['order' => $order->id]))
+        ->and($order->pendingDeferredPayment()?->provider)->toBe('on_site')
+        ->and($cart->fresh()->status)->toBe(CartStatus::CheckedOut);
+});
+
+it('refuses on_site for a cart of shop products only before any order exists', function (): void {
+    $brand = deferredCheckoutBrand();
+    $user = User::factory()->create();
+    $account = SettlementAccount::factory()->onSite()->create();
+    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    CartLine::factory()->forCart($cart)->create(['kind' => CartLineKind::Product]);
+
+    expect(fn () => app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
+        ->toThrow(CartCheckoutRefusedException::class);
+    expect(Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->exists())->toBeFalse();
+});
+
+it('still offers nothing for the manual provider', function (): void {
+    $brand = deferredCheckoutBrand();
+    SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_MANUAL]);
+
+    expect(app(OfferedSettlementAccounts::class)->forBrand($brand->getKey()))->toHaveCount(0);
+});
