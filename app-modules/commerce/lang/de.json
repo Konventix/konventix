@@ -348,6 +348,7 @@
     "This brand will settle through the Stripe account set above — no separate account, no onboarding. Enable it and the button appears at checkout as soon as a key is configured.": "Diese Brand rechnet über das oben eingerichtete Stripe-Konto ab — kein eigenes Konto, kein Onboarding. Aktiviere es, und der Button erscheint an der Kasse, sobald ein Schlüssel konfiguriert ist.",
     "This brand's :provider account is not usable: :message Nothing was refunded — check the settlement account's credentials before trying again.": "Das :provider-Konto dieser Brand ist nicht nutzbar: :message Es wurde nichts erstattet — prüfe die Zugangsdaten des Abrechnungskontos, bevor du es erneut versuchst.",
     "This is not a production instance, and the key installed here is a live key. Any checkout started here moves real money. Replace it with the sandbox key unless that is deliberate.": "Dies ist keine Produktionsinstanz, und der hier hinterlegte Schlüssel ist ein Live-Schlüssel. Jeder hier gestartete Bezahlvorgang bewegt echtes Geld. Ersetze ihn durch den Sandbox-Schlüssel, sofern das nicht beabsichtigt ist.",
+    "This is not a valid IBAN.": "Das ist keine gültige IBAN.",
     "This line's quantity is fixed.": "Die Menge dieser Position ist fest.",
     "This order is already settled.": "Diese Bestellung ist bereits beglichen.",
     "This order is no longer awaiting payment.": "Diese Bestellung wartet nicht mehr auf eine Zahlung.",
