@@ -79,9 +79,17 @@ trait HasDataTableQuery
      * legitimate view of an operator console, so a cleared filter has to
      * survive the next visit, which is why clearing sends `all` rather than
      * dropping the parameter.
+     *
+     * For a brand user the selection IS the scope (#163, design §4): they
+     * always work inside the one brand they selected, so the request value
+     * — `all` or any brand id — is ignored.
      */
     protected function resolveSelectionFilter(Request $request, string $name, ?string $selected): ?string
     {
+        if (! app(ConsoleScope::class)->allBrandsAllowed()) {
+            return $selected;
+        }
+
         if (! $request->has($name)) {
             return $selected;
         }

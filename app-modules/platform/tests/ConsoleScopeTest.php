@@ -129,6 +129,9 @@ it('reaches only the selected brand\'s data, not every held brand', function ():
 
     $this->actingAs($user)->withSession([ConsoleSelection::SESSION_BRAND => $a->getKey()]);
 
+    $this->get("http://admin.op.test/admin/pages?brand={$b->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pages.data', fn ($rows): bool => collect($rows)->pluck('title')->all() === ['Alpha page']));
     $this->get('http://admin.op.test/admin/pages?brand=all')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('pages.data', fn ($rows): bool => collect($rows)->pluck('title')->all() === ['Alpha page']));

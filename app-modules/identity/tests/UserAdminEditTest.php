@@ -186,3 +186,30 @@ it('rejects a locale the instance does not ship', function (): void {
         ])
         ->assertSessionHasErrors('locale');
 });
+
+it('404s a brand user opening an account with no tie to the active brand, and hides sibling brands', function (): void {
+    // #163 C1: a brand user edits only accounts that are members of, or
+    // hold a role on, the brand they work in — and sees only that brand.
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'ue-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'ue-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+
+    $stranger = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $stranger->getKey(), 'brand_id' => $b->getKey()]);
+
+    $member = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $member->getKey(), 'brand_id' => $a->getKey()]);
+    BrandMembership::factory()->create(['user_id' => $member->getKey(), 'brand_id' => $b->getKey()]);
+
+    $this->actingAs($console)
+        ->get("http://admin.useredit.test/admin/users/{$stranger->getKey()}/edit")
+        ->assertNotFound();
+
+    $this->actingAs($console)
+        ->get("http://admin.useredit.test/admin/users/{$member->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('memberships', fn ($rows): bool => collect($rows)->pluck('brand')->all() === ['Alpha']));
+});

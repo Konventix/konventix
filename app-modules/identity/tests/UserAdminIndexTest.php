@@ -165,3 +165,25 @@ it('shows a brand user only their own brand in the user console', function (): v
             ->where('roles', fn ($roles) => collect($roles)->pluck('brand')->contains('Brand A')
                 && ! collect($roles)->pluck('brand')->contains('Brand B')));
 });
+
+it('keeps a brand user\'s user list on the active brand whatever the brand filter says', function (): void {
+    // #163 C1: the selection is enforced for a brand user — neither `all`
+    // nor a sibling brand's id widens the list past the active brand.
+    [$operator] = usersAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'enf-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'enf-b', 'name' => 'Brand B']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+    $mine = User::factory()->create(['email' => 'mine@usersidx.test']);
+    $theirs = User::factory()->create(['email' => 'theirs@usersidx.test']);
+    BrandMembership::factory()->create(['user_id' => $mine->getKey(), 'brand_id' => $a->getKey()]);
+    BrandMembership::factory()->create(['user_id' => $theirs->getKey(), 'brand_id' => $b->getKey()]);
+
+    foreach (['all', $b->getKey()] as $filter) {
+        $this->actingAs($user)
+            ->get("http://admin.usersidx.test/admin/users?brand={$filter}")
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('filters.brand', $a->getKey())
+                ->where('users.data', fn ($rows): bool => collect($rows)->pluck('email')->all() === ['mine@usersidx.test']));
+    }
+});
