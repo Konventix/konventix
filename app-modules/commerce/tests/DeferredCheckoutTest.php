@@ -133,7 +133,38 @@ it('keeps an overdue bank transfer order payable — the deadline is shown, neve
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('pay/Show')
             ->where('payable', true)
-            ->where('refusalReason', null));
+            ->where('refusalReason', null)
+            // #358: the page words the due day as a deadline to pay by,
+            // never as a reservation that has been released.
+            ->where('awaitingSettlementVia', 'bank_transfer')
+            ->where('settlementDueOn', '2026-09-30'));
+});
+
+/**
+ * #358: a payer who ordered by transfer and now switches to a card must not
+ * see the transfer's due day stated as a hold on the confirmation step — the
+ * order, not the chosen account, is what awaits the transfer.
+ */
+it('tells the confirmation step the order awaits a transfer even when another account was chosen', function (): void {
+    $this->withBrand();
+    $mollie = SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $transfer);
+    $order->forceFill(['settlement_due_on' => '2026-10-05'])->save();
+
+    $this->actingAs($payer)
+        ->post('/pay/registration/'.$registrationId.'/choose', ['account' => $mollie->id])
+        ->assertRedirect();
+
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId.'/confirm')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Confirm')
+            ->where('account.provider', 'mollie')
+            ->where('awaitingSettlementVia', 'bank_transfer')
+            ->where('settlementDueOn', '2026-10-05'));
 });
 
 it('offers the deferred providers to a payment_reversed order', function (): void {
@@ -235,6 +266,8 @@ it('keeps an on-site cart order payable on its pay page though it carries no hol
             ->component('pay/Order')
             ->where('payable', true)
             ->where('refusalReason', null)
+            ->where('awaitingSettlementVia', 'on_site')
+            ->where('settlementDueOn', null)
             ->has('accounts', 2));
 });
 
@@ -272,7 +305,12 @@ it('walks choose, confirm and start with a deferred account on a brand offering 
     $this->actingAs($payer)
         ->get('/pay/registration/'.$registrationId)
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('pay/Show')->has('accounts', 2));
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Show')
+            ->has('accounts', 2)
+            // Nothing chosen yet: the order awaits no settlement.
+            ->where('awaitingSettlementVia', null)
+            ->where('settlementDueOn', null));
 
     $this->actingAs($payer)
         ->post('/pay/registration/'.$registrationId.'/choose', ['account' => $transfer->id])
@@ -284,7 +322,8 @@ it('walks choose, confirm and start with a deferred account on a brand offering 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('pay/Confirm')
             ->where('singleAccount', false)
-            ->where('account.provider', 'bank_transfer'));
+            ->where('account.provider', 'bank_transfer')
+            ->where('awaitingSettlementVia', null));
 
     $this->actingAs($payer)
         ->post('/pay/registration/'.$registrationId.'/start', ['account' => $transfer->id])

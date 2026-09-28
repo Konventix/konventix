@@ -178,6 +178,7 @@ class CheckoutController
             // reversed order reads as "owed again until …" rather than as an
             // ordinary unpaid one. Null for every other status.
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
+            ...$this->deferredSettlementProps($order),
         ]);
     }
 
@@ -443,6 +444,7 @@ class CheckoutController
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
             'payable' => $refusal === null,
             'refusalReason' => $refusal,
+            ...$this->deferredSettlementProps($model),
         ]);
     }
 
@@ -705,6 +707,33 @@ class CheckoutController
             // ADR-0057 point 4: a reversed order is owed back by a day, and
             // that day is what a payer on this page needs, not the hold.
             'repayDueOn' => $this->payLink->deadlineReversalFor($order)?->repay_due_on?->toDateString(),
+            // Of the *order*, not of the account chosen here: a payer who
+            // ordered by transfer and now switches to a card must not see
+            // the transfer's due day stated as a hold (#358).
+            ...$this->deferredSettlementProps($order),
+        ];
+    }
+
+    /**
+     * What a pay page needs to word an order that awaits a transfer or a
+     * door payment (ADR-0071 point 7, #358): `holdUntil` is then the
+     * transfer's due day — shown, never enforced, possibly already past on
+     * an order that is still payable — and must not read as a reservation
+     * that is released. `settlementDueOn` is that day as a calendar date,
+     * null at the entrance; both are null for every other order. The full
+     * instructions stay on the order page.
+     *
+     * @return array{awaitingSettlementVia: string|null, settlementDueOn: string|null}
+     */
+    private function deferredSettlementProps(Order $order): array
+    {
+        $via = $order->pendingDeferredPayment()?->provider;
+
+        return [
+            'awaitingSettlementVia' => $via,
+            'settlementDueOn' => $via === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $order->settlement_due_on?->toDateString()
+                : null,
         ];
     }
 
