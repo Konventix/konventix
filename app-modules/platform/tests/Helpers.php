@@ -15,6 +15,19 @@ use Konventix\Platform\Modules\ModuleGate;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
+ * The instance's one operator (ADR-0001): the one `TestCase::setUp()`'s brand
+ * and every `Brand::factory()` default already run under, else a fresh one.
+ * A console helper that minted its own operator left `withBrand()` and
+ * factory brands under a different one, which only worked while
+ * `exists:brands,id` let the console write into another operator's brand
+ * (#163, Task 6c).
+ */
+function instanceOperator(): Operator
+{
+    return Operator::query()->orderBy('created_at')->orderBy('id')->first() ?? Operator::factory()->create();
+}
+
+/**
  * Helpers that more than one file of this module's suite calls. Pest loads
  * every module's tests/Helpers.php from tests/Pest.php, so they exist in
  * every worker of a parallel run — a function declared inside a *Test.php
@@ -62,7 +75,7 @@ function operatorWithAdmin(): array
  */
 function operatorWithThemeAdmin(array $capabilities = ['platform.access-admin', 'platform.manage-brand-theme']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.theme.test'])->save();
 
     $brand = Brand::factory()->withDomain('theme-brand.test')->create();

@@ -15,6 +15,7 @@ use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -28,6 +29,8 @@ use Konventix\Platform\Operators\ConsoleScope;
  */
 class MailSettingsAdminController
 {
+    use EnsuresBrandVisible;
+
     public function index(ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
@@ -74,6 +77,7 @@ class MailSettingsAdminController
     public function edit(Brand $brand, BrandMailIdentityResolver $identity): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         /** @var BrandMailSettings|null $settings */
         $settings = BrandMailSettings::withoutBrandScope()
@@ -112,6 +116,7 @@ class MailSettingsAdminController
     public function update(Brand $brand, MailSettingsData $data, UpdateBrandMailSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         $action->handle((string) $brand->getKey(), $data);
 
@@ -128,6 +133,7 @@ class MailSettingsAdminController
     public function test(Brand $brand, Request $request, SendTestMail $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         $email = (string) $request->user()->email;
 

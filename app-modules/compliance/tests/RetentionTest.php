@@ -18,6 +18,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -287,4 +288,39 @@ it('refuses a second rule for the same category and scope', function (): void {
     // constraint violation, and the refusal itself is the assertion. The
     // constraint is `UNIQUE NULLS NOT DISTINCT`, so this covers the
     // operator-wide rows a plain unique index would have let through.
+});
+
+it('refuses a brand user writing a retention rule for a sibling brand or operator-wide', function (): void {
+    [$operator, $admin] = complianceRetentionOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.manage-retention-rules']);
+    $rule = fn (?string $brandId, string $category): array => [
+        'brand_id' => $brandId,
+        'data_category' => $category,
+        'retention_months' => 12,
+        'clock_start' => 'record_age',
+        'active' => true,
+    ];
+
+    $this->actingAs($user)
+        ->from('http://admin.retention.test/admin/retention')
+        ->post('http://admin.retention.test/admin/retention', $rule($b->getKey(), 'vb.sibling'))
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->post('http://admin.retention.test/admin/retention', $rule(null, 'vb.operator'))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->from('http://admin.retention.test/admin/retention')
+        ->post('http://admin.retention.test/admin/retention', $rule(null, 'vb.operator'))
+        ->assertSessionHasNoErrors();
+
+    // Nor may the brand user rewrite the operator-wide rule in place.
+    $existing = RetentionRule::query()->where('data_category', 'vb.operator')->sole();
+
+    $this->actingAs($user)
+        ->put("http://admin.retention.test/admin/retention/{$existing->getKey()}", $rule($a->getKey(), 'vb.operator'))
+        ->assertNotFound();
 });

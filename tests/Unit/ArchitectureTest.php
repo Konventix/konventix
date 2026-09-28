@@ -297,7 +297,8 @@ it('never lets a module depend on the host application layer', function (): void
 it('keeps console controllers off Brand::query() — the console scope decides which brands exist', function (): void {
     // #163: a brand picker or name map built from every brand leaks the
     // operator's other brands to a brand user. `ConsoleScope` is the one
-    // source; the brands list page is the single allowed exception.
+    // source; the brands list page is the single allowed exception. Any
+    // static `Brand::` call counts (Task 6c), not just the query starters.
     $allowed = ['app-modules/platform/src/Http/Controllers/Admin/BrandAdminController.php'];
     $offenders = [];
 
@@ -306,7 +307,7 @@ it('keeps console controllers off Brand::query() — the console scope decides w
             continue;
         }
 
-        if (preg_match('/\bBrand::(query|all|orderBy|where|whereKey|find|findOrFail)\(/', $contents) === 1) {
+        if (preg_match('/\bBrand::(?!class\b)\w+\(/', $contents) === 1) {
             $offenders[] = $path;
         }
     }

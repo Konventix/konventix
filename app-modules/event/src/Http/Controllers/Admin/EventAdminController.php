@@ -22,6 +22,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -93,7 +94,7 @@ class EventAdminController
     {
         Gate::authorize(Permission::CreateEvent->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $data = EventData::validateAndCreate($request->all());
 
         $event = $createEvent->handle($brandId, $data, $this->validatedDays($request));

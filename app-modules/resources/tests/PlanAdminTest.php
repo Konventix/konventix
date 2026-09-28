@@ -539,3 +539,30 @@ it('shows a brand user only their brand\'s plans, and names their brand on a cat
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('type.brandName', 'Brand A'));
 });
+
+it('refuses a brand user creating categories or plans under a sibling brand', function (): void {
+    [$operator] = seatingOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'resources.manage-resource-types', 'resources.manage-plans']);
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/resource-types')
+        ->post('http://admin.seating.test/admin/resource-types', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/plans')
+        ->post('http://admin.seating.test/admin/plans', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/plans')
+        ->post('http://admin.seating.test/admin/plans/upload', [
+            'brand_id' => $b->getKey(),
+            'eventId' => (string) Str::ulid(),
+            'name' => 'Leak',
+            'file' => UploadedFile::fake()->createWithContent('plan.json', '{}'),
+        ])
+        ->assertSessionHasErrors('brand_id');
+});

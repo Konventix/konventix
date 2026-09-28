@@ -30,6 +30,7 @@ use Konventix\Platform\Data\TargetOptionData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Targets\TargetDirectory;
 
 /**
@@ -189,7 +190,9 @@ class PolicyAdminController
         // every brand inherits until it publishes its own (GitLab #76). Only
         // reachable from the operator host in the first place (ADR-0029),
         // which is where writing for the whole operator belongs.
-        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', 'exists:brands,id']])['brand_id'] ?? null;
+        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
+        // A brand user may not write the operator's copy (#163).
+        abort_unless($brandId !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
         $policy = $createPolicy($brandId, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy created.')]);

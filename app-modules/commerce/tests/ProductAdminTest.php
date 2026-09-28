@@ -394,3 +394,14 @@ it('shows a brand user only their brand\'s products', function (): void {
             ->where('products.data.0.brandName', 'Brand A')
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
 });
+
+it('404s a brand user saving a sibling brand\'s waiting room', function (): void {
+    [$operator] = commerceOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.manage-products']);
+
+    $this->actingAs($user)
+        ->put("http://admin.commerce.test/admin/brands/{$b->getKey()}/waiting-room", ['admitPerInterval' => 10, 'admissionTtlMinutes' => 15])
+        ->assertNotFound();
+});

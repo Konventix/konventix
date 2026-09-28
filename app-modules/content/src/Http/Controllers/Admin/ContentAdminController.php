@@ -29,6 +29,7 @@ use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: editorial entries (ADR-0029). Route middleware already
@@ -136,7 +137,7 @@ class ContentAdminController
     {
         Gate::authorize(Permission::ManageEntries->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $data = ContentEntryData::validateAndCreate($request->all());
 
         $entry = $createEntry->handle($brandId, $data, (string) $request->user()->getKey());

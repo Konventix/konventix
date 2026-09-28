@@ -21,6 +21,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: the brand-scoped media library (ADR-0035, ADR-0029).
@@ -99,7 +100,7 @@ class MediaAdminController
     private function upload(Request $request, StoreMediaUpload $storeMediaUpload): MediaItem
     {
         $validated = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             // No `svg` (#252). The delivery route is unauthenticated and
             // answers from the brand's own origin, so an SVG accepted here is
             // stored XSS against every brand host and the console — and

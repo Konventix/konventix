@@ -20,6 +20,7 @@ use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
@@ -36,6 +37,7 @@ use Laravel\Pennant\Feature;
  */
 class BrandAdminController
 {
+    use EnsuresBrandVisible;
     use HasDataTableQuery;
 
     /**
@@ -95,6 +97,7 @@ class BrandAdminController
     public function edit(Brand $brand, ModuleGate $gate, MediaLibrary $library, BrandFeatureRegistry $features): Response
     {
         Gate::authorize(Permission::ViewBrands->value);
+        $this->ensureBrandVisible($brand);
 
         $gateable = collect($gate->gateableModuleNames())->sort()->values();
 
@@ -156,6 +159,7 @@ class BrandAdminController
     public function update(Brand $brand, UpdateBrandData $data, UpdateBrand $updateBrand): RedirectResponse
     {
         Gate::authorize(Permission::ManageBrands->value);
+        $this->ensureBrandVisible($brand);
 
         $updateBrand->handle($brand, $data);
 
@@ -167,6 +171,7 @@ class BrandAdminController
     public function updateModules(Brand $brand, Request $request, UpdateBrandModules $updateModules): RedirectResponse
     {
         Gate::authorize(Permission::ManageModuleActivation->value);
+        $this->ensureBrandVisible($brand);
 
         $data = $request->validate([
             'modules' => ['required', 'array'],
@@ -186,6 +191,7 @@ class BrandAdminController
     public function updateFeatures(Brand $brand, Request $request, UpdateBrandFeatures $updateFeatures): RedirectResponse
     {
         Gate::authorize(Permission::ManageModuleActivation->value);
+        $this->ensureBrandVisible($brand);
 
         $data = $request->validate([
             'features' => ['required', 'array'],

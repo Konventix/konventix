@@ -27,6 +27,7 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -144,7 +145,7 @@ class SettlementAccountAdminController
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'checkout_label' => ['nullable', 'string', 'max:80'],
             // Stripe caps the *combined* descriptor — its account's own
             // prefix, a separator, then this suffix — at 22 characters, and
@@ -262,7 +263,7 @@ class SettlementAccountAdminController
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'api_key' => ['required', 'string', 'min:10'],
         ]);
 
@@ -287,7 +288,7 @@ class SettlementAccountAdminController
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'private_key' => ['required', 'string', 'min:10'],
         ]);
 

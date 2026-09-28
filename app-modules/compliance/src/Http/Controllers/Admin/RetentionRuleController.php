@@ -14,6 +14,7 @@ use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: how long each category of data may be kept (ADR-0029).
@@ -85,6 +86,11 @@ class RetentionRuleController
         /** @var RetentionRule $model */
         $model = RetentionRule::query()->findOrFail($rule);
 
+        // The rule being rewritten must be one this console user may see
+        // (#163): a held brand's, or the operator-wide one for an operator user.
+        $scope = app(ConsoleScope::class);
+        abort_unless($model->brand_id === null ? $scope->allBrandsAllowed() : $scope->allows($model->brand_id), 404);
+
         $model->forceFill($this->validated($request))->save();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Retention rule saved.')]);
@@ -99,7 +105,7 @@ class RetentionRuleController
     {
         /** @var array<string, mixed> $validated */
         $validated = $request->validate([
-            'brand_id' => ['nullable', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['nullable', 'ulid', new VisibleBrand],
             'data_category' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(\-[a-z0-9]+)*(\.[a-z0-9]+(\-[a-z0-9]+)*)+$/'],
             // A zero-month rule would delete on the next sweep, which is
             // never what someone means by "set a retention period".
@@ -108,6 +114,9 @@ class RetentionRuleController
             'description' => ['nullable', 'string', 'max:255'],
             'active' => ['required', 'boolean'],
         ]);
+
+        // No brand is the operator-wide rule: a brand user may not write it (#163).
+        abort_unless(($validated['brand_id'] ?? null) !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
 
         return $validated;
     }

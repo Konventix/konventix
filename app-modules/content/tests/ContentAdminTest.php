@@ -41,7 +41,7 @@ function contentOperator(array $permissions = [
     'content.moderate-comments',
 ]): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.content.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -965,4 +965,20 @@ it('shows a brand user only their brand\'s entries', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('entries.data', fn ($rows) => collect($rows)->pluck('title')->all() === ['Mine'])
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+});
+
+it('refuses a brand user creating an entry under a sibling brand', function (): void {
+    // #163: `brand_id` names a brand the console user may see, not merely a
+    // brand that exists.
+    [$operator] = contentOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'content.view-entries', 'content.manage-entries']);
+
+    $this->actingAs($user)
+        ->from('http://admin.content.test/admin/content')
+        ->post('http://admin.content.test/admin/content', ['brand_id' => $b->getKey(), 'type' => 'news', 'title' => 'Leak', 'slug' => 'leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    expect(ContentEntry::withoutGlobalScopes()->where('slug', 'leak')->exists())->toBeFalse();
 });

@@ -221,3 +221,17 @@ it('lists every brand\'s disciplines for an operator user (#163)', function (): 
             ->has('disciplines.data', 2)
             ->has('brands', 2));
 });
+
+it('refuses a brand user creating disciplines or competitions under a sibling brand', function (): void {
+    [$operator] = competitionOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'competition.manage-disciplines', 'competition.manage-competitions']);
+
+    foreach (['disciplines', 'competitions'] as $path) {
+        $this->actingAs($user)
+            ->from("http://admin.tournaments.test/admin/{$path}")
+            ->post("http://admin.tournaments.test/admin/{$path}", ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+            ->assertSessionHasErrors('brand_id');
+    }
+});

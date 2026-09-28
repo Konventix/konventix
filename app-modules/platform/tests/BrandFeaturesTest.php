@@ -7,7 +7,6 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
@@ -32,7 +31,7 @@ function brandFeaturesOperator(array $permissions = [
     'platform.manage-module-activation',
 ]): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.brandfeatures.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

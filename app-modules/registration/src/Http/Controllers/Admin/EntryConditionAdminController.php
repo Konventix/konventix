@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Registration\Actions\ArchiveEntryCondition;
 use Konventix\Registration\Actions\CreateEntryCondition;
 use Konventix\Registration\Actions\UpdateEntryCondition;
@@ -99,7 +100,7 @@ class EntryConditionAdminController
     {
         Gate::authorize(Permission::ManageEntryConditions->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $condition = $createEntryCondition->handle($brandId, EntryConditionData::validateAndCreate($request->all()));
 

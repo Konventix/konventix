@@ -22,6 +22,7 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: disciplines (design §9). What is being contested —
@@ -99,7 +100,7 @@ class DisciplineAdminController
     {
         Gate::authorize(Permission::ManageDisciplines->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
         $discipline = $createDiscipline->handle($brandId, DisciplineData::validateAndCreate($request->all()));

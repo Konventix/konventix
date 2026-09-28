@@ -20,7 +20,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function mediaOperator(array $permissions = ['platform.access-admin', 'platform.view-media', 'platform.manage-media']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.media.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

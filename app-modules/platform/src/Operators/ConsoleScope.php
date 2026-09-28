@@ -38,10 +38,14 @@ final class ConsoleScope
     /** @var list<string> */
     private array $brandIds = [];
 
+    /** @var Collection<int, Brand>|null */
+    private ?Collection $brands = null;
+
     public function resolve(Operator $operator, ?Authenticatable $user): void
     {
         $this->operatorId = (string) $operator->getKey();
         $this->kind = null;
+        $this->brands = null;
 
         $operatorBrandIds = array_values(array_map(
             strval(...),
@@ -135,7 +139,9 @@ final class ConsoleScope
             return new Collection;
         }
 
-        return Brand::query()->whereIn('id', $this->brandIds)->orderBy('name')->get(['id', 'name']);
+        // Memoised: a console page asks for the picker, the name map and the
+        // options in one request; resolve() resets it.
+        return $this->brands ??= Brand::query()->whereIn('id', $this->brandIds)->orderBy('name')->get(['id', 'name']);
     }
 
     /**

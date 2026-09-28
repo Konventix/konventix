@@ -37,6 +37,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: competitions (design §9) and the lifecycle an organizer
@@ -166,7 +167,7 @@ class CompetitionAdminController
     {
         Gate::authorize(Permission::ManageCompetitions->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
         $data = CompetitionData::validateAndCreate($request->all());

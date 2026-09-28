@@ -55,7 +55,7 @@ function waitingRoomBrandOperator(Brand $brand): User
  */
 function waitingRoomConsoleOperator(): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.waiting-room.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

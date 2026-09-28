@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Platform\Actions\UpdateBrandStorageSettings;
 use Konventix\Platform\Data\BrandStorageSettingsData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
@@ -29,6 +30,8 @@ use Konventix\Platform\Storage\DiskResolver;
  */
 class StorageSettingsAdminController
 {
+    use EnsuresBrandVisible;
+
     public function index(DiskResolver $disks, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
@@ -62,6 +65,7 @@ class StorageSettingsAdminController
     public function edit(Brand $brand): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
+        $this->ensureBrandVisible($brand);
 
         /** @var BrandStorageSetting|null $settings */
         $settings = BrandStorageSetting::withoutBrandScope()
@@ -90,6 +94,7 @@ class StorageSettingsAdminController
     public function update(Brand $brand, BrandStorageSettingsData $data, UpdateBrandStorageSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
+        $this->ensureBrandVisible($brand);
 
         $action->handle((string) $brand->getKey(), $data);
 

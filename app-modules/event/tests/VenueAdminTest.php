@@ -28,7 +28,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function venuesAdminOperator(array $permissions = ['platform.access-admin', 'event.manage-venues']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.venuesadmin.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -344,4 +344,16 @@ it('offers a brand user only their own brand to create a venue under', function 
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+});
+
+it('refuses a brand user creating a venue under a sibling brand', function (): void {
+    [$operator] = venuesAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.manage-venues']);
+
+    $this->actingAs($user)
+        ->from('http://admin.venuesadmin.test/admin/venues')
+        ->post('http://admin.venuesadmin.test/admin/venues', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
 });

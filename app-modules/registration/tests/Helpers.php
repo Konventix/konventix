@@ -9,7 +9,6 @@ use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Templates\TemplateRenderer;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Registration\Data\RegistrationMailData;
@@ -94,7 +93,7 @@ function registrationTypeOperator(array $permissions = [
     'registration.manage-quotas',
 ]): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.regtypes.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

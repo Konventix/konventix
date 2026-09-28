@@ -10,6 +10,7 @@ use Inertia\Inertia;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -24,9 +25,12 @@ use Konventix\Platform\Models\Brand;
  */
 final class CommerceBrandSettingsAdminController
 {
+    use EnsuresBrandVisible;
+
     public function update(Brand $brand, CommerceBrandSettingsData $data, UpdateCommerceBrandSettings $update): RedirectResponse
     {
         Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->ensureBrandVisible($brand);
 
         $update->handle($brand, $data);
 

@@ -17,6 +17,7 @@ use Konventix\Event\Models\Venue;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: brand-owned, reusable venues (ADR-0029). Same
@@ -64,7 +65,7 @@ class VenueAdminController
     {
         Gate::authorize(Permission::ManageVenues->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $venue = $createVenue->handle($brandId, VenueData::validateAndCreate($request->all()));
 

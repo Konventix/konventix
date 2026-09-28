@@ -37,7 +37,7 @@ final class TemplateAdminTestPayload extends Data
 
 function templateAdminOperator(array $permissions = ['platform.access-admin', 'messaging.manage-message-templates'], string $host = 'admin.templates.test'): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => $host])->save();
 
     $admin = templateAdminUserFor($operator, $permissions);

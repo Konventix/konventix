@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -22,7 +21,7 @@ function complianceOperator(array $permissions = [
     'compliance.publish-policy',
 ]): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.compliance.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

@@ -18,6 +18,7 @@ use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeCatalogData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Theming\ThemeCanonicalJson;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -29,9 +30,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ThemeAdminController
 {
+    use EnsuresBrandVisible;
+
     public function edit(Brand $brand): Response
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
+        $this->ensureBrandVisible($brand);
 
         return Inertia::render('admin/themes/Edit', [
             'brand' => BrandSummaryData::fromModel($brand),
@@ -44,6 +48,7 @@ class ThemeAdminController
     public function update(Brand $brand, BrandThemeData $data, UpdateBrandTheme $updateBrandTheme): RedirectResponse
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
+        $this->ensureBrandVisible($brand);
 
         $updateBrandTheme->handle($brand, $data);
 
@@ -62,6 +67,7 @@ class ThemeAdminController
     public function export(Brand $brand, ExportBrandTheme $exportBrandTheme): StreamedResponse
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
+        $this->ensureBrandVisible($brand);
 
         $json = $exportBrandTheme->handle($brand);
 
@@ -86,6 +92,7 @@ class ThemeAdminController
     public function import(Request $request, Brand $brand, UpdateBrandTheme $updateBrandTheme): RedirectResponse
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
+        $this->ensureBrandVisible($brand);
 
         $validated = $request->validate([
             // A theme is two small maps; 256 KB leaves room for any of them.

@@ -672,3 +672,22 @@ it('shows a brand user only their brand\'s registration types and quota brands',
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
 });
+
+it('refuses a brand user creating registration types, entry conditions or quotas under a sibling brand', function (): void {
+    [$operator] = registrationTypeOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, [
+        'platform.access-admin',
+        'registration.manage-registration-types',
+        'registration.manage-entry-conditions',
+        'registration.manage-quotas',
+    ]);
+
+    foreach (['registration-types', 'entry-conditions', 'quotas'] as $path) {
+        $this->actingAs($user)
+            ->from("http://admin.regtypes.test/admin/{$path}")
+            ->post("http://admin.regtypes.test/admin/{$path}", ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+            ->assertSessionHasErrors('brand_id');
+    }
+});

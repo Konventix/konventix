@@ -441,3 +441,15 @@ it('shows a brand user only their brand\'s events', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('events.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
 });
+
+it('refuses a brand user creating an event under a sibling brand', function (): void {
+    [$operator] = eventsAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.view-events', 'event.create-event']);
+
+    $this->actingAs($user)
+        ->from('http://admin.eventsadmin.test/admin/events')
+        ->post('http://admin.eventsadmin.test/admin/events', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+});

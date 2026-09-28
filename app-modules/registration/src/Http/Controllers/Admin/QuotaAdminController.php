@@ -14,6 +14,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateQuota;
 use Konventix\Registration\Actions\UpdateQuota;
@@ -94,7 +95,7 @@ class QuotaAdminController
     {
         Gate::authorize(Permission::ManageQuotas->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $createQuota->handle($brandId, QuotaData::validateAndCreate($request->all()));
 
