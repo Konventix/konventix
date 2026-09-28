@@ -43,20 +43,26 @@ the events `AssignmentAccepted`, `AssignmentReleased` and `ShiftUnderstaffed`, a
 
 Two projections, both additive, both idempotent upserts keyed by (`brand_id`, id):
 
-- **`staffer_profiles`** — `brand_id`, `user_id`, `display_name`, `username`, `email`, `listed` (bool, from `listedInAttendees`), `avatar_media_id` (nullable, if the profile event carries one; otherwise the avatar is resolved through Identity's existing avatar contract at render time), timestamps; unique
-  (`brand_id`, `user_id`). Projected from Identity's `UserRegistered` and `UserProfileUpdated`
-  (listener `ProjectStafferProfile`). Existing accounts are filled by the existing `identity:replay-profiles`,
-  which joins the post-rollout backfills in `docs/operations.md`. An erased account arrives as its scrubbed
-  profile through the same event, as Admission's `admission_people` does. The SPEC's availability and
-  qualifications columns are not created (D-STF-09).
+- **`staffer_profiles`** — operator-global like Admission's people table: `id` (= user ULID), `display_name`,
+  `username`, `email`, `listed` (bool, from `listedInAttendees`), timestamps. Projected from Identity's
+  `UserRegistered` and `UserProfileUpdated` (listener `ProjectStafferProfile`). *(Amended 2026-09-28: the profile
+  event carries no brand, so the row is per user; brand membership lives in the second table.)*
+- **`staffer_memberships`** — `brand_id`, `user_id`, `avatar_url` (nullable), `first_seen_at`, timestamps; unique
+  (`brand_id`, `user_id`). Projected from Identity's `BrandMembershipProfileUpdated` (listener
+  `ProjectStafferMembership`), Community's pattern. It answers "who are this brand's members" for the assign search
+  and carries the avatar for the public crew section. Both tables are filled for existing accounts by the existing
+  `identity:replay-profiles`, which emits both events.
 - **`staffing_event_summaries`** — `brand_id`, `event_id`, `slug`, `name`, `timezone`, `starts_at`, `ends_at`,
-  `days` (JSON list of `{day_id, date, sequence, label}`), timestamps; unique (`brand_id`, `event_id`).
-  Projected from the Event module's `EventCreated`, `EventDetailsUpdated`, `EventRescheduled` and
-  `EventDaysChanged` (listener `ProjectEventSummary`, Agenda's shape). Existing events are filled by the
-  existing `event:replay-event-details`.
+  `state`, `days` (JSON list of `{day_id, date, sequence, label}`), timestamps; unique (`brand_id`, `event_id`).
+  Projected from the Event module's `EventCreated`, `EventDetailsUpdated`, `EventRescheduled`, `EventDaysChanged`
+  and the lifecycle events (listener `ProjectEventSummary`, Agenda's shape, creatable from any of them because
+  `event:replay-details` never re-emits `EventCreated`). Existing events are filled by the existing
+  `event:replay-details --with-state`.
 
-Both listeners short-circuit when the `staffing` module is inactive for the brand (ADR-0003) and run after
-commit.
+The projections are deliberately **not** gated on the module (Agenda's precedent): a brand that switches Staffing on
+later must find its events and people already there. Gating happens in the console controllers and the landing
+slot. Listeners run after commit.
+
 
 ### 3.2 Schema changes (additive)
 
@@ -160,11 +166,15 @@ A search box over the brand's `staffer_profiles` (display name, handle, email; o
 A small list: name, area tag, approval switch, shift count. Create and edit in a dialog; delete only when the team
 has no shifts (the button is disabled with the reason).
 
-### 4.5 Event dashboard card
+### 4.5 Event dashboard link and console entry *(amended 2026-09-28)*
 
-Slot `event.admin.dashboard`, component `staffing/EventStaffingCard`: published shifts, slots filled / required,
-open offers, and "your next shift" for the logged-in user when one exists. Links to the roster. Registered only
-when the module is active for the brand.
+Admin-dashboard slots are hidden for every gateable module (the registry gates on the ambient brand, which the
+admin host never has), so there is no Staffing card. Instead the Event dashboard shows a **Staffing** button
+behind a `modules.staffing` flag (the agenda button's pattern), and the roster header carries the summary line
+(published shifts, filled / required, open offers, "your next shift" for the viewer). The "Staffing" navigation
+item (admin area, `staffing.view-roster`) opens `/admin/staffing`, a small page listing the scope's events from
+`staffing_event_summaries` with team and shift counts, each linking to its roster; navigation URLs are static, so
+the page stands in for "the selected event".
 
 ### 4.6 Concurrency
 
