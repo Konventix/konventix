@@ -53,6 +53,7 @@ use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
+use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
 use Konventix\Commerce\Metrics\CommerceGauges;
 use Konventix\Commerce\Metrics\CommerceMetrics;
@@ -284,6 +285,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // card-paid registrations and every cart order got no document
         // before this.
         Event::listen(OrderPaid::class, IssueInvoiceOnOrderPaid::class);
+
+        // Spec §5.1, ruling A1: an open invoice the payer already holds,
+        // paid by this payment, confirmed to the payer. MUST stay directly
+        // after IssueInvoiceOnOrderPaid: the dispatcher calls listeners in
+        // registration order, and this one reads the snapshot
+        // MarkInvoicePaid has just written (it emits no event of its own).
+        Event::listen(OrderPaid::class, SendPaymentReceivedMailOnOrderPaid::class);
 
         // ADR-0071 point 5: a bank transfer start issues its Rechnung at
         // placement (the invoice number is the payment reference) and the
@@ -1001,6 +1009,61 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'currency' => 'EUR',
                 'reference' => 'A1B2C3D4',
                 'instructions' => 'Kasse im Foyer, ab 16 Uhr.',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // Spec §5.1, ruling A1: an open invoice the payer already holds,
+        // now paid — by transfer, or by card or at the door after a switch
+        // (`SendPaymentReceivedMailOnOrderPaid`). Contractual, no topic.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.payment-received',
+            subjects: [
+                'de' => 'Zahlung zu Bestellung {{ $orderNumberShort }} eingegangen',
+                'en' => 'Payment for order {{ $orderNumberShort }} received',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>deine Zahlung über <strong>{{ $amount }} {{ $currency }}</strong> zur
+                    Bestellung <strong>{{ $orderNumberShort }}</strong> ist am
+                    <strong>{{ $receivedOn }}</strong> bei uns eingegangen
+                    ({{ $paidVia }}). Vielen Dank!</p>
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> ist damit bezahlt.</p>
+                    <p>Enthält deine Bestellung ein Ticket, bekommst du es gleich in einer
+                    eigenen Mail.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>your payment of <strong>{{ $amount }} {{ $currency }}</strong> for order
+                    <strong>{{ $orderNumberShort }}</strong> reached us on
+                    <strong>{{ $receivedOn }}</strong> ({{ $paidVia }}). Thank you!</p>
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is now paid.</p>
+                    <p>If your order includes a ticket, it follows in a separate mail.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'receivedOn' => '02.10.2026',
+                'paidVia' => 'Überweisung (Vorkasse)',
+                'invoiceNumber' => 'KVX-2026-00042',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
             ],

@@ -521,6 +521,17 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly payBy: string | null;
             };
+            export type PaymentReceivedMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly amount: string;
+                readonly currency: string;
+                readonly receivedOn: string;
+                readonly paidVia: string;
+                readonly invoiceNumber: string;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
+            };
             export type PaymentReversedMailData = {
                 readonly orderNumberShort: string;
                 readonly amount: string;
