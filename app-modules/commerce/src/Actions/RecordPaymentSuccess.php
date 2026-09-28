@@ -15,6 +15,7 @@ use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
 
 /**
  * The webhook-side settlement transition (ADR-0039), shared by every PSP
@@ -106,6 +107,16 @@ final class RecordPaymentSuccess
             'status' => OrderStatus::Paid,
             'paid_at' => now(),
         ])->save();
+
+        // ADR-0071: the order is paid, so a transfer or door payment the
+        // payer had chosen earlier is no longer awaited. Left pending, it
+        // would read as money still owed in every deferred view.
+        Payment::withoutBrandScope()
+            ->where('order_id', $order->id)
+            ->whereKeyNot($payment->id)
+            ->where('status', PaymentStatus::Pending->value)
+            ->whereIn('provider', SettlementAccount::DEFERRED_PROVIDERS)
+            ->update(['status' => PaymentStatus::Expired->value]);
 
         event(new OrderPaid(
             orderId: $order->id,

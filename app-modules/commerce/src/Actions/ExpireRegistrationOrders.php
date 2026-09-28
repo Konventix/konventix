@@ -81,6 +81,10 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * refuses to settle a cancelled order and records `PaymentUnapplied`
  * (ADR-0057 point 9) so the operator sees the money and decides.
  *
+ * **Never an order that awaits a deferred settlement** (ADR-0071 point 7):
+ * a pending payment on `bank_transfer` or `on_site` takes the order out of
+ * the query and is re-checked under the lock.
+ *
  * One transaction per order so one bad row never blocks the rest, and
  * every read escapes BrandScope explicitly (ADR-0010): this runs from a
  * console command, where no brand is resolved from a host. The status is
@@ -140,6 +144,9 @@ final class ExpireRegistrationOrders
             ->where('settles_type', self::SETTLES_REGISTRATION)
             ->where('status', OrderStatus::Pending)
             ->where('created_at', '<=', now()->subMinutes(self::WINDOW_MINUTES))
+            // ADR-0071 point 7: a person settles a deferred order; no clock
+            // cancels it. A query predicate, never a PSP question.
+            ->notAwaitingDeferredSettlement()
             ->whereNotExists(function ($sub): void {
                 // Both table names resolved through their models, so a
                 // rename cannot leave half of this subquery behind.
@@ -172,7 +179,9 @@ final class ExpireRegistrationOrders
                     ->lockForUpdate()
                     ->first();
 
-                if ($locked === null || $locked->status !== OrderStatus::Pending) {
+                // The payer may have chosen a deferred provider between the
+                // query and this lock.
+                if ($locked === null || $locked->status !== OrderStatus::Pending || $locked->pendingDeferredPayment() !== null) {
                     return false;
                 }
 

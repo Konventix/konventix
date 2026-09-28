@@ -74,6 +74,18 @@ final class PaymentWindow
      */
     public function endsFor(Order $order): ?CarbonInterface
     {
+        // ADR-0071 point 7: once the payer chose a deferred provider, the
+        // only deadline is the one they were told — the transfer's due day,
+        // or none at the entrance — and it wins over the cart hold and the
+        // sixty-minute window alike. Shown, never enforced.
+        $deferred = $order->pendingDeferredPayment();
+
+        if ($deferred !== null) {
+            return $deferred->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $order->settlement_due_on?->endOfDay()
+                : null;
+        }
+
         if ($order->settles_type !== self::SETTLES_REGISTRATION) {
             return Cart::withoutBrandScope()
                 ->where('checked_out_order_id', $order->getKey())
@@ -103,6 +115,17 @@ final class PaymentWindow
     public function hasClosed(?CarbonInterface $endsAt): bool
     {
         return $endsAt !== null && $endsAt->lessThanOrEqualTo(now());
+    }
+
+    /**
+     * Whether a person, not a webhook, will settle this order (ADR-0071):
+     * a pending payment on a deferred provider. The pay pages ask it before
+     * they refuse on a deadline, because a deferred order's deadline is
+     * never a reason to refuse.
+     */
+    public function awaitsDeferredSettlement(Order $order): bool
+    {
+        return $order->pendingDeferredPayment() !== null;
     }
 
     /**

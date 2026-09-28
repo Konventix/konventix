@@ -147,7 +147,11 @@ final class ExpireCarts
             ->where('status', CartStatus::CheckedOut)
             ->where('expires_at', '<=', now())
             ->whereIn('checked_out_order_id', function ($query): void {
-                $query->select('id')->from('orders')->where('status', OrderStatus::Pending->value);
+                $query->select('id')->from('orders')
+                    ->where('status', OrderStatus::Pending->value)
+                    // ADR-0071 point 7: a deferred order holds its lines
+                    // until a person books or cancels it.
+                    ->whereNotExists(Order::pendingDeferredPaymentExists());
             })
             // Oldest first, like the registration sweep (fix round 3, review
             // F-5). Unordered, Postgres tends to return the same rows in the
@@ -203,7 +207,7 @@ final class ExpireCarts
                 // itself atomic with this transaction, and a payment may
                 // have succeeded (or another sweep run may have already
                 // cancelled it) between the query and this lock.
-                if ($order === null || $order->status !== OrderStatus::Pending) {
+                if ($order === null || $order->status !== OrderStatus::Pending || $order->pendingDeferredPayment() !== null) {
                     return false;
                 }
 
