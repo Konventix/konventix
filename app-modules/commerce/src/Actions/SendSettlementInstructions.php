@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Commerce\Actions;
+
+use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Data\BankTransferInstructionsData;
+use Konventix\Commerce\Data\BankTransferMailData;
+use Konventix\Commerce\Data\OnSiteMailData;
+use Konventix\Commerce\Documents\GiroCodeImage;
+use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Settlement\PayerUrls;
+use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Data\AttachmentData;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Operators\OperatorDateTimeFormat;
+use RuntimeException;
+use Spatie\LaravelData\DataCollection;
+
+/**
+ * Tells a payer how to pay an order that waits for them (ADR-0071, spec
+ * §5.1/§5.2). Three contractual mails, no topic:
+ *
+ * - `commerce.order-confirmation-bank-transfer` — on a bank transfer start,
+ *   sent from `SendInvoiceMail` once the placement invoice's archive is
+ *   sealed (so the PDF rides along), or straight from the listener when the
+ *   invoice is held, already existed, or will not exist;
+ * - `commerce.payment-reminder` — the same block, sent only when a person
+ *   asks (#359's console button; ADR-0071 point 7: never a sweep);
+ * - `commerce.order-confirmation-on-site` — the amount and the desk
+ *   reference.
+ *
+ * Attachments: the sealed PDF of the order's **open** invoice where one
+ * exists (disk form — the byte-identical archive, ADR-0031; a paid invoice
+ * from before an ADR-0057 reversal belongs to the first payment and never
+ * rides along), and `girocode.svg`. The GiroCode goes as SVG, not PNG: an
+ * inline attachment is logged into a JSON column by `SendMessage::log()`,
+ * and PNG bytes are not valid UTF-8.
+ *
+ * The recipient is the order's payer (ADR-0044 — a deferred start always
+ * has one, the pay pages require it); an order without one is logged and
+ * skipped. A `SendMessage` refusal (no resolvable address) is caught like
+ * `SendOrderConfirmationOnOrderPlaced` catches it: the order stands.
+ */
+final class SendSettlementInstructions
+{
+    public const string TEMPLATE_BANK_TRANSFER = 'commerce.order-confirmation-bank-transfer';
+
+    public const string TEMPLATE_ON_SITE = 'commerce.order-confirmation-on-site';
+
+    public const string TEMPLATE_REMINDER = 'commerce.payment-reminder';
+
+    public const string GIROCODE_ATTACHMENT = 'girocode.svg';
+
+    public function __construct(
+        private readonly SendMessage $sendMessage,
+        private readonly SettlementInstructions $instructions,
+        private readonly GiroCodeImage $giroCodes,
+        private readonly PayerUrls $urls,
+        // One instance per class: the service memoises the operator's formats.
+        private readonly OperatorDateTimeFormat $dates,
+    ) {}
+
+    public function confirmBankTransfer(Order $order): bool
+    {
+        return $this->sendBankTransfer($order, self::TEMPLATE_BANK_TRANSFER);
+    }
+
+    public function remindBankTransfer(Order $order): bool
+    {
+        return $this->sendBankTransfer($order, self::TEMPLATE_REMINDER);
+    }
+
+    public function confirmOnSite(Order $order): bool
+    {
+        $instructions = $this->instructions->onSiteFor($order);
+
+        if ($instructions === null || $order->payer_user_id === null) {
+            $this->skipped($order, self::TEMPLATE_ON_SITE);
+
+            return false;
+        }
+
+        return $this->send($order, self::TEMPLATE_ON_SITE, new OnSiteMailData(
+            orderNumberShort: SettlementInstructions::orderReference($order),
+            recipientName: $order->billing_party?->displayName(),
+            amount: $instructions->amount,
+            currency: $instructions->currency,
+            reference: $instructions->reference,
+            instructions: $instructions->instructions,
+            orderUrl: $this->urls->order($order),
+            ordersUrl: $this->urls->orders($order->brand_id),
+        ), []);
+    }
+
+    private function sendBankTransfer(Order $order, string $templateKey): bool
+    {
+        $instructions = $this->instructions->bankTransferFor($order);
+
+        if ($instructions === null || $order->payer_user_id === null) {
+            $this->skipped($order, $templateKey);
+
+            return false;
+        }
+
+        $invoice = Invoice::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('brand_id', $order->brand_id)
+            ->whereNull('paid_at')
+            ->whereNotNull('document_path')
+            ->first();
+
+        $attachments = [];
+
+        if ($invoice !== null) {
+            $attachments[] = new AttachmentData(
+                as: $invoice->invoice_number.'.pdf',
+                disk: (string) $invoice->document_disk,
+                path: $invoice->document_path,
+                mime: 'application/pdf',
+            );
+        }
+
+        $giroCode = $this->instructions->giroCodeFor($instructions);
+
+        if ($giroCode !== null) {
+            $attachments[] = new AttachmentData(
+                as: self::GIROCODE_ATTACHMENT,
+                content: $this->giroCodes->svg($giroCode),
+                mime: 'image/svg+xml',
+            );
+        }
+
+        return $this->send(
+            $order,
+            $templateKey,
+            $this->bankTransferPayload($order, $instructions, $invoice?->invoice_number),
+            $attachments,
+        );
+    }
+
+    private function bankTransferPayload(Order $order, BankTransferInstructionsData $instructions, ?string $attachedInvoiceNumber): BankTransferMailData
+    {
+        return new BankTransferMailData(
+            orderNumberShort: SettlementInstructions::orderReference($order),
+            recipientName: $order->billing_party?->displayName(),
+            accountHolder: $instructions->accountHolder,
+            iban: $instructions->ibanGrouped,
+            bic: $instructions->bic,
+            bankName: $instructions->bankName,
+            amount: $instructions->amount,
+            currency: $instructions->currency,
+            // A calendar day (`date` column): no clock to convert.
+            dueOn: $order->settlement_due_on === null ? null : $this->dates->date($order->settlement_due_on),
+            purpose: $instructions->purpose,
+            invoiceNumber: $attachedInvoiceNumber,
+            orderUrl: $this->urls->order($order),
+            ordersUrl: $this->urls->orders($order->brand_id),
+        );
+    }
+
+    /**
+     * @param  list<AttachmentData>  $attachments
+     */
+    private function send(Order $order, string $templateKey, BankTransferMailData|OnSiteMailData $payload, array $attachments): bool
+    {
+        try {
+            $this->sendMessage->handle(new SendMessageRequest(
+                recipientId: $order->payer_user_id,
+                templateKey: $templateKey,
+                payload: $payload,
+                brandId: $order->brand_id,
+                attachments: $attachments === [] ? null : new DataCollection(AttachmentData::class, $attachments),
+            ));
+        } catch (RuntimeException $exception) {
+            Log::warning('Settlement instructions mail could not be sent.', [
+                'order_id' => $order->getKey(),
+                'template' => $templateKey,
+                'reason' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function skipped(Order $order, string $templateKey): void
+    {
+        Log::info('No settlement instructions mail for this order.', [
+            'order_id' => $order->getKey(),
+            'template' => $templateKey,
+            'has_payer' => $order->payer_user_id !== null,
+        ]);
+    }
+}

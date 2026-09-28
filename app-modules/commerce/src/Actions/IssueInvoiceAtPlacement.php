@@ -9,6 +9,7 @@ use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Documents\InvoiceWithholding;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -41,8 +42,9 @@ use Konventix\Platform\Operators\OperatorSettings;
  *   address — the reference is then the order reference until the address
  *   arrives (`AddBillingAddressToOrder`).
  *
- * Null when the order does not await a bank transfer, holds a paid
- * invoice, or the invoice is withheld; nothing is ever issued paid here.
+ * Null when the order is neither pending nor payment-reversed, does not
+ * await a bank transfer, holds a paid invoice, or the invoice is withheld;
+ * nothing is ever issued paid here.
  */
 final class IssueInvoiceAtPlacement
 {
@@ -55,6 +57,13 @@ final class IssueInvoiceAtPlacement
 
     public function handle(Order $order): ?Invoice
     {
+        // Only an order still owed: a cancelled (or refunded, or paid) order
+        // whose pending bank row went stale gets no open invoice — not from
+        // the start, and not from `AddBillingAddressToOrder` either.
+        if (! in_array($order->status, [OrderStatus::Pending, OrderStatus::PaymentReversed], true)) {
+            return null;
+        }
+
         $payment = $order->pendingDeferredPayment();
 
         if ($payment === null || $payment->provider !== SettlementAccount::PROVIDER_BANK_TRANSFER) {

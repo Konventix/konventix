@@ -11,6 +11,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
@@ -53,6 +54,14 @@ final class SendOrderConfirmationOnOrderPlaced
     public function handle(OrderPlaced $event): void
     {
         if ($event->settlesType !== 'cart') {
+            return;
+        }
+
+        // ADR-0071: a cart placed for bank transfer or the entrance hears
+        // from `ConfirmDeferredSettlementOnOrderSettlementDeferred` instead —
+        // with the bank details or the desk reference — not first "your
+        // reservation holds until …, pay now".
+        if (in_array($event->settlementProvider, SettlementAccount::DEFERRED_PROVIDERS, true)) {
             return;
         }
 

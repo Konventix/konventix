@@ -7,6 +7,8 @@ namespace Konventix\Commerce\Actions;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Data\InvoiceMailData;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\AttachmentData;
@@ -37,6 +39,12 @@ use Spatie\LaravelData\DataCollection;
  * template keys rather than one branching on a `$paid` payload field, so
  * a per-brand override of either wording stays a plain template with no
  * conditional of its own (`.ai/rules/app-modules-src.md`).
+ *
+ * ADR-0071 point 5: an open invoice whose order awaits a bank transfer is
+ * handed to `SendSettlementInstructions::confirmBankTransfer()` instead —
+ * that mail carries this PDF plus the transfer block and GiroCode. Should
+ * it not go out, the invoice mail below is the fallback, so the Rechnung
+ * is never left undelivered.
  */
 final class SendInvoiceMail
 {
@@ -50,10 +58,30 @@ final class SendInvoiceMail
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly SendSettlementInstructions $settlementInstructions,
     ) {}
 
     public function handle(Invoice $invoice): void
     {
+        // ADR-0071 point 5: the open placement invoice of an order that
+        // awaits a bank transfer is mailed as the transfer confirmation —
+        // the "how to pay" block, the GiroCode and this PDF in one mail to
+        // the payer — rather than as a bare `commerce.invoice-issued`. Only
+        // where that mail could not go (no payer account, no resolvable
+        // address) does the Rechnung still reach the billing email below.
+        if (! $invoice->isPaid() && $invoice->document_path !== null) {
+            $order = Order::withoutBrandScope()
+                ->whereKey($invoice->order_id)
+                ->where('brand_id', $invoice->brand_id)
+                ->first();
+
+            if ($order !== null
+                && $order->pendingDeferredPayment()?->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
+                && $this->settlementInstructions->confirmBankTransfer($order)) {
+                return;
+            }
+        }
+
         $party = $invoice->billing_party;
 
         if ($party->email === null) {

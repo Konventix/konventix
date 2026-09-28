@@ -300,6 +300,21 @@ declare namespace Konventix {
                 readonly purpose: string;
                 readonly purposeIsInvoiceNumber: boolean;
             };
+            export type BankTransferMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly dueOn: string | null;
+                readonly purpose: string;
+                readonly invoiceNumber: string | null;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
+            };
             export type BillingPartyData = {
                 readonly organizationName: string | null;
                 readonly recipientName: string | null;
@@ -438,6 +453,16 @@ declare namespace Konventix {
                 readonly currency: string;
                 readonly reference: string;
                 readonly instructions: string | null;
+            };
+            export type OnSiteMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly amount: string;
+                readonly currency: string;
+                readonly reference: string;
+                readonly instructions: string | null;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
             };
             export type OperationsNoticeData = {
                 readonly kind: Konventix.Commerce.Enums.OperationsNoticeKind;

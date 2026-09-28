@@ -756,6 +756,248 @@ class CommerceServiceProvider extends ModuleServiceProvider
             ],
         ));
 
+        // ADR-0071 point 5, spec §5.1: how to pay by transfer — the text
+        // block is the accessible form (ADR-0055 point 3), the PDF and the
+        // GiroCode ride as attachments. Contractual: no topic, no opt-out.
+        // `SendSettlementInstructions` sends it.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.order-confirmation-bank-transfer',
+            subjects: [
+                'de' => 'Deine Bestellung {{ $orderNumberShort }} – so bezahlst du per Überweisung',
+                'en' => 'Your order {{ $orderNumberShort }} – how to pay by bank transfer',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>vielen Dank für deine Bestellung <strong>{{ $orderNumberShort }}</strong>.
+                    Sie ist vorgemerkt. Bitte überweise den Betrag auf dieses Konto:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Zahlbar bis</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    <p>Gib bitte genau diesen Verwendungszweck an, damit wir deine Zahlung
+                    zuordnen können. Im Anhang findest du einen GiroCode (girocode.svg), den
+                    deine Banking-App scannen kann.</p>
+                    @if ($invoiceNumber)
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt dieser Mail bei.</p>
+                    @endif
+                    <p>Dein Ticket bekommst du, sobald die Überweisung bei uns eingegangen ist.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>thank you for your order <strong>{{ $orderNumberShort }}</strong>.
+                    It is held for you. Please transfer the amount to this account:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Pay by</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Payment reference</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    <p>Please quote exactly this payment reference so we can match your
+                    payment. The attached GiroCode (girocode.svg) can be scanned by your
+                    banking app.</p>
+                    @if ($invoiceNumber)
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached.</p>
+                    @endif
+                    <p>Your ticket follows once the transfer has reached us.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'accountHolder' => 'SXLAN e.V.',
+                'iban' => 'DE89 3704 0044 0532 0130 00',
+                'bic' => 'COBADEFFXXX',
+                'bankName' => 'Commerzbank',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'dueOn' => '08.10.2026',
+                'purpose' => 'KVX-2026-00042',
+                'invoiceNumber' => 'KVX-2026-00042',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // ADR-0071 point 7: the payment reminder, sent only when a person
+        // clicks (#359's console) — the same block as the confirmation.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.payment-reminder',
+            subjects: [
+                'de' => 'Erinnerung: Zahlung zu Bestellung {{ $orderNumberShort }} noch offen',
+                'en' => 'Reminder: payment for order {{ $orderNumberShort }} still open',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>zu deiner Bestellung <strong>{{ $orderNumberShort }}</strong> haben wir noch
+                    keinen Zahlungseingang gefunden. Falls du schon überwiesen hast, kannst du
+                    diese Mail ignorieren. Sonst überweise den Betrag bitte auf dieses Konto:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Zahlbar bis</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @if ($invoiceNumber)
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt noch einmal bei.</p>
+                    @endif
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>we have not yet received the payment for your order
+                    <strong>{{ $orderNumberShort }}</strong>. If you have already transferred it,
+                    please ignore this mail. Otherwise please transfer the amount to this account:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Pay by</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Payment reference</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @if ($invoiceNumber)
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached again.</p>
+                    @endif
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'accountHolder' => 'SXLAN e.V.',
+                'iban' => 'DE89 3704 0044 0532 0130 00',
+                'bic' => null,
+                'bankName' => 'Commerzbank',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'dueOn' => '08.10.2026',
+                'purpose' => 'KVX-2026-00042',
+                'invoiceNumber' => null,
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // Spec §5.2: pay at the entrance — the amount and the reference to
+        // give at the desk. No ticket and no invoice exist yet, and the
+        // template names neither. Contractual, no topic.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.order-confirmation-on-site',
+            subjects: [
+                'de' => 'Deine Bestellung {{ $orderNumberShort }} – Zahlung am Eingang',
+                'en' => 'Your order {{ $orderNumberShort }} – pay at the entrance',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>vielen Dank für deine Bestellung <strong>{{ $orderNumberShort }}</strong>.
+                    Sie ist vorgemerkt; du bezahlst am Eingang
+                    <strong>{{ $amount }} {{ $currency }}</strong>.</p>
+                    <p>Nenn an der Kasse deine Bestellnummer <strong>{{ $reference }}</strong>.</p>
+                    @if ($instructions)
+                    <p>{{ $instructions }}</p>
+                    @endif
+                    <p>Dein Ticket bekommst du, sobald du am Eingang bezahlt hast.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>thank you for your order <strong>{{ $orderNumberShort }}</strong>.
+                    It is held for you; you pay <strong>{{ $amount }} {{ $currency }}</strong>
+                    at the entrance.</p>
+                    <p>Give your order number <strong>{{ $reference }}</strong> at the desk.</p>
+                    @if ($instructions)
+                    <p>{{ $instructions }}</p>
+                    @endif
+                    <p>Your ticket is issued once you have paid at the entrance.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'reference' => 'A1B2C3D4',
+                'instructions' => 'Kasse im Foyer, ab 16 Uhr.',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
         // ADR-0048 point 3: a failed attempt explained to the payer, with a
         // link back to wherever they can try again
         // (`SendPaymentFailedMailOnPaymentFailed`).

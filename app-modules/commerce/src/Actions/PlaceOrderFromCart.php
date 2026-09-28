@@ -151,7 +151,7 @@ final class PlaceOrderFromCart
         // Vetted before the order exists (see class docblock).
         $offered = $this->guardAccountOffered($cart, $account);
 
-        $order = DB::transaction(fn (): Order => $this->placeOrder($cart, $lines, $billingParty));
+        $order = DB::transaction(fn (): Order => $this->placeOrder($cart, $lines, $billingParty, $offered->provider));
 
         $beforeProvider?->__invoke($order);
 
@@ -160,8 +160,9 @@ final class PlaceOrderFromCart
 
     /**
      * @param  Collection<int, CartLine>  $lines
+     * @param  string  $settlementProvider  the chosen account's provider, carried on OrderPlaced
      */
-    private function placeOrder(Cart $cart, Collection $lines, BillingPartyData $billingParty): Order
+    private function placeOrder(Cart $cart, Collection $lines, BillingPartyData $billingParty, string $settlementProvider): Order
     {
         $seller = $this->operatorSettings->sellerForBrand($cart->brand_id);
 
@@ -255,6 +256,7 @@ final class PlaceOrderFromCart
             totalGross: $calculation->totalGross,
             currency: $order->currency,
             placedAt: now()->toIso8601String(),
+            settlementProvider: $settlementProvider,
         ));
 
         return $order;

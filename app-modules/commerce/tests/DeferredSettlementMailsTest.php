@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\AddBillingAddressToOrder;
+use Konventix\Commerce\Actions\SendSettlementInstructions;
+use Konventix\Commerce\Data\AddOrderBillingAddressData;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Data\AttachmentData;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Models\BrandDomain;
+
+/**
+ * Spec §5.1/§5.2, ADR-0071 point 5: the payer who chose a deferred provider
+ * is told, once per start, exactly how to pay — for a transfer the account,
+ * amount, deadline, reference (the invoice number) with the invoice PDF and
+ * a GiroCode; at the entrance the amount, the desk reference and the
+ * brand's note. The reminder is the same block, sent only when someone
+ * asks (#359's button). `Queue::fake([SendQueuedMessage::class])` keeps
+ * the invoice document job running in-process (.ai/rules/tests.md), so the
+ * confirmation that rides on it is really sent. Orders and starts come
+ * from the shared `deferredInvoiceOrder()` / `deferredStart()` helpers.
+ */
+
+/**
+ * @return Collection<int, SendQueuedMessage>
+ */
+function deferredMailsSent(string $templateKey): Collection
+{
+    return Queue::pushed(SendQueuedMessage::class)
+        ->filter(fn (SendQueuedMessage $job): bool => $job->message->templateKey === $templateKey)
+        ->values();
+}
+
+/**
+ * @return list<string>
+ */
+function deferredMailsAttachmentNames(SendQueuedMessage $job): array
+{
+    return collect($job->message->attachments?->all() ?? [])
+        ->map(fn (AttachmentData $attachment): string => $attachment->as)
+        ->values()
+        ->all();
+}
+
+beforeEach(function (): void {
+    $this->travelTo(Carbon::parse('2026-09-28 10:00:00'));
+    Storage::fake('invoices');
+    Queue::fake([SendQueuedMessage::class]);
+});
+
+it('sends one bank transfer confirmation with the invoice PDF, the GiroCode and the invoice number as reference', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer(10)->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('bank_transfer', $account, $order);
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+
+    expect($sent)->toHaveCount(1)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(0);
+
+    $message = $sent->first()->message;
+    $payload = $message->payload->toArray();
+
+    expect($message->recipientId)->toBe($payer->id)
+        ->and($payload['purpose'])->toBe($invoice->invoice_number)
+        ->and($payload['invoiceNumber'])->toBe($invoice->invoice_number)
+        ->and($payload['iban'])->toBe('DE89 3704 0044 0532 0130 00')
+        ->and($payload['bic'])->toBe('COBADEFFXXX')
+        ->and($payload['amount'])->toBe('119.00')
+        ->and($payload['dueOn'])->toBe('08.10.2026')
+        ->and(deferredMailsAttachmentNames($sent->first()))
+        ->toBe([$invoice->invoice_number.'.pdf', SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+
+    $body = app(TemplateRenderer::class)->render($message)->body;
+
+    expect($body)->toContain('DE89 3704 0044 0532 0130 00')
+        ->and($body)->toContain($invoice->invoice_number)
+        ->and($body)->toContain('119.00');
+});
+
+it('confirms a held-invoice transfer at once, with the order reference and no PDF', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder('300.00', $payer);
+
+    deferredStart('bank_transfer', $account, $order);
+
+    $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+    $payload = $sent->sole()->message->payload->toArray();
+
+    expect($payload['purpose'])->toBe(SettlementInstructions::orderReference($order))
+        ->and($payload['invoiceNumber'])->toBeNull()
+        ->and(deferredMailsAttachmentNames($sent->sole()))->toBe([SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+});
+
+it('sends the transfer confirmation with the PDF once an operator adds the missing address', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder('300.00', $payer);
+    deferredStart('bank_transfer', $account, $order);
+
+    app(AddBillingAddressToOrder::class)->handle($order->fresh(), new AddOrderBillingAddressData(
+        organizationName: null,
+        recipientName: 'Erika Musterfrau',
+        addressLine: 'Hauptstraße 1',
+        postalCode: '10115',
+        city: 'Berlin',
+        countryCode: 'DE',
+        vatId: null,
+    ));
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+
+    expect($sent)->toHaveCount(2)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(0)
+        ->and($sent->last()->message->payload->toArray()['purpose'])->toBe($invoice->invoice_number)
+        ->and(deferredMailsAttachmentNames($sent->last()))
+        ->toBe([$invoice->invoice_number.'.pdf', SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+});
+
+it('confirms a repayment by transfer without the paid invoice\'s PDF', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+    Invoice::factory()->forOrder($order)->create(['paid_at' => now()->subDays(3)]);
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+
+    deferredStart('bank_transfer', $account, $order->fresh());
+
+    $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+
+    expect($sent->sole()->message->payload->toArray()['invoiceNumber'])->toBeNull()
+        ->and(deferredMailsAttachmentNames($sent->sole()))->toBe([SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+});
+
+it('confirms pay at the entrance with the amount, the desk reference and the brand\'s note, and no invoice', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $door = SettlementAccount::factory()->onSite('Kasse im Foyer, ab 16 Uhr.')->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('on_site', $door, $order);
+
+    $message = deferredMailsSent(SendSettlementInstructions::TEMPLATE_ON_SITE)->sole()->message;
+    $payload = $message->payload->toArray();
+
+    expect($payload['reference'])->toBe(SettlementInstructions::orderReference($order))
+        ->and($payload['amount'])->toBe('119.00')
+        ->and($payload['instructions'])->toBe('Kasse im Foyer, ab 16 Uhr.')
+        ->and($message->attachments)->toBeNull()
+        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse()
+        ->and(app(TemplateRenderer::class)->render($message)->body)->toContain(SettlementInstructions::orderReference($order));
+});
+
+it('switches back and forth: one mail per start, and the later transfer mail carries the existing PDF at once', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('bank_transfer', $transfer, $order);
+    deferredStart('on_site', $door, $order->fresh());
+    deferredStart('bank_transfer', $transfer, $order->fresh());
+
+    $transferMails = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+
+    expect($transferMails)->toHaveCount(2)
+        ->and(deferredMailsSent(SendSettlementInstructions::TEMPLATE_ON_SITE))->toHaveCount(1)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(0)
+        ->and($transferMails->last()->message->payload->toArray()['invoiceNumber'])->toBe($invoice->invoice_number)
+        ->and(deferredMailsAttachmentNames($transferMails->last()))
+        ->toBe([$invoice->invoice_number.'.pdf', SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+});
+
+it('links the order pages on the brand\'s own host, not the application host', function (): void {
+    $brand = paidInvoiceBrand();
+    BrandDomain::factory()->create(['brand_id' => $brand->id, 'host' => 'tickets.brand-mails.example', 'is_primary' => true]);
+    $payer = orderMailsRecipient($brand->id);
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('on_site', $door, $order);
+
+    $payload = deferredMailsSent(SendSettlementInstructions::TEMPLATE_ON_SITE)->sole()->message->payload->toArray();
+    $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+    expect(parse_url($payload['orderUrl'], PHP_URL_HOST))->toBe('tickets.brand-mails.example')
+        ->and(parse_url($payload['ordersUrl'], PHP_URL_HOST))->toBe('tickets.brand-mails.example')
+        ->and(parse_url($payload['orderUrl'], PHP_URL_HOST))->not->toBe($appHost)
+        ->and($payload['orderUrl'])->toEndWith('/'.$order->id);
+});
+
+it('lets the cart confirmation step aside for a deferred start, and only then', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $order = deferredInvoiceOrder(payer: $payer, settlesType: 'cart');
+
+    foreach (['bank_transfer', 'on_site', 'stripe'] as $provider) {
+        event(new OrderPlaced(
+            orderId: $order->id,
+            brandId: $brand->id,
+            settlesType: 'cart',
+            settlesId: (string) Str::ulid(),
+            totalNet: '100.00',
+            totalGross: '119.00',
+            currency: 'EUR',
+            placedAt: now()->toIso8601String(),
+            settlementProvider: $provider,
+        ));
+    }
+
+    expect(deferredMailsSent('commerce.order-confirmation'))->toHaveCount(1);
+});
+
+it('sends the reminder only for an order that awaits a transfer', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $awaiting = deferredInvoiceOrder(payer: $payer);
+    $atTheDoor = deferredInvoiceOrder(payer: $payer);
+    deferredStart('bank_transfer', $transfer, $awaiting);
+    deferredStart('on_site', $door, $atTheDoor);
+    $mails = app(SendSettlementInstructions::class);
+
+    expect($mails->remindBankTransfer($awaiting->fresh()))->toBeTrue()
+        ->and($mails->remindBankTransfer($atTheDoor->fresh()))->toBeFalse();
+
+    $reminder = deferredMailsSent(SendSettlementInstructions::TEMPLATE_REMINDER)->sole()->message;
+    $invoice = Invoice::query()->where('order_id', $awaiting->id)->sole();
+
+    expect($reminder->payload->toArray()['purpose'])->toBe($invoice->invoice_number)
+        ->and(app(TemplateRenderer::class)->render($reminder)->subject)->toContain(SettlementInstructions::orderReference($awaiting));
+});
+
+it('sends nothing for an order without a payer account', function (): void {
+    paidInvoiceBrand();
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'payer_user_id' => null, 'total_gross' => '119.00']);
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $transfer);
+
+    expect(app(SendSettlementInstructions::class)->confirmBankTransfer($order))->toBeFalse()
+        ->and(Queue::pushed(SendQueuedMessage::class))->toHaveCount(0);
+});
+
+it('falls back to the ordinary invoice mail when the transfer confirmation cannot go out', function (): void {
+    paidInvoiceBrand();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder();
+
+    deferredStart('bank_transfer', $account, $order);
+
+    expect(deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER))->toHaveCount(0)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(1);
+});

@@ -171,3 +171,14 @@ it('renders the GiroCode only on an open invoice that carries a payee account', 
 
     expect($html(Invoice::factory()->create()))->not->toContain('data:image/png');
 });
+
+it('issues nothing for an order that no longer awaits payment, whatever a stale pending row says', function (): void {
+    paidInvoiceBrand();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+    $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+
+    expect(app(IssueInvoiceAtPlacement::class)->handle($order->fresh()))->toBeNull()
+        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+});
