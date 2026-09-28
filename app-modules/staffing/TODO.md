@@ -16,7 +16,7 @@
 
 - [ ] Feature test proving every listener short-circuits when the `staffing`
       feature is off for the brand (ADR-0003) — the read-model projections
-      are ungated on purpose and are exempt.
+      and `ForgetCrewSectionCache` are ungated on purpose and are exempt.
 - [ ] `AdmissionRevoked` → flag the person's open assignments for the lead
       (`SPEC.md`, "Consumes").
 

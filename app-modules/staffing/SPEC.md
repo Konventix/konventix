@@ -107,7 +107,11 @@ Pennant feature name: **`staffing`** (the module's kebab-case name), gated per
 brand at all four enforcement points (ADR-0003): the route group carries
 `ensure-module:staffing`, Platform's nav registry filters the module's entries,
 UI slots check the feature, and every listener short-circuits when the feature
-is off for the event's brand context.
+is off for the event's brand context — except the read-model projections
+(`ProjectStafferProfile`, `ProjectStafferMembership`, `ProjectEventSummary`) and
+`ForgetCrewSectionCache`, which are deliberately ungated: a brand that turns
+Staffing on later must already have its rows, and a stale cached crew list
+must not survive a change made while the module was off.
 
 With the feature off a brand has no crew planning at all: no teams, no shift
 plan, no volunteer sign-up, no console entry, no event-dashboard button and

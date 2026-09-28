@@ -783,10 +783,12 @@ roster, no button, no menu entry and no crew section.
 **Roles.** Activating the module brings two default role sets, **Staffing
 Lead** (every Staffing capability: teams, shifts, assigning other people)
 and **Helper** (view the roster, claim and give back one's own shifts).
-They are brand roles and resolve in the admin console (#163): run
-`vendor/bin/sail artisan permissions:sync` after activating the module, then
-assign them to people in the console's role management. Somebody with neither sees the
-console's 403, not the roster.
+They are brand roles and resolve in the admin console (#163). Activating the
+module in the brand's settings materialises both for that brand; assign them
+to people in the console's role management. Somebody with neither sees the
+console's 403, not the roster. `permissions:sync` stays a deploy step (the
+migrate hook runs it on every deploy; by hand,
+`vendor/bin/sail artisan permissions:sync`), not an activation one.
 
 **Filling the read models for existing data.** Staffing keeps its own copies
 of people (`staffer_profiles`, `staffer_memberships`) and of events
@@ -808,7 +810,8 @@ roster, struck through, and cannot be edited or re-published; plan a new one
 instead.
 
 **The crew section is public.** The event's landing page shows its teams and
-the people holding an accepted assignment on a published shift, **only those
+the people holding an accepted assignment on a published, not cancelled
+shift, **only those
 who allow being listed** (the profile's attendee-list opt-in) and by handle
 only — never an address. A green dot marks who is on a shift right now. The
 member lists are cached for 60 seconds per event (`staffing.crew.{brand}.{event}`)
