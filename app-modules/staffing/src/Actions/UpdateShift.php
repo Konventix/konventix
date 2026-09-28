@@ -14,6 +14,7 @@ use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
+use RuntimeException;
 
 /**
  * Edits a shift under an optimistic lock (design §4.6): the caller names the
@@ -21,6 +22,8 @@ use Konventix\Staffing\Models\Team;
  *
  * Roles are synced to the submission, but never under the people on them: a
  * role cannot shrink below its filled headcount or disappear while held.
+ *
+ * A cancelled shift is refused outright: no version bump, no role changes.
  *
  * `ShiftChanged` fires only for a published, live shift whose time or team
  * moved — the edits the people on it need to hear about.
@@ -39,6 +42,11 @@ final class UpdateShift
 
         return DB::transaction(function () use ($shift, $input, $expectedVersion, $start, $end): Shift {
             $locked = Shift::withoutBrandScope()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
+
+            // Checked before the version: cancelling bumps it, and "cancelled" is the answer the editor needs.
+            if ($locked->isCancelled()) {
+                throw new RuntimeException(sprintf('Shift [%s] is cancelled and cannot be edited.', $locked->id));
+            }
 
             if ($locked->version !== $expectedVersion) {
                 throw ShiftVersionConflict::for($locked->id, $expectedVersion, $locked->version);
@@ -63,7 +71,7 @@ final class UpdateShift
                 'version' => $locked->version + 1,
             ])->save();
 
-            if ($timeOrTeamChanged && $locked->isPublished() && ! $locked->isCancelled()) {
+            if ($timeOrTeamChanged && $locked->isPublished()) {
                 $event = new ShiftChanged(
                     shiftId: $locked->id,
                     teamId: $team->id,

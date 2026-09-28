@@ -105,3 +105,20 @@ it('refuses deleting a team that has shifts', function (): void {
 
     expect(fn () => app(DeleteTeam::class)->handle($team))->toThrow(TeamHasShifts::class);
 });
+
+it('refuses editing a cancelled shift', function (): void {
+    $this->withBrand();
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $cancelled = app(CancelShift::class)->handle($shift, actorUserId: null);
+    $roleIds = $shift->shiftRoles()->pluck('id')->all();
+
+    expect(fn () => app(UpdateShift::class)->handle($cancelled, staffingInput($team->id, '2026-11-20T19:00:00', '2026-11-20T23:00:00', roles: []), $cancelled->version))
+        ->toThrow(RuntimeException::class, $shift->id);
+
+    $after = $shift->refresh();
+    expect($after->version)->toBe($cancelled->version)
+        ->and($after->starts_at->setTimezone('Europe/Berlin')->format('H:i'))->toBe('18:00')
+        ->and($after->shiftRoles()->pluck('id')->all())->toBe($roleIds);
+});
