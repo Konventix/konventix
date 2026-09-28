@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Actions;
 
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Models\EventSummary;
@@ -22,6 +23,10 @@ final class CreateShift
 
     public function handle(EventSummary $event, Team $team, ShiftInput $input): Shift
     {
+        if ($team->event_id !== $event->event_id || $team->brand_id !== $event->brand_id) {
+            throw new InvalidArgumentException(sprintf('Team [%s] does not belong to event [%s].', $team->id, $event->event_id));
+        }
+
         [$start, $end] = $this->window($event, $input);
 
         return DB::transaction(function () use ($event, $team, $input, $start, $end): Shift {

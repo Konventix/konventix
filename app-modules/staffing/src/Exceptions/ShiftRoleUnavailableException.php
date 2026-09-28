@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * Thrown when a shift role cannot be claimed. Named causes because a
  * volunteer told "you cannot sign up" deserves to know whether the shift is
- * full, unpublished, or already theirs.
+ * full, unpublished, cancelled, or already theirs.
  */
 final class ShiftRoleUnavailableException extends RuntimeException
 {
@@ -26,5 +26,15 @@ final class ShiftRoleUnavailableException extends RuntimeException
     public static function alreadySignedUp(string $shiftRoleId, string $userId): self
     {
         return new self(sprintf('User [%s] is already signed up for shift role [%s].', $userId, $shiftRoleId));
+    }
+
+    public static function cancelled(string $shiftId): self
+    {
+        return new self(sprintf('Shift [%s] is cancelled; nobody can be placed on it.', $shiftId));
+    }
+
+    public static function alreadyOnShift(string $shiftId, string $userId): self
+    {
+        return new self(sprintf('User [%s] already holds a slot on shift [%s].', $userId, $shiftId));
     }
 }
