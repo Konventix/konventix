@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Listeners\PruneAuditTrail;
@@ -323,4 +324,31 @@ it('refuses a brand user writing a retention rule for a sibling brand or operato
     $this->actingAs($user)
         ->put("http://admin.retention.test/admin/retention/{$existing->getKey()}", $rule($a->getKey(), 'vb.operator'))
         ->assertNotFound();
+});
+
+it('shows a brand user their own and the operator-wide rules, never a sibling\'s', function (): void {
+    // #163 I2: operator-wide rules stay visible (read-only) to a brand
+    // user; a sibling brand's rule never reaches them.
+    [$operator] = complianceRetentionOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ri-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ri-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.manage-retention-rules']);
+    $rule = fn (?string $brandId, string $category): array => [
+        'brand_id' => $brandId,
+        'data_category' => $category,
+        'retention_months' => 12,
+        'clock_start' => 'record_age',
+        'active' => true,
+    ];
+    RetentionRule::query()->create($rule($a->getKey(), 'ri.mine'));
+    RetentionRule::query()->create($rule($b->getKey(), 'ri.sibling'));
+    RetentionRule::query()->create($rule(null, 'ri.operator'));
+
+    $this->actingAs($user)
+        ->get('http://admin.retention.test/admin/retention')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('rules', fn ($rules): bool => collect($rules)->pluck('dataCategory')->contains('ri.mine')
+                && collect($rules)->pluck('dataCategory')->contains('ri.operator')
+                && ! collect($rules)->pluck('dataCategory')->contains('ri.sibling')));
 });

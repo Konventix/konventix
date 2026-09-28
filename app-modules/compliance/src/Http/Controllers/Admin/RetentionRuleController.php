@@ -37,7 +37,14 @@ class RetentionRuleController
         $brandNames = $scope->brandNames();
 
         return Inertia::render('admin/retention/Index', [
+            // A brand user sees their brand's rules and the operator-wide
+            // ones (read-only for them), never a sibling brand's (#163).
+            // RetentionRule is not BelongsToBrand — a null brand is the
+            // operator-wide rule — so the scope is stated here.
             'rules' => RetentionRule::query()
+                ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
+                    fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+                ))
                 ->orderBy('data_category')
                 ->get()
                 ->map(fn (RetentionRule $rule): array => [
