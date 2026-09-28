@@ -1,6 +1,6 @@
 # ADR-0071: Bank transfer and pay at entrance are deferred settlement providers the payer chooses and a person books
 
-**Status:** proposed (2026-09-24, decisions by the operator on 2026-09-24;
+**Status:** accepted (2026-09-28, points 3 and 4 implemented for #357;
 design in `docs/superpowers/specs/2026-09-24-deferred-settlement-design.md`)
 
 ## Context

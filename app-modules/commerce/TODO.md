@@ -421,7 +421,13 @@
       `commerce/my/Show.vue` render the same `MyOrderLineData` list) and the
       cart's line row.
 
+- [ ] `deferred_orders_overdue` and the #359 overdue view compare `settlement_due_on` with the UTC date; for the first one to two hours of a Berlin day an order due yesterday is not yet counted overdue. The due day itself is computed in the brand's timezone (`ResolveBrandTimezone`).
+- [ ] `SettlementAccountAdminController::disconnect()` / `updateLabel()` load an account by id without a `ConsoleScope` check (predates #357; `updateDetails()` has it). Follow-up issue.
+- [ ] `commerce:cancel-unpaid-reversals` still cancels a reversed order past its repay day while a deferred payment is pending — decide on #359 whether the console shows that first.
+
 ## Done
+
+- [x] #357 deferred settlement core (ADR-0071): `bank_transfer` and `on_site` providers with per-brand `details` (IBAN mod-97), console connect/edit/disconnect, `OfferedSettlementAccounts` at every checkout decision, `StartDeferredSettlement` + `OrderSettlementDeferred`/`OrderLineSettlementDeferred`, `orders.settlement_due_on`, sweeps/`payments_pending`/reconcile exclude deferred orders, gauges `deferred_orders_open`/`deferred_orders_overdue` with panels.
 
 - [x] #219 — removing a cart line no longer cancels anything: an undo
       window, not a confirmation dialog (operator decision 2026-09-22). A

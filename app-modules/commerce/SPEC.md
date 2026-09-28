@@ -682,7 +682,13 @@ BaFin/ZAG licensing.
   (`routes/api/commerce.php`) sit behind `WebhookThrottle`, a limit per
   provider per source address (`commerce.webhooks.rate_limit`, 120 a
   minute) that answers 429 with `Retry-After` and counts the refusal as
-  `payment_webhooks_total{outcome="throttled"}` (#178).
+  `payment_webhooks_total{outcome="throttled"}` (#178). Since ADR-0071 a
+  third adapter shape beside hosted and manual: `ProvidesDeferredSettlement`
+  (`bank_transfer`, `on_site`) — payer-selectable, settled by a person's
+  booking through the same `RecordPaymentSuccess`, offered through
+  `Settlement\OfferedSettlementAccounts`, excluded from every sweep, from
+  `payments_pending` and from the reconcile sweep; bank details per brand in
+  `settlement_accounts.details`.
 - **`SettlementAccount`** — one live account per provider per brand
   (ADR-0046): a brand may connect Stripe for cards and Mollie for PayPal
   and iDEAL at once, and the checkout page offers every account that is
@@ -756,6 +762,8 @@ implemented and their payloads are the contract.
 | `CartLineRemoved` (ADR-0047, #219) | A person removed a registration-kind cart line **and did not take it back** — a product line releases its stock silently on the click instead. Since #219 the click only soft-removes (`cart_lines.removed_at`, `Cart::lines()` filters it out while `Cart::removedLines()` sees it) and nothing is emitted; this fires when the undo window closes without an undo, from `ResolveRemovedCartLines` at checkout or from the expiry sweep when the cart hold runs out. `removed_at` is the click, not the close. **Registration consumes this**, the same way it consumes `CartLineExpired`, but with its own reason code `cart_line_removed` (#220) | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
 | `CartCheckedOut` (ADR-0047, Task 11) | `PlaceOrderFromCart` moves a cart from `open` to `checked_out` and names the `Order` it produced. Fired alongside `OrderPlaced`, inside the same transaction — nothing consumes it yet; it exists for "this cart is spoken for" without reading `Cart` | `cart_id`, `brand_id`, `payer_user_id`, `order_id`, `checked_out_at` |
 | `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line is Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
+| `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment. The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id`, `due_on` (`Y-m-d`, bank transfer only; null on site) |
+| `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider. **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id`, `due_on` |
 
 ## Consumes
 

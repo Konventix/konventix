@@ -139,6 +139,8 @@ event (#90).
 
 ## Done
 
+- [x] #357: seat claims and seat pick for a registration awaiting a deferred settlement (ADR-0071 point 4).
+
 - [x] A seat change stays on the picker (#317): `SeatPickController::store()`
       and `AdmissionSeatController::store()` redirect back onto their own
       picker instead of the registration or ticket page, toast unchanged.
