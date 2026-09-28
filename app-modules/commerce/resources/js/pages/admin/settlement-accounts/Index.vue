@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -17,11 +18,18 @@ import {
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import {
+    bankTransfer as connectBankTransfer,
     mollie as connectMollie,
+    onSite as connectOnSite,
     stripe as connectStripe,
     unzer as connectUnzer,
 } from '@/routes/admin/settlement-accounts';
 import CommerceBrandSettingsCard from '../../../components/admin/CommerceBrandSettingsCard.vue';
+import DeferredProviderFields from '../../../components/admin/DeferredProviderFields.vue';
+import type {
+    BankTransferDetailsForm,
+    OnSiteDetailsForm,
+} from '../../../components/admin/DeferredProviderFields.vue';
 import SettlementAccountCard from '../../../components/admin/SettlementAccountCard.vue';
 import type { SettlementAccount } from '../../../components/admin/SettlementAccountCard.vue';
 import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
@@ -34,7 +42,8 @@ import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
  * offered state and its own checkout label, and below the list, a form to
  * connect whichever providers the brand hasn't connected yet.
  */
-type Provider = 'stripe' | 'mollie' | 'unzer';
+type Provider = 'stripe' | 'mollie' | 'unzer' | 'bank_transfer' | 'on_site';
+type DeferredProvider = 'bank_transfer' | 'on_site';
 
 type Props = {
     brands: {
@@ -58,11 +67,21 @@ type Props = {
     }[];
 };
 
-const providerLabels: Record<Provider, string> = {
-    stripe: 'Stripe',
-    mollie: 'Mollie',
-    unzer: 'Unzer',
-};
+function providerLabel(provider: Provider): string {
+    const labels: Record<Provider, string> = {
+        stripe: 'Stripe',
+        mollie: 'Mollie',
+        unzer: 'Unzer',
+        bank_transfer: trans('Bank transfer (prepayment)'),
+        on_site: trans('Pay at the entrance'),
+    };
+
+    return labels[provider];
+}
+
+function isDeferred(provider: Provider): provider is DeferredProvider {
+    return provider === 'bank_transfer' || provider === 'on_site';
+}
 
 const props = defineProps<Props>();
 
@@ -78,9 +97,23 @@ const form = useForm({
     statement_descriptor_suffix: '',
     api_key: '',
     private_key: '',
+    bank: {
+        accountHolder: '',
+        iban: '',
+        bic: '',
+        bankName: '',
+        paymentWindowDays: 7,
+    } as BankTransferDetailsForm,
+    onSite: { instructions: '' } as OnSiteDetailsForm,
 });
 
 useUnsavedChanges(() => form.isDirty);
+
+// The deferred routes validate camelCase Data objects (ADR-0009), so their
+// errors arrive under keys the form does not declare.
+const connectErrors = computed(
+    () => form.errors as Partial<Record<string, string>>,
+);
 
 function beginConnect(brand: Props['brands'][number]): void {
     connectingBrandId.value = brand.id;
@@ -112,11 +145,23 @@ function submitConnect(): void {
             brand_id: brandId,
             api_key: data.api_key,
         })).post(connectMollie().url, done);
-    } else {
+    } else if (form.provider === 'unzer') {
         form.transform((data) => ({
             brand_id: brandId,
             private_key: data.private_key,
         })).post(connectUnzer().url, done);
+    } else if (form.provider === 'bank_transfer') {
+        form.transform((data) => ({
+            brandId,
+            checkoutLabel: data.checkout_label,
+            ...data.bank,
+        })).post(connectBankTransfer().url, done);
+    } else {
+        form.transform((data) => ({
+            brandId,
+            checkoutLabel: data.checkout_label,
+            ...data.onSite,
+        })).post(connectOnSite().url, done);
     }
 }
 </script>
@@ -197,11 +242,17 @@ function submitConnect(): void {
                                 attached to nothing.
                             -->
                             <p
-                                v-if="form.errors.brand_id"
+                                v-if="
+                                    form.errors.brand_id ||
+                                    connectErrors.brandId
+                                "
                                 role="alert"
                                 class="rounded-md border border-danger p-3 text-sm font-medium text-danger"
                             >
-                                {{ form.errors.brand_id }}
+                                {{
+                                    form.errors.brand_id ??
+                                    connectErrors.brandId
+                                }}
                             </p>
 
                             <div class="flex flex-col gap-2">
@@ -230,7 +281,7 @@ function submitConnect(): void {
                                             :key="provider"
                                             :value="provider"
                                         >
-                                            {{ providerLabels[provider] }}
+                                            {{ providerLabel(provider) }}
                                         </SelectItem>
                                     </SelectContent>
                                 </Select>
@@ -383,6 +434,45 @@ function submitConnect(): void {
                                     :message="form.errors.private_key"
                                 />
                             </div>
+
+                            <template v-if="isDeferred(form.provider)">
+                                <div class="flex flex-col gap-2">
+                                    <Label for="deferred_checkout_label">{{
+                                        $t('Checkout button label (optional)')
+                                    }}</Label>
+                                    <Input
+                                        id="deferred_checkout_label"
+                                        v-model="form.checkout_label"
+                                        type="text"
+                                        autocomplete="off"
+                                        :placeholder="
+                                            providerLabel(form.provider)
+                                        "
+                                        :aria-invalid="
+                                            connectErrors.checkoutLabel
+                                                ? true
+                                                : undefined
+                                        "
+                                        :aria-describedby="
+                                            connectErrors.checkoutLabel
+                                                ? 'deferred_checkout_label-error'
+                                                : undefined
+                                        "
+                                    />
+                                    <InputError
+                                        id="deferred_checkout_label-error"
+                                        :message="connectErrors.checkoutLabel"
+                                    />
+                                </div>
+
+                                <DeferredProviderFields
+                                    v-model:bank="form.bank"
+                                    v-model:on-site="form.onSite"
+                                    :provider="form.provider"
+                                    :id-prefix="`connect-${brand.id}`"
+                                    :errors="connectErrors"
+                                />
+                            </template>
 
                             <div class="flex items-center gap-3">
                                 <Button

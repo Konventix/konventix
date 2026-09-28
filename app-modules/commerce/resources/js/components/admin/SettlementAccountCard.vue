@@ -10,9 +10,15 @@ import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate } from '@/lib/datetime';
 import {
+    details as updateDetails,
     disconnect as disconnectAccount,
     label as updateLabel,
 } from '@/routes/admin/settlement-accounts';
+import DeferredProviderFields from './DeferredProviderFields.vue';
+import type {
+    BankTransferDetailsForm,
+    OnSiteDetailsForm,
+} from './DeferredProviderFields.vue';
 
 /**
  * One of a brand's live settlement accounts (ADR-0046): its checkout
@@ -30,6 +36,11 @@ export type SettlementAccount = {
     providerAccountId: string | null;
     connectedAt: string | null;
     offered: boolean;
+    /** ADR-0071 point 6: a deferred row's details; null for a PSP row. */
+    details:
+        | Konventix.Commerce.Data.BankTransferDetailsData
+        | Konventix.Commerce.Data.OnSiteDetailsData
+        | null;
 };
 
 const props = defineProps<{
@@ -42,11 +53,17 @@ const props = defineProps<{
     stripeSetup: Konventix.Commerce.Data.StripeSetupData;
 }>();
 
-const providerNames: Record<string, string> = {
-    stripe: 'Stripe',
-    mollie: 'Mollie',
-    unzer: 'Unzer',
-};
+function providerName(provider: string): string {
+    const names: Record<string, string> = {
+        stripe: 'Stripe',
+        mollie: 'Mollie',
+        unzer: 'Unzer',
+        bank_transfer: trans('Bank transfer (prepayment)'),
+        on_site: trans('Pay at the entrance'),
+    };
+
+    return names[provider] ?? provider;
+}
 
 const labelForm = useForm({
     checkoutLabel: props.account.checkoutLabel ?? '',
@@ -56,7 +73,48 @@ const labelForm = useForm({
     statementDescriptorSuffix: props.account.statementDescriptorSuffix ?? '',
 });
 
-useUnsavedChanges(() => labelForm.isDirty);
+const deferredProvider =
+    props.account.provider === 'bank_transfer' ||
+    props.account.provider === 'on_site'
+        ? props.account.provider
+        : null;
+
+const bankDetails =
+    props.account.provider === 'bank_transfer'
+        ? (props.account
+              .details as Konventix.Commerce.Data.BankTransferDetailsData | null)
+        : null;
+
+const onSiteDetails =
+    props.account.provider === 'on_site'
+        ? (props.account
+              .details as Konventix.Commerce.Data.OnSiteDetailsData | null)
+        : null;
+
+const detailsForm = useForm({
+    bank: {
+        accountHolder: bankDetails?.accountHolder ?? '',
+        iban: bankDetails?.iban ?? '',
+        bic: bankDetails?.bic ?? '',
+        bankName: bankDetails?.bankName ?? '',
+        paymentWindowDays: bankDetails?.paymentWindowDays ?? 7,
+    } as BankTransferDetailsForm,
+    onSite: {
+        instructions: onSiteDetails?.instructions ?? '',
+    } as OnSiteDetailsForm,
+});
+
+function saveDetails(): void {
+    detailsForm
+        .transform((data) =>
+            deferredProvider === 'bank_transfer'
+                ? { ...data.bank }
+                : { ...data.onSite },
+        )
+        .put(updateDetails(props.account.id).url, { preserveScroll: true });
+}
+
+useUnsavedChanges(() => labelForm.isDirty || detailsForm.isDirty);
 
 function saveLabel(): void {
     labelForm.put(updateLabel(props.account.id).url, { preserveScroll: true });
@@ -109,7 +167,7 @@ function offeredStatus(account: SettlementAccount): OfferedStatus {
 
     return {
         text: trans('Connected — not yet active at :provider', {
-            provider: providerNames[account.provider] ?? account.provider,
+            provider: providerName(account.provider),
         }),
         variant: 'secondary',
     };
@@ -120,7 +178,7 @@ function offeredStatus(account: SettlementAccount): OfferedStatus {
     <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
         <div class="flex flex-wrap items-center gap-3">
             <Badge variant="secondary">
-                {{ providerNames[account.provider] ?? account.provider }}
+                {{ providerName(account.provider) }}
             </Badge>
             <Badge :variant="offeredStatus(account).variant">
                 {{ offeredStatus(account).text }}
@@ -223,6 +281,36 @@ function offeredStatus(account: SettlementAccount): OfferedStatus {
             >
                 {{ $t('Unsaved changes') }}
             </span>
+        </form>
+
+        <form
+            v-if="deferredProvider !== null"
+            class="flex max-w-md flex-col gap-4"
+            @submit.prevent="saveDetails"
+        >
+            <DeferredProviderFields
+                v-model:bank="detailsForm.bank"
+                v-model:on-site="detailsForm.onSite"
+                :provider="deferredProvider"
+                :id-prefix="`details-${account.id}`"
+                :errors="detailsForm.errors as Partial<Record<string, string>>"
+            />
+            <div class="flex items-center gap-3">
+                <Button
+                    type="submit"
+                    size="sm"
+                    :disabled="detailsForm.processing"
+                >
+                    {{ $t('Save payment details') }}
+                </Button>
+                <span
+                    v-if="detailsForm.isDirty"
+                    role="status"
+                    class="text-sm text-warning"
+                >
+                    {{ $t('Unsaved changes') }}
+                </span>
+            </div>
         </form>
 
         <Button

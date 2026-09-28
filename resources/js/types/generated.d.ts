@@ -281,6 +281,13 @@ declare namespace Konventix {
                 readonly variantId: string;
                 readonly quantity: number;
             };
+            export type BankTransferDetailsData = {
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly paymentWindowDays: number;
+            };
             export type BillingPartyData = {
                 readonly organizationName: string | null;
                 readonly recipientName: string | null;
@@ -325,6 +332,20 @@ declare namespace Konventix {
             };
             export type CommerceBrandSettingsData = {
                 readonly reversalRepaymentDays: number;
+            };
+            export type ConnectBankTransferData = {
+                readonly brandId: string;
+                readonly checkoutLabel: string | null;
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly paymentWindowDays: number;
+            };
+            export type ConnectOnSiteData = {
+                readonly brandId: string;
+                readonly checkoutLabel: string | null;
+                readonly instructions: string | null;
             };
             export type CreditNoteMailData = {
                 readonly creditNoteNumber: string;
@@ -396,6 +417,9 @@ declare namespace Konventix {
             export type MySettledExternallyData = {
                 readonly source: string;
                 readonly settledAt: string;
+            };
+            export type OnSiteDetailsData = {
+                readonly instructions: string | null;
             };
             export type OperationsNoticeData = {
                 readonly kind: Konventix.Commerce.Enums.OperationsNoticeKind;
