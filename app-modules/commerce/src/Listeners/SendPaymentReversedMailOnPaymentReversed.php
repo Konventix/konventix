@@ -10,11 +10,10 @@ use Konventix\Commerce\Data\PaymentReversedMailData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\RepaymentWindow;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Platform\Brands\BrandUrl;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 
@@ -142,7 +141,7 @@ final class SendPaymentReversedMailOnPaymentReversed
 
     public function __construct(
         private readonly SendMessage $sendMessage,
-        private readonly BrandUrl $brandUrl,
+        private readonly PayerUrls $payerUrls,
         private readonly RepaymentWindow $window,
         // One instance per class, not one per formatted value: the service
         // memoises the operator's chosen formats (review finding 6).
@@ -203,7 +202,7 @@ final class SendPaymentReversedMailOnPaymentReversed
         $payable = $order->settles_type === 'registration';
 
         $payUrl = $payable
-            ? $this->absoluteUrl($event->brandId, 'commerce.pay.show', ['registration' => $order->settles_id])
+            ? $this->payerUrls->route($event->brandId, 'commerce.pay.show', ['registration' => $order->settles_id])
             : null;
 
         $this->sendMessage->handle(new SendMessageRequest(
@@ -217,10 +216,10 @@ final class SendPaymentReversedMailOnPaymentReversed
                 reasonEn: $reason['en'],
                 dueOn: $this->dueOn($event),
                 payUrl: $payUrl,
-                ordersUrl: $this->absoluteUrl($event->brandId, 'commerce.mine.index'),
+                ordersUrl: $this->payerUrls->orders($event->brandId),
                 // The order's own page (Task 9 of the 2026-09-21 bugfix
                 // round): the mail is about this order, so it lands on it.
-                orderUrl: $this->absoluteUrl($event->brandId, 'commerce.mine.show', ['order' => $order->id]),
+                orderUrl: $this->payerUrls->order($order),
             ),
             brandId: $event->brandId,
         ));
@@ -240,18 +239,5 @@ final class SendPaymentReversedMailOnPaymentReversed
             : $this->window->dueOnFrom(CarbonImmutable::parse($event->reversedAt), $event->brandId);
 
         return $this->dates->date($dueOn);
-    }
-
-    /**
-     * @param  array<string, string>  $parameters
-     */
-    private function absoluteUrl(string $brandId, string $routeName, array $parameters = []): string
-    {
-        $brand = Brand::query()->find($brandId);
-        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
-
-        return $base === null
-            ? route($routeName, $parameters, absolute: true)
-            : rtrim($base, '/').route($routeName, $parameters, absolute: false);
     }
 }

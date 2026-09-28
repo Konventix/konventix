@@ -288,6 +288,18 @@ declare namespace Konventix {
                 readonly bankName: string;
                 readonly paymentWindowDays: number;
             };
+            export type BankTransferInstructionsData = {
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly ibanGrouped: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly dueOn: string | null;
+                readonly purpose: string;
+                readonly purposeIsInvoiceNumber: boolean;
+            };
             export type BillingPartyData = {
                 readonly organizationName: string | null;
                 readonly recipientName: string | null;
@@ -419,6 +431,12 @@ declare namespace Konventix {
                 readonly settledAt: string;
             };
             export type OnSiteDetailsData = {
+                readonly instructions: string | null;
+            };
+            export type OnSiteInstructionsData = {
+                readonly amount: string;
+                readonly currency: string;
+                readonly reference: string;
                 readonly instructions: string | null;
             };
             export type OperationsNoticeData = {
