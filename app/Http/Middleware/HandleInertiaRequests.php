@@ -279,7 +279,9 @@ class HandleInertiaRequests extends Middleware
             'allBrandsAllowed' => $scope->allBrandsAllowed(),
             'brandId' => $selection->brandId(),
             'eventId' => $selection->eventId(),
-            'brands' => $scope->brandOptions(),
+            // The selection bar lists the brands the user may switch to; for a
+            // brand user that is wider than the one brand they work in.
+            'brands' => $scope->heldBrandOptions(),
             'events' => $sources->hasAny() ? $sources->eventsFor($selection->brandId()) : [],
             'eventsAvailable' => $sources->hasAny(),
             'running' => $sources->runningFor(null),

@@ -29,9 +29,12 @@ function visibleBrandFixture(): array
     return [$operator, $admin, $a, $b];
 }
 
-it('passes a brand the user holds and fails a sibling', function (): void {
+it('passes the active brand and fails a sibling, even a held one', function (): void {
     [$operator, , $a, $b] = visibleBrandFixture();
-    app(ConsoleScope::class)->resolve($operator, brandConsoleUser($a));
+    $user = brandConsoleUser($a);
+    brandConsoleUser($b, ['platform.access-admin'], $user);
+    app(ConsoleScope::class)->resolve($operator, $user);
+    app(ConsoleScope::class)->activate($a->getKey());
 
     expect(validator(['brand_id' => $a->getKey()], ['brand_id' => [new VisibleBrand]])->passes())->toBeTrue()
         ->and(validator(['brand_id' => $b->getKey()], ['brand_id' => [new VisibleBrand]])->passes())->toBeFalse();

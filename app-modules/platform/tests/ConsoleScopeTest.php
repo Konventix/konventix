@@ -7,6 +7,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
@@ -117,4 +118,27 @@ it('describes a brand user\'s scope', function (): void {
         ->and($scope->allows($b->getKey()))->toBeFalse()
         ->and($scope->brandOptions())->toBe([['id' => $a->getKey(), 'name' => 'Alpha']])
         ->and($scope->brand($b->getKey()))->toBeNull();
+});
+
+it('reaches only the selected brand\'s data, not every held brand', function (): void {
+    [, , $a, $b] = scopeBrands();
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.view-static-pages', 'platform.manage-static-pages']);
+    brandConsoleUser($b, ['platform.access-admin'], $user);
+    StaticPage::factory()->create(['brand_id' => $a->getKey(), 'slug' => 'reach-a', 'title' => 'Alpha page']);
+    $theirs = StaticPage::factory()->create(['brand_id' => $b->getKey(), 'slug' => 'reach-b', 'title' => 'Beta page']);
+
+    $this->actingAs($user)->withSession([ConsoleSelection::SESSION_BRAND => $a->getKey()]);
+
+    $this->get('http://admin.op.test/admin/pages?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pages.data', fn ($rows): bool => collect($rows)->pluck('title')->all() === ['Alpha page']));
+    $this->get("http://admin.op.test/admin/pages/{$theirs->getKey()}/edit")->assertNotFound();
+    $this->from('http://admin.op.test/admin/pages')
+        ->post('http://admin.op.test/admin/pages', ['brandId' => $b->getKey(), 'title' => 'Leak', 'slug' => 'leak'])
+        ->assertSessionHasErrors('brandId');
+
+    $this->from('http://admin.op.test/admin')
+        ->put('http://admin.op.test/admin/selection', ['brandId' => $b->getKey(), 'eventId' => null])
+        ->assertSessionHasNoErrors();
+    $this->get('http://admin.op.test/admin/pages')->assertForbidden();
 });

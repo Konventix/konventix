@@ -10,8 +10,8 @@ use Konventix\Platform\Operators\OperatorContext;
 
 /**
  * D-CON-04: inside a brand user's console request the escape hatch means
- * "the brands they hold a role on"; for everyone else it still means
- * everything.
+ * "the brand they are working in" (the selected one, not every brand they
+ * hold a role on); for everyone else it still means everything.
  */
 function hatchFixture(): array
 {
@@ -44,12 +44,18 @@ it('keeps spanning everything for an operator user', function (): void {
     expect(StaticPage::withoutBrandScope()->count())->toBe(9);
 });
 
-it('narrows to the held brand for a brand user', function (): void {
-    [$operator, , $a] = hatchFixture();
+it('narrows to the active brand for a brand user, not every held brand', function (): void {
+    [$operator, , $a, $b] = hatchFixture();
     $user = brandConsoleUser($a);
+    brandConsoleUser($b, ['platform.access-admin'], $user);
 
     app(OperatorContext::class)->set($operator);
     app(ConsoleScope::class)->resolve($operator, $user);
+
+    // Before ResolveConsoleScope activates a brand, a brand user reaches nothing.
+    expect(StaticPage::withoutBrandScope()->count())->toBe(0);
+
+    app(ConsoleScope::class)->activate($a->getKey());
 
     expect(StaticPage::withoutBrandScope()->count())->toBe(2);
 });

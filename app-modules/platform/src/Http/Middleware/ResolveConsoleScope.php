@@ -19,7 +19,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * `can:platform.access-admin` in the admin route group.
  *
  * A brand user's team id becomes the selected brand — coerced to the first
- * visible brand when the session's pick is empty or no longer theirs — so
+ * held brand when the session's pick is empty or no longer theirs — so
  * the capability gate that follows reads that brand's roles. An operator
  * user keeps the operator team `ResolveBrand` set. Nobody in scope: 403,
  * rendered as the console's own page by the exception handler (Task 8).
@@ -47,11 +47,14 @@ class ResolveConsoleScope
         if ($this->scope->kind() === ConsoleScope::KIND_BRAND) {
             $selected = $this->selection->brandId();
 
-            if ($selected === null || ! $this->scope->allows($selected)) {
-                $selected = $this->scope->brandIds()[0];
+            if ($selected === null || ! in_array($selected, $this->scope->heldBrandIds(), true)) {
+                $selected = $this->scope->heldBrandIds()[0];
                 $this->selection->select($selected, null);
             }
 
+            // Data reach is the selected brand only; the other held brands
+            // exist for the selection bar (#163 ruling).
+            $this->scope->activate($selected);
             $this->permissions->setPermissionsTeamId($selected);
             // The auth guard may have loaded roles under the operator team.
             $request->user()?->unsetRelation('roles');

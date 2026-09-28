@@ -33,10 +33,21 @@ class ConsoleSelectionController
             ]);
         }
 
-        if ($data->brandId !== null && ! $scope->allows($data->brandId)) {
+        // Checked against every brand the user may switch to, not the one
+        // they are working in (`allows()` is the active brand only).
+        $switchable = $scope->allBrandsAllowed() ? $scope->brandIds() : $scope->heldBrandIds();
+
+        if ($data->brandId !== null && ! in_array($data->brandId, $switchable, true)) {
             throw ValidationException::withMessages([
                 'brandId' => __('That brand is not one you hold a role on.'),
             ]);
+        }
+
+        // The event check below reads through the brand hatch, which for a
+        // brand user reaches the active brand only: make the brand being
+        // switched to the active one, so its events are the ones visible.
+        if (! $scope->allBrandsAllowed() && $data->brandId !== null) {
+            $scope->activate($data->brandId);
         }
 
         $eventId = $data->eventId;

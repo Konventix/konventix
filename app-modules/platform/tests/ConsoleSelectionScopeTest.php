@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 function selectionUrl(): string
@@ -86,4 +87,28 @@ it('filters the console navigation by the brand user\'s brand roles', function (
             ->where('admin.navigation', fn (Collection $items): bool => $items->contains(
                 fn (array $item): bool => str_ends_with($item['url'], '/admin/pages'),
             )));
+});
+
+it('lists every held brand in the bar while the data reach stays on the selected one', function (): void {
+    [$operator] = operatorWithAdmin();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sel-held-a', 'name' => 'Alpha']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sel-held-b', 'name' => 'Beta']);
+    $user = brandConsoleUser($a);
+    brandConsoleUser($b, ['platform.access-admin'], $user);
+
+    $this->actingAs($user)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $a->getKey()])
+        ->get('http://admin.op.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.selection.brandId', $a->getKey())
+            ->where('admin.selection.brands', [['id' => $a->getKey(), 'name' => 'Alpha'], ['id' => $b->getKey(), 'name' => 'Beta']]));
+
+    $scope = app(ConsoleScope::class);
+    expect($scope->heldBrandIds())->toBe([$a->getKey(), $b->getKey()])
+        ->and($scope->brandIds())->toBe([$a->getKey()])
+        ->and($scope->allows($b->getKey()))->toBeFalse()
+        ->and($scope->brand($b->getKey()))->toBeNull()
+        ->and($scope->brandNames())->toBe([$a->getKey() => 'Alpha'])
+        ->and($scope->brandOptions())->toBe([['id' => $a->getKey(), 'name' => 'Alpha']]);
 });
