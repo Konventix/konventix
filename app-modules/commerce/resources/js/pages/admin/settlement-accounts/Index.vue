@@ -87,7 +87,12 @@ const props = defineProps<Props>();
 
 const connectingBrandId = ref<string | null>(null);
 
-const form = useForm({
+// A data function, not an object: Inertia adopts the submitted data as the
+// form's defaults after every successful post, and the page keeps its state
+// across the redirect, so an object form would make `reset()` in
+// `beginConnect()` hand brand A's IBAN, keys and label to brand B's form.
+// With a function, `reset()` re-resolves these blanks every time.
+const form = useForm(() => ({
     // Overwritten by `transform()` on submit, but declared here so the key
     // exists on the form's type — the server validates `brand_id` and its
     // error had nowhere to land otherwise.
@@ -105,7 +110,7 @@ const form = useForm({
         paymentWindowDays: 7,
     } as BankTransferDetailsForm,
     onSite: { instructions: '' } as OnSiteDetailsForm,
-});
+}));
 
 useUnsavedChanges(() => form.isDirty);
 
