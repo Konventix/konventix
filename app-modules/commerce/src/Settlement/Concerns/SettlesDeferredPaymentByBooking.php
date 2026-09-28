@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Settlement\Concerns;
 
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Models\Order;
+use RuntimeException;
 
 /**
  * The two `SettlementAdapter` methods both deferred adapters share
@@ -13,6 +14,15 @@ use Konventix\Commerce\Models\Order;
  * webhook uses, applied to the order's pending row of this provider, and a
  * refund is the organizer's own transfer back — nothing to instruct, no
  * provider reference (#247), exactly as for `manual`.
+ *
+ * `markOrderPaid()` settles the pending row `StartDeferredSettlement` wrote,
+ * so the amount is the order's gross **at the moment the payer chose**, not
+ * one the caller computes now. `$amountPaid`/`$currency` are therefore a
+ * check, not an input: a booking that names another amount is refused
+ * rather than settled as if it matched. The settlement method is the
+ * row's provider, which is this adapter's by construction. The console's booking today is
+ * `BookManualPayment`, which hands the row to `RecordPaymentSuccess`
+ * directly (final review C1/M5, #357); #359's `BookPayment` takes over.
  */
 trait SettlesDeferredPaymentByBooking
 {
@@ -29,6 +39,23 @@ trait SettlesDeferredPaymentByBooking
 
         if ($payment === null || $payment->provider !== $this->deferredProvider()) {
             return $order;
+        }
+
+        $awaited = (string) $payment->amount;
+        $matches = is_numeric($amountPaid) && is_numeric($awaited)
+            && bccomp($amountPaid, $awaited, 2) === 0
+            && $currency === $payment->currency;
+
+        if (! $matches) {
+            throw new RuntimeException(sprintf(
+                'Order [%s] awaits %s %s by %s; a booking of %s %s cannot settle it.',
+                $order->id,
+                $payment->amount,
+                $payment->currency,
+                $payment->provider,
+                $amountPaid,
+                $currency,
+            ));
         }
 
         app(RecordPaymentSuccess::class)->handle($payment);

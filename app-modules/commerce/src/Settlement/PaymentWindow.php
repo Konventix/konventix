@@ -124,6 +124,9 @@ final class PaymentWindow
      * — the zone `BankTransferSettlementAdapter` counted the day in — as a
      * UTC instant. End of day in UTC would read as the next morning in a
      * zone east of it (a Berlin transfer due the 5th shown as "06.10. 01:59").
+     *
+     * Must stay equivalent to `CommerceGauges::deferredOrderRows()`'s overdue
+     * rule (today in the brand's zone > due day); #359 extracts both.
      */
     private function endOfDueDay(Order $order): ?CarbonInterface
     {

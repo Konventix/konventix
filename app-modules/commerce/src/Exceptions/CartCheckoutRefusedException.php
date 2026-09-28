@@ -36,6 +36,16 @@ final class CartCheckoutRefusedException extends RuntimeException
         return new self("Settlement account [{$accountId}] is not offered for brand [{$brandId}].");
     }
 
+    /**
+     * The placed (or reused) order stopped being owed between its placement
+     * and the provider call — `StartDeferredSettlement` refused it under its
+     * lock (final review M3, #357).
+     */
+    public static function orderNoLongerAwaitingPayment(): self
+    {
+        return new self('This order is no longer awaiting payment.');
+    }
+
     public static function noOnlinePayment(): self
     {
         return new self('This brand takes no online payment.');

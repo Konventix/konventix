@@ -14,6 +14,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\CartCheckedOut;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
+use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
@@ -346,8 +347,15 @@ final class PlaceOrderFromCart
         // ADR-0071: a deferred provider writes its pending row and sends the
         // payer to the order page; the return URL is a hosted provider's
         // concern only.
+        // A sweep may cancel the order between its placement (or reuse)
+        // and this call; the start refuses under its lock, and the payer
+        // reads the refusal rather than a 500 (final review M3, #357).
         if ($adapter instanceof ProvidesDeferredSettlement) {
-            return $adapter->startSettlement($offered, $order);
+            try {
+                return $adapter->startSettlement($offered, $order);
+            } catch (OrderNotAwaitingPaymentException) {
+                throw CartCheckoutRefusedException::orderNoLongerAwaitingPayment();
+            }
         }
 
         // guardAccountOffered() already vetted the account — unreachable in

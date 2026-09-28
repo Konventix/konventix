@@ -20,6 +20,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
+use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
@@ -578,8 +579,17 @@ class CheckoutController
     {
         $adapter = $this->registry->forProvider($account->provider);
 
+        // The refusal check already passed, but a sweep may cancel the
+        // order before the start takes its lock (final review M3, #357):
+        // the payer reads the same sentence `refusalReason()` gives.
         if ($adapter instanceof ProvidesDeferredSettlement) {
-            return $adapter->startSettlement($account, $order);
+            try {
+                return $adapter->startSettlement($account, $order);
+            } catch (OrderNotAwaitingPaymentException) {
+                throw ValidationException::withMessages([
+                    'account' => __('This order is no longer awaiting payment.'),
+                ]);
+            }
         }
 
         abort_unless($adapter instanceof ProvidesHostedCheckout, 409, 'This brand takes no online payment.');

@@ -146,6 +146,9 @@ final class CommerceGauges implements Collector
      * day in) — the due day itself is not yet overdue, and neither is the
      * next UTC day while it is still the due day at the brand.
      *
+     * Must stay equivalent to `PaymentWindow::endOfDueDay()` (now past the
+     * due day's end in the brand's zone); #359 extracts both.
+     *
      * @return list<array{float, list<string>}>
      */
     private function deferredOrderRows(bool $overdueOnly): array

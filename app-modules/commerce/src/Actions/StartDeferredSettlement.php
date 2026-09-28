@@ -10,12 +10,12 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderLineSettlementDeferred;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Platform\Brands\BrandContext;
-use RuntimeException;
 
 /**
  * What choosing a deferred provider does (ADR-0071 point 3, spec §3.1):
@@ -45,11 +45,7 @@ final class StartDeferredSettlement
             $locked = Order::withoutBrandScope()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, [OrderStatus::Pending, OrderStatus::PaymentReversed], true)) {
-                throw new RuntimeException(sprintf(
-                    'Order [%s] is not awaiting payment (status: %s); no deferred settlement can start.',
-                    $locked->id,
-                    $locked->status->value,
-                ));
+                throw OrderNotAwaitingPaymentException::for($locked->id, $locked->status->value);
             }
 
             $open = Payment::withoutBrandScope()

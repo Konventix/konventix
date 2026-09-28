@@ -421,7 +421,7 @@
       `commerce/my/Show.vue` render the same `MyOrderLineData` list) and the
       cart's line row.
 
-- [ ] `deferred_orders_overdue` and the #359 overdue view compare `settlement_due_on` with the UTC date; for the first one to two hours of a Berlin day an order due yesterday is not yet counted overdue. The due day itself is computed in the brand's timezone (`ResolveBrandTimezone`).
+- [ ] #359's overdue view (and its bulk "cancel all overdue transfer orders" query) must use the same brand-timezone rule as `deferred_orders_overdue` (`PaymentWindow::endOfDueDay()` / `CommerceGauges::deferredOrderRows()`): overdue once `settlement_due_on` has fully passed in the brand's own calendar (`ResolveBrandTimezone`). Extract the shared helper (`Settlement\DeferredDueDay`) then, when it has its third and fourth consumer.
 - [ ] `SettlementAccountAdminController::disconnect()` / `updateLabel()` load an account by id without a `ConsoleScope` check (predates #357; `updateDetails()` has it). Follow-up issue.
 - [ ] `commerce:cancel-unpaid-reversals` still cancels a reversed order past its repay day while a deferred payment is pending — decide on #359 whether the console shows that first.
 
