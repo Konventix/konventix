@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { formatDate } from '@/lib/datetime';
+import { index as rosterIndex } from '@/routes/admin/events/staffing';
 
 /**
  * The Staffing entry (design §4.5): the events of the console scope's
@@ -20,11 +21,6 @@ type EventCard = {
 const props = defineProps<{
     events: EventCard[];
 }>();
-
-// Task 6 adds the roster route; switch to its Wayfinder helper then.
-function rosterUrl(eventId: string): string {
-    return `/admin/events/${eventId}/staffing`;
-}
 </script>
 
 <template>
@@ -53,7 +49,7 @@ function rosterUrl(eventId: string): string {
         >
             <li v-for="event in props.events" :key="event.eventId">
                 <Link
-                    :href="rosterUrl(event.eventId)"
+                    :href="rosterIndex(event.eventId).url"
                     class="flex h-full flex-col gap-2 rounded-lg border border-border bg-surface p-4 transition hover:border-accent"
                 >
                     <span class="font-medium">

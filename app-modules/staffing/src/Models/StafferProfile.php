@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Konventix\Staffing\Database\Factories\StafferProfileFactory;
 
 /**
  * A person as Staffing knows them (design §3.1), projected from Identity's
@@ -26,6 +28,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class StafferProfile extends Model
 {
+    /** @use HasFactory<StafferProfileFactory> */
+    use HasFactory;
+
     public $incrementing = false;
 
     protected $table = 'staffer_profiles';
@@ -40,5 +45,10 @@ class StafferProfile extends Model
     protected function casts(): array
     {
         return ['listed' => 'boolean'];
+    }
+
+    protected static function newFactory(): StafferProfileFactory
+    {
+        return StafferProfileFactory::new();
     }
 }

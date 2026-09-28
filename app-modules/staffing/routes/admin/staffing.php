@@ -17,6 +17,16 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Staffing\Http\Controllers\Admin\RosterController;
 use Konventix\Staffing\Http\Controllers\Admin\StaffingIndexController;
+use Konventix\Staffing\Http\Controllers\Admin\TeamController;
 
 Route::get('/staffing', StaffingIndexController::class)->name('admin.staffing.index');
+
+// The roster board and the team list of one event (#130, design §4.1–4.2):
+// `staffing.view-roster`, then the operator scope.
+Route::get('/events/{event}/staffing', [RosterController::class, 'index'])
+    ->name('admin.events.staffing.index');
+
+Route::get('/events/{event}/staffing/teams', [TeamController::class, 'index'])
+    ->name('admin.events.staffing.teams.index');
