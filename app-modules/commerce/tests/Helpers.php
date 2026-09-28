@@ -11,6 +11,9 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
+use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
@@ -319,4 +322,59 @@ function deferredPendingPayment(Order $order, string $provider = SettlementAccou
         'amount' => $order->total_gross,
         'currency' => $order->currency,
     ]);
+}
+
+/**
+ * A pending single-line order the bank transfer / on-site tests start a
+ * deferred settlement on (ADR-0071, #358): a 19 % gross split into net and
+ * tax, one "Wochenendticket" line, and an account-style billing party
+ * without a postal address (so a gross above €250 is withheld, §33 UStDV).
+ * Brand from the ambient context; `$payer` sets `payer_user_id` for the
+ * mail and page tests.
+ */
+function deferredInvoiceOrder(
+    string $gross = '119.00',
+    ?User $payer = null,
+    ?BillingPartyData $party = null,
+    string $settlesType = 'registration',
+): Order {
+    $net = $gross === '119.00' ? '100.00' : bcdiv($gross, '1.19', 2);
+
+    $factory = Order::factory();
+
+    if ($payer !== null) {
+        $factory = $factory->forPayer($payer->getKey());
+    }
+
+    $order = $factory->create([
+        'settles_type' => $settlesType,
+        'status' => OrderStatus::Pending,
+        'total_net' => $net,
+        'total_tax' => bcsub($gross, $net, 2),
+        'total_gross' => $gross,
+        'currency' => 'EUR',
+        'billing_party' => $party ?? BillingPartyData::ofAccount('Erika Musterfrau', 'erika@musterfrau.example'),
+    ]);
+
+    OrderLine::factory()->forOrder($order)->create([
+        'label' => 'Wochenendticket',
+        'line_gross' => $gross,
+    ]);
+
+    return $order->fresh();
+}
+
+/**
+ * The payer choosing a deferred provider, through the real adapter — the
+ * path the checkout's `start` takes (ADR-0071 point 3).
+ */
+function deferredStart(string $provider, SettlementAccount $account, Order $order): CheckoutRedirect
+{
+    $adapter = app(SettlementAdapterRegistry::class)->forProvider($provider);
+
+    if (! $adapter instanceof ProvidesDeferredSettlement) {
+        throw new LogicException("Provider [{$provider}] does not settle deferred.");
+    }
+
+    return $adapter->startSettlement($account, $order);
 }

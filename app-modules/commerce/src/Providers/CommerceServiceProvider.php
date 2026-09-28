@@ -30,6 +30,7 @@ use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
@@ -38,6 +39,7 @@ use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
+use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
@@ -282,6 +284,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // card-paid registrations and every cart order got no document
         // before this.
         Event::listen(OrderPaid::class, IssueInvoiceOnOrderPaid::class);
+
+        // ADR-0071 point 5: a bank transfer start issues its Rechnung at
+        // placement (the invoice number is the payment reference) and the
+        // payer is told how to pay — both off Commerce's own event.
+        Event::listen(OrderSettlementDeferred::class, ConfirmDeferredSettlementOnOrderSettlementDeferred::class);
 
         // ADR-0048 point 3: the module that owns an event owns its mail —
         // a cart checkout's own confirmation, a failed payment explained to
