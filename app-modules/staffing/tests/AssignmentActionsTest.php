@@ -20,6 +20,7 @@ use Konventix\Staffing\Events\AssignmentReleased;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftUnderstaffed;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\ShiftRole;
 
 /**
@@ -112,4 +113,19 @@ it('does not raise an understaffed alert for a release caused by cancelling the 
     Event::assertNotDispatched(ShiftUnderstaffed::class);
     Event::assertDispatched(RosterActionRecorded::class, fn (RosterActionRecorded $e): bool => $e->action === 'staffing.released'
         && $e->actorUserId === $lead && $e->context['reason'] === CancelShift::REASON);
+});
+
+it('releases once when two callers hold their own copy of the assignment', function (): void {
+    Event::fake([AssignmentReleased::class, RosterActionRecorded::class]);
+    $this->withBrand();
+    $assignment = app(ClaimShiftRole::class)->handle(staffingTestRole(), (string) Str::ulid());
+    $first = Assignment::withoutBrandScope()->findOrFail($assignment->id);
+    $second = Assignment::withoutBrandScope()->findOrFail($assignment->id);
+
+    app(ReleaseAssignment::class)->handle($first, 'released', (string) Str::ulid());
+    $again = app(ReleaseAssignment::class)->handle($second, 'released', (string) Str::ulid());
+
+    expect($again->state)->toBe(AssignmentState::Released);
+    Event::assertDispatchedTimes(AssignmentReleased::class, 1);
+    expect(Event::dispatched(RosterActionRecorded::class, fn (RosterActionRecorded $e): bool => $e->action === 'staffing.released'))->toHaveCount(1);
 });

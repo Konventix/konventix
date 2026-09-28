@@ -26,7 +26,9 @@ use Konventix\Staffing\Models\Assignment;
  * on purpose: only the second leaves a hole in a roster people were counting
  * on.
  *
- * Idempotent — releasing twice (a click plus a queued job) emits once. All
+ * Idempotent — releasing twice (a click plus a queued job) emits once, also
+ * when each caller holds its own copy of the row: the row is re-read under
+ * `lockForUpdate()` inside the transaction, as `ConfirmAssignment` does. All
  * events, and the `staffing.released` audit entry (actor: the holder for a
  * give-back, the lead otherwise, null for the system), follow the commit.
  */
@@ -37,6 +39,10 @@ final class ReleaseAssignment
     public function handle(Assignment $assignment, string $reason = 'released', ?string $actorUserId = null): Assignment
     {
         return DB::transaction(function () use ($assignment, $reason, $actorUserId): Assignment {
+            // Re-read under a row lock and act on that row: two callers
+            // holding their own copy must not both see a live slot.
+            $assignment = Assignment::withoutBrandScope()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+
             if (! $assignment->state->occupiesSlot()) {
                 return $assignment;
             }

@@ -2655,6 +2655,11 @@ declare namespace Konventix {
                 readonly admissionRole: string;
                 readonly requiredHeadcount: number;
             };
+            export type TeamInput = {
+                readonly name: string;
+                readonly area: string | null;
+                readonly requiresApproval: boolean;
+            };
         }
         namespace Enums {
             export type AssignmentState =

@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Http\Controllers\Admin\Concerns;
 
+use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\EventSummary;
+use Konventix\Staffing\Models\Shift;
+use Konventix\Staffing\Models\ShiftRole;
+use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Providers\StaffingServiceProvider;
 
 /**
@@ -45,6 +50,58 @@ trait ScopesToOperator
         $this->ensureOperatorOwns($summary->brand_id);
 
         return $summary;
+    }
+
+    /**
+     * A team of this event, or 404. Like every row loader below it runs after
+     * `findEventSummary()` and pins both the brand and the event, so a ULID
+     * of another event — the same brand's included — never resolves.
+     */
+    private function findTeam(EventSummary $summary, string $team): Team
+    {
+        return Team::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->where('event_id', $summary->event_id)
+            ->findOrFail($team);
+    }
+
+    private function findShift(EventSummary $summary, string $shift): Shift
+    {
+        return Shift::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->where('event_id', $summary->event_id)
+            ->findOrFail($shift);
+    }
+
+    /**
+     * Roles and assignments carry no `event_id`; the event is pinned through
+     * their shift.
+     */
+    private function findShiftRole(EventSummary $summary, string $role): ShiftRole
+    {
+        return ShiftRole::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->whereIn('shift_id', $this->eventShiftIds($summary))
+            ->findOrFail($role);
+    }
+
+    private function findAssignment(EventSummary $summary, string $assignment): Assignment
+    {
+        return Assignment::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->whereIn('shift_id', $this->eventShiftIds($summary))
+            ->findOrFail($assignment);
+    }
+
+    /**
+     * @return Builder<Shift>
+     */
+    private function eventShiftIds(EventSummary $summary): Builder
+    {
+        return Shift::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->where('event_id', $summary->event_id)
+            ->select('id');
     }
 
     /**

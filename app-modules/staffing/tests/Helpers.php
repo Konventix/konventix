@@ -8,6 +8,9 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Staffing\Actions\CreateShift;
+use Konventix\Staffing\Actions\CreateTeam;
+use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Enums\Permission as StaffingPermission;
 use Konventix\Staffing\Models\EventSummary;
@@ -93,4 +96,17 @@ function staffingConsoleOperator(Brand $brand, ?array $permissions = null, ?Oper
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * The one role of a fresh published shift on a fresh team of `$summary`.
+ */
+function staffingPublishedRole(EventSummary $summary, bool $requiresApproval = false, int $headcount = 2): ShiftRole
+{
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance '.Str::random(4), null, $requiresApproval);
+    $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id, roles: [
+        ['name' => 'Scanner', 'admissionRole' => 'crew', 'requiredHeadcount' => $headcount],
+    ])));
+
+    return $shift->shiftRoles()->firstOrFail();
 }

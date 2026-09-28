@@ -46,6 +46,8 @@ final class ShiftInput extends Data
             'startsAt' => ['required', 'date_format:Y-m-d\TH:i:s'],
             'endsAt' => ['required', 'date_format:Y-m-d\TH:i:s', 'after:startsAt'],
             'roles' => ['present', 'array'],
+            // Role names are unique per shift (`shift_roles_shift_id_name_unique`).
+            'roles.*.name' => ['distinct'],
         ];
     }
 }
