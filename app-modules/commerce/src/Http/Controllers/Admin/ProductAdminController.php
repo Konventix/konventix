@@ -22,8 +22,8 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -40,7 +40,7 @@ class ProductAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewProducts->value);
 
@@ -48,7 +48,7 @@ class ProductAdminController
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'published_at', 'updated_at'], default: 'name');
         $brandId = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
 
-        $brandNames = Brand::query()->pluck('name', 'id');
+        $brandNames = $scope->brandNames();
 
         $products = Product::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -84,11 +84,11 @@ class ProductAdminController
      * one picked in the shell before a "New product" submission can land
      * anywhere.
      */
-    public function store(SaveProductData $data, SaveProduct $save, ConsoleSelection $selection): RedirectResponse
+    public function store(SaveProductData $data, SaveProduct $save, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageProducts->value);
 
-        $brand = $selection->brandId() === null ? null : Brand::query()->find($selection->brandId());
+        $brand = $selection->brandId() === null ? null : $scope->brand($selection->brandId());
 
         if ($brand === null) {
             throw ValidationException::withMessages(['brand' => __('Pick a brand in the console shell first.')]);
@@ -101,12 +101,12 @@ class ProductAdminController
         return to_route('admin.products.edit', $product->getKey());
     }
 
-    public function edit(string $product, MediaLibrary $library, ConsoleEventSources $events): Response
+    public function edit(string $product, MediaLibrary $library, ConsoleEventSources $events, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewProducts->value);
 
         $model = Product::withoutBrandScope()->findOrFail($product);
-        $brand = Brand::query()->findOrFail($model->brand_id);
+        $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         $variants = ProductVariant::withoutBrandScope()
             ->where('product_id', $model->getKey())
@@ -122,12 +122,12 @@ class ProductAdminController
         ]);
     }
 
-    public function update(string $product, SaveProductData $data, SaveProduct $save): RedirectResponse
+    public function update(string $product, SaveProductData $data, SaveProduct $save, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageProducts->value);
 
         $model = Product::withoutBrandScope()->findOrFail($product);
-        $brand = Brand::query()->findOrFail($model->brand_id);
+        $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         $save->handle($brand, $model, $data);
 

@@ -41,6 +41,7 @@ import {
     Timer,
     Trophy,
     Users,
+    UsersRound,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
@@ -100,6 +101,7 @@ const iconMap: Record<string, Component> = {
     timer: Timer,
     trophy: Trophy,
     users: Users,
+    'users-round': UsersRound,
 };
 
 /** Unknown identifiers fall back to a generic mark rather than nothing. */

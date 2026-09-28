@@ -52,7 +52,9 @@ function pickEvent(value: unknown): void {
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                <SelectItem :value="ALL">{{ $t('All brands') }}</SelectItem>
+                <SelectItem v-if="selection.allBrandsAllowed" :value="ALL">{{
+                    $t('All brands')
+                }}</SelectItem>
                 <SelectItem
                     v-for="brand in selection.brands"
                     :key="brand.id"

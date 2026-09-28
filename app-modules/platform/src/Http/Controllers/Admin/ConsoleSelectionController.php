@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\ConsoleSelectionData;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -22,7 +23,35 @@ class ConsoleSelectionController
         ConsoleSelectionData $data,
         ConsoleSelection $selection,
         ConsoleEventSources $sources,
+        ConsoleScope $scope,
     ): RedirectResponse {
+        // A brand user always works inside one of their brands (#163): no
+        // "All brands", and no brand they hold no role on.
+        if ($data->brandId === null && ! $scope->allBrandsAllowed()) {
+            throw ValidationException::withMessages([
+                'brandId' => __('Pick one of your brands.'),
+            ]);
+        }
+
+        // Checked against every brand the user may switch to, not the one
+        // they are working in (`allows()` is the active brand only): for a
+        // brand user the held brands with console entry — switching to one
+        // without it would strand them on a 403 with no bar to switch back.
+        $switchable = $scope->allBrandsAllowed() ? $scope->brandIds() : $scope->enterableBrandIds();
+
+        if ($data->brandId !== null && ! in_array($data->brandId, $switchable, true)) {
+            throw ValidationException::withMessages([
+                'brandId' => __('That brand is not one you hold a role on.'),
+            ]);
+        }
+
+        // The event check below reads through the brand hatch, which for a
+        // brand user reaches the active brand only: make the brand being
+        // switched to the active one, so its events are the ones visible.
+        if (! $scope->allBrandsAllowed() && $data->brandId !== null) {
+            $scope->activate($data->brandId);
+        }
+
         $eventId = $data->eventId;
 
         if ($eventId !== null) {

@@ -70,15 +70,22 @@ cluster rather than provoked.
 
 ## A console page answers 403 to the operator admin
 
-Capabilities are per scope: on the admin host only roles of the *operator*
-scope count, and the one that exists is "Operator Admin". Since 0.6.3
-`permissions:sync` (the migrate hook runs it on every deploy) re-grants that
-role every capability the release declares, unless the operator has narrowed
-it (`roles.customized_at`). On an instance where a page still 403s, run
-`php artisan permissions:sync` once and reload; a role the operator narrowed
-on purpose is reported as `skipped` and has to be widened by hand. Roles
-granted on a *brand* do not apply on the admin host — that is ADR-0029, not
-a bug.
+Capabilities are per scope (ADR-0029, amended by #163). An **operator
+user** — anyone holding a role of the *operator* scope, such as "Operator
+Admin" — works with that scope's grants and sees every brand of the
+operator. A **brand user** — someone holding brand roles only — works with
+the roles they hold on the brand selected in the console's brand picker,
+and sees only the brands they hold a role on. Since 0.6.3
+`permissions:sync` (the migrate hook runs it on every deploy) re-grants
+Operator Admin and every uncustomised brand default role every capability
+the release declares for them (`roles.customized_at` marks a role the
+operator narrowed). On a 403, run `php artisan permissions:sync` once and
+reload; a role narrowed on purpose is reported as `skipped` and has to be
+widened by hand. Then check the role's grants under Roles, and for a brand
+user check that the brand picker shows the brand the page belongs to — the
+user's role on another brand does not count here. `permissions:sync` strips
+operator-only grants from brand roles (customised or not) and lists them, one
+`Revoked operator-only grants from [role] on [brand]: …` line per role.
 
 ## Closing sign-up
 
@@ -220,10 +227,10 @@ the door, so it refuses exactly what the door refuses — a revoked ticket, a
 day the ticket is not valid on, a re-entry the event does not permit — and
 says why in the dialog; the operator answers the ticket's outstanding door
 checks there, and a refusal is recorded while the guest still goes in, as at
-the door (ADR-0066). The desk needs `admission.check-in-attendees`, which
-today only Operator Admin holds: the narrower **Einlass** role is deferred to
-#334, so do not hand a brand's door staff a brand role and expect the page to
-open — it will not (ADR-0029). Console check-ins and check-outs count in
+the door (ADR-0066). The desk needs `admission.check-in-attendees`, held by the
+**Einlass** default role every brand gets from `permissions:sync`; assign it
+under Roles and the door staff sees the attendee list and ticket pages,
+nothing else. Console check-ins and check-outs count in
 `admission_console_check_ins_total` by `outcome` (`in`, `out`, `refused`); a
 desk carrying the whole door shows up there as a climb against a flat door
 scan rate, which is the sign the scanners are down. The writes are
@@ -765,6 +772,53 @@ Agenda's read model only hears tournaments published since. The projection
 is not gated on `agenda`, so a brand that switches the programme on later
 needs no second run.
 
+## Staffing
+
+The crew roster (`app-modules/staffing`, GitLab #130). An organizer plans
+teams and shifts in the console at `admin/events/{event}/staffing` (the
+event dashboard's **Staffing** button, or the **Staffing** entry in the
+console menu); the module is gateable, so a brand with `staffing` off has no
+roster, no button, no menu entry and no crew section.
+
+**Roles.** Activating the module brings two default role sets, **Staffing
+Lead** (every Staffing capability: teams, shifts, assigning other people)
+and **Helper** (view the roster, claim and give back one's own shifts).
+They are brand roles and resolve in the admin console (#163). Activating the
+module in the brand's settings materialises both for that brand; assign them
+to people in the console's role management. Somebody with neither sees the
+console's 403, not the roster. `permissions:sync` stays a deploy step (the
+migrate hook runs it on every deploy; by hand,
+`vendor/bin/sail artisan permissions:sync`), not an activation one.
+
+**Filling the read models for existing data.** Staffing keeps its own copies
+of people (`staffer_profiles`, `staffer_memberships`) and of events
+(`staffing_event_summaries`), projected from Identity's and Event's events
+(ADR-0004). People and events that existed before the module shipped have
+emitted none of those, so the roster finds no event and the assign dialog
+finds nobody. Both replays fill them and are idempotent:
+
+```
+vendor/bin/sail artisan identity:replay-profiles
+vendor/bin/sail artisan event:replay-details --with-state
+```
+
+**Cancelling a shift releases its helpers.** Every accepted or offered
+assignment on the shift is released with the reason `shift_cancelled`, and
+Admission revokes the crew badge each accepted one produced
+(`RevokeCrewAdmissionOnAssignmentReleased`). A cancelled shift stays on the
+roster, struck through, and cannot be edited or re-published; plan a new one
+instead.
+
+**The crew section is public.** The event's landing page shows its teams and
+the people holding an accepted assignment on a published, not cancelled
+shift, **only those
+who allow being listed** (the profile's attendee-list opt-in) and by handle
+only — never an address. A green dot marks who is on a shift right now. The
+member lists are cached for 60 seconds per event (`staffing.crew.{brand}.{event}`)
+and forgotten on every roster change and on a member's profile or avatar
+change, so an edit shows on the next reload; the "on duty" dot is computed
+per request and is exact.
+
 ## Shoutbox
 
 The event's wall (`app-modules/community`, design
@@ -1186,6 +1240,9 @@ The chart follows: sync the observability copy if dashboards or alert
 rules changed, bump `Chart.yaml`, merge, tag; dev pulls any `0.x` chart
 within five minutes, and after every rollout run the post-rollout
 backfills listed under **Backfilling the ticket's read models**.
+The release carrying #163 needs one extra step: `permissions:sync` narrows
+Brand Admin to brand-grantable capabilities; move orga accounts from
+Operator Admin to brand roles afterwards.
 
 ## Backup and restore
 

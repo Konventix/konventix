@@ -14,6 +14,7 @@ use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
 use Konventix\Support\Actions\PostSupportMessage;
@@ -100,7 +101,7 @@ final class SupportRequestAdminController
             $sort['direction'] = 'desc';
         }
 
-        $brands = Brand::query()->orderBy('name')->get(['id', 'name']);
+        $brands = app(ConsoleScope::class)->brands();
 
         $filters = [
             'state' => $this->resolveStateFilter($request),
@@ -159,7 +160,7 @@ final class SupportRequestAdminController
         Gate::authorize(Permission::ViewRequests->value);
 
         /** @var SupportRequest $model */
-        $model = SupportRequest::query()->findOrFail($supportRequest);
+        $model = $this->visibleRequests()->findOrFail($supportRequest);
 
         if ($model->state === SupportRequestState::Received) {
             $transition->handle($model, SupportRequestState::Seen, $this->actorId($request));
@@ -348,7 +349,7 @@ final class SupportRequestAdminController
      */
     private function filteredQuery(Request $request, array $filters): Builder
     {
-        return SupportRequest::query()
+        return $this->visibleRequests()
             ->when($filters['state'] === self::OPEN_FILTER, fn (Builder $query) => $query->open())
             ->when(
                 $filters['state'] !== null && $filters['state'] !== self::OPEN_FILTER,
@@ -428,7 +429,25 @@ final class SupportRequestAdminController
             return $names[$brandId] ?? $brandId;
         }
 
-        return Brand::query()->whereKey($brandId)->value('name') ?? $brandId;
+        return app(ConsoleScope::class)->brandNames()[$brandId] ?? $brandId;
+    }
+
+    /**
+     * The reports this console reader may see (#163). `SupportRequest`
+     * carries no `BelongsToBrand`, so the brand hatch never narrows it: an
+     * operator user sees every report, the brandless console ones included;
+     * a brand user sees only the reports filed on the brands they hold.
+     *
+     * @return Builder<SupportRequest>
+     */
+    private function visibleRequests(): Builder
+    {
+        $scope = app(ConsoleScope::class);
+
+        return SupportRequest::query()->when(
+            ! $scope->allBrandsAllowed(),
+            fn (Builder $query) => $query->whereIn('filed_on_brand_id', $scope->brandIds()),
+        );
     }
 
     /**
@@ -464,7 +483,7 @@ final class SupportRequestAdminController
     private function findForWrite(string $supportRequest): SupportRequest
     {
         /** @var SupportRequest $model */
-        $model = SupportRequest::query()->findOrFail($supportRequest);
+        $model = $this->visibleRequests()->findOrFail($supportRequest);
 
         return $model;
     }

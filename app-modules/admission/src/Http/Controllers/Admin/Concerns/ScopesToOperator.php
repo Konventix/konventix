@@ -6,8 +6,7 @@ namespace Konventix\Admission\Http\Controllers\Admin\Concerns;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EventSummary;
-use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Keeps Admission's console to the admin host's own brands (ADR-0029,
@@ -61,20 +60,17 @@ trait ScopesToOperator
     }
 
     /**
-     * 404 unless the brand belongs to the operator whose admin host this is.
-     * A console request without a resolved operator cannot reach here past
-     * `EnsureOperatorHost`, so its absence is a 404 like any stranger's.
+     * 404 unless the brand is one this console user may see (#163): every
+     * brand of the admin host's operator for an operator user, the brands
+     * they hold a role on for a brand user (`ConsoleScope`). A brand of
+     * another operator is never in the scope, so it answers 404 like any
+     * stranger's.
      *
      * Asked afresh on every call and never kept on `$this`: a controller
      * instance can outlive its request under Octane.
      */
     private function ensureOperatorOwns(string $brandId): void
     {
-        $operator = app(OperatorContext::class)->current() ?? abort(404);
-
-        abort_unless(
-            Brand::query()->whereKey($brandId)->where('operator_id', $operator->getKey())->exists(),
-            404,
-        );
+        abort_unless(app(ConsoleScope::class)->allows($brandId), 404);
     }
 }

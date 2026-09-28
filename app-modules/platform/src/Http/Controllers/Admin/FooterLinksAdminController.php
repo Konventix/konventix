@@ -22,6 +22,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 
@@ -36,13 +37,15 @@ use Konventix\Platform\Operators\OperatorContext;
  */
 class FooterLinksAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageFooterLinks->value);
 
         $operator = $context->current() ?? abort(404);
 
-        $brands = Brand::query()->where('operator_id', $operator->getKey())->orderBy('name')->get(['id', 'name']);
+        // The console scope's brands (#163): the operator's own, and only
+        // the held ones for a brand user.
+        $brands = $scope->brands();
 
         // The brand whose own list is edited beside the operator-wide one:
         // picked on this page, else the console's selection — the same
@@ -107,8 +110,10 @@ class FooterLinksAdminController
         FooterLinksData $data,
         UpdateFooterLinks $updateFooterLinks,
         OperatorContext $context,
+        ConsoleScope $scope,
     ): RedirectResponse {
         Gate::authorize(Permission::ManageFooterLinks->value);
+        $this->ensureOperatorWideAllowed($data->brandId, $scope);
 
         $updateFooterLinks->handle($context->current() ?? abort(404), $data);
 
@@ -123,8 +128,10 @@ class FooterLinksAdminController
         FooterColumnsData $data,
         UpdateFooterColumns $updateFooterColumns,
         OperatorContext $context,
+        ConsoleScope $scope,
     ): RedirectResponse {
         Gate::authorize(Permission::ManageFooterLinks->value);
+        $this->ensureOperatorWideAllowed($data->brandId, $scope);
 
         $updateFooterColumns->handle($context->current() ?? abort(404), $data);
 
@@ -133,5 +140,15 @@ class FooterLinksAdminController
         // Keep the picked brand, or the brand's own forms would vanish on
         // the very save that filled them.
         return to_route('admin.settings.footer.edit', array_filter(['brand' => $data->brandId]));
+    }
+
+    /**
+     * No brand means the operator-wide footer every brand renders: only an
+     * operator user may replace it (#163). The brand's own id is already
+     * held to the console scope by the data class's `VisibleBrand` rule.
+     */
+    private function ensureOperatorWideAllowed(?string $brandId, ConsoleScope $scope): void
+    {
+        abort_unless($brandId !== null || $scope->allBrandsAllowed(), 403);
     }
 }

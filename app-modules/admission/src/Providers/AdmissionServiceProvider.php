@@ -49,6 +49,7 @@ use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
+use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Support\BuildTicketManager;
@@ -87,6 +88,7 @@ use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Staffing\Events\AssignmentAccepted;
+use Konventix\Staffing\Events\AssignmentReleased;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -200,6 +202,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 Permission::PrintBadge,
                 Permission::AssignHolder,
             ),
+            DefaultRole::of(
+                'admission.entrance-desk',
+                'Einlass',
+                Permission::CheckInAttendees,
+            ),
         ];
     }
 
@@ -273,6 +280,14 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(
             AssignmentAccepted::class,
             IssueCrewAdmissionOnAssignmentAccepted::class,
+        );
+
+        // The reverse contract (#134, first half): a released assignment —
+        // including one released by a cancelled shift — revokes its crew
+        // badge, checked in or not.
+        Event::listen(
+            AssignmentReleased::class,
+            RevokeCrewAdmissionOnAssignmentReleased::class,
         );
 
         // Admission's read model of a person's display name (design doc

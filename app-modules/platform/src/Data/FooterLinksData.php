@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Rules\VisibleBrand;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\Nullable;
 use Spatie\LaravelData\Attributes\Validation\Ulid;
@@ -41,7 +42,7 @@ class FooterLinksData extends Data
     public static function rules(): array
     {
         return [
-            'brandId' => ['nullable', 'ulid', 'exists:brands,id'],
+            'brandId' => ['nullable', 'ulid', new VisibleBrand],
             'links' => ['present', 'array', 'max:20'],
         ];
     }

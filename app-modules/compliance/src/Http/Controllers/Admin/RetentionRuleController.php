@@ -13,7 +13,8 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: how long each category of data may be kept (ADR-0029).
@@ -29,15 +30,21 @@ use Konventix\Platform\Models\Brand;
  */
 class RetentionRuleController
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageRetentionRules->value);
 
-        /** @var array<string, string> $brandNames */
-        $brandNames = Brand::query()->pluck('name', 'id')->all();
+        $brandNames = $scope->brandNames();
 
         return Inertia::render('admin/retention/Index', [
+            // A brand user sees their brand's rules and the operator-wide
+            // ones (read-only for them), never a sibling brand's (#163).
+            // RetentionRule is not BelongsToBrand — a null brand is the
+            // operator-wide rule — so the scope is stated here.
             'rules' => RetentionRule::query()
+                ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
+                    fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+                ))
                 ->orderBy('data_category')
                 ->get()
                 ->map(fn (RetentionRule $rule): array => [
@@ -59,9 +66,7 @@ class RetentionRuleController
                         ? now()->subMonths($rule->retention_months)->toDateString()
                         : null,
                 ])->all(),
-            'brands' => array_values(Brand::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-                ->all()),
+            'brands' => $scope->brandOptions(),
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // How many events have concluded and are therefore counting.
             'clocks' => RetentionClock::query()->count(),
@@ -88,6 +93,11 @@ class RetentionRuleController
         /** @var RetentionRule $model */
         $model = RetentionRule::query()->findOrFail($rule);
 
+        // The rule being rewritten must be one this console user may see
+        // (#163): a held brand's, or the operator-wide one for an operator user.
+        $scope = app(ConsoleScope::class);
+        abort_unless($model->brand_id === null ? $scope->allBrandsAllowed() : $scope->allows($model->brand_id), 404);
+
         $model->forceFill($this->validated($request))->save();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Retention rule saved.')]);
@@ -102,7 +112,7 @@ class RetentionRuleController
     {
         /** @var array<string, mixed> $validated */
         $validated = $request->validate([
-            'brand_id' => ['nullable', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['nullable', 'ulid', new VisibleBrand],
             'data_category' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(\-[a-z0-9]+)*(\.[a-z0-9]+(\-[a-z0-9]+)*)+$/'],
             // A zero-month rule would delete on the next sweep, which is
             // never what someone means by "set a retention period".
@@ -111,6 +121,9 @@ class RetentionRuleController
             'description' => ['nullable', 'string', 'max:255'],
             'active' => ['required', 'boolean'],
         ]);
+
+        // No brand is the operator-wide rule: a brand user may not write it (#163).
+        abort_unless(($validated['brand_id'] ?? null) !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
 
         return $validated;
     }

@@ -36,9 +36,7 @@ enum Permission: string
     // attendee list plus checking a ticket in or out by hand. Apart from
     // ScanCheckIn because the door never sees a name (ADR-0033) and this
     // does. Operator Admin and Brand Admin hold it through their full
-    // grants (Brand Admin's is brand-scoped, which the console does not
-    // read). The narrower Einlass role is deferred to #334: a console role
-    // has to live on the operator's scope (ADR-0029), which ADR-0045 does
-    // not allow a module to declare.
+    // grants. Held by the Einlass default role (#163); console entry is
+    // appended by Platform.
     case CheckInAttendees = 'admission.check-in-attendees';
 }

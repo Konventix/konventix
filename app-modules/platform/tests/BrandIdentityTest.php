@@ -11,7 +11,6 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -25,7 +24,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function brandIdentityAdmin(string $host): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => $host])->save();
 
     $registrar = app(PermissionRegistrar::class);

@@ -25,7 +25,9 @@ use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -61,7 +63,7 @@ class SettlementAccountAdminController
         SettlementAccount::PROVIDER_UNZER,
     ];
 
-    public function index(StripeCredentials $credentials, SlotRegistry $slots): Response
+    public function index(StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
@@ -97,7 +99,7 @@ class SettlementAccountAdminController
             // where it came from, and the webhook endpoint of *this*
             // instance with the seven events it has to be subscribed to.
             'stripeSetup' => StripeSetupData::ofCredentials($credentials)->toArray(),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
+            'brands' => $scope->brands()
                 ->map(function (Brand $brand) use ($accounts): array {
                     $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
 
@@ -138,12 +140,12 @@ class SettlementAccountAdminController
      * be enabled before the operator has entered the key, and
      * `SettlementAccount::isOffered()` answers it live.
      */
-    public function connectStripe(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    public function connectStripe(Request $request, ConnectSettlementAccount $connect, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'checkout_label' => ['nullable', 'string', 'max:80'],
             // Stripe caps the *combined* descriptor — its account's own
             // prefix, a separator, then this suffix — at 22 characters, and
@@ -169,8 +171,7 @@ class SettlementAccountAdminController
             ],
         ]);
 
-        /** @var Brand $brand */
-        $brand = Brand::query()->findOrFail($data['brand_id']);
+        $brand = $scope->brand($data['brand_id']) ?? abort(404);
 
         try {
             $connect->handle(
@@ -262,7 +263,7 @@ class SettlementAccountAdminController
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'api_key' => ['required', 'string', 'min:10'],
         ]);
 
@@ -287,7 +288,7 @@ class SettlementAccountAdminController
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
         $data = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'private_key' => ['required', 'string', 'min:10'],
         ]);
 

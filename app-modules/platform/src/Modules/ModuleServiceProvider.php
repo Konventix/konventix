@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use InterNACHI\Modular\Support\ModuleRegistry;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
+use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Permissions\DefaultRole;
 
 /**
@@ -172,6 +173,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
             'web',
             EnsureOperatorHost::class,
             'auth',
+            ResolveConsoleScope::class,
             'can:platform.access-admin',
         ], prefix: 'admin');
 

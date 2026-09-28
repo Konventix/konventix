@@ -84,8 +84,8 @@ it('lists the selected brand\'s products and searches them', function (): void {
 });
 
 it('creates a product with an implicit variant, resolving the brand from the console selection', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-create']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-create']);
 
     $this->actingAs($admin)
         ->put('http://admin.products.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => null])
@@ -113,8 +113,8 @@ it('refuses to create a product when no brand is selected', function (): void {
 });
 
 it('refuses a duplicate slug on the same brand', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-dup']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-dup']);
     productOf($brand, ['slug' => 'con-shirt']);
     $other = productOf($brand, ['slug' => 'con-mug']);
 
@@ -124,8 +124,8 @@ it('refuses a duplicate slug on the same brand', function (): void {
 });
 
 it('syncs variants on update: adds, renames and removes rows', function (): void {
-    [, $admin] = productsOperator();
-    $brand = $this->withBrand(Brand::factory()->create(['slug' => 'pr-sync']));
+    [$operator, $admin] = productsOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['slug' => 'pr-sync']));
     $product = productOf($brand);
     $kept = ProductVariant::factory()->for($product, 'product')->create(['label' => 'Small', 'position' => 0, 'stock_capacity' => 10]);
     $removed = ProductVariant::factory()->for($product, 'product')->create(['label' => 'Medium', 'position' => 1, 'stock_capacity' => 10]);
@@ -148,8 +148,8 @@ it('syncs variants on update: adds, renames and removes rows', function (): void
 });
 
 it('refuses a variant capacity below stock already consumed', function (): void {
-    [, $admin] = productsOperator();
-    $brand = $this->withBrand(Brand::factory()->create(['slug' => 'pr-capacity']));
+    [$operator, $admin] = productsOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['slug' => 'pr-capacity']));
     $product = productOf($brand);
     $variant = ProductVariant::factory()->for($product, 'product')->create(['stock_capacity' => 10, 'stock_consumed' => 6, 'position' => 0]);
 
@@ -165,8 +165,8 @@ it('refuses a variant capacity below stock already consumed', function (): void 
 });
 
 it('reuses the sole implicit variant across saves, applying the capacity guard and keeping stock_consumed', function (): void {
-    [, $admin] = productsOperator();
-    $brand = $this->withBrand(Brand::factory()->create(['slug' => 'pr-implicit-reuse']));
+    [$operator, $admin] = productsOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['slug' => 'pr-implicit-reuse']));
     $product = productOf($brand);
     $variant = ProductVariant::factory()->for($product, 'product')->create(['position' => 0, 'stock_capacity' => 30]);
     $variant->forceFill(['stock_consumed' => 20])->save();
@@ -196,8 +196,8 @@ it('reuses the sole implicit variant across saves, applying the capacity guard a
 });
 
 it('records and releases image usage as the product\'s image changes', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-media']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-media']);
     $product = productOf($brand);
     $image = MediaItem::factory()->make();
     $image->brand_id = $brand->getKey();
@@ -217,8 +217,8 @@ it('records and releases image usage as the product\'s image changes', function 
 });
 
 it('refuses an image belonging to a different brand', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-foreign']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-foreign']);
     $product = productOf($brand);
     $foreign = Brand::factory()->create(['slug' => 'pr-foreign-other']);
     $image = MediaItem::factory()->make();
@@ -231,8 +231,8 @@ it('refuses an image belonging to a different brand', function (): void {
 });
 
 it('toggles publication', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-publish']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-publish']);
     $product = productOf($brand);
 
     $this->actingAs($admin)
@@ -249,8 +249,8 @@ it('toggles publication', function (): void {
 });
 
 it('hands the editor the brand\'s images and the console\'s events', function (): void {
-    [, $admin] = productsOperator();
-    $brand = Brand::factory()->create(['slug' => 'pr-edit']);
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-edit']);
     $product = productOf($brand);
     $image = MediaItem::factory()->make();
     $image->brand_id = $brand->getKey();
@@ -322,8 +322,8 @@ it('refuses to delete a product whose variant sits in an open cart, but not once
 });
 
 it('refuses to drop a variant from the list while an open cart still holds it, but not once that cart expires', function (): void {
-    [, $admin] = productsOperator();
-    $brand = $this->withBrand(Brand::factory()->create(['slug' => 'pr-cart-variant']));
+    [$operator, $admin] = productsOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['slug' => 'pr-cart-variant']));
     $product = productOf($brand);
     $kept = ProductVariant::factory()->for($product, 'product')->create(['label' => 'Small', 'position' => 0]);
     $referenced = ProductVariant::factory()->for($product, 'product')->create(['label' => 'Medium', 'position' => 1]);
@@ -374,4 +374,34 @@ it('requires view-products to read and manage-products to write', function (): v
     $this->actingAs($reader)
         ->put("http://admin.products.test/admin/products/{$product->getKey()}", productPayload())
         ->assertForbidden();
+});
+
+it('shows a brand user only their brand\'s products', function (): void {
+    // #163: the brand user's console sees one brand; neither the rows nor
+    // the brand names on them may come from the operator's other brands.
+    [$operator] = productsOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    Product::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Mine']);
+    Product::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.view-products']);
+
+    $this->actingAs($user)
+        ->get('http://admin.products.test/admin/products?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('products.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine'])
+            ->where('products.data.0.brandName', 'Brand A')
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+});
+
+it('404s a brand user saving a sibling brand\'s waiting room', function (): void {
+    [$operator] = commerceOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.manage-products']);
+
+    $this->actingAs($user)
+        ->put("http://admin.commerce.test/admin/brands/{$b->getKey()}/waiting-room", ['admitPerInterval' => 10, 'admissionTtlMinutes' => 15])
+        ->assertNotFound();
 });

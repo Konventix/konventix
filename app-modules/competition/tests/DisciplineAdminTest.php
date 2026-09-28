@@ -6,6 +6,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Platform\Models\Brand;
 
 /**
  * The discipline console (design §9, ADR-0024/ADR-0062) on the operator
@@ -179,4 +180,58 @@ it('renders the discipline list and editor pages', function (): void {
             ->where('discipline.id', (string) $discipline->getKey())
             ->where('discipline.slug', 'pinball')
             ->where('competitions', 0));
+});
+
+it('lists only the disciplines of the brands a brand user holds a role on (#163)', function (): void {
+    $home = $this->withBrand();
+    Discipline::factory()->create(['name' => 'Home quiz', 'slug' => 'home-quiz']);
+
+    $other = Brand::factory()->create(['operator_id' => $home->operator_id, 'slug' => 'disc-other']);
+    $this->withBrand($other);
+    Discipline::factory()->create(['name' => 'Other quiz', 'slug' => 'other-quiz']);
+
+    competitionOperator();
+    $desk = brandConsoleUser($home, ['platform.access-admin', 'competition.manage-disciplines']);
+
+    $this->actingAs($desk)
+        ->get('http://admin.tournaments.test/admin/disciplines')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/disciplines/Index')
+            ->has('disciplines.data', 1)
+            ->where('disciplines.data.0.name', 'Home quiz')
+            ->has('brands', 1)
+            ->where('brands.0.id', (string) $home->getKey()));
+});
+
+it('lists every brand\'s disciplines for an operator user (#163)', function (): void {
+    $home = $this->withBrand();
+    Discipline::factory()->create(['name' => 'Home quiz', 'slug' => 'home-quiz']);
+
+    $other = Brand::factory()->create(['operator_id' => $home->operator_id, 'slug' => 'disc-other']);
+    $this->withBrand($other);
+    Discipline::factory()->create(['name' => 'Other quiz', 'slug' => 'other-quiz']);
+
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)
+        ->get('http://admin.tournaments.test/admin/disciplines')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('disciplines.data', 2)
+            ->has('brands', 2));
+});
+
+it('refuses a brand user creating disciplines or competitions under a sibling brand', function (): void {
+    [$operator] = competitionOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'competition.manage-disciplines', 'competition.manage-competitions']);
+
+    foreach (['disciplines', 'competitions'] as $path) {
+        $this->actingAs($user)
+            ->from("http://admin.tournaments.test/admin/{$path}")
+            ->post("http://admin.tournaments.test/admin/{$path}", ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+            ->assertSessionHasErrors('brand_id');
+    }
 });

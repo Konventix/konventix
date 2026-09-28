@@ -179,7 +179,31 @@ every registration line (#187), and a removed cart line cancels without asking
 
 ---
 
-## 7. When something looks wrong
+## 7. The crew roster
+
+The demo seed gives every SXLan event two teams: **Entrance** (self-service)
+and **Bar** (approval required), a published doors shift, a published
+"Evening bar" shift with one request left open, and a draft **Teardown**.
+
+33. Operator: open the event's dashboard and press **Staffing**. **You should
+    see** the roster with both teams, the two published shifts and Teardown
+    marked as a draft.
+34. Open Teardown and publish it. **You should see** it lose its draft mark,
+    with its Runner role empty and four slots open.
+35. On Teardown's Runner role, press assign and pick a seeded member.
+    **You should see** them on the role straight away, accepted rather than
+    offered although Bar requires approval: a lead's placement needs none.
+    Admission issues them a crew badge in the background.
+36. On "Evening bar", confirm the pending request. **You should see** the
+    request turn into an assignment and the open-requests count drop by one.
+37. Cancel Teardown. **You should see** it struck through and the Runner you
+    assigned released; their crew badge is revoked with the release. On the
+    event's public page, the crew section lists only people who allow being
+    listed, and nobody who was only on Teardown.
+
+---
+
+## 8. When something looks wrong
 
 - **A page renders differently than a passing test suggests** — the worker is
   stale. `vendor/bin/sail artisan octane:reload`.

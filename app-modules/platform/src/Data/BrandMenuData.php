@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Rules\VisibleBrand;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\Required;
 use Spatie\LaravelData\Attributes\Validation\Ulid;
@@ -36,7 +37,7 @@ class BrandMenuData extends Data
     public static function rules(): array
     {
         return [
-            'brandId' => ['required', 'ulid', 'exists:brands,id'],
+            'brandId' => ['required', 'ulid', new VisibleBrand],
             'items' => ['present', 'array', 'max:30'],
         ];
     }

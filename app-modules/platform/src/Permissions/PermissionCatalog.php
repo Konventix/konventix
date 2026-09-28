@@ -48,17 +48,52 @@ class PermissionCatalog
     }
 
     /**
+     * Every capability a module marked operator-only (D-CON-05).
+     *
+     * @return list<string>
+     */
+    public function operatorOnly(): array
+    {
+        $names = [];
+
+        foreach ($this->modules->modules() as $module) {
+            /** @var class-string $enum */
+            $enum = $module->qualify('Enums\\Permission');
+
+            if (! enum_exists($enum) || ! is_subclass_of($enum, DeclaresOperatorOnlyCapabilities::class)) {
+                continue;
+            }
+
+            foreach ($enum::operatorOnly() as $case) {
+                $names[] = (string) $case->value;
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * The catalogue a brand role may draw from.
+     *
+     * @return list<string>
+     */
+    public function forBrandRoles(): array
+    {
+        return array_values(array_diff($this->all(), $this->operatorOnly()));
+    }
+
+    /**
      * The catalogue grouped by its module prefix (`platform.view-brands`
      * → group `platform`), each group's names sorted — the shape the role
-     * editor renders.
+     * editor renders. `$brandRoles` narrows it to what a brand role may hold.
      *
      * @return array<string, list<string>>
      */
-    public function grouped(): array
+    public function grouped(bool $brandRoles = false): array
     {
         $grouped = [];
 
-        foreach ($this->all() as $name) {
+        foreach ($brandRoles ? $this->forBrandRoles() : $this->all() as $name) {
             $grouped[explode('.', $name, 2)[0]][] = $name;
         }
 

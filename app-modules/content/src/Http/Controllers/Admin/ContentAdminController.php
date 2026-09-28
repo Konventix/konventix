@@ -6,7 +6,6 @@ namespace Konventix\Content\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -28,8 +27,9 @@ use Konventix\Messaging\Actions\SummariseMailWave;
 use Konventix\Messaging\Enums\Permission as MessagingPermission;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: editorial entries (ADR-0029). Route middleware already
@@ -47,7 +47,7 @@ class ContentAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, BrandUrl $brandUrl, ConsoleSelection $selection): Response
+    public function index(Request $request, BrandUrl $brandUrl, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewEntries->value);
 
@@ -88,9 +88,8 @@ class ContentAdminController
             ->paginate($perPage)
             ->withQueryString();
 
-        $brands = Brand::query()->orderBy('name')->get(['id', 'name']);
-        /** @var array<string, string> $brandNames */
-        $brandNames = $brands->pluck('name', 'id')->all();
+        $brands = $scope->brands();
+        $brandNames = $scope->brandNames();
 
         // One lookup for the page, not one per row.
         $brandBases = $brandUrl->basesFor($brands);
@@ -124,7 +123,7 @@ class ContentAdminController
                 'updatedAt' => $entry->updated_at?->toIso8601String(),
                 'publicUrl' => $this->publicUrl($entry, $brandBases[$entry->brand_id] ?? null),
             ]),
-            'brands' => $this->brandOptionsFrom($brands),
+            'brands' => $scope->brandOptions(),
             'types' => $this->typeValues(),
             'states' => $this->stateValues(),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
@@ -138,7 +137,7 @@ class ContentAdminController
     {
         Gate::authorize(Permission::ManageEntries->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $data = ContentEntryData::validateAndCreate($request->all());
 
         $entry = $createEntry->handle($brandId, $data, (string) $request->user()->getKey());
@@ -148,14 +147,13 @@ class ContentAdminController
         return to_route('admin.content.edit', $entry->getKey());
     }
 
-    public function edit(Request $request, string $entry, BrandUrl $brandUrl, SummariseMailWave $summarise): Response
+    public function edit(Request $request, string $entry, BrandUrl $brandUrl, SummariseMailWave $summarise, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageEntries->value);
 
         $model = $this->find($entry);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($model->brand_id)->first(['id', 'name']);
+        $brand = $scope->brand($model->brand_id);
 
         return Inertia::render('admin/content/Edit', [
             'entry' => [
@@ -282,20 +280,6 @@ class ContentAdminController
             'pending' => (clone $comments)->where('state', CommentState::Pending)->count(),
             'total' => $comments->count(),
         ];
-    }
-
-    /**
-     * The trait's `brandOptions()` would re-query; this page already holds
-     * the brand models for the public-URL bases, so it maps those.
-     *
-     * @param  Collection<int, Brand>  $brands
-     * @return list<array{id: string, name: string}>
-     */
-    private function brandOptionsFrom(Collection $brands): array
-    {
-        return array_values($brands
-            ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-            ->all());
     }
 
     /**

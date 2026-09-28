@@ -24,7 +24,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -46,7 +46,7 @@ class SubjectRequestController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewSubjectRequests->value);
 
@@ -77,8 +77,7 @@ class SubjectRequestController
             ->paginate($perPage)
             ->withQueryString();
 
-        /** @var array<string, string> $brandNames */
-        $brandNames = Brand::query()->pluck('name', 'id')->all();
+        $brandNames = $scope->brandNames();
 
         $pending = DataSubjectRequestResponse::query()
             ->whereIn('data_subject_request_id', $requests->getCollection()->pluck('id'))
@@ -112,7 +111,7 @@ class SubjectRequestController
         ]);
     }
 
-    public function show(string $subjectRequest, GdprHandlerRegistry $registry): Response
+    public function show(string $subjectRequest, GdprHandlerRegistry $registry, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewSubjectRequests->value);
 
@@ -142,7 +141,7 @@ class SubjectRequestController
             'request' => [
                 'id' => $model->getKey(),
                 'subjectId' => $model->subject_id ?? $model->subject_email,
-                'brandName' => Brand::query()->whereKey($model->filed_on_brand_id)->value('name') ?? '—',
+                'brandName' => $scope->brandNames()[$model->filed_on_brand_id] ?? '—',
                 'type' => $model->type->value,
                 'state' => $model->state->value,
                 'mode' => $model->mode?->value,

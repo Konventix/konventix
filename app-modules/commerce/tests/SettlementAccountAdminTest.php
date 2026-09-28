@@ -135,7 +135,7 @@ function settlementAdminOperator(array $permissions = ['platform.access-admin', 
 
     $registrar->setPermissionsTeamId(null);
 
-    $brand = test()->withBrand();
+    $brand = test()->withBrand(Brand::factory()->for($operator)->create());
 
     return [$admin, $brand];
 }
@@ -835,4 +835,20 @@ it('carries Compliance\'s missing-legal-text warning for a brand that sells with
                 ->and(collect($notice['props']['gaps'])->firstWhere('brandId', (string) $brand->getKey()))
                 ->toMatchArray(['missingSlugs' => ['terms', 'withdrawal']]);
         });
+});
+
+it('refuses a settlement account or commerce settings for a brand outside the console scope', function (): void {
+    // `manage-settlement-account` is operator-only, so the brand user
+    // cannot hold it; a foreign operator's brand is what stays out of reach.
+    [$admin] = settlementAdminOperator();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'vb-foreign']);
+
+    $this->actingAs($admin)
+        ->from('http://admin.settlement.test/admin/settlement-accounts')
+        ->post('http://admin.settlement.test/admin/settlement-accounts/mollie', ['brand_id' => $foreign->getKey()])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($admin)
+        ->put("http://admin.settlement.test/admin/brands/{$foreign->getKey()}/commerce-settings", ['reversalRepaymentDays' => 14])
+        ->assertNotFound();
 });

@@ -43,8 +43,8 @@ function roleEditorOperator(array $permissions = ['platform.access-admin', 'plat
 }
 
 it('creates a role for the brand and sends the operator to the grant screen', function (): void {
-    [, $admin] = roleEditorOperator();
-    $brand = Brand::factory()->create(['slug' => 're-create']);
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-create']);
 
     $response = $this->actingAs($admin)
         ->post('http://admin.roleedit.test/admin/roles', [
@@ -57,8 +57,8 @@ it('creates a role for the brand and sends the operator to the grant screen', fu
 });
 
 it('refuses a duplicate role name within one brand', function (): void {
-    [, $admin] = roleEditorOperator();
-    $brand = Brand::factory()->create(['slug' => 're-dupe']);
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-dupe']);
 
     Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
 
@@ -71,8 +71,8 @@ it('refuses a duplicate role name within one brand', function (): void {
 });
 
 it('renders the grant screen from the discovered catalogue', function (): void {
-    [, $admin] = roleEditorOperator();
-    $brand = Brand::factory()->create(['name' => 'SXLan', 'slug' => 're-edit']);
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'SXLan', 'slug' => 're-edit']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
 
@@ -86,16 +86,18 @@ it('renders the grant screen from the discovered catalogue', function (): void {
                 ->has('catalog');
 
             $catalog = collect($page->toArray()['props']['catalog']);
+            // A brand role is offered the brand-grantable catalogue only (#163).
             expect($catalog->firstWhere('module', 'platform')['permissions'])
-                ->toContain('platform.manage-roles')
+                ->toContain('platform.access-admin')
+                ->not->toContain('platform.manage-roles')
                 ->and($catalog->firstWhere('module', 'admission')['permissions'])
                 ->toContain('admission.scan-check-in');
         });
 });
 
 it('renames a role and syncs its grants, refusing undeclared capabilities', function (): void {
-    [, $admin] = roleEditorOperator();
-    $brand = Brand::factory()->create(['slug' => 're-update']);
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-update']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
 
@@ -123,8 +125,8 @@ it('renames a role and syncs its grants, refusing undeclared capabilities', func
 });
 
 it('requires manage-roles for the editor', function (): void {
-    [, $admin] = roleEditorOperator(permissions: ['platform.access-admin']);
-    $brand = Brand::factory()->create(['slug' => 're-perm']);
+    [$operator, $admin] = roleEditorOperator(permissions: ['platform.access-admin']);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-perm']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
 
@@ -134,8 +136,8 @@ it('requires manage-roles for the editor', function (): void {
 });
 
 it('stamps a role as customized the moment the operator edits it', function (): void {
-    [, $admin] = roleEditorOperator();
-    $brand = Brand::factory()->create(['slug' => 're-stamp']);
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-stamp']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey(), 'default_key' => 'admission.entrance-staff']);
 

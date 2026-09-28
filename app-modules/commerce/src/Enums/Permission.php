@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Enums;
 
+use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
+
 /**
  * The capability catalogue this module owns (ADR-0013, SPEC.md
  * "Capabilities"). This is the source of truth for what Commerce can grant;
@@ -16,7 +18,7 @@ namespace Konventix\Commerce\Enums;
  * Picked up by `permissions:sync` (ADR-0013); add a case and re-sync — never
  * create permission rows by hand.
  */
-enum Permission: string
+enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {
     case ViewOrders = 'commerce.view-orders';
     case ViewInvoices = 'commerce.view-invoices';
@@ -31,4 +33,15 @@ enum Permission: string
     case ExportBookkeeping = 'commerce.export-bookkeeping';
     case ViewProducts = 'commerce.view-products';
     case ManageProducts = 'commerce.manage-products';
+
+    /**
+     * Cases only the operator may hold (#163, D-CON-05): never in a brand
+     * default role, refused on any brand-scoped role.
+     */
+    public static function operatorOnly(): array
+    {
+        return [
+            self::ManageSettlementAccount, self::ExportBookkeeping,
+        ];
+    }
 }

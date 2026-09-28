@@ -37,7 +37,7 @@ final class TemplateAdminTestPayload extends Data
 
 function templateAdminOperator(array $permissions = ['platform.access-admin', 'messaging.manage-message-templates'], string $host = 'admin.templates.test'): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => $host])->save();
 
     $admin = templateAdminUserFor($operator, $permissions);
@@ -114,8 +114,8 @@ it('redirects to the index with a toast when no brand is selected for editing', 
 });
 
 it('shows the default and the brand\'s override side by side', function (): void {
-    [, $admin] = templateAdminOperator();
-    $brand = Brand::factory()->create(['slug' => 'ta-edit']);
+    [$operator, $admin] = templateAdminOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ta-edit']);
 
     TemplateOverride::factory()->create([
         'brand_id' => $brand->getKey(),
@@ -141,8 +141,8 @@ it('shows the default and the brand\'s override side by side', function (): void
 });
 
 it('creates the override on first save, updates it on the next, and the next render uses it', function (): void {
-    [, $admin] = templateAdminOperator();
-    $brand = Brand::factory()->create(['slug' => 'ta-save']);
+    [$operator, $admin] = templateAdminOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ta-save']);
 
     $this->actingAs($admin)
         ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey()])
@@ -185,8 +185,8 @@ it('creates the override on first save, updates it on the next, and the next ren
 });
 
 it('rejects a body that does not compile, without saving it', function (): void {
-    [, $admin] = templateAdminOperator();
-    $brand = Brand::factory()->create(['slug' => 'ta-invalid']);
+    [$operator, $admin] = templateAdminOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ta-invalid']);
 
     $this->actingAs($admin)
         ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey()])
@@ -229,8 +229,8 @@ it('refuses to save without a brand selected, and writes nothing', function (): 
 });
 
 it('deletes the override on reset, and the next render falls back to the default', function (): void {
-    [, $admin] = templateAdminOperator();
-    $brand = Brand::factory()->create(['slug' => 'ta-reset']);
+    [$operator, $admin] = templateAdminOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ta-reset']);
 
     TemplateOverride::factory()->create([
         'brand_id' => $brand->getKey(),

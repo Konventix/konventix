@@ -34,9 +34,10 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: competitions (design §9) and the lifecycle an organizer
@@ -166,7 +167,7 @@ class CompetitionAdminController
     {
         Gate::authorize(Permission::ManageCompetitions->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
         $data = CompetitionData::validateAndCreate($request->all());
@@ -187,8 +188,7 @@ class CompetitionAdminController
         $model = $this->find($competition);
         $stage = $this->firstStage($model);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($model->brand_id)->first();
+        $brand = app(ConsoleScope::class)->brand($model->brand_id);
 
         return Inertia::render('admin/competitions/Edit', [
             'competition' => [

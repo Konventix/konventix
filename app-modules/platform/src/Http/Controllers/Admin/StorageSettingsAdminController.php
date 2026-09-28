@@ -11,10 +11,11 @@ use Inertia\Response;
 use Konventix\Platform\Actions\UpdateBrandStorageSettings;
 use Konventix\Platform\Data\BrandStorageSettingsData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
-use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -29,7 +30,9 @@ use Konventix\Platform\Storage\DiskResolver;
  */
 class StorageSettingsAdminController
 {
-    public function index(DiskResolver $disks): Response
+    use EnsuresBrandVisible;
+
+    public function index(DiskResolver $disks, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
 
@@ -37,7 +40,7 @@ class StorageSettingsAdminController
 
         return Inertia::render('admin/storage-settings/Index', [
             'deploymentDisk' => (string) config('filesystems.media_disk', 'media'),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
+            'brands' => $scope->brands()
                 ->map(function (Brand $brand) use ($settings, $disks): array {
                     /** @var BrandStorageSetting|null $row */
                     $row = $settings->get((string) $brand->getKey());
@@ -62,6 +65,7 @@ class StorageSettingsAdminController
     public function edit(Brand $brand): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
+        $this->ensureBrandVisible($brand);
 
         /** @var BrandStorageSetting|null $settings */
         $settings = BrandStorageSetting::withoutBrandScope()
@@ -90,6 +94,7 @@ class StorageSettingsAdminController
     public function update(Brand $brand, BrandStorageSettingsData $data, UpdateBrandStorageSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
+        $this->ensureBrandVisible($brand);
 
         $action->handle((string) $brand->getKey(), $data);
 
@@ -104,7 +109,7 @@ class StorageSettingsAdminController
      */
     private function itemsOnOwnBucket(string $brandId): int
     {
-        return MediaItem::withoutGlobalScope(BrandScope::class)
+        return MediaItem::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('disk', 'media:'.$brandId)
             ->count();

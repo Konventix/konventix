@@ -35,7 +35,8 @@ it('offers the event\'s categories through the seating-fields slot when Resource
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);
     $eventId = registrationTypeEvent($brand);
-    [, $admin] = registrationTypeOperator();
+    [$operator, $admin] = registrationTypeOperator();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
 
     $type = RegistrationType::factory()->create(['event_id' => $eventId]);
     $gamer = ResourceType::factory()->forEvent($eventId)->create(['name' => 'Gamer', 'sort_order' => 2, 'token' => CategoryToken::Chart2, 'symbol' => 'gamepad-2']);

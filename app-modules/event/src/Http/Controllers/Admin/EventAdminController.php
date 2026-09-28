@@ -22,6 +22,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -93,7 +94,7 @@ class EventAdminController
     {
         Gate::authorize(Permission::CreateEvent->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $data = EventData::validateAndCreate($request->all());
 
         $event = $createEvent->handle($brandId, $data, $this->validatedDays($request));
@@ -135,6 +136,8 @@ class EventAdminController
             'modules' => [
                 'agenda' => $this->modules->isActiveForBrand('agenda', (string) $model->brand_id),
                 'community' => $this->modules->isActiveForBrand('community', (string) $model->brand_id),
+                // Staffing's roster (#130), same terms as the two above.
+                'staffing' => $this->modules->isActiveForBrand('staffing', (string) $model->brand_id),
             ],
             // Links out of this page that a capability opens, asked by name
             // so the button is not an offer of a 403. Event names another

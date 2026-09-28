@@ -20,7 +20,7 @@ use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
@@ -33,7 +33,7 @@ class UserAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
 
@@ -45,10 +45,15 @@ class UserAdminController
         // account itself. A default, cleared per list with `brand=all`.
         $brand = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
 
+        // A brand user never sees the unscoped account list (#163): the
+        // membership filter always applies, and the hatch keeps it on the
+        // brand they work in even if no filter value came through.
         $users = User::query()
-            ->when($brand !== null, fn ($query) => $query->whereIn(
+            ->when($brand !== null || ! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn(
                 'id',
-                BrandMembership::withoutBrandScope()->forBrand($brand)->select('user_id'),
+                BrandMembership::withoutBrandScope()
+                    ->when($brand !== null, fn ($memberships) => $memberships->forBrand((string) $brand))
+                    ->select('user_id'),
             ))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
@@ -82,30 +87,34 @@ class UserAdminController
         ]);
     }
 
-    public function edit(User $user): Response
+    public function edit(User $user, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
 
+        // For a brand user the hatch narrows this to the brand they work in
+        // (#163); an operator user sees every membership.
         $memberships = BrandMembership::withoutBrandScope()
             ->where('user_id', $user->getKey())
             ->get();
 
-        $brandNames = Brand::query()
-            ->whereIn('id', $memberships->pluck('brand_id'))
-            ->pluck('name', 'id');
+        // The console scope's brands (#163): an operator user sees every
+        // brand's name; a brand user only the active brand's.
+        $brandNames = $scope->brandNames();
 
         // Role names across all brands, read directly off the pivot: the
         // spatie relation is scoped to one team at a time, and this page
-        // deliberately shows the whole account (ADR-0016).
+        // deliberately shows the whole account (ADR-0016) — to an operator
+        // user. A brand user sees the roles on their active brand only.
         $roles = DB::table('model_has_roles')
             ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
             ->where('model_has_roles.model_id', $user->getKey())
             ->where('model_has_roles.model_type', $user->getMorphClass())
+            ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn('model_has_roles.brand_id', $scope->brandIds()))
             ->get(['roles.name', 'roles.brand_id']);
 
-        $roleBrandNames = Brand::query()
-            ->whereIn('id', $roles->pluck('brand_id'))
-            ->pluck('name', 'id');
+        // An account with no tie to the brand a brand user works in does
+        // not exist for them (404, not 403).
+        abort_if(! $scope->allBrandsAllowed() && $memberships->isEmpty() && $roles->isEmpty(), 404);
 
         // #81: the two merge-adjacent facts the edit page needs — whether
         // this account was itself closed into another one, and which
@@ -158,7 +167,7 @@ class UserAdminController
             'roles' => $roles
                 ->map(fn (object $role): array => [
                     'name' => $role->name,
-                    'brand' => $roleBrandNames[$role->brand_id] ?? $role->brand_id,
+                    'brand' => $brandNames[$role->brand_id] ?? $role->brand_id,
                 ])
                 ->values()
                 ->all(),

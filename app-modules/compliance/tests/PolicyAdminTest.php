@@ -9,6 +9,7 @@ use Konventix\Compliance\Events\PolicyPublished;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -33,9 +34,9 @@ it('403s an admin without the view-policies capability', function (): void {
 });
 
 it('lists policies with their published version across brands', function (): void {
-    [, $admin] = complianceOperator();
+    [$operator, $admin] = complianceOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $policy = Policy::factory()->create(['name' => 'Privacy policy', 'slug' => 'privacy']);
     PolicyVersion::factory()->for($policy)->published()->create(['version' => '2026-01']);
     PolicyVersion::factory()->for($policy)->create(['version' => '2026-02']);
@@ -237,8 +238,8 @@ it('drafts and publishes a version of an operator-wide policy without stamping a
 });
 
 it('marks each row with its scope and says when a brand shadows an operator text', function (): void {
-    [, $admin] = complianceOperator();
-    $brand = $this->withBrand();
+    [$operator, $admin] = complianceOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
 
     Policy::factory()->operatorWide()->terms()->create(['name' => 'Operator Terms']);
     Policy::factory()->operatorWide()->withdrawal()->create();
@@ -461,4 +462,27 @@ it('publishes with the date stored on the draft when the request carries none', 
 
     expect($draft->refresh()->state)->toBe(PolicyVersionState::Published)
         ->and($draft->effective_at->toDateTimeString())->toBe($effectiveAt->toDateTimeString());
+});
+
+it('refuses a brand user creating a policy under a sibling brand or operator-wide', function (): void {
+    // #163: a sibling brand fails validation; "no brand" is the operator's
+    // copy every brand inherits, which only an operator user may write.
+    [$operator, $admin] = complianceOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policies']);
+
+    $this->actingAs($user)
+        ->from('http://admin.compliance.test/admin/policies')
+        ->post('http://admin.compliance.test/admin/policies', ['brand_id' => $b->getKey(), 'slug' => 'leak', 'title' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->post('http://admin.compliance.test/admin/policies', ['brand_id' => null, 'slug' => 'imprint', 'title' => 'Imprint'])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->post('http://admin.compliance.test/admin/policies', ['brand_id' => null, 'slug' => 'imprint', 'title' => 'Imprint'])
+        ->assertSessionDoesntHaveErrors('brand_id')
+        ->assertRedirect();
 });

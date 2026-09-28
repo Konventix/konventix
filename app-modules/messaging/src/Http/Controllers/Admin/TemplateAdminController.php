@@ -29,7 +29,7 @@ use Konventix\Messaging\Templates\TemplateOverrideGuard;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Templates\TemplateRenderer;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Throwable;
 
@@ -110,7 +110,7 @@ class TemplateAdminController
         ]);
     }
 
-    public function edit(string $key, ConsoleSelection $selection): Response|RedirectResponse
+    public function edit(string $key, ConsoleSelection $selection, ConsoleScope $scope): Response|RedirectResponse
     {
         Gate::authorize(Permission::ManageMessageTemplates->value);
 
@@ -127,7 +127,7 @@ class TemplateAdminController
         }
 
         $template = $this->registry->get($key);
-        $brand = Brand::query()->findOrFail($brandId);
+        $brand = $scope->brand($brandId) ?? abort(404);
 
         $overridesByLocale = TemplateOverride::withoutBrandScope()
             ->where('brand_id', $brandId)
@@ -172,7 +172,7 @@ class TemplateAdminController
         ]);
     }
 
-    public function update(string $key, SaveTemplateOverrideData $data, ConsoleSelection $selection, SaveTemplateOverride $action): RedirectResponse
+    public function update(string $key, SaveTemplateOverrideData $data, ConsoleSelection $selection, SaveTemplateOverride $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageMessageTemplates->value);
 
@@ -194,7 +194,7 @@ class TemplateAdminController
             return to_route('admin.messages.templates.edit', $key);
         }
 
-        $brand = Brand::query()->findOrFail($brandId);
+        $brand = $scope->brand($brandId) ?? abort(404);
 
         $action->handle($brand, $key, $data->locale, $data->subject, $data->body);
 
@@ -203,7 +203,7 @@ class TemplateAdminController
         return to_route('admin.messages.templates.edit', $key);
     }
 
-    public function reset(string $key, string $locale, ConsoleSelection $selection, ResetTemplateOverride $action): RedirectResponse
+    public function reset(string $key, string $locale, ConsoleSelection $selection, ResetTemplateOverride $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageMessageTemplates->value);
 
@@ -213,7 +213,7 @@ class TemplateAdminController
             abort(404);
         }
 
-        $brand = Brand::query()->findOrFail($brandId);
+        $brand = $scope->brand($brandId) ?? abort(404);
 
         $action->handle($brand, $key, $locale);
 

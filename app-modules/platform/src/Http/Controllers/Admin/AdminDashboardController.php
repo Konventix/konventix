@@ -7,8 +7,8 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Slots\SlotRegistry;
 
@@ -28,14 +28,18 @@ class AdminDashboardController
 
     public function __invoke(Request $request, OperatorContext $context): Response
     {
+        $scope = app(ConsoleScope::class);
+
         return Inertia::render('admin/Dashboard', [
             'operator' => [
                 'name' => $context->current()?->name,
             ],
-            'counts' => [
-                'brands' => Brand::query()->count(),
+            // Operator-wide counts are an operator user's view; a brand
+            // user's dashboard is the slots alone (#163).
+            'counts' => $scope->isOperatorUser() ? [
+                'brands' => count($scope->brandIds()),
                 'pages' => StaticPage::withoutBrandScope()->count(),
-            ],
+            ] : null,
             'slots' => $this->slots->for('admin.dashboard', ['user' => $request->user()])
                 ->map(fn (array $entry): array => [
                     'module' => $entry['module'],

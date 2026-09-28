@@ -294,6 +294,27 @@ it('never lets a module depend on the host application layer', function (): void
     expect($offenders)->toBe([]);
 });
 
+it('keeps console controllers off Brand::query() — the console scope decides which brands exist', function (): void {
+    // #163: a brand picker or name map built from every brand leaks the
+    // operator's other brands to a brand user. `ConsoleScope` is the one
+    // source; the brands list page is the single allowed exception. Any
+    // static `Brand::` call counts (Task 6c), not just the query starters.
+    $allowed = ['app-modules/platform/src/Http/Controllers/Admin/BrandAdminController.php'];
+    $offenders = [];
+
+    foreach (phpSources('app-modules') as $path => $contents) {
+        if (! str_contains($path, '/Http/Controllers/Admin/') || in_array($path, $allowed, true)) {
+            continue;
+        }
+
+        if (preg_match('/\bBrand::(?!class\b)\w+\(/', $contents) === 1) {
+            $offenders[] = $path;
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});
+
 it('keeps a domain module’s models out of the host’s request path', function (): void {
     // The honest form of "models are never touched from the host application
     // layer", which was never true: `HandleInertiaRequests` reads `Brand`,

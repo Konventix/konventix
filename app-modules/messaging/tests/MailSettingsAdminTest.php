@@ -21,7 +21,7 @@ function mailSettingsOperator(array $permissions = [
     'messaging.manage-sender-identity',
 ]): User
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.mailset.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -48,9 +48,10 @@ function mailSettingsOperator(array $permissions = [
 
 it('lists every brand with its transport state', function (): void {
     $admin = mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
 
-    $configured = Brand::factory()->create(['name' => 'Configured', 'slug' => 'ms-configured']);
-    Brand::factory()->create(['name' => 'Bare', 'slug' => 'ms-bare']);
+    $configured = Brand::factory()->for($operator)->create(['name' => 'Configured', 'slug' => 'ms-configured']);
+    Brand::factory()->for($operator)->create(['name' => 'Bare', 'slug' => 'ms-bare']);
 
     BrandMailSettings::factory()
         ->withTransport(['transport' => 'smtp', 'host' => 'mail.test', 'port' => 587, 'password' => 'secret'])
@@ -221,4 +222,15 @@ it('refuses a sending quota below one', function (): void {
         ->assertSessionHasErrors(['mailQuotaPerHour']);
 
     expect(BrandMailSettings::withoutBrandScope()->where('brand_id', $brand->getKey())->exists())->toBeFalse();
+});
+
+it('404s a brand user opening a sibling brand\'s mail settings', function (): void {
+    mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    $this->actingAs($user)->get("http://admin.mailset.test/admin/mail-settings/{$b->getKey()}/edit")->assertNotFound();
+    $this->actingAs($user)->get("http://admin.mailset.test/admin/mail-settings/{$a->getKey()}/edit")->assertOk();
 });

@@ -21,17 +21,7 @@ use Konventix\Staffing\Models\Team;
 /**
  * Self-service sign-up (D-STF-01) on flat teams (D-STF-02), and the crew
  * badge an accepted assignment produces.
- *
- * Helper names prefixed — Pest helpers are process-global (.ai/rules/tests.md).
  */
-function staffingTestRole(bool $requiresApproval = false, int $headcount = 1): ShiftRole
-{
-    $team = Team::factory()->when($requiresApproval, fn ($f) => $f->requiringApproval())->create();
-    $shift = Shift::factory()->forTeam($team)->create();
-
-    return ShiftRole::factory()->forShift($shift)->needing($headcount)->create();
-}
-
 it('accepts a self-service claim outright on an open team', function (): void {
     // D-STF-01 settles self-service *with* approval as the opt-in, so making
     // every volunteer wait for a rubber stamp would invert the decision.

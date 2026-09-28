@@ -166,11 +166,16 @@ it('hides another operator\'s disciplines from the discipline console', function
             'kind' => 'video_game', 'name' => 'Stolen', 'slug' => 'stolen', 'teamSize' => 1,
             'avgMatchMinutes' => 20, 'allowDraws' => false, 'gameId' => null,
         ]],
-        ['post', '/disciplines', [
+    ]);
+
+    // A store names its brand in the body: refused at validation, the
+    // brand being outside Y's console scope (#163, Task 6c).
+    $this->actingAs($world['stranger'])
+        ->post('http://admin.elsewhere.test/admin/disciplines', [
             'brand_id' => $world['brandId'], 'kind' => 'quiz', 'name' => 'Planted', 'slug' => 'planted',
             'teamSize' => 1, 'avgMatchMinutes' => 20, 'allowDraws' => false, 'gameId' => null,
-        ]],
-    ]);
+        ])
+        ->assertSessionHasErrors('brand_id');
 
     // The list is narrowed rather than refused: Y sees its own (none).
     $this->actingAs($world['stranger'])
@@ -194,8 +199,11 @@ it('hides another operator\'s competitions from the competition console', functi
         ['get', "/competitions/{$id}/edit"],
         ['put', "/competitions/{$id}", consoleScopeCompetitionPayload($world, 'stolen')],
         ['post', "/competitions/{$id}/transition", ['status' => 'cancelled']],
-        ['post', '/competitions', ['brand_id' => $world['brandId'], ...consoleScopeCompetitionPayload($world, 'planted')]],
     ]);
+
+    $this->actingAs($world['stranger'])
+        ->post('http://admin.elsewhere.test/admin/competitions', ['brand_id' => $world['brandId'], ...consoleScopeCompetitionPayload($world, 'planted')])
+        ->assertSessionHasErrors('brand_id');
 
     $this->actingAs($world['stranger'])
         ->get('http://admin.elsewhere.test/admin/competitions')

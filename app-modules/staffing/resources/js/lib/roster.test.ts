@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import {
+    composeWindow,
+    coverageTone,
+    formatRange,
+    groupByDay,
+    wallClockTime,
+} from './roster';
+
+const shift = (over: Partial<Konventix.Staffing.Data.RosterShiftData>) =>
+    ({
+        id: 's',
+        teamId: 't',
+        title: 'Door',
+        startsAt: '2026-11-20T18:00:00+01:00',
+        endsAt: '2026-11-20T22:00:00+01:00',
+        dayId: 'd1',
+        state: 'published',
+        version: 1,
+        filled: 0,
+        required: 2,
+        coverage: 'gap',
+        roles: [],
+        ...over,
+    }) as Konventix.Staffing.Data.RosterShiftData;
+
+describe('groupByDay', () => {
+    it('keeps the day order and parks shifts outside the calendar under "other"', () => {
+        const days = [
+            { dayId: 'd1', date: '2026-11-20', label: 'Fr' },
+            { dayId: 'd2', date: '2026-11-21', label: 'Sa' },
+        ];
+        const groups = groupByDay(
+            [
+                shift({ id: 'b', dayId: 'd2' }),
+                shift({ id: 'a' }),
+                shift({ id: 'x', dayId: null }),
+            ],
+            days,
+        );
+        expect(groups.map((g) => g.key)).toEqual(['d1', 'd2', 'other']);
+        expect(groups[2].shifts[0].id).toBe('x');
+    });
+});
+
+describe('coverageTone', () => {
+    it('maps coverage to a tone class', () => {
+        expect(coverageTone('full')).toContain('success');
+        expect(coverageTone('gap')).toContain('danger');
+        expect(coverageTone('cancelled')).toContain('line-through');
+    });
+});
+
+describe('formatRange', () => {
+    it('renders start and end in the event timezone', () => {
+        expect(
+            formatRange(
+                '2026-11-20T18:00:00+01:00',
+                '2026-11-20T22:00:00+01:00',
+                'Europe/Berlin',
+                'de',
+            ),
+        ).toBe('18:00–22:00');
+    });
+});
+
+describe('composeWindow', () => {
+    it('joins the day and the two times into the wall-clock pair the server reads', () => {
+        expect(composeWindow('2026-11-20', '18:00', '22:15')).toEqual({
+            startsAt: '2026-11-20T18:00:00',
+            endsAt: '2026-11-20T22:15:00',
+        });
+    });
+
+    it('ends a night shift on the next morning, across a month end', () => {
+        expect(composeWindow('2026-11-30', '22:00', '02:00')).toEqual({
+            startsAt: '2026-11-30T22:00:00',
+            endsAt: '2026-12-01T02:00:00',
+        });
+    });
+});
+
+describe('wallClockTime', () => {
+    it('reads an instant as the event timezone reads it, on a 24-hour clock', () => {
+        expect(
+            wallClockTime('2026-11-20T17:00:00+00:00', 'Europe/Berlin'),
+        ).toBe('18:00');
+    });
+});

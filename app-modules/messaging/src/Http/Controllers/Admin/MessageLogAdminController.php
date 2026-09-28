@@ -20,7 +20,7 @@ use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use LogicException;
 
@@ -37,7 +37,7 @@ class MessageLogAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewMessageLog->value);
 
@@ -58,7 +58,7 @@ class MessageLogAdminController
             'correlation' => null,
         ]);
 
-        $brandNames = Brand::query()->pluck('name', 'id');
+        $brandNames = $scope->brandNames();
 
         $messages = MessageRecord::withoutBrandScope()
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
@@ -87,20 +87,13 @@ class MessageLogAdminController
         ]);
     }
 
-    public function show(string $message): Response
+    public function show(string $message, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewMessageLog->value);
 
         /** @var MessageRecord $record */
         $record = MessageRecord::withoutBrandScope()->findOrFail($message);
-        $brand = Brand::query()->find($record->brand_id);
-
-        // Not `Brand::query()->find(...)?->name`: Larastan mistypes `find()`
-        // here as never-null (same false positive as `MyOrderData::ofOrder()`'s
-        // own note), which makes the nullsafe form a phpstan false positive
-        // (`nullsafe.neverNull`) — an explicit null check sidesteps it without
-        // changing the behaviour.
-        $brandName = $brand !== null ? $brand->name : '—';
+        $brandName = $scope->brandNames()[$record->brand_id] ?? '—';
 
         // Seeing that a message was sent and reading what it said are
         // separate capabilities (SPEC.md "Capabilities") — this only

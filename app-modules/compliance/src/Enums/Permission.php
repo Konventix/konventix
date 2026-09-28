@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Enums;
 
+use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
+
 /**
  * The capability catalog Compliance owns (ADR-0013). This enum is the only
  * place the catalog is defined in code; roles and their grants are per-brand
@@ -14,7 +16,7 @@ namespace Konventix\Compliance\Enums;
  * requests: seeing that a request exists and seeing its contents are
  * different levels of access (SPEC "Capabilities").
  */
-enum Permission: string
+enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {
     case ViewPolicies = 'compliance.view-policies';
     case ManagePolicies = 'compliance.manage-policies';
@@ -30,8 +32,8 @@ enum Permission: string
      *
      * Compliance ships no default role of its own, so this reaches an
      * operator through Platform's `platform.brand-admin`, which
-     * `DefaultRole::everything()` expands against the whole catalogue
-     * (ADR-0045). Run `permissions:sync` after adding a case — never create
+     * `DefaultRole::everything()` expands against the brand-grantable
+     * catalogue (ADR-0045, #163). Run `permissions:sync` after adding a case — never create
      * permission rows by hand.
      */
     case ManagePolicyBindings = 'compliance.manage-policy-bindings';
@@ -41,4 +43,15 @@ enum Permission: string
     case DownloadSubjectExport = 'compliance.download-subject-export';
     case ViewAuditLog = 'compliance.view-audit-log';
     case ManageRetentionRules = 'compliance.manage-retention-rules';
+
+    /**
+     * Cases only the operator may hold (#163, D-CON-05): never in a brand
+     * default role, refused on any brand-scoped role.
+     */
+    public static function operatorOnly(): array
+    {
+        return [
+            self::ViewAuditLog, self::ViewSubjectRequests, self::HandleSubjectRequests, self::DownloadSubjectExport,
+        ];
+    }
 }

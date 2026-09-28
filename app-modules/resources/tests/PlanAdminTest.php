@@ -6,6 +6,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingReleased;
@@ -512,4 +513,56 @@ it('403s the editor, the save and the dry run without manage-plans', function ()
     $this->actingAs($admin)
         ->postJson("http://admin.seating-editor.test/admin/plans/{$plan->getKey()}/validate", $payload)
         ->assertForbidden();
+});
+
+it('shows a brand user only their brand\'s plans, and names their brand on a category', function (): void {
+    // #163: plans stop at the brand user's own brand, and the category
+    // editor names that brand from the console scope.
+    [$operator] = seatingOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $eventA = seatingEventWindow($a, 'Event A');
+    $eventB = seatingEventWindow($b, 'Event B');
+    Plan::factory()->create(['brand_id' => $a->getKey(), 'event_id' => $eventA, 'name' => 'Mine']);
+    Plan::factory()->create(['brand_id' => $b->getKey(), 'event_id' => $eventB, 'name' => 'Theirs']);
+    $type = ResourceType::factory()->forEvent($eventA)->create(['brand_id' => $a->getKey()]);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'resources.manage-plans', 'resources.manage-resource-types']);
+
+    $this->actingAs($user)
+        ->get('http://admin.seating.test/admin/plans')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('plans.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
+
+    $this->actingAs($user)
+        ->get('http://admin.seating.test/admin/resource-types/'.$type->getKey().'/edit')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('type.brandName', 'Brand A'));
+});
+
+it('refuses a brand user creating categories or plans under a sibling brand', function (): void {
+    [$operator] = seatingOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'resources.manage-resource-types', 'resources.manage-plans']);
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/resource-types')
+        ->post('http://admin.seating.test/admin/resource-types', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/plans')
+        ->post('http://admin.seating.test/admin/plans', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
+
+    $this->actingAs($user)
+        ->from('http://admin.seating.test/admin/plans')
+        ->post('http://admin.seating.test/admin/plans/upload', [
+            'brand_id' => $b->getKey(),
+            'eventId' => (string) Str::ulid(),
+            'name' => 'Leak',
+            'file' => UploadedFile::fake()->createWithContent('plan.json', '{}'),
+        ])
+        ->assertSessionHasErrors('brand_id');
 });

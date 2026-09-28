@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Registration\Actions\ArchiveEntryCondition;
 use Konventix\Registration\Actions\CreateEntryCondition;
 use Konventix\Registration\Actions\UpdateEntryCondition;
@@ -42,7 +43,7 @@ class EntryConditionAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageEntryConditions->value);
 
@@ -62,9 +63,7 @@ class EntryConditionAdminController
             ->paginate($perPage)
             ->withQueryString();
 
-        $brands = Brand::query()
-            ->whereIn('id', $conditions->getCollection()->pluck('brand_id')->unique()->all())
-            ->pluck('name', 'id');
+        $brands = $scope->brandNames();
 
         // withCount() re-applies BrandScope on the counted relation, which
         // reads zero on this host — count through the unscoped models
@@ -101,7 +100,7 @@ class EntryConditionAdminController
     {
         Gate::authorize(Permission::ManageEntryConditions->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $condition = $createEntryCondition->handle($brandId, EntryConditionData::validateAndCreate($request->all()));
 
@@ -110,14 +109,13 @@ class EntryConditionAdminController
         return to_route('admin.entry-conditions.edit', $condition->getKey());
     }
 
-    public function edit(string $entryCondition): Response
+    public function edit(string $entryCondition, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageEntryConditions->value);
 
         $condition = $this->find($entryCondition);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($condition->brand_id)->first();
+        $brand = $scope->brand($condition->brand_id);
 
         $types = RegistrationType::withoutBrandScope()
             ->join('registration_type_entry_condition as pivot', 'pivot.registration_type_id', '=', 'registration_types.id')

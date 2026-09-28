@@ -343,3 +343,28 @@ it('filters the log by correlation key and shows the reason on the detail page',
             ->where('message.statusReason', 'undeliverable_address')
             ->where('message.correlationKey', 'entry:A'));
 });
+
+it('shows a brand user only their brand\'s messages', function (): void {
+    // #163: a brand user's message log spans their brand, never a sibling's.
+    [$operator] = messageLogOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $mine = messageLogOf($a, ['recipient_email' => 'mine@example.test']);
+    $theirs = messageLogOf($b, ['recipient_email' => 'theirs@example.test']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'messaging.view-message-log']);
+
+    $this->actingAs($user)
+        ->get('http://admin.messages.test/admin/messages?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('messages.data', fn ($rows) => collect($rows)->pluck('recipientEmail')->all() === ['mine@example.test'])
+            ->where('messages.data.0.brandName', 'Brand A'));
+
+    $this->actingAs($user)
+        ->get('http://admin.messages.test/admin/messages/'.$mine->getKey())
+        ->assertOk();
+
+    $this->actingAs($user)
+        ->get('http://admin.messages.test/admin/messages/'.$theirs->getKey())
+        ->assertNotFound();
+});

@@ -18,9 +18,10 @@ use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: the brand-scoped media library (ADR-0035, ADR-0029).
@@ -34,7 +35,7 @@ class MediaAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, MediaLibrary $library): Response
+    public function index(Request $request, MediaLibrary $library, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewMedia->value);
 
@@ -63,9 +64,7 @@ class MediaAdminController
 
         return Inertia::render('admin/media/Index', [
             'media' => $items->through(fn (MediaItem $item): MediaItemData => MediaItemData::fromModel($item, $library)),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Brand $brand): array => ['id' => $brand->getKey(), 'name' => $brand->name])
-                ->all(),
+            'brands' => $scope->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage),
         ]);
     }
@@ -101,7 +100,7 @@ class MediaAdminController
     private function upload(Request $request, StoreMediaUpload $storeMediaUpload): MediaItem
     {
         $validated = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             // No `svg` (#252). The delivery route is unauthenticated and
             // answers from the brand's own origin, so an SVG accepted here is
             // stored XSS against every brand host and the console — and

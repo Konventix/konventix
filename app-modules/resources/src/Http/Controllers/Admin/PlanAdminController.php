@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Actions\ImportPlan;
@@ -39,10 +40,10 @@ use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Plan;
-use Konventix\Resources\Models\Resource;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (the same trap fixed in AssignPlacesToRegistration.php).
+use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
@@ -117,7 +118,7 @@ class PlanAdminController
     {
         Gate::authorize(Permission::ManagePlans->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $createPlan->handle(
             $brandId,
@@ -282,7 +283,7 @@ class PlanAdminController
         Gate::authorize(Permission::ManagePlans->value);
 
         $validated = $request->validate([
-            'brand_id' => ['required', 'ulid', 'exists:brands,id'],
+            'brand_id' => ['required', 'ulid', new VisibleBrand],
             'eventId' => ['required', 'ulid'],
             'name' => ['required', 'string', 'max:255'],
             // 2 MB is generous for a document of 2,000 elements (§14 caps

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Rules\VisibleBrand;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -33,4 +34,17 @@ class FooterColumnsData extends Data
         #[Present, ArrayType, Max(4), DataCollectionOf(FooterColumnData::class)]
         public array $columns = [],
     ) {}
+
+    /**
+     * A brand's set may only be one the console user can see (#163);
+     * `exists` alone would take a sibling brand's id.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public static function rules(): array
+    {
+        return [
+            'brandId' => ['nullable', 'ulid', new VisibleBrand],
+        ];
+    }
 }

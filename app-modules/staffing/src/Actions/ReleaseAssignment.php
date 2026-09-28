@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftUnderstaffed;
 use Konventix\Staffing\Models\Assignment;
 
@@ -16,19 +18,31 @@ use Konventix\Staffing\Models\Assignment;
  * Emits `ShiftUnderstaffed` only when the release actually opens a gap. A
  * shift published short was already short; re-announcing that on every
  * unrelated change is how an alert becomes noise. The useful moment to tell a
- * lead is when the roster changed under them.
+ * lead is when the roster changed under them. A release caused by cancelling
+ * the shift (`CancelShift::REASON`) opens no gap worth telling anyone about:
+ * the shift itself is gone.
  *
  * Declining an offer and releasing an accepted shift end in different states
  * on purpose: only the second leaves a hole in a roster people were counting
  * on.
  *
- * Idempotent — releasing twice (a click plus a queued job) emits once.
+ * Idempotent — releasing twice (a click plus a queued job) emits once, also
+ * when each caller holds its own copy of the row: the row is re-read under
+ * `lockForUpdate()` inside the transaction, as `ConfirmAssignment` does. All
+ * events, and the `staffing.released` audit entry (actor: the holder for a
+ * give-back, the lead otherwise, null for the system), follow the commit.
  */
 final class ReleaseAssignment
 {
-    public function handle(Assignment $assignment, string $reason = 'released'): Assignment
+    use AnnouncesAfterCommit;
+
+    public function handle(Assignment $assignment, string $reason = 'released', ?string $actorUserId = null): Assignment
     {
-        return DB::transaction(function () use ($assignment, $reason): Assignment {
+        return DB::transaction(function () use ($assignment, $reason, $actorUserId): Assignment {
+            // Re-read under a row lock and act on that row: two callers
+            // holding their own copy must not both see a live slot.
+            $assignment = Assignment::withoutBrandScope()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+
             if (! $assignment->state->occupiesSlot()) {
                 return $assignment;
             }
@@ -42,7 +56,7 @@ final class ReleaseAssignment
 
             $shift = $assignment->shift()->withoutGlobalScopes()->firstOrFail();
 
-            event(new AssignmentReleased(
+            $this->announce(new AssignmentReleased(
                 assignmentId: $assignment->id,
                 shiftId: $shift->id,
                 eventId: $shift->event_id,
@@ -55,8 +69,8 @@ final class ReleaseAssignment
             $role = $assignment->shiftRole()->withoutGlobalScopes()->firstOrFail();
             $filled = $role->filledHeadcount();
 
-            if ($filled < $role->required_headcount) {
-                event(new ShiftUnderstaffed(
+            if ($reason !== CancelShift::REASON && $filled < $role->required_headcount) {
+                $this->announce(new ShiftUnderstaffed(
                     shiftId: $shift->id,
                     shiftRoleId: $role->id,
                     eventId: $shift->event_id,
@@ -66,6 +80,14 @@ final class ReleaseAssignment
                     detectedAt: now()->toIso8601String(),
                 ));
             }
+
+            $this->announce(new RosterActionRecorded(
+                action: 'staffing.released',
+                subjectId: $assignment->id,
+                brandId: $assignment->brand_id,
+                actorUserId: $actorUserId,
+                context: ['shift_id' => $shift->id, 'shift_role_id' => $role->id, 'user_id' => $assignment->user_id, 'reason' => $reason],
+            ));
 
             return $assignment->refresh();
         });

@@ -15,6 +15,19 @@ use Konventix\Platform\Modules\ModuleGate;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
+ * The instance's one operator (ADR-0001): the one `TestCase::setUp()`'s brand
+ * and every `Brand::factory()` default already run under, else a fresh one.
+ * A console helper that minted its own operator left `withBrand()` and
+ * factory brands under a different one, which only worked while
+ * `exists:brands,id` let the console write into another operator's brand
+ * (#163, Task 6c).
+ */
+function instanceOperator(): Operator
+{
+    return Operator::query()->orderBy('created_at')->orderBy('id')->first() ?? Operator::factory()->create();
+}
+
+/**
  * Helpers that more than one file of this module's suite calls. Pest loads
  * every module's tests/Helpers.php from tests/Pest.php, so they exist in
  * every worker of a parallel run — a function declared inside a *Test.php
@@ -62,7 +75,7 @@ function operatorWithAdmin(): array
  */
 function operatorWithThemeAdmin(array $capabilities = ['platform.access-admin', 'platform.manage-brand-theme']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.theme.test'])->save();
 
     $brand = Brand::factory()->withDomain('theme-brand.test')->create();
@@ -90,6 +103,41 @@ function operatorWithThemeAdmin(array $capabilities = ['platform.access-admin', 
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin, $brand];
+}
+
+/**
+ * A console user holding ONE brand-scoped role with `$capabilities` on
+ * `$brand` (#163 option A). Pass `$user` to add a second brand's role to the
+ * same account. The team id is restored afterwards so the caller's own
+ * scope is untouched.
+ *
+ * @param  list<string>  $capabilities
+ */
+function brandConsoleUser(Brand $brand, array $capabilities = ['platform.access-admin'], ?User $user = null): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $previousTeam = $registrar->getPermissionsTeamId();
+    $registrar->setPermissionsTeamId($brand->getKey());
+
+    foreach ($capabilities as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Brand console '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $brand->getKey(),
+    ]);
+    $role->givePermissionTo($capabilities);
+
+    $user ??= User::factory()->create();
+    $user->assignRole($role);
+    $user->unsetRelation('roles');
+
+    $registrar->setPermissionsTeamId($previousTeam);
+    $registrar->forgetCachedPermissions();
+
+    return $user;
 }
 
 /**

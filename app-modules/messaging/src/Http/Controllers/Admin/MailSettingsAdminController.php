@@ -15,7 +15,9 @@ use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: each brand's sender identity and transport (ADR-0028).
@@ -27,14 +29,16 @@ use Konventix\Platform\Models\Brand;
  */
 class MailSettingsAdminController
 {
-    public function index(): Response
+    use EnsuresBrandVisible;
+
+    public function index(ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
 
         $settings = BrandMailSettings::withoutBrandScope()->get()->keyBy('brand_id');
 
         return Inertia::render('admin/mail-settings/Index', [
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
+            'brands' => $scope->brands()
                 ->map(function (Brand $brand) use ($settings): array {
                     /** @var BrandMailSettings|null $row */
                     $row = $settings->get((string) $brand->getKey());
@@ -73,6 +77,7 @@ class MailSettingsAdminController
     public function edit(Brand $brand, BrandMailIdentityResolver $identity): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         /** @var BrandMailSettings|null $settings */
         $settings = BrandMailSettings::withoutBrandScope()
@@ -111,6 +116,7 @@ class MailSettingsAdminController
     public function update(Brand $brand, MailSettingsData $data, UpdateBrandMailSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         $action->handle((string) $brand->getKey(), $data);
 
@@ -127,6 +133,7 @@ class MailSettingsAdminController
     public function test(Brand $brand, Request $request, SendTestMail $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
+        $this->ensureBrandVisible($brand);
 
         $email = (string) $request->user()->email;
 

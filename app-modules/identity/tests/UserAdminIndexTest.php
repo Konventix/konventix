@@ -109,15 +109,15 @@ it('still enforces the view-users capability under query filtering', function ()
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = usersAdminOperator();
+    [$operator, $admin] = usersAdminOperator();
 
     // Accounts are operator-global (ADR-0016) — a brand narrows the list
     // through membership, not through the account itself.
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     $ada = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.test']);
     BrandMembership::factory()->create(['user_id' => $ada->getKey()]);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     $grace = User::factory()->create(['name' => 'Grace Hopper', 'email' => 'grace@example.test']);
     BrandMembership::factory()->create(['user_id' => $grace->getKey()]);
 
@@ -140,4 +140,50 @@ it('defaults the brand filter to the console selection and lets the list clear i
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.brand', null)
             ->count('users.data', 3));
+});
+
+it('shows a brand user only their own brand in the user console', function (): void {
+    // #163: the brand filter, and the brand names on a user's roles, come
+    // from the console scope — a sibling brand's name never reaches them.
+    [$operator] = usersAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+    $target = brandConsoleUser($a, ['platform.access-admin']);
+    brandConsoleUser($b, ['platform.access-admin'], $target);
+
+    $this->actingAs($user)
+        ->get('http://admin.usersidx.test/admin/users')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->all() === ['Brand A']));
+
+    $this->actingAs($user)
+        ->get('http://admin.usersidx.test/admin/users/'.$target->getKey().'/edit')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('roles', fn ($roles) => collect($roles)->pluck('brand')->contains('Brand A')
+                && ! collect($roles)->pluck('brand')->contains('Brand B')));
+});
+
+it('keeps a brand user\'s user list on the active brand whatever the brand filter says', function (): void {
+    // #163 C1: the selection is enforced for a brand user — neither `all`
+    // nor a sibling brand's id widens the list past the active brand.
+    [$operator] = usersAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'enf-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'enf-b', 'name' => 'Brand B']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+    $mine = User::factory()->create(['email' => 'mine@usersidx.test']);
+    $theirs = User::factory()->create(['email' => 'theirs@usersidx.test']);
+    BrandMembership::factory()->create(['user_id' => $mine->getKey(), 'brand_id' => $a->getKey()]);
+    BrandMembership::factory()->create(['user_id' => $theirs->getKey(), 'brand_id' => $b->getKey()]);
+
+    foreach (['all', $b->getKey()] as $filter) {
+        $this->actingAs($user)
+            ->get("http://admin.usersidx.test/admin/users?brand={$filter}")
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('filters.brand', $a->getKey())
+                ->where('users.data', fn ($rows): bool => collect($rows)->pluck('email')->all() === ['mine@usersidx.test']));
+    }
 });

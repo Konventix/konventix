@@ -107,15 +107,37 @@ Pennant feature name: **`staffing`** (the module's kebab-case name), gated per
 brand at all four enforcement points (ADR-0003): the route group carries
 `ensure-module:staffing`, Platform's nav registry filters the module's entries,
 UI slots check the feature, and every listener short-circuits when the feature
-is off for the event's brand context.
+is off for the event's brand context — except the read-model projections
+(`ProjectStafferProfile`, `ProjectStafferMembership`, `ProjectEventSummary`) and
+`ForgetCrewSectionCache`, which are deliberately ungated: a brand that turns
+Staffing on later must already have its rows, and a stale cached crew list
+must not survive a change made while the module was off.
 
 With the feature off a brand has no crew planning at all: no teams, no shift
-plan, no volunteer sign-up, and no staffer read model, because the Identity
-projections short-circuit too. Registration, Admission, and Commerce are
-unaffected — crew people can still be registered and admitted, they simply
-cannot be rostered. Enabling the feature later therefore needs a backfill of
-`StafferProfile` from existing Identity data rather than a replay of missed
-events.
+plan, no volunteer sign-up, no console entry, no event-dashboard button and
+no crew section on the landing page. Registration, Admission, and Commerce
+are unaffected — crew people can still be registered and admitted, they
+simply cannot be rostered.
+
+The read models of people, memberships and events are the exception: their
+projections run whatever the brand's switch says (Agenda's precedent), so a
+brand that switches Staffing on mid-planning finds its people and events
+already there. Data that predates the module is backfilled by
+`identity:replay-profiles` and `event:replay-details --with-state`, both
+idempotent (`docs/operations.md`, "Staffing").
+
+## Public surface
+
+- **Console roster** at `admin/events/{event}/staffing` (#130): list and
+  timeline views, the teams page, the shift editor and the assign and
+  confirm dialogs; linked from the event dashboard's **Staffing** button.
+- **Crew section** on the event landing page (`event.landing` slot,
+  `staffing/CrewSection`, #130): the event's teams with the people holding
+  an accepted assignment on a published, not cancelled shift — only those
+  whose profile allows listing, by handle, never an address (ADR-0065) —
+  and a marker on whoever is on shift right now. At most twelve people per
+  team card, the rest counted. Member lists are cached for a minute per
+  event and forgotten on every roster, profile or avatar change.
 
 ## Open questions
 

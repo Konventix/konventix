@@ -12,8 +12,9 @@ use Inertia\Response;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateRegistrationType;
 use Konventix\Registration\Actions\UpdateRegistrationType;
@@ -55,7 +56,7 @@ class RegistrationTypeAdminController
 
     public function __construct(private readonly SlotRegistry $slots) {}
 
-    public function index(Request $request, BrandUrl $brandUrl): Response
+    public function index(Request $request, BrandUrl $brandUrl, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageRegistrationTypes->value);
 
@@ -88,11 +89,7 @@ class RegistrationTypeAdminController
             ->get(['event_id', 'name', 'slug'])
             ->keyBy('event_id');
 
-        $brandBases = $brandUrl->basesFor(
-            Brand::query()
-                ->whereIn('id', $types->getCollection()->pluck('brand_id')->unique()->all())
-                ->get(['id', 'name'])
-        );
+        $brandBases = $brandUrl->basesFor($scope->brands());
 
         // withCount() re-applies BrandScope on the counted model, which reads
         // zero on this host — escape it per relation (.ai/rules).
@@ -132,7 +129,7 @@ class RegistrationTypeAdminController
     {
         Gate::authorize(Permission::ManageRegistrationTypes->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $type = $createRegistrationType->handle($brandId, RegistrationTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration type created.')]);
@@ -140,7 +137,7 @@ class RegistrationTypeAdminController
         return to_route('admin.registration-types.edit', $type->getKey());
     }
 
-    public function edit(string $registrationType, BrandUrl $brandUrl): Response
+    public function edit(string $registrationType, BrandUrl $brandUrl, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageRegistrationTypes->value);
 
@@ -150,8 +147,7 @@ class RegistrationTypeAdminController
             ->where('registration_type_id', $type->getKey())
             ->count();
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($type->brand_id)->first();
+        $brand = $scope->brand($type->brand_id);
 
         /** @var string|null $eventSlug */
         $eventSlug = EventSummary::withoutBrandScope()

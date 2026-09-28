@@ -53,9 +53,9 @@ function brandRole(string $brandId, string $name = 'Event Manager'): Role
 }
 
 it('lists a brand role with its members on the index', function (): void {
-    [, $admin] = rolesOperator();
+    [$operator, $admin] = rolesOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $role = brandRole($brand->id);
     $member = User::factory()->create();
 
@@ -78,9 +78,9 @@ it('lists a brand role with its members on the index', function (): void {
 });
 
 it('assigns a brand role to a user referenced by ULID', function (): void {
-    [, $admin] = rolesOperator();
+    [$operator, $admin] = rolesOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $role = brandRole($brand->id);
     $member = User::factory()->create();
 
@@ -105,9 +105,9 @@ it('assigns a brand role to a user referenced by ULID', function (): void {
 });
 
 it('revokes a brand role from a user', function (): void {
-    [, $admin] = rolesOperator();
+    [$operator, $admin] = rolesOperator();
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $role = brandRole($brand->id);
     $member = User::factory()->create();
 
@@ -132,9 +132,9 @@ it('revokes a brand role from a user', function (): void {
 });
 
 it('403s role assignment without the manage-roles capability', function (): void {
-    [, $admin] = rolesOperator(['platform.access-admin']);
+    [$operator, $admin] = rolesOperator(['platform.access-admin']);
 
-    $brand = $this->withBrand();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $role = brandRole($brand->id);
 
     $this->actingAs($admin)
@@ -146,12 +146,13 @@ it('403s role assignment without the manage-roles capability', function (): void
 });
 
 it('defaults the brand to the console selection when the page carries none', function (): void {
-    [, $admin] = rolesOperator();
+    [$operator, $admin] = rolesOperator();
 
-    // Named so the alphabetical fallback is deterministic: the suite's own
-    // brand would otherwise sort at random against the selected one.
-    $this->withBrand()->forceFill(['name' => 'Aardvark Brand'])->save();
-    $selected = Brand::factory()->create(['name' => 'Zeta Brand']);
+    // Named so the alphabetical fallback is deterministic. Both belong to
+    // the operator: the console selection and the roles page only take
+    // brands in the user's scope (#163).
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Aardvark Brand']));
+    $selected = Brand::factory()->for($operator)->create(['name' => 'Zeta Brand']);
 
     $this->actingAs($admin)
         ->get('http://admin.roles.test/admin/roles')
@@ -178,8 +179,8 @@ it('defaults the brand to the console selection when the page carries none', fun
 });
 
 it('tells the operator which roles are module defaults and which they have edited', function (): void {
-    [, $admin] = rolesOperator();
-    $brand = Brand::factory()->create(['slug' => 'ra-defaults']);
+    [$operator, $admin] = rolesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ra-defaults']);
     Role::query()->create(['name' => 'Registration Desk', 'guard_name' => 'web', 'brand_id' => $brand->getKey(), 'default_key' => 'registration.desk']);
     Role::query()->create(['name' => 'Our Editors', 'guard_name' => 'web', 'brand_id' => $brand->getKey(), 'default_key' => 'content.editor', 'customized_at' => now()]);
 
@@ -191,4 +192,69 @@ it('tells the operator which roles are module defaults and which they have edite
                 ->and($roles['Registration Desk']['customized'])->toBeFalse()
                 ->and($roles['Our Editors']['customized'])->toBeTrue();
         });
+});
+
+it('lists only the brands the user may see, plus the operator scope for operator users', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-a', 'name' => 'RL A']);
+    Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'rl-foreign']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.roles.test/admin/roles')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands.0.id', $a->getKey())
+            ->where('brands.1.operator', true));
+});
+
+it('404s a brand user editing another brand\'s role', function (): void {
+    [$operator] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-mine']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-theirs']);
+    $theirs = brandRole($b->getKey());
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.manage-roles']);
+
+    $this->actingAs($user)->get("http://admin.roles.test/admin/roles/{$theirs->getKey()}/edit")->assertNotFound();
+});
+
+it('creates a brand role with console entry pre-granted', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-entry']);
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles', ['brand_id' => $a->getKey(), 'name' => 'Door'])
+        ->assertRedirect();
+
+    expect(Role::query()->where('brand_id', $a->getKey())->where('name', 'Door')->first()?->hasPermissionTo('platform.access-admin'))->toBeTrue();
+});
+
+it('offers a brand role only the brand-grantable catalogue', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-cat']);
+    $role = brandRole($a->getKey());
+
+    $this->actingAs($admin)
+        ->get("http://admin.roles.test/admin/roles/{$role->getKey()}/edit")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('operatorScope', false)
+            ->where('consoleEntry', 'platform.access-admin')
+            ->where('catalog', fn ($groups) => ! collect($groups)->flatMap(fn ($g) => $g['permissions'])->contains('platform.manage-operator')));
+});
+
+it('lets an operator user create an operator-scope role, starting empty', function (): void {
+    [$operator, $admin] = rolesOperator();
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles', ['brand_id' => $operator->getKey(), 'name' => 'Finance'])
+        ->assertRedirect();
+
+    expect(Role::query()->where('brand_id', $operator->getKey())->where('name', 'Finance')->sole()->permissions)->toBeEmpty();
+});
+
+it('404s creating a role for a brand outside the scope', function (): void {
+    [, $admin] = rolesOperator();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'rl-out']);
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles', ['brand_id' => $foreign->getKey(), 'name' => 'Door'])
+        ->assertNotFound();
 });

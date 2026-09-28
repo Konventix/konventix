@@ -132,7 +132,7 @@ it('resolves two brands to two different buckets in one process', function (): v
  */
 function storageSettingsAdmin(array $permissions = ['platform.access-admin', 'platform.manage-storage-settings']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.storage.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

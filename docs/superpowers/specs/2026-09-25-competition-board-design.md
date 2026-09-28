@@ -1,0 +1,326 @@
+# The Competition Board: planning and running an event's tournament programme (#117)
+
+Date: 2026-09-25. Status: approved design (operator decisions 2026-09-25, recorded in §12). Not yet planned; release placement is the operator's 26.10 decision (post-1.0 as scoped on 2026-09-22).
+Issue: #117 (Competition Board). Touchpoints, not scope: #179 (GameOps consolidation, §8), #116 (match chats), #106 (timetable, shipped as Agenda).
+Touches: Competition (owner), Agenda (a flag and a read model), Event (nothing; two more fields projected from events it already emits), Messaging (one template), GameOps (one listener, later).
+Decisions this rests on: ADR-0003 (module activation), ADR-0004 (events and published APIs are the only coupling), ADR-0008 (semantic tokens), ADR-0009 (typed Data), ADR-0013 (capabilities), ADR-0014 (ULIDs, no cross-module FKs), ADR-0015 (an Action per write), ADR-0021 (Reverb), ADR-0024 (disciplines), ADR-0027 (event time is wall clock plus zone), ADR-0029 (operator console), ADR-0038 (unsaved-changes guard), ADR-0055 (console owes keyboard reachability and contrast), ADR-0059 (metrics and alerts), ADR-0062 (the discipline is the source of contest defaults), ADR-0068 (locales), D-CMP-15..25 (`2026-09-18-competition-design.md`), D-AGD-01..09 (`2026-09-23-timetable-design.md`).
+
+Predecessor material read for this design: LanCore's `competition-board.md` (the full vision: backwards mapping, slack triple, breaks, scoring, locks, Play Next), its SRS COMP-SCH-001..010 (what was built: stage schedules, a match-count estimator, a conflict detector, a three-column Gantt with Reverb), and `docs/inventory/competition-gameops.md`. This design takes the forward-projected shape LanCore built, adds the live reconciliation and the per-person layer the vision described, and drops backwards mapping, slack triples and locks.
+
+---
+
+## 1. Goal
+
+The Competition Board is the competition orga team's main tool before and during an event: one row per competition, one block per stage, the rounds inside, laid over the event's hours with the non-playing time drawn in. Before the event the organizer places the blocks from experience and sees whether the programme fits between the first match on Friday night and the hard end on Sunday morning. During the event the blocks fill from the results as they land, the projection sharpens, and the board answers the two questions the orga actually has: **how far behind are we**, and **who do we have to ask to play**. Slack ahead means the orga can relax; slack gone means the board names the stage, the round, the match and the person.
+
+The constraint the design serves is SXLAN's: doors Friday 18:00, first matches around 22:00, every competition finished by Sunday 10:00, a night in between, and 15 to 30 competitions with a median multi-competition player in five to seven of them. Match length is not the variable. The gaps are: people playing another competition, attending a programme item, sleeping, hanging around. The board measures the gaps.
+
+## 2. Facts the design rests on
+
+Verified 2026-09-25 on `develop` (469681c2) and in `worktrees/competition`.
+
+- **Scheduling today (D-CMP-21).** `competitions.starts_at` is an instant; a match carries `scheduled_at`, set by `ScheduleMatch` (one match) or `ScheduleRound` (every open match of a `(bracket, round)` at one instant). Both write `scheduled` / `rescheduled` history rows; `ScheduleMatch::announce()` emits `MatchScheduled` only once a timed match has both sides. The desk's `MatchBoard.vue` leaves later rounds empty "because only the desk knows how long the one before will run (the estimator is #117)". Nothing estimates anything.
+- **No competition has an end.** There is no deadline column and no planned duration anywhere. Agenda renders a competition as an open-ended block (D-AGD-03: "the end is computed later (#117's estimator)").
+- **`MatchState::Live` exists and nothing sets it.** A match goes `pending` → `scheduled` → `finished`. There is no `started_at`; `finished_at` exists. `MatchHistoryKind` already has `session_live` and `session_failed` for GameOps, unwritten.
+- **Best-of and maps.** Every bracket format's typed settings carry `best_of` (default 1). A finished match stores one score per slot, so a Bo3 recorded 2:1 already says three maps were played.
+- **Disciplines** carry `avg_match_minutes` (default 30), `team_size`, `allow_draws`, `requires_linked_provider` (ADR-0062). No min or max.
+- **Stages.** `stages` has `sequence`, `format`, typed `settings`, `entry_source` (`signup` default), `advance_count` (nullable) and the `SeedSource` seam (`SignupField`, `RandomSeedSource`, `ManualSeedSource`). The console creates exactly one stage per competition; §7.3 says "modelled now, built later", and §14 records that "what 'the previous stage is done' means is not decided".
+- **The generators are pure** (`Brackets/Formats/*Generator.php`) and run on any list of entrants; the standings calculators likewise.
+- **Event summary.** `competition_event_summaries` carries `event_id, slug, name, state, timezone`, projected from `EventCreated` / `EventRescheduled` / the lifecycle events; `event:replay-details --with-state` backfills it. `EventCreated` and `EventRescheduled` both carry start, end and timezone. The summary does not store the times.
+- **Console patterns.** Admin routes in `routes/admin/competition.php` on the operator host; the competitions index takes its event from `ConsoleSelection` and `ConsoleEventSources`; navigation through `NavigationRegistry` with `NavigationItem::AREA_ADMIN`; every admin controller checks `OperatorContext` (cross-operator 404). Desk components live in `resources/js/components/admin/desk/` (`MatchBoard`, `ResultDialog`, `ScheduleMatchDialog`, `SeedingPanel`, `VerificationQueue`, `DisputeList`); the bracket renderer in `components/bracket/` (`BracketView`, `BracketCanvas`, `BracketTable`).
+- **Notices.** `Actions\Concerns\NotifiesRosterMembers` calls Messaging's published `SendMessage` API after commit, gated on the module, one message per user, failures logged. Templates are keyed strings; participant copy is German (ADR-0001, ADR-0068).
+- **Agenda's contract out.** `AgendaItemPublished(agendaItemId, eventId, brandId, title, startsAt?, endsAt?)`, `AgendaItemRescheduled(…, startsAt?, endsAt?)`, `AgendaItemCancelled(…, reason?)`. Nothing consumes them. Agenda's competition read model (`agenda_competitions`) is projected from `CompetitionPublished` / `CompetitionRescheduled` / `CompetitionAnnounced`, ungated since #331.
+- **Cache.** `CACHE_STORE=redis` (Valkey); precedents `Platform\Hub\HubLayoutResolver`, `Support\Queries\KnownIssues`, `Admission\Actions\ProjectEventPresence`.
+- **Reverb.** Community's `ShoutboxMessagePosted` / `BroadcastToRoom` are the broadcast precedent; its card refetches a JSON endpoint on the ping and catches up on reconnect.
+- **Capabilities and roles (D-CMP-23).** `ViewCompetitions`, `ManageCompetitions`, `ManageDisciplines`, `ManageEntrants`, `ViewEntrantContacts`, `CheckInEntrants`, `RecordResults`, `CorrectResults`, `ManageSchedule`. Tournament Desk = View, CheckIn, Record, ManageSchedule; Tournament Admin adds the rest.
+
+## 3. Decisions at a glance
+
+| ID | Decision | Section |
+|---|---|---|
+| D-CMP-26 | **Forward projection only.** A competition keeps its fixed `starts_at`; the board projects each stage's end forward from an organizer's estimate and reconciles it live from match data. No backwards mapping, no slack triple, no locks. | §4, §5 |
+| D-CMP-27 | **Row = competition, block = stage, rounds inside the block.** Progress per block is two-dimensional: work done in best-of-aware map units, and dispersion across the bracket. | §5 |
+| D-CMP-28 | **Non-progressing time is modelled as pauses**, `stop` or `slow`, owned by Competition per event, entered on the board or projected from a flagged Agenda item. Signup and check-in windows are drawn as phases on the row. | §4.2, §8 |
+| D-CMP-29 | **A match is started by a person or a handler**: a side member, the desk or the board, or later GameOps' `MatchSessionLive`. `started_at` and `MatchState::Live` come from `StartMatch`; nothing is inferred for calibration. | §4.4 |
+| D-CMP-30 | **The board controls; the desk stays.** The board's modals offer the desk's match actions plus the call to play; the desk remains the surface without the visualization. | §7 |
+| D-CMP-31 | **The per-person layer is in scope**: blocking per block, a participant lens, and demand and collision rows. It ships last. | §5.3, §5.4, §11 |
+| D-CMP-32 | **Pure projector, cached per event, pinged over Reverb.** Persisted state is what the organizer decides plus `started_at`; everything shown is computed, remembered in the cache, and forgotten by the listeners that broadcast the change. | §5, §6 |
+| D-CMP-33 | **Loose coupling with Agenda in both directions**: Agenda flags an item as a pause and Competition projects it; Competition emits `CompetitionEndProjected` and Agenda closes its block. Either module may be off. | §8 |
+| D-CMP-34 | **Multi-stage competitions are built now**, with "a stage is done when every match is settled and standings are calculated, or a leaderboard is closed" as the §7.3 answer. | §9.3 |
+| D-CMP-35 | **Slack is measured against `must_finish_by`**, a nullable per-competition deadline defaulting to the event's end. | §4.3, §5.2 |
+| D-CMP-36 | **No accessible table alternative for the Gantt.** ADR-0055 point 1 applies: the console owes keyboard reachability and contrast, which DOM/SVG on semantic tokens provides; no assistive-technology run is owed. | §7.5 |
+
+## 4. The model
+
+All tables `BelongsToBrand`, ULIDs, no cross-module FKs. Migrations are additive.
+
+### 4.1 `competition_stage_plans`
+
+```
+id, brand_id, stage_id (FK within module, unique)
+planned_starts_at timestamptz nullable   -- null: first stage → competitions.starts_at;
+                                         --       later stage → previous stage's projected end
+turnaround_minutes smallint              -- per round: from "playable" to "last result", gaps included
+reserve_minutes smallint                 -- per round, on top of the turnaround
+entrant_count_override smallint nullable -- before the draw, when max_entrants is not the truth
+leaderboard_minutes smallint nullable    -- a leaderboard stage has no rounds; this is its duration
+calibrate boolean default true           -- apply the actual/planned ratio to remaining rounds (§5.2)
+round_overrides json                     -- typed RoundOverrides: {"<bracket|round>": {turnaround, reserve}}
+notes text nullable
+timestamps
+```
+
+A plan row is created with its stage (defaults from §4.5) so the board never meets a stage without one; `competition:board-backfill-plans` creates rows for stages that predate the table. `turnaround_minutes` is the organizer's experience number and the design's central input: how long a round of this format at this event takes from the moment its matches can be played until the last of them is in, waiting and wandering included. Match length is inside it, not beside it.
+
+### 4.2 `competition_pauses`
+
+```
+id, brand_id, event_id (plain ulid)
+label string
+starts_at timestamptz, ends_at timestamptz   (ends_at > starts_at, check constraint)
+kind enum(stop|slow)
+slow_factor decimal(3,2) nullable            -- required for slow, 0.05..0.95; the night at 0.30
+agenda_item_id ulid nullable unique          -- set when projected from Agenda (§8.2)
+timestamps
+index (event_id, starts_at)
+```
+
+`stop`: no round progresses inside the window (a quiz, an all-visitor PUBG session, the opening). `slow`: rounds progress at `slow_factor` of their pace (the night: matches happen at the participants' own gusto). Pauses are event-wide; a per-competition exemption is not built (a competition the orga wants to keep going through a stop window is planned around it by hand).
+
+### 4.3 `competitions.must_finish_by`
+
+Nullable instant. Null means the event's end from the event summary. Set on the competition form (`ManageCompetitions`). The board reads it for slack (§5.2) and nothing else; the lifecycle does not enforce it.
+
+Beside it, `competitions.projected_ends_at_announced` (nullable instant) remembers the last projected end told to the outside through `CompetitionEndProjected` (§8.3).
+
+### 4.4 `competition_matches.started_at` and `StartMatch`
+
+`started_at timestamptz nullable`. `Actions\StartMatch` moves a `scheduled` (or `pending` with both sides, when the desk starts an untimed match) match to `Live`, sets `started_at`, writes a `started` history row (new `MatchHistoryKind::Started`; `session_live` stays GameOps' own kind and is written beside it when the handler is the starter) and forgets the board cache (§6). Refused for a bye, an empty slot, a finished or cancelled match, a disputed match, and outside `SignupClosed`/`Running`. Callers: `TournamentDeskController::start` and the board's Tree tab (`ManageSchedule`); `MatchPageController::start` for a member of either side (the page's existing side rule, `throttle:competition-participant`); later a GameOps listener on `MatchSessionLive` (§8.4). Starting twice is a no-op, not an error: two sides pressing the button at once is the normal case.
+
+`RecordMatchResult` and `RecordResultAtDesk` accept a match that was never started (a result is a result) and leave `started_at` null; such a match contributes no measured duration.
+
+### 4.5 Defaults
+
+Turnaround and reserve defaults per format and round position, brand-independent, in `Board\Estimation\TurnaroundDefaults` (a pure class, the predecessor's `RoundDurationDefaults` re-read as turnaround rather than duration):
+
+| Format | Early rounds | Quarter-final | Semi-final | Final |
+|---|---|---|---|---|
+| Single / double elimination | 45 + 10 | 55 + 10 | 65 + 15 | 75 + 20 |
+| Swiss | 50 + 10 (flat) | | | |
+| Round robin, group stage | 45 + 10 (flat) | | | |
+
+Minutes as turnaround + reserve. Double elimination's losers' rounds take the winners' defaults by distance from their own final. A plan row is created with the format's flat values; the per-position table is applied by the estimator when no override exists. These numbers are starting points for a brand's first event, and the organizer overwrites them on the block; a later "learned defaults per discipline" is deliberately not built here (ADR-0062: better numbers are accepted into the discipline by an organizer, never written by a machine).
+
+The discipline's `avg_match_minutes` is read as **minutes per map**. Expected maps per match by `best_of`: 1 → 1, 3 → 2.5, 5 → 4, 7 → 5.5 (the statistical expectation between two even sides, as the predecessor used); an odd `best_of` outside the table takes `(n + 1) / 2 + (n − 1) / 4`.
+
+## 5. The projection
+
+`Board\BoardProjection::for(eventId)` builds one `BoardData` (typed, ADR-0009) from the module's own tables: competitions and their summary row, stages and plans, matches and slots, entrants, teams and members, participant profiles, pauses. Every number below comes from a pure calculator under `Board\` with an array-in, value-out signature and no facade, tested like the generators (§10).
+
+### 5.1 The estimate per stage (`Board\Estimation\StageEstimator`)
+
+Inputs: format and settings (`best_of`), the entrant count, the discipline's minutes per map, the plan row, the event's pauses, and the stage's anchor (its planned start or, when null, the previous stage's projected end or the competition's `starts_at`).
+
+**Entrant count**, in order: the drawn matches when the stage is drawn (the truth); `entrant_count_override`; for the first stage, ready entrants (registered and, for a check-in competition, checked in) once signup is closed, else `max_entrants`, else the count of registered entrants, else 8; for a later stage, the previous stage's `advance_count`.
+
+**Round shape.** The estimator runs the stage's pure generator on placeholder entrants and counts matches per `(bracket, round)`, byes excluded. The estimate and the draw therefore never disagree on how many rounds exist or how many matches each holds. Swiss, which pairs one round at a time, gets `ceil(log2 n)` rounds of `floor(n / 2)` matches from `SwissGenerator`'s own round rule. A leaderboard stage has no rounds and takes `leaderboard_minutes`.
+
+**Per round**: match count, expected maps, `play_minutes = maps × minutes_per_map`, `turnaround` and `reserve` from the override, else the defaults table, floored at `play_minutes` (a turnaround shorter than the play time is a typo). The three whisker values #117 asked for are derived, not typed: low = `play_minutes`, box = `turnaround`, high = `turnaround + reserve`.
+
+**Laying out.** Rounds run end to end from the anchor, each occupying `turnaround + reserve` of *progress time*. Progress time is mapped onto wall-clock time through the pauses: inside a `stop` window the clock advances and progress does not; inside a `slow` window one minute of progress costs `1 / slow_factor` minutes of clock. A round that starts inside a stop window starts at its end. The result per round is `planned_starts_at` / `planned_ends_at`; per stage the planned window is the first start to the last end.
+
+### 5.2 Reconciliation (`Board\Reconciliation\StageReconciler`)
+
+Runs on the estimate and the stage's actual matches; produces the projected window and per-round actuals.
+
+- A **finished round** (every match settled, byes and cancellations included) takes its actual span: from the earliest `started_at` (else `scheduled_at`, else the previous round's end) to the latest `finished_at`. Its planned span is kept beside it for the drift display.
+- The **current round** (the earliest round with an open match) projects its end as the later of its planned end (shifted by the accumulated delay) and `now + remaining_share × turnaround`, where `remaining_share` is the unfinished fraction of its expected maps. A projected end is never earlier than now while a match is open.
+- **Later rounds** slide by the accumulated delay, re-laid through the pauses from the current round's projected end.
+- **Calibration.** Per competition, the ratio of actual to planned turnaround over its finished rounds (map-weighted), clamped to `[0.5, 2.5]`, multiplies the remaining rounds' turnarounds. On by default; the Plan tab shows the factor and lets the organizer pin it to 1 (`calibrate: false` on the plan row, §4.1).
+- A stage that has not started keeps its estimate, anchored to the previous stage's projected end.
+
+The plan is never rewritten by the engine. Only the projection moves.
+
+### 5.3 Metrics per block, row and person
+
+**Per block (stage).**
+
+- *Windows:* planned and projected, both returned; the drift is `projected_end − planned_end`.
+- *Work done:* `maps_played / maps_expected`. A finished match counts the sum of its slot scores (a forfeit or a 1:0 walkover counts one map); a live match counts half its expected maps; open matches zero; byes nothing on either side.
+- *Dispersion:* `left` = the earliest round with an open match, `right` = the deepest round with a finished match; `dispersion = (right − left) / max(1, rounds − 1)`, clamped to `[0, 1]`. Returned with the two round labels so the box-plot markers can be drawn at their positions.
+- *Blocking:* over the block's open matches whose sides are both known, the share whose entrant rosters include a person who is currently live, or due (`scheduled_at ≤ now`, not finished), in a match of **another** competition; plus `entrants_elsewhere`, the count of the block's active entrants with such a person. Drives the fill colour.
+- *Status:* `not_started`, `running`, `stalled`, `done`. Stalled: open matches exist, no pause is active, and `now − last_result_at > 1.5 × turnaround` (or `> 1.5 × turnaround` since the round became playable when it has no result yet).
+
+**Per competition (row).**
+
+- *Slack:* `must_finish_by (or event end) − projected end of the last stage`, signed minutes. States: `ahead` (slack ≥ remaining reserves + 60 min), `on_track` (≥ remaining reserves), `behind` (≥ 0), `critical` (< 0). "Remaining reserves" is the sum of `reserve` over unfinished rounds.
+- *Phases:* `signup_open` (`signup_opens_at`..`signup_closes_at`), `signup_closed` (..first stage start), `check_in` (`check_in_opens_minutes_before` before `starts_at`..`starts_at`), each with its instants for the thin bands.
+
+**Per person (the lens).** For every person on the roster of any entrant of the event's competitions: `open_matches` (both sides known and `pending`, `scheduled` or `live`) across competitions with competition, stage, round and the other side; `live_match`; `next_up` (the earliest by `scheduled_at`, then round); `load` = the number of open matches playable now (its round is the current round of its stage); `blocks` = the number of distinct stages waiting on them. Sorted by `load`, then `blocks`. Names through `ParticipantProfile`, never Identity.
+
+### 5.4 Demand rows (`Board\Demand\DemandSlicer`)
+
+The event window is cut into boxes (`box_minutes`, 30 by default, a query parameter of 15/30/60). For each planned-or-projected round that is not finished, its expected participant-minutes (`matches × sides × team_size × turnaround`) are spread evenly over its projected window; the sum per box is `demand`. A stop pause zeroes a box, a slow pause multiplies it by the factor. For collisions: for each person, the projected round windows of their open matches; where two overlap, the overlap minutes are `collision`; per box `collision_factor = collision / max(1, demand)`. Finished work contributes nothing: the rows show what is still to be played.
+
+## 6. Freshness: cache, listeners, broadcast, tick
+
+- `BoardProjection::for()` is wrapped in `Cache::remember("competition:board:{eventId}", 300 s)`. The five-minute floor exists because stalled, due and slack move with the clock, not only with events.
+- **Forget and ping.** One listener class, `Board\Listeners\RefreshBoard`, registered for: `MatchScheduled` (internal dispatch), `MatchStarted` (new internal event from `StartMatch`), `MatchFinished`, `MatchResultCorrected`, `MatchCancelled` (when it exists), `EntrantRegistered` / withdrawn / disqualified / checked-in, `CompetitionPublished` / `Rescheduled` / lifecycle transitions, the plan and pause Actions, `StageGenerated` / reset, and `ProjectAgendaPause`. It forgets the key and broadcasts `CompetitionBoardChanged(eventId, version)` on the private channel `competition-board.{eventId}`, authorised by `ViewCompetitions` plus `OperatorContext`. The version is `now()->getTimestampMs()`; the client refetches when it sees a version newer than its own.
+- **The page** loads `BoardData` as an Inertia prop and refetches `GET admin/competitions/board/data?event=…&box=…` (JSON, the same Data) on the ping; without a socket it polls every 60 s. On reconnect it refetches once.
+- **The tick.** `competition:board-tick`, scheduled every five minutes, for every event whose summary state is live and whose competitions are not all finished: recomputes the projection (warming the cache), emits `CompetitionEndProjected` where the projected end moved by more than 15 minutes since the last emission (§8.3), and refreshes the gauges (§9.5). It is a command so it can be run by hand in a test.
+
+## 7. The surface
+
+### 7.1 Placement and access
+
+`GET admin/competitions/board` (`admin.competitions.board`), `routes/admin/competition.php`, operator host, behind `ViewCompetitions`, the module gate and `OperatorContext`. Event from `ConsoleSelection` as on the competitions index, with `?event=` as the explicit filter. Navigation entry "Competition board" in `AREA_ADMIN`, ordered after "Competitions". All writes are Actions behind `ManageSchedule` except `must_finish_by` (`ManageCompetitions`, on the competition form) and the match actions, which keep the desk's capabilities. Pages and components stay under ~300 lines; one `Data` object per endpoint with generated TS types; Wayfinder routes.
+
+### 7.2 Layout
+
+Three regions.
+
+**Left column, per row:** discipline icon, competition name (link to its desk), status badge, and the slack chip (`+1:42` / `−0:18` on the four states' tokens).
+
+**Timeline:** from the event's start to its end (event summary), rendered on the event's wall clock, day boundaries labelled. Zoom: whole event, one day, six hours; horizontal scroll; the visible range is kept in the URL hash so a reload lands where the orga was. Pauses as vertical bands across all rows: stop hatched, slow lighter, labelled at the top. The now cursor as a vertical line with the current time. A row begins with its thin phase bands (signup open, closed, check-in) and then one block per stage, in sequence.
+
+**A block** draws the planned window as an outline and the projected window as a fill; the fill's height is work done; the fill colour follows the blocking ramp (a neutral token through warning to danger, ADR-0008 tokens, never palette values); inside it the two dispersion markers as a box-plot pair (left marker at the earliest open round's position, right marker at the deepest finished round's) joined by a line; a badge in the corner when `stalled` or the row is `critical`; the whiskers only on hover, as a thin line under the block from `play_minutes` to `turnaround + reserve`. A leaderboard block has no markers and shows verified entries over expected.
+
+**Bottom rows:** the demand curve (bars per box) and the collision strip (a heat strip per box) on the same axis.
+
+**Right drawer:** the participant lens (§5.3), collapsed by default, a person expands to their open matches, each a link that opens the block modal on its Tree tab with the match focused.
+
+### 7.3 Interactions
+
+- **Drag a block** horizontally to set `planned_starts_at` (snapped to 5 minutes). **Drag its right edge** to scale the stage's turnarounds and reserves proportionally to the new width, writing per-round overrides (the predecessor's scale-to-minutes rule, minimum `play_minutes`). Both are `UpdateStagePlan`; both run through the unsaved-changes guard (ADR-0038) as a pending change with Save / Discard, not a write per pixel. A drag shows a tooltip with the new start and end.
+- **Hover a block:** the tooltip with rounds, planned and projected windows, work done, dispersion, blocking, the calibration factor.
+- **Click a block:** the block modal (§7.4).
+- **Click the axis** (or the "Pauses" button): the pause editor, a list with add, edit, delete for hand-entered pauses; an Agenda-sourced pause shows the item's title and a link to the programme editor and is not editable here.
+- **Right column of the row header:** a link to the desk, and the "must finish by" value (read-only; edited on the form).
+
+### 7.4 The block modal
+
+Four tabs; the modal keeps its tab in the URL query.
+
+- **Plan.** `planned_starts_at` (empty = follows), `turnaround_minutes`, `reserve_minutes`, `entrant_count_override`, `calibrate`, `notes`, and the per-round table: round label, matches, expected maps, play minutes, turnaround, reserve (each editable as an override, with a "reset" per row), planned window, projected window, actual span when known. A button **Apply plan to round** per open round runs `ScheduleRound` at the round's planned (or projected, the orga chooses) start, which is the only path from the plan into `scheduled_at` and therefore into `MatchScheduled`.
+- **Tree.** `BracketView` (canvas and table as on the desk) with matches marked `live`, `next up` (current round, both sides known, not started) and `blocked` (a side has a person live elsewhere); per match the desk's dialogs: start (`StartMatch`), schedule (`ScheduleMatchDialog`), record / correct / resolve (`ResultDialog`), and check-in of a side. A leaderboard stage shows `VerificationQueue` instead.
+- **People.** The block's active entrants with their rosters, each person's current whereabouts (live in X / due in Y / free), and the count of matches they hold up here.
+- **Call to play.** One button per open round and one for the block: "Ask them to play". Sends the notice (§8.5) to the members of every side of every open match in scope; shows the last call's time per round and disables the button for 15 minutes after it. When Messaging is off the tab says so and the button is absent.
+
+### 7.5 What the surface does not do (D-CMP-36)
+
+No table alternative to the Gantt, no screen-reader narrative of the timeline. Blocks are DOM/SVG elements with `tabindex`, a name ("CS2 Cup, Playoffs") and a description (state, slack, work done) so the modal is reachable by keyboard; contrast comes from the token pairs ADR-0008 guards. The board is a desktop tool; below ~1024 px it shows the row list with slack chips and the block modals only.
+
+Console copy is English in Competition's catalog (ADR-0068). The participant-facing notice (§8.5) is German.
+
+## 8. Contracts
+
+### 8.1 Event, in
+
+`competition_event_summaries` gains `starts_at` and `ends_at` (wall clock, interpreted with the row's `timezone`, ADR-0027). `ProjectEventSummary` writes them from `EventCreated` and `EventRescheduled`, which already carry them. `event:replay-details --with-state` backfills; added to operations.md's post-rollout list.
+
+### 8.2 Agenda, in: the pause flag
+
+- `agenda_items.competition_pause` string(8) nullable (`stop` | `slow`) and `competition_pause_factor` decimal(3,2) nullable; set in the programme editor as a select on the item form ("Pauses tournaments: no / fully / slows them (factor)"). Only a published item with both times set can carry the flag (a check in the Action; the open-ended shapes cannot bound a pause).
+- `AgendaItemPublished` and `AgendaItemRescheduled` gain `competitionPause` (`?string`) and `competitionPauseFactor` (`?float`). `AgendaItemCancelled` is unchanged. Agenda's SPEC and the timetable design §7 table are amended.
+- Competition's `Listeners\ProjectAgendaPause`, **ungated** (a brand that switches Competition on later finds its pauses in place, the #331 precedent), upserts `competition_pauses` on `agenda_item_id` with the item's title, times and kind; a reschedule updates; a cancel, or a publish/reschedule without the flag, deletes.
+- Agenda gains `agenda:announce-items`, a projection-only backfill on the `competition:announce-competitions` pattern: it emits `AgendaItemAnnounced(agendaItemId, eventId, brandId, title, startsAt, endsAt, competitionPause, competitionPauseFactor, published)` for every item; only `ProjectAgendaPause` listens; added to operations.md's post-rollout list.
+
+### 8.3 Agenda, out: `CompetitionEndProjected`
+
+New contract event in Competition's SPEC table:
+
+| Event | Emitted when | Payload |
+|---|---|---|
+| `CompetitionEndProjected` | A plan or pause write changes a published competition's projected end, and by the tick when reconciliation has moved it by more than 15 minutes since the last emission | `competition_id`, `event_id`, `brand_id`, `planned_ends_at`, `projected_ends_at`, `at` |
+
+`competition_stage_plans` is not where the last emission lives; `competitions.projected_ends_at_announced` (nullable instant) is, so the threshold is checked against what was last told, not against the previous computation. Agenda's `ProjectCompetition` listener writes `agenda_competitions.ends_at` from `projected_ends_at` and the public programme closes the block (D-AGD-03 delivered). `CompetitionRescheduled` keeps its meaning (the start moved).
+
+### 8.4 GameOps
+
+Nothing is built for GameOps here. Three things are fixed so #179 and the 0.10 GameOps spec can rely on them:
+
+1. `MatchSessionLive` will be consumed by a Competition listener that calls `StartMatch` with the session's `started_at`, writing `session_live` beside `started`. A match started by hand before the session comes up is left alone.
+2. The plan never emits `MatchScheduled`. Only **Apply plan to round** (`ScheduleRound`) does, and it announces exactly as today.
+3. `MatchSessionFailed` and `SessionUnhealthy` will show as a badge on the match in the Tree tab and count the match as blocked; the board reserves the field (`DeskMatchData.sessionState`, nullable) and writes nothing to it now.
+
+### 8.5 Messaging: the call to play
+
+Through `NotifiesRosterMembers` (published API, after commit, module-gated), template key `competition.call-to-play`, payload `EntrantNoticeData` extended with `roundLabel` and `opponentName`, topic and channels as the "scheduled" notice; German copy in the spirit of "Ihr seid dran: {competition}, {round} gegen {opponent}. Bitte meldet euch am Turnier-Desk oder startet das Match." `Actions\CallToPlay(stage, ?bracket, ?round, issuedBy)` writes `competition_play_calls` (`id, brand_id, stage_id, bracket, round nullable, issued_by nullable, issued_at`) for the 15-minute limit and the display, and refuses inside the window.
+
+## 9. Capabilities, activation, multi-stage, time, GDPR, observability
+
+### 9.1 Capabilities and roles
+
+No new capability. `ViewCompetitions`: the page, the JSON endpoint, the channel. `ManageSchedule`: `UpdateStagePlan`, `CreatePause` / `UpdatePause` / `DeletePause`, `CallToPlay`, `StartMatch` from desk or board, **Apply plan to round**. `ManageCompetitions`: `must_finish_by`, the second stage (§9.3). Match actions in the Tree tab: exactly the desk's. The Tournament Desk role runs the board; corrections stay with the Tournament Admin.
+
+### 9.2 Activation (ADR-0003)
+
+Pennant `competition` at every enforcement point: route, navigation, JSON endpoint, channel authorisation, the tick (skips brands with the module off), `CallToPlay`. `ProjectAgendaPause` is ungated (§8.2). Agenda's flag exists regardless of Competition.
+
+### 9.3 Multi-stage, built now (D-CMP-34)
+
+The competition form gains **Add stage**: format, typed settings, `entry_source` (`previous_stage` or `signup`), `advance_count`; stages are ordered by `sequence` and a stage may be removed while undrawn. The §7.3 answer, recorded as a dated §14 entry in the competition design: **a stage is done** when every one of its matches is `finished` or `cancelled` and `CalculateStandings` has run for it, or, for a leaderboard, when the organizer closes it (`CloseLeaderboardStage`, a new Action, behind `ManageSchedule`). The next stage's draw becomes available then; its `SeedSource` is the previous stage's standings top `advance_count`. `StartCompetition` requires the **first** stage drawn; `FinishCompetition` (automatic) fires on the **last** stage's completion. `GuardsCompetitionLifecycle`'s "first result" reading for redraws applies per stage. The desk shows a stage switcher when a competition has more than one.
+
+### 9.4 Time and GDPR
+
+Instants throughout; typed and rendered on the event's wall clock through the existing helpers (ADR-0027). `must_finish_by`, pauses and `planned_starts_at` are typed in the event's zone.
+
+Derived data (the lens, demand rows) is never stored. New stored personal references: `started_by` on the `started` history row (inside the existing payload pattern) and `competition_play_calls.issued_by`; `CompetitionGdprHandler` nulls both on erasure and lists both in the export. `ForgetAnonymizedParticipant` also forgets `competition:board:*` for the person's events, because the cached projection holds display names.
+
+### 9.5 Observability (ADR-0059)
+
+Gauges `competition_slack_minutes{brand,competition}` (running competitions only; cardinality is the event's programme) and `competition_stages_stalled{brand}`; counter `competition_calls_to_play_total{brand}`; all refreshed by the tick and on `RefreshBoard`. One alert: `competition_stages_stalled > 0` for 45 minutes → the desk's alert route. Dashboard: a "Tournament programme" panel with slack per running competition and the stalled count. `ObservabilityCoverageTest` extended.
+
+## 10. Testing
+
+**Pure calculators, no database, small array fixtures** like `Brackets/Formats` tests:
+
+- `StageEstimator`: single elimination with 8 and 13 entrants (byes excluded from match counts), double elimination (winners, losers, grand final rounds and their default positions), round robin, group stage, Swiss, leaderboard; best-of map expectations; the whisker triple; a round crossing a stop window starts after it; a slow window stretches by `1 / factor`; the entrant-count ladder in order.
+- `StageReconciler`: a finished round takes its actual span; the current round's projected end is never before now; later rounds slide and re-lay through a pause; the calibration ratio is map-weighted and clamped; `calibrate: false` pins it.
+- Progress and dispersion: the "upper half finished, lower half untouched" case yields 50% work and dispersion 1; a Bo3 2:1 counts three maps; a live match counts half; byes count nothing.
+- Blocking: a person live in another competition blocks the match here; a person due but not live counts as due; the same person twice on one match counts once.
+- The lens: load counts only playable matches; `blocks` counts distinct stages.
+- `DemandSlicer`: spread over boxes; stop zeroes; slow scales; collision minutes for one person in two overlapping rounds; the factor's denominator floor.
+- Slack states at their thresholds.
+
+**Feature tests (Pest, the module's `tests/`):** plan and pause writes need `ManageSchedule` and refuse on `Finished`/`Cancelled`; `StartMatch` from the desk, from a side member, refused for a stranger, for a bye, for a disputed match, idempotent on the second call; `CallToPlay` sends one message per user, refuses inside 15 minutes, does nothing with Messaging off; the board page and JSON endpoint render the typed shape for a seeded event and 404 cross-operator; every `RefreshBoard` trigger forgets the key and broadcasts once (the after-commit rule); `ProjectAgendaPause` on publish, reschedule, cancel and a cleared flag, and while Competition is off; `CompetitionEndProjected` on a plan write, on drift over 15 minutes, not under it; `ProjectEventSummary` writes the times and the replay backfills them; a second stage draws from the first's standings, `Finished` waits for the last stage, `CloseLeaderboardStage`; the tick warms the cache, emits, and refreshes gauges; export and erasure of the two new references; the feature-off short-circuit at every point; `ObservabilityCoverageTest`; `DryRunTest` walks the new admin routes.
+
+**Frontend (Vitest):** the axis math (x for time, time for x, zoom ranges, day labels), the pause-band geometry, the drag payload (snap, proportional scaling, floors), the version comparison on the ping. No browser tests.
+
+## 11. Definition of done and slicing
+
+**Demo seed:** an event with a night `slow` pause and two `stop` pauses, a multi-stage competition (group stage → single-elimination playoffs), three single-stage brackets of different formats, a leaderboard, and rosters that overlap so the lens has something to say.
+
+**Walkthrough:** plan a Friday night for the seeded event and read the slack chips; start the event; finish the upper half of a single-elimination stage and see 50% work with full dispersion; let a turnaround and a half pass and see the block stalled; send a call to play and find the notice in the message log; move a pause and watch the later blocks shift; watch `CompetitionEndProjected` close the block in the public programme. A full board read from cache on the seed in under 100 ms; a cold build in under 500 ms.
+
+**Slices**, each an issue under #117 and its own merge request, in this order:
+
+1. **Foundations.** Event summary times and backfill (§8.1); multi-stage in the console with the §14 amendment and `CloseLeaderboardStage` (§9.3); `StartMatch` at desk and match page (§4.4); `must_finish_by` (§4.3); `competition_stage_plans` and `competition_pauses` with their Actions and defaults (§4.1, §4.2, §4.5); `StageEstimator` and `StageReconciler` (§5.1, §5.2); `CompetitionEndProjected` with its announced marker (§8.3). No page yet beyond the form changes.
+2. **The board.** `BoardProjection` with progress, dispersion, slack, blocking and the phases (§5.3 without the lens); the page, the timeline, blocks, pauses, the now cursor; the Plan, Tree and People tabs and **Apply plan to round**; the pause editor; cache, `RefreshBoard`, the channel, the tick (§6, §7).
+3. **Agenda coupling.** The flag, the payloads, `ProjectAgendaPause`, `agenda:announce-items`, Agenda consuming `CompetitionEndProjected` (§8.2, §8.3).
+4. **People and demand.** The participant lens, the Call-to-play tab with `CallToPlay` and the Messaging template, the demand and collision rows, gauges, alert and dashboard panel (§5.3 lens, §5.4, §8.5, §9.5).
+
+Slices 1 and 2 are the minimum useful at an event. Slice 3 before 4 by operator decision (2026-09-25): the Agenda coupling integrates the board into the event itself, while the per-person layer is the most demanding slice in implementation and compute.
+
+## 12. Decisions recorded (operator, 2026-09-25)
+
+| # | Decision |
+|---|---|
+| 1 | The first iteration is **both** planning and live control, planning first as a shippable slice with the live layer designed in from the start. The board is the competition orga team's main tool. |
+| 2 | **Forward projection only**, reconciled live from the competitions' own data; the orga estimates from experience and the picture sharpens through the event. Signup phases, night breaks, and stop windows (quiz, all-visitor sessions) are part of plan and view. Multi-phase competitions are in scope. |
+| 3 | Pauses are **board-owned and optionally projected from a flagged Agenda item** (option C); Competition and Agenda stay loosely coupled and either may be off. |
+| 4 | **Row = competition, block = stage carrying its rounds**; progress per block is multidimensional (maps played over maps expected, best-of aware; dispersion across the tree with its blocking effect). Details on hover, click and in modals with the live tree. |
+| 5 | A match is **marked started by participants, the orga, or the GameOps match handler**. Match duration is not the problem; the gaps between matches are what the board measures. |
+| 6 | The board offers **plan, observe, nudge and control** (option C); the desk stays as the surface without the visualization. |
+| 7 | The **per-person layer** (blocking, lens, demand and collision rows) is in scope. |
+| 8 | **Approach 1**, the pure projector computed on read, **with the cache** the platform already relies on. |
+| 9 | Sections 1 to 6 approved as presented, with one change: **no accessibility alternative** for the board beyond what ADR-0055 asks of the console. |
+| 10 | **Slices 3 and 4 swapped**: Agenda coupling before the per-person layer. |
+
+## 13. Out of scope
+
+Backwards mapping from a deadline, the slack triple, soft or hard locks, a scoring engine for "what to play next" beyond the lens (the Next Games card stays as it is), a player-facing "Play Next" recommendation, station or hardware capacity, per-competition pause exemptions, learned turnaround defaults written into disciplines, a Round entity in the schema (rounds stay derived from matches and the plan's overrides), the OBS overlay, match chats (#116), GameOps (#114, #115, #179).
+
+## 14. Deviations found during implementation
+
+Appended, never edited into the body.

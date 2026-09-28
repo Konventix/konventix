@@ -20,8 +20,9 @@ use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: disciplines (design §9). What is being contested —
@@ -54,7 +55,7 @@ class DisciplineAdminController
             'kind' => $this->resolveFilters($request, ['kind' => array_column(DisciplineKind::cases(), 'value')])['kind'],
         ];
 
-        $brandNames = Brand::query()->whereIn('id', $this->operatorBrandIds())->pluck('name', 'id');
+        $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($this->operatorBrandIds()));
 
         $disciplines = Discipline::withoutBrandScope()
             ->whereIn('brand_id', $this->operatorBrandIds())
@@ -99,7 +100,7 @@ class DisciplineAdminController
     {
         Gate::authorize(Permission::ManageDisciplines->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
         $discipline = $createDiscipline->handle($brandId, DisciplineData::validateAndCreate($request->all()));
@@ -115,8 +116,7 @@ class DisciplineAdminController
 
         $model = $this->find($discipline);
 
-        /** @var Brand|null $brand */
-        $brand = Brand::query()->whereKey($model->brand_id)->first();
+        $brand = app(ConsoleScope::class)->brand($model->brand_id);
 
         return Inertia::render('admin/disciplines/Edit', [
             'discipline' => [

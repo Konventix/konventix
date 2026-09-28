@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Permissions\PermissionCatalog;
@@ -29,7 +30,7 @@ final class SaveRole
     {
         return DB::transaction(function () use ($brandId, $name, $permissions): Role {
             $this->guardName($brandId, $name, null);
-            $granted = $this->guardPermissions($permissions);
+            $granted = $this->guardPermissions($permissions, $brandId);
 
             $role = Role::query()->create([
                 'name' => $name,
@@ -59,10 +60,14 @@ final class SaveRole
     }
 
     /**
+     * An operator-scope role (its `brand_id` is an operator's id) may hold
+     * anything declared; a brand role never holds an operator-only
+     * capability (#163, D-CON-05).
+     *
      * @param  list<string>  $permissions
      * @return list<Permission>
      */
-    private function guardPermissions(array $permissions): array
+    private function guardPermissions(array $permissions, string $scopeId): array
     {
         $declared = $this->catalog->all();
         $unknown = array_diff($permissions, $declared);
@@ -71,6 +76,16 @@ final class SaveRole
             throw ValidationException::withMessages([
                 'permissions' => __('Unknown capabilities: :capabilities', ['capabilities' => implode(', ', $unknown)]),
             ]);
+        }
+
+        if (! Operator::query()->whereKey($scopeId)->exists()) {
+            $marked = array_intersect($permissions, $this->catalog->operatorOnly());
+
+            if ($marked !== []) {
+                throw ValidationException::withMessages([
+                    'permissions' => __('Operator-only capabilities cannot be granted to a brand role: :capabilities', ['capabilities' => implode(', ', $marked)]),
+                ]);
+            }
         }
 
         return array_map(
@@ -91,7 +106,7 @@ final class SaveRole
     {
         return DB::transaction(function () use ($role, $name, $permissions): Role {
             $this->guardName((string) $role->getAttribute('brand_id'), $name, $role->getKey());
-            $granted = $this->guardPermissions($permissions);
+            $granted = $this->guardPermissions($permissions, (string) $role->getAttribute('brand_id'));
 
             // The operator touched it: from now on `permissions:sync` leaves
             // this row alone (ADR-0045). Stamped on every edit, not only on a

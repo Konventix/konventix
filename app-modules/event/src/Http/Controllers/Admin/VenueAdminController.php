@@ -16,7 +16,8 @@ use Konventix\Event\Enums\Permission;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: brand-owned, reusable venues (ADR-0029). Same
@@ -31,7 +32,7 @@ class VenueAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewVenues->value);
 
@@ -55,9 +56,7 @@ class VenueAdminController
                 'id' => $venue->getKey(),
                 ...VenueData::from($venue)->toArray(),
             ]),
-            'brands' => Brand::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Brand $brand): array => ['id' => $brand->getKey(), 'name' => $brand->name])
-                ->all(),
+            'brands' => $scope->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage),
         ]);
     }
@@ -66,7 +65,7 @@ class VenueAdminController
     {
         Gate::authorize(Permission::ManageVenues->value);
 
-        $brandId = $request->validate(['brand_id' => ['required', 'ulid', 'exists:brands,id']])['brand_id'];
+        $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
         $venue = $createVenue->handle($brandId, VenueData::validateAndCreate($request->all()));
 

@@ -50,10 +50,10 @@
       admitted a second entry of one local day. This changes the server
       door's day on purpose, to the one the device and the hub already read.
 
-- [ ] **Per-brand console desk roles** (ADR-0029): a console capability is
-      resolved against the operator's team, so a brand's own door staff
-      cannot be given the attendee list without operator-wide reach. Tracked
-      with the Einlass role below (#334).
+- [x] **Per-brand console desk roles** (ADR-0029): closed by #163 (Einlass
+      default role `admission.entrance-desk`). Brand roles resolve on the
+      admin host, so a brand's door staff get the attendee list without
+      operator-wide reach.
 
 - [ ] Move `AdmissionCheckedIn` and `CheckInRejected` to `DB::afterCommit()`
       (`.ai/rules/src.md`) as a change of its own. They still fire
@@ -65,15 +65,10 @@
       Not asked for in #329; decide whether reading who is on site should
       leave a trace.
 
-- [ ] The **Einlass** default role (D-ATT-06) is deferred to #334. Console
-      capabilities resolve against the operator's team (ADR-0029), every
-      console route also needs `platform.access-admin`, and ADR-0045 lets a
-      module declare default roles at brand scope only — so a brand-scoped
-      Einlass would open no page. Until #334 lands operator-scope console
-      roles (it covers Competition's Tournament Desk too), Operator Admin
-      and Brand Admin hold `CheckInAttendees` through their full grants
-      (only Operator Admin's opens the console), and nothing narrower
-      exists.
+- [x] The **Einlass** default role (D-ATT-06, #334): closed by #163 (Einlass
+      default role `admission.entrance-desk`). It grants only
+      `CheckInAttendees`; Platform appends `platform.access-admin`, and the
+      role resolves on the admin host for the brand it lives on.
 
 - [x] The console check-in core (#329, Task 3). `Actions\CheckInFromConsole`
       re-reads the admission by event under a lock (`wrong_event`

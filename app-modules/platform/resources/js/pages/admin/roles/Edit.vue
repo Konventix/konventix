@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { update as updateRole } from '@/routes/admin/roles';
+import { editableGrants } from '../../../components/admin/roleGrants';
 
 /**
  * One per-brand role and its capability grants (ADR-0013): the catalogue
@@ -26,13 +27,15 @@ type Props = {
     };
     granted: string[];
     catalog: { module: string; permissions: string[] }[];
+    operatorScope: boolean;
+    consoleEntry: string;
 };
 
 const props = defineProps<Props>();
 
 const form = useForm({
     name: props.role.name,
-    permissions: [...props.granted],
+    permissions: editableGrants(props.granted, props.catalog),
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -146,6 +149,15 @@ function submit(): void {
                                 >
                                     {{ shortLabel(permission) }}
                                 </Label>
+                                <span
+                                    v-if="
+                                        !props.operatorScope &&
+                                        permission === props.consoleEntry
+                                    "
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ $t('Needed to open the console') }}
+                                </span>
                             </div>
                         </div>
                     </fieldset>

@@ -10,6 +10,7 @@ use Inertia\Inertia;
 use Konventix\Commerce\Actions\UpdateWaitingRoomSettings;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -24,9 +25,12 @@ use Konventix\Platform\Models\Brand;
  */
 final class WaitingRoomSettingsAdminController
 {
+    use EnsuresBrandVisible;
+
     public function update(Brand $brand, WaitingRoomSettingsData $data, UpdateWaitingRoomSettings $update): RedirectResponse
     {
         Gate::authorize(Permission::ManageProducts->value);
+        $this->ensureBrandVisible($brand);
 
         $update->handle($brand, $data);
 

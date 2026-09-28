@@ -11,6 +11,7 @@ use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -96,6 +97,56 @@ class SyncPermissionsCommand extends Command
             }
         }
 
+        $this->revokeOperatorOnlyFromBrandRoles($catalog, $registrar);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * #163: operator-only capabilities never sit on a brand role. A grant
+     * made before the marker existed is stripped here — customised role or
+     * not, since no operator decision can make it valid — and each role is
+     * named so the operator sees what changed. Idempotent: a clean run
+     * prints nothing.
+     */
+    private function revokeOperatorOnlyFromBrandRoles(PermissionCatalog $catalog, PermissionRegistrar $registrar): void
+    {
+        $operatorOnly = $catalog->operatorOnly();
+
+        if ($operatorOnly === []) {
+            return;
+        }
+
+        $roles = Role::query()
+            ->whereNotIn('brand_id', Operator::query()->select('id'))
+            ->whereHas('permissions', fn ($query) => $query->whereIn('name', $operatorOnly))
+            ->with('permissions')
+            ->orderBy('name')
+            ->get();
+
+        if ($roles->isEmpty()) {
+            return;
+        }
+
+        $brandNames = Brand::query()->whereIn('id', $roles->pluck('brand_id')->unique())->pluck('name', 'id');
+
+        foreach ($roles as $role) {
+            $revoked = $role->permissions->pluck('name')->intersect($operatorOnly)->sort()->values()->all();
+
+            foreach ($revoked as $name) {
+                $role->revokePermissionTo($name);
+            }
+
+            $brandId = (string) $role->getAttribute('brand_id');
+
+            $this->warn(sprintf(
+                'Revoked operator-only grants from [%s] on [%s]: %s',
+                $role->name,
+                $brandNames[$brandId] ?? $brandId,
+                implode(', ', $revoked),
+            ));
+        }
+
+        $registrar->forgetCachedPermissions();
     }
 }

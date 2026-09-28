@@ -29,6 +29,8 @@ use Konventix\Compliance\Support\PolicyMarkdown;
 use Konventix\Platform\Data\TargetOptionData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Targets\TargetDirectory;
 
 /**
@@ -50,7 +52,7 @@ class PolicyAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, CheckoutLegalTexts $checkoutLegalTexts): Response
+    public function index(Request $request, CheckoutLegalTexts $checkoutLegalTexts, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewPolicies->value);
 
@@ -76,9 +78,8 @@ class PolicyAdminController
             ->get()
             ->groupBy('policy_id');
 
-        $brands = Brand::query()->orderBy('name')->get(['id', 'name']);
-        /** @var array<string, string> $brandNames */
-        $brandNames = $brands->pluck('name', 'id')->all();
+        $brands = $scope->brands();
+        $brandNames = $scope->brandNames();
 
         $shadows = $this->shadowCounts($policies->getCollection());
 
@@ -132,7 +133,7 @@ class PolicyAdminController
                     'effectiveAt' => $published?->effective_at?->toIso8601String(),
                 ];
             }),
-            'brands' => $this->brandOptionsFrom($brands),
+            'brands' => $scope->brandOptions(),
             // The convention `CheckoutLegalTexts::SLUGS` is (#200): which
             // two slugs the purchase path looks for, what each one means,
             // and which brands it currently finds nothing under. Until this
@@ -189,7 +190,9 @@ class PolicyAdminController
         // every brand inherits until it publishes its own (GitLab #76). Only
         // reachable from the operator host in the first place (ADR-0029),
         // which is where writing for the whole operator belongs.
-        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', 'exists:brands,id']])['brand_id'] ?? null;
+        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
+        // A brand user may not write the operator's copy (#163).
+        abort_unless($brandId !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
         $policy = $createPolicy($brandId, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy created.')]);
@@ -203,6 +206,7 @@ class PolicyAdminController
         PolicyMarkdown $markdown,
         CheckoutLegalTexts $checkoutLegalTexts,
         TargetDirectory $targets,
+        ConsoleScope $scope,
     ): Response {
         Gate::authorize(Permission::ViewPolicies->value);
 
@@ -232,7 +236,7 @@ class PolicyAdminController
                 'scope' => $model->isOperatorWide() ? 'operator' : 'brand',
                 'brandName' => $model->isOperatorWide()
                     ? __('Operator-wide')
-                    : (Brand::query()->whereKey($model->brand_id)->value('name') ?? '—'),
+                    : ($scope->brandNames()[$model->brand_id] ?? '—'),
                 'slugFrozen' => $versions->contains(
                     fn (PolicyVersion $version): bool => $version->state !== PolicyVersionState::Draft,
                 ),
@@ -255,10 +259,10 @@ class PolicyAdminController
             'checkoutGaps' => array_map(
                 fn (CheckoutLegalTextGapData $gap): array => $gap->toArray(),
                 $model->isOperatorWide()
-                    ? CheckoutLegalTextGapData::gapsForAllBrands($checkoutLegalTexts)
+                    ? CheckoutLegalTextGapData::gapsFor($checkoutLegalTexts, $scope->brands())
                     : CheckoutLegalTextGapData::gapsFor(
                         $checkoutLegalTexts,
-                        Brand::query()->whereKey($model->brand_id)->get(['id', 'name']),
+                        $scope->brands()->filter(fn (Brand $brand): bool => $brand->getKey() === $model->brand_id)->values(),
                     ),
             ),
             // ADR-0066 §9.2, the "Where this applies" card. Every label is
@@ -395,20 +399,5 @@ class PolicyAdminController
         return $versions->firstWhere('state', PolicyVersionState::Draft)
             ?? $versions->firstWhere('state', PolicyVersionState::Published)
             ?? $versions->first();
-    }
-
-    /**
-     * The trait's `brandOptions()` would re-query; this page already holds
-     * the brand models, so it maps those. Named apart from the trait method
-     * on purpose — an incompatible signature must not shadow it.
-     *
-     * @param  Collection<int, Brand>  $brands
-     * @return list<array{id: string, name: string}>
-     */
-    private function brandOptionsFrom(Collection $brands): array
-    {
-        return array_values($brands
-            ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-            ->all());
     }
 }

@@ -25,6 +25,7 @@ use Konventix\Staffing\Enums\AssignmentState;
  * @property string $shift_id
  * @property string $shift_role_id
  * @property string $user_id
+ * @property string|null $assigned_by_user_id
  * @property AssignmentState $state
  * @property Carbon|null $offered_at
  * @property Carbon|null $responded_at
@@ -38,7 +39,7 @@ class Assignment extends Model
     /** @use HasFactory<AssignmentFactory> */
     use HasFactory, HasUlids;
 
-    protected $fillable = ['shift_id', 'shift_role_id', 'user_id', 'state', 'offered_at', 'responded_at'];
+    protected $fillable = ['shift_id', 'shift_role_id', 'user_id', 'assigned_by_user_id', 'state', 'offered_at', 'responded_at'];
 
     /**
      * @return BelongsTo<ShiftRole, $this>

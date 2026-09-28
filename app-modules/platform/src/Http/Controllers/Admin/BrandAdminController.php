@@ -20,11 +20,13 @@ use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
 use Laravel\Pennant\Feature;
 
@@ -35,6 +37,7 @@ use Laravel\Pennant\Feature;
  */
 class BrandAdminController
 {
+    use EnsuresBrandVisible;
     use HasDataTableQuery;
 
     /**
@@ -44,14 +47,17 @@ class BrandAdminController
      */
     private const PICKABLE_MEDIA = 200;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewBrands->value);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'created_at'], default: 'name');
 
+        // The one place a console controller still queries `Brand` itself
+        // (search, sort, pagination), bounded by the console scope (#163).
         $brands = Brand::query()
+            ->whereIn('id', $scope->brandIds())
             ->with('domains')
             ->withCount('domains')
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -91,6 +97,7 @@ class BrandAdminController
     public function edit(Brand $brand, ModuleGate $gate, MediaLibrary $library, BrandFeatureRegistry $features): Response
     {
         Gate::authorize(Permission::ViewBrands->value);
+        $this->ensureBrandVisible($brand);
 
         $gateable = collect($gate->gateableModuleNames())->sort()->values();
 
@@ -152,6 +159,7 @@ class BrandAdminController
     public function update(Brand $brand, UpdateBrandData $data, UpdateBrand $updateBrand): RedirectResponse
     {
         Gate::authorize(Permission::ManageBrands->value);
+        $this->ensureBrandVisible($brand);
 
         $updateBrand->handle($brand, $data);
 
@@ -163,6 +171,7 @@ class BrandAdminController
     public function updateModules(Brand $brand, Request $request, UpdateBrandModules $updateModules): RedirectResponse
     {
         Gate::authorize(Permission::ManageModuleActivation->value);
+        $this->ensureBrandVisible($brand);
 
         $data = $request->validate([
             'modules' => ['required', 'array'],
@@ -182,6 +191,7 @@ class BrandAdminController
     public function updateFeatures(Brand $brand, Request $request, UpdateBrandFeatures $updateFeatures): RedirectResponse
     {
         Gate::authorize(Permission::ManageModuleActivation->value);
+        $this->ensureBrandVisible($brand);
 
         $data = $request->validate([
             'features' => ['required', 'array'],

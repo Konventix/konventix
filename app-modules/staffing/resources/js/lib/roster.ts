@@ -1,0 +1,173 @@
+import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+
+type Shift = Konventix.Staffing.Data.RosterShiftData;
+type Day = Konventix.Staffing.Data.RosterDayData;
+type Coverage = Shift['coverage'];
+
+/** The roster page's query filters, as `RosterController` echoes them. */
+export type RosterFilters = {
+    team: string | null;
+    day: string | null;
+    gaps: boolean;
+    mine: boolean;
+};
+
+export type RosterView = 'list' | 'timeline';
+
+/**
+ * One programme day of the roster list (design §4.1): its shifts in start
+ * order. `key` is the day's id, or `other` for the shifts no day of the
+ * event's calendar covers; `label` is null only for that last group, whose
+ * heading the page words itself.
+ */
+export type DayGroup = {
+    key: string;
+    label: string | null;
+    shifts: Shift[];
+};
+
+/**
+ * The roster's shifts grouped by programme day, in the calendar's own day
+ * order. A day without shifts is left out; the shifts outside the calendar
+ * come last, under `other`, so nothing the server sent goes missing.
+ */
+export function groupByDay(
+    shifts: readonly Shift[],
+    days: readonly Day[],
+): DayGroup[] {
+    const byStart = [...shifts].sort(
+        (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
+    );
+    const known = new Set(days.map((day) => day.dayId));
+
+    const groups: DayGroup[] = days
+        .map((day) => ({
+            key: day.dayId,
+            label: dayLabel(day),
+            shifts: byStart.filter((shift) => shift.dayId === day.dayId),
+        }))
+        .filter((group) => group.shifts.length > 0);
+
+    const other = byStart.filter(
+        (shift) => shift.dayId === null || !known.has(shift.dayId),
+    );
+
+    if (other.length > 0) {
+        groups.push({ key: 'other', label: null, shifts: other });
+    }
+
+    return groups;
+}
+
+/**
+ * A day's own label, or its date worded the operator's way (`@/lib/datetime`
+ * is the one place a date is formatted, `DateTimeRenderingTest`). The date is
+ * a calendar day, so it is never shifted into anyone's zone.
+ */
+export function dayLabel(day: Day): string {
+    return (
+        day.label ??
+        formatCalendarDate(day.date, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+        })
+    );
+}
+
+/**
+ * The tint of a shift row: a coloured left edge per coverage, muted for a
+ * draft, struck through for a cancelled shift. The coverage word is always
+ * printed beside it — colour is never the only signal.
+ */
+export function coverageTone(coverage: Coverage): string {
+    switch (coverage) {
+        case 'full':
+            return 'border-l-success';
+        case 'pending':
+            return 'border-l-warning';
+        case 'gap':
+            return 'border-l-danger';
+        case 'draft':
+            return 'border-l-border text-text-muted';
+        case 'cancelled':
+            return 'border-l-border text-text-muted line-through';
+    }
+}
+
+const clock: Intl.DateTimeFormatOptions = {
+    dateStyle: undefined,
+    timeStyle: undefined,
+    hour: '2-digit',
+    minute: '2-digit',
+};
+
+/**
+ * A shift's start and end on the event's wall clock (ADR-0027): a lead in
+ * Lisbon planning a Berlin LAN reads Berlin's 18:00. The digits follow the
+ * operator's clock setting through `formatDateTime()`, so the `locale`
+ * argument is not needed for them; it is accepted so callers pass the page
+ * locale in one place should the range ever be worded.
+ */
+export function formatRange(
+    startsAt: string,
+    endsAt: string,
+    timezone: string,
+    locale?: string,
+): string {
+    void locale;
+
+    return `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
+}
+
+/**
+ * When a shift starts, worded for the header's "your next shift" line: the
+ * weekday and the time on the event's wall clock.
+ */
+export function formatShiftStart(startsAt: string, timezone: string): string {
+    return formatDateTime(startsAt, {
+        ...clock,
+        weekday: 'short',
+        timeZone: timezone,
+    });
+}
+
+/**
+ * An instant as `<input type="time">` wants it — `HH:MM` on a 24-hour clock
+ * in the event's zone — whatever clock the operator reads. The editor fills
+ * its time fields from this.
+ */
+export function wallClockTime(instant: string, timezone: string): string {
+    return formatDateTime(instant, {
+        ...clock,
+        hourCycle: 'h23',
+        numberingSystem: 'latn',
+        timeZone: timezone,
+    });
+}
+
+/** The calendar day after a `YYYY-MM-DD`, month and year ends included. */
+function nextDate(date: string): string {
+    const [year, month, day] = date.split('-').map(Number);
+
+    return new Date(Date.UTC(year, month - 1, day + 1))
+        .toISOString()
+        .slice(0, 10);
+}
+
+/**
+ * The shift editor's day and two times as the wall-clock pair `ShiftInput`
+ * reads (`Y-m-d\TH:i:s` in the event's zone). An end at or before the start
+ * is a night shift and ends on the next morning — without that, a 22:00 to
+ * 02:00 door shift could not be entered at all.
+ */
+export function composeWindow(
+    date: string,
+    startTime: string,
+    endTime: string,
+): { startsAt: string; endsAt: string } {
+    return {
+        startsAt: `${date}T${startTime}:00`,
+        endsAt: `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`,
+    };
+}

@@ -17,6 +17,7 @@ use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 
@@ -31,13 +32,15 @@ use Konventix\Platform\Operators\OperatorContext;
  */
 class BrandMenuAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageBrandMenu->value);
 
-        $operator = $context->current() ?? abort(404);
+        abort_if($context->current() === null, 404);
 
-        $brands = Brand::query()->where('operator_id', $operator->getKey())->orderBy('name')->get(['id', 'name']);
+        // The console scope's brands (#163): the operator's own, and only
+        // the held ones for a brand user.
+        $brands = $scope->brands();
 
         $brandId = $request->string('brand')->toString() ?: $selection->brandId();
         $brand = $brandId === null ? null : $brands->firstWhere('id', $brandId);

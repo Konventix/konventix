@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Theming\ContrastRatio;
@@ -28,7 +27,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function operatorWithDarkThemeAdmin(): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.darktheme.test'])->save();
 
     $brand = Brand::factory()->withDomain('dark-brand.test')->create();

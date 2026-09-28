@@ -196,12 +196,12 @@ it('lists assigned venues on the admin edit page', function (): void {
 });
 
 it('defaults the brand filter to the console selection and lets the list clear it', function (): void {
-    [, $admin] = eventsAdminOperator();
+    [$operator, $admin] = eventsAdminOperator();
 
-    $sxlan = $this->withBrand(Brand::factory()->create(['name' => 'SXLan']));
+    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     Event::factory()->create(['name' => 'SXLan 2027']);
 
-    $this->withBrand(Brand::factory()->create(['name' => 'Xpertise']));
+    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
     Event::factory()->create(['name' => 'Xpertise 2027']);
 
     $this->actingAs($admin)
@@ -316,6 +316,28 @@ it('offers the shoutbox desk only to a brand that has Community on', function ()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.community', true));
 });
 
+/**
+ * Staffing's roster (#130) on the same terms: `StaffingIndexController` and
+ * the roster answer 404 for a brand with Staffing off, so the button is
+ * offered only when the event's brand has it on.
+ */
+it('offers the staffing console only to a brand that has Staffing on', function (): void {
+    [, $admin] = eventsAdminOperator();
+
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.staffing', false));
+
+    $this->activateModule('staffing', $brand);
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.staffing', true));
+});
+
 // #309: the legacy slug is saved from the edit form and handed back to it;
 // within the brand, slugs and legacy slugs are one namespace, so every
 // collision between the two columns is a form error on the field that
@@ -424,4 +446,32 @@ it('offers the Attendees button to an account holding admission.check-in-attende
         ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.attendees', true));
+});
+
+it('shows a brand user only their brand\'s events', function (): void {
+    // #163: a brand user's event list spans their brand, never a sibling's.
+    [$operator] = eventsAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a', 'name' => 'Brand A']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b', 'name' => 'Brand B']);
+    Event::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Mine']);
+    Event::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Theirs']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.view-events']);
+
+    $this->actingAs($user)
+        ->get('http://admin.eventsadmin.test/admin/events?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('events.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
+});
+
+it('refuses a brand user creating an event under a sibling brand', function (): void {
+    [$operator] = eventsAdminOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'event.view-events', 'event.create-event']);
+
+    $this->actingAs($user)
+        ->from('http://admin.eventsadmin.test/admin/events')
+        ->post('http://admin.eventsadmin.test/admin/events', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
+        ->assertSessionHasErrors('brand_id');
 });

@@ -11,7 +11,7 @@ use Inertia\Response;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: the audit trail (ADR-0029).
@@ -31,7 +31,7 @@ class AuditLogController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewAuditLog->value);
 
@@ -57,8 +57,7 @@ class AuditLogController
             ->paginate($perPage)
             ->withQueryString();
 
-        /** @var array<string, string> $brandNames */
-        $brandNames = Brand::query()->pluck('name', 'id')->all();
+        $brandNames = $scope->brandNames();
 
         return Inertia::render('admin/audit/Index', [
             'entries' => $entries->through(fn (AuditLogEntry $entry): array => [

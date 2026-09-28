@@ -623,7 +623,7 @@ function seatingOperator(array $permissions = [
     'resources.book-on-behalf',
 ]): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.seating.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

@@ -16,7 +16,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function brandLocaleAdmin(): User
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.brandlocale.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

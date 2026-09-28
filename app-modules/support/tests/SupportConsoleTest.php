@@ -295,3 +295,31 @@ it('offers the triage holders of the report brand as assignees', function (): vo
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('assignees', [$triage->id]));
 });
+
+it('shows a brand user only their brand\'s reports and never a sibling\'s', function (): void {
+    // #163: `SupportRequest` carries no `BelongsToBrand`, so the hatch does
+    // not narrow it — the console scope does. A brand user sees reports
+    // filed on their brand; a sibling brand's and the console's stay out,
+    // and so does the sibling's name in the brand filter.
+    $this->brand->forceFill(['name' => 'Brand A'])->save();
+    $other = Brand::factory()->for($this->operator)->create(['name' => 'Brand B']);
+    $mine = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $theirs = SupportRequest::factory()->filedOnBrand($other->id)->create();
+    SupportRequest::factory()->create();
+    $user = brandConsoleUser($this->brand, ['platform.access-admin', Permission::ViewRequests->value]);
+
+    $this->actingAs($user)
+        ->get('http://admin.support-console.test/admin/support-requests?brand=all')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('requests.data', fn ($rows): bool => collect($rows)->pluck('id')->all() === [$mine->id])
+            ->where('brands', fn ($brands): bool => collect($brands)->pluck('name')->all() === ['Brand A']));
+
+    $this->actingAs($user)
+        ->get('http://admin.support-console.test/admin/support-requests/'.$mine->id)
+        ->assertOk();
+
+    $this->actingAs($user)
+        ->get('http://admin.support-console.test/admin/support-requests/'.$theirs->id)
+        ->assertNotFound();
+});

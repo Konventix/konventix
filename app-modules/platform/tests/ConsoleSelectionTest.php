@@ -42,8 +42,8 @@ function selectionOperator(string $host = 'admin.selection.test'): array
 }
 
 it('shares an empty selection and the brand list on every console page', function (): void {
-    [, $admin] = selectionOperator();
-    $brand = Brand::factory()->create(['name' => 'SXLan']);
+    [$operator, $admin] = selectionOperator();
+    $brand = Brand::factory()->for($operator)->create(['name' => 'SXLan']);
 
     $this->actingAs($admin)
         ->get('http://admin.selection.test/admin')
@@ -59,8 +59,8 @@ it('shares an empty selection and the brand list on every console page', functio
 });
 
 it('remembers the selected brand for the session', function (): void {
-    [, $admin] = selectionOperator();
-    $brand = Brand::factory()->create();
+    [$operator, $admin] = selectionOperator();
+    $brand = Brand::factory()->for($operator)->create();
 
     $this->actingAs($admin)
         ->put('http://admin.selection.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => null])
@@ -82,9 +82,9 @@ it('refuses a brand that does not exist', function (): void {
 });
 
 it('offers the events a module registered, narrowed to the selected brand', function (): void {
-    [, $admin] = selectionOperator();
-    $sxlan = Brand::factory()->create(['slug' => 'sxlan']);
-    $xpertise = Brand::factory()->create(['slug' => 'xpertise']);
+    [$operator, $admin] = selectionOperator();
+    $sxlan = Brand::factory()->for($operator)->create(['slug' => 'sxlan']);
+    $xpertise = Brand::factory()->for($operator)->create(['slug' => 'xpertise']);
     $sxlanEvent = (string) Str::ulid();
     $xpertiseEvent = (string) Str::ulid();
 
@@ -105,8 +105,8 @@ it('offers the events a module registered, narrowed to the selected brand', func
 });
 
 it('remembers an event of the selected brand for the session', function (): void {
-    [, $admin] = selectionOperator();
-    $sxlan = Brand::factory()->create(['slug' => 'sxlan']);
+    [$operator, $admin] = selectionOperator();
+    $sxlan = Brand::factory()->for($operator)->create(['slug' => 'sxlan']);
     $sxlanEvent = (string) Str::ulid();
 
     app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [
@@ -130,8 +130,8 @@ it('remembers an event of the selected brand for the session', function (): void
 });
 
 it('refuses an event no module offers at all', function (): void {
-    [, $admin] = selectionOperator();
-    $sxlan = Brand::factory()->create(['slug' => 'sxlan']);
+    [$operator, $admin] = selectionOperator();
+    $sxlan = Brand::factory()->for($operator)->create(['slug' => 'sxlan']);
 
     $this->actingAs($admin)
         ->from('http://admin.selection.test/admin')
@@ -145,9 +145,9 @@ it('refuses an event no module offers at all', function (): void {
 });
 
 it('refuses an event that belongs to a different brand than the selected one', function (): void {
-    [, $admin] = selectionOperator();
-    $sxlan = Brand::factory()->create(['slug' => 'sxlan']);
-    $xpertise = Brand::factory()->create(['slug' => 'xpertise']);
+    [$operator, $admin] = selectionOperator();
+    $sxlan = Brand::factory()->for($operator)->create(['slug' => 'sxlan']);
+    $xpertise = Brand::factory()->for($operator)->create(['slug' => 'xpertise']);
     $xpertiseEvent = (string) Str::ulid();
 
     // A source that ignores the brand it is handed: the brand the event
