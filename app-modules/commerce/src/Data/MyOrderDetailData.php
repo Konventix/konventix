@@ -43,9 +43,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   ADR-0071: an order waiting for a transfer or a door payment says how
  *   to pay it, from `Settlement\SettlementInstructions`;
  * - `invoiceFollows` — the transfer reference is the order reference while
- *   the invoice is held for an address, so the page says the invoice
- *   follows; never on an order that already holds a paid invoice (a
- *   reversed order repaid by transfer, ADR-0057), whose invoice exists;
+ *   the invoice is held for an address (no invoice row issued at all), so
+ *   the page says the invoice follows; never once any invoice exists — a
+ *   reversed order repaid by transfer (ADR-0057) or a Storno'd one already
+ *   has its invoice;
  * - `settlementOverdue` — the transfer's due day has passed in the brand's
  *   own calendar. Display only: the order stays open and the page keeps
  *   the instructions (spec §5.1).
@@ -153,7 +154,7 @@ final class MyOrderDetailData extends Data
             onSite: $onSite,
             invoiceFollows: $bankTransfer !== null
                 && ! $bankTransfer->purposeIsInvoiceNumber
-                && ! $summary->invoicePaid,
+                && $invoice === null,
             settlementOverdue: $settlementOverdue,
         );
     }

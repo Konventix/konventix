@@ -144,6 +144,25 @@ it('marks a transfer overdue only once its due day has passed in the brand\'s ow
             ->where('order.status', 'pending'));
 });
 
+it('shows the transfer text block without a GiroCode for a non-euro order', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder('119.00', $payer);
+    $order->forceFill(['currency' => 'CHF'])->save();
+    deferredStart('bank_transfer', $account, $order->fresh());
+
+    $this->actingAs($payer)
+        ->get('/my/orders/'.$order->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.awaitingSettlementVia', 'bank_transfer')
+            ->where('order.bankTransfer.currency', 'CHF')
+            ->where('order.bankTransfer.amount', '119.00')
+            ->where('order.bankTransfer.iban', 'DE89370400440532013000')
+            ->where('order.giroCodeSvg', null));
+});
+
 it('shows an on-site payer the amount, the desk reference and the note, and no invoice', function (): void {
     $brand = paidInvoiceBrand();
     $payer = orderMailsRecipient($brand->id);

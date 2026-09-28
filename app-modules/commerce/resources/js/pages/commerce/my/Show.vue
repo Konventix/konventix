@@ -164,7 +164,7 @@ const billingLines = computed(() => {
                 awaitingVia === 'bank_transfer' && props.order.settlementOverdue
             "
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-warning-contrast"
+            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-warning"
         >
             <Landmark class="size-5" />
             <span>{{
