@@ -5,7 +5,9 @@ import {
     CheckCircle2,
     Clock3,
     FileText,
+    Landmark,
     RotateCcw,
+    Store,
     XCircle,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -15,6 +17,8 @@ import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { taxNote } from '@/lib/purchaseTexts';
 import { index as myOrders } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
+import BankTransferInstructions from '../../../components/BankTransferInstructions.vue';
+import OnSiteInstructions from '../../../components/OnSiteInstructions.vue';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
 /**
@@ -34,6 +38,13 @@ import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
  * Task 17b of the same round: the heading links the registration an order
  * settles (as the list does), and every line links to its registration or
  * its shop product page when the server resolved a URL for it.
+ *
+ * ADR-0071: an order waiting for a bank transfer or a door payment gets
+ * its own banner and the "how to pay" block (`BankTransferInstructions`,
+ * `OnSiteInstructions`); its pay link becomes "Choose a different way to
+ * pay", because paying another way is still open. A transfer past its due
+ * day (`settlementOverdue`, the brand's own calendar) only changes the
+ * banner: the instructions stay and nothing says the order is cancelled.
  */
 type Order = Konventix.Commerce.Data.MyOrderDetailData;
 
@@ -49,10 +60,14 @@ const statusTone: Record<string, string> = {
 
 const paid = computed(() => props.order.status === 'paid');
 const reversed = computed(() => props.order.status === 'payment_reversed');
+// A deferred order waits for a person, not a provider (ADR-0071): it gets
+// its own banner below, never "waiting for the provider".
+const awaitingVia = computed(() => props.order.awaitingSettlementVia ?? null);
 const awaitingConfirmation = computed(
     () =>
         props.order.status === 'pending' &&
-        props.order.paymentStatus === 'pending',
+        props.order.paymentStatus === 'pending' &&
+        awaitingVia.value === null,
 );
 const lastAttemptFailed = computed(
     () =>
@@ -145,6 +160,47 @@ const billingLines = computed(() => {
         </div>
 
         <div
+            v-else-if="
+                awaitingVia === 'bank_transfer' && props.order.settlementOverdue
+            "
+            role="status"
+            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-warning-contrast"
+        >
+            <Landmark class="size-5" />
+            <span>{{
+                $t(
+                    'The payment deadline has passed and your transfer has not reached us yet. Please transfer the amount as soon as possible, using the details below.',
+                )
+            }}</span>
+        </div>
+
+        <div
+            v-else-if="awaitingVia === 'bank_transfer'"
+            role="status"
+            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
+        >
+            <Landmark class="size-5" />
+            <span>{{
+                $t(
+                    'Waiting for your bank transfer. Your order is held; your ticket follows once the transfer has reached us.',
+                )
+            }}</span>
+        </div>
+
+        <div
+            v-else-if="awaitingVia === 'on_site'"
+            role="status"
+            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
+        >
+            <Store class="size-5" />
+            <span>{{
+                $t(
+                    'You pay at the entrance. Your order is held; your ticket is issued once you have paid at the desk.',
+                )
+            }}</span>
+        </div>
+
+        <div
             v-else-if="awaitingConfirmation"
             role="status"
             class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
@@ -186,6 +242,17 @@ const billingLines = computed(() => {
                 }}
             </span>
         </div>
+
+        <BankTransferInstructions
+            v-if="props.order.bankTransfer"
+            :instructions="props.order.bankTransfer"
+            :giro-code-svg="props.order.giroCodeSvg ?? null"
+            :invoice-follows="props.order.invoiceFollows"
+        />
+        <OnSiteInstructions
+            v-if="props.order.onSite"
+            :instructions="props.order.onSite"
+        />
 
         <Card class="border-border bg-surface">
             <CardHeader>
@@ -248,7 +315,11 @@ const billingLines = computed(() => {
 
         <div class="flex flex-wrap items-center gap-2">
             <Button v-if="props.order.payUrl" as-child>
-                <a :href="props.order.payUrl">{{ $t('Pay now') }}</a>
+                <a :href="props.order.payUrl">{{
+                    awaitingVia === null
+                        ? $t('Pay now')
+                        : $t('Choose a different way to pay')
+                }}</a>
             </Button>
             <!--
                 Paid in a predecessor system and copied in by hand (#295):

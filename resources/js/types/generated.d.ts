@@ -433,6 +433,12 @@ declare namespace Konventix {
                 readonly billingParty: Konventix.Commerce.Data.BillingPartyData | null;
                 readonly repayDueOn: string | null;
                 readonly settledExternally: Konventix.Commerce.Data.MySettledExternallyData | null;
+                readonly awaitingSettlementVia: string | null;
+                readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
+                readonly giroCodeSvg: string | null;
+                readonly onSite: Konventix.Commerce.Data.OnSiteInstructionsData | null;
+                readonly invoiceFollows: boolean;
+                readonly settlementOverdue: boolean;
             };
             export type MyOrderLineData = {
                 readonly label: string;

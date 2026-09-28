@@ -38,7 +38,17 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   instance (#295), which this instance never invoices;
  * - `repayDueOn`, a calendar date (ADR-0057 point 4) for a reversed order,
  *   null for every other status;
- * - `settledExternally`, passed through from the summary (#295).
+ * - `settledExternally`, passed through from the summary (#295);
+ * - `awaitingSettlementVia`, `bankTransfer`, `giroCodeSvg`, `onSite` —
+ *   ADR-0071: an order waiting for a transfer or a door payment says how
+ *   to pay it, from `Settlement\SettlementInstructions`;
+ * - `invoiceFollows` — the transfer reference is the order reference while
+ *   the invoice is held for an address, so the page says the invoice
+ *   follows; never on an order that already holds a paid invoice (a
+ *   reversed order repaid by transfer, ADR-0057), whose invoice exists;
+ * - `settlementOverdue` — the transfer's due day has passed in the brand's
+ *   own calendar. Display only: the order stays open and the page keeps
+ *   the instructions (spec §5.1).
  */
 #[TypeScript]
 final class MyOrderDetailData extends Data
@@ -77,6 +87,19 @@ final class MyOrderDetailData extends Data
         public readonly ?BillingPartyData $billingParty,
         public readonly ?string $repayDueOn,
         public readonly ?MySettledExternallyData $settledExternally = null,
+        /**
+         * ADR-0071: the deferred provider this order waits on
+         * (`bank_transfer` or `on_site`), null for every other state.
+         */
+        public readonly ?string $awaitingSettlementVia = null,
+        /** Spec §5.1: how to pay by transfer — null unless awaiting one. */
+        public readonly ?BankTransferInstructionsData $bankTransfer = null,
+        /** The GiroCode for `bankTransfer`, inline SVG; null without one or for a non-euro amount. */
+        public readonly ?string $giroCodeSvg = null,
+        /** Spec §5.2: how to pay at the entrance — null unless awaiting it. */
+        public readonly ?OnSiteInstructionsData $onSite = null,
+        public readonly bool $invoiceFollows = false,
+        public readonly bool $settlementOverdue = false,
     ) {}
 
     /**
@@ -93,6 +116,11 @@ final class MyOrderDetailData extends Data
         array $creditNotes,
         ?Payment $latestPayment,
         ?string $repayDueOn,
+        ?string $awaitingSettlementVia = null,
+        ?BankTransferInstructionsData $bankTransfer = null,
+        ?string $giroCodeSvg = null,
+        ?OnSiteInstructionsData $onSite = null,
+        bool $settlementOverdue = false,
     ): self {
         $summary = MyOrderData::ofOrder($order, $invoice, $creditNotes);
 
@@ -119,6 +147,14 @@ final class MyOrderDetailData extends Data
             billingParty: $summary->settledExternally === null ? $order->billing_party : null,
             repayDueOn: $repayDueOn,
             settledExternally: $summary->settledExternally,
+            awaitingSettlementVia: $awaitingSettlementVia,
+            bankTransfer: $bankTransfer,
+            giroCodeSvg: $giroCodeSvg,
+            onSite: $onSite,
+            invoiceFollows: $bankTransfer !== null
+                && ! $bankTransfer->purposeIsInvoiceNumber
+                && ! $summary->invoicePaid,
+            settlementOverdue: $settlementOverdue,
         );
     }
 }
