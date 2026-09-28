@@ -142,14 +142,23 @@ it('confirms a repayment by transfer without the paid invoice\'s PDF', function 
     $payer = orderMailsRecipient($brand->id);
     $account = SettlementAccount::factory()->bankTransfer()->create();
     $order = deferredInvoiceOrder(payer: $payer);
-    Invoice::factory()->forOrder($order)->create(['paid_at' => now()->subDays(3)]);
+    // A sealed archive, so "no PDF" proves the paid invoice is filtered out.
+    Storage::disk('invoices')->put('x/2026/OLD.pdf', '%PDF-old');
+    Invoice::factory()->forOrder($order)->create([
+        'paid_at' => now()->subDays(3),
+        'document_path' => 'x/2026/OLD.pdf',
+        'document_disk' => 'invoices',
+        'document_sha256' => hash('sha256', '%PDF-old'),
+    ]);
     $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
 
     deferredStart('bank_transfer', $account, $order->fresh());
 
     $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER);
+    $payload = $sent->sole()->message->payload->toArray();
 
-    expect($sent->sole()->message->payload->toArray()['invoiceNumber'])->toBeNull()
+    expect($payload['invoiceNumber'])->toBeNull()
+        ->and($payload['purpose'])->toBe(SettlementInstructions::orderReference($order))
         ->and(deferredMailsAttachmentNames($sent->sole()))->toBe([SendSettlementInstructions::GIROCODE_ATTACHMENT]);
 });
 
@@ -274,4 +283,23 @@ it('falls back to the ordinary invoice mail when the transfer confirmation canno
 
     expect(deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER))->toHaveCount(0)
         ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(1);
+});
+
+it('promises no GiroCode where none can be built: a franc transfer carries the PDF only', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+    $order->forceFill(['currency' => 'CHF'])->save();
+
+    deferredStart('bank_transfer', $account, $order->fresh());
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    $sent = deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER)->sole();
+    $body = app(TemplateRenderer::class)->render($sent->message)->body;
+
+    expect(deferredMailsAttachmentNames($sent))->toBe([$invoice->invoice_number.'.pdf'])
+        ->and($sent->message->payload->toArray()['giroCodeAttached'])->toBeFalse()
+        ->and($body)->not->toContain('girocode.svg')
+        ->and($body)->not->toContain('GiroCode');
 });

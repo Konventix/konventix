@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Actions\IssueInvoice;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Models\CreditNote;
+use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -162,4 +165,42 @@ it('reads a payment\'s settlement row only inside the payment\'s own brand', fun
 
     expect(app(SettlementInstructions::class)->accountOf($payment->fresh()))->toBeNull()
         ->and(app(SettlementInstructions::class)->onSiteFor($order)->instructions)->toBeNull();
+});
+
+it('never names a paid or cancelled invoice: a repayment by transfer uses the order reference and the payment\'s account', function (): void {
+    $this->withBrand();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = instructionsOrder();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+    $oldPayee = PayeeAccountData::ofBankTransferDetails(BankTransferDetailsData::ofDetails(
+        array_merge($account->details, ['iban' => 'GB82WEST12345698765432']),
+    ));
+    Invoice::factory()->forOrder($order)->create(['paid_at' => now()->subDays(3), 'payee_account' => $oldPayee]);
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+    $instructions = app(SettlementInstructions::class);
+
+    $data = $instructions->bankTransferFor($order->fresh());
+
+    expect($instructions->openInvoiceOf($order))->toBeNull()
+        ->and($data->purpose)->toBe(SettlementInstructions::orderReference($order))
+        ->and($data->purposeIsInvoiceNumber)->toBeFalse()
+        ->and($data->iban)->toBe('DE89370400440532013000')
+        ->and($instructions->giroCodeFor($data)?->toString())->toContain(SettlementInstructions::orderReference($order));
+
+    $cancelledOrder = instructionsOrder();
+    deferredPendingPayment($cancelledOrder, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+    $stornoed = Invoice::factory()->forOrder($cancelledOrder)->create(['payee_account' => $oldPayee]);
+
+    expect($instructions->openInvoiceOf($cancelledOrder)?->is($stornoed))->toBeTrue();
+
+    CreditNote::factory()->create([
+        'order_id' => $cancelledOrder->id,
+        'invoice_id' => $stornoed->id,
+        'reason_code' => IssueCreditNote::REASON_CANCELLATION,
+        'billing_party' => $stornoed->billing_party,
+        'seller' => $stornoed->seller,
+    ]);
+
+    expect($instructions->openInvoiceOf($cancelledOrder))->toBeNull()
+        ->and($instructions->bankTransferFor($cancelledOrder)->purpose)->toBe(SettlementInstructions::orderReference($cancelledOrder));
 });

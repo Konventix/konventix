@@ -9,7 +9,6 @@ use Konventix\Commerce\Data\BankTransferInstructionsData;
 use Konventix\Commerce\Data\BankTransferMailData;
 use Konventix\Commerce\Data\OnSiteMailData;
 use Konventix\Commerce\Documents\GiroCodeImage;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\SettlementInstructions;
@@ -106,12 +105,13 @@ final class SendSettlementInstructions
             return false;
         }
 
-        $invoice = Invoice::withoutBrandScope()
-            ->where('order_id', $order->getKey())
-            ->where('brand_id', $order->brand_id)
-            ->whereNull('paid_at')
-            ->whereNotNull('document_path')
-            ->first();
+        // The same open invoice the reference was built from, so the PDF and
+        // the Verwendungszweck can never name two different invoices.
+        $invoice = $this->instructions->openInvoiceOf($order);
+
+        if ($invoice?->document_path === null) {
+            $invoice = null;
+        }
 
         $attachments = [];
 
@@ -137,13 +137,17 @@ final class SendSettlementInstructions
         return $this->send(
             $order,
             $templateKey,
-            $this->bankTransferPayload($order, $instructions, $invoice?->invoice_number),
+            $this->bankTransferPayload($order, $instructions, $invoice?->invoice_number, $giroCode !== null),
             $attachments,
         );
     }
 
-    private function bankTransferPayload(Order $order, BankTransferInstructionsData $instructions, ?string $attachedInvoiceNumber): BankTransferMailData
-    {
+    private function bankTransferPayload(
+        Order $order,
+        BankTransferInstructionsData $instructions,
+        ?string $attachedInvoiceNumber,
+        bool $giroCodeAttached,
+    ): BankTransferMailData {
         return new BankTransferMailData(
             orderNumberShort: SettlementInstructions::orderReference($order),
             recipientName: $order->billing_party?->displayName(),
@@ -157,6 +161,7 @@ final class SendSettlementInstructions
             dueOn: $order->settlement_due_on === null ? null : $this->dates->date($order->settlement_due_on),
             purpose: $instructions->purpose,
             invoiceNumber: $attachedInvoiceNumber,
+            giroCodeAttached: $giroCodeAttached,
             orderUrl: $this->urls->order($order),
             ordersUrl: $this->urls->orders($order->brand_id),
         );

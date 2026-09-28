@@ -13,7 +13,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * transfer needs, as preformatted strings. `iban` is grouped in fours for
  * reading; `dueOn` is the operator's date format, null where no deadline
  * applies; `invoiceNumber` is set only when the invoice PDF rides along as
- * an attachment, so the template never promises an attachment it lacks.
+ * an attachment, and `giroCodeAttached` says whether `girocode.svg` does
+ * (none for a non-euro amount or an over-long holder), so the template
+ * never promises an attachment it lacks.
  * The text block is the accessible form (ADR-0055 point 3); the GiroCode
  * and the PDF are attachments on top.
  */
@@ -32,6 +34,7 @@ final class BankTransferMailData extends Data
         public readonly ?string $dueOn,
         public readonly string $purpose,
         public readonly ?string $invoiceNumber,
+        public readonly bool $giroCodeAttached,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
     ) {}

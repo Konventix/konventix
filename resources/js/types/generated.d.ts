@@ -312,6 +312,7 @@ declare namespace Konventix {
                 readonly dueOn: string | null;
                 readonly purpose: string;
                 readonly invoiceNumber: string | null;
+                readonly giroCodeAttached: boolean;
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
             };

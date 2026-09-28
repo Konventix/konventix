@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement;
 
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\BankTransferInstructionsData;
 use Konventix\Commerce\Data\OnSiteDetailsData;
@@ -25,6 +28,9 @@ use Konventix\Commerce\Models\SettlementAccount;
  * was started on. The reference is the invoice number, the number the
  * bookkeeper matches on; while the invoice is held for a missing postal
  * address (§33 UStDV) it is the order reference instead.
+ *
+ * "The invoice" is always `openInvoiceOf()`: a paid or Storno'd invoice
+ * never names the reference, the payee or the attachment (Ruling D).
  *
  * Every read escapes the brand scope and pins the order's own brand
  * instead: mails run in queue workers and on the admin host (ADR-0010).
@@ -68,7 +74,7 @@ final class SettlementInstructions
             return null;
         }
 
-        $invoice = $this->invoiceOf($order);
+        $invoice = $this->openInvoiceOf($order);
         $payee = $invoice->payee_account ?? $this->payeeOfPayment($payment);
 
         if ($payee === null) {
@@ -106,7 +112,7 @@ final class SettlementInstructions
             return null;
         }
 
-        return $this->build($payee, $amount, $order->currency, null, $this->invoiceOf($order), $order);
+        return $this->build($payee, $amount, $order->currency, null, $this->openInvoiceOf($order), $order);
     }
 
     public function onSiteFor(Order $order): ?OnSiteInstructionsData
@@ -172,9 +178,27 @@ final class SettlementInstructions
         return is_numeric($amount) ? bcadd($amount, '0', 2) : $amount;
     }
 
-    private function invoiceOf(Order $order): ?Invoice
+    /**
+     * The order's open invoice: issued, not paid, not cancelled by a Storno
+     * (`IssueCreditNote::REASON_CANCELLATION`), pinned to the order's brand
+     * (ADR-0010), the latest issued where several qualify. A paid invoice
+     * from before an ADR-0057 reversal belongs to the first payment and is
+     * never the reference, the payee or the attachment of a repayment.
+     */
+    public function openInvoiceOf(Order $order): ?Invoice
     {
-        return Invoice::withoutBrandScope()->where('order_id', $order->getKey())->first();
+        return Invoice::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('brand_id', $order->brand_id)
+            ->whereNull('paid_at')
+            ->whereNotExists(fn (QueryBuilder $creditNotes): QueryBuilder => $creditNotes
+                ->select(DB::raw('1'))
+                ->from('credit_notes')
+                ->whereColumn('credit_notes.invoice_id', 'invoices.id')
+                ->where('credit_notes.reason_code', IssueCreditNote::REASON_CANCELLATION))
+            ->latest('issued_on')
+            ->orderByDesc('id')
+            ->first();
     }
 
     private function payeeOfPayment(Payment $payment): ?PayeeAccountData

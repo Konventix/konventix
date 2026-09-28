@@ -791,8 +791,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </tbody>
                     </table>
                     <p>Gib bitte genau diesen Verwendungszweck an, damit wir deine Zahlung
-                    zuordnen können. Im Anhang findest du einen GiroCode (girocode.svg), den
-                    deine Banking-App scannen kann.</p>
+                    zuordnen können.</p>
+                    @if ($giroCodeAttached)
+                    <p>Im Anhang findest du einen GiroCode (girocode.svg), den deine
+                    Banking-App scannen kann.</p>
+                    @endif
                     @if ($invoiceNumber)
                     <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt dieser Mail bei.</p>
                     @endif
@@ -824,8 +827,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </tbody>
                     </table>
                     <p>Please quote exactly this payment reference so we can match your
-                    payment. The attached GiroCode (girocode.svg) can be scanned by your
-                    banking app.</p>
+                    payment.</p>
+                    @if ($giroCodeAttached)
+                    <p>The attached GiroCode (girocode.svg) can be scanned by your banking
+                    app.</p>
+                    @endif
                     @if ($invoiceNumber)
                     <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached.</p>
                     @endif
@@ -847,6 +853,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'dueOn' => '08.10.2026',
                 'purpose' => 'KVX-2026-00042',
                 'invoiceNumber' => 'KVX-2026-00042',
+                'giroCodeAttached' => true,
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
             ],
@@ -935,6 +942,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'dueOn' => '08.10.2026',
                 'purpose' => 'KVX-2026-00042',
                 'invoiceNumber' => null,
+                'giroCodeAttached' => true,
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
             ],
