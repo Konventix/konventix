@@ -23,13 +23,14 @@ roster can provide.
 
 | # | Decision |
 |---|---|
-| D-STF-04 | Crew planning is orga work and lives in the **admin console**, like agenda, attendees and content. The brand site carries nothing about shifts. Helpers are console users through brand-scoped roles (#163 option A). No public "open shifts" page, no `/my/shifts`, no live-hub card. |
+| D-STF-04 | Crew planning is orga work and lives in the **admin console**, like agenda, attendees and content. Helpers are console users through brand-scoped roles (#163 option A). No public "open shifts" page, no `/my/shifts`, no live-hub card. The brand site carries one **read-only crew section** (D-STF-11); nothing else about shifts. |
 | D-STF-05 | **Self-claim** stays: anyone holding `staffing.claim-own-shifts` takes an open slot on the roster board. Per-team approval (`teams.requires_approval`) stays; a lead confirms or declines on the board. |
 | D-STF-06 | The roster has two views over the same data and actions: a **grouped list** and a **timeline** with drag to move and resize shifts. Both ship in the first release. |
 | D-STF-07 | Staffing keeps its own projections for people and events (Admission's pattern), filled by the existing replay commands. No new cross-module contracts, no reads of other modules' tables. |
 | D-STF-08 | Releasing an accepted assignment **revokes the crew admission** for it (first half of #134). The validity window (second half) stays in #134. |
 | D-STF-09 | Not in the first release: completed and no-show states, qualifications, availability, reminders or any notification, the public call for volunteers on the landing page, copying a plan from the predecessor event, exports. |
 | D-STF-10 | Two brand-scoped default roles per ADR-0045: **Staffing Lead** (every Staffing capability) and **Helper** (`view-roster`, `claim-own-shifts`). Both reach the console once #163 lands. |
+| D-STF-11 | *(added 2026-09-28)* The **public event landing page** shows a **Crew** section: every team with its area tag and its members' handles and avatars, plus a "now on duty" marker for members whose published shift covers the current time. Only members whose profile allows being listed (Identity's attendee-list visibility flag) appear; shift times, roles and unpublished or cancelled shifts never do. Visible to anyone who can see the landing page. |
 
 ## 3. Architecture
 
@@ -42,7 +43,7 @@ the events `AssignmentAccepted`, `AssignmentReleased` and `ShiftUnderstaffed`, a
 
 Two projections, both additive, both idempotent upserts keyed by (`brand_id`, id):
 
-- **`staffer_profiles`** — `brand_id`, `user_id`, `display_name`, `username`, `email`, timestamps; unique
+- **`staffer_profiles`** — `brand_id`, `user_id`, `display_name`, `username`, `email`, `listed` (bool, from `listedInAttendees`), `avatar_media_id` (nullable, if the profile event carries one; otherwise the avatar is resolved through Identity's existing avatar contract at render time), timestamps; unique
   (`brand_id`, `user_id`). Projected from Identity's `UserRegistered` and `UserProfileUpdated`
   (listener `ProjectStafferProfile`). Existing accounts are filled by the existing `identity:replay-profiles`,
   which joins the post-rollout backfills in `docs/operations.md`. An erased account arrives as its scrubbed
@@ -171,6 +172,10 @@ when the module is active for the brand.
 refused (422 with a form error on `version`), never merged. Assignment actions are already serialised by the row
 lock in `ClaimShiftRole`; the same lock pattern applies to `AssignShiftRole`.
 
+### 4.7 Public crew section (D-STF-11)
+
+Staffing contributes a component to the `event.landing` slot when the module is active for the brand and the event has at least one team with a listable, accepted member. `CrewSectionData` carries, per team ordered by name: `name`, `area`, and `members` (ordered by handle): `handle`, `displayName`, `avatarUrl`, `onDutyNow` (bool). A member is listed when they hold an **accepted** assignment on a **published, not cancelled** shift of that team and their `staffer_profiles.listed` flag is true (projected from Identity's `listedInAttendees`). `onDutyNow` is true when one of those shifts covers the request instant in the event timezone; the payload is computed per request from a single query (teams → shifts → assignments → profiles), cached for 60 seconds per event because the landing page is public and unauthenticated. Handles are shown per ADR-0065; emails and shift times never leave the server. The section renders as a card grid (team name, area badge, avatar row with handle and an "on duty" dot), collapsed to a count when a team has more than twelve members, and is hidden entirely when nothing is listable. No links into the console.
+
 ## 5. Access and gating
 
 - Every admin route sits behind the console middleware stack (`web`, operator host, `auth`,
@@ -198,7 +203,7 @@ lock in `ClaimShiftRole`; the same lock pattern applies to `AssignShiftRole`.
   assigned to others. `delete()` stays a no-op for assignments (roster history is the brand's record); the profile
   row is scrubbed by the replayed profile event and its `email` nulled by the handler.
 - `staffer_profiles.email` exists for the assign search only; it is never shown on the board (display name and
-  handle are), never sent in `RosterData`.
+  handle are), never sent in `RosterData`. `staffer_profiles.listed` (from `listedInAttendees`) gates the public crew section (§4.7); a member who turns listing off disappears from it on the next profile event.
 - Nothing from Staffing reaches the brand site; the crew list for the door name tag (#328) will be read through a
   contract Staffing binds later, not by the PWA reading these tables.
 
@@ -222,6 +227,6 @@ Pest, one runner at a time, focused runs during development; the MR pipeline run
 
 ## 8. Not in this design
 
-Everything in D-STF-09; the public or attendee-facing side (D-STF-04); notifications of any kind; a helper-side
+Everything in D-STF-09; any attendee-facing side beyond the read-only crew section (D-STF-04, D-STF-11); notifications of any kind; a helper-side
 "my shifts" page or hub card; qualifications and availability on the profile; the crew-list contract for the door
 PWA (specified with #328); the validity window of crew badges (#134, second half); unpublishing a shift.
