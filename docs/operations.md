@@ -83,9 +83,9 @@ operator narrowed). On a 403, run `php artisan permissions:sync` once and
 reload; a role narrowed on purpose is reported as `skipped` and has to be
 widened by hand. Then check the role's grants under Roles, and for a brand
 user check that the brand picker shows the brand the page belongs to — the
-user's role on another brand does not count here. A customised brand role
-that still holds an operator-only capability from before #163 refuses every
-save in the roles editor until that grant is removed.
+user's role on another brand does not count here. `permissions:sync` strips
+operator-only grants from brand roles (customised or not) and lists them, one
+`Revoked operator-only grants from [role] on [brand]: …` line per role.
 
 ## Closing sign-up
 

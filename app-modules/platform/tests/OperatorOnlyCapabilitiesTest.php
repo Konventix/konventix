@@ -40,3 +40,13 @@ it('allows an operator-only capability on an operator role', function (): void {
 
     expect($role->hasPermissionTo('platform.manage-operator'))->toBeTrue();
 });
+
+it('refuses an operator-only capability when updating a brand role', function (): void {
+    $brand = Brand::factory()->create(['slug' => 'oo-update']);
+    $role = app(SaveRole::class)->create($brand->getKey(), 'Crew', ['platform.access-admin']);
+
+    expect(fn () => app(SaveRole::class)->update($role, 'Crew', ['platform.access-admin', 'platform.manage-operator']))
+        ->toThrow(ValidationException::class);
+
+    expect($role->refresh()->permissions()->pluck('name')->all())->toBe(['platform.access-admin']);
+});

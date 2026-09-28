@@ -100,3 +100,47 @@ it('creates the Operator Admin role for an operator that has none', function ():
     expect($role)->not->toBeNull()
         ->and($role->permissions()->count())->toBe(Permission::query()->where('guard_name', 'web')->count());
 });
+
+it('strips operator-only grants from a customised brand role and names them', function (): void {
+    // #163 I1: a brand role granted an operator-only capability before the
+    // marker existed loses it on sync — customised or not — and keeps the rest.
+    $brand = Brand::factory()->create(['slug' => 'sync-legacy', 'name' => 'Legacy']);
+    $role = Role::query()->create([
+        'name' => 'Legacy Crew',
+        'guard_name' => 'web',
+        'brand_id' => $brand->getKey(),
+        'customized_at' => now(),
+    ]);
+    $role->givePermissionTo([
+        Permission::query()->firstOrCreate(['name' => 'platform.manage-operator', 'guard_name' => 'web']),
+        Permission::query()->firstOrCreate(['name' => 'platform.access-admin', 'guard_name' => 'web']),
+    ]);
+
+    $this->artisan('permissions:sync')
+        ->expectsOutputToContain('Revoked operator-only grants from [Legacy Crew] on [Legacy]: platform.manage-operator')
+        ->assertSuccessful();
+
+    $role->refresh()->unsetRelation('permissions');
+
+    expect($role->permissions()->pluck('name')->all())->toBe(['platform.access-admin']);
+
+    // Idempotent: nothing left to strip, nothing printed.
+    $this->artisan('permissions:sync')
+        ->doesntExpectOutputToContain('Revoked operator-only grants from [Legacy Crew]')
+        ->assertSuccessful();
+});
+
+it('leaves operator-only grants on an operator role', function (): void {
+    $operator = Operator::factory()->create();
+    $role = Role::query()->create([
+        'name' => 'Ops Crew',
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+        'customized_at' => now(),
+    ]);
+    $role->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'platform.manage-operator', 'guard_name' => 'web']));
+
+    $this->artisan('permissions:sync')->assertSuccessful();
+
+    expect($role->refresh()->permissions()->pluck('name')->all())->toBe(['platform.manage-operator']);
+});

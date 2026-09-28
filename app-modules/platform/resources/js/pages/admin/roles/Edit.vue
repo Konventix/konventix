@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { update as updateRole } from '@/routes/admin/roles';
+import { editableGrants } from '../../../components/admin/roleGrants';
 
 /**
  * One per-brand role and its capability grants (ADR-0013): the catalogue
@@ -34,7 +35,7 @@ const props = defineProps<Props>();
 
 const form = useForm({
     name: props.role.name,
-    permissions: [...props.granted],
+    permissions: editableGrants(props.granted, props.catalog),
 });
 
 useUnsavedChanges(() => form.isDirty);
