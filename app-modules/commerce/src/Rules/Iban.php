@@ -11,22 +11,57 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * An IBAN as ISO 13616 defines it (ADR-0071 point 6): two letters, two
  * check digits, 11 to 30 alphanumerics, and a mod-97 remainder of 1 once
  * the first four characters move to the end and letters become 10–35.
- * Where the country's registered length is known (LENGTHS), the number
- * must have exactly that length; other countries only get the generic
- * shape. Spaces and case are the payer-facing grouping, not part of the number —
- * `normalise()` is what gets stored.
+ * The mod-97 check applies to every country; a SEPA country (LENGTHS)
+ * must additionally have its registered length, while any other country
+ * only needs the generic shape. Spaces and case are the payer-facing
+ * grouping, not part of the number — `normalise()` is what gets stored.
  */
 final class Iban implements ValidationRule
 {
     /**
-     * Registered IBAN lengths per ISO 13616 (SWIFT IBAN registry).
+     * Registered IBAN lengths of the SEPA countries (ISO 13616 / SWIFT IBAN
+     * registry).
      *
      * @var array<string, int>
      */
     private const array LENGTHS = [
+        'AD' => 24,
+        'AT' => 20,
+        'BE' => 16,
+        'BG' => 22,
+        'CH' => 21,
+        'CY' => 28,
+        'CZ' => 24,
         'DE' => 22,
+        'DK' => 18,
+        'EE' => 20,
+        'ES' => 24,
+        'FI' => 18,
+        'FR' => 27,
         'GB' => 22,
+        'GI' => 23,
+        'GR' => 27,
+        'HR' => 21,
+        'HU' => 28,
+        'IE' => 22,
+        'IS' => 26,
+        'IT' => 27,
+        'LI' => 21,
+        'LT' => 20,
+        'LU' => 20,
+        'LV' => 21,
+        'MC' => 27,
+        'MT' => 31,
+        'NL' => 18,
         'NO' => 15,
+        'PL' => 28,
+        'PT' => 25,
+        'RO' => 24,
+        'SE' => 24,
+        'SI' => 19,
+        'SK' => 24,
+        'SM' => 27,
+        'VA' => 22,
     ];
 
     public static function normalise(string $value): string

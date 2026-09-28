@@ -19,6 +19,8 @@ it('accepts an IBAN whose mod-97 checksum holds, in any spacing or case', functi
     'lower case' => 'de89370400440532013000',
     'british' => 'GB82WEST12345698765432',
     'shortest country' => 'NO9386011117947',
+    'austrian' => 'AT611904300234573201',
+    'dutch' => 'NL91ABNA0417164300',
 ]);
 
 it('refuses an IBAN that fails the checksum or the shape', function (string $iban): void {
@@ -28,7 +30,20 @@ it('refuses an IBAN that fails the checksum or the shape', function (string $iba
     'too short' => 'DE00',
     'prose' => 'not an iban',
     'too long' => 'DE89370400440532013000999999999999999',
+    'austrian with a checksum but one digit too many' => 'AT3319043002345732011',
 ]);
+
+it('holds a wrong-length SEPA IBAN to its registered length, not just to mod-97', function (): void {
+    $iban = 'AT3319043002345732011';
+    $rearranged = substr($iban, 4).substr($iban, 0, 4);
+    $numeric = preg_replace_callback('/[A-Z]/', fn (array $m): string => (string) (ord($m[0]) - 55), $rearranged);
+
+    $remainder = array_reduce(str_split((string) $numeric), fn (int $carry, string $digit): int => ($carry * 10 + (int) $digit) % 97, 0);
+
+    expect($remainder)->toBe(1)
+        ->and(strlen($iban))->toBe(21)
+        ->and(Iban::isValid($iban))->toBeFalse();
+});
 
 it('normalises an IBAN to upper case without spaces', function (): void {
     expect(Iban::normalise(' de89 3704 0044 0532 0130 00 '))->toBe('DE89370400440532013000');
