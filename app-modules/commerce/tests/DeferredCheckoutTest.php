@@ -14,9 +14,9 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
-use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
@@ -208,4 +208,89 @@ it('still offers nothing for the manual provider', function (): void {
     SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_MANUAL]);
 
     expect(app(OfferedSettlementAccounts::class)->forBrand($brand->getKey()))->toHaveCount(0);
+});
+
+/**
+ * Review fix round 1: an on-site cart order has no hold — `endsFor()` is
+ * null once the payer chose the entrance — and the cart arm of
+ * `refusalReason()` refused a missing hold as "the reservation has run
+ * out". A second, hosted account keeps the page from skipping step one.
+ */
+it('keeps an on-site cart order payable on its pay page though it carries no hold', function (): void {
+    $brand = deferredCheckoutBrand();
+    $user = User::factory()->create();
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    $account = SettlementAccount::factory()->onSite()->create();
+    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    CartLine::factory()->forCart($cart)->registration()->create(['unit_amount_net' => '50.00']);
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+    $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();
+
+    $this->travel(2)->hours();
+
+    $this->actingAs($user)
+        ->get('/pay/order/'.$order->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Order')
+            ->where('payable', true)
+            ->where('refusalReason', null)
+            ->has('accounts', 2));
+});
+
+it('narrows an order of shop products only to no on_site, and a registration line brings it back', function (): void {
+    $brand = deferredCheckoutBrand();
+    SettlementAccount::factory()->bankTransfer()->create();
+    SettlementAccount::factory()->onSite()->create();
+    $offered = app(OfferedSettlementAccounts::class);
+
+    $cartOrder = fn (): Order => Order::factory()->create([
+        'settles_type' => 'cart',
+        'settles_id' => (string) Str::ulid(),
+    ]);
+
+    $shopOnly = $cartOrder();
+    OrderLine::factory()->forOrder($shopOnly)->create(['settles_kind' => 'product', 'settles_ref' => (string) Str::ulid()]);
+
+    $mixed = $cartOrder();
+    OrderLine::factory()->forOrder($mixed)->create(['settles_kind' => 'product', 'settles_ref' => (string) Str::ulid()]);
+    OrderLine::factory()->forOrder($mixed)->create(['position' => 2, 'settles_kind' => 'registration', 'settles_ref' => (string) Str::ulid()]);
+
+    expect($shopOnly->brand_id)->toBe($brand->getKey())
+        ->and($offered->forOrder($shopOnly)->pluck('provider')->all())->toBe(['bank_transfer'])
+        ->and($offered->forOrder($mixed)->pluck('provider')->all())->toBe(['bank_transfer', 'on_site']);
+});
+
+it('walks choose, confirm and start with a deferred account on a brand offering several', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class]);
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+
+    // Several accounts: the page renders step one rather than skipping it.
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('pay/Show')->has('accounts', 2));
+
+    $this->actingAs($payer)
+        ->post('/pay/registration/'.$registrationId.'/choose', ['account' => $transfer->id])
+        ->assertRedirect();
+
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId.'/confirm')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Confirm')
+            ->where('singleAccount', false)
+            ->where('account.provider', 'bank_transfer'));
+
+    $this->actingAs($payer)
+        ->post('/pay/registration/'.$registrationId.'/start', ['account' => $transfer->id])
+        ->assertRedirect(route('commerce.mine.show', ['order' => $order->id]));
+
+    expect($order->fresh()->pendingDeferredPayment()?->provider)->toBe('bank_transfer')
+        ->and(Payment::query()->where('order_id', $order->id)->count())->toBe(1);
+    Event::assertDispatched(OrderSettlementDeferred::class);
 });
