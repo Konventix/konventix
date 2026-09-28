@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Konventix\Commerce\Database\Factories\SettlementAccountFactory;
+use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
@@ -190,7 +191,11 @@ class SettlementAccount extends Model
             return $this->checkout_label;
         }
 
-        return $adapter instanceof ProvidesHostedCheckout ? $adapter->defaultCheckoutLabel() : ucfirst($this->provider);
+        if ($adapter instanceof ProvidesHostedCheckout || $adapter instanceof ProvidesDeferredSettlement) {
+            return $adapter->defaultCheckoutLabel();
+        }
+
+        return ucfirst($this->provider);
     }
 
     /**

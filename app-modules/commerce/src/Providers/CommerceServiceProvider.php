@@ -62,12 +62,14 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
+use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
+use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -339,6 +341,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $registry->register(SettlementAccount::PROVIDER_STRIPE, StripeSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_MOLLIE, MollieSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_UNZER, UnzerSettlementAdapter::class);
+
+            // ADR-0071: payer-selectable, booked by a person — no PSP, no
+            // webhook, never in `CommerceMetrics::WEBHOOK_PROVIDERS`.
+            $registry->register(SettlementAccount::PROVIDER_BANK_TRANSFER, BankTransferSettlementAdapter::class);
+            $registry->register(SettlementAccount::PROVIDER_ON_SITE, OnSiteSettlementAdapter::class);
 
             return $registry;
         });

@@ -27,6 +27,8 @@ final class ProviderLabels
             'stripe' => 'Stripe',
             'mollie' => 'Mollie',
             'unzer' => 'Unzer',
+            'bank_transfer' => __('Bank transfer (prepayment)'),
+            'on_site' => __('On site'),
             'manual' => __('Bank transfer / manual'),
             'null' => __('Test payment'),
             default => ucfirst($provider),
