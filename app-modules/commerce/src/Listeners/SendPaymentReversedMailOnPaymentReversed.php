@@ -12,6 +12,7 @@ use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\RepaymentWindow;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
@@ -146,6 +147,7 @@ final class SendPaymentReversedMailOnPaymentReversed
         // One instance per class, not one per formatted value: the service
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
+        private readonly SettlementInstructions $instructions,
     ) {}
 
     public function handle(PaymentReversed $event): void
@@ -220,6 +222,9 @@ final class SendPaymentReversedMailOnPaymentReversed
                 // The order's own page (Task 9 of the 2026-09-21 bugfix
                 // round): the mail is about this order, so it lands on it.
                 orderUrl: $this->payerUrls->order($order),
+                // ADR-0057 point 3 / ADR-0071 point 6 (#188): the brand's
+                // live transfer account, or null when it offers none.
+                bankTransfer: $this->instructions->bankTransferForRepayment($order, $event->amount),
             ),
             brandId: $event->brandId,
         ));

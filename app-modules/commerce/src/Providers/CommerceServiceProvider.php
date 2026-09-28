@@ -1122,9 +1122,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0057 point 8: money that had settled left again, explained to
         // the payer with the deadline of point 4 and the link back to paying
         // (`SendPaymentReversedMailOnPaymentReversed`). `reasonDe`/`reasonEn`
-        // arrive as finished sentences, so this template branches on nothing
-        // — the raw bank or network code never reaches the payer, because
+        // arrive as finished sentences, so this template never branches on
+        // the reason — the raw bank or network code never reaches the payer, because
         // "the mail informs, it does not accuse".
+        // The bank details appear when the brand offers transfer (ADR-0071
+        // point 6, #188). That is the one `@if ($bankTransfer)` branch here
+        // and in `commerce.payment-reversed-manual`: whether a brand offers
+        // transfer is a fact of the brand, not a second kind of reversal, so
+        // it does not earn a key variant of its own (two keys would become
+        // four). The reference is the order reference, never the paid
+        // invoice of the payment that left (`openInvoiceOf()`).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.payment-reversed',
             subjects: [
@@ -1140,6 +1147,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>Deine Bestellung bleibt bestehen. Bitte gleich den Betrag bis zum
                     <strong>{{ $dueOn }}</strong> aus.</p>
                     <p><a href="{{ $payUrl }}">Jetzt bezahlen</a></p>
+                    @if ($bankTransfer)
+                    <p>Du kannst den Betrag auch überweisen:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1150,6 +1172,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>Your order stands. Please settle the amount by
                     <strong>{{ $dueOn }}</strong>.</p>
                     <p><a href="{{ $payUrl }}">Pay now</a></p>
+                    @if ($bankTransfer)
+                    <p>You can also pay the amount by bank transfer:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Payment reference</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1165,16 +1202,29 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'payUrl' => 'https://example.test/pay/A1B2C3',
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'bankTransfer' => [
+                    'accountHolder' => 'SXLAN e.V.',
+                    'iban' => 'DE89370400440532013000',
+                    'ibanGrouped' => 'DE89 3704 0044 0532 0130 00',
+                    'bic' => 'COBADEFFXXX',
+                    'bankName' => 'Commerzbank',
+                    'amount' => '119.00',
+                    'currency' => 'EUR',
+                    'dueOn' => null,
+                    'purpose' => 'A1B2C3',
+                    'purposeIsInvoiceNumber' => false,
+                ],
             ],
         ));
 
         // The same fact for an order that cannot be repaid online: a cart
         // order, because `CheckoutController` is addressed by registration
         // ULID and repaying a reversed cart is a follow-up. Its own key
-        // rather than an `@if ($payUrl)` branch — a branch-free template is
-        // what keeps a per-brand `TemplateOverride` branch-free too
+        // rather than an `@if ($payUrl)` branch — keeping the templates
+        // free of branches keeps a per-brand `TemplateOverride` simple too
         // (`.ai/rules/app-modules-src.md`), the same split
-        // `commerce.invoice-issued`/`commerce.invoice-paid` draws.
+        // `commerce.invoice-issued`/`commerce.invoice-paid` draws. The one
+        // exception is the `@if ($bankTransfer)` block above (#188).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.payment-reversed-manual',
             subjects: [
@@ -1191,6 +1241,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <strong>{{ $dueOn }}</strong> erneut offen. Eine Online-Zahlung ist für
                     diese Bestellung derzeit nicht möglich — der Veranstalter kann eine
                     Überweisung oder eine Zahlung vor Ort verbuchen.</p>
+                    @if ($bankTransfer)
+                    <p>Du kannst den Betrag auch überweisen:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1202,6 +1267,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <strong>{{ $dueOn }}</strong>. Paying online is not available for this
                     order at the moment — the organizer can book a bank transfer or a
                     payment at the door.</p>
+                    @if ($bankTransfer)
+                    <p>You can also pay the amount by bank transfer:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Payment reference</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1216,6 +1296,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'dueOn' => '14.09.2026',
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'bankTransfer' => [
+                    'accountHolder' => 'SXLAN e.V.',
+                    'iban' => 'DE89370400440532013000',
+                    'ibanGrouped' => 'DE89 3704 0044 0532 0130 00',
+                    'bic' => 'COBADEFFXXX',
+                    'bankName' => 'Commerzbank',
+                    'amount' => '119.00',
+                    'currency' => 'EUR',
+                    'dueOn' => null,
+                    'purpose' => 'A1B2C3',
+                    'purposeIsInvoiceNumber' => false,
+                ],
             ],
         ));
 

@@ -542,6 +542,7 @@ declare namespace Konventix {
                 readonly payUrl: string | null;
                 readonly ordersUrl: string;
                 readonly orderUrl: string;
+                readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
             };
             export type ProductData = {
                 readonly id: string;
