@@ -6,37 +6,19 @@
 
 ## Next
 
-- [ ] Add migrations for `teams`, `shift_roles`, `shifts`, `assignments`, and
-      `staffer_profiles`: ULID primary keys, `BelongsToBrand`, and `ulid`
-      columns without FK constraints for `event_id` and `user_id` (ADR-0014).
-- [ ] Build the `StafferProfile` projector — listeners on Identity's user
-      events, idempotent and replayable — plus a backfill command for brands
-      that switch the feature on after the fact.
+- [ ] Complete and no-show on assignments (the last two states of the
+      machine): nothing sets `completed` or `no_show` yet, and the crew
+      section lists `accepted` only.
+- [ ] The staffer-facing "my shifts" page and a public sign-up surface for
+      self-service claims; today a helper claims through the console roster.
 
 ## Backlog
 
-- [ ] Implement the assignment state machine as Actions (offer, accept, decline,
-      release, complete, mark no-show) with `DB::transaction` inside, and emit
-      the events listed in `SPEC.md`.
-- [ ] `AssignmentAccepted` → crew Admission event contract (decision log
-      Round 6, D-STF-01): Staffing emits `AssignmentAccepted` on acceptance;
-      pair it with an Admission-side listener (tracked in Admission's own
-      `TODO.md` too) that issues the crew Admission. Staffing never writes to
-      Admission directly — the coupling is the event, one direction only.
-- [ ] Per-team approval opt-in (D-STF-01): a team-level flag that routes new
-      sign-ups through `AssignmentOffered` before `AssignmentAccepted` instead
-      of straight to self-service acceptance.
-- [ ] Implement shift coverage as a single query over demand per shift role
-      versus accepted assignments; no per-shift lookups (`shouldBeStrict()` is
-      on in non-production).
-- [ ] Build the two Vue surfaces: the lead-facing roster board and the
-      staffer-facing "my shifts" page, each backed by one `Data` object and
-      Wayfinder route helpers (ADR-0009); register nav entries with Platform.
-- [ ] Add `src/Gdpr/` export and anonymization for `StafferProfile` and
-      assignment history, wired to Compliance's erasure fan-out.
-- [ ] Feature tests for the Phase 2 definition of done: an SXLan shift plan
-      staffed end to end, plus a test proving every listener short-circuits when
-      the `staffing` feature is off for the brand (ADR-0003).
+- [ ] Feature test proving every listener short-circuits when the `staffing`
+      feature is off for the brand (ADR-0003) — the read-model projections
+      are ungated on purpose and are exempt.
+- [ ] `AdmissionRevoked` → flag the person's open assignments for the lead
+      (`SPEC.md`, "Consumes").
 
 ## Done
 
@@ -51,3 +33,19 @@
       which is fewer than one shift plan needs. Uniqueness now comes from the
       suffix, which is what it was always doing the work of. Found by the demo
       seed, which builds several shifts per event.
+- [x] Migrations for `teams`, `shift_roles`, `shifts`, `assignments`, plus
+      the read models `staffer_profiles`, `staffer_memberships` and
+      `staffing_event_summaries`, projected from Identity's and Event's
+      events and backfilled by `identity:replay-profiles` /
+      `event:replay-details --with-state` (#130).
+- [x] Assignment state machine as Actions — claim, assign, confirm,
+      decline, release — with after-commit events and an audit trail (#130).
+- [x] `AssignmentAccepted` → crew Admission, `AssignmentReleased` → badge
+      revoked (Admission's listeners; slice 9 and #130).
+- [x] Per-team approval opt-in (D-STF-01).
+- [x] Shift coverage in one roster query (`RosterQuery`, #130).
+- [x] Console roster: list and timeline views, teams page, shift editor,
+      assign and confirm dialogs, nav entry, event-dashboard button (#130).
+- [x] Public crew section on the event landing page, cached per event and
+      busted by roster and profile events (#130).
+- [x] `src/Gdpr/` export and anonymization (`StaffingGdprHandler`).
