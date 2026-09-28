@@ -44,6 +44,10 @@ admin route group after `auth` and before `can:platform.access-admin`:
 3. **Brand user** (brand-scope roles only): `kind = brand`, `brandIds = brands where a role is held`,
    `allBrandsAllowed = false`. The console selection (`ConsoleSelection`) is coerced: if the session's brand is not
    in `brandIds`, the first visible brand is selected and stored; `setPermissionsTeamId(selectedBrandId)`.
+   Ruling (final review, 2026-09-28): a brand user's data reach — `brandIds()`, `allows()`, `brand()`, `brands()`,
+   `brandOptions()`, `brandNames()` and the hatch — is the selected brand only; the brands they hold a role on
+   (`heldBrandIds()`, narrowed to those granting `platform.access-admin` for coercion and the selection bar) exist
+   only to choose that brand, and a user with no such brand gets the `no-role` 403.
 4. **No role in scope**: 403 rendered as an Inertia page `platform/errors/Forbidden` with the hint "Your account has
    no console role for this operator. Ask your operator for a role." Same page for any `AuthorizationException` on
    the admin host, with the generic text "You do not hold the capability for this page."
@@ -66,6 +70,8 @@ team, which is right for both kinds of user. `PropagatesBrandContextToQueue` nee
 - outside an operator request (commands, jobs, brand hosts): unchanged, drops the global scope;
 - on the admin host: drops the global scope and adds `whereIn(brand_id, ConsoleScope::brandIds())`. For an
   operator user that is every brand of the operator (today: every brand); for a brand user it is their brands.
+  Ruling (final review, 2026-09-28): for a brand user "their brands" means the one selected brand — the held
+  brands are for the selection bar only, never a data scope.
 
 The docblock keeps the rule "callers check a capability first"; the hatch now guarantees the second half of
 ADR-0016 ("admin views are brand-filtered from day one") mechanically. `BrandScope` itself is unchanged

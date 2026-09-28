@@ -176,3 +176,28 @@ it('403s a brand user whose roles grant console entry nowhere', function (): voi
             ->component('admin/Forbidden')
             ->where('reason', 'no-role'));
 });
+
+it('offers a user with no console role a log-out button instead of the dashboard link', function (): void {
+    // Server-rendered: needs the SSR process (CI starts one). First full-page
+    // GET of the test, so the SSR body is this page's (.ai/rules → tests).
+    scopeBrands();
+
+    $this->actingAs(User::factory()->create())
+        ->get('http://admin.op.test/admin')
+        ->assertForbidden()
+        ->assertSee('data-test="forbidden-logout"', false)
+        ->assertDontSee('Back to the dashboard');
+});
+
+it('treats a user with an operator-scope role and a brand role as an operator user', function (): void {
+    [, $admin, $a, $b] = scopeBrands();
+    brandConsoleUser($a, ['platform.access-admin'], $admin);
+
+    $this->actingAs($admin)->get('http://admin.op.test/admin')->assertOk();
+
+    $scope = app(ConsoleScope::class);
+    expect($scope->kind())->toBe(ConsoleScope::KIND_OPERATOR)
+        ->and($scope->allBrandsAllowed())->toBeTrue()
+        ->and($scope->brandIds())->toContain($a->getKey(), $b->getKey())
+        ->and($scope->allows($b->getKey()))->toBeTrue();
+});
