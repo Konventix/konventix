@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftPublished;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Shift;
-use RuntimeException;
 
 /**
  * Makes a draft shift visible for sign-up. Idempotent: publishing a published
@@ -27,7 +27,7 @@ final class PublishShift
             $locked = Shift::withoutBrandScope()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->isCancelled()) {
-                throw new RuntimeException(sprintf('Shift [%s] is cancelled and cannot be published.', $locked->id));
+                throw StaffingRefused::cancelled($locked->id, 'published');
             }
 
             if ($locked->isPublished()) {

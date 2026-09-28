@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
@@ -185,4 +187,33 @@ it('searches only the brand\'s members and never returns their email', function 
             ['userId' => $member->id, 'displayName' => 'Ada Lovelace', 'username' => 'ada'],
             ['userId' => $byEmail->id, 'displayName' => 'Grace', 'username' => 'grace'],
         ]);
+});
+
+// The pre-check reads the offer outside the lock. A decline that lands
+// between it and the Action's lock is answered on `assignment`, not a 500.
+it('answers a confirm that loses the race to a decline with an assignment error', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $lead] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $offer = app(ClaimShiftRole::class)->handle(staffingPublishedRole($summary, requiresApproval: true), (string) Str::ulid());
+    $raced = false;
+
+    // Fires once the Action has locked the shift — after the controller's
+    // pre-check — and settles the offer the way a concurrent decline would.
+    DB::listen(function (QueryExecuted $query) use ($offer, &$raced): void {
+        if (! $raced && str_contains($query->sql, 'for update') && str_contains($query->sql, '"shifts"')) {
+            $raced = true;
+            DB::table('assignments')->where('id', $offer->id)->update(['state' => AssignmentState::Declined->value]);
+        }
+    });
+
+    $this->actingAs($lead)->post("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/assignments/{$offer->id}/confirm")
+        ->assertRedirect()
+        ->assertSessionHasErrors(['assignment' => __('This request is no longer open.')]);
+
+    // The simulated decline ran inside the Action's transaction and rolled
+    // back with it; what matters is that nobody was confirmed.
+    expect($raced)->toBeTrue()
+        ->and($offer->refresh()->state)->not->toBe(AssignmentState::Accepted);
 });

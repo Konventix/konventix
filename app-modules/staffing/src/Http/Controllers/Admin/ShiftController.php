@@ -20,6 +20,7 @@ use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -85,6 +86,8 @@ final class ShiftController
 
         try {
             $updateShift->handle($model, $input, (int) $validated['version']);
+        } catch (StaffingRefused) {
+            throw ValidationException::withMessages(['shift' => __('This shift is cancelled.')]);
         } catch (ShiftVersionConflict) {
             throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
         } catch (RoleHasAssignments) {
@@ -114,7 +117,11 @@ final class ShiftController
         $model = $this->findShift($summary, $shift);
         $this->refuseCancelled($model);
 
-        $publishShift->handle($model, self::actor($request));
+        try {
+            $publishShift->handle($model, self::actor($request));
+        } catch (StaffingRefused) {
+            throw ValidationException::withMessages(['shift' => __('This shift is cancelled.')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Shift published.')]);
 
@@ -186,7 +193,8 @@ final class ShiftController
 
     /**
      * A cancelled shift is final: publishing or editing it is refused in the
-     * editor's words rather than by the Action's exception.
+     * editor's words. This pre-check runs outside the lock; a cancel that
+     * wins the race arrives as the Action's `StaffingRefused`, answered alike.
      *
      * @throws ValidationException
      */

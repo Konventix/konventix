@@ -10,11 +10,11 @@ use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
-use RuntimeException;
 
 /**
  * Edits a shift under an optimistic lock (design §4.6): the caller names the
@@ -45,7 +45,7 @@ final class UpdateShift
 
             // Checked before the version: cancelling bumps it, and "cancelled" is the answer the editor needs.
             if ($locked->isCancelled()) {
-                throw new RuntimeException(sprintf('Shift [%s] is cancelled and cannot be edited.', $locked->id));
+                throw StaffingRefused::cancelled($locked->id, 'edited');
             }
 
             if ($locked->version !== $expectedVersion) {

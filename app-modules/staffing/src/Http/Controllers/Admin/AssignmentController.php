@@ -18,6 +18,7 @@ use Konventix\Staffing\Actions\ReleaseAssignment;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\StafferMembership;
@@ -99,6 +100,8 @@ final class AssignmentController
             $confirmAssignment->handle($model, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
             throw ValidationException::withMessages(['assignment' => self::refusal($refusal)]);
+        } catch (StaffingRefused) {
+            throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Confirmed.')]);
@@ -113,7 +116,11 @@ final class AssignmentController
         $model = $this->findAssignment($this->findEventSummary($event), $assignment);
         $this->refuseUnlessOpen($model, AssignmentState::Declined);
 
-        $declineAssignment->handle($model, self::actor($request));
+        try {
+            $declineAssignment->handle($model, self::actor($request));
+        } catch (StaffingRefused) {
+            throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Declined.')]);
 
@@ -178,7 +185,9 @@ final class AssignmentController
     /**
      * Confirm and decline answer an offer. `$settled` is the state the
      * Action treats as already done (idempotent); anything else is no longer
-     * an open request.
+     * an open request. It runs outside the lock: a change that wins the race
+     * reaches the controller as the Action's `StaffingRefused`, answered in
+     * the same words.
      *
      * @throws ValidationException
      */

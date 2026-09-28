@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Konventix\Staffing\Actions\AssignShiftRole;
 use Konventix\Staffing\Actions\CancelShift;
 use Konventix\Staffing\Actions\ClaimShiftRole;
+use Konventix\Staffing\Actions\ConfirmAssignment;
 use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\DeclineAssignment;
@@ -20,6 +21,7 @@ use Konventix\Staffing\Events\AssignmentReleased;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftUnderstaffed;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\ShiftRole;
 
@@ -128,4 +130,30 @@ it('releases once when two callers hold their own copy of the assignment', funct
     expect($again->state)->toBe(AssignmentState::Released);
     Event::assertDispatchedTimes(AssignmentReleased::class, 1);
     expect(Event::dispatched(RosterActionRecorded::class, fn (RosterActionRecorded $e): bool => $e->action === 'staffing.released'))->toHaveCount(1);
+});
+
+// A pre-check in the controller runs outside the lock; when a concurrent
+// change wins, the Action answers with a typed refusal rather than a bare
+// RuntimeException the console could only show as a 500.
+it('refuses with a typed reason when an offer is no longer open or the shift is cancelled', function (): void {
+    $this->withBrand();
+    $gated = staffingTestRole(requiresApproval: true, headcount: 2);
+    $offer = app(ClaimShiftRole::class)->handle($gated, (string) Str::ulid());
+    app(DeclineAssignment::class)->handle($offer, (string) Str::ulid());
+    $accepted = app(ClaimShiftRole::class)->handle(staffingTestRole(), (string) Str::ulid());
+
+    expect(fn () => app(ConfirmAssignment::class)->handle($offer))
+        ->toThrow(fn (StaffingRefused $refusal) => expect($refusal->reason)->toBe(StaffingRefused::REASON_NOT_OPEN))
+        ->and(fn () => app(DeclineAssignment::class)->handle($accepted, (string) Str::ulid()))
+        ->toThrow(fn (StaffingRefused $refusal) => expect($refusal->reason)->toBe(StaffingRefused::REASON_NOT_OPEN));
+
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $cancelled = app(CancelShift::class)->handle($shift, actorUserId: null);
+
+    expect(fn () => app(PublishShift::class)->handle($shift))
+        ->toThrow(fn (StaffingRefused $refusal) => expect($refusal->reason)->toBe(StaffingRefused::REASON_CANCELLED))
+        ->and(fn () => app(UpdateShift::class)->handle($shift, staffingInput($team->id, roles: []), $cancelled->version))
+        ->toThrow(fn (StaffingRefused $refusal) => expect($refusal->reason)->toBe(StaffingRefused::REASON_CANCELLED));
 });

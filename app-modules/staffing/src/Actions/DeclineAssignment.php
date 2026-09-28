@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\RosterActionRecorded;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Assignment;
-use RuntimeException;
 
 /**
  * A lead turns down an offered assignment on an approval team (#130).
@@ -33,11 +33,7 @@ final class DeclineAssignment
             }
 
             if ($locked->state !== AssignmentState::Offered) {
-                throw new RuntimeException(sprintf(
-                    'Assignment [%s] is %s and cannot be declined.',
-                    $locked->id,
-                    $locked->state->value,
-                ));
+                throw StaffingRefused::notOpen($locked->id, $locked->state->value, 'declined');
             }
 
             $locked->forceFill([

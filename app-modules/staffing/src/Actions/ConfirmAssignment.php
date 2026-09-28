@@ -10,9 +10,9 @@ use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
+use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
-use RuntimeException;
 
 /**
  * A lead confirms an offered assignment on an approval-gated team
@@ -46,11 +46,7 @@ final class ConfirmAssignment
             }
 
             if ($locked->state !== AssignmentState::Offered) {
-                throw new RuntimeException(sprintf(
-                    'Assignment [%s] is %s and cannot be confirmed.',
-                    $locked->id,
-                    $locked->state->value,
-                ));
+                throw StaffingRefused::notOpen($locked->id, $locked->state->value, 'confirmed');
             }
 
             $locked->forceFill([
