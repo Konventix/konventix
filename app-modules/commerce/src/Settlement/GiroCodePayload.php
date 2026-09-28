@@ -67,13 +67,15 @@ final readonly class GiroCodePayload
             throw new InvalidArgumentException('GiroCode IBAN must be 1 to 34 characters.');
         }
 
+        if ($this->bic !== null && ! in_array(strlen($this->bic), [8, 11], true)) {
+            throw new InvalidArgumentException('GiroCode BIC must be 8 or 11 characters (ISO 9362).');
+        }
+
         if (mb_strlen($this->remittance) > self::MAX_REMITTANCE) {
             throw new InvalidArgumentException('GiroCode remittance must be at most 140 characters.');
         }
 
-        if (! is_numeric($amount)
-            || bccomp($amount, self::MIN_AMOUNT, 2) < 0
-            || bccomp($amount, self::MAX_AMOUNT, 2) > 0) {
+        if (! self::isPayableAmount($amount)) {
             throw new InvalidArgumentException(sprintf('GiroCode amount [%s] is outside 0.01 to 999999999.99.', $amount));
         }
 
@@ -100,12 +102,9 @@ final readonly class GiroCodePayload
             return null;
         }
 
-        // The constructor refuses a non-numeric, non-positive or too large
-        // amount itself; bcmath raises ValueError on a numeric string it
-        // cannot parse (such as "1e3"), which is caught for the same reason.
         try {
             return new self($accountHolder, $iban, $bic, $amount, $remittance);
-        } catch (InvalidArgumentException|ValueError) {
+        } catch (InvalidArgumentException) {
             return null;
         }
     }
@@ -125,6 +124,27 @@ final readonly class GiroCodePayload
             '',
             $this->remittance,
         ]);
+    }
+
+    /**
+     * Whether the amount lies within 0.01 to 999999999.99. A numeric string
+     * bcmath cannot parse (such as "1e3") raises ValueError there; it counts
+     * as not payable, so the constructor keeps its one exception type.
+     *
+     * @phpstan-assert-if-true numeric-string $amount
+     */
+    private static function isPayableAmount(string $amount): bool
+    {
+        if (! is_numeric($amount)) {
+            return false;
+        }
+
+        try {
+            return bccomp($amount, self::MIN_AMOUNT, 2) >= 0
+                && bccomp($amount, self::MAX_AMOUNT, 2) <= 0;
+        } catch (ValueError) {
+            return false;
+        }
     }
 
     private static function oneLine(string $value): string

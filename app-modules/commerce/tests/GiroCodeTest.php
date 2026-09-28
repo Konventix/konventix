@@ -75,6 +75,18 @@ it('refuses what EPC069-12 does not allow, at build time', function (array $over
     'zero amount' => [['amount' => '0.00']],
     'amount over the ceiling' => [['amount' => '1000000000.00']],
     'not a number' => [['amount' => 'ten']],
+    'amount bcmath cannot parse' => [['amount' => '1e3']],
+    'BIC of 7' => [['bic' => 'COBADEF']],
+    'BIC of 12' => [['bic' => 'COBADEFFXXXX']],
+]);
+
+it('accepts a BIC of 8 or 11 characters (ISO 9362)', function (string $bic): void {
+    $payload = new GiroCodePayload('SXLAN e.V.', 'DE89370400440532013000', $bic, '10.00', 'KVX-1');
+
+    expect($payload->bic)->toBe($bic);
+})->with([
+    'eight' => ['COBADEFF'],
+    'eleven' => ['COBADEFFXXX'],
 ]);
 
 it('offers a payload only for a payable euro amount', function (): void {
@@ -85,7 +97,9 @@ it('offers a payload only for a payable euro amount', function (): void {
         ->and(GiroCodePayload::forTransfer('SXLAN e.V.', 'DE89370400440532013000', null, '-5.00', 'EUR', 'KVX-1'))->toBeNull()
         // A field the format cannot carry: no GiroCode, never an exception
         // on the payer's page.
-        ->and(GiroCodePayload::forTransfer(str_repeat('a', 71), 'DE89370400440532013000', null, '10.00', 'EUR', 'KVX-1'))->toBeNull();
+        ->and(GiroCodePayload::forTransfer(str_repeat('a', 71), 'DE89370400440532013000', null, '10.00', 'EUR', 'KVX-1'))->toBeNull()
+        ->and(GiroCodePayload::forTransfer('SXLAN e.V.', 'DE89370400440532013000', 'COBADEF', '10.00', 'EUR', 'KVX-1'))->toBeNull()
+        ->and(GiroCodePayload::forTransfer('SXLAN e.V.', 'DE89370400440532013000', null, '1e3', 'EUR', 'KVX-1'))->toBeNull();
 });
 
 it('renders an inline SVG small enough to ride as a mail attachment, and a PNG for the PDF', function (): void {
