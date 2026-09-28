@@ -16,6 +16,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Actions\UpdateBillingParty;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\RegistrationStatus;
@@ -359,4 +360,49 @@ it('gives the console the same instant format as its own CSV export', function (
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('admin/registrations/Index')
             ->where('registrations.data.0.submittedAt', '2026-09-07T21:55:02+00:00'));
+});
+
+it('lets a brand user pick another event of their brand or clear the event filter', function (): void {
+    // #163: the brand lock for a brand user covers the brand filter only;
+    // the event filter stays theirs to change inside the active brand.
+    [$operator] = registrationsOperator();
+
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
+    $selected = registrationsAdminEvent($brand->getKey(), 'bu-sxlan-2027', 'SXLan 2027');
+    $other = registrationsAdminEvent($brand->getKey(), 'bu-sxlan-2028', 'SXLan 2028');
+
+    Registration::factory()
+        ->forType(RegistrationType::factory()->forEvent($selected)->create())
+        ->create(['organization_name' => 'Crew 2027']);
+    Registration::factory()
+        ->forType(RegistrationType::factory()->forEvent($other)->create())
+        ->create(['organization_name' => 'Crew 2028']);
+
+    $user = brandConsoleUser($brand, ['platform.access-admin', 'registration.view-registrations']);
+
+    $this->actingAs($user)->withSession([
+        ConsoleSelection::SESSION_BRAND => $brand->getKey(),
+        ConsoleSelection::SESSION_EVENT => $selected,
+    ]);
+
+    $this->get('http://admin.regs.test/admin/registrations')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $selected)
+            ->count('registrations.data', 1)
+            ->where('registrations.data.0.organization', 'Crew 2027'));
+
+    $this->get("http://admin.regs.test/admin/registrations?event={$other}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $other)
+            ->count('registrations.data', 1)
+            ->where('registrations.data.0.organization', 'Crew 2028'));
+
+    $this->get('http://admin.regs.test/admin/registrations?event=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $brand->getKey())
+            ->where('filters.event', null)
+            ->count('registrations.data', 2));
 });
