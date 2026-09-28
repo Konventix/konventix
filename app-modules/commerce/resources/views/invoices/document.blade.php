@@ -34,6 +34,8 @@
         table.totals tr.grand td { border-top: 1pt solid #111; font-weight: bold; }
         .tax-note { margin-top: 16pt; font-size: 9pt; }
         .terms { margin-top: 16pt; font-size: 9pt; }
+        table.transfer { width: 100%; margin-top: 8pt; border: 0.5pt solid #999; border-collapse: collapse; font-size: 9pt; }
+        table.transfer td { vertical-align: top; padding: 6pt 8pt; }
         .footer { margin-top: 32pt; font-size: 7.5pt; color: #555; border-top: 0.5pt solid #999; padding-top: 6pt; }
     </style>
 </head>
@@ -146,6 +148,32 @@
         <p class="terms">
             {{ __('Payable by :date, quoting the invoice number.', ['date' => $dates->date($invoice->due_on)]) }}
         </p>
+
+        @if ($invoice->payee_account !== null)
+            {{-- ADR-0071 point 5: where to transfer to, from the row's own
+                 snapshot; the GiroCode encodes exactly these lines. --}}
+            <table class="transfer">
+                <tr>
+                    <td>
+                        <strong>{{ __('Bank details for the transfer') }}</strong><br>
+                        {{ __('Account holder') }}: {{ $invoice->payee_account->accountHolder }}<br>
+                        IBAN: {{ $invoice->payee_account->ibanGrouped() }}<br>
+                        @if ($invoice->payee_account->bic !== null)
+                            BIC: {{ $invoice->payee_account->bic }}<br>
+                        @endif
+                        {{ __('Bank name') }}: {{ $invoice->payee_account->bankName }}<br>
+                        {{ __('Amount') }}: {{ $money($invoice->total_gross) }}<br>
+                        {{ __('Payment reference') }}: {{ $invoice->invoice_number }}
+                    </td>
+                    @if (($giroCode ?? null) !== null)
+                        <td style="width: 32%; text-align: center;">
+                            <img src="{{ $giroCode }}" alt="GiroCode" style="width: 104pt; height: 104pt;"><br>
+                            <span style="font-size: 7.5pt; color: #555;">{{ __('Scan with a banking app to fill in the transfer.') }}</span>
+                        </td>
+                    @endif
+                </tr>
+            </table>
+        @endif
     @endunless
 
     <div class="footer">

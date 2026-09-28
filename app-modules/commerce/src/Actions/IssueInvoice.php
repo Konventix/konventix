@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Data\PaymentSnapshotData;
 use Konventix\Commerce\Events\InvoiceIssued;
 use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
@@ -55,6 +56,11 @@ use RuntimeException;
  *
  * A legacy order — a sale settled outside this instance (#295) — is refused
  * with a `RuntimeException` before anything is locked or drawn.
+ *
+ * `$payeeAccount` and `$dueOn` (ADR-0071 point 5) are the bank transfer
+ * case: the brand's account snapshotted onto the open invoice, and the
+ * order's `settlement_due_on` as the due date. Both are ignored for an
+ * invoice issued paid.
  */
 final class IssueInvoice
 {
@@ -70,6 +76,8 @@ final class IssueInvoice
         OperatorSellerData $seller,
         int $termsDays,
         ?PaymentSnapshotData $paid = null,
+        ?PayeeAccountData $payeeAccount = null,
+        ?string $dueOn = null,
     ): Invoice {
         // #295: never draw a number for a sale settled outside this
         // instance (ADR-0031, ADR-0058). A throw, not a log: this method
@@ -78,7 +86,7 @@ final class IssueInvoice
             throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); no invoice may be issued for it.");
         }
 
-        return DB::transaction(function () use ($order, $billingParty, $seller, $termsDays, $paid): Invoice {
+        return DB::transaction(function () use ($order, $billingParty, $seller, $termsDays, $paid, $payeeAccount, $dueOn): Invoice {
             // Lock first, then check (see class docblock): a second,
             // concurrent call for the same order blocks here rather than
             // racing the existence check below.
@@ -98,8 +106,11 @@ final class IssueInvoice
                 'invoice_number' => $this->drawInvoiceNumber->handle($order->brand_id),
                 'issued_on' => $issuedOn,
                 // Paid at issuance: nothing is still owed, so the due date
-                // is the issue date itself rather than a computed term.
-                'due_on' => $paid !== null ? $issuedOn : now()->addDays($termsDays)->toDateString(),
+                // is the issue date itself rather than a computed term. An
+                // explicit `dueOn` (ADR-0071: the bank transfer's own
+                // deadline, counted in the brand's calendar) wins over the
+                // UTC `termsDays` arithmetic so the two cannot differ by a day.
+                'due_on' => $paid !== null ? $issuedOn : ($dueOn ?? now()->addDays($termsDays)->toDateString()),
                 'currency' => $order->currency,
                 'total_net' => $order->total_net,
                 'total_tax' => $order->total_tax,
@@ -109,6 +120,8 @@ final class IssueInvoice
                 'billing_party' => $billingParty,
                 'seller' => $seller,
                 'locale' => $locale,
+                // Only an open invoice tells the payer where to transfer to.
+                'payee_account' => $paid === null ? $payeeAccount : null,
             ];
 
             if ($paid !== null) {

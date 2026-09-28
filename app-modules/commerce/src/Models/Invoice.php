@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Database\Factories\InvoiceFactory;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Platform\Data\OperatorSellerData;
@@ -18,9 +19,13 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 /**
  * An issued invoice — immutable once issued (ADR-0031): its number is drawn
  * from the brand's gapless range, its amounts and parties are snapshots,
- * and a correction is a credit note or a new invoice, never an edit. The
- * only columns written after issuance are the document fields, which the
- * generation job fills exactly once.
+ * and a correction is a credit note or a new invoice, never an edit.
+ * The only columns written after issuance are the document fields, which
+ * the generation job fills exactly once, the dunning fields, and the
+ * payment snapshot (`paid_at`, `paid_via`, `paid_provider`,
+ * `payment_reference`), which `MarkInvoicePaid` writes exactly once when an
+ * invoice issued open is paid later (spec 2026-09-24 §4.3). None of those
+ * re-renders the archived document.
  *
  * `seller` casts to Platform's `OperatorSellerData` — a Data contract, not
  * an Eloquent model, so the cross-module model boundary (ADR-0004) is
@@ -48,6 +53,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property BillingPartyData $billing_party
  * @property string $locale the locale the document was issued in, and re-renders in forever (ADR-0068 §6)
  * @property OperatorSellerData $seller
+ * @property PayeeAccountData|null $payee_account the account an open bank-transfer invoice asks the payer to pay into (ADR-0071 point 5)
  * @property string|null $document_path
  * @property string|null $document_disk
  * @property string|null $document_sha256
@@ -79,6 +85,7 @@ class Invoice extends Model
         'price_display',
         'billing_party',
         'seller',
+        'payee_account',
         'locale',
     ];
 
@@ -115,6 +122,7 @@ class Invoice extends Model
             'tax_treatment' => TaxTreatment::class,
             'billing_party' => BillingPartyData::class,
             'seller' => OperatorSellerData::class,
+            'payee_account' => PayeeAccountData::class,
             'document_generated_at' => 'datetime',
             // Dunning state is *about* the invoice, not part of what the
             // document says — ADR-0031's immutability covers the latter.
