@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Staffing\Actions;
+
+use Illuminate\Support\Facades\DB;
+use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
+use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Events\ShiftChanged;
+use Konventix\Staffing\Exceptions\RoleHasAssignments;
+use Konventix\Staffing\Exceptions\ShiftVersionConflict;
+use Konventix\Staffing\Models\EventSummary;
+use Konventix\Staffing\Models\Shift;
+use Konventix\Staffing\Models\ShiftRole;
+use Konventix\Staffing\Models\Team;
+
+/**
+ * Edits a shift under an optimistic lock (design §4.6): the caller names the
+ * version it edited, and a mismatch is refused rather than merged.
+ *
+ * Roles are synced to the submission, but never under the people on them: a
+ * role cannot shrink below its filled headcount or disappear while held.
+ *
+ * `ShiftChanged` fires only for a published, live shift whose time or team
+ * moved — the edits the people on it need to hear about.
+ */
+final class UpdateShift
+{
+    use ResolvesShiftWindow;
+
+    public function handle(Shift $shift, ShiftInput $input, int $expectedVersion): Shift
+    {
+        $event = EventSummary::withoutBrandScope()
+            ->where('brand_id', $shift->brand_id)
+            ->where('event_id', $shift->event_id)
+            ->firstOrFail();
+        [$start, $end] = $this->window($event, $input);
+
+        return DB::transaction(function () use ($shift, $input, $expectedVersion, $start, $end): Shift {
+            $locked = Shift::withoutBrandScope()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->version !== $expectedVersion) {
+                throw ShiftVersionConflict::for($locked->id, $expectedVersion, $locked->version);
+            }
+
+            $team = Team::withoutBrandScope()
+                ->where('brand_id', $locked->brand_id)
+                ->where('event_id', $locked->event_id)
+                ->findOrFail($input->teamId);
+
+            $this->syncRoles($locked, $input);
+
+            $timeOrTeamChanged = ! $locked->starts_at->equalTo($start)
+                || ! $locked->ends_at->equalTo($end)
+                || $locked->team_id !== $team->id;
+
+            $locked->forceFill([
+                'team_id' => $team->id,
+                'title' => $input->title,
+                'starts_at' => $start,
+                'ends_at' => $end,
+                'version' => $locked->version + 1,
+            ])->save();
+
+            if ($timeOrTeamChanged && $locked->isPublished() && ! $locked->isCancelled()) {
+                $event = new ShiftChanged(
+                    shiftId: $locked->id,
+                    teamId: $team->id,
+                    eventId: $locked->event_id,
+                    brandId: $locked->brand_id,
+                    startsAt: $start->toIso8601String(),
+                    endsAt: $end->toIso8601String(),
+                    changedAt: now()->toIso8601String(),
+                );
+
+                DB::afterCommit(static function () use ($event): void {
+                    event($event);
+                });
+            }
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Removals run before updates and inserts: role names are unique per
+     * shift, so a submission that drops "Scanner" and adds a new "Scanner"
+     * must free the name before claiming it again.
+     */
+    private function syncRoles(Shift $shift, ShiftInput $input): void
+    {
+        $existing = ShiftRole::withoutBrandScope()
+            ->where('brand_id', $shift->brand_id)
+            ->where('shift_id', $shift->id)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $submittedIds = [];
+        foreach ($input->roles as $role) {
+            if ($role->id !== null) {
+                $submittedIds[] = $role->id;
+            }
+        }
+
+        foreach ($existing as $row) {
+            if (in_array($row->id, $submittedIds, true)) {
+                continue;
+            }
+
+            if ($row->filledHeadcount() > 0) {
+                throw RoleHasAssignments::for($row->id);
+            }
+
+            $row->delete();
+        }
+
+        foreach ($input->roles as $role) {
+            $row = $role->id !== null ? $existing->get($role->id) : null;
+
+            if ($row !== null) {
+                if ($role->requiredHeadcount < $row->filledHeadcount()) {
+                    throw RoleHasAssignments::for($row->id);
+                }
+
+                $row->forceFill([
+                    'name' => $role->name,
+                    'admission_role' => $role->admissionRole,
+                    'required_headcount' => $role->requiredHeadcount,
+                ])->save();
+
+                continue;
+            }
+
+            $row = new ShiftRole([
+                'shift_id' => $shift->id,
+                'name' => $role->name,
+                'admission_role' => $role->admissionRole,
+                'required_headcount' => $role->requiredHeadcount,
+            ]);
+            $row->forceFill(['brand_id' => $shift->brand_id])->save();
+        }
+    }
+}

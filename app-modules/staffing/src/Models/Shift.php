@@ -29,6 +29,8 @@ use Konventix\Staffing\Database\Factories\ShiftFactory;
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property Carbon|null $published_at
+ * @property Carbon|null $cancelled_at
+ * @property int $version
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,11 +41,16 @@ class Shift extends Model
     /** @use HasFactory<ShiftFactory> */
     use HasFactory, HasUlids;
 
-    protected $fillable = ['team_id', 'event_id', 'title', 'starts_at', 'ends_at', 'published_at'];
+    protected $fillable = ['team_id', 'event_id', 'title', 'starts_at', 'ends_at', 'published_at', 'cancelled_at', 'version'];
 
     public function isPublished(): bool
     {
         return $this->published_at !== null;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     /**
@@ -71,6 +78,8 @@ class Shift extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'published_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'version' => 'integer',
         ];
     }
 
