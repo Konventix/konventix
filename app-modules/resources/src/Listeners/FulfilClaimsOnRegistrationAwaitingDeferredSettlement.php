@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Resources\Listeners;
+
+use Konventix\Platform\Modules\Concerns\ShortCircuitsInactiveModule;
+use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
+use Konventix\Resources\Actions\CreateSeatClaims;
+use Konventix\Resources\Actions\FulfilResourceClaims;
+
+/**
+ * ADR-0071 point 4: a registration awaiting a bank transfer or a payment at
+ * the entrance fulfils its claims exactly as a confirmed one does
+ * (`FulfilClaimsOnRegistrationConfirmed`) — the one amendment to the
+ * 2026-09-10 rule "pick after confirmation". The later
+ * `RegistrationConfirmed` finds the claims already there: both Actions are
+ * idempotent per `(registration_id, amendment_id)`. Release paths are the
+ * existing ones (`RegistrationCancelled`, `RegistrationRejected`).
+ *
+ * Gated on the payload's brand, not the ambient one — the deferral may be
+ * announced from any host.
+ */
+final class FulfilClaimsOnRegistrationAwaitingDeferredSettlement
+{
+    use ShortCircuitsInactiveModule;
+
+    public function __construct(
+        private readonly FulfilResourceClaims $fulfil,
+        private readonly CreateSeatClaims $createSeatClaims,
+    ) {}
+
+    protected function moduleName(): string
+    {
+        return 'resources';
+    }
+
+    public function handle(RegistrationAwaitingDeferredSettlement $event): void
+    {
+        if (! $this->moduleActiveForBrand($event->brandId)) {
+            return;
+        }
+
+        $this->fulfil->handle(
+            registrationId: $event->registrationId,
+            eventId: $event->eventId,
+            brandId: $event->brandId,
+            grants: $event->grants,
+        );
+
+        $this->createSeatClaims->handle(
+            registrationId: $event->registrationId,
+            eventId: $event->eventId,
+            brandId: $event->brandId,
+            registrantUserId: $event->registrantUserId,
+            grants: $event->grants,
+        );
+    }
+}
