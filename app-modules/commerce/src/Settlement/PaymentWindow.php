@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
 
 /**
  * How long an unpaid order stays payable, for every kind of order there is
@@ -24,8 +26,15 @@ use Konventix\Commerce\Models\SettlementAccount;
  * order and records `PaymentUnapplied`, and the money sits stranded until
  * an operator notices (the hazard filed as #231 for the cart sweep).
  *
- * Two kinds of order, two sources for the same fact:
+ * Two kinds of order, two sources for the same fact — unless the payer
+ * chose a deferred provider, which comes first:
  *
+ * - an order that **awaits a deferred settlement** (ADR-0071 point 7: a
+ *   pending `bank_transfer` or `on_site` payment) answers the end of the
+ *   transfer's due day in the brand's own timezone, or no deadline at all
+ *   at the entrance. That deadline is shown to the payer and never
+ *   enforced: no sweep cancels such an order, so for it "stops being
+ *   payable" below reads "is due".
  * - a **cart** order's window is its checked-out cart's `expires_at`, set
  *   when the payer was sent to the PSP — and **renewed by a retry**:
  *   `PlaceOrderFromCart` reuses a checked-out cart's still-pending order
@@ -62,7 +71,10 @@ final class PaymentWindow
 
     private const string SETTLES_REGISTRATION = 'registration';
 
-    public function __construct(private readonly SettlementAdapterRegistry $registry) {}
+    public function __construct(
+        private readonly SettlementAdapterRegistry $registry,
+        private readonly ResolveBrandTimezone $brandTimezone,
+    ) {}
 
     /**
      * The moment this order stops being payable, or null when it has no
@@ -82,7 +94,7 @@ final class PaymentWindow
 
         if ($deferred !== null) {
             return $deferred->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
-                ? $order->settlement_due_on?->endOfDay()
+                ? $this->endOfDueDay($order)
                 : null;
         }
 
@@ -105,6 +117,24 @@ final class PaymentWindow
         }
 
         return $order->created_at->copy()->addMinutes(self::MINUTES);
+    }
+
+    /**
+     * The last second of the transfer's due day in the brand's own calendar
+     * — the zone `BankTransferSettlementAdapter` counted the day in — as a
+     * UTC instant. End of day in UTC would read as the next morning in a
+     * zone east of it (a Berlin transfer due the 5th shown as "06.10. 01:59").
+     */
+    private function endOfDueDay(Order $order): ?CarbonInterface
+    {
+        if ($order->settlement_due_on === null) {
+            return null;
+        }
+
+        return Carbon::parse(
+            $order->settlement_due_on->toDateString(),
+            $this->brandTimezone->handle($order->brand_id),
+        )->endOfDay()->utc();
     }
 
     /**

@@ -17,6 +17,8 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Messaging\Actions\UpdateBrandMailSettings;
+use Konventix\Messaging\Data\MailSettingsData;
 
 /**
  * ADR-0071 point 7: no sweep cancels a deferred order. The sixty-minute
@@ -45,6 +47,25 @@ it('answers the transfer\'s due day, end of day, and none at the entrance', func
         ->and($window->endsFor($door))->toBeNull()
         ->and($window->awaitsDeferredSettlement($transfer))->toBeTrue()
         ->and($window->awaitsDeferredSettlement(Order::factory()->create()))->toBeFalse();
+});
+
+it('ends the transfer\'s due day at midnight in the brand\'s own zone, not UTC', function (): void {
+    $brand = $this->withBrand();
+    app(UpdateBrandMailSettings::class)->handle($brand->id, new MailSettingsData(
+        fromName: 'Test Brand',
+        fromAddress: 'no-reply@example.test',
+        replyTo: null,
+        timezone: 'Europe/Berlin',
+    ));
+
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'settlement_due_on' => '2026-10-05']);
+    deferredPendingPayment($order);
+
+    $endsAt = app(PaymentWindow::class)->endsFor($order);
+
+    // 2026-10-05 23:59:59 CEST — shown as the 5th in Berlin, never the 6th.
+    expect($endsAt?->copy()->utc()->toIso8601String())->toBe('2026-10-05T21:59:59+00:00')
+        ->and($endsAt?->copy()->setTimezone('Europe/Berlin')->toDateString())->toBe('2026-10-05');
 });
 
 it('never sweeps a registration order that awaits a deferred settlement, and still sweeps the plain one', function (): void {
