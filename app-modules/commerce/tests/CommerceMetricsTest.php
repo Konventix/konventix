@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
@@ -19,6 +21,8 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
+use Konventix\Messaging\Actions\UpdateBrandMailSettings;
+use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
 use Prometheus\CollectorRegistry;
@@ -212,4 +216,66 @@ it('emits only the mollie row once a mollie settlement account exists', function
         ->toContain('konventix_payment_webhook_last_received_timestamp_seconds{provider="mollie"}')
         ->not->toContain('konventix_payment_webhook_last_received_timestamp_seconds{provider="stripe"}')
         ->not->toContain('konventix_payment_webhook_last_received_timestamp_seconds{provider="unzer"}');
+});
+
+it('counts open and overdue deferred orders per brand and provider, zero included, and keeps them out of payments_pending', function (): void {
+    // ADR-0071 §7: an open transfer is console business, never webhook
+    // silence — `payments_pending` must not count it, or
+    // KonventixWebhookSilence lights for money no PSP will ever report.
+    $this->travelTo(Carbon::parse('2026-09-28 12:00:00'));
+    $brand = $this->withBrand();
+
+    $open = Order::factory()->create(['status' => OrderStatus::Pending, 'settlement_due_on' => '2026-10-05']);
+    deferredPendingPayment($open);
+    $overdue = Order::factory()->create(['status' => OrderStatus::Pending, 'settlement_due_on' => '2026-09-27']);
+    deferredPendingPayment($overdue);
+    $door = Order::factory()->create(['status' => OrderStatus::Pending]);
+    deferredPendingPayment($door, SettlementAccount::PROVIDER_ON_SITE);
+    // Paid since, with its stray row expired: counted nowhere.
+    $settled = Order::factory()->paid()->create();
+    deferredPendingPayment($settled)->forceFill(['status' => PaymentStatus::Expired])->save();
+    // An ordinary unpaid order: the only one payments_pending counts.
+    Order::factory()->create(['status' => OrderStatus::Pending]);
+
+    $slug = $brand->slug;
+
+    expect(commerceMetricsScrape())
+        ->toContain('konventix_deferred_orders_open{brand="'.$slug.'",provider="bank_transfer"} 2')
+        ->toContain('konventix_deferred_orders_open{brand="'.$slug.'",provider="on_site"} 1')
+        ->toContain('konventix_deferred_orders_overdue{brand="'.$slug.'",provider="bank_transfer"} 1')
+        ->toContain('konventix_deferred_orders_overdue{brand="'.$slug.'",provider="on_site"} 0')
+        ->toContain('konventix_payments_pending{brand="'.$slug.'"} 1');
+});
+
+it('writes zero deferred rows for a brand with none, so a series never outlives its orders', function (): void {
+    $brand = $this->withBrand();
+
+    expect(commerceMetricsScrape())
+        ->toContain('konventix_deferred_orders_open{brand="'.$brand->slug.'",provider="bank_transfer"} 0')
+        ->toContain('konventix_deferred_orders_open{brand="'.$brand->slug.'",provider="on_site"} 0');
+});
+
+it('reads overdue off the brand\'s own calendar day, not the UTC one', function (): void {
+    // The due day is a calendar day in the brand's zone (the one
+    // `PaymentWindow::endsFor()` ends it in): it is overdue once that day
+    // has fully passed there, whatever the UTC date says.
+    $brand = $this->withBrand();
+    app(UpdateBrandMailSettings::class)->handle($brand->id, new MailSettingsData(
+        fromName: 'Test Brand',
+        fromAddress: 'no-reply@example.test',
+        replyTo: null,
+        timezone: 'Europe/Berlin',
+    ));
+
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'settlement_due_on' => '2026-09-28']);
+    deferredPendingPayment($order);
+    $overdue = 'konventix_deferred_orders_overdue{brand="'.$brand->slug.'",provider="bank_transfer"} ';
+
+    // 23:30 on the due day in Berlin: still the due day, not overdue.
+    $this->travelTo(Carbon::parse('2026-09-28 23:30:00', 'Europe/Berlin'));
+    expect(commerceMetricsScrape())->toContain($overdue.'0');
+
+    // 00:30 the next morning in Berlin, still the 28th in UTC: overdue.
+    $this->travelTo(Carbon::parse('2026-09-29 00:30:00', 'Europe/Berlin'));
+    expect(commerceMetricsScrape())->toContain($overdue.'1');
 });
