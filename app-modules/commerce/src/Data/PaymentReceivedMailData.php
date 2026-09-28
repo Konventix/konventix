@@ -12,7 +12,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * open invoice the payer already holds, now paid. `receivedOn` is the
  * payment day on the brand's clock; `paidVia` the settlement label
  * (`ProviderLabels`) in the recipient's locale; `invoiceNumber` the
- * Rechnung that is now paid.
+ * Rechnung that is now paid, null when no invoice was marked paid by this
+ * payment (a booked transfer repaying a reversed order, or one whose
+ * Rechnung is withheld): the mail then names the order reference alone.
  */
 #[TypeScript]
 final class PaymentReceivedMailData extends Data
@@ -24,7 +26,7 @@ final class PaymentReceivedMailData extends Data
         public readonly string $currency,
         public readonly string $receivedOn,
         public readonly string $paidVia,
-        public readonly string $invoiceNumber,
+        public readonly ?string $invoiceNumber,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
     ) {}

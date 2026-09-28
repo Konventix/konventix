@@ -144,7 +144,7 @@ it('sends no payment-received mail for an order that never had an open invoice',
         ->and(receivedMailPushed('commerce.payment-received'))->toBe(0);
 })->with(['stripe', 'on_site']);
 
-it('sends no payment-received mail when a repayment by transfer finds the invoice paid already', function (): void {
+it('confirms a repayment by transfer with the order reference and no invoice number', function (): void {
     $brand = paidInvoiceBrand();
     $payer = orderMailsRecipient($brand->id);
     $account = SettlementAccount::factory()->bankTransfer()->create();
@@ -159,8 +159,40 @@ it('sends no payment-received mail when a repayment by transfer finds the invoic
     app(SettlementAdapterRegistry::class)->forProvider('bank_transfer')
         ->markOrderPaid($account->id, $order->fresh(), '119.00', 'EUR', 'bank_transfer');
 
+    $received = receivedMailSole()->message;
+    $payload = $received->payload->toArray();
+    $body = app(TemplateRenderer::class)->render($received)->body;
+
     expect($order->fresh()->status)->toBe(OrderStatus::Paid)
         ->and(Invoice::query()->where('order_id', $order->id)->sole()->paid_at->toDateString())->toBe('2026-09-25')
-        ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(0)
-        ->and(receivedMailPushed('commerce.payment-received'))->toBe(0);
+        ->and($payload['invoiceNumber'])->toBeNull()
+        ->and($payload['orderNumberShort'])->toBe(SettlementInstructions::orderReference($order))
+        ->and($body)->toContain(SettlementInstructions::orderReference($order))
+        ->and($body)->not->toContain('Rechnung')
+        ->and($body)->not->toContain('invoice')
+        ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(0);
+});
+
+it('confirms a booked transfer whose invoice is withheld for a missing address, with no invoice number', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    // Over the small-amount ceiling with no postal address (#4): no
+    // Rechnung at placement, and none at payment either.
+    $order = deferredInvoiceOrder('300.00', $payer);
+    deferredStart('bank_transfer', $account, $order);
+    expect(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+
+    $this->travelTo(Carbon::parse('2026-10-02 09:00:00'));
+    app(SettlementAdapterRegistry::class)->forProvider('bank_transfer')
+        ->markOrderPaid($account->id, $order->fresh(), '300.00', 'EUR', 'bank_transfer');
+
+    $payload = receivedMailSole()->message->payload->toArray();
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse()
+        ->and($payload['invoiceNumber'])->toBeNull()
+        ->and($payload['amount'])->toBe('300.00')
+        ->and($payload['orderNumberShort'])->toBe(SettlementInstructions::orderReference($order))
+        ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(0);
 });

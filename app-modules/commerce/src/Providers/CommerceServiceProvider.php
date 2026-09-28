@@ -1034,7 +1034,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     Bestellung <strong>{{ $orderNumberShort }}</strong> ist am
                     <strong>{{ $receivedOn }}</strong> bei uns eingegangen
                     ({{ $paidVia }}). Vielen Dank!</p>
+                    @if ($invoiceNumber)
                     <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> ist damit bezahlt.</p>
+                    @endif
                     <p>Enthält deine Bestellung ein Ticket, bekommst du es gleich in einer
                     eigenen Mail.</p>
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
@@ -1049,7 +1051,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>your payment of <strong>{{ $amount }} {{ $currency }}</strong> for order
                     <strong>{{ $orderNumberShort }}</strong> reached us on
                     <strong>{{ $receivedOn }}</strong> ({{ $paidVia }}). Thank you!</p>
+                    @if ($invoiceNumber)
                     <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is now paid.</p>
+                    @endif
                     <p>If your order includes a ticket, it follows in a separate mail.</p>
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>

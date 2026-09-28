@@ -528,7 +528,7 @@ declare namespace Konventix {
                 readonly currency: string;
                 readonly receivedOn: string;
                 readonly paidVia: string;
-                readonly invoiceNumber: string;
+                readonly invoiceNumber: string | null;
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
             };
