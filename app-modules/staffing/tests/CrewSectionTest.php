@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Platform\Modules\ModuleGate;
@@ -13,6 +15,8 @@ use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Actions\ReleaseAssignment;
 use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Gdpr\StaffingGdprHandler;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
@@ -109,4 +113,31 @@ it('renders on the public landing page', function (): void {
         ->assertInertia(fn ($page) => $page->where('slots', fn ($slots) => collect($slots)->contains(
             fn (array $slot): bool => $slot['component'] === 'staffing/CrewSection' && ($slot['props']['crew']['teams'][0]['members'][0]['handle'] ?? null) === 'ada',
         )));
+});
+
+// Identity's erasure emits only `UserAnonymized`, never a profile update:
+// Staffing's own GDPR handler scrubs the projection and drops the cached crew.
+it('scrubs the profile, drops the memberships and forgets the cached crew on erasure', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    $summary = staffingSummary();
+    $role = staffingPublishedRole($summary);
+    $userId = (string) Str::ulid();
+    StafferProfile::query()->create(['id' => $userId, 'display_name' => 'Ada', 'username' => 'ada', 'email' => 'a@x.test', 'listed' => true]);
+    StafferMembership::query()->create(['user_id' => $userId, 'avatar_url' => 'https://cdn.test/ada.png']);
+    $assignment = app(ClaimShiftRole::class)->handle($role, $userId);
+    $now = CarbonImmutable::parse('2026-11-20 19:00', 'Europe/Berlin');
+
+    expect(app(CrewSection::class)->forEvent($summary->event_id, $brand->getKey(), $now)?->teams[0]->members[0]->handle)->toBe('ada');
+
+    app(StaffingGdprHandler::class)->delete(SubjectRef::forUser($userId), DeletionMode::Anonymize);
+
+    $profile = StafferProfile::query()->findOrFail($userId);
+    expect(app(CrewSection::class)->forEvent($summary->event_id, $brand->getKey(), $now))->toBeNull()
+        ->and($profile->listed)->toBeFalse()
+        ->and($profile->username)->toBeNull()
+        ->and($profile->display_name)->toBe('Deleted account')
+        ->and($profile->email)->toBe('')
+        ->and(StafferMembership::withoutBrandScope()->where('user_id', $userId)->exists())->toBeFalse()
+        ->and(Assignment::withoutBrandScope()->whereKey($assignment->id)->exists())->toBeTrue();
 });

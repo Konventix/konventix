@@ -36,15 +36,20 @@ final class ForgetCrewSectionCache
 
     public function handleProfileUpdated(UserProfileUpdated $event): void
     {
-        $this->forgetCrewOf($event->userId);
+        self::forgetCrewOf($event->userId);
     }
 
     public function handleMembershipUpdated(BrandMembershipProfileUpdated $event): void
     {
-        $this->forgetCrewOf($event->userId, $event->brandId);
+        self::forgetCrewOf($event->userId, $event->brandId);
     }
 
-    private function forgetCrewOf(string $userId, ?string $brandId = null): void
+    /**
+     * Forgets the crew section of every event the person holds an accepted
+     * assignment on (in one brand, or in all of them). Public for the GDPR
+     * handler, whose erasure changes the person without any profile event.
+     */
+    public static function forgetCrewOf(string $userId, ?string $brandId = null): void
     {
         Assignment::withoutBrandScope()
             ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
