@@ -1,4 +1,5 @@
 {
+    "+:count more": "+:count weitere",
     ":published published shifts · :filled of :required slots filled · :offers open requests": ":published veröffentlichte Schichten · :filled von :required Plätzen besetzt · :offers offene Anfragen",
     ":teams teams · :shifts published shifts": ":teams Teams · :shifts veröffentlichte Schichten",
     "A role still has people on it.": "Auf einer Rolle sind noch Leute eingetragen.",
@@ -20,6 +21,7 @@
     "Create a team": "Lege ein Team an",
     "Create shift": "Schicht anlegen",
     "Create team": "Team anlegen",
+    "Crew": "Unsere Crew",
     "Decline :name’s request?": "Anfrage von :name ablehnen?",
     "Declined.": "Abgelehnt.",
     "Delete :name?": ":name löschen?",
@@ -51,6 +53,7 @@
     "No shifts yet.": "Noch keine Schichten.",
     "No teams yet.": "Noch keine Teams.",
     "Nobody is on this shift yet.": "Auf dieser Schicht ist noch niemand eingetragen.",
+    "On duty now": "Gerade im Dienst",
     "Open sign-up": "Freie Anmeldung",
     "Optional, for example “front” or “stage”.": "Optional, zum Beispiel „Einlass“ oder „Bühne“.",
     "Other": "Sonstige",

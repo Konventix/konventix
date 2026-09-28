@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Providers;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventAnnounced;
@@ -20,17 +21,26 @@ use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Staffing\Enums\Permission;
+use Konventix\Staffing\Events\AssignmentAccepted;
+use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\ShiftCancelled;
+use Konventix\Staffing\Events\ShiftChanged;
+use Konventix\Staffing\Events\ShiftPublished;
 use Konventix\Staffing\Gdpr\StaffingGdprHandler;
+use Konventix\Staffing\Listeners\ForgetCrewSectionCache;
 use Konventix\Staffing\Listeners\ProjectEventSummary;
 use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Policies\AssignmentPolicy;
+use Konventix\Staffing\Public\CrewSection;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -138,5 +148,38 @@ class StaffingServiceProvider extends ModuleServiceProvider
         Event::listen(EventConcluded::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventCancelled::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventArchived::class, [ProjectEventSummary::class, 'handleLifecycle']);
+
+        // The public crew section's cache (#130). Ungated as well: a brand
+        // switching the module off and on again must not find a stale list.
+        foreach ([AssignmentAccepted::class, AssignmentReleased::class, ShiftPublished::class, ShiftCancelled::class, ShiftChanged::class] as $rosterEvent) {
+            Event::listen($rosterEvent, [ForgetCrewSectionCache::class, 'handleRoster']);
+        }
+
+        Event::listen(UserProfileUpdated::class, [ForgetCrewSectionCache::class, 'handleProfileUpdated']);
+        Event::listen(BrandMembershipProfileUpdated::class, [ForgetCrewSectionCache::class, 'handleMembershipUpdated']);
+    }
+
+    /**
+     * The crew section on the event landing page (#130), after the offers
+     * and the attendee list. `SlotRegistry::for()` already hides it for a
+     * brand with Staffing off; `CrewSection` asks again for the brand it is
+     * handed and answers null when nobody can be listed, and the component
+     * then renders nothing.
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.landing',
+            module: 'staffing',
+            component: 'staffing/CrewSection',
+            props: static fn (array $context): array => [
+                'crew' => app(CrewSection::class)->forEvent(
+                    (string) $context['eventId'],
+                    (string) app(BrandContext::class)->id(),
+                    CarbonImmutable::now(),
+                )?->toArray(),
+            ],
+            order: 25,
+        );
     }
 }

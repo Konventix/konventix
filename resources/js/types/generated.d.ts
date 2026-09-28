@@ -2565,6 +2565,21 @@ declare namespace Konventix {
     }
     namespace Staffing {
         namespace Data {
+            export type CrewMemberData = {
+                readonly handle: string;
+                readonly displayName: string;
+                readonly avatarUrl: string | null;
+                readonly onDutyNow: boolean;
+            };
+            export type CrewSectionData = {
+                readonly teams: Konventix.Staffing.Data.CrewTeamData[];
+            };
+            export type CrewTeamData = {
+                readonly name: string;
+                readonly area: string | null;
+                readonly memberCount: number;
+                readonly members: Konventix.Staffing.Data.CrewMemberData[];
+            };
             export type RosterAssignmentData = {
                 readonly id: string;
                 readonly userId: string;

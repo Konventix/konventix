@@ -136,6 +136,8 @@ class EventAdminController
             'modules' => [
                 'agenda' => $this->modules->isActiveForBrand('agenda', (string) $model->brand_id),
                 'community' => $this->modules->isActiveForBrand('community', (string) $model->brand_id),
+                // Staffing's roster (#130), same terms as the two above.
+                'staffing' => $this->modules->isActiveForBrand('staffing', (string) $model->brand_id),
             ],
             // Links out of this page that a capability opens, asked by name
             // so the button is not an offer of a 403. Event names another

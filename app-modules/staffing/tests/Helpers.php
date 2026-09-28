@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDaysChanged;
+use Konventix\Event\Events\EventPublished;
+use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -109,4 +113,49 @@ function staffingPublishedRole(EventSummary $summary, bool $requiresApproval = f
     ])));
 
     return $shift->shiftRoles()->firstOrFail();
+}
+
+/**
+ * A published event of `$brand` with Staffing's summary projected from the
+ * events Event announces — `agendaPublishedEvent()`'s shape: Fri 20 Nov
+ * 10:00 to Sat 21 Nov 18:00, Europe/Berlin, two programme days. Tests may
+ * reach into Event's model and factory; ADR-0004 binds `src/` only.
+ */
+function staffingPublishedEvent(Brand $brand, string $timezone = 'Europe/Berlin'): Event
+{
+    $event = Event::factory()->published()->create([
+        'name' => 'Staffing Testcon',
+        'slug' => 'staffing-testcon',
+        'starts_at' => '2026-11-20 10:00:00',
+        'ends_at' => '2026-11-21 18:00:00',
+        'timezone' => $timezone,
+    ]);
+
+    event(new EventCreated(
+        eventId: $event->getKey(),
+        brandId: $brand->getKey(),
+        slug: $event->slug,
+        name: $event->name,
+        startsAt: '2026-11-20 10:00:00',
+        endsAt: '2026-11-21 18:00:00',
+        timezone: $timezone,
+        predecessorEventId: null,
+    ));
+
+    event(new EventDaysChanged(
+        eventId: $event->getKey(),
+        brandId: $brand->getKey(),
+        days: [
+            ['day_id' => (string) Str::ulid(), 'date' => '2026-11-20', 'sequence' => 1, 'label' => 'Freitag'],
+            ['day_id' => (string) Str::ulid(), 'date' => '2026-11-21', 'sequence' => 2, 'label' => 'Samstag'],
+        ],
+    ));
+
+    event(new EventPublished(
+        eventId: $event->getKey(),
+        brandId: $brand->getKey(),
+        publishedAt: '2026-09-01 12:00:00',
+    ));
+
+    return $event;
 }

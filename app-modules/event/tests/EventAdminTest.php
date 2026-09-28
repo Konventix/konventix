@@ -316,6 +316,28 @@ it('offers the shoutbox desk only to a brand that has Community on', function ()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.community', true));
 });
 
+/**
+ * Staffing's roster (#130) on the same terms: `StaffingIndexController` and
+ * the roster answer 404 for a brand with Staffing off, so the button is
+ * offered only when the event's brand has it on.
+ */
+it('offers the staffing console only to a brand that has Staffing on', function (): void {
+    [, $admin] = eventsAdminOperator();
+
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.staffing', false));
+
+    $this->activateModule('staffing', $brand);
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.staffing', true));
+});
+
 // #309: the legacy slug is saved from the edit form and handed back to it;
 // within the brand, slugs and legacy slugs are one namespace, so every
 // collision between the two columns is a form error on the field that

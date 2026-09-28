@@ -7,6 +7,7 @@ import {
     Pencil,
     RefreshCw,
     Users,
+    UsersRound,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
@@ -16,6 +17,7 @@ import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { edit as editHubLayout } from '@/routes/admin/events/hub';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
+import { index as staffingIndex } from '@/routes/admin/events/staffing';
 import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
 
 /**
@@ -192,6 +194,19 @@ function refresh(): void {
                     <Link :href="editAgenda(props.event.id).url">
                         <CalendarClock class="size-4" />
                         {{ $t('Programme') }}
+                    </Link>
+                </Button>
+                <!-- Staffing's roster (#130), on the same terms: hidden
+                     when the brand has Staffing off. -->
+                <Button
+                    v-if="props.modules.staffing"
+                    as-child
+                    variant="secondary"
+                    size="sm"
+                >
+                    <Link :href="staffingIndex(props.event.id).url">
+                        <UsersRound class="size-4" />
+                        {{ $t('Staffing') }}
                     </Link>
                 </Button>
                 <!-- Community's shoutbox desk, on the same terms as the
