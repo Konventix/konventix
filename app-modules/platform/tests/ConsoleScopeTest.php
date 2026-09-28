@@ -145,3 +145,34 @@ it('reaches only the selected brand\'s data, not every held brand', function ():
         ->assertSessionHasNoErrors();
     $this->get('http://admin.op.test/admin/pages')->assertForbidden();
 });
+
+it('coerces a fresh session to the first held brand with console entry', function (): void {
+    [, , $a, $b] = scopeBrands();
+    $user = brandConsoleUser($a, ['platform.view-static-pages']);
+    brandConsoleUser($b, ['platform.access-admin', 'platform.view-static-pages'], $user);
+
+    $this->actingAs($user)
+        ->get('http://admin.op.test/admin')
+        ->assertOk()
+        ->assertSessionHas(ConsoleSelection::SESSION_BRAND, $b->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.selection.brands', [['id' => $b->getKey(), 'name' => 'Beta']]));
+
+    // Alpha has no console entry, so it is not a brand they may switch to.
+    $this->from('http://admin.op.test/admin')
+        ->put('http://admin.op.test/admin/selection', ['brandId' => $a->getKey(), 'eventId' => null])
+        ->assertSessionHasErrors('brandId');
+});
+
+it('403s a brand user whose roles grant console entry nowhere', function (): void {
+    [, , $a, $b] = scopeBrands();
+    $user = brandConsoleUser($a, ['platform.view-static-pages']);
+    brandConsoleUser($b, ['platform.view-static-pages'], $user);
+
+    $this->actingAs($user)
+        ->get('http://admin.op.test/admin')
+        ->assertForbidden()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/Forbidden')
+            ->where('reason', 'no-role'));
+});

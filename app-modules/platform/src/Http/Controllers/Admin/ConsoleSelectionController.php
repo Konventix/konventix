@@ -34,8 +34,10 @@ class ConsoleSelectionController
         }
 
         // Checked against every brand the user may switch to, not the one
-        // they are working in (`allows()` is the active brand only).
-        $switchable = $scope->allBrandsAllowed() ? $scope->brandIds() : $scope->heldBrandIds();
+        // they are working in (`allows()` is the active brand only): for a
+        // brand user the held brands with console entry — switching to one
+        // without it would strand them on a 403 with no bar to switch back.
+        $switchable = $scope->allBrandsAllowed() ? $scope->brandIds() : $scope->enterableBrandIds();
 
         if ($data->brandId !== null && ! in_array($data->brandId, $switchable, true)) {
             throw ValidationException::withMessages([

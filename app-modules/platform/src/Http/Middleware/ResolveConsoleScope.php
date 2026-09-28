@@ -18,10 +18,12 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * (#163 option A, design §3). Runs after `auth` and before
  * `can:platform.access-admin` in the admin route group.
  *
- * A brand user's team id becomes the selected brand — coerced to the first
- * held brand when the session's pick is empty or no longer theirs — so
- * the capability gate that follows reads that brand's roles. An operator
- * user keeps the operator team `ResolveBrand` set. Nobody in scope: 403,
+ * A brand user's team id becomes the selected brand — coerced, when the
+ * session's pick is empty or not one they may enter, to the first held
+ * brand (by name) whose roles grant `platform.access-admin` — so the
+ * capability gate that follows reads that brand's roles, and the scope is
+ * activated on it. An operator user keeps the operator team `ResolveBrand`
+ * set. Nobody in scope, or a brand user who may enter no brand: 403,
  * rendered as the console's own page by the exception handler (Task 8).
  */
 class ResolveConsoleScope
@@ -45,10 +47,18 @@ class ResolveConsoleScope
         }
 
         if ($this->scope->kind() === ConsoleScope::KIND_BRAND) {
+            $enterable = $this->scope->enterableBrandIds();
+
+            // Roles on this operator's brands, but none that lets them into
+            // the console: the same page as having no role at all.
+            if ($enterable === []) {
+                throw new HttpException(403, 'no-role');
+            }
+
             $selected = $this->selection->brandId();
 
-            if ($selected === null || ! in_array($selected, $this->scope->heldBrandIds(), true)) {
-                $selected = $this->scope->heldBrandIds()[0];
+            if ($selected === null || ! in_array($selected, $enterable, true)) {
+                $selected = $enterable[0];
                 $this->selection->select($selected, null);
             }
 
