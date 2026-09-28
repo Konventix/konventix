@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -10,6 +11,7 @@ use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Enums\AssignmentState;
+use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
@@ -26,6 +28,7 @@ it('lets a lead assign a person outright on an approval team', function (): void
     $summary = staffingSummary();
     $role = staffingPublishedRole($summary, requiresApproval: true);
     $person = (string) Str::ulid();
+    StafferMembership::query()->create(['user_id' => $person]);
 
     $this->actingAs($lead)->post("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/roles/{$role->id}/assign", ['userId' => $person])
         ->assertRedirect()->assertSessionHasNoErrors();
@@ -42,10 +45,31 @@ it('refuses to assign onto a full role', function (): void {
     $summary = staffingSummary();
     $role = staffingPublishedRole($summary, headcount: 1);
     app(ClaimShiftRole::class)->handle($role, (string) Str::ulid());
+    $person = (string) Str::ulid();
+    StafferMembership::query()->create(['user_id' => $person]);
 
-    $this->actingAs($lead)->post("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/roles/{$role->id}/assign", ['userId' => (string) Str::ulid()])
+    $this->actingAs($lead)->post("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/roles/{$role->id}/assign", ['userId' => $person])
         ->assertSessionHasErrors('userId');
     expect(Assignment::withoutBrandScope()->count())->toBe(1);
+});
+
+it('refuses to assign someone who is not a member of the brand', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $lead] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $role = staffingPublishedRole($summary);
+    $stranger = (string) Str::ulid();
+    // A member of another brand only: still not assignable here.
+    $foreign = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'nm-foreign']);
+    (new StafferMembership(['user_id' => $stranger]))->forceFill(['brand_id' => $foreign->getKey()])->save();
+    Event::fake([AssignmentAccepted::class]);
+
+    $this->actingAs($lead)->post("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/roles/{$role->id}/assign", ['userId' => $stranger])
+        ->assertSessionHasErrors(['userId' => __('That person is not a member of this brand.')]);
+
+    expect(Assignment::withoutBrandScope()->count())->toBe(0);
+    Event::assertNotDispatched(AssignmentAccepted::class);
 });
 
 it('lets a helper take a slot: accepted on an open team, offered on an approval team', function (): void {

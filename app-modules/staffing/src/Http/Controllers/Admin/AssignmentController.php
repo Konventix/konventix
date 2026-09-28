@@ -48,9 +48,17 @@ final class AssignmentController
         $summary = $this->findEventSummary($event);
         $model = $this->findShiftRole($summary, $role);
         $validated = $request->validate(['userId' => ['required', 'ulid']]);
+        $userId = (string) $validated['userId'];
+
+        // Only the event brand's members are assignable — the picker offers
+        // no one else, and a hand-crafted id must not put a stranger on the
+        // crew (or on the public crew section).
+        if (! StafferMembership::withoutBrandScope()->where('brand_id', $summary->brand_id)->where('user_id', $userId)->exists()) {
+            throw ValidationException::withMessages(['userId' => __('That person is not a member of this brand.')]);
+        }
 
         try {
-            $assignShiftRole->handle($model, (string) $validated['userId'], self::actor($request));
+            $assignShiftRole->handle($model, $userId, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
             throw ValidationException::withMessages(['userId' => self::refusal($refusal)]);
         }
