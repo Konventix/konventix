@@ -37,6 +37,9 @@ type RoleInput = {
  * An edit names the version it was made against; a stale one is refused
  * under `version` and the roster reloads, the form with it — the other
  * person's change wins and the banner says so (design §4.6).
+ *
+ * The roles list is `manage-shift-roles`' (spec §5): without it the stored
+ * roles show read-only and go back unchanged, and a new shift has none.
  */
 const props = defineProps<{
     open: boolean;
@@ -67,6 +70,7 @@ const form = useForm<{
 
 useUnsavedChanges(() => props.open && form.isDirty);
 
+const canEditRoles = computed(() => props.roster.can.manageShiftRoles);
 const formRoot = ref<HTMLFormElement | null>(null);
 const conflict = ref<string | null>(null);
 const scope = computed(() => `shift-editor-${props.shift?.id ?? 'new'}`);
@@ -104,14 +108,16 @@ function seed(shift: Shift | null): void {
                   admissionRole: role.admissionRole,
                   requiredHeadcount: role.requiredHeadcount,
               }))
-            : [
-                  {
-                      id: null,
-                      name: '',
-                      admissionRole: 'crew',
-                      requiredHeadcount: 1,
-                  },
-              ],
+            : canEditRoles.value
+              ? [
+                    {
+                        id: null,
+                        name: '',
+                        admissionRole: 'crew',
+                        requiredHeadcount: 1,
+                    },
+                ]
+              : [],
         version: shift?.version ?? 0,
     });
     form.reset();
@@ -351,7 +357,23 @@ const selectClass =
                     </div>
                 </div>
 
-                <fieldset class="flex flex-col gap-3">
+                <div v-if="!canEditRoles" class="flex flex-col gap-2">
+                    <h3 class="text-sm font-medium">{{ $t('Roles') }}</h3>
+                    <ul v-if="form.roles.length > 0" class="text-sm">
+                        <li
+                            v-for="role in form.roles"
+                            :key="role.id ?? role.name"
+                        >
+                            {{ role.name }} · {{ role.admissionRole }} ·
+                            {{ role.requiredHeadcount }}
+                        </li>
+                    </ul>
+                    <p v-else class="text-sm text-text-muted">
+                        {{ $t('This shift has no roles yet.') }}
+                    </p>
+                </div>
+
+                <fieldset v-else class="flex flex-col gap-3">
                     <legend class="mb-2 text-sm font-medium">
                         {{ $t('Roles') }}
                     </legend>

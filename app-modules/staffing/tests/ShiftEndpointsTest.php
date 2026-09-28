@@ -188,3 +188,57 @@ it('404s for a shift of a foreign event', function (): void {
     expect($shift->refresh()->isPublished())->toBeFalse()
         ->and(Shift::withoutBrandScope()->count())->toBe(1);
 });
+
+// Spec §5: `manage-shift-roles` gates the roles list inside the editor. A
+// shift planner without it moves and renames shifts but leaves roles alone.
+it('needs manage-shift-roles to create a shift with roles', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $planner] = staffingConsoleOperator($brand, ['platform.access-admin', 'staffing.view-roster', 'staffing.manage-shifts']);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts";
+
+    $this->actingAs($planner)->post($url, staffingInput($team->id)->toArray())->assertForbidden();
+    expect(Shift::withoutBrandScope()->count())->toBe(0);
+
+    $this->actingAs($planner)->post($url, staffingInput($team->id, roles: [])->toArray())
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect(Shift::withoutBrandScope()->count())->toBe(1);
+});
+
+it('lets a planner without manage-shift-roles edit a shift only while its roles stay as stored', function (array $permissions, bool $mayChangeRoles): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $planner] = staffingConsoleOperator($brand, ['platform.access-admin', 'staffing.view-roster', ...$permissions]);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $role = $shift->shiftRoles()->withoutGlobalScopes()->firstOrFail();
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts/{$shift->id}";
+    $stored = ['id' => $role->id, 'name' => $role->name, 'admissionRole' => $role->admission_role, 'requiredHeadcount' => $role->required_headcount];
+    $body = static fn (int $version, array $roles): array => [
+        ...staffingInput($team->id, '2026-11-21T10:00:00', '2026-11-21T12:00:00')->toArray(),
+        'title' => 'Moved door',
+        'roles' => $roles,
+        'version' => $version,
+    ];
+
+    $this->actingAs($planner)->put($url, $body($shift->version, [$stored]))->assertRedirect()->assertSessionHasNoErrors();
+    expect($shift->refresh()->title)->toBe('Moved door');
+
+    $changed = $this->actingAs($planner)->put($url, $body($shift->version, [[...$stored, 'requiredHeadcount' => 5]]));
+    $mayChangeRoles ? $changed->assertRedirect()->assertSessionHasNoErrors() : $changed->assertForbidden();
+
+    $added = $this->actingAs($planner)->put($url, $body($shift->refresh()->version, [
+        ...$shift->shiftRoles()->withoutGlobalScopes()->get()->map(fn ($r): array => ['id' => $r->id, 'name' => $r->name, 'admissionRole' => $r->admission_role, 'requiredHeadcount' => $r->required_headcount])->all(),
+        ['name' => 'Runner', 'admissionRole' => 'crew', 'requiredHeadcount' => 1],
+    ]));
+    $mayChangeRoles ? $added->assertRedirect()->assertSessionHasNoErrors() : $added->assertForbidden();
+
+    expect($shift->shiftRoles()->withoutGlobalScopes()->orderBy('name')->pluck('required_headcount', 'name')->all())
+        ->toBe($mayChangeRoles ? ['Runner' => 1, 'Scanner' => 5] : ['Scanner' => $role->required_headcount]);
+})->with([
+    'without manage-shift-roles' => [['staffing.manage-shifts'], false],
+    'with manage-shift-roles' => [['staffing.manage-shifts', 'staffing.manage-shift-roles'], true],
+]);

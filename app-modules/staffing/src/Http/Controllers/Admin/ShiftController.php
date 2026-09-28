@@ -22,10 +22,12 @@ use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Shift;
+use Konventix\Staffing\Models\ShiftRole;
 
 /**
  * Operator console: shift writes of one event (design §4.3, §4.6, #130), all
- * under `manage-shifts`. The capability first (403), then the event in the
+ * under `manage-shifts`; creating roles or changing a shift's roles also
+ * takes `manage-shift-roles` (spec §5). The capability first (403), then the event in the
  * console scope (404), then the shift — or the submitted team — pinned to
  * that event's brand and event (404).
  *
@@ -44,6 +46,13 @@ final class ShiftController
 
         $summary = $this->findEventSummary($event);
         $input = ShiftInput::from($request->validate(self::rules()));
+
+        // Spec §5: the roles list is `manage-shift-roles`' — a planner
+        // without it creates a shift with no roles.
+        if ($input->roles !== []) {
+            Gate::authorize(Permission::ManageShiftRoles->value);
+        }
+
         $team = $this->findTeam($summary, $input->teamId);
 
         try {
@@ -64,10 +73,18 @@ final class ShiftController
         $summary = $this->findEventSummary($event);
         $model = $this->findShift($summary, $shift);
         $validated = $request->validate([...self::rules(), 'version' => ['required', 'integer', 'min:1']]);
+        $input = ShiftInput::from($validated);
+
+        // Spec §5: without `manage-shift-roles` the roles must come back
+        // exactly as stored — the editor then shows them read-only.
+        if (self::rolesChanged($model, $input)) {
+            Gate::authorize(Permission::ManageShiftRoles->value);
+        }
+
         $this->refuseCancelled($model);
 
         try {
-            $updateShift->handle($model, ShiftInput::from($validated), (int) $validated['version']);
+            $updateShift->handle($model, $input, (int) $validated['version']);
         } catch (ShiftVersionConflict) {
             throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
         } catch (RoleHasAssignments) {
@@ -135,6 +152,36 @@ final class ShiftController
         }
 
         return $rules;
+    }
+
+    /**
+     * Whether the submitted roles differ from the stored ones, compared as
+     * sorted `[id, name, admissionRole, requiredHeadcount]` tuples. A role
+     * without an id is new, so always a change.
+     */
+    private static function rolesChanged(Shift $shift, ShiftInput $input): bool
+    {
+        $submitted = [];
+
+        foreach ($input->roles as $role) {
+            if ($role->id === null) {
+                return true;
+            }
+
+            $submitted[] = [$role->id, $role->name, $role->admissionRole, $role->requiredHeadcount];
+        }
+
+        $stored = ShiftRole::withoutBrandScope()
+            ->where('brand_id', $shift->brand_id)
+            ->where('shift_id', $shift->id)
+            ->get()
+            ->map(static fn (ShiftRole $role): array => [$role->id, $role->name, $role->admission_role, $role->required_headcount])
+            ->all();
+
+        sort($submitted);
+        sort($stored);
+
+        return $submitted !== $stored;
     }
 
     /**
