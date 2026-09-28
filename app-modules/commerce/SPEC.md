@@ -737,7 +737,7 @@ implemented and their payloads are the contract.
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `OrderPlaced` | An order is created from a settlement request — directly from `PlaceOrderFromSettlementRequest`, or from `PlaceOrderFromCart` at the end of a cart checkout (`settles_type = 'cart'`, ADR-0047 point 4, Task 11) | `order_id`, `brand_id`, `settles_type`, `settles_id`, `total_net`, `total_gross`, `currency`, `placed_at` |
+| `OrderPlaced` | An order is created from a settlement request — directly from `PlaceOrderFromSettlementRequest`, or from `PlaceOrderFromCart` at the end of a cart checkout (`settles_type = 'cart'`, ADR-0047 point 4, Task 11) | `order_id`, `brand_id`, `settles_type`, `settles_id`, `total_net`, `total_gross`, `currency`, `placed_at`, `settlement_provider` (nullable — set only by `PlaceOrderFromCart`, ADR-0071: a deferred value is what tells `SendOrderConfirmationOnOrderPlaced` to stay silent and let `ConfirmDeferredSettlementOnOrderSettlementDeferred` confirm instead) |
 | `OrderPaid` | An order is fully settled, by any adapter or by manual booking. **The event Registration consumes for a direct (non-cart) order** (ADR-0006) — a cart order's registration lines are `OrderLineSettled`'s job instead, below. **Commerce also listens to its own event** (`IssueInvoiceOnOrderPaid`, ADR-0048): issues the paid Rechnung, synchronously inside `RecordPaymentSuccess::settleOrder()`'s own transaction | `order_id`, `brand_id`, `settles_type`, `settles_id`, `amount_paid`, `currency`, `paid_at`, `settlement_method`, `settlement_account_id` (nullable — manual bookings have none) |
 | `OrderPartiallyPaid` (proposed) | A payment lands that does not cover the balance | `order_id`, `amount_paid`, `balance_due`, `currency`, `received_at` |
 | `PaymentReceived` | Any payment is recorded — a webhook-confirmed PSP payment or a manually booked bank transfer. Distinct from `OrderPaid`: this is about the money that arrived, that one about what it means for the order | `payment_id`, `order_id`, `brand_id`, `amount`, `currency`, `settlement_method`, `external_reference` (nullable — manual bookings have none), `received_at`, `settlement_account_id` (nullable — manual bookings have none) |
@@ -807,10 +807,14 @@ the topic's own 30-minute coalescing window.
 
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
-| `commerce.invoice-issued` | `SendInvoiceMail`, called by `GenerateInvoiceDocument` once an open invoice's ZUGFeRD archive seals | The invoice's billing party, by address (no account required) | — (plain mail) |
+| `commerce.invoice-issued` | `SendInvoiceMail`, called by `GenerateInvoiceDocument` once an open invoice's ZUGFeRD archive seals — except an open invoice whose order awaits a bank transfer, which mails as `commerce.order-confirmation-bank-transfer` instead (ADR-0071 point 5) | The invoice's billing party, by address (no account required) | — (plain mail) |
 | `commerce.invoice-paid` | `SendInvoiceMail`, same call site, when `Invoice::isPaid()` | The invoice's billing party, by address | — |
 | `commerce.credit-note-issued` | `SendCreditNoteMail`, called by `GenerateCreditNoteDocument` once a credit note's ZUGFeRD archive seals | The credit note's billing party, by address | — |
-| `commerce.order-confirmation` | `SendOrderConfirmationOnOrderPlaced` on `OrderPlaced`, only `settlesType === 'cart'` | The order's payer (`payer_user_id`) | — |
+| `commerce.order-confirmation` | `SendOrderConfirmationOnOrderPlaced` on `OrderPlaced`, only for `settlesType === 'cart'` and a non-deferred `settlementProvider` (ADR-0071: a deferred choice hears from the confirmation below instead) | The order's payer (`payer_user_id`) | — |
+| `commerce.order-confirmation-bank-transfer` | `SendSettlementInstructions::confirmBankTransfer()` — from `SendInvoiceMail` once the placement invoice's archive is sealed (with the PDF), or from `ConfirmDeferredSettlementOnOrderSettlementDeferred` when the invoice is held or already existed (ADR-0071 point 5) | The order's payer | — (contractual) |
+| `commerce.order-confirmation-on-site` | `ConfirmDeferredSettlementOnOrderSettlementDeferred` on `OrderSettlementDeferred` with `provider = on_site` | The order's payer | — (contractual) |
+| `commerce.payment-reminder` | `SendSettlementInstructions::remindBankTransfer()`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
+| `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.operations-notice` | `NotifyOperatorsOnStockExhausted` on `StockExhausted`; `NotifyOperatorsOnPaymentFailed` on `PaymentFailed` | Every `commerce.manage-products` holder on the brand (`Platform\Permissions\PermissionHolders`) | `commerce.operations` |
 
@@ -821,6 +825,27 @@ deliberate for the DACH release, not a translation gap.
 `commerce.payment-failed`'s payload (`Data\PaymentFailedMailData`) carries `payBy` — the
 same `Settlement\PaymentWindow` deadline the retry page enforces, already formatted
 `d.m.Y H:i`, nullable for a bank-transfer brand's order (#131).
+
+The bank transfer mails carry the transfer block as text (the accessible
+form, ADR-0055 point 3), the sealed invoice PDF where one exists, and
+`girocode.svg` — SVG because an inline attachment is logged into a JSON
+column and PNG bytes are not UTF-8. `Settlement\GiroCodePayload` is the only
+place the EPC069-12 format lives; the invoice PDF prints the same payload as
+PNG. `commerce.payment-reversed` and `commerce.payment-reversed-manual` print
+the brand's bank details when it has a live `bank_transfer` row (#188).
+
+An invoice issued open (at placement for a bank transfer, or for an
+`invoice`-settled order) is marked paid by `MarkInvoicePaid` when the order is
+paid — the payment snapshot only, never a re-render (ADR-0031) — and no
+`commerce.invoice-paid` is sent for it. `RaiseDunningLevel` never duns an
+order that awaits a deferred settlement (ADR-0071 point 7).
+
+The pay pages (`pay/Show.vue`, `pay/Order.vue`) read the same facts as the
+mails above rather than repeating the hosted-checkout "waiting for the
+provider" banner for an order awaiting a deferred settlement: their
+`awaitingSettlementVia`/`settlementDueOn` props (Task 10) drive "Pay by
+{due day}" for a bank transfer or the on-site note for a door payment, with
+no provider banner underneath either.
 
 ## UI slots
 
