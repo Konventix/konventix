@@ -200,6 +200,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 Permission::PrintBadge,
                 Permission::AssignHolder,
             ),
+            DefaultRole::of(
+                'admission.entrance-desk',
+                'Einlass',
+                Permission::CheckInAttendees,
+            ),
         ];
     }
 

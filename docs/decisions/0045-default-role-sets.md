@@ -71,3 +71,11 @@ once the operator has narrowed it — exactly the rule above, applied one
 scope up. `konventix:install` goes through the same action, so a fresh
 install and a re-sync agree on what the role is.
 
+## Amendment 2026-09-25: console entry and operator-only capabilities (#163)
+
+Platform appends `platform.access-admin` to every brand default it
+materialises, so a module default enters the console without naming
+Platform's enum. Capabilities a module marks operator-only
+(`DeclaresOperatorOnlyCapabilities`) are excluded from `everything` and
+refused on any brand role; "Brand Admin" therefore no longer carries the
+operator's own powers.

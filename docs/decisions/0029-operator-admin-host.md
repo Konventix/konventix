@@ -67,3 +67,18 @@ special-casing is permanent.
 - Per-brand admin (a brand-scoped staff member managing only their brand)
   remains future work: same mechanism, brand-scoped roles on brand hosts —
   nothing here blocks it.
+
+## Amendment 2026-09-25: brand roles resolve on the admin host (#163, option A)
+
+"Per-brand admin remains future work" is superseded. All orga work lives in
+the console; the brand site is attendee-facing only. After authentication a
+request-scoped `ConsoleScope` classifies the console user: an **operator
+user** (any operator-scope role) keeps the operator team id and sees every
+brand of the operator; a **brand user** (brand-scope roles only) works inside
+one selected brand, limited to brands they hold a role on, and the team id is
+that brand for the rest of the request. The two scopes never merge in one
+request. `withoutBrandScope()` on the admin host now adds
+`brand_id in (visible brands)` — the hardening stays, the hatch is narrower.
+`withoutBrandScope()` narrows only for brand users; operator users, guests
+and non-request code see what they saw before.
+Design: `docs/superpowers/specs/2026-09-25-brand-roles-in-the-console-design.md`.

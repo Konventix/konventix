@@ -12,6 +12,7 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -468,8 +469,9 @@ it('opens for the operator\'s Operator Admin after permissions:sync, which holds
 
     expect(PermissionModel::query()->where('name', 'admission.check-in-attendees')->exists())->toBeTrue()
         ->and($role->hasPermissionTo('admission.check-in-attendees'))->toBeTrue()
-        // D-ATT-06's Einlass role is deferred to #334: nothing ships it.
-        ->and(Role::query()->where('default_key', 'admission.einlass')->exists())->toBeFalse();
+        // D-ATT-06's Einlass role (#163) is a brand default, never an
+        // operator-scope role: the operator's scope only carries Operator Admin.
+        ->and(Role::query()->where('brand_id', $operator->getKey())->where('default_key', 'admission.entrance-desk')->exists())->toBeFalse();
 
     $this->actingAs($admin)
         ->get(attendeeListUrl($operator, $event['eventId']))
@@ -571,4 +573,20 @@ it('opens the attendee list for a brand user of that brand', function (): void {
     $this->actingAs($desk)
         ->get(attendeeListUrl($operator, $event))
         ->assertOk();
+});
+
+it('materialises an Einlass role that opens the attendee list and nothing else', function (): void {
+    $brand = $this->withBrand(ticketOperatorBrand());
+    ['eventId' => $event] = attendeeFixture($brand);
+    [$operator] = attendeeConsoleOperator($brand);
+
+    app(MaterializeDefaultRoles::class)->handle($brand, 'admission');
+    $einlass = Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'admission.entrance-desk')->firstOrFail();
+    $door = User::factory()->create();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($brand->getKey());
+    $door->assignRole($einlass);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+    $this->actingAs($door)->get(attendeeListUrl($operator, $event))->assertOk();
+    $this->actingAs($door)->get('http://admin.attendees.test/admin/orders')->assertForbidden();
 });

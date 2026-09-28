@@ -70,15 +70,22 @@ cluster rather than provoked.
 
 ## A console page answers 403 to the operator admin
 
-Capabilities are per scope: on the admin host only roles of the *operator*
-scope count, and the one that exists is "Operator Admin". Since 0.6.3
-`permissions:sync` (the migrate hook runs it on every deploy) re-grants that
-role every capability the release declares, unless the operator has narrowed
-it (`roles.customized_at`). On an instance where a page still 403s, run
-`php artisan permissions:sync` once and reload; a role the operator narrowed
-on purpose is reported as `skipped` and has to be widened by hand. Roles
-granted on a *brand* do not apply on the admin host — that is ADR-0029, not
-a bug.
+Capabilities are per scope (ADR-0029, amended by #163). An **operator
+user** — anyone holding a role of the *operator* scope, such as "Operator
+Admin" — works with that scope's grants and sees every brand of the
+operator. A **brand user** — someone holding brand roles only — works with
+the roles they hold on the brand selected in the console's brand picker,
+and sees only the brands they hold a role on. Since 0.6.3
+`permissions:sync` (the migrate hook runs it on every deploy) re-grants
+Operator Admin and every uncustomised brand default role every capability
+the release declares for them (`roles.customized_at` marks a role the
+operator narrowed). On a 403, run `php artisan permissions:sync` once and
+reload; a role narrowed on purpose is reported as `skipped` and has to be
+widened by hand. Then check the role's grants under Roles, and for a brand
+user check that the brand picker shows the brand the page belongs to — the
+user's role on another brand does not count here. A customised brand role
+that still holds an operator-only capability from before #163 refuses every
+save in the roles editor until that grant is removed.
 
 ## Closing sign-up
 
@@ -220,10 +227,10 @@ the door, so it refuses exactly what the door refuses — a revoked ticket, a
 day the ticket is not valid on, a re-entry the event does not permit — and
 says why in the dialog; the operator answers the ticket's outstanding door
 checks there, and a refusal is recorded while the guest still goes in, as at
-the door (ADR-0066). The desk needs `admission.check-in-attendees`, which
-today only Operator Admin holds: the narrower **Einlass** role is deferred to
-#334, so do not hand a brand's door staff a brand role and expect the page to
-open — it will not (ADR-0029). Console check-ins and check-outs count in
+the door (ADR-0066). The desk needs `admission.check-in-attendees`, held by the
+**Einlass** default role every brand gets from `permissions:sync`; assign it
+under Roles and the door staff sees the attendee list and ticket pages,
+nothing else. Console check-ins and check-outs count in
 `admission_console_check_ins_total` by `outcome` (`in`, `out`, `refused`); a
 desk carrying the whole door shows up there as a climb against a flat door
 scan rate, which is the sign the scanners are down. The writes are
@@ -1186,6 +1193,9 @@ The chart follows: sync the observability copy if dashboards or alert
 rules changed, bump `Chart.yaml`, merge, tag; dev pulls any `0.x` chart
 within five minutes, and after every rollout run the post-rollout
 backfills listed under **Backfilling the ticket's read models**.
+The release carrying #163 needs one extra step: `permissions:sync` narrows
+Brand Admin to brand-grantable capabilities; move orga accounts from
+Operator Admin to brand roles afterwards.
 
 ## Backup and restore
 

@@ -346,12 +346,13 @@ management ones.
 `CheckInAttendees` (`admission.check-in-attendees`, #329) is the console
 desk: the attendee list, the ticket page and checking a ticket in or out by
 hand. It is apart from `ScanCheckIn` because the door never sees a name
-(ADR-0033) and the desk does. The **Einlass** default role that would grant
-only it (D-ATT-06) is deferred to #334: console capabilities resolve against
-the operator's team (ADR-0029) and a module can declare default roles at
-brand scope only (ADR-0045), so a brand-scoped Einlass would open no page.
-Until then Operator Admin and Brand Admin hold it through their full grants;
-only Operator Admin's, on the operator's scope, opens the console.
+(ADR-0033) and the desk does. The **Einlass** default role grants only it
+(D-ATT-06): #334 is closed by #163 (Einlass default role
+`admission.entrance-desk`). Brand roles resolve on the admin host (ADR-0029
+amendment) and Platform appends `platform.access-admin` to every brand
+default (ADR-0045 amendment), so door staff holding Einlass on a brand open
+that brand's attendee list and ticket pages and nothing else. Operator Admin
+and Brand Admin hold it through their full grants.
 
 ## Activation
 
