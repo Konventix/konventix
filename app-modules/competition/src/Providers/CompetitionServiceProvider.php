@@ -16,6 +16,10 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Agenda\Events\AgendaItemAnnounced;
+use Konventix\Agenda\Events\AgendaItemCancelled;
+use Konventix\Agenda\Events\AgendaItemPublished;
+use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Board\Listeners\RefreshBoard;
@@ -51,6 +55,7 @@ use Konventix\Competition\Hub\NextGamesCard;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
+use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
 use Konventix\Competition\Listeners\ProjectLinkedIdentity;
@@ -490,6 +495,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         ] as $trigger) {
             Event::listen($trigger, [RefreshBoard::class, 'handle']);
         }
+
+        // A programme item flagged "pauses tournaments" becomes a board pause
+        // (board design §8.2, D-CMP-33). Ungated, like the projections above:
+        // a brand that switches Competition on after Agenda already flagged
+        // an item must find the pause in place. `AgendaItemAnnounced` is the
+        // backfill (`agenda:announce-items`).
+        Event::listen(AgendaItemPublished::class, [ProjectAgendaPause::class, 'handlePublished']);
+        Event::listen(AgendaItemRescheduled::class, [ProjectAgendaPause::class, 'handleRescheduled']);
+        Event::listen(AgendaItemCancelled::class, [ProjectAgendaPause::class, 'handleCancelled']);
+        Event::listen(AgendaItemAnnounced::class, [ProjectAgendaPause::class, 'handleAnnounced']);
     }
 
     /**
