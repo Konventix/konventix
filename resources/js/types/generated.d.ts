@@ -909,6 +909,14 @@ declare namespace Konventix {
                 readonly rows: Konventix.Competition.Data.BoardRowData[];
                 readonly pauses: Konventix.Competition.Data.BoardPauseData[];
                 readonly lens: Konventix.Competition.Data.BoardPersonData[];
+                readonly demand: Konventix.Competition.Data.BoardDemandBoxData[];
+            };
+            export type BoardDemandBoxData = {
+                readonly startsAt: string;
+                readonly demand: number;
+                readonly collision: number;
+                readonly collisionFactor: number;
+                readonly pause: Konventix.Competition.Enums.PauseKind | null;
             };
             export type BoardPageData = {
                 readonly board: Konventix.Competition.Data.BoardData | null;

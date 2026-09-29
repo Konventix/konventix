@@ -16,10 +16,13 @@ use Konventix\Competition\Board\Metrics\Phases;
 use Konventix\Competition\Board\Metrics\Slack;
 use Konventix\Competition\Board\Metrics\StageStatusResolver;
 use Konventix\Competition\Board\Metrics\WorkDone;
+use Konventix\Competition\Board\People\DemandSlicer;
 use Konventix\Competition\Board\People\PersonLens;
 use Konventix\Competition\Data\BoardBlockData;
 use Konventix\Competition\Data\BoardData;
+use Konventix\Competition\Data\BoardDemandBoxData;
 use Konventix\Competition\Data\BoardPauseData;
+use Konventix\Competition\Data\BoardPersonData;
 use Konventix\Competition\Data\BoardPersonMatchData;
 use Konventix\Competition\Data\BoardPhaseData;
 use Konventix\Competition\Data\BoardPlanData;
@@ -118,6 +121,15 @@ final class BoardProjection
             $teamOf,
         );
 
+        $demand = DemandSlicer::slice(
+            $windowStart,
+            $windowEnd,
+            $boxMinutes,
+            $this->demandRounds($competitions, $timelines, $disciplines),
+            $this->personWindows($lens, $timelines),
+            $clock,
+        );
+
         return new BoardData(
             eventId: $eventId,
             brandId: $brandId,
@@ -131,7 +143,81 @@ final class BoardProjection
             rows: $rows,
             pauses: array_values($pauses->map(fn (CompetitionPause $pause): BoardPauseData => BoardPauseData::ofPause($pause))->all()),
             lens: $lens,
+            demand: array_map(static fn (array $box): BoardDemandBoxData => new BoardDemandBoxData($box['startsAt']->toIso8601String(), $box['demand'], $box['collision'], $box['collisionFactor'], $box['pause']), $demand),
         );
+    }
+
+    /**
+     * Every unfinished round's expected participant-minutes over its projected window (§5.4).
+     *
+     * @param  Collection<int, Competition>  $competitions
+     * @param  array<string, TimelineResult>  $timelines
+     * @param  Collection<string, Discipline>  $disciplines
+     * @return list<array{startsAt: CarbonImmutable, endsAt: CarbonImmutable, participantMinutes: float}>
+     */
+    private function demandRounds(Collection $competitions, array $timelines, Collection $disciplines): array
+    {
+        $rounds = [];
+
+        foreach ($competitions as $competition) {
+            $discipline = $disciplines->get($competition->discipline_id);
+            // Not `$discipline?->team_size ?? ...`: Larastan mistypes
+            // `Collection::get()` here as never-null, which makes the
+            // nullsafe form a phpstan false positive (`nullsafe.neverNull`)
+            // — an explicit null check sidesteps it without changing the
+            // behaviour.
+            $teamSize = max(1, $discipline !== null ? $discipline->team_size : 1);
+
+            foreach ($timelines[(string) $competition->getKey()]->stages as $stage) {
+                foreach ($stage->rounds as $round) {
+                    if ($round->finished) {
+                        continue;
+                    }
+
+                    $rounds[] = [
+                        'startsAt' => $round->projectedStartsAt,
+                        'endsAt' => $round->projectedEndsAt,
+                        'participantMinutes' => (float) ($round->estimate->shape->matchCount * 2 * $teamSize * $round->estimate->turnaround),
+                    ];
+                }
+            }
+        }
+
+        return $rounds;
+    }
+
+    /**
+     * Each lens person's open matches as the projected windows of their rounds (§5.4).
+     *
+     * @param  list<BoardPersonData>  $lens
+     * @param  array<string, TimelineResult>  $timelines
+     * @return array<string, list<array{0: CarbonImmutable, 1: CarbonImmutable}>>
+     */
+    private function personWindows(array $lens, array $timelines): array
+    {
+        $windowOf = [];
+
+        foreach ($timelines as $timeline) {
+            foreach ($timeline->stages as $stage) {
+                foreach ($stage->rounds as $round) {
+                    $windowOf[$stage->estimate->stageId.'#'.$round->estimate->shape->key] = [$round->projectedStartsAt, $round->projectedEndsAt];
+                }
+            }
+        }
+
+        $windows = [];
+
+        foreach ($lens as $person) {
+            foreach ($person->openMatches as $match) {
+                $window = $windowOf[$match->stageId.'#'.$match->roundKey] ?? null;
+
+                if ($window !== null) {
+                    $windows[$person->userId][] = $window;
+                }
+            }
+        }
+
+        return $windows;
     }
 
     /**

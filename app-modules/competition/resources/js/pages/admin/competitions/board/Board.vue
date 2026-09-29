@@ -126,6 +126,11 @@ function choose(eventId: string): void {
     router.get(boardRoute().url, { event: eventId, box: box.value });
 }
 
+function setBox(minutes: string): void {
+    box.value = Number(minutes);
+    void feed?.refetch();
+}
+
 const zooms: Zoom[] = ['event', 'day', 'six-hours'];
 
 /**
@@ -176,6 +181,18 @@ function zoomLabel(value: Zoom): string {
                     </option>
                 </select>
             </label>
+
+            <select
+                v-if="board"
+                class="rounded-md border border-border bg-surface px-2 py-1"
+                :aria-label="$t('Box')"
+                :value="box"
+                @change="setBox(($event.target as HTMLSelectElement).value)"
+            >
+                <option value="15">{{ 15 }}</option>
+                <option value="30">{{ 30 }}</option>
+                <option value="60">{{ 60 }}</option>
+            </select>
 
             <div
                 v-if="board && wide"

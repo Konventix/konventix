@@ -5,6 +5,7 @@ import type { AxisRange, Zoom } from './boardAxis';
 import { bandGeometry, canvasWidth, rangeOf, xFor } from './boardAxis';
 import BoardAxisHeader from './BoardAxisHeader.vue';
 import BoardRow from './BoardRow.vue';
+import DemandRows from './DemandRows.vue';
 
 /**
  * The timeline (board design §7.2): the event's hours on its wall clock,
@@ -167,6 +168,13 @@ defineExpose({
                 @resize="
                     (block, delta) => emit('resize', block, delta, range, width)
                 "
+            />
+
+            <DemandRows
+                :demand="props.board.demand"
+                :range="range"
+                :width="width"
+                :box-minutes="props.board.boxMinutes"
             />
         </div>
     </div>
