@@ -127,7 +127,7 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
     Standing::create([
         'competition_id' => $competition->id,
         'stage_id' => $previous->id,
-        'entrant_id' => $highIdLowPoints->id,
+        'entrant_id' => $lowIdHighPoints->id,
         'group' => 'group-A',
         'placement' => 1,
         'points' => 3,
@@ -136,7 +136,7 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
     Standing::create([
         'competition_id' => $competition->id,
         'stage_id' => $previous->id,
-        'entrant_id' => $lowIdHighPoints->id,
+        'entrant_id' => $highIdLowPoints->id,
         'group' => 'group-A',
         'placement' => 1,
         'points' => 9,
@@ -148,7 +148,7 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
         ->create(['competition_id' => $competition->id, 'sequence' => 2]);
 
     expect(app(PreviousStageField::class)->entrantIds($playoffs))
-        ->toBe([(string) $lowIdHighPoints->id, (string) $highIdLowPoints->id]);
+        ->toBe([(string) $highIdLowPoints->id, (string) $lowIdHighPoints->id]);
 });
 
 it('refuses to seed a stage that takes its field from the previous stage', function (): void {
