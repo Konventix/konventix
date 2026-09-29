@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Http\Controllers\Admin\BoardController;
+use Konventix\Competition\Http\Controllers\Admin\BoardPauseController;
+use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
@@ -41,6 +43,14 @@ Route::put('/disciplines/{discipline}', [DisciplineAdminController::class, 'upda
 Route::get('/competitions/board', [BoardController::class, 'show'])->name('admin.competitions.board');
 Route::get('/competitions/board/data', [BoardController::class, 'data'])->name('admin.competitions.board-data');
 Route::get('/competition-stages/{stage}/board', [BoardController::class, 'stage'])->name('admin.competition-stages.board');
+
+// The board's plan and pause writes (board design §7.3, §7.4): the Plan
+// tab's save and both drags, and the hand-entered pause editor.
+// `ManageSchedule`.
+Route::put('/competition-stages/{stage}/plan', [BoardPlanController::class, 'update'])->name('admin.competition-stages.plan');
+Route::post('/competition-pauses', [BoardPauseController::class, 'store'])->name('admin.competition-pauses.store');
+Route::put('/competition-pauses/{pause}', [BoardPauseController::class, 'update'])->name('admin.competition-pauses.update');
+Route::delete('/competition-pauses/{pause}', [BoardPauseController::class, 'destroy'])->name('admin.competition-pauses.destroy');
 
 // Competitions (design §9) and their lifecycle (§4).
 Route::get('/competitions', [CompetitionAdminController::class, 'index'])->name('admin.competitions.index');
