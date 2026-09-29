@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Agenda\Actions\CancelAgendaItem;
@@ -21,6 +22,7 @@ use Konventix\Agenda\Data\CompetitionEntryData;
 use Konventix\Agenda\Data\CompetitionSelectionRowData;
 use Konventix\Agenda\Data\LocationData;
 use Konventix\Agenda\Data\TrackData;
+use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\EventSummary;
@@ -263,6 +265,14 @@ final class AgendaAdminController
      * Deleting is for the item that should never have been there. An item
      * somebody has already seen is *cancelled*, not deleted — the editor
      * says so, and D-AGD-08 is why.
+     *
+     * Final review, I2 (option b): a *published* item refuses the delete
+     * outright rather than leaving it to the confirm dialog's advice. A
+     * flagged, published item deleted straight (rather than called off)
+     * left a board pause `GuardsPauseWrites` refuses to let anyone remove
+     * and `agenda:announce-items` cannot restate away, because the item it
+     * pointed at was gone — only database surgery cleared it. The refusal
+     * lands on the same error bag the page already reads for this form.
      */
     public function destroyItem(string $event, string $item): RedirectResponse
     {
@@ -270,7 +280,15 @@ final class AgendaAdminController
 
         $summary = $this->summary($event);
 
-        $this->item($summary, $item)->delete();
+        $found = $this->item($summary, $item);
+
+        if ($found->state === ItemState::Published) {
+            throw ValidationException::withMessages([
+                'item' => __('Call it off first.'),
+            ]);
+        }
+
+        $found->delete();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Item removed.')]);
 

@@ -70,6 +70,18 @@ final class ProjectProgrammeCompetition
     /**
      * Moves an existing block only. The event carries no name, so an unknown
      * competition cannot be created from it; the backfill is the repair.
+     *
+     * Final review, M1: the stored end is never left before the new start.
+     * `handleEndProjected`'s guard only filters an *incoming* end that
+     * arrives stale; it does nothing about an end already stored when the
+     * start itself moves past it — a plan write, a pause write or P3's own
+     * fresh re-announcement usually follows a start move within the same
+     * request and heals this in-process, but nothing guarantees it (a
+     * `false` from `AnnounceProjectedEnd`, or a cleared start). So a start
+     * at or after the block's own end, or a start cleared altogether, nulls
+     * the end here rather than leave the block reading as though it closed
+     * before it opened — open-ended is what a block with no end yet has
+     * always meant.
      */
     public function handleRescheduled(CompetitionRescheduled $event): void
     {
@@ -79,7 +91,14 @@ final class ProjectProgrammeCompetition
             return;
         }
 
-        $row->forceFill(['starts_at' => self::instant($event->startsAt)])->save();
+        $startsAt = self::instant($event->startsAt);
+        $endsAt = $row->ends_at;
+
+        if ($startsAt === null || ($endsAt !== null && $startsAt->greaterThanOrEqualTo($endsAt))) {
+            $endsAt = null;
+        }
+
+        $row->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt])->save();
     }
 
     /**

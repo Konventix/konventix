@@ -66,6 +66,12 @@ final readonly class ProgrammeEntry
     /**
      * `$url` is the competition page's, already decided by the caller
      * (`SelectedCompetitions::programmeEntries()`), or null for no link.
+     *
+     * Final review, M4: the projected end is rounded up to the next five
+     * minutes here, on the way to the public grid — never on Agenda's
+     * stored `ends_at`, which stays the instant Competition announced, so a
+     * later comparison (the stale-end guard, a drift check) is never thrown
+     * off by a rounding this class alone applies.
      */
     public static function ofCompetition(ProgrammeCompetition $competition, CompetitionEntry $entry, ?string $url): self
     {
@@ -73,7 +79,7 @@ final readonly class ProgrammeEntry
             id: $competition->competition_id,
             trackId: $entry->track_id,
             startsAt: $competition->starts_at,
-            endsAt: $competition->ends_at,
+            endsAt: self::roundedUpToFiveMinutes($competition->ends_at),
             cancelled: $competition->state === CompetitionBlockState::Cancelled,
             item: null,
             competition: $competition,
@@ -90,6 +96,27 @@ final readonly class ProgrammeEntry
         /** @var ProgrammeCompetition $competition one of the two is always set */
         $competition = $this->competition;
 
-        return ProgrammeCellData::ofCompetition($competition, $timezone, $rowSpan, $this->url);
+        // `$this->endsAt` — already rounded — rather than the model's own
+        // instant, so the row the grid places this block in and the text
+        // its cell prints agree with each other.
+        return ProgrammeCellData::ofCompetition($competition, $timezone, $rowSpan, $this->url, $this->endsAt);
+    }
+
+    /**
+     * Ceils to the next five-minute mark; an instant already on one is left
+     * alone. Unprojected minutes reading "22:37" on the public page were the
+     * complaint (final review, M4) — a competition's projected end is an
+     * estimate, and a round number reads like one.
+     */
+    private static function roundedUpToFiveMinutes(?CarbonImmutable $instant): ?CarbonImmutable
+    {
+        if ($instant === null) {
+            return null;
+        }
+
+        $timestamp = $instant->getTimestamp();
+        $rounded = (int) (ceil($timestamp / 300) * 300);
+
+        return $rounded === $timestamp ? $instant : $instant->setTimestamp($rounded);
     }
 }

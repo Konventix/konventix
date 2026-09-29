@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
+use Konventix\Competition\Actions\AnnounceProjectedEnd;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Models\CompetitionPause;
 
@@ -52,6 +55,39 @@ it('drops the pause when the flag is cleared and ignores unflagged or open-ended
     event(new AgendaItemPublished((string) Str::ulid(), $eventId, $brand->getKey(), 'Open end', '2026-11-21T15:00:00+00:00', null, 'stop', null));
 
     expect(CompetitionPause::withoutBrandScope()->count())->toBe(0);
+});
+
+/**
+ * Final review, M3: `changed()` runs the re-announce synchronously, inside
+ * the same request that just saved Agenda's item — a failure in
+ * `CompetitionTimeline` (slice 2's I3 already wraps its own shape in the
+ * tick) must not surface there as a 500, nor abort `agenda:announce-items`
+ * partway through a backfill. The pause write and `BoardInputChanged` stay
+ * unconditional; only the projection that follows them is allowed to fail
+ * quietly.
+ */
+it('reports a Competition failure while re-announcing instead of failing Agenda\'s save', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition');
+    $itemId = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+
+    Event::fake([BoardInputChanged::class]);
+
+    app()->bind(AnnounceProjectedEnd::class, fn () => new class
+    {
+        public function forEvent(string $brandId, string $eventId, bool $onlyOnDrift = false): int
+        {
+            throw new RuntimeException('boom');
+        }
+    });
+
+    event(new AgendaItemPublished($itemId, $eventId, $brand->getKey(), 'Quiz', '2026-11-21T19:00:00+00:00', '2026-11-21T20:00:00+00:00', 'stop', null));
+
+    // The pause was written and the board was told, despite the projection
+    // blowing up right after.
+    expect(agendaPauseOf($itemId)?->kind)->toBe(PauseKind::Stop);
+    Event::assertDispatched(BoardInputChanged::class, fn (BoardInputChanged $e): bool => $e->eventId === $eventId);
 });
 
 it('backfills from the announcement and forgets an unpublished item', function (): void {

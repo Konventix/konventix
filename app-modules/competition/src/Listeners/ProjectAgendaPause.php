@@ -16,6 +16,7 @@ use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Models\CompetitionPause;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
 use Konventix\Platform\Modules\ModuleGate;
+use Throwable;
 
 /**
  * A programme item flagged "pauses tournaments" becomes a board pause
@@ -97,13 +98,26 @@ final class ProjectAgendaPause
         }
     }
 
+    /**
+     * The pause write and `BoardInputChanged` are unconditional; the
+     * projection that follows them is not allowed to take Agenda's own save
+     * request down with it (final review, M3). A `CompetitionTimeline`
+     * failure — the shape slice 2's I3 already wraps in the tick — is
+     * reported and swallowed here instead of surfacing as a 500 on the
+     * programme editor, or aborting `agenda:announce-items` partway through
+     * a backfill.
+     */
     private function changed(string $brandId, string $eventId): void
     {
         DB::afterCommit(function () use ($brandId, $eventId): void {
             event(new BoardInputChanged($brandId, $eventId));
 
-            if (app(ModuleGate::class)->isActiveForBrand(CompetitionServiceProvider::moduleName(), $brandId)) {
-                app(AnnounceProjectedEnd::class)->forEvent($brandId, $eventId);
+            try {
+                if (app(ModuleGate::class)->isActiveForBrand(CompetitionServiceProvider::moduleName(), $brandId)) {
+                    app(AnnounceProjectedEnd::class)->forEvent($brandId, $eventId);
+                }
+            } catch (Throwable $e) {
+                report($e);
             }
         });
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Data;
 
+use Carbon\CarbonImmutable;
 use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\ProgrammeEntryKind;
@@ -114,8 +115,15 @@ final class ProgrammeCellData extends Data
      *
      * `$url` is decided by the caller, which knows the event's slug and
      * whether Competition is on for the brand.
+     *
+     * `$endsAt` overrides the competition's own instant when the caller
+     * has already rounded it (`ProgrammeEntry::ofCompetition`, final review
+     * M4) — the row the grid places the block in and the text this cell
+     * prints must agree, and only the caller knows the rounded value it used
+     * for the row. Falls back to the competition's own instant for a caller
+     * that has none to give.
      */
-    public static function ofCompetition(ProgrammeCompetition $competition, string $timezone, int $rowSpan = 1, ?string $url = null): self
+    public static function ofCompetition(ProgrammeCompetition $competition, string $timezone, int $rowSpan = 1, ?string $url = null, ?CarbonImmutable $endsAt = null): self
     {
         return new self(
             itemId: $competition->competition_id,
@@ -123,7 +131,7 @@ final class ProgrammeCellData extends Data
             speaker: null,
             location: null,
             startsAt: $competition->starts_at?->setTimezone($timezone)->format('H:i'),
-            endsAt: $competition->ends_at?->setTimezone($timezone)->format('H:i'),
+            endsAt: ($endsAt ?? $competition->ends_at)?->setTimezone($timezone)->format('H:i'),
             rowSpan: $rowSpan,
             cancelled: $competition->state === CompetitionBlockState::Cancelled,
             cancelledReason: null,

@@ -659,6 +659,7 @@ const stateBadgeClass: Record<string, string> = {
                                 {{ $t('Call off') }}
                             </Button>
                             <Button
+                                v-if="item.state !== 'published'"
                                 type="button"
                                 variant="ghost"
                                 size="sm"
