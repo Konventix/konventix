@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Listeners;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
@@ -98,10 +99,12 @@ final class ProjectAgendaPause
 
     private function changed(string $brandId, string $eventId): void
     {
-        event(new BoardInputChanged($brandId, $eventId));
+        DB::afterCommit(function () use ($brandId, $eventId): void {
+            event(new BoardInputChanged($brandId, $eventId));
 
-        if (app(ModuleGate::class)->isActiveForBrand(CompetitionServiceProvider::moduleName(), $brandId)) {
-            app(AnnounceProjectedEnd::class)->forEvent($brandId, $eventId);
-        }
+            if (app(ModuleGate::class)->isActiveForBrand(CompetitionServiceProvider::moduleName(), $brandId)) {
+                app(AnnounceProjectedEnd::class)->forEvent($brandId, $eventId);
+            }
+        });
     }
 }
