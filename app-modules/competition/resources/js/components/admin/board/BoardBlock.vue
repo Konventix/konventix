@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
 import type { AxisRange } from './boardAxis';
 import { xFor } from './boardAxis';
+import BoardBlockTooltip from './BoardBlockTooltip.vue';
 import { blockingClass, statusLabel } from './boardLabels';
+import { pointerOutcome } from './boardTap';
 
 /**
  * One block (board design §7.2, §7.5): the planned window as an outline,
@@ -63,19 +64,6 @@ function markerX(key: string | null): number | null {
 const left = computed(() => markerX(props.block.dispersionLeft));
 const right = computed(() => markerX(props.block.dispersionRight));
 const hovering = ref(false);
-const whisker = computed(() => {
-    const current =
-        props.block.rounds.find((round) => round.current) ??
-        props.block.rounds[0];
-
-    return current === undefined
-        ? null
-        : {
-              low: current.playMinutes,
-              box: current.turnaround,
-              high: current.turnaround + current.reserve,
-          };
-});
 
 const description = computed(() =>
     [
@@ -114,25 +102,40 @@ function down(event: PointerEvent, kind: 'move' | 'resize'): void {
 }
 
 function up(event: PointerEvent): void {
-    if (dragStart === null) {
+    const origin = dragStart;
+    const delta = origin === null ? 0 : event.clientX - origin;
+    const outcome = pointerOutcome(delta, origin !== null);
+    const kind = dragKind;
+    dragStart = null;
+
+    if (outcome === 'none') {
         return;
     }
 
-    const delta = event.clientX - dragStart;
-    dragStart = null;
     suppressClick = true;
 
-    if (Math.abs(delta) < 3) {
+    if (outcome === 'open') {
         emit('open');
 
         return;
     }
 
-    if (dragKind === 'move') {
+    if (kind === 'move') {
         emit('move', delta);
     } else {
         emit('resize', delta);
     }
+}
+
+/**
+ * The pointer session ended without a `pointerup` — a browser/OS-level
+ * cancellation (the board is desktop-only, §7.5, so this is rare) or the
+ * capture set in `down()` was released some other way. Reset the drag state
+ * so the next `pointerdown` starts clean; emit nothing, since no gesture was
+ * completed.
+ */
+function cancel(): void {
+    dragStart = null;
 }
 
 function openFromClick(): void {
@@ -172,7 +175,9 @@ function openFromClick(): void {
             :aria-description="description"
             @pointerdown="down($event, 'move')"
             @pointerup="up"
-            @click.self="openFromClick"
+            @pointercancel="cancel"
+            @lostpointercapture="cancel"
+            @click="openFromClick"
             @keydown.enter.prevent="emit('open')"
             @keydown.space.prevent="emit('open')"
             @mouseenter="hovering = true"
@@ -240,68 +245,14 @@ function openFromClick(): void {
                 aria-hidden="true"
                 @pointerdown="down($event, 'resize')"
                 @pointerup="up"
+                @pointercancel="cancel"
+                @lostpointercapture="cancel"
             />
         </div>
-        <div
+        <BoardBlockTooltip
             v-if="hovering"
-            role="tooltip"
-            class="absolute top-full z-30 mt-1 w-64 rounded-md border border-border bg-surface p-2 text-xs text-text shadow"
-        >
-            <p class="font-medium">
-                {{ props.block.name }} · {{ statusLabel(props.block.status) }}
-            </p>
-            <p>
-                {{ $t('Planned') }}:
-                {{
-                    formatDateTime(props.block.plannedStartsAt, {
-                        timeZone: props.zone ?? undefined,
-                    })
-                }}
-                –
-                {{
-                    formatDateTime(props.block.plannedEndsAt, {
-                        timeZone: props.zone ?? undefined,
-                    })
-                }}
-            </p>
-            <p>
-                {{ $t('Projected') }}:
-                {{
-                    formatDateTime(props.block.projectedStartsAt, {
-                        timeZone: props.zone ?? undefined,
-                    })
-                }}
-                –
-                {{
-                    formatDateTime(props.block.projectedEndsAt, {
-                        timeZone: props.zone ?? undefined,
-                    })
-                }}
-            </p>
-            <p>
-                {{ $t('Work done') }}:
-                {{ Math.round(props.block.workDone * 100) }} % ·
-                {{ $t('Dispersion') }}:
-                {{ Math.round(props.block.dispersion * 100) }} %
-            </p>
-            <p>
-                {{ $t('Blocking share') }}:
-                {{ Math.round(props.block.blockingShare * 100) }} % ·
-                {{ $t('Calibration') }}:
-                {{ props.block.calibration.toFixed(2) }}
-            </p>
-            <p v-if="props.block.isLeaderboard">
-                {{ $t('Verified entries') }}:
-                {{ props.block.leaderboardVerified }} /
-                {{ props.block.leaderboardExpected }}
-            </p>
-            <p v-else>
-                {{ $t('Rounds') }}: {{ props.block.rounds.length
-                }}<template v-if="whisker">
-                    · {{ whisker.low }}–{{ whisker.box }}–{{ whisker.high }}
-                    {{ $t('min') }}</template
-                >
-            </p>
-        </div>
+            :block="props.block"
+            :zone="props.zone"
+        />
     </div>
 </template>

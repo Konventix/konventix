@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import InputError from '@/components/InputError.vue';
 import {
     Dialog,
     DialogContent,
@@ -33,6 +34,16 @@ const props = defineProps<{
 
 const stage = ref<Konventix.Competition.Data.BoardStageData | null>(null);
 let off: (() => void) | null = null;
+
+const page = usePage();
+
+// A refused plan/schedule/pause write from any tab in this modal (ruling 17)
+// comes back on `desk` — the same key `Desk.vue` reads — so it must stay
+// visible whichever tab caused it, not just the one that reads its own form
+// errors.
+const deskError = computed(
+    () => (page.props.errors as Record<string, string | undefined>).desk,
+);
 
 async function load(): Promise<void> {
     if (props.block === null) {
@@ -115,6 +126,8 @@ function tabLabel(value: BoardTab): string {
                     {{ props.block?.name }}</DialogTitle
                 >
             </DialogHeader>
+
+            <InputError :message="deskError" role="alert" />
 
             <div role="tablist" class="flex gap-1 border-b border-border">
                 <button

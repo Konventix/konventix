@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -45,6 +45,15 @@ const props = defineProps<{
     eventId: string;
     canManage: boolean;
 }>();
+
+const page = usePage();
+
+// A refused pause write (ruling 17: "pause writes refuse when the event is
+// concluded/cancelled/archived") comes back on `desk` — the same key
+// `Desk.vue` reads — not as a field error on this form.
+const deskError = computed(
+    () => (page.props.errors as Record<string, string | undefined>).desk,
+);
 
 const editing = ref<string | null>(null);
 const form = useForm<PauseFormData>({
@@ -106,6 +115,8 @@ function remove(pause: Pause): void {
             <DialogHeader>
                 <DialogTitle>{{ $t('Pauses') }}</DialogTitle>
             </DialogHeader>
+
+            <InputError :message="deskError" role="alert" />
 
             <ul class="flex flex-col gap-2 text-sm">
                 <li

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { board as boardRoute } from '@/routes/admin/competitions';
@@ -32,6 +33,16 @@ const props = defineProps<{ page: Konventix.Competition.Data.BoardPageData }>();
 
 type Block = Konventix.Competition.Data.BoardBlockData;
 type Row = Konventix.Competition.Data.BoardRowData;
+
+const inertiaPage = usePage();
+
+// A refused plan/pause/desk write (ruling 17) comes back on `desk` (see
+// `AnswersTheDesk`), the same key `Desk.vue` reads — shown above everything
+// else, since none of the board's own writes are scoped to a single visible
+// panel.
+const deskError = computed(
+    () => (inertiaPage.props.errors as Record<string, string | undefined>).desk,
+);
 
 const zoom = ref<Zoom>('event');
 const box = ref(props.page.boxMinutes);
@@ -129,6 +140,8 @@ function zoomLabel(value: Zoom): string {
             :title="$t('Competition board')"
             :description="board ? board.eventName : $t('Choose an event')"
         />
+
+        <InputError :message="deskError" role="alert" />
 
         <div class="flex flex-wrap items-end gap-4 text-sm">
             <label class="flex items-center gap-2">
