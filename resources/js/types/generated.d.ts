@@ -866,6 +866,115 @@ declare namespace Konventix {
     }
     namespace Competition {
         namespace Data {
+            export type BoardBlockData = {
+                readonly stageId: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly isLeaderboard: boolean;
+                readonly plannedStartsAt: string;
+                readonly plannedEndsAt: string;
+                readonly projectedStartsAt: string;
+                readonly projectedEndsAt: string;
+                readonly driftMinutes: number;
+                readonly mapsPlayed: number;
+                readonly mapsExpected: number;
+                readonly workDone: number;
+                readonly dispersion: number;
+                readonly dispersionLeft: string | null;
+                readonly dispersionRight: string | null;
+                readonly blockingShare: number;
+                readonly entrantsElsewhere: number;
+                readonly status: Konventix.Competition.Enums.BlockStatus;
+                readonly calibration: number;
+                readonly entrantCount: number;
+                readonly plan: Konventix.Competition.Data.BoardPlanData;
+                readonly rounds: Konventix.Competition.Data.BoardRoundData[];
+                readonly leaderboardVerified: number | null;
+                readonly leaderboardExpected: number | null;
+            };
+            export type BoardData = {
+                readonly eventId: string;
+                readonly brandId: string;
+                readonly eventName: string;
+                readonly timezone: string | null;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly now: string;
+                readonly version: number;
+                readonly boxMinutes: number;
+                readonly rows: Konventix.Competition.Data.BoardRowData[];
+                readonly pauses: Konventix.Competition.Data.BoardPauseData[];
+            };
+            export type BoardPauseData = {
+                readonly id: string;
+                readonly label: string;
+                readonly kind: Konventix.Competition.Enums.PauseKind;
+                readonly slowFactor: number | null;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly agendaItemId: string | null;
+            };
+            export type BoardPhaseData = {
+                readonly kind: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+            };
+            export type BoardPlanData = {
+                readonly plannedStartsAt: string | null;
+                readonly turnaroundMinutes: number;
+                readonly reserveMinutes: number;
+                readonly entrantCountOverride: number | null;
+                readonly leaderboardMinutes: number | null;
+                readonly calibrate: boolean;
+                readonly notes: string | null;
+                readonly roundOverrides: Record<
+                    string,
+                    {
+                        turnaround?: number;
+                        reserve?: number;
+                    }
+                >;
+            };
+            export type BoardRoundData = {
+                readonly key: string;
+                readonly bracket: string | null;
+                readonly brackets: (string | null)[];
+                readonly round: number;
+                readonly wave: number;
+                readonly matches: number;
+                readonly openMatches: number;
+                readonly expectedMaps: number;
+                readonly playMinutes: number;
+                readonly turnaround: number;
+                readonly reserve: number;
+                readonly overridden: boolean;
+                readonly plannedStartsAt: string;
+                readonly plannedEndsAt: string;
+                readonly projectedStartsAt: string;
+                readonly projectedEndsAt: string;
+                readonly actualStartsAt: string | null;
+                readonly actualEndsAt: string | null;
+                readonly finished: boolean;
+                readonly current: boolean;
+            };
+            export type BoardRowData = {
+                readonly competitionId: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly disciplineName: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly startsAt: string | null;
+                readonly mustFinishBy: string | null;
+                readonly deadline: string | null;
+                readonly plannedEndsAt: string | null;
+                readonly projectedEndsAt: string | null;
+                readonly slackMinutes: number | null;
+                readonly slackState: Konventix.Competition.Enums.SlackState | null;
+                readonly stalled: boolean;
+                readonly phases: Konventix.Competition.Data.BoardPhaseData[];
+                readonly blocks: Konventix.Competition.Data.BoardBlockData[];
+            };
             export type BracketConnectionData = {
                 readonly sourceMatchId: string;
                 readonly outcome: string;
@@ -1256,6 +1365,8 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
+            export type BlockStatus =
+                'not_started' | 'running' | 'stalled' | 'done';
             export type CheckInMode = 'none' | 'self_service' | 'desk';
             export type CompetitionStatus =
                 | 'draft'
@@ -1311,6 +1422,8 @@ declare namespace Konventix {
                 | 'competition.view-entrant-contacts';
             export type ProofPolicy = 'none' | 'optional' | 'required';
             export type ResultSubmissionMode = 'desk_only' | 'participants';
+            export type SlackState =
+                'ahead' | 'on_track' | 'behind' | 'critical';
             export type StageEntrySource = 'signup' | 'previous_stage';
             export type StageFormat =
                 | 'single_elimination'

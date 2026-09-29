@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Competition\Board;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Konventix\Competition\Board\Estimation\ProgressClock;
+use Konventix\Competition\Board\Loading\PauseClockLoader;
+use Konventix\Competition\Board\Loading\StageInputs;
+use Konventix\Competition\Board\Loading\StageInputsLoader;
+use Konventix\Competition\Board\Metrics\Blocking;
+use Konventix\Competition\Board\Metrics\Dispersion;
+use Konventix\Competition\Board\Metrics\Phases;
+use Konventix\Competition\Board\Metrics\Slack;
+use Konventix\Competition\Board\Metrics\StageStatusResolver;
+use Konventix\Competition\Board\Metrics\WorkDone;
+use Konventix\Competition\Data\BoardBlockData;
+use Konventix\Competition\Data\BoardData;
+use Konventix\Competition\Data\BoardPauseData;
+use Konventix\Competition\Data\BoardPhaseData;
+use Konventix\Competition\Data\BoardPlanData;
+use Konventix\Competition\Data\BoardRoundData;
+use Konventix\Competition\Data\BoardRowData;
+use Konventix\Competition\Enums\BlockStatus;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionPause;
+use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Models\ScoreEntry;
+
+/**
+ * One event's board (board design §5, D-CMP-32): every competition of the
+ * event except cancelled ones, each stage estimated, reconciled and
+ * measured by the pure calculators. Reads only this module's tables and
+ * escapes `BrandScope` on every read, naming the brand (admin host,
+ * scheduler). `BoardCache` remembers the result.
+ */
+final class BoardProjection
+{
+    public function __construct(
+        private readonly StageInputsLoader $loader,
+        private readonly CompetitionTimeline $timeline,
+    ) {}
+
+    public function for(string $brandId, string $eventId, int $boxMinutes = 30, ?CarbonImmutable $now = null): BoardData
+    {
+        $now ??= CarbonImmutable::now();
+
+        $summary = EventSummary::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->first();
+        $eventStart = $summary?->startsAtInstant();
+        $eventEnd = $summary?->endsAtInstant();
+
+        $competitions = Competition::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->where('status', '!=', CompetitionStatus::Cancelled->value)
+            ->orderByRaw('starts_at IS NULL')
+            ->orderBy('starts_at')
+            ->orderBy('name')
+            ->get();
+
+        $pauses = CompetitionPause::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->orderBy('starts_at')->get();
+        $clock = new ProgressClock(array_values($pauses->map(fn (CompetitionPause $pause) => PauseClockLoader::windowOf($pause))->all()));
+
+        $inputs = $this->loader->forCompetitions($competitions);
+        $disciplines = Discipline::withoutBrandScope()->whereIn('id', $competitions->pluck('discipline_id')->unique())->get()->keyBy('id');
+        [$rosterOf, $activeByCompetition] = $this->rosters($brandId, $competitions);
+        $busyIn = Blocking::busyIn($this->openMatches($inputs, $rosterOf, $now));
+        $verified = $this->verifiedEntries($inputs);
+        $pauseActive = $clock->activePauseAt($now) !== null;
+
+        $rows = [];
+
+        foreach ($competitions as $competition) {
+            $stages = $inputs[(string) $competition->getKey()] ?? [];
+            $discipline = $disciplines->get($competition->discipline_id);
+            // Not `$discipline?->avg_match_minutes ?? ...`: Larastan mistypes
+            // `Collection::get()` here as never-null, which makes the
+            // nullsafe form a phpstan false positive (`nullsafe.neverNull`)
+            // — an explicit null check sidesteps it without changing the
+            // behaviour.
+            $minutesPerMap = $discipline !== null ? $discipline->avg_match_minutes : 30;
+            $disciplineName = $discipline !== null ? $discipline->name : '—';
+            $timeline = $this->timeline->project($competition, $stages, $minutesPerMap, $clock, $now, $eventStart);
+
+            $rows[] = $this->row(
+                $competition, $stages, $timeline, $disciplineName, $eventEnd, $now, $pauseActive,
+                $rosterOf, $activeByCompetition[(string) $competition->getKey()] ?? [], $busyIn, $verified,
+            );
+        }
+
+        [$windowStart, $windowEnd] = $this->window($eventStart, $eventEnd, $rows, $now);
+
+        // Not `$summary?->name ?? ...`: Larastan mistypes `Builder::first()`
+        // here as never-null, which makes the nullsafe form a phpstan false
+        // positive (`nullsafe.neverNull`) — an explicit null check sidesteps
+        // it without changing the behaviour. `name` is itself nullable on
+        // the summary, so the fallback still applies once it is not null.
+        $eventName = $summary !== null ? ($summary->name ?? '—') : '—';
+
+        return new BoardData(
+            eventId: $eventId,
+            brandId: $brandId,
+            eventName: $eventName,
+            timezone: $summary?->timezone,
+            startsAt: $windowStart->toIso8601String(),
+            endsAt: $windowEnd->toIso8601String(),
+            now: $now->toIso8601String(),
+            version: (int) CarbonImmutable::now()->getTimestampMs(),
+            boxMinutes: $boxMinutes,
+            rows: $rows,
+            pauses: array_values($pauses->map(fn (CompetitionPause $pause): BoardPauseData => BoardPauseData::ofPause($pause))->all()),
+        );
+    }
+
+    /**
+     * @param  list<StageInputs>  $stages
+     * @param  array<string, list<string>>  $rosterOf  entrant ULID => user ULIDs
+     * @param  list<string>  $activeEntrants
+     * @param  array<string, list<string>>  $busyIn
+     * @param  array<string, int>  $verified  stage ULID => verified score entries
+     */
+    private function row(
+        Competition $competition,
+        array $stages,
+        TimelineResult $timeline,
+        string $disciplineName,
+        ?CarbonImmutable $eventEnd,
+        CarbonImmutable $now,
+        bool $pauseActive,
+        array $rosterOf,
+        array $activeEntrants,
+        array $busyIn,
+        array $verified,
+    ): BoardRowData {
+        $blocks = [];
+        $reserves = 0;
+        $stalled = false;
+        $activeRosters = array_map(static fn (string $entrantId): array => $rosterOf[$entrantId] ?? [], $activeEntrants);
+
+        foreach ($timeline->stages as $index => $projection) {
+            $input = $stages[$index];
+            $work = WorkDone::of($projection->estimate, $input->facts);
+            $dispersion = Dispersion::of($projection->estimate, $input->facts);
+            $status = StageStatusResolver::of($projection, $input->facts, $pauseActive, $now);
+            $openRosters = [];
+
+            foreach ($input->facts as $fact) {
+                if ($fact->isOpen() && ! $fact->isBye && count($fact->entrantIds) === 2) {
+                    $openRosters[] = array_merge(...array_map(static fn (string $id): array => $rosterOf[$id] ?? [], $fact->entrantIds));
+                }
+            }
+
+            $blocking = Blocking::of((string) $competition->getKey(), $openRosters, $activeRosters, $busyIn);
+            $reserves += $projection->remainingReserveMinutes();
+            $stalled = $stalled || $status === BlockStatus::Stalled;
+            $leaderboard = $input->stage->isLeaderboard();
+
+            $blocks[] = new BoardBlockData(
+                stageId: $input->stage->id,
+                name: $input->stage->name,
+                format: $input->stage->format,
+                sequence: $input->stage->sequence,
+                isLeaderboard: $leaderboard,
+                plannedStartsAt: $projection->estimate->plannedStartsAt->toIso8601String(),
+                plannedEndsAt: $projection->estimate->plannedEndsAt->toIso8601String(),
+                projectedStartsAt: $projection->projectedStartsAt->toIso8601String(),
+                projectedEndsAt: $projection->projectedEndsAt->toIso8601String(),
+                driftMinutes: $projection->driftMinutes(),
+                mapsPlayed: $work['played'],
+                mapsExpected: $work['expected'],
+                workDone: $work['share'],
+                dispersion: $dispersion['value'],
+                dispersionLeft: $dispersion['left'],
+                dispersionRight: $dispersion['right'],
+                blockingShare: $blocking['share'],
+                entrantsElsewhere: $blocking['entrantsElsewhere'],
+                status: $status,
+                calibration: $projection->calibration,
+                entrantCount: $input->entrantCount,
+                plan: BoardPlanData::ofInput($input->plan),
+                rounds: array_map(static fn ($round): BoardRoundData => BoardRoundData::ofRound($round, $input->facts), $projection->rounds),
+                leaderboardVerified: $leaderboard ? ($verified[$input->stage->id] ?? 0) : null,
+                leaderboardExpected: $leaderboard ? count($activeEntrants) * max(1, (int) ($input->stage->leaderboardSettings()->heats ?? 1)) : null,
+            );
+        }
+
+        $deadline = $competition->must_finish_by === null ? $eventEnd : CarbonImmutable::instance($competition->must_finish_by);
+        $slack = $deadline !== null && $timeline->projectedEndsAt !== null
+            ? Slack::of($deadline, $timeline->projectedEndsAt, $reserves)
+            : null;
+
+        $phases = Phases::of(
+            $competition->signup_opens_at === null ? null : CarbonImmutable::instance($competition->signup_opens_at),
+            $competition->signup_closes_at === null ? null : CarbonImmutable::instance($competition->signup_closes_at),
+            $timeline->stages === [] ? null : $timeline->stages[0]->projectedStartsAt,
+            $competition->starts_at === null ? null : CarbonImmutable::instance($competition->starts_at),
+            $competition->check_in_opens_minutes_before,
+            $competition->check_in_mode->requiresCheckIn(),
+        );
+
+        return new BoardRowData(
+            competitionId: (string) $competition->getKey(),
+            name: $competition->name,
+            slug: $competition->slug,
+            disciplineName: $disciplineName,
+            status: $competition->status,
+            startsAt: $competition->starts_at?->toIso8601String(),
+            mustFinishBy: $competition->must_finish_by?->toIso8601String(),
+            deadline: $deadline?->toIso8601String(),
+            plannedEndsAt: $timeline->plannedEndsAt?->toIso8601String(),
+            projectedEndsAt: $timeline->projectedEndsAt?->toIso8601String(),
+            slackMinutes: $slack['minutes'] ?? null,
+            slackState: $slack['state'] ?? null,
+            stalled: $stalled,
+            phases: array_map(static fn (array $phase): BoardPhaseData => new BoardPhaseData(
+                $phase['kind'], $phase['startsAt']->toIso8601String(), $phase['endsAt']->toIso8601String(),
+            ), $phases),
+            blocks: $blocks,
+        );
+    }
+
+    /**
+     * Rosters by entrant, and each competition's active entrants.
+     *
+     * @param  Collection<int, Competition>  $competitions
+     * @return array{0: array<string, list<string>>, 1: array<string, list<string>>}
+     */
+    private function rosters(string $brandId, Collection $competitions): array
+    {
+        $entrants = Entrant::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('competition_id', $competitions->pluck('id'))
+            ->get(['id', 'competition_id', 'competition_team_id', 'state']);
+
+        $members = CompetitionTeamMember::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('competition_team_id', $entrants->pluck('competition_team_id')->unique())
+            ->get(['competition_team_id', 'user_id'])
+            ->groupBy('competition_team_id');
+
+        $rosterOf = [];
+        $active = [];
+
+        foreach ($entrants as $entrant) {
+            $rosterOf[(string) $entrant->id] = array_values(array_map(strval(...), ($members->get($entrant->competition_team_id) ?? collect())->pluck('user_id')->all()));
+
+            if (in_array($entrant->state, [EntrantState::Registered, EntrantState::CheckedIn], true)) {
+                $active[(string) $entrant->competition_id][] = (string) $entrant->id;
+            }
+        }
+
+        return [$rosterOf, $active];
+    }
+
+    /**
+     * Every open match with both sides known, across the event, for blocking.
+     *
+     * @param  array<string, list<StageInputs>>  $inputs
+     * @param  array<string, list<string>>  $rosterOf
+     * @return list<array{competitionId: string, userIds: list<string>, live: bool, due: bool}>
+     */
+    private function openMatches(array $inputs, array $rosterOf, CarbonImmutable $now): array
+    {
+        $open = [];
+
+        foreach ($inputs as $competitionId => $stages) {
+            foreach ($stages as $stage) {
+                foreach ($stage->facts as $fact) {
+                    if (! $fact->isOpen() || $fact->isBye || count($fact->entrantIds) !== 2) {
+                        continue;
+                    }
+
+                    $open[] = [
+                        'competitionId' => (string) $competitionId,
+                        'userIds' => array_merge(...array_map(static fn (string $id): array => $rosterOf[$id] ?? [], $fact->entrantIds)),
+                        'live' => $fact->state === MatchState::Live,
+                        'due' => $fact->scheduledAt !== null && $fact->scheduledAt <= $now,
+                    ];
+                }
+            }
+        }
+
+        return $open;
+    }
+
+    /**
+     * @param  array<string, list<StageInputs>>  $inputs
+     * @return array<string, int>
+     */
+    private function verifiedEntries(array $inputs): array
+    {
+        $leaderboards = [];
+
+        foreach ($inputs as $stages) {
+            foreach ($stages as $stage) {
+                if ($stage->stage->isLeaderboard()) {
+                    $leaderboards[] = $stage->stage->id;
+                }
+            }
+        }
+
+        if ($leaderboards === []) {
+            return [];
+        }
+
+        return ScoreEntry::withoutBrandScope()
+            ->selectRaw('stage_id, count(*) as aggregate')
+            ->whereIn('stage_id', $leaderboards)
+            ->whereNotNull('verified_at')
+            ->groupBy('stage_id')
+            ->pluck('aggregate', 'stage_id')
+            ->map(fn ($count): int => (int) $count)
+            ->all();
+    }
+
+    /**
+     * The board's time window: the event's, else what the blocks span, else
+     * a day from now (review focus: an event without known times).
+     *
+     * @param  list<BoardRowData>  $rows
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function window(?CarbonImmutable $eventStart, ?CarbonImmutable $eventEnd, array $rows, CarbonImmutable $now): array
+    {
+        $starts = [];
+        $ends = [];
+
+        foreach ($rows as $row) {
+            foreach ($row->blocks as $block) {
+                $starts[] = CarbonImmutable::parse($block->plannedStartsAt);
+                $ends[] = CarbonImmutable::parse($block->projectedEndsAt);
+            }
+        }
+
+        $start = $eventStart ?? ($starts === [] ? $now : min($starts));
+        $end = $eventEnd ?? ($ends === [] ? $now->addDay() : max($ends));
+
+        return [$start, $end > $start ? $end : $start->addDay()];
+    }
+}
