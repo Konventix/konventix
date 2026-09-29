@@ -311,7 +311,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 module: 'competition',
                 label: 'Competition board',
                 url: '/admin/competitions/board',
-                icon: 'timer',
+                icon: 'layout-grid',
                 order: 51,
                 permission: Permission::ViewCompetitions->value,
                 area: NavigationItem::AREA_ADMIN,
