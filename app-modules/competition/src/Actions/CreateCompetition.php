@@ -51,6 +51,7 @@ final class CreateCompetition
                 'signup_opens_at' => $data->signupOpensAtInstant(),
                 'signup_closes_at' => $data->signupClosesAtInstant(),
                 'starts_at' => $data->startsAtInstant(),
+                'must_finish_by' => $data->mustFinishByInstant(),
                 'check_in_mode' => $data->checkInMode,
                 'check_in_opens_minutes_before' => $data->checkInOpensMinutesBefore,
                 'requires_event_check_in' => $data->requiresEventCheckIn,

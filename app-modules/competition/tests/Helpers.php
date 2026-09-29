@@ -319,3 +319,33 @@ function competitionPublicEvent(string $brandId, ?string $eventId = null): strin
 
     return $eventId;
 }
+
+/**
+ * The competition console form's payload (design §9), with sane defaults for
+ * every field so a test only names the ones it cares about. Lives here
+ * rather than in `CompetitionAdminTest.php` because `CompetitionDeadlineTest.php`
+ * calls it too (.ai/rules/tests.md).
+ */
+function competitionAdminPayload(string $eventId, string $disciplineId, array $overrides = []): array
+{
+    return array_merge([
+        'eventId' => $eventId,
+        'disciplineId' => $disciplineId,
+        'name' => 'Main Cup',
+        'slug' => 'main-cup',
+        'description' => null,
+        'rules' => null,
+        'maxEntrants' => 16,
+        'signupOpensAt' => null,
+        'signupClosesAt' => null,
+        'startsAt' => null,
+        'stageName' => 'Playoffs',
+        'stageFormat' => 'single_elimination',
+        'stageSettings' => null,
+        'checkInMode' => 'none',
+        'checkInOpensMinutesBefore' => 60,
+        'requiresEventCheckIn' => false,
+        'resultSubmissionMode' => 'desk_only',
+        'proofPolicy' => 'none',
+    ], $overrides);
+}

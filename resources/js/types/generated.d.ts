@@ -915,6 +915,7 @@ declare namespace Konventix {
                 readonly signupClosesAt: string | null;
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
+                readonly mustFinishBy: string | null;
             };
             export type CompetitionDetailData = {
                 readonly id: string;

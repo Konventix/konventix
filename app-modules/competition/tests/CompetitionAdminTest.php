@@ -30,30 +30,6 @@ use Konventix\Platform\Navigation\NavigationRegistry;
  * (ADR-0004) — `competitionConsoleEvent()` stands in for whichever module
  * owns events.
  */
-function competitionAdminPayload(string $eventId, string $disciplineId, array $overrides = []): array
-{
-    return array_merge([
-        'eventId' => $eventId,
-        'disciplineId' => $disciplineId,
-        'name' => 'Main Cup',
-        'slug' => 'main-cup',
-        'description' => null,
-        'rules' => null,
-        'maxEntrants' => 16,
-        'signupOpensAt' => null,
-        'signupClosesAt' => null,
-        'startsAt' => null,
-        'stageName' => 'Playoffs',
-        'stageFormat' => 'single_elimination',
-        'stageSettings' => null,
-        'checkInMode' => 'none',
-        'checkInOpensMinutesBefore' => 60,
-        'requiresEventCheckIn' => false,
-        'resultSubmissionMode' => 'desk_only',
-        'proofPolicy' => 'none',
-    ], $overrides);
-}
-
 it('403s the competition console without the view capability', function (): void {
     [, $admin] = competitionOperator(['platform.access-admin']);
 
