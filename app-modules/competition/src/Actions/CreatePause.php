@@ -32,6 +32,7 @@ final class CreatePause
 
             DB::afterCommit(static function () use ($brandId, $eventId): void {
                 event(new BoardInputChanged($brandId, $eventId));
+                app(AnnounceProjectedEnd::class)->forEvent($brandId, $eventId);
             });
 
             return $pause;

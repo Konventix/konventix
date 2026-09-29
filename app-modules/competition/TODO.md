@@ -332,6 +332,17 @@ Found on the way and not built. Each one is still true as of #302.
       the contract until then (D-CMP-22).
 - [ ] OBS overlay with a public `share_token` route surviving brand
       resolution (ADR-0019) — with #117.
+- [ ] Zone-aware `DateTimeField` for board instants (board plan ruling 11,
+      #362).
+- [ ] Per-group `advance_per_group` (board plan ruling 2, #362): a group
+      stage advances the top `advance_count` by placement then group today,
+      not a fixed number per group.
+- [ ] Board Tree tab: live/next-up/blocked marks and the side check-in panel
+      (board design §7.4, #362 follow-up).
+- [ ] Board block modals at narrow layout widths (board design §7.5, #362
+      follow-up).
+- [ ] Board seed with more bracket formats (board design §11, #362
+      follow-up).
 
 ## Done
 

@@ -49,6 +49,10 @@ final class UpdateStagePlan
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+
+                /** @var Competition $refreshed */
+                $refreshed = Competition::withoutBrandScope()->findOrFail($competition->getKey());
+                app(AnnounceProjectedEnd::class)->handle($refreshed);
             });
 
             return $plan;
