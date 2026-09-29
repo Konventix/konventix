@@ -220,6 +220,30 @@ it('adds a playoff stage behind the first and writes advance_count onto the stag
         ->and(Stage::withoutBrandScope()->find($first->id)->advance_count)->toBe(4);
 });
 
+it('adds a Bo3 playoff stage and stores its typed settings', function (): void {
+    // Final review I7 (§9.3): the add-stage form gains typed per-format
+    // settings, so a playoff behind a group stage can be drawn as best-of-3
+    // instead of the generator's Bo1 default.
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    competitionGeneratedStage($competition, 'group_stage');
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)
+        ->post(multiStageUrl("/competitions/{$competition->id}/stages"), [
+            'name' => 'Playoffs',
+            'format' => 'single_elimination',
+            'entrySource' => 'previous_stage',
+            'advanceCount' => 4,
+            'settings' => ['best_of' => 3],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $second = Stage::withoutBrandScope()->where('competition_id', $competition->id)->where('sequence', 2)->firstOrFail();
+
+    expect($second->settings)->toBe(['best_of' => 3]);
+});
+
 it('refuses a previous_stage entry without an advance count, and ManageCompetitions is required', function (): void {
     $this->withBrand();
     [$competition] = competitionFieldWithRosters(8);
@@ -248,6 +272,23 @@ it('removes an undrawn later stage and refuses the first or a drawn one', functi
     $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$second->id}"))->assertSessionHasNoErrors();
 
     expect(Stage::withoutBrandScope()->find($second->id))->toBeNull();
+});
+
+it('refuses to remove a stage that is not the last one', function (): void {
+    // Final review M3: removing a middle stage would re-parent the stage
+    // behind it onto an advance_count written for the one being removed.
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    competitionGeneratedStage($competition, 'group_stage');
+    $middle = Stage::factory()->entrySource(StageEntrySource::PreviousStage)
+        ->create(['competition_id' => $competition->id, 'sequence' => 2]);
+    Stage::factory()->entrySource(StageEntrySource::PreviousStage)
+        ->create(['competition_id' => $competition->id, 'sequence' => 3]);
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$middle->id}"))->assertSessionHasErrors('desk');
+
+    expect(Stage::withoutBrandScope()->find($middle->id))->not->toBeNull();
 });
 
 it('gates canManage on the competition edit page by ManageCompetitions, not a hard-coded true', function (): void {

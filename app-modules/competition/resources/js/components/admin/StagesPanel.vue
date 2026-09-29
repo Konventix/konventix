@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { destroy as destroyStage } from '@/routes/admin/competition-stages';
 import { store as storeStage } from '@/routes/admin/competitions/stages';
 import { formatLabel } from '../public/labels';
+import StageSettingsFields from './StageSettingsFields.vue';
 
 /**
  * The competition's stages in running order (board design §9.3): a group
@@ -32,6 +33,7 @@ const form = useForm({
     format: 'single_elimination',
     entrySource: 'previous_stage',
     advanceCount: 4 as number | null,
+    settings: null as Konventix.Competition.Data.StageData['settings'],
 });
 
 function add(): void {
@@ -139,6 +141,13 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                         min="2"
                     />
                     <InputError :message="form.errors.advanceCount" />
+                </div>
+                <div class="md:col-span-4">
+                    <StageSettingsFields
+                        v-model="form.settings"
+                        :format="form.format"
+                        :errors="form.errors"
+                    />
                 </div>
                 <div class="md:col-span-4">
                     <Button type="submit" :disabled="form.processing">{{

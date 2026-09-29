@@ -52,13 +52,15 @@ trait AnswersTheParticipant
             ]);
         } catch (ResultSubmissionException $e) {
             throw ValidationException::withMessages([$field => $e->participantMessage()]);
-        } catch (CompetitionLifecycleException) {
-            // The desk's refusal, in the desk's English with a ULID in it. The
-            // one cause a participant reaches is `over()` — the competition
-            // finished or was called off while their page was open — so it
-            // gets one German sentence and no internals.
+        } catch (CompetitionLifecycleException $e) {
+            // The desk's refusal, in the desk's English with a ULID in it. A
+            // participant reaches this from `over()` (the competition
+            // finished or was called off while their page was open) or from
+            // `notPlaying()` (a stale match page for a competition that is
+            // not, or no longer, `SignupClosed`/`Running`) — each carries its
+            // own German sentence, never the desk's internals.
             throw ValidationException::withMessages([
-                $field => __('This tournament is over and takes no more results.'),
+                $field => $e->participantMessage(),
             ]);
         } catch (IllegalMatchStateTransitionException) {
             // The match moved on under them — the desk recorded it, or the

@@ -7,8 +7,10 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
+use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
@@ -130,11 +132,29 @@ final class UpdateCompetition
             ]);
         }
 
+        $formatChanged = $stage->format !== $data->stageFormat;
+        $oldFormat = $stage->stageFormat() ?? StageFormat::SingleElimination;
+        $oldFlat = TurnaroundDefaults::flatFor($oldFormat);
+        $oldLeaderboardMinutes = $stage->isLeaderboard() ? TurnaroundDefaults::LEADERBOARD_MINUTES : null;
+        $plan = $this->plans->handle($stage);
+        $planUnedited = $plan->turnaround_minutes === $oldFlat['turnaround']
+            && $plan->reserve_minutes === $oldFlat['reserve']
+            && $plan->leaderboard_minutes === $oldLeaderboardMinutes;
+
         $stage->forceFill([
             'name' => $data->stageName,
             'format' => $data->stageFormat,
             'settings' => $data->stageSettings,
         ])->save();
+
+        if ($formatChanged && $planUnedited) {
+            $defaults = EnsureStagePlan::defaultsFor($stage);
+            $plan->forceFill([
+                'turnaround_minutes' => $defaults['turnaround_minutes'],
+                'reserve_minutes' => $defaults['reserve_minutes'],
+                'leaderboard_minutes' => $defaults['leaderboard_minutes'],
+            ])->save();
+        }
     }
 
     private function guardFrozenEvent(Competition $competition, CompetitionData $data): void

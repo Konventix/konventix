@@ -43,6 +43,10 @@ final class AnnounceProjectedEnd
             return false;
         }
 
+        // A cheap check outside the lock: most calls find nothing has moved
+        // and never need to take it. The transaction below re-reads under
+        // `lockForUpdate()` and compares again, so two concurrent writers
+        // cannot both pass this and both emit (final review, part 3, M2).
         $last = $competition->projected_ends_at_announced;
 
         $moved = match (true) {
@@ -55,10 +59,23 @@ final class AnnounceProjectedEnd
             return false;
         }
 
-        DB::transaction(function () use ($competition, $result, $end): void {
-            Competition::withoutBrandScope()
-                ->whereKey($competition->getKey())
-                ->update(['projected_ends_at_announced' => $end]);
+        return DB::transaction(function () use ($competition, $result, $end, $onlyOnDrift): bool {
+            /** @var Competition $locked */
+            $locked = Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
+
+            $last = $locked->projected_ends_at_announced;
+
+            $moved = match (true) {
+                $last === null => true,
+                $onlyOnDrift => abs($end->getTimestamp() - $last->getTimestamp()) > self::DRIFT_MINUTES * 60,
+                default => $end->getTimestamp() !== $last->getTimestamp(),
+            };
+
+            if (! $moved) {
+                return false;
+            }
+
+            $locked->forceFill(['projected_ends_at_announced' => $end])->save();
 
             $announced = new CompetitionEndProjected(
                 competitionId: (string) $competition->getKey(),
@@ -72,9 +89,9 @@ final class AnnounceProjectedEnd
             DB::afterCommit(static function () use ($announced): void {
                 event($announced);
             });
-        });
 
-        return true;
+            return true;
+        });
     }
 
     public function forEvent(string $brandId, string $eventId, bool $onlyOnDrift = false): int

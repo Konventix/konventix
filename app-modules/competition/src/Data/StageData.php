@@ -39,6 +39,10 @@ final class StageData extends Data
             'entrySource' => ['required', 'string', 'in:'.implode(',', StageEntrySource::values())],
             'advanceCount' => ['nullable', 'integer', 'min:2', 'max:4096', 'required_if:entrySource,previous_stage'],
             'settings' => ['nullable', 'array'],
+            'settings.best_of' => ['nullable', 'integer', 'min:1', 'max:99'],
+            'settings.total_rounds' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'settings.group_size' => ['nullable', 'integer', 'min:2', 'max:64'],
+            'settings.group_count' => ['nullable', 'integer', 'min:1', 'max:64'],
         ];
     }
 }

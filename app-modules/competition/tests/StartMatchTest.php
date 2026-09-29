@@ -182,3 +182,25 @@ it('lets a member of either side start the match from the match page and 404s a 
 
     expect($match->refresh()->state)->toBe(MatchState::Live);
 });
+
+it('answers a stale participant page with its own message, not the generic "tournament is over" one', function (): void {
+    // Final review M4: `notPlaying()` fires for any status outside
+    // SignupClosed/Running, including one still `Published` (signup
+    // reopened under a stale page) — the generic sentence `over()` falls
+    // back to would tell them the wrong thing.
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => competitionPublicEvent($brand->getKey()),
+    ]);
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $side = Entrant::query()->findOrFail(array_values(competitionSidesOf($match))[0]);
+    $member = startTestMember($side);
+
+    $competition->forceFill(['status' => CompetitionStatus::Published])->save();
+
+    $this->actingAs($member)
+        ->post("/tournaments/{$competition->id}/matches/{$match->id}/start")
+        ->assertSessionHasErrors(['result' => 'No match can be started in this tournament right now.']);
+});

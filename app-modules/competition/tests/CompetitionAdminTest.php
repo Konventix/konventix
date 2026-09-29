@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
@@ -192,6 +193,61 @@ it('saves the editor and announces a moved start to the programme', function ():
 
     Event::assertDispatched(CompetitionRescheduled::class, fn (CompetitionRescheduled $e): bool => $e->competitionId === $competition->id
         && $e->startsAt === '2027-06-16T16:00:00+00:00');
+});
+
+it('rewrites the first stage\'s untouched plan onto the new format\'s defaults when its format changes', function (): void {
+    // Ruling 5 (final review I5): the plan row still holds Swiss's flat
+    // defaults; switching to single elimination without touching the plan
+    // must not leave it running Swiss's numbers under a different format.
+    $brand = $this->withBrand();
+    $eventId = competitionConsoleEvent($brand);
+    [, $admin] = competitionOperator();
+
+    $discipline = Discipline::factory()->create();
+    $competition = Competition::factory()
+        ->forEvent($eventId)
+        ->status(CompetitionStatus::Published)
+        ->create(['discipline_id' => $discipline->getKey()]);
+    $stage = Stage::factory()->format('swiss')->create(['competition_id' => $competition->getKey()]);
+    $plan = app(EnsureStagePlan::class)->handle($stage);
+
+    expect([$plan->turnaround_minutes, $plan->reserve_minutes])->toBe([50, 10]);
+
+    $this->actingAs($admin)
+        ->put('http://admin.tournaments.test/admin/competitions/'.$competition->getKey(), competitionAdminPayload(
+            $eventId,
+            (string) $discipline->getKey(),
+            ['stageFormat' => 'single_elimination'],
+        ))
+        ->assertSessionHasNoErrors();
+
+    expect($plan->refresh()->turnaround_minutes)->toBe(45)
+        ->and($plan->reserve_minutes)->toBe(10);
+});
+
+it('leaves an organizer-edited plan alone when the first stage\'s format changes', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionConsoleEvent($brand);
+    [, $admin] = competitionOperator();
+
+    $discipline = Discipline::factory()->create();
+    $competition = Competition::factory()
+        ->forEvent($eventId)
+        ->status(CompetitionStatus::Published)
+        ->create(['discipline_id' => $discipline->getKey()]);
+    $stage = Stage::factory()->format('swiss')->create(['competition_id' => $competition->getKey()]);
+    $plan = app(EnsureStagePlan::class)->handle($stage);
+    $plan->forceFill(['turnaround_minutes' => 99])->save();
+
+    $this->actingAs($admin)
+        ->put('http://admin.tournaments.test/admin/competitions/'.$competition->getKey(), competitionAdminPayload(
+            $eventId,
+            (string) $discipline->getKey(),
+            ['stageFormat' => 'single_elimination'],
+        ))
+        ->assertSessionHasNoErrors();
+
+    expect($plan->refresh()->turnaround_minutes)->toBe(99);
 });
 
 it('moves the lifecycle through one endpoint and refuses an illegal move', function (): void {

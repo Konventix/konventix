@@ -141,6 +141,24 @@ it('estimates a later stage without an advance count from the previous stage\'s 
 });
 
 /*
+ * Final review, M2: two writers that both loaded the competition before
+ * either wrote must not both announce. `$stale` stands in for the second
+ * writer's copy, fetched before the first call's write lands.
+ */
+it('re-reads the competition under a lock before writing, so a second stale caller does not announce again', function (): void {
+    $this->withBrand();
+    Event::fake([CompetitionEndProjected::class]);
+    [$competition] = endTestCompetition();
+
+    $stale = Competition::withoutBrandScope()->find($competition->id);
+
+    expect(app(AnnounceProjectedEnd::class)->handle($competition))->toBeTrue();
+    expect(app(AnnounceProjectedEnd::class)->handle($stale))->toBeFalse();
+
+    Event::assertDispatchedTimes(CompetitionEndProjected::class, 1);
+});
+
+/*
  * Final review, I3: a competition with no `starts_at` and no event start
  * anchors its timeline to `now`, which moves every time it is computed — the
  * board is right to render that, but announcing it would tell Agenda an end
