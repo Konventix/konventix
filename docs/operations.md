@@ -352,9 +352,10 @@ Unlinking and re-linking there also repairs a single account.
 
 Competition reads other modules only through its own read models (ADR-0004),
 so a brand that switches `competition` on, or a deploy that brings one of
-those tables, finds them empty for everything that happened before. Five of
-the post-rollout backfills fill them. All five are safe to re-run, and only a
-projection listens to what they emit:
+those tables, finds them empty for everything that happened before. Six of
+the post-rollout backfills fill them. All six are safe to re-run; five of
+them listen to a projection, and `competition:board-backfill-plans` below is
+the exception — it writes a stage's own plan row directly, once:
 
 - `registration:announce-standing` fills `competition_eligible_registrations`,
   the §5.1 gate: who holds a confirmed registration for the event. The
@@ -409,6 +410,10 @@ projection listens to what they emit:
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.
+- `competition:board-backfill-plans` gives every stage older than the
+  Competition Board (#362) its plan row. Once after the deploy; safe to
+  re-run. Until it has run the board uses the format's defaults for such a
+  stage and a plan edit creates the row.
 
 **The signup clock.** The scheduler runs `competition:signup-tick` every
 minute. It closes signup for every `Published` competition whose

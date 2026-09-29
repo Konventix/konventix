@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Database\Factories\StageFactory;
@@ -114,6 +115,14 @@ class Stage extends Model
     public function matches(): HasMany
     {
         return $this->hasMany(CompetitionMatch::class, 'stage_id')->orderBy('round')->orderBy('position');
+    }
+
+    /**
+     * @return HasOne<StagePlan, $this>
+     */
+    public function plan(): HasOne
+    {
+        return $this->hasOne(StagePlan::class, 'stage_id');
     }
 
     /**

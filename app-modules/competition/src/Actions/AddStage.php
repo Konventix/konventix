@@ -26,6 +26,10 @@ final class AddStage
 {
     use GuardsCompetitionLifecycle;
 
+    public function __construct(
+        private readonly EnsureStagePlan $plans,
+    ) {}
+
     public function handle(Competition $competition, StageData $data): Stage
     {
         return DB::transaction(function () use ($competition, $data): Stage {
@@ -64,6 +68,8 @@ final class AddStage
                 'advance_count' => null,
                 'settings' => $data->settings,
             ])->save();
+
+            $this->plans->handle($stage);
 
             return $stage;
         });

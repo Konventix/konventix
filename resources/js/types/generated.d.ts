@@ -1182,6 +1182,16 @@ declare namespace Konventix {
                 readonly advanceCount: number | null;
                 readonly settings: Record<string, any> | null;
             };
+            export type StagePlanData = {
+                readonly turnaroundMinutes: number;
+                readonly reserveMinutes: number;
+                readonly calibrate: boolean;
+                readonly plannedStartsAt: string | null;
+                readonly entrantCountOverride: number | null;
+                readonly leaderboardMinutes: number | null;
+                readonly notes: string | null;
+                readonly roundOverrides: Record<string, any>;
+            };
             export type StageRowData = {
                 readonly id: string;
                 readonly name: string;

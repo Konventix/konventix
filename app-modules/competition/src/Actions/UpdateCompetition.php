@@ -39,6 +39,10 @@ final class UpdateCompetition
 {
     use GuardsCompetitionIdentity;
 
+    public function __construct(
+        private readonly EnsureStagePlan $plans,
+    ) {}
+
     public function handle(Competition $competition, CompetitionData $data): Competition
     {
         return DB::transaction(function () use ($competition, $data): Competition {
@@ -105,7 +109,8 @@ final class UpdateCompetition
             ->first();
 
         if ($stage === null) {
-            (new Stage)->forceFill([
+            $stage = new Stage;
+            $stage->forceFill([
                 'brand_id' => $competition->brand_id,
                 'competition_id' => $competition->getKey(),
                 'name' => $data->stageName,
@@ -113,6 +118,8 @@ final class UpdateCompetition
                 'sequence' => 1,
                 'settings' => $data->stageSettings,
             ])->save();
+
+            $this->plans->handle($stage);
 
             return;
         }

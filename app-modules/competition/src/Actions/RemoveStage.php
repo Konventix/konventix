@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Models\StagePlan;
 
 /**
  * Removes a later stage while it is undrawn (board design §9.3). The first
@@ -32,6 +33,8 @@ final class RemoveStage
                     $locked->id,
                 ));
             }
+
+            StagePlan::withoutBrandScope()->where('stage_id', $locked->id)->delete();
 
             $locked->delete();
         });
