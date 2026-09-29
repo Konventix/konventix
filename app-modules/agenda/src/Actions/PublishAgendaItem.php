@@ -40,6 +40,8 @@ final class PublishAgendaItem
             title: $item->title,
             startsAt: $item->starts_at?->toIso8601String(),
             endsAt: $item->ends_at?->toIso8601String(),
+            competitionPause: $item->competition_pause?->value,
+            competitionPauseFactor: $item->competitionPauseFactor(),
         ));
 
         return $item;

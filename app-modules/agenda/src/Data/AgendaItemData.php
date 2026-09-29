@@ -37,6 +37,8 @@ final class AgendaItemData extends Data
         public readonly ?string $speaker,
         public readonly ?string $startsAt,
         public readonly ?string $endsAt,
+        public readonly ?string $competitionPause = null,
+        public readonly ?float $competitionPauseFactor = null,
     ) {}
 
     /**
@@ -66,6 +68,11 @@ final class AgendaItemData extends Data
             // five shapes through the validator.
             'startsAt' => ['nullable', 'date', 'required_without:endsAt'],
             'endsAt' => ['nullable', 'date', 'required_without:startsAt', 'after:startsAt'],
+            // Competition board §8.2: "Pauses tournaments: no / fully /
+            // slows them (factor)". The both-times rule is `SaveAgendaItem`'s,
+            // because it depends on the times the same request carries.
+            'competitionPause' => ['nullable', 'string', 'in:stop,slow'],
+            'competitionPauseFactor' => ['nullable', 'numeric', 'between:0.05,0.95', 'required_if:competitionPause,slow'],
         ];
     }
 
@@ -81,6 +88,8 @@ final class AgendaItemData extends Data
             speaker: $item->speaker,
             startsAt: $item->starts_at?->toIso8601String(),
             endsAt: $item->ends_at?->toIso8601String(),
+            competitionPause: $item->competition_pause?->value,
+            competitionPauseFactor: $item->competitionPauseFactor(),
         );
     }
 }

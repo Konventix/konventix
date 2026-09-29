@@ -15,6 +15,12 @@ namespace Konventix\Agenda\Events;
  *
  * Payload is ULIDs and scalars only (ADR-0004); the instants are the new
  * ones, ISO-8601 and nullable (D-AGD-04).
+ *
+ * Since #364: `competitionPause`/`competitionPauseFactor` carry the
+ * competition board's pause flag (design §8.2), and this event now also
+ * fires when only the flag (or its factor) changes on a published item —
+ * see `SaveAgendaItem`. `title` is appended so a listener projecting the
+ * flag does not need to look the item up.
  */
 final readonly class AgendaItemRescheduled
 {
@@ -24,5 +30,8 @@ final readonly class AgendaItemRescheduled
         public string $brandId,
         public ?string $startsAt,
         public ?string $endsAt,
+        public ?string $competitionPause = null,
+        public ?float $competitionPauseFactor = null,
+        public ?string $title = null,
     ) {}
 }

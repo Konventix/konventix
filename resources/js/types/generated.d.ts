@@ -210,6 +210,8 @@ declare namespace Konventix {
                 readonly speaker: string | null;
                 readonly startsAt: string | null;
                 readonly endsAt: string | null;
+                readonly competitionPause: string | null;
+                readonly competitionPauseFactor: number | null;
             };
             export type CompetitionEntryData = {
                 readonly competitionId: string;
@@ -270,6 +272,7 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type CompetitionBlockState = 'published' | 'cancelled';
+            export type CompetitionPauseFlag = 'stop' | 'slow';
             export type ItemState = 'draft' | 'published' | 'cancelled';
             export type Permission = 'agenda.manage-agenda';
             export type ProgrammeEntryKind = 'item' | 'competition';

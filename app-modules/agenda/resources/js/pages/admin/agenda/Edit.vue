@@ -25,6 +25,7 @@ import {
     store as storeItemRoute,
     update as updateItemRoute,
 } from '@/routes/admin/events/agenda/items';
+import CompetitionPauseField from '../../../components/admin/CompetitionPauseField.vue';
 import CompetitionSelection from '../../../components/admin/CompetitionSelection.vue';
 import { itemStateLabel } from '../../../lib/labels';
 
@@ -210,6 +211,8 @@ const itemForm = useForm({
     speaker: null as string | null,
     startsAt: '',
     endsAt: '',
+    competitionPause: null as string | null,
+    competitionPauseFactor: null as number | null,
 });
 
 // The wire shape is `AgendaItemData`: the two wall clocks the operator
@@ -226,6 +229,8 @@ itemForm.transform((data) => ({
     speaker: data.speaker,
     startsAt: toInstant(data.startsAt),
     endsAt: toInstant(data.endsAt),
+    competitionPause: data.competitionPause,
+    competitionPauseFactor: data.competitionPauseFactor,
 }));
 
 function resetItemForm(): void {
@@ -245,6 +250,8 @@ function editItem(item: ItemRow): void {
     itemForm.speaker = item.speaker;
     itemForm.startsAt = toLocalDateTimeInput(item.startsAt);
     itemForm.endsAt = toLocalDateTimeInput(item.endsAt);
+    itemForm.competitionPause = item.competitionPause;
+    itemForm.competitionPauseFactor = item.competitionPauseFactor;
 }
 
 function submitItem(): void {
@@ -800,6 +807,13 @@ const stateBadgeClass: Record<string, string> = {
                             :error="itemForm.errors.endsAt"
                         />
                     </div>
+
+                    <CompetitionPauseField
+                        v-model:flag="itemForm.competitionPause"
+                        v-model:factor="itemForm.competitionPauseFactor"
+                        :flag-error="itemForm.errors.competitionPause"
+                        :factor-error="itemForm.errors.competitionPauseFactor"
+                    />
 
                     <div class="flex items-center gap-3">
                         <Button type="submit" :disabled="itemForm.processing">

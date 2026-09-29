@@ -6,7 +6,9 @@ namespace Konventix\Agenda\Actions;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Agenda\Data\AgendaItemData;
+use Konventix\Agenda\Enums\CompetitionPauseFlag;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Agenda\Models\AgendaItem;
@@ -28,7 +30,14 @@ use Konventix\Agenda\Models\AgendaItem;
  * 3. `AgendaItemRescheduled` is emitted only when an *already published*
  *    item's times actually changed. Editing a draft moves nothing anybody
  *    has seen, and re-saving a published item with the same times is not
- *    news (design §7).
+ *    news (design §7). Since #364 it is also emitted when only the
+ *    competition pause flag or its factor changes on a published item —
+ *    that is Competition's cue to update or delete its projected pause.
+ *
+ * Since #364: the pause flag (`competitionPause`/`competitionPauseFactor`,
+ * competition board design §8.2) is refused unless both `startsAt` and
+ * `endsAt` resolve to an instant — an open-ended item cannot bound a pause.
+ * A draft may still carry the flag; it takes effect once published.
  *
  * `state` is not written here on purpose — see `AgendaItemData`.
  */
@@ -39,11 +48,23 @@ final class SaveAgendaItem
         $startsAt = self::instant($data->startsAt);
         $endsAt = self::instant($data->endsAt);
 
+        $flag = $data->competitionPause === null ? null : CompetitionPauseFlag::from($data->competitionPause);
+        $factor = $flag === CompetitionPauseFlag::Slow ? round((float) $data->competitionPauseFactor, 2) : null;
+
+        if ($flag !== null && ($startsAt === null || $endsAt === null)) {
+            throw ValidationException::withMessages([
+                'competitionPause' => __('Only an item with a start and an end can pause tournaments.'),
+            ]);
+        }
+
+        $flagChanged = $item !== null
+            && ($item->competition_pause !== $flag || $item->competitionPauseFactor() !== $factor);
+
         $rescheduled = $item !== null
             && $item->state === ItemState::Published
-            && (! self::sameInstant($item->starts_at, $startsAt) || ! self::sameInstant($item->ends_at, $endsAt));
+            && (! self::sameInstant($item->starts_at, $startsAt) || ! self::sameInstant($item->ends_at, $endsAt) || $flagChanged);
 
-        $saved = DB::transaction(function () use ($eventId, $brandId, $data, $item, $startsAt, $endsAt): AgendaItem {
+        $saved = DB::transaction(function () use ($eventId, $brandId, $data, $item, $startsAt, $endsAt, $flag, $factor): AgendaItem {
             $saved = $item ?? new AgendaItem;
 
             if (! $saved->exists) {
@@ -63,6 +84,8 @@ final class SaveAgendaItem
                 'ends_at' => $endsAt,
                 'location_note' => $data->locationNote,
                 'speaker' => $data->speaker,
+                'competition_pause' => $flag,
+                'competition_pause_factor' => $factor,
             ])->save();
 
             return $saved;
@@ -75,6 +98,9 @@ final class SaveAgendaItem
                 brandId: $saved->brand_id,
                 startsAt: $saved->starts_at?->toIso8601String(),
                 endsAt: $saved->ends_at?->toIso8601String(),
+                competitionPause: $saved->competition_pause?->value,
+                competitionPauseFactor: $saved->competitionPauseFactor(),
+                title: $saved->title,
             ));
         }
 

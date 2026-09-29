@@ -15,6 +15,9 @@ namespace Konventix\Agenda\Events;
  * Payload is ULIDs and scalars only (ADR-0004); the instants are ISO-8601
  * strings for the same reason, and either may be null because an item may
  * be open at either end (D-AGD-04).
+ *
+ * Since #364: `competitionPause`/`competitionPauseFactor` carry the
+ * competition board's pause flag (design §8.2).
  */
 final readonly class AgendaItemPublished
 {
@@ -25,5 +28,7 @@ final readonly class AgendaItemPublished
         public string $title,
         public ?string $startsAt,
         public ?string $endsAt,
+        public ?string $competitionPause = null,
+        public ?float $competitionPauseFactor = null,
     ) {}
 }
