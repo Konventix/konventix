@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Konventix\Competition\Board\Estimation\EntrantCountLadder;
 use Konventix\Competition\Board\Estimation\ExpectedMaps;
+use Konventix\Competition\Board\Estimation\PauseWindow;
+use Konventix\Competition\Board\Estimation\ProgressClock;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
+use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageFormat;
 
 /*
@@ -47,4 +51,67 @@ it('walks the entrant-count ladder in order', function (): void {
         ->and(EntrantCountLadder::resolve(null, null, true, false, 9, 32, 11, null))->toBe(32)
         ->and(EntrantCountLadder::resolve(null, null, true, false, 9, null, 11, null))->toBe(11)
         ->and(EntrantCountLadder::resolve(null, null, true, false, 0, null, 0, null))->toBe(8);
+});
+
+function boardAt(string $time): CarbonImmutable
+{
+    return CarbonImmutable::parse($time, 'UTC');
+}
+
+function boardStop(string $from, string $to): PauseWindow
+{
+    return new PauseWindow(boardAt($from), boardAt($to), PauseKind::Stop);
+}
+
+function boardSlow(string $from, string $to, float $factor): PauseWindow
+{
+    return new PauseWindow(boardAt($from), boardAt($to), PauseKind::Slow, $factor);
+}
+
+it('runs progress on the wall clock when nothing pauses', function (): void {
+    expect((new ProgressClock)->advance(boardAt('2026-11-20 18:00'), 90)->format('H:i'))->toBe('19:30');
+});
+
+it('lets the clock run and progress stand still inside a stop window', function (): void {
+    $clock = new ProgressClock([boardStop('2026-11-20 19:00', '2026-11-20 20:00')]);
+
+    // 60 minutes of progress to 19:00, the hour of the quiz, 30 more.
+    expect($clock->advance(boardAt('2026-11-20 18:00'), 90)->format('H:i'))->toBe('20:30');
+});
+
+it('costs 1/factor minutes of clock per minute of progress in a slow window', function (): void {
+    $clock = new ProgressClock([boardSlow('2026-11-20 22:00', '2026-11-21 08:00', 0.5)]);
+
+    expect($clock->advance(boardAt('2026-11-20 22:00'), 60)->format('d H:i'))->toBe('21 00:00');
+});
+
+it('starts a round that would start inside a stop window at its end', function (): void {
+    $clock = new ProgressClock([boardStop('2026-11-20 19:00', '2026-11-20 20:00')]);
+
+    expect($clock->startAt(boardAt('2026-11-20 19:30'))->format('H:i'))->toBe('20:00')
+        ->and($clock->startAt(boardAt('2026-11-20 18:30'))->format('H:i'))->toBe('18:30');
+});
+
+it('runs at the lowest rate in force where pauses overlap', function (): void {
+    // The night at 0.5, a 30-minute all-visitor stop inside it.
+    $clock = new ProgressClock([
+        boardSlow('2026-11-20 22:00', '2026-11-21 08:00', 0.5),
+        boardStop('2026-11-20 23:00', '2026-11-20 23:30'),
+        boardSlow('2026-11-21 02:00', '2026-11-21 03:00', 0.25),
+    ]);
+
+    // 22:00–23:00 at 0.5 = 30; 23:00–23:30 stop; 30 more at 0.5 = 60 min → 00:30.
+    expect($clock->advance(boardAt('2026-11-20 22:00'), 60)->format('d H:i'))->toBe('21 00:30')
+        ->and($clock->rateAt(boardAt('2026-11-21 02:30')))->toBe(0.25)
+        ->and($clock->activePauseAt(boardAt('2026-11-20 23:10'))?->kind)->toBe(PauseKind::Stop);
+});
+
+it('measures progress between two instants as the inverse of advance', function (): void {
+    $clock = new ProgressClock([
+        boardSlow('2026-11-20 22:00', '2026-11-21 08:00', 0.5),
+        boardStop('2026-11-20 23:00', '2026-11-20 23:30'),
+    ]);
+
+    expect($clock->progressBetween(boardAt('2026-11-20 22:00'), boardAt('2026-11-21 00:30')))->toBe(60.0)
+        ->and($clock->progressBetween(boardAt('2026-11-21 00:30'), boardAt('2026-11-20 22:00')))->toBe(0.0);
 });
