@@ -1039,6 +1039,10 @@ declare namespace Konventix {
                 readonly hasResult: boolean;
                 readonly heats: number | null;
                 readonly unit: string | null;
+                readonly sequence: number;
+                readonly entrySource: string;
+                readonly closed: boolean;
+                readonly done: boolean;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -1231,6 +1235,7 @@ declare namespace Konventix {
                 readonly standings: Konventix.Competition.Data.DeskStandingData[];
                 readonly queue: Konventix.Competition.Data.DeskScoreEntryData[];
                 readonly powers: Konventix.Competition.Data.DeskPowersData;
+                readonly stages: Konventix.Competition.Data.DeskStageData[];
             };
         }
         namespace Enums {

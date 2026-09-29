@@ -5,8 +5,10 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { formatDateTime } from '@/lib/datetime';
 import { start as startMatch } from '@/routes/admin/competition-matches';
+import { close } from '@/routes/admin/competition-stages';
 import {
     checkIn as competitionCheckIn,
+    desk as deskRoute,
     edit as editCompetition,
     entrants as competitionEntrants,
 } from '@/routes/admin/competitions';
@@ -115,6 +117,28 @@ const stage = computed(() => props.desk.stage);
             >
         </nav>
 
+        <nav
+            v-if="props.desk.stages.length > 1"
+            class="flex flex-wrap gap-2"
+            :aria-label="$t('Stages')"
+        >
+            <Link
+                v-for="each in props.desk.stages"
+                :key="each.id"
+                :href="`${deskRoute(props.desk.competitionId).url}?stage=${each.id}`"
+                class="rounded-md border border-border px-3 py-1 text-sm"
+                :class="
+                    each.id === stage?.id
+                        ? 'bg-accent text-on-accent'
+                        : 'bg-surface text-text'
+                "
+                :aria-current="each.id === stage?.id ? 'page' : undefined"
+            >
+                {{ each.sequence }}. {{ each.name }}
+                <span v-if="each.done" class="sr-only">{{ $t('(done)') }}</span>
+            </Link>
+        </nav>
+
         <p class="text-sm text-text-muted">
             <template v-if="props.desk.startsAt">
                 {{
@@ -147,7 +171,10 @@ const stage = computed(() => props.desk.stage);
             />
 
             <SeedingPanel
-                v-if="!stage.isLeaderboard"
+                v-if="
+                    !stage.isLeaderboard &&
+                    stage.entrySource !== 'previous_stage'
+                "
                 :stage="stage"
                 :field="props.desk.field"
                 :can-manage="props.desk.powers.manageSchedule"
@@ -170,6 +197,25 @@ const stage = computed(() => props.desk.stage);
                 :queue="props.desk.queue"
                 :field="props.desk.field"
             />
+
+            <button
+                v-if="
+                    stage.isLeaderboard &&
+                    props.desk.powers.manageSchedule &&
+                    !stage.closed
+                "
+                type="button"
+                class="self-start rounded-md border border-border px-3 py-1 text-sm text-text hover:bg-subtle"
+                @click="
+                    router.post(
+                        close(stage.id).url,
+                        {},
+                        { preserveScroll: true },
+                    )
+                "
+            >
+                {{ $t('Close leaderboard') }}
+            </button>
 
             <StandingsTable
                 :standings="props.desk.standings"

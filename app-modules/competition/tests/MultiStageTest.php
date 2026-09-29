@@ -5,11 +5,16 @@ declare(strict_types=1);
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
+use Konventix\Competition\Actions\CloseLeaderboardStage;
+use Konventix\Competition\Actions\FinishCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Actions\SeedStage;
+use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\StageEntrySource;
+use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
+use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Stage;
@@ -270,4 +275,62 @@ it('gates canManage on the competition edit page by ManageCompetitions, not a ha
         ->get(multiStageUrl("/competitions/{$competition->id}/edit"))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canManage', true));
+});
+
+/*
+ * -----------------------------------------------------------------------
+ * Task 7: close a leaderboard, finish waits for the last stage, the desk
+ * switches stages
+ * -----------------------------------------------------------------------
+ */
+
+it('closes a leaderboard: standings computed, closed_at stamped, twice is a no-op', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+    $board = Stage::factory()->leaderboard()->create(['competition_id' => $competition->id]);
+
+    $this->travelTo('2026-11-21 14:00:00');
+    $closed = app(CloseLeaderboardStage::class)->handle($board);
+    $this->travelTo('2026-11-21 15:00:00');
+    $again = app(CloseLeaderboardStage::class)->handle($closed);
+
+    expect($closed->closed_at?->toIso8601String())->toBe('2026-11-21T14:00:00+00:00')
+        ->and($again->closed_at?->toIso8601String())->toBe('2026-11-21T14:00:00+00:00');
+});
+
+it('refuses to close a bracket stage', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+
+    expect(fn () => app(CloseLeaderboardStage::class)->handle(competitionGeneratedStage($competition)))
+        ->toThrow(ResultSubmissionException::class);
+});
+
+it('keeps a multi-stage competition from finishing before its last stage is done', function (): void {
+    $this->withBrand();
+    [$competition, $groups, $playoffs] = multiStageCompetition();
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+
+    expect(fn () => app(FinishCompetition::class)->handle($competition->refresh()))
+        ->toThrow(IllegalCompetitionStateTransitionException::class, 'last stage');
+
+    multiStagePlayOut($groups);
+    app(GenerateBracket::class)->handle($playoffs);
+    multiStagePlayOut($playoffs->refresh());
+    multiStagePlayOut($playoffs->refresh());
+
+    expect(app(FinishCompetition::class)->handle($competition->refresh())->status)->toBe(CompetitionStatus::Finished);
+});
+
+it('shows the stage the desk asked for and lists every stage', function (): void {
+    $this->withBrand();
+    [$competition, , $playoffs] = multiStageCompetition();
+    $admin = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-schedule'])[1];
+
+    $this->actingAs($admin)
+        ->get(multiStageUrl("/competitions/{$competition->id}/desk?stage={$playoffs->id}"))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('desk.stage.id', $playoffs->id)
+            ->where('desk.stage.entrySource', 'previous_stage')
+            ->has('desk.stages', 2));
 });

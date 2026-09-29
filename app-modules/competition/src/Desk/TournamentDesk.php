@@ -21,6 +21,7 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
@@ -32,7 +33,9 @@ use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
+use Konventix\Competition\Seeding\StageCompletion;
 
 /**
  * The tournament desk's read side (design §9, D-CMP-21): one competition as
@@ -55,11 +58,13 @@ final class TournamentDesk
 
     public function __construct(
         private readonly SignupField $signupField,
+        private readonly PreviousStageField $previousStageField,
+        private readonly StageCompletion $completion,
     ) {}
 
-    public function for(Competition $competition): TournamentDeskData
+    public function for(Competition $competition, ?string $stageId = null): TournamentDeskData
     {
-        $stage = $this->stageOf($competition);
+        $stage = $this->stageOf($competition, $stageId);
 
         /** @var Collection<int, Entrant> $entrants */
         $entrants = Entrant::withoutBrandScope()
@@ -127,7 +132,7 @@ final class TournamentDesk
                         state: $entrant->state,
                     );
                 },
-                $this->signupField->entrantIds($stage),
+                $this->fieldOf($stage),
             ),
             matches: $matches->map(fn (CompetitionMatch $match): DeskMatchData => new DeskMatchData(
                 id: $match->id,
@@ -158,21 +163,29 @@ final class TournamentDesk
                 correctResults: Gate::allows(Permission::CorrectResults->value),
                 manageSchedule: Gate::allows(Permission::ManageSchedule->value),
             ),
+            stages: Stage::withoutBrandScope()
+                ->where('brand_id', $competition->brand_id)
+                ->where('competition_id', $competition->getKey())
+                ->orderBy('sequence')
+                ->get()
+                ->map(fn (Stage $each): DeskStageData => $this->stageData($each))
+                ->all(),
         );
     }
 
     /**
-     * The stage the desk runs: the first, and in this slice the only one
-     * (§7.3 — the UI creates one stage per competition).
+     * The stage the desk shows: the one the switcher asked for, or the
+     * field's first stage in sequence order (§7.3, board design §9.3).
      */
-    private function stageOf(Competition $competition): ?Stage
+    private function stageOf(Competition $competition, ?string $stageId): ?Stage
     {
-        /** @var Stage|null */
-        return Stage::withoutBrandScope()
+        $stages = Stage::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->where('competition_id', $competition->getKey())
-            ->orderBy('sequence')
-            ->first();
+            ->orderBy('sequence');
+
+        /** @var Stage|null */
+        return ($stageId === null ? null : (clone $stages)->whereKey($stageId)->first()) ?? $stages->first();
     }
 
     private function stageData(Stage $stage): DeskStageData
@@ -188,7 +201,35 @@ final class TournamentDesk
             hasResult: $this->hasRecordedResult($stage),
             heats: $settings?->heats,
             unit: $settings?->unit,
+            sequence: $stage->sequence,
+            entrySource: $stage->entry_source->value,
+            closed: $stage->closed_at !== null,
+            done: $this->completion->isDone($stage),
         );
+    }
+
+    /**
+     * The field a stage is drawn from: signup for the first, the previous
+     * stage's standings (once it is done) for a later one, and the drawn
+     * field once a later stage is drawn.
+     *
+     * @return list<string>
+     */
+    private function fieldOf(Stage $stage): array
+    {
+        if ($stage->entry_source !== StageEntrySource::PreviousStage) {
+            return $this->signupField->entrantIds($stage);
+        }
+
+        if ($stage->isGenerated()) {
+            return array_map(strval(...), $stage->drawn_entrant_ids ?? []);
+        }
+
+        $previous = $this->completion->previousOf($stage);
+
+        return $previous !== null && $this->completion->isDone($previous)
+            ? $this->previousStageField->entrantIds($stage)
+            : [];
     }
 
     /**

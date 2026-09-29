@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Competition\Actions\CloseLeaderboardStage;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RegenerateBracket;
 use Konventix\Competition\Actions\ResetStage;
@@ -62,7 +63,7 @@ class TournamentDeskController
         Permission::ManageSchedule,
     ];
 
-    public function show(string $competition, TournamentDesk $desk): Response
+    public function show(Request $request, string $competition, TournamentDesk $desk): Response
     {
         abort_unless(Gate::any(array_map(fn (Permission $power): string => $power->value, self::DESK_POWERS)), 403);
 
@@ -72,7 +73,7 @@ class TournamentDeskController
         $this->ensureOperatorOwns($model->brand_id);
 
         return Inertia::render('admin/competitions/desk/Desk', [
-            'desk' => $desk->for($model),
+            'desk' => $desk->for($model, $request->string('stage')->toString() ?: null),
         ]);
     }
 
@@ -156,6 +157,18 @@ class TournamentDeskController
         ));
 
         return $this->done(trans_choice('{0} No matches scheduled.|{1} :count match scheduled.|[2,*] :count matches scheduled.', $moved));
+    }
+
+    /** Close a leaderboard stage (board design §9.3). */
+    public function close(string $stage, CloseLeaderboardStage $close): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSchedule->value);
+
+        $model = $this->findStage($stage);
+
+        $this->attempt(fn () => $close->handle($model));
+
+        return $this->done(__('Leaderboard closed.'));
     }
 
     /** One match's `scheduled_at` (D-CMP-21). */

@@ -287,6 +287,15 @@ final class ResultSubmissionException extends RuntimeException
         );
     }
 
+    /** A leaderboard the organizer has closed takes no more scores (board design §9.3). */
+    public static function stageClosed(string $stageId): self
+    {
+        return self::refusal(
+            sprintf('Stage [%s] is closed; it takes no more score entries.', $stageId),
+            __('This leaderboard is closed and takes no more scores.'),
+        );
+    }
+
     public static function notInTheField(string $entrantId, string $stageId): self
     {
         return self::refusal(

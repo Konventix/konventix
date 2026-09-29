@@ -120,6 +120,8 @@ Route::post('/competition-stages/{stage}/reset', [TournamentDeskController::clas
     ->name('admin.competition-stages.reset');
 Route::post('/competition-stages/{stage}/schedule-round', [TournamentDeskController::class, 'scheduleRound'])
     ->name('admin.competition-stages.schedule-round');
+Route::post('/competition-stages/{stage}/close', [TournamentDeskController::class, 'close'])
+    ->name('admin.competition-stages.close');
 Route::put('/competition-matches/{match}/schedule', [TournamentDeskController::class, 'scheduleMatch'])
     ->name('admin.competition-matches.schedule');
 Route::post('/competition-matches/{match}/start', [TournamentDeskController::class, 'start'])
