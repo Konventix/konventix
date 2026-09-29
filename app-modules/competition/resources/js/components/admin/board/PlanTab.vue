@@ -94,6 +94,8 @@ function apply(round: Round, which: 'planned' | 'projected'): void {
 // says so too.
 const formatRoundTime = (iso: string | null): string =>
     formatDateTime(iso, {
+        dateStyle: undefined,
+        timeStyle: undefined,
         timeZone: props.zone ?? undefined,
         hour: '2-digit',
         minute: '2-digit',

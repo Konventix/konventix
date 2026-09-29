@@ -37,6 +37,8 @@ const hours = computed(() => {
             <!-- datetime-raw: day.at — a local midnight on the event's wall clock, printed through formatDateTime with the event's zone -->
             {{
                 formatDateTime(new Date(day.at).toISOString(), {
+                    dateStyle: undefined,
+                    timeStyle: undefined,
                     timeZone: props.zone ?? undefined,
                     weekday: 'short',
                     day: '2-digit',

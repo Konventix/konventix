@@ -144,6 +144,8 @@ defineExpose({
                     >
                         {{
                             formatDateTime(new Date(now).toISOString(), {
+                                dateStyle: undefined,
+                                timeStyle: undefined,
                                 timeZone: props.board.timezone ?? undefined,
                                 hour: '2-digit',
                                 minute: '2-digit',
