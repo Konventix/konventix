@@ -20,10 +20,12 @@ use Konventix\Agenda\Models\ProgrammeCompetition;
  * end. Internal to this namespace; the page only ever sees the
  * `ProgrammeCellData` that `cell()` makes.
  *
- * A competition is an **open-ended block** (D-AGD-03): Competition owns
- * its start, nobody owns an end yet, so `endsAt` is null and every rule the
- * builder and `NowNext` already apply to "ab 12:00" applies to it
- * unchanged — one row in the grid, two hours of "now" on the hub card.
+ * A competition starts **open-ended** (D-AGD-03): Competition owns its
+ * start, and until it also announces a projected end (`CompetitionEndProjected`,
+ * board design §8.3) `endsAt` is null and every rule the builder and
+ * `NowNext` already apply to "ab 12:00" applies to it unchanged — one row
+ * in the grid, two hours of "now" on the hub card. Once an end has been
+ * projected the block closes like any timed item.
  *
  * Its track is the organizer's choice on the selection entry, not
  * anything Competition knows (D-AGD-02); a null or unknown track puts it
@@ -71,7 +73,7 @@ final readonly class ProgrammeEntry
             id: $competition->competition_id,
             trackId: $entry->track_id,
             startsAt: $competition->starts_at,
-            endsAt: null,
+            endsAt: $competition->ends_at,
             cancelled: $competition->state === CompetitionBlockState::Cancelled,
             item: null,
             competition: $competition,

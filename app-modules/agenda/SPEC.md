@@ -128,7 +128,7 @@ Listeners are idempotent and replayable (ADR-0004).
 |---|---|---|
 | `EventCreated`, `EventDetailsUpdated`, `EventRescheduled`, `EventDaysChanged` | Event | slug, name, timezone and the day set the switcher is built from |
 | `EventAnnounced`, `EventPublished`, `EventUnpublished`, `EventStarted`, `EventConcluded`, `EventCancelled`, `EventArchived` | Event | the lifecycle state that decides whether the public programme page resolves at all |
-| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); and the backfill's restatement of all of it. **Ungated, like `ProjectEventSummary`**, for the same reason |
+| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced`, `CompetitionEndProjected` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); the backfill's restatement of all of it; and the projected end that closes the block, D-AGD-03. **Ungated, like `ProjectEventSummary`**, for the same reason |
 
 `Listeners\ProjectEventSummary` and `Listeners\ProjectProgrammeCompetition` are
 deliberately **not** short-circuited on the Pennant gate, unlike a listener

@@ -38,9 +38,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   stays on the page, struck through and with its reason, instead of
  *   quietly disappearing on somebody who planned an afternoon around it.
  * - `kind` says whether the cell is an organizer's item or a selected
- *   competition (§4.5). A competition is an open-ended block: Competition
- *   owns its start and nobody has an end for it yet (D-AGD-03), so
- *   `endsAt` is null and it covers one row.
+ *   competition (§4.5). A competition starts as an open-ended block:
+ *   Competition owns its start, and `endsAt` is null until it also
+ *   announces a projected end (`CompetitionEndProjected`, board design
+ *   §8.3, D-AGD-03 delivered); it covers one row either way.
  * - `url` is where the title links to, relative, or null for no link.
  *   Items never link; a competition links to its own public page only
  *   while Competition is on for the brand — `ProgrammeBuilder` and
@@ -103,10 +104,13 @@ final class ProgrammeCellData extends Data
     }
 
     /**
-     * A selected competition as an open-ended block (§4.5, D-AGD-03): its
+     * A selected competition as a block (§4.5, D-AGD-03): its
      * Competition-owned start on the event's wall clock (ADR-0027), no
-     * end, no speaker and no place. A cancelled one stays, struck, like an
-     * item (D-AGD-08) — without a reason, because Competition sends none.
+     * speaker and no place. `endsAt` is null — open-ended — until
+     * Competition announces a projected end (`CompetitionEndProjected`,
+     * board design §8.3); once it has, the block closes like any timed
+     * item. A cancelled one stays, struck, like an item (D-AGD-08) —
+     * without a reason, because Competition sends none.
      *
      * `$url` is decided by the caller, which knows the event's slug and
      * whether Competition is on for the brand.
@@ -119,7 +123,7 @@ final class ProgrammeCellData extends Data
             speaker: null,
             location: null,
             startsAt: $competition->starts_at?->setTimezone($timezone)->format('H:i'),
-            endsAt: null,
+            endsAt: $competition->ends_at?->setTimezone($timezone)->format('H:i'),
             rowSpan: $rowSpan,
             cancelled: $competition->state === CompetitionBlockState::Cancelled,
             cancelledReason: null,

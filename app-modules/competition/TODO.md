@@ -363,6 +363,22 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] **Board slice 3 — Agenda coupling** (#364, board design §8.2, §8.3).
+      `Listeners\ProjectAgendaPause` consumes Agenda's four programme-item
+      events (ADR-0004), ungated (the #331 precedent), and upserts
+      `competition_pauses` keyed on `agenda_item_id` from the flag Agenda's
+      programme editor sets on a published item; a cancel, a cleared flag or
+      an unpublished announcement deletes the row. Every write or delete
+      re-announces the event's projected ends through
+      `AnnounceProjectedEnd::forEvent()` when the module is on for the brand
+      (controller ruling P7), so a pause change reaches the board without
+      waiting for the five-minute tick. `CompetitionEndProjected` closes
+      Agenda's own open-ended block for a published competition
+      (`agenda_competitions.ends_at`), guarded on Agenda's side against a
+      projected end that arrives earlier than the block's own current start
+      — the ordering hazard a start move and its own re-announced end
+      (ruling P3) can cross in flight (controller ruling P8).
+
 - [x] The catalogue shipped in slice 10a with six cases (`ViewCompetitions`,
       `ManageDisciplines`, `ManageCompetitions`, `ManageEntrants`,
       `RecordResults`, `CorrectResults`); the item's "manage schedule",

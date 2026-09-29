@@ -31,6 +31,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $name
  * @property string|null $slug
  * @property CarbonImmutable|null $starts_at
+ * @property CarbonImmutable|null $ends_at
  * @property CompetitionBlockState $state
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -42,7 +43,7 @@ class ProgrammeCompetition extends Model
 
     protected $table = 'agenda_competitions';
 
-    protected $fillable = ['event_id', 'competition_id', 'name', 'slug', 'starts_at', 'state'];
+    protected $fillable = ['event_id', 'competition_id', 'name', 'slug', 'starts_at', 'ends_at', 'state'];
 
     /**
      * @return array<string, string>
@@ -51,6 +52,7 @@ class ProgrammeCompetition extends Model
     {
         return [
             'starts_at' => 'immutable_datetime',
+            'ends_at' => 'immutable_datetime',
             'state' => CompetitionBlockState::class,
         ];
     }

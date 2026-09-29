@@ -17,6 +17,7 @@ use Konventix\Agenda\Listeners\ProjectProgrammeCompetition;
 use Konventix\Agenda\Metrics\AgendaMetrics;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Events\CompetitionUnpublished;
@@ -146,6 +147,10 @@ class AgendaServiceProvider extends ModuleServiceProvider
         Event::listen(CompetitionCancelled::class, [ProjectProgrammeCompetition::class, 'handleCancelled']);
         Event::listen(CompetitionUnpublished::class, [ProjectProgrammeCompetition::class, 'handleUnpublished']);
         Event::listen(CompetitionAnnounced::class, [ProjectProgrammeCompetition::class, 'handleAnnounced']);
+
+        // The projected end that closes the block (board design §8.3,
+        // D-AGD-03 delivered): ungated with the rest of this listener.
+        Event::listen(CompetitionEndProjected::class, [ProjectProgrammeCompetition::class, 'handleEndProjected']);
 
         // The counter behind the platform dashboard's "Programme items
         // published" (ADR-0059). No gate check: `AgendaItemPublished` is

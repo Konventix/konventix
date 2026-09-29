@@ -9,6 +9,7 @@ use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Events\CompetitionUnpublished;
@@ -16,10 +17,19 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 /**
  * Keeps `agenda_competitions`, Agenda's read model of the event's publicly
  * announced competitions (timetable design §4.5, D-AGD-03), in step with
- * Competition's five contract events. Every
+ * Competition's six contract events. Every
  * `Konventix\Competition\Events\*` import is the one sanctioned
  * cross-module dependency (ADR-0004); nothing past this line sees
  * Competition's models.
+ *
+ * `handleEndProjected()` guards against the one ordering hazard the other
+ * five handlers do not have: a competition's start and its projected end
+ * are announced by two separate events (board design §14, controller ruling
+ * P3), so a start move and its fresh end can cross in flight. A projected
+ * end earlier than the block's own current start is stale and is dropped
+ * silently — the block keeps its old end rather than one that would show
+ * before its own start — and the fresh end the start move provokes lands
+ * right after.
  *
  * Only the read model is touched. The organizer's selection
  * (`CompetitionEntry`, D-AGD-02) belongs to the programme editor, and
@@ -97,6 +107,37 @@ final class ProjectProgrammeCompetition
     public function handleUnpublished(CompetitionUnpublished $event): void
     {
         $this->find($event->brandId, $event->competitionId)?->delete();
+    }
+
+    /**
+     * Competition board design §8.3: the projected end closes the block.
+     * Ungated like the rest of this listener. A competition this read model
+     * never heard of is ignored — its publication, or the backfill, brings
+     * the row, and the next projection brings the end.
+     *
+     * Guards against a stale end (class docblock): a projected end earlier
+     * than the row's own current start is dropped, silently, and the old
+     * end stands — `CompetitionRescheduled` and this event are not one
+     * transaction, so a start move's own fresh re-announcement (P3) can
+     * arrive after a late, now-superseded end computed under the old start.
+     * A row with no start yet has nothing to guard against, so an
+     * unscheduled block's end is always taken.
+     */
+    public function handleEndProjected(CompetitionEndProjected $event): void
+    {
+        $row = $this->find($event->brandId, $event->competitionId);
+
+        if ($row === null) {
+            return;
+        }
+
+        $endsAt = self::instant($event->projectedEndsAt);
+
+        if ($row->starts_at !== null && $endsAt !== null && $endsAt->lessThan($row->starts_at)) {
+            return;
+        }
+
+        $row->forceFill(['ends_at' => $endsAt])->save();
     }
 
     /**
