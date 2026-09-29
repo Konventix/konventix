@@ -906,6 +906,16 @@ declare namespace Konventix {
                 readonly rows: Konventix.Competition.Data.BoardRowData[];
                 readonly pauses: Konventix.Competition.Data.BoardPauseData[];
             };
+            export type BoardPageData = {
+                readonly board: Konventix.Competition.Data.BoardData | null;
+                readonly events: {
+                    id: string;
+                    name: string;
+                }[];
+                readonly selectedEventId: string | null;
+                readonly boxMinutes: number;
+                readonly powers: Konventix.Competition.Data.BoardPowersData;
+            };
             export type BoardPauseData = {
                 readonly id: string;
                 readonly label: string;
@@ -935,6 +945,13 @@ declare namespace Konventix {
                         reserve?: number;
                     }
                 >;
+            };
+            export type BoardPowersData = {
+                readonly manageSchedule: boolean;
+                readonly manageCompetitions: boolean;
+                readonly recordResults: boolean;
+                readonly correctResults: boolean;
+                readonly checkInEntrants: boolean;
             };
             export type BoardRoundData = {
                 readonly key: string;
@@ -974,6 +991,19 @@ declare namespace Konventix {
                 readonly stalled: boolean;
                 readonly phases: Konventix.Competition.Data.BoardPhaseData[];
                 readonly blocks: Konventix.Competition.Data.BoardBlockData[];
+            };
+            export type BoardStageData = {
+                readonly desk: Konventix.Competition.Data.TournamentDeskData;
+                readonly people: Konventix.Competition.Data.BoardStagePersonData[];
+            };
+            export type BoardStagePersonData = {
+                readonly userId: string;
+                readonly name: string;
+                readonly entrantId: string;
+                readonly teamName: string;
+                readonly whereabouts: string;
+                readonly whereCompetitionName: string | null;
+                readonly holdsUp: number;
             };
             export type BracketConnectionData = {
                 readonly sourceMatchId: string;

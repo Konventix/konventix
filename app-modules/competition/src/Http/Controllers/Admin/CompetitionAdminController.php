@@ -302,22 +302,6 @@ class CompetitionAdminController
         return $model;
     }
 
-    /**
-     * Every event the console knows, less those of another operator's
-     * brands.
-     *
-     * @return list<array{id: string, name: string, brandId: string}>
-     */
-    private function operatorEvents(ConsoleEventSources $sources): array
-    {
-        $brandIds = $this->operatorBrandIds();
-
-        return array_values(array_filter(
-            $sources->eventsFor(null),
-            fn (array $event): bool => in_array($event['brandId'], $brandIds, true),
-        ));
-    }
-
     private function firstStage(Competition $competition): ?Stage
     {
         /** @var Stage|null */

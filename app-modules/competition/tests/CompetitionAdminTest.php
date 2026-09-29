@@ -348,18 +348,21 @@ it('renders the create and edit pages with the Data object and the arrows out of
             ]));
 });
 
-it('contributes two admin navigation entries gated by capability', function (): void {
+it('contributes three admin navigation entries gated by capability', function (): void {
     // Admin-area entries skip the brand gate (there is no brand on the admin
     // host) and rely on their capability — `NavigationRegistry`.
     $entries = app(NavigationRegistry::class)->all()
         ->filter(fn (NavigationItem $item): bool => $item->module === 'competition' && $item->area === NavigationItem::AREA_ADMIN)
         ->values();
 
-    expect($entries)->toHaveCount(2)
+    expect($entries)->toHaveCount(3)
         ->and($entries[0]->label)->toBe('Competitions')
         ->and($entries[0]->url)->toBe('/admin/competitions')
         ->and($entries[0]->permission)->toBe('competition.view-competitions')
-        ->and($entries[1]->label)->toBe('Disciplines')
-        ->and($entries[1]->url)->toBe('/admin/disciplines')
-        ->and($entries[1]->permission)->toBe('competition.manage-disciplines');
+        ->and($entries[1]->label)->toBe('Competition board')
+        ->and($entries[1]->url)->toBe('/admin/competitions/board')
+        ->and($entries[1]->permission)->toBe('competition.view-competitions')
+        ->and($entries[2]->label)->toBe('Disciplines')
+        ->and($entries[2]->url)->toBe('/admin/disciplines')
+        ->and($entries[2]->permission)->toBe('competition.manage-disciplines');
 });

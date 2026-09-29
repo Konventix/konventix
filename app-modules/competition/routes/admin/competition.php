@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Competition\Http\Controllers\Admin\BoardController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
@@ -34,6 +35,12 @@ Route::get('/disciplines', [DisciplineAdminController::class, 'index'])->name('a
 Route::post('/disciplines', [DisciplineAdminController::class, 'store'])->name('admin.disciplines.store');
 Route::get('/disciplines/{discipline}/edit', [DisciplineAdminController::class, 'edit'])->name('admin.disciplines.edit');
 Route::put('/disciplines/{discipline}', [DisciplineAdminController::class, 'update'])->name('admin.disciplines.update');
+
+// The competition board (board design §7): the page, its JSON refetch and
+// the block modal's lazy tabs. Literal segments before `{competition}`.
+Route::get('/competitions/board', [BoardController::class, 'show'])->name('admin.competitions.board');
+Route::get('/competitions/board/data', [BoardController::class, 'data'])->name('admin.competitions.board-data');
+Route::get('/competition-stages/{stage}/board', [BoardController::class, 'stage'])->name('admin.competition-stages.board');
 
 // Competitions (design §9) and their lifecycle (§4).
 Route::get('/competitions', [CompetitionAdminController::class, 'index'])->name('admin.competitions.index');

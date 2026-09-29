@@ -190,6 +190,10 @@ function dryRunSkippedRoutes(): array
         // serve. `HubCardsTest` walks it for an admitted viewer and for a
         // stranger.
         'competition.hub.next-games' => 'JSON refresh of the hub card for an admitted participant; 404s for anyone else by design',
+
+        // The board's JSON refetch needs `?event=`; without it the answer is
+        // a deliberate 404. `BoardConsoleTest` walks it with an event.
+        'admin.competitions.board-data' => 'JSON refetch of one event\'s board; 404 without ?event= by design',
     ];
 }
 
@@ -608,6 +612,10 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             $parameter === 'discipline' => Discipline::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            // The board's block modal (`admin.competition-stages.board`).
+            $parameter === 'stage' => Stage::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             // Always null — konventix:seed sends no mail, so no brand ever
