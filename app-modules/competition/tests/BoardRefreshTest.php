@@ -62,7 +62,12 @@ dataset('board triggers', [
     'checked in' => [fn (Competition $c): object => new EntrantCheckedIn((string) Str::ulid(), $c->id, (string) Str::ulid(), $c->event_id, $c->brand_id, [], now()->toIso8601String(), false)],
 ]);
 
-it('forgets the event\'s board and pings once on every trigger', function (Closure $trigger): void {
+/*
+ * Ruling P6 (dated 2026-09-29, final review I1): the live ping is off until
+ * the operator-level Reverb application exists. `RefreshBoard` still forgets
+ * every trigger's board; it no longer dispatches `CompetitionBoardChanged`.
+ */
+it('forgets the event\'s board on every trigger, and never pings', function (Closure $trigger): void {
     $this->withBrand();
     Event::fake([CompetitionBoardChanged::class]);
     $competition = Competition::factory()->create();
@@ -71,8 +76,7 @@ it('forgets the event\'s board and pings once on every trigger', function (Closu
     event($trigger($competition));
 
     expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
-    Event::assertDispatchedTimes(CompetitionBoardChanged::class, 1);
-    Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $competition->event_id);
+    Event::assertNotDispatched(CompetitionBoardChanged::class);
 })->with('board triggers');
 
 /*

@@ -11,9 +11,14 @@ use Konventix\Competition\Board\Broadcasting\BoardChannel;
 /**
  * "The board of this event changed" (board design §6): a version and
  * nothing else — the page refetches the JSON endpoint when it sees a
- * version newer than its own. Broadcast synchronously by `RefreshBoard`;
- * a failed broadcast is reported and swallowed there, and the page's poll
- * catches up (ruling 9).
+ * version newer than its own.
+ *
+ * Dormant since ruling P6 (dated 2026-09-29, final review I1): `RefreshBoard`
+ * no longer dispatches this event, and `useBoardFeed.ts` no longer
+ * subscribes to it. Kept, with `BoardChannel` and its `routes/channels.php`
+ * registration, for the follow-up issue that gives the console its own
+ * operator-level Reverb application; until then the 60-second poll is the
+ * board's only refresh path.
  */
 final readonly class CompetitionBoardChanged implements ShouldBroadcastNow
 {

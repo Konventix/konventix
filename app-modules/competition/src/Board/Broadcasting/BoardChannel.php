@@ -17,6 +17,13 @@ use Konventix\Platform\Operators\ConsoleScope;
  * user holding `ViewCompetitions` whose console scope includes the event's
  * brand, with `competition` on for it — the same three checks the page
  * makes. Resolved at call time; nothing is kept on `$this`.
+ *
+ * Dormant since ruling P6 (dated 2026-09-29, final review I1): nothing
+ * broadcasts on this channel any more (`RefreshBoard` no longer dispatches
+ * `CompetitionBoardChanged`), and it could not authorise on the admin host
+ * regardless, for lack of an `/admin/broadcasting/auth` route. Kept for the
+ * follow-up issue that gives the console its own operator-level Reverb
+ * application.
  */
 final class BoardChannel
 {
