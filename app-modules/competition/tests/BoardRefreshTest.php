@@ -75,6 +75,27 @@ it('forgets the event\'s board and pings once on every trigger', function (Closu
     Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $competition->event_id);
 })->with('board triggers');
 
+/*
+ * Ruling P2: `competition:board-tick` writes a per-event gauge snapshot
+ * under `BoardCache::gaugeKey()` that Task 32's gauges will read; every
+ * `RefreshBoard` trigger forgets the board (`BoardCache::key()`'s three
+ * boxes) but must leave that snapshot alone, or a stalled alert would reset
+ * on every match result instead of lagging the tick's five minutes.
+ */
+it('leaves the gauge snapshot in place when a board trigger forgets the board', function (Closure $trigger): void {
+    $this->withBrand();
+    Event::fake([CompetitionBoardChanged::class]);
+    $competition = Competition::factory()->create();
+    $snapshot = ['brand_id' => $competition->brand_id, 'slack_minutes' => ['open-cup' => 12], 'stalled_stages' => 1];
+    Cache::put(BoardCache::gaugeKey($competition->event_id), $snapshot, BoardCache::GAUGE_TTL_SECONDS);
+    Cache::put(BoardCache::key($competition->event_id, 30), 'stale', 300);
+
+    event($trigger($competition));
+
+    expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse()
+        ->and(app(BoardCache::class)->gaugeSnapshot($competition->event_id))->toBe($snapshot);
+})->with('board triggers');
+
 it('broadcasts on the event\'s private board channel', function (): void {
     $changed = new CompetitionBoardChanged('01EVENT', 1_700_000_000_000);
 

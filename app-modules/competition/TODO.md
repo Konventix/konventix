@@ -343,6 +343,23 @@ Found on the way and not built. Each one is still true as of #302.
       follow-up).
 - [ ] Board seed with more bracket formats (board design §11, #362
       follow-up).
+- [ ] Operator-level Reverb application for the console (board plan ruling 9,
+      #363): the console resolves no brand, so `configureEcho()` falls back
+      to `VITE_REVERB_APP_KEY` and the board's ping relies on its 60-second
+      poll. Give the operator its own Reverb app (key, secret, admin host as
+      allowed origin), share it on console pages, and let `RefreshBoard`
+      broadcast on it.
+- [ ] Live drag tooltip under the pointer while dragging a board block (board
+      plan ruling 20, board design §7.3, #363 follow-up): the pending-changes
+      bar naming each block's new start and end is the feedback today.
+- [ ] Per-format settings validation for a later stage's typed settings,
+      server-side (#363 follow-up, carried from the slice 1 final review):
+      `StageData::rules()` validates every format's settings the same loose
+      way; a format-specific validator is owed.
+- [ ] Editing an undrawn later stage's settings (board design §9.3, #363
+      follow-up, carried from the slice 1 final review, I7): only the first
+      stage's settings are editable on the competition form today; a later
+      stage's are fixed once added.
 
 ## Done
 

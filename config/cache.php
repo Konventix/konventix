@@ -5,6 +5,13 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Konventix\Competition\Data\BoardBlockData;
+use Konventix\Competition\Data\BoardData;
+use Konventix\Competition\Data\BoardPauseData;
+use Konventix\Competition\Data\BoardPhaseData;
+use Konventix\Competition\Data\BoardPlanData;
+use Konventix\Competition\Data\BoardRoundData;
+use Konventix\Competition\Data\BoardRowData;
 
 return [
 
@@ -145,12 +152,28 @@ return [
     | classes below are what Pulse stores and nothing more; add to the list
     | when something else genuinely has to cache an object, and say what.
     |
+    | The seven `Board*Data` classes are `BoardCache::remember()`'s payload
+    | (board design §6): a competition board, cached whole for five minutes
+    | so `RefreshBoard`'s forget-and-ping is the only thing that invalidates
+    | it early. Without them here every *second* read of a cached board —
+    | the poll's second tick, a page reload, `competition:board-tick`'s own
+    | warm re-read — came back `__PHP_Incomplete_Class` and 500'd, while a
+    | miss (always the first read) rendered fine, exactly Pulse's failure
+    | mode above; found measuring the tick's warm-read budget (#363).
+    |
     */
 
     'serializable_classes' => [
         Collection::class,
         CarbonImmutable::class,
         stdClass::class,
+        BoardData::class,
+        BoardRowData::class,
+        BoardPhaseData::class,
+        BoardBlockData::class,
+        BoardRoundData::class,
+        BoardPlanData::class,
+        BoardPauseData::class,
     ],
 
 ];

@@ -469,6 +469,21 @@ that brand as a consequence — every trigger it reacts to originates here — s
 enabling `game-ops` without `competition` gives a brand nothing.
 `CompetitionActivationTest` proves both hosts go quiet.
 
+## Surfaces
+
+**The competition board** (board design §117, ADR-0029) is
+`/admin/competitions/board`, on the operator console: `Gate::authorize()`
+against `ViewCompetitions` opens the page, its JSON refetch and the block
+modal's lazy tabs alike, and `ScopesToOperator` answers 404 for an event of
+another operator's brand or of a brand with `competition` off — there is no
+brand-area entry, because the operator console resolves no brand at all
+(ADR-0029). The board's own writes — the Plan tab's save and both drags
+(`BoardPlanController`) and the hand-entered pause editor
+(`BoardPauseController`) — sit behind `ManageSchedule` on their own
+controllers; adding or removing a stage (`CompetitionStageController`) stays
+behind `ManageCompetitions`, the same capability the competition form itself
+needs.
+
 ## Observability
 
 ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four

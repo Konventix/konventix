@@ -27,6 +27,7 @@ use Konventix\Competition\Brackets\Formats\SingleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
 use Konventix\Competition\Console\BackfillStagePlansCommand;
+use Konventix\Competition\Console\BoardTickCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
@@ -165,6 +166,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
             BackfillStagePlansCommand::class,
+            BoardTickCommand::class,
         ]);
     }
 
@@ -180,11 +182,18 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * `callAfterResolving` so the scheduler is only built in the role that
      * runs it. The module gate is asked per brand inside the command
      * (ADR-0003), because the scheduler has no brand in context.
+     *
+     * `competition:board-tick` (board design §6) runs every five minutes for
+     * the same reason: stalled, due and slack move with the clock, not only
+     * with events, so even an event nobody touches is rebuilt at least that
+     * often and a projected end that drifted quietly still gets announced.
+     * `withoutOverlapping()` again, so a slow run never stacks a second pass.
      */
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(SignupWindowTickCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(BoardTickCommand::class)->everyFiveMinutes()->withoutOverlapping();
         });
     }
 

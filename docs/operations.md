@@ -423,6 +423,12 @@ and announces `SignupOpened` once when a window opens. Brands with
 close date is therefore closed again within a minute: move the date first.
 Safe to run by hand; a second run changes nothing.
 
+**The board's clock.** The scheduler runs `competition:board-tick` every
+five minutes. For every running event of a brand with `competition` on it
+rebuilds the competition board into the cache — the slack and stalled
+gauges read that cache — and announces `CompetitionEndProjected` where a
+projected end moved by more than 15 minutes. Safe to run by hand.
+
 **Enabling Competition in the middle of an event: leave
 `requires_event_check_in` off.** `admission:announce-ownership` restates who
 holds each admission and whether it stands, but it carries no scan time.
