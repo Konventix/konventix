@@ -58,7 +58,13 @@ final class RefreshBoard
         }
 
         if (property_exists($event, 'competitionId') && is_string($event->competitionId)) {
-            $eventId = Competition::withoutBrandScope()->whereKey($event->competitionId)->value('event_id');
+            $query = Competition::withoutBrandScope()->whereKey($event->competitionId);
+
+            if (property_exists($event, 'brandId') && is_string($event->brandId)) {
+                $query->where('brand_id', $event->brandId);
+            }
+
+            $eventId = $query->value('event_id');
 
             return is_string($eventId) ? $eventId : null;
         }

@@ -693,6 +693,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // Board design §8.5: the desk asks the sides of a round's open
         // matches to play. Addressed to every roster member, like the
         // result notice, because whoever is at a keyboard can start.
+        //
+        // Final review I1: the payload carries `bracketLabel`/`roundLabel`
+        // as English catalog keys plus their `:placeholder` values
+        // (`EntrantNoticeData`), never a pre-rendered label — the desk's own
+        // locale must not leak into what the recipient reads. Each body
+        // resolves both itself, through `TemplateRenderer`'s
+        // `Locales::within()`, with `{{ __($field, $field) }}` —
+        // `TemplateOverrideGuard`'s allowed shape, which a `@php` block or a
+        // literal string could not use — and hides the bracket prefix with
+        // `@isset` for the one-bracket formats that carry none, matching
+        // `matchLabel.ts`'s `roundLabel()` vocabulary on the console side.
         $registry->register(new MessageTemplate(
             key: 'competition.call-to-play',
             subjects: [
@@ -702,12 +713,20 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>Ihr seid dran: <strong>{{ $competitionName }}</strong>, {{ $roundLabel }} gegen <strong>{{ $opponentName }}</strong>.</p>
+                    <p>Ihr seid dran: <strong>{{ $competitionName }}</strong>,
+                    @isset($bracketLabel)
+                    {{ __($bracketLabel, $bracketLabelParams) }} ·
+                    @endisset
+                    {{ __($roundLabel, $roundLabelParams) }} gegen <strong>{{ $opponentName }}</strong>.</p>
                     <p>Bitte meldet euch am Turnier-Desk oder startet das Match.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>You are up: <strong>{{ $competitionName }}</strong>, {{ $roundLabel }} against <strong>{{ $opponentName }}</strong>.</p>
+                    <p>You are up: <strong>{{ $competitionName }}</strong>,
+                    @isset($bracketLabel)
+                    {{ __($bracketLabel, $bracketLabelParams) }} ·
+                    @endisset
+                    {{ __($roundLabel, $roundLabelParams) }} against <strong>{{ $opponentName }}</strong>.</p>
                     <p>Please come to the tournament desk or start the match.</p>
                     BLADE,
             ],
@@ -716,7 +735,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => '',
-                'roundLabel' => 'Round 2',
+                'bracketLabel' => 'Losers',
+                'bracketLabelParams' => [],
+                'roundLabel' => 'Round :round',
+                'roundLabelParams' => ['round' => '2'],
                 'opponentName' => 'Die Dachbodenbande',
             ],
         ));

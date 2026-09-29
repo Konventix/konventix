@@ -79,7 +79,7 @@ final class BoardController
         $this->ensureOperatorOwns($model->brand_id);
 
         /** @var Competition $competition */
-        $competition = Competition::withoutBrandScope()->findOrFail($model->competition_id);
+        $competition = Competition::withoutBrandScope()->where('brand_id', $model->brand_id)->findOrFail($model->competition_id);
 
         return response()->json((new BoardStageData(
             desk: $desk->for($competition, $model->id),

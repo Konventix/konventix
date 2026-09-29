@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Competition\Actions\CallToPlay;
+use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Models\PlayCall;
 use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Templates\TemplateRenderer;
 
 /*
  * Board design §7.4, §8.5. Four entrants, one member each; round 1 has two
@@ -116,4 +120,85 @@ it('answers the console route with ManageSchedule only', function (): void {
     $this->actingAs($viewer)->post("http://admin.tournaments.test/admin/competition-stages/{$stage->id}/call-to-play", ['roundKey' => '|1'])->assertForbidden();
     $this->actingAs($desk)->post("http://admin.tournaments.test/admin/competition-stages/{$stage->id}/call-to-play", ['roundKey' => '|1'])->assertSessionHasNoErrors();
     $this->actingAs($desk)->post("http://admin.tournaments.test/admin/competition-stages/{$stage->id}/call-to-play", ['roundKey' => '|1'])->assertSessionHasErrors('desk');
+});
+
+/*
+ * I1 (final review): the label used to be resolved with `__()` at the
+ * moment the desk pressed the button, in the desk's own locale — a German
+ * console calling for an English participant, or the reverse, sent the
+ * wrong language. The payload now carries `bracketLabel`/`roundLabel` as
+ * catalog keys (`EntrantNoticeData`), and the template resolves each in the
+ * recipient's own locale (`TemplateRenderer`'s `Locales::within()`). The
+ * ambient app locale is deliberately set to the *other* language before
+ * each render, so a pass here cannot be explained by an accidental match.
+ */
+it('renders the round and bracket label in the recipient\'s own locale, not the acting request\'s', function (): void {
+    $brand = $this->withBrand();
+
+    $payload = new EntrantNoticeData(
+        competitionName: 'Counter-Strike 2 — 5v5',
+        teamName: 'Die Kellerkinder',
+        detail: '',
+        bracketLabel: 'Losers',
+        bracketLabelParams: [],
+        roundLabel: 'Round :round',
+        roundLabelParams: ['round' => '2'],
+        opponentName: 'Die Dachbodenbande',
+    );
+
+    $renderer = app(TemplateRenderer::class);
+
+    app()->setLocale('en');
+    $german = $renderer->render(new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        recipientId: null,
+        recipientEmail: 'de@example.test',
+        recipientLocale: 'de',
+        templateKey: 'competition.call-to-play',
+        payload: $payload,
+        channel: 'mail',
+    ));
+
+    app()->setLocale('de');
+    $english = $renderer->render(new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        recipientId: null,
+        recipientEmail: 'en@example.test',
+        recipientLocale: 'en',
+        templateKey: 'competition.call-to-play',
+        payload: $payload,
+        channel: 'mail',
+    ));
+
+    expect($german->body)->toContain('Loser-Bracket')
+        ->toContain('Runde 2')
+        ->not->toContain('Round 2')
+        ->and($english->body)->toContain('Losers')
+        ->toContain('Round 2')
+        ->not->toContain('Runde');
+});
+
+/*
+ * I2, ruling P9: a block call used to address every open match of every
+ * round at once. Four entrants in a round robin play three rounds each —
+ * an unfixed block call would send twelve notices instead of four.
+ */
+it('sends exactly one notice per person on a round-robin block call, not one per round', function (): void {
+    $sent = callTestRecorder();
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$competition, , $members] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+    $stage = competitionGeneratedStage($competition, 'round_robin');
+
+    $addressed = app(CallToPlay::class)->handle($stage, null, null);
+    $recipients = callTestRecipients($sent);
+    $expected = array_values($members);
+    sort($recipients);
+    sort($expected);
+
+    expect($addressed)->toBe(4)
+        ->and(count($recipients))->toBe(4)
+        ->and($recipients)->toBe($expected);
 });

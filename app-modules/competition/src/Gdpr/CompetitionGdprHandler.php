@@ -29,7 +29,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * match's history that names them as the actor. Proofs are exported as the
  * media ULID; the image is Platform's and its handler's (ADR-0035).
  *
- * Six things **are** scrubbed on deletion. Two of them hold something other
+ * Seven things **are** scrubbed on deletion. Two of them hold something other
  * than ULIDs: the `ParticipantProfile` row, which carries a display name and
  * a username, and the interested-list rows, whose free-text note the person
  * wrote themselves and which are public on the competition page.

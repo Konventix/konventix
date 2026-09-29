@@ -332,7 +332,10 @@ registration status; **run it once after the 0.9.1 deploy**, because until it
 has run, a ticket issued before 0.9.1 shows no type and no status in the
 list), `admission:announce-ownership` (door presence, and since
 #330 the ticket half of the competition gate),
-`identity:announce-social-identities` and, since 0.9.1,
+`identity:announce-social-identities`, `agenda:announce-items` (#364;
+`competition_pauses` from flagged programme items, and the tournament
+programme's projected end — see **Turning tournaments on** and
+**Tournaments in the programme**) and, since 0.9.1,
 `competition:announce-competitions` (the programme's tournaments; **run it
 once after the 0.9.1 deploy**, see **Tournaments in the programme**). On the
 cluster:
@@ -381,6 +384,12 @@ the exception — it writes a stage's own plan row directly, once:
   start and end on `competition_event_summaries`; until it has run the board
   has no event window and shows no slack for an event created before the
   deploy.
+- `competition:board-backfill-plans` gives every stage older than the
+  Competition Board (#362) its plan row. Once after the deploy; safe to
+  re-run. Until it has run the board uses the format's defaults for such a
+  stage and a plan edit creates the row. Run it after `event:replay-details
+  --with-state` above: the board needs the event's window before it needs a
+  stage's plan.
 - `identity:announce-social-identities` fills
   `competition_linked_identities`, which a discipline's Steam requirement is
   checked against (see **Backfilling Competition's linked accounts**). Once
@@ -419,10 +428,6 @@ the exception — it writes a stage's own plan row directly, once:
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.
-- `competition:board-backfill-plans` gives every stage older than the
-  Competition Board (#362) its plan row. Once after the deploy; safe to
-  re-run. Until it has run the board uses the format's defaults for such a
-  stage and a plan edit creates the row.
 
 **The signup clock.** The scheduler runs `competition:signup-tick` every
 minute. It closes signup for every `Published` competition whose

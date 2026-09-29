@@ -14,6 +14,8 @@ use Konventix\Competition\Actions\PublishCompetition;
 use Konventix\Competition\Actions\ReopenSignup;
 use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Actions\UnpublishCompetition;
+use Konventix\Competition\Actions\UpdateCompetition;
+use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Events\CompetitionCancelled;
@@ -255,6 +257,57 @@ it('competition:announce-competitions restores a projected end Agenda\'s row los
     $endsAt = DB::table('agenda_competitions')->where('competition_id', $competition->id)->value('ends_at');
     expect($endsAt)->not->toBeNull()
         ->and(CarbonImmutable::parse($endsAt)->utc()->toIso8601String())->toBe('2026-11-20T22:00:00+00:00');
+});
+
+/*
+ * Provider-order regression (final review, carried from the slice 3 final
+ * review): P3's re-announce and P8's stale-end guard both react to
+ * `CompetitionRescheduled`, but from two different modules' listeners —
+ * `php artisan event:list` currently orders Agenda's
+ * `ProjectProgrammeCompetition::handleRescheduled` before Competition's own
+ * `RefreshBoard::handle` for this event, and that order is exactly what keeps
+ * this correct: Agenda's row already carries the new `starts_at` by the time
+ * `RefreshBoard` computes and re-announces the fresh end, so P8's guard in
+ * `handleEndProjected` compares the fresh end against the *new* start, not
+ * the stale one. Reversed, the fresh end would read as earlier than Agenda's
+ * still-old start and get silently dropped, leaving the row's end far in the
+ * future instead of the fresh one the move provoked.
+ *
+ * Fired for real, through the actual registered listeners — not staged by
+ * hand with two bare `event()` calls the way the tests above pin P3/P8 — and
+ * moving the start *earlier* rather than later past the stored end, the
+ * direction the carried item named as untested.
+ */
+it('moving a competition\'s start earlier re-announces a fresh end through the real listeners, not a stale one', function (): void {
+    $this->withBrand();
+    Event::fake([SignupOpened::class]);
+
+    $competition = lifecycleTestCompetitionWithStage();
+    app(PublishCompetition::class)->handle($competition);
+    $competition->refresh();
+
+    $before = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    expect(CarbonImmutable::parse($before->starts_at)->utc()->toIso8601String())->toBe('2026-11-20T18:00:00+00:00')
+        ->and(CarbonImmutable::parse($before->ends_at)->utc()->toIso8601String())->toBe('2026-11-20T22:00:00+00:00');
+
+    $data = CompetitionData::validateAndCreate(competitionAdminPayload(
+        $competition->event_id,
+        (string) $competition->discipline_id,
+        ['maxEntrants' => null, 'startsAt' => '2026-11-20T14:00:00+00:00'],
+    ));
+
+    app(UpdateCompetition::class)->handle($competition, $data);
+
+    $row = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    $startsAt = CarbonImmutable::parse($row->starts_at)->utc();
+    $endsAt = CarbonImmutable::parse($row->ends_at)->utc();
+
+    expect($startsAt->toIso8601String())->toBe('2026-11-20T14:00:00+00:00')
+        ->and($endsAt->greaterThanOrEqualTo($startsAt))->toBeTrue()
+        // The fresh end the earlier start provokes (14:00 + the same 4h the
+        // fixture's docblock names), not a stale one left over from before
+        // the move.
+        ->and($endsAt->toIso8601String())->toBe('2026-11-20T18:00:00+00:00');
 });
 
 it('carries the competition slug on CompetitionPublished', function (): void {

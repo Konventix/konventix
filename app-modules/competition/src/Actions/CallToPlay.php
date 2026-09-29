@@ -23,11 +23,21 @@ use Konventix\Platform\Observability\Metrics;
 
 /**
  * "Ask them to play" (board design §7.4, §8.5): a notice to every roster
- * member of every side of every match in scope that is not being played yet
- * (ruling 19), one per user, through Messaging's published API after commit
- * and only with `competition` on (`NotifiesRosterMembers`). Scope is a round
- * (`"<bracket>|<round>"`) or the whole block (null). Refused within 15
- * minutes of the last call of the same scope. `ManageSchedule`.
+ * member of a side of a match not being played yet (ruling 19), through
+ * Messaging's published API after commit and only with `competition` on
+ * (`NotifiesRosterMembers`). Scope is a round (`"<bracket>|<round>"`) or the
+ * whole block (null). Refused within 15 minutes of the last call of the same
+ * scope. `ManageSchedule`.
+ *
+ * **One notice per person per call** (ruling P9, board design §14, final
+ * review I2). A round scope already holds at most one open match per
+ * entrant. The whole-block scope used to notify a person once per open match
+ * — every round of a round-robin or group stage at once — so it now
+ * addresses each entrant about their own single *earliest* open match with
+ * both sides known: lowest round first, then earliest `scheduled_at`. Two
+ * entrants paired against each other can therefore be told about different
+ * matches when one of them still has an earlier one open elsewhere; nobody
+ * is ever told about more than their own earliest.
  *
  * @return int how many people were addressed
  */
@@ -44,9 +54,10 @@ final class CallToPlay
 
         return DB::transaction(function () use ($stage, $roundKey, $bracket, $round, $issuedBy): int {
             $this->guardStillBeingPlayed($stage->competition_id);
-            Stage::withoutBrandScope()->whereKey($stage->id)->lockForUpdate()->firstOrFail();
+            Stage::withoutBrandScope()->where('brand_id', $stage->brand_id)->whereKey($stage->id)->lockForUpdate()->firstOrFail();
 
             $last = PlayCall::withoutBrandScope()
+                ->where('brand_id', $stage->brand_id)
                 ->where('stage_id', $stage->id)
                 ->where(fn ($query) => $round === null
                     ? $query->whereNull('round')
@@ -63,7 +74,7 @@ final class CallToPlay
             /** @var Competition $competition */
             $competition = Competition::withoutBrandScope()->where('brand_id', $stage->brand_id)->findOrFail($stage->competition_id);
 
-            $matches = CompetitionMatch::withoutBrandScope()
+            $openMatches = CompetitionMatch::withoutBrandScope()
                 ->where('brand_id', $stage->brand_id)
                 ->where('stage_id', $stage->id)
                 ->whereIn('state', [MatchState::Pending->value, MatchState::Scheduled->value])
@@ -72,15 +83,34 @@ final class CallToPlay
 
             $slots = MatchSlot::withoutBrandScope()
                 ->where('brand_id', $stage->brand_id)
-                ->whereIn('competition_match_id', $matches->pluck('id'))
+                ->whereIn('competition_match_id', $openMatches->pluck('id'))
                 ->whereNotNull('entrant_id')
                 ->orderBy('position')
                 ->get()
                 ->groupBy('competition_match_id');
 
+            $bothSidesKnown = $openMatches->filter(fn (CompetitionMatch $match): bool => ($slots->get($match->id) ?? collect())->count() === 2);
+
+            // Ruling P9: earliest open match first, then earliest scheduled,
+            // then the id for a deterministic tie-break — the first match
+            // that claims an entrant here is the only one that ever
+            // addresses them.
+            $ordered = $bothSidesKnown->values()->all();
+            usort($ordered, static fn (CompetitionMatch $a, CompetitionMatch $b): int => [$a->round, $a->scheduled_at?->getTimestamp() ?? PHP_INT_MAX, $a->id]
+                <=> [$b->round, $b->scheduled_at?->getTimestamp() ?? PHP_INT_MAX, $b->id]);
+
+            /** @var array<string, CompetitionMatch> $earliestMatchByEntrant */
+            $earliestMatchByEntrant = [];
+
+            foreach ($ordered as $match) {
+                foreach (($slots->get($match->id) ?? collect())->pluck('entrant_id')->map(strval(...)) as $entrantId) {
+                    $earliestMatchByEntrant[$entrantId] ??= $match;
+                }
+            }
+
             $entrants = Entrant::withoutBrandScope()
                 ->where('brand_id', $stage->brand_id)
-                ->whereIn('id', $slots->flatten()->pluck('entrant_id'))
+                ->whereIn('id', array_keys($earliestMatchByEntrant))
                 ->get()
                 ->keyBy('id');
             $teams = CompetitionTeam::withoutBrandScope()
@@ -89,28 +119,27 @@ final class CallToPlay
                 ->pluck('name', 'id');
             $addressed = [];
 
-            foreach ($matches as $match) {
+            foreach ($earliestMatchByEntrant as $entrantId => $match) {
                 $sides = ($slots->get($match->id) ?? collect())->pluck('entrant_id')->map(strval(...))->values()->all();
+                $opponentId = $sides[0] === $entrantId ? ($sides[1] ?? null) : $sides[0];
 
-                if (count($sides) !== 2) {
-                    continue;
-                }
+                $entrant = $entrants->get($entrantId);
+                $opponent = $entrants->get($opponentId);
+                $userIds = $entrant?->memberUserIds() ?? [];
+                [$bracketLabel, $bracketLabelParams] = $this->bracketLabelFor($match->bracket);
 
-                foreach ($sides as $index => $entrantId) {
-                    $entrant = $entrants->get($entrantId);
-                    $opponent = $entrants->get($sides[1 - $index]);
-                    $userIds = $entrant?->memberUserIds() ?? [];
+                $this->notifyRosterAfterCommit($userIds, $stage->brand_id, 'competition.call-to-play', new EntrantNoticeData(
+                    competitionName: $competition->name,
+                    teamName: (string) ($teams[$entrant?->competition_team_id] ?? '—'),
+                    detail: '',
+                    bracketLabel: $bracketLabel,
+                    bracketLabelParams: $bracketLabelParams,
+                    roundLabel: 'Round :round',
+                    roundLabelParams: ['round' => (string) $match->round],
+                    opponentName: (string) ($teams[$opponent?->competition_team_id] ?? '—'),
+                ));
 
-                    $this->notifyRosterAfterCommit($userIds, $stage->brand_id, 'competition.call-to-play', new EntrantNoticeData(
-                        competitionName: $competition->name,
-                        teamName: (string) ($teams[$entrant?->competition_team_id] ?? '—'),
-                        detail: '',
-                        roundLabel: __('Round :round', ['round' => (string) $match->round]),
-                        opponentName: (string) ($teams[$opponent?->competition_team_id] ?? '—'),
-                    ));
-
-                    array_push($addressed, ...$userIds);
-                }
+                array_push($addressed, ...$userIds);
             }
 
             $call = new PlayCall(['stage_id' => $stage->id, 'bracket' => $bracket, 'round' => $round, 'issued_by' => $issuedBy, 'issued_at' => now()]);
@@ -134,5 +163,26 @@ final class CallToPlay
         [$bracket, $round] = explode('|', $roundKey, 2) + [null, '0'];
 
         return [$bracket === '' ? null : $bracket, (int) $round];
+    }
+
+    /**
+     * The English catalog key for a match's bracket, and the placeholders it
+     * needs — the same vocabulary `matchLabel.ts`'s `bracketLabel()` uses on
+     * the console side, so the two read the same. `null` for every
+     * one-bracket format (single elimination, round robin, swiss, a
+     * leaderboard).
+     *
+     * @return array{0: string|null, 1: array<string, string>}
+     */
+    private function bracketLabelFor(?string $bracket): array
+    {
+        return match (true) {
+            $bracket === null => [null, []],
+            $bracket === 'winners' => ['Winners', []],
+            $bracket === 'losers' => ['Losers', []],
+            $bracket === 'grand_final' => ['Grand final', []],
+            str_starts_with($bracket, 'group-') => ['Group :name', ['name' => substr($bracket, 6)]],
+            default => [$bracket, []],
+        };
     }
 }

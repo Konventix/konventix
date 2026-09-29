@@ -50,6 +50,7 @@ function heat(factor: number): string {
             <div
                 v-for="box in props.demand"
                 :key="box.startsAt"
+                role="img"
                 class="absolute bottom-6 bg-accent/60"
                 :style="{
                     left: `${xFor(Date.parse(box.startsAt), props.range, props.width)}px`,
@@ -57,10 +58,12 @@ function heat(factor: number): string {
                     height: `${Math.round((box.demand / peak) * 48)}px`,
                 }"
                 :title="`${Math.round(box.demand)}`"
+                :aria-label="`${$t('Demand')}: ${Math.round(box.demand)}`"
             />
             <div
                 v-for="box in props.demand"
                 :key="`c-${box.startsAt}`"
+                role="img"
                 class="absolute bottom-0 h-5"
                 :class="heat(box.collisionFactor)"
                 :style="{
@@ -68,6 +71,7 @@ function heat(factor: number): string {
                     width: `${Math.max(1, boxWidth - 1)}px`,
                 }"
                 :title="`${Math.round(box.collision)} min`"
+                :aria-label="`${$t('Collisions')}: ${Math.round(box.collision)} ${$t('min')}`"
             />
         </div>
     </div>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -14,11 +13,13 @@ import {
     hashFor,
     parseHash,
 } from '../../../../components/admin/board/boardAxis';
+import BoardBoxSizeSelect from '../../../../components/admin/board/BoardBoxSizeSelect.vue';
 import {
     slackChip,
     slackClass,
 } from '../../../../components/admin/board/boardLabels';
 import BoardTimeline from '../../../../components/admin/board/BoardTimeline.vue';
+import BoardZoomToggle from '../../../../components/admin/board/BoardZoomToggle.vue';
 import LensDrawer from '../../../../components/admin/board/LensDrawer.vue';
 import PauseEditor from '../../../../components/admin/board/PauseEditor.vue';
 import { useBoardFeed } from '../../../../components/admin/board/useBoardFeed';
@@ -54,6 +55,7 @@ const feed =
         ? null
         : useBoardFeed(props.page.board, () => box.value);
 const board = computed(() => feed?.board.value ?? null);
+const refetch = (): void => void feed?.refetch();
 
 const plans = usePendingPlans();
 const modalOpen = ref(false);
@@ -125,28 +127,6 @@ function remember(at: number): void {
 function choose(eventId: string): void {
     router.get(boardRoute().url, { event: eventId, box: box.value });
 }
-
-function setBox(minutes: string): void {
-    box.value = Number(minutes);
-    void feed?.refetch();
-}
-
-const zooms: Zoom[] = ['event', 'day', 'six-hours'];
-
-/**
- * Translated per zoom (TranslationCatalogTest wants a literal `trans()` call
- * for every catalog key, not a dynamic `$t(option.label)` lookup).
- */
-function zoomLabel(value: Zoom): string {
-    switch (value) {
-        case 'day':
-            return trans('One day');
-        case 'six-hours':
-            return trans('Six hours');
-        default:
-            return trans('Whole event');
-    }
-}
 </script>
 
 <template>
@@ -182,40 +162,9 @@ function zoomLabel(value: Zoom): string {
                 </select>
             </label>
 
-            <select
-                v-if="board"
-                class="rounded-md border border-border bg-surface px-2 py-1"
-                :aria-label="$t('Box')"
-                :value="box"
-                @change="setBox(($event.target as HTMLSelectElement).value)"
-            >
-                <option value="15">{{ 15 }}</option>
-                <option value="30">{{ 30 }}</option>
-                <option value="60">{{ 60 }}</option>
-            </select>
+            <BoardBoxSizeSelect v-if="board" v-model="box" @change="refetch" />
 
-            <div
-                v-if="board && wide"
-                class="flex gap-1"
-                role="group"
-                :aria-label="$t('Zoom')"
-            >
-                <button
-                    v-for="option in zooms"
-                    :key="option"
-                    type="button"
-                    class="rounded-md border border-border px-3 py-1"
-                    :class="
-                        zoom === option
-                            ? 'bg-accent text-on-accent'
-                            : 'bg-surface text-text'
-                    "
-                    :aria-pressed="zoom === option"
-                    @click="zoom = option"
-                >
-                    {{ zoomLabel(option) }}
-                </button>
-            </div>
+            <BoardZoomToggle v-if="board && wide" v-model="zoom" />
 
             <span v-if="feed" class="text-xs text-text-muted" role="status">
                 {{
