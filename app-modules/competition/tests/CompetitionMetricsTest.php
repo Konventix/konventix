@@ -176,5 +176,6 @@ it('declares every Competition metric in the catalogue exactly once', function (
             'competition_matches_total',
             'competition_disputes_open',
             'competition_score_entries_unverified',
+            'competition_calls_to_play_total',
         ]);
 });

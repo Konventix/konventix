@@ -14,10 +14,13 @@ final class BoardStageData extends Data
 {
     /**
      * @param  list<BoardStagePersonData>  $people
+     * @param  list<BoardPlayCallData>  $calls
      */
     public function __construct(
         public readonly TournamentDeskData $desk,
         #[DataCollectionOf(BoardStagePersonData::class)]
         public readonly array $people,
+        #[DataCollectionOf(BoardPlayCallData::class)]
+        public readonly array $calls = [],
     ) {}
 }

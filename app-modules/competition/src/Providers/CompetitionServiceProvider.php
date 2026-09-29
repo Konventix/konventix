@@ -689,6 +689,37 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 'detail' => 'The team was not complete when signup closed.',
             ],
         ));
+
+        // Board design §8.5: the desk asks the sides of a round's open
+        // matches to play. Addressed to every roster member, like the
+        // result notice, because whoever is at a keyboard can start.
+        $registry->register(new MessageTemplate(
+            key: 'competition.call-to-play',
+            subjects: [
+                'de' => 'Ihr seid dran: {{ $competitionName }}',
+                'en' => 'You are up: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Ihr seid dran: <strong>{{ $competitionName }}</strong>, {{ $roundLabel }} gegen <strong>{{ $opponentName }}</strong>.</p>
+                    <p>Bitte meldet euch am Turnier-Desk oder startet das Match.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>You are up: <strong>{{ $competitionName }}</strong>, {{ $roundLabel }} against <strong>{{ $opponentName }}</strong>.</p>
+                    <p>Please come to the tournament desk or start the match.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => '',
+                'roundLabel' => 'Round 2',
+                'opponentName' => 'Die Dachbodenbande',
+            ],
+        ));
     }
 
     /**

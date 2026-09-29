@@ -21,4 +21,9 @@ final class BoardWriteRefusedException extends RuntimeException
     {
         return new self(sprintf('Pause [%s] comes from the programme; change the programme item instead.', $pauseId));
     }
+
+    public static function calledTooRecently(string $stageId, int $minutesLeft): self
+    {
+        return new self(sprintf('Stage [%s] was just called to play; the next call is possible in %d minute(s).', $stageId, $minutesLeft));
+    }
 }

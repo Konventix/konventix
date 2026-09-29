@@ -106,7 +106,7 @@ onMounted(() => {
     if (fromUrl !== null) {
         openBlockId.value = fromUrl;
         modalTab.value = (
-            ['plan', 'tree', 'people'].includes(query.get('tab') ?? '')
+            ['plan', 'tree', 'people', 'call'].includes(query.get('tab') ?? '')
                 ? query.get('tab')
                 : 'plan'
         ) as BoardTab;

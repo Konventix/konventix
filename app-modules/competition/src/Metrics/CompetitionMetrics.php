@@ -29,6 +29,10 @@ use Konventix\Platform\Observability\MetricKind;
  * - `competition_score_entries_unverified{brand}` is a gauge: leaderboard
  *   entries nobody has verified or rejected yet (§8.3), in competitions
  *   that are not over.
+ * - `competition_calls_to_play_total{brand}` counts calls to play the desk
+ *   sends from the competition board (board design §7.4, §8.5), recorded by
+ *   `CallToPlay` itself: one per call, not per message, so a call to a round
+ *   of four open matches counts once whatever `count()` people it addresses.
  *
  * `brand` is the slug. `state` is a value of `EntrantState` or `MatchState`.
  * Both are bounded sets, and no competition, match or entrant id is ever a
@@ -62,6 +66,12 @@ final class CompetitionMetrics
                 'competition_score_entries_unverified',
                 MetricKind::Gauge,
                 'Leaderboard score entries nobody has verified or rejected, in competitions that are not over.',
+                ['brand'],
+            ),
+            new MetricDefinition(
+                'competition_calls_to_play_total',
+                MetricKind::Counter,
+                'Calls to play the desk sent from the competition board (one per call, not per message).',
                 ['brand'],
             ),
         ];

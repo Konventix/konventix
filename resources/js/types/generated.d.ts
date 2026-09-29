@@ -972,6 +972,10 @@ declare namespace Konventix {
                     }
                 >;
             };
+            export type BoardPlayCallData = {
+                readonly roundKey: string | null;
+                readonly issuedAt: string;
+            };
             export type BoardPowersData = {
                 readonly manageSchedule: boolean;
                 readonly manageCompetitions: boolean;
@@ -1021,6 +1025,7 @@ declare namespace Konventix {
             export type BoardStageData = {
                 readonly desk: Konventix.Competition.Data.TournamentDeskData;
                 readonly people: Konventix.Competition.Data.BoardStagePersonData[];
+                readonly calls: Konventix.Competition.Data.BoardPlayCallData[];
             };
             export type BoardStagePersonData = {
                 readonly userId: string;

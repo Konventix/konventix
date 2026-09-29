@@ -10,6 +10,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { board as stageBoard } from '@/routes/admin/competition-stages';
+import CallToPlayTab from './CallToPlayTab.vue';
 import PeopleTab from './PeopleTab.vue';
 import PlanTab from './PlanTab.vue';
 import TreeTab from './TreeTab.vue';
@@ -18,9 +19,11 @@ import TreeTab from './TreeTab.vue';
  * The block modal (board design §7.4). The tab lives in the URL query next
  * to the block (`?block=…&tab=…`), so a desk action's redirect back lands on
  * the same tab. The Tree and People tabs load the stage's desk data when the
- * modal opens and again after every successful visit while it is open.
+ * modal opens and again after every successful visit while it is open. Call
+ * to play (Task 30) reads the block prop directly, which the modal already
+ * holds, and its own `calls` from the loaded stage.
  */
-export type BoardTab = 'plan' | 'tree' | 'people';
+export type BoardTab = 'plan' | 'tree' | 'people' | 'call';
 
 const open = defineModel<boolean>('open', { required: true });
 const tab = defineModel<BoardTab>('tab', { required: true });
@@ -98,7 +101,7 @@ watch(tab, (value) => {
 
 onBeforeUnmount(() => off?.());
 
-const tabs: BoardTab[] = ['plan', 'tree', 'people'];
+const tabs: BoardTab[] = ['plan', 'tree', 'people', 'call'];
 
 /**
  * Translated per tab (TranslationCatalogTest wants a literal `trans()` call
@@ -112,6 +115,8 @@ function tabLabel(value: BoardTab): string {
             return trans('Tree');
         case 'people':
             return trans('People');
+        case 'call':
+            return trans('Call to play');
         default:
             return trans('Schedule');
     }
@@ -174,6 +179,12 @@ function tabLabel(value: BoardTab): string {
                     <PeopleTab
                         v-else-if="tab === 'people'"
                         :people="stage.people"
+                    />
+                    <CallToPlayTab
+                        v-else-if="tab === 'call'"
+                        :block="props.block"
+                        :calls="stage.calls"
+                        :can-manage="props.powers.manageSchedule"
                     />
                 </template>
                 <p v-else class="text-sm text-text-muted" role="status">

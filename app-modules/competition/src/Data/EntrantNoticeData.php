@@ -31,5 +31,7 @@ final class EntrantNoticeData extends Data
         public readonly string $competitionName,
         public readonly string $teamName,
         public readonly string $detail,
+        public readonly ?string $roundLabel = null,
+        public readonly ?string $opponentName = null,
     ) {}
 }

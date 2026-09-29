@@ -12,12 +12,14 @@ use Inertia\Response;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\People\StagePeople;
 use Konventix\Competition\Data\BoardPageData;
+use Konventix\Competition\Data\BoardPlayCallData;
 use Konventix\Competition\Data\BoardPowersData;
 use Konventix\Competition\Data\BoardStageData;
 use Konventix\Competition\Desk\TournamentDesk;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -82,6 +84,14 @@ final class BoardController
         return response()->json((new BoardStageData(
             desk: $desk->for($competition, $model->id),
             people: $people->for($model),
+            calls: array_values(PlayCall::withoutBrandScope()
+                ->where('brand_id', $model->brand_id)
+                ->where('stage_id', $model->id)
+                ->orderByDesc('issued_at')
+                ->get()
+                ->unique(fn (PlayCall $call): string => $call->roundKey() ?? '')
+                ->map(fn (PlayCall $call): BoardPlayCallData => BoardPlayCallData::ofCall($call))
+                ->all()),
         ))->toArray());
     }
 

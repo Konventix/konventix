@@ -97,10 +97,12 @@ export default dashboard({
             stat('Open disputes', [prom(`sum(konventix_competition_disputes_open{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.' }),
             stat('Scores to verify', [prom(`sum(konventix_competition_score_entries_unverified{${J}})`)], { description: 'Leaderboard entries nobody has verified or rejected yet (§8.3). They do not count until the desk verifies them.' }),
             stat('Matches finished (range)', [prom(`sum(increase(konventix_competition_matches_total{${J}, state="finished"}[$__range]))`)], { description: 'Counted once per match: a correction never finishes a match twice (D-CMP-12).' }),
+            stat('Calls to play (range)', [prom(`sum(increase(konventix_competition_calls_to_play_total{${J}}[$__range]))`)], { description: 'Calls to play the desk sent from the competition board (board design §7.4, §8.5). One per call, not per message.' }),
             timeseries('Open disputes by brand', [prom(`konventix_competition_disputes_open{${J}}`, '{{brand}}')], { w: 8 }),
             timeseries('Entrants per hour by state', [prom(`sum by (state) (increase(konventix_competition_entrants_total{${J}}[1h]))`, '{{state}}')], { w: 8, description: 'Entries (registered, or incomplete while a roster is short), check-ins, withdrawals and disqualifications.' }),
             timeseries('Matches per hour by state', [prom(`sum by (state) (increase(konventix_competition_matches_total{${J}}[1h]))`, '{{state}}')], { w: 8, description: 'scheduled counts every announcement, a reschedule included; finished counts each match once.' }),
             timeseries('Scores to verify by brand', [prom(`konventix_competition_score_entries_unverified{${J}}`, '{{brand}}')], { w: 8 }),
+            timeseries('Calls to play per hour by brand', [prom(`sum by (brand) (increase(konventix_competition_calls_to_play_total{${J}}[1h]))`, '{{brand}}')], { w: 8 }),
         ]),
         row('Runtime', [
             timeseries('CPU per role', [prom(`sum by (container) (rate(container_cpu_usage_seconds_total{${K}, container!="", container!="POD"}[5m]))`, '{{container}}')], { unit: 'short' }),

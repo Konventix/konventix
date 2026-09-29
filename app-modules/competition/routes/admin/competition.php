@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Competition\Http\Controllers\Admin\BoardCallController;
 use Konventix\Competition\Http\Controllers\Admin\BoardController;
 use Konventix\Competition\Http\Controllers\Admin\BoardPauseController;
 use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
@@ -48,6 +49,7 @@ Route::get('/competition-stages/{stage}/board', [BoardController::class, 'stage'
 // tab's save and both drags, and the hand-entered pause editor.
 // `ManageSchedule`.
 Route::put('/competition-stages/{stage}/plan', [BoardPlanController::class, 'update'])->name('admin.competition-stages.plan');
+Route::post('/competition-stages/{stage}/call-to-play', [BoardCallController::class, 'store'])->name('admin.competition-stages.call-to-play');
 Route::post('/competition-pauses', [BoardPauseController::class, 'store'])->name('admin.competition-pauses.store');
 Route::put('/competition-pauses/{pause}', [BoardPauseController::class, 'update'])->name('admin.competition-pauses.update');
 Route::delete('/competition-pauses/{pause}', [BoardPauseController::class, 'destroy'])->name('admin.competition-pauses.destroy');
