@@ -352,8 +352,8 @@ Unlinking and re-linking there also repairs a single account.
 
 Competition reads other modules only through its own read models (ADR-0004),
 so a brand that switches `competition` on, or a deploy that brings one of
-those tables, finds them empty for everything that happened before. Six of
-the post-rollout backfills fill them. All six are safe to re-run; five of
+those tables, finds them empty for everything that happened before. Seven of
+the post-rollout backfills fill them. All seven are safe to re-run; six of
 them listen to a projection, and `competition:board-backfill-plans` below is
 the exception — it writes a stage's own plan row directly, once:
 
@@ -407,6 +407,10 @@ the exception — it writes a stage's own plan row directly, once:
        where brand_id = '<brand>' and holder_user_id is not null and state <> 'revoked';
       select count(*) from competition_admission_presence
        where brand_id = '<brand>' and holder_user_id is not null;
+- `agenda:announce-items` fills `competition_pauses` from programme items
+  flagged as tournament pauses (#364). Once after the deploy; safe to re-run.
+  Until it has run, an item flagged before the deploy does not pause the
+  board.
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.

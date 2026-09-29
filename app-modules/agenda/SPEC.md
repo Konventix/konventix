@@ -97,6 +97,7 @@ at one end (D-AGD-04).
 | `AgendaItemPublished` | a draft item becomes publicly visible | `agendaItemId`, `eventId`, `brandId`, `title`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?` |
 | `AgendaItemRescheduled` | a **published** item's times, or its pause flag, change | `agendaItemId`, `eventId`, `brandId`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?`, `title?` |
 | `AgendaItemCancelled` | a **published** item is called off | `agendaItemId`, `eventId`, `brandId`, `reason?` |
+| `AgendaItemAnnounced` | **projection-only backfill** (#364): re-emitted by `agenda:announce-items` once per item of every brand and state | `agendaItemId`, `eventId`, `brandId`, `title`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?`, `published` |
 
 All three are announcements to people, which is why all three are about items
 that were already public: moving or cancelling a draft tells nobody, and
@@ -113,6 +114,11 @@ Only a published item with both a start and an end can carry the flag —
 it projects once the item is published. Changing only the flag or its factor
 on an already published item now also emits `AgendaItemRescheduled`, so a
 cleared flag reaches Competition as a deletion.
+
+*Amended 2026-09-29, Task 26 (#364):* `AgendaItemAnnounced` backfills read
+models via the `agenda:announce-items` command, once per item of every brand
+and state. Projection-only: only read models listen, and a replay changes
+nothing once every row is projected.
 
 ## Consumes
 

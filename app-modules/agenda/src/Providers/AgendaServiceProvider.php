@@ -6,6 +6,7 @@ namespace Konventix\Agenda\Providers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Event;
+use Konventix\Agenda\Console\AnnounceItemsCommand;
 use Konventix\Agenda\Data\NowNextCardData;
 use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Events\AgendaItemPublished;
@@ -58,6 +59,7 @@ class AgendaServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->commands([AnnounceItemsCommand::class]);
         $this->registerMetrics();
     }
 
