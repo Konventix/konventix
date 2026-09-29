@@ -187,13 +187,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * the same reason: stalled, due and slack move with the clock, not only
      * with events, so even an event nobody touches is rebuilt at least that
      * often and a projected end that drifted quietly still gets announced.
-     * `withoutOverlapping()` again, so a slow run never stacks a second pass.
+     * `withoutOverlapping(10)` (final review I3, dated 2026-09-29): the
+     * command already isolates one event's failure from the rest, so the
+     * mutex only has to survive a genuinely stuck run — ten minutes, not the
+     * default day, or a tick killed mid-run (OOM, pod eviction) would block
+     * the next one until tomorrow.
      */
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(SignupWindowTickCommand::class)->everyMinute()->withoutOverlapping();
-            $schedule->command(BoardTickCommand::class)->everyFiveMinutes()->withoutOverlapping();
+            $schedule->command(BoardTickCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
         });
     }
 

@@ -4,13 +4,55 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\BoardProjection;
+use Konventix\Competition\Data\BoardData;
+use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Enums\BlockStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Stage;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
+use Spatie\LaravelData\Data;
+
+/**
+ * @return list<class-string<Data>>
+ */
+function boardDataNestedClasses(string $class, array $seen = []): array
+{
+    if (in_array($class, $seen, true)) {
+        return $seen;
+    }
+
+    $seen[] = $class;
+    $reflection = new ReflectionClass($class);
+    $constructor = $reflection->getConstructor();
+
+    if ($constructor === null) {
+        return $seen;
+    }
+
+    // `DataCollectionOf` targets `TARGET_PROPERTY` only, so `newInstance()`
+    // on the ReflectionParameter's own attribute list throws "cannot target
+    // parameter" — a promoted constructor parameter is also a real property
+    // of the same name, and that reflection instantiates the attribute fine.
+    foreach ($constructor->getParameters() as $parameter) {
+        $property = $reflection->getProperty($parameter->getName());
+        $type = $property->getType();
+
+        if ($type instanceof ReflectionNamedType && ! $type->isBuiltin() && is_subclass_of($type->getName(), Data::class)) {
+            $seen = boardDataNestedClasses($type->getName(), $seen);
+        }
+
+        foreach ($property->getAttributes(DataCollectionOf::class) as $attribute) {
+            $seen = boardDataNestedClasses($attribute->newInstance()->class, $seen);
+        }
+    }
+
+    return $seen;
+}
 
 /** A group stage of eight whose group A is played out 1:0 and whose group B is untouched. */
 function projectionHalfDoneGroups(string $eventId): array
@@ -80,4 +122,56 @@ it('caches per event and box, and forgets every box at once', function (): void 
         ->and(Cache::has(BoardCache::key($competition->event_id, 60)))->toBeFalse()
         ->and(BoardCache::box('15'))->toBe(15)
         ->and(BoardCache::box('17'))->toBe(30);
+});
+
+/**
+ * P5 regression (I2, final review dated 2026-09-29): the suite's array
+ * store never serialises, so `config/cache.php`'s `serializable_classes`
+ * allowlist could go stale silently, the same trap `ObservabilityDashboardTest`
+ * names for Pulse — this switches the store to serialising and reads the
+ * cached board back twice, the way production Redis always does.
+ * `projectionHalfDoneGroups()` gives rows, blocks and rounds with a plan;
+ * a hand-entered pause fills the one nested class that fixture leaves empty.
+ */
+it('round-trips a full board through a serializing cache store', function (): void {
+    config()->set('cache.stores.array.serialize', true);
+    Cache::forgetDriver('array');
+
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    projectionHalfDoneGroups($eventId);
+    app(CreatePause::class)->handle($brand->getKey(), $eventId, PauseData::validateAndCreate([
+        'label' => 'Night',
+        'startsAt' => '2026-11-21T02:00:00+01:00',
+        'endsAt' => '2026-11-21T09:00:00+01:00',
+        'kind' => 'slow',
+        'slowFactor' => 0.3,
+    ]));
+
+    $cache = app(BoardCache::class);
+    $first = $cache->remember($brand->getKey(), $eventId, 30);
+    $second = $cache->remember($brand->getKey(), $eventId, 30);
+
+    expect($first->rows[0]->blocks)->not->toBeEmpty()
+        ->and($first->rows[0]->blocks[0]->rounds)->not->toBeEmpty()
+        ->and($first->pauses)->not->toBeEmpty()
+        ->and($second)->toBeInstanceOf(BoardData::class)
+        ->and($second->toArray())->toBe($first->toArray());
+});
+
+/**
+ * The allowlist itself (I2): every `Data` class reachable from `BoardData`'s
+ * constructor tree, found by reflection rather than named by hand, so a
+ * future nested class (slice 4's lens, demand and collision rows) fails
+ * this test by name instead of 500ing in production on its second read.
+ */
+it('lists every Data class nested in BoardData on cache.serializable_classes', function (): void {
+    $classes = boardDataNestedClasses(BoardData::class);
+
+    expect($classes)->toContain(BoardData::class)
+        ->and(count($classes))->toBeGreaterThan(1);
+
+    foreach ($classes as $class) {
+        expect(config('cache.serializable_classes'))->toContain($class);
+    }
 });
