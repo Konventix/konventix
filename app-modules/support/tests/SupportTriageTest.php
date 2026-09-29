@@ -223,9 +223,15 @@ it('posts internal notes and external replies, and says which in the event', fun
         // The filter every reporter-facing query goes through.
         ->and(SupportRequestMessage::query()->visibleToReporter()->count())->toBe(1);
 
+    // `occurred_at` is a `timestamp` column (whole seconds): two posts inside
+    // the same request/response cycle can tie on it, and Postgres makes no
+    // promise about a tied order. The ULID primary key is monotonic and
+    // breaks the tie the way `created_at` would, without truncating to a
+    // second.
     $entries = AuditLogEntry::query()
         ->where('action', 'support.request.message-posted')
         ->orderBy('occurred_at')
+        ->orderBy('id')
         ->get();
 
     expect($entries)->toHaveCount(2)
