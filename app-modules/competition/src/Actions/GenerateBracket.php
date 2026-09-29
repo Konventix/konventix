@@ -87,6 +87,7 @@ final class GenerateBracket
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+                app(AnnounceProjectedEnd::class)->handle($competition);
             });
 
             return $plan;

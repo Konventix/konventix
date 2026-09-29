@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Actions\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\Events\CompetitionBoardChanged;
+use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 use Throwable;
 
@@ -19,17 +20,14 @@ use Throwable;
  * forgetting a cache key of a brand without the module costs nothing, and
  * the board's own endpoints are gated.
  *
- * Ruling P3: the same triggers that move the board also move a
- * competition's projected end — a stage added, drawn, reset or removed, or
- * a competition's own start moved. Rather than every one of those Actions
- * calling `AnnounceProjectedEnd` itself, this listener re-announces after
- * forgetting the cache: for an event that names one competition
- * (`competitionId`), that competition's end; for one that only names the
- * event (`BoardInputChanged`, brand-safe via its own `brandId`), every
- * competition of it. `AnnounceProjectedEnd` is already silent for a draft,
- * a finished or cancelled competition, an unmoved end, and a timeline
- * anchored at now (slice 1, I3) — so this costs nothing on the triggers
- * that never touch timing.
+ * Ruling P3: the projected end is re-announced only after a competition's
+ * start moves — `CompetitionRescheduled` — never on the other fourteen
+ * triggers this listener also reacts to. A stage being added, drawn, reset
+ * or removed re-announces from the Action itself, in the same
+ * `DB::afterCommit()` closure that dispatches `BoardInputChanged`, the
+ * pattern `CreatePause`/`UpdatePause`/`DeletePause` already use — not from
+ * here, so this listener stays a plain forget-and-ping for everything but
+ * a start move.
  */
 final class RefreshBoard
 {
@@ -43,7 +41,9 @@ final class RefreshBoard
 
         app(BoardCache::class)->forget($eventId);
 
-        $this->reannounceProjectedEnd($event, $eventId);
+        if ($event instanceof CompetitionRescheduled) {
+            $this->reannounceProjectedEnd($event);
+        }
 
         try {
             event(new CompetitionBoardChanged($eventId, (int) now()->getTimestampMs()));
@@ -68,25 +68,15 @@ final class RefreshBoard
         return null;
     }
 
-    private function reannounceProjectedEnd(object $event, string $eventId): void
+    private function reannounceProjectedEnd(CompetitionRescheduled $event): void
     {
-        if (! property_exists($event, 'brandId') || ! is_string($event->brandId)) {
-            return;
+        $competition = Competition::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->whereKey($event->competitionId)
+            ->first();
+
+        if ($competition instanceof Competition) {
+            app(AnnounceProjectedEnd::class)->handle($competition);
         }
-
-        if (property_exists($event, 'competitionId') && is_string($event->competitionId)) {
-            $competition = Competition::withoutBrandScope()
-                ->where('brand_id', $event->brandId)
-                ->whereKey($event->competitionId)
-                ->first();
-
-            if ($competition instanceof Competition) {
-                app(AnnounceProjectedEnd::class)->handle($competition);
-            }
-
-            return;
-        }
-
-        app(AnnounceProjectedEnd::class)->forEvent($event->brandId, $eventId);
     }
 }

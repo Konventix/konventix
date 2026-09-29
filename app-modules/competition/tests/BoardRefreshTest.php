@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Actions\UpdateCompetition;
 use Konventix\Competition\Board\BoardCache;
@@ -13,7 +14,9 @@ use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\CompetitionBoardChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Data\CompetitionData;
+use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\MatchFinished;
@@ -24,6 +27,31 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
+
+/**
+ * A published competition with a real `starts_at` and one undrawn stage
+ * (board design §8.3): the timeline is anchored at that start, not at
+ * `now()`, so `AnnounceProjectedEnd` would announce if it ran — exactly the
+ * fixture the P3 boundary tests below need to prove a negative honestly.
+ *
+ * @return array{0: Competition, 1: Stage}
+ */
+function boardRefreshCompetitionWithRealStart(string $eventId): array
+{
+    $discipline = Discipline::factory()->create(['avg_match_minutes' => 30]);
+    $competition = Competition::factory()
+        ->forEvent($eventId)
+        ->status(CompetitionStatus::Published)
+        ->create([
+            'discipline_id' => $discipline->getKey(),
+            'max_entrants' => null,
+            'starts_at' => '2026-11-20 18:00:00',
+        ]);
+    $stage = Stage::factory()->create(['competition_id' => $competition->getKey()]);
+    app(EnsureStagePlan::class)->handle($stage);
+
+    return [$competition, $stage];
+}
 
 dataset('board triggers', [
     'plan or pause write' => [fn (Competition $c): object => new BoardInputChanged($c->brand_id, $c->event_id)],
@@ -82,19 +110,9 @@ it('re-announces a competition\'s projected end when its start moves', function 
     $eventId = competitionPublicEvent($brand->getKey());
     Event::fake([CompetitionEndProjected::class]);
 
-    $discipline = Discipline::factory()->create(['avg_match_minutes' => 30]);
-    $competition = Competition::factory()
-        ->forEvent($eventId)
-        ->status(CompetitionStatus::Published)
-        ->create([
-            'discipline_id' => $discipline->getKey(),
-            'max_entrants' => null,
-            'starts_at' => '2026-11-20 18:00:00',
-        ]);
-    $stage = Stage::factory()->create(['competition_id' => $competition->getKey()]);
-    app(EnsureStagePlan::class)->handle($stage);
+    [$competition] = boardRefreshCompetitionWithRealStart($eventId);
 
-    $data = CompetitionData::validateAndCreate(competitionAdminPayload($eventId, (string) $discipline->getKey(), [
+    $data = CompetitionData::validateAndCreate(competitionAdminPayload($eventId, (string) $competition->discipline_id, [
         'maxEntrants' => null,
         'startsAt' => '2026-11-20T19:00:00+00:00',
     ]));
@@ -106,4 +124,43 @@ it('re-announces a competition\'s projected end when its start moves', function 
 
     expect(Competition::withoutBrandScope()->find($competition->id)->projected_ends_at_announced?->toIso8601String())
         ->toBe('2026-11-20T23:00:00+00:00');
+});
+
+/*
+ * Fix round 1 (task-18-review.md, both Important findings): the re-announce
+ * is scoped to `CompetitionRescheduled` and the five stage actions only —
+ * everything else that moves through `RefreshBoard` must forget and ping
+ * without ever touching `AnnounceProjectedEnd`. The fixture below gives the
+ * competition a real `starts_at` precisely so this is not a false negative:
+ * if the old, unscoped code ran, it would find a real projected end to
+ * announce.
+ */
+it('does not re-announce the projected end for a trigger P3 never named', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    Event::fake([CompetitionEndProjected::class]);
+
+    [$competition] = boardRefreshCompetitionWithRealStart($eventId);
+
+    event(new MatchFinished((string) Str::ulid(), $competition->id, $competition->brand_id, null, [], now()->toIso8601String()));
+
+    Event::assertNotDispatched(CompetitionEndProjected::class);
+});
+
+it('re-announces the projected end when a stage is added', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    Event::fake([CompetitionEndProjected::class]);
+
+    [$competition] = boardRefreshCompetitionWithRealStart($eventId);
+
+    app(AddStage::class)->handle($competition, StageData::from([
+        'name' => 'Second bracket',
+        'format' => 'single_elimination',
+        'entrySource' => StageEntrySource::Signup,
+        'advanceCount' => null,
+        'settings' => null,
+    ]));
+
+    Event::assertDispatched(CompetitionEndProjected::class, fn (CompetitionEndProjected $e): bool => $e->competitionId === $competition->id);
 });

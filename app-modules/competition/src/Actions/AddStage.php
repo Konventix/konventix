@@ -74,6 +74,7 @@ final class AddStage
 
             DB::afterCommit(static function () use ($locked): void {
                 event(new BoardInputChanged($locked->brand_id, $locked->event_id));
+                app(AnnounceProjectedEnd::class)->handle($locked);
             });
 
             return $stage;
