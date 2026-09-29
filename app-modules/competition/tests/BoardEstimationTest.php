@@ -7,6 +7,8 @@ use Konventix\Competition\Board\Estimation\EntrantCountLadder;
 use Konventix\Competition\Board\Estimation\ExpectedMaps;
 use Konventix\Competition\Board\Estimation\PauseWindow;
 use Konventix\Competition\Board\Estimation\ProgressClock;
+use Konventix\Competition\Board\Estimation\RoundShape;
+use Konventix\Competition\Board\Estimation\RoundShapeReader;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageFormat;
@@ -114,4 +116,74 @@ it('measures progress between two instants as the inverse of advance', function 
 
     expect($clock->progressBetween(boardAt('2026-11-20 22:00'), boardAt('2026-11-21 00:30')))->toBe(60.0)
         ->and($clock->progressBetween(boardAt('2026-11-21 00:30'), boardAt('2026-11-20 22:00')))->toBe(0.0);
+});
+
+/** @return array<string, array{wave: int, matches: int, distance: int}> */
+function boardShapes(StageFormat $format, int $entrants, array $settings = []): array
+{
+    $shapes = [];
+
+    foreach (app(RoundShapeReader::class)->planned($format, $settings, $entrants) as $shape) {
+        $shapes[$shape->key] = ['wave' => $shape->wave, 'matches' => $shape->matchCount, 'distance' => $shape->distanceFromFinal];
+    }
+
+    return $shapes;
+}
+
+it('reads single elimination of 8 and of 13 — byes excluded', function (): void {
+    expect(boardShapes(StageFormat::SingleElimination, 8))->toBe([
+        '|1' => ['wave' => 1, 'matches' => 4, 'distance' => 2],
+        '|2' => ['wave' => 2, 'matches' => 2, 'distance' => 1],
+        '|3' => ['wave' => 3, 'matches' => 1, 'distance' => 0],
+    ]);
+
+    // 13 in a bracket of 16: three byes leave five real first-round matches.
+    expect(array_column(boardShapes(StageFormat::SingleElimination, 13), 'matches'))->toBe([5, 4, 2, 1]);
+});
+
+it('lays double elimination\'s losers rounds beside the winners rounds, grand final last', function (): void {
+    $shapes = boardShapes(StageFormat::DoubleElimination, 8);
+    $waves = array_map(fn (array $s): int => $s['wave'], $shapes);
+    ksort($waves);
+
+    expect($waves)->toBe([
+        'grand_final|4' => 6, 'grand_final|5' => 7,
+        'losers|1' => 2, 'losers|2' => 3, 'losers|3' => 4, 'losers|4' => 5,
+        'winners|1' => 1, 'winners|2' => 2, 'winners|3' => 3,
+    ])
+        ->and($shapes['losers|1'])->toBe(['wave' => 2, 'matches' => 2, 'distance' => 3])
+        ->and($shapes['grand_final|4']['distance'])->toBe(0);
+});
+
+it('reads round robin and collapses a group stage\'s groups into one round per number', function (): void {
+    expect(array_column(boardShapes(StageFormat::RoundRobin, 8), 'matches'))->toBe([4, 4, 4, 4, 4, 4, 4]);
+
+    $groups = app(RoundShapeReader::class)->planned(StageFormat::GroupStage, [], 8);
+
+    expect(array_map(fn (RoundShape $s): string => $s->key, $groups))->toBe(['group|1', 'group|2', 'group|3'])
+        ->and($groups[0]->matchCount)->toBe(4)
+        ->and($groups[0]->brackets)->toBe(['group-A', 'group-B'])
+        ->and($groups[0]->bracket)->toBe('group');
+});
+
+it('gives swiss ceil(log2 n) rounds of floor(n/2), or the configured total', function (): void {
+    expect(array_column(boardShapes(StageFormat::Swiss, 8), 'matches'))->toBe([4, 4, 4])
+        ->and(count(boardShapes(StageFormat::Swiss, 9)))->toBe(4)
+        ->and(count(boardShapes(StageFormat::Swiss, 8, ['total_rounds' => 5])))->toBe(5);
+});
+
+it('has no rounds for a leaderboard or a field under two', function (): void {
+    expect(boardShapes(StageFormat::Leaderboard, 12))->toBe([])
+        ->and(boardShapes(StageFormat::SingleElimination, 1))->toBe([])
+        ->and(boardShapes(StageFormat::SingleElimination, 0))->toBe([]);
+});
+
+it('reads a drawn stage from its real matches', function (): void {
+    $shapes = app(RoundShapeReader::class)->drawn(StageFormat::SingleElimination, [], 3, [
+        ['bracket' => null, 'round' => 1, 'bye' => true],
+        ['bracket' => null, 'round' => 1, 'bye' => false],
+        ['bracket' => null, 'round' => 2, 'bye' => false],
+    ]);
+
+    expect(array_map(fn (RoundShape $s): array => [$s->key, $s->matchCount], $shapes))->toBe([['|1', 1], ['|2', 1]]);
 });
