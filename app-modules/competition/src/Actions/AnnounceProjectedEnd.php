@@ -61,7 +61,7 @@ final class AnnounceProjectedEnd
 
         return DB::transaction(function () use ($competition, $result, $end, $onlyOnDrift): bool {
             /** @var Competition $locked */
-            $locked = Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Competition::withoutBrandScope()->where('brand_id', $competition->brand_id)->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
 
             $last = $locked->projected_ends_at_announced;
 
