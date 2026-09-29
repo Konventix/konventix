@@ -21,11 +21,13 @@ use Konventix\Competition\Actions\UnpublishCompetition;
 use Konventix\Competition\Actions\UpdateCompetition;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\CompetitionRowData;
+use Konventix\Competition\Data\StageRowData;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -204,6 +206,21 @@ class CompetitionAdminController
             'disciplines' => $this->disciplineOptions($model->brand_id),
             'options' => $this->formOptions(),
             'transitions' => $this->transitionOptions($model->status),
+            'stages' => Stage::withoutBrandScope()
+                ->where('brand_id', $model->brand_id)
+                ->where('competition_id', $model->getKey())
+                ->orderBy('sequence')
+                ->get()
+                ->map(fn (Stage $stage): StageRowData => StageRowData::ofStage($stage))
+                ->all(),
+            'stageOptions' => [
+                'format' => StageFormat::values(),
+                'entrySource' => StageEntrySource::values(),
+            ],
+            // The store/destroy routes below authorize on the same
+            // capability; the panel's own writable UI follows this rather
+            // than assuming it (Http\Controllers\Admin\CompetitionStageController).
+            'canManage' => Gate::allows(Permission::ManageCompetitions->value),
         ]);
     }
 

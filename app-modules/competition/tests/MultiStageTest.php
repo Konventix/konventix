@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\GenerateBracket;
@@ -179,4 +180,94 @@ it('calls a leaderboard done only once it is closed', function (): void {
     $board->forceFill(['closed_at' => now()])->save();
 
     expect(app(StageCompletion::class)->isDone($board->refresh()))->toBeTrue();
+});
+
+/*
+ * -----------------------------------------------------------------------
+ * Task 6: multi-stage in the console — add and remove a stage
+ * -----------------------------------------------------------------------
+ */
+
+function multiStageUrl(string $path): string
+{
+    return 'http://admin.tournaments.test/admin'.$path;
+}
+
+it('adds a playoff stage behind the first and writes advance_count onto the stage people leave', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    $first = competitionGeneratedStage($competition, 'group_stage');
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)
+        ->post(multiStageUrl("/competitions/{$competition->id}/stages"), [
+            'name' => 'Playoffs',
+            'format' => 'single_elimination',
+            'entrySource' => 'previous_stage',
+            'advanceCount' => 4,
+        ])
+        ->assertSessionHasNoErrors();
+
+    $second = Stage::withoutBrandScope()->where('competition_id', $competition->id)->where('sequence', 2)->firstOrFail();
+
+    expect($second->entry_source)->toBe(StageEntrySource::PreviousStage)
+        ->and($second->format)->toBe('single_elimination')
+        ->and(Stage::withoutBrandScope()->find($first->id)->advance_count)->toBe(4);
+});
+
+it('refuses a previous_stage entry without an advance count, and ManageCompetitions is required', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    competitionGeneratedStage($competition, 'group_stage');
+
+    [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
+    $this->actingAs($viewer)->post(multiStageUrl("/competitions/{$competition->id}/stages"), [])->assertForbidden();
+
+    [, $admin] = competitionOperator();
+    $this->actingAs($admin)
+        ->post(multiStageUrl("/competitions/{$competition->id}/stages"), [
+            'name' => 'Playoffs', 'format' => 'single_elimination', 'entrySource' => 'previous_stage',
+        ])
+        ->assertSessionHasErrors('advanceCount');
+});
+
+it('removes an undrawn later stage and refuses the first or a drawn one', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    $first = competitionGeneratedStage($competition, 'group_stage');
+    $second = Stage::factory()->entrySource(StageEntrySource::PreviousStage)
+        ->create(['competition_id' => $competition->id, 'sequence' => 2]);
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$first->id}"))->assertSessionHasErrors('desk');
+    $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$second->id}"))->assertSessionHasNoErrors();
+
+    expect(Stage::withoutBrandScope()->find($second->id))->toBeNull();
+});
+
+it('gates canManage on the competition edit page by ManageCompetitions, not a hard-coded true', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    competitionGeneratedStage($competition, 'group_stage');
+
+    [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
+
+    $this->actingAs($viewer)
+        ->get(multiStageUrl("/competitions/{$competition->id}/edit"))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/competitions/Edit')
+            ->has('stages', 1)
+            ->where('canManage', false));
+
+    // A request boundary: Inertia's SsrState answers once per request and a
+    // test's requests share one container (.ai/rules/tests.md).
+    $this->app->forgetScopedInstances();
+
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)
+        ->get(multiStageUrl("/competitions/{$competition->id}/edit"))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canManage', true));
 });

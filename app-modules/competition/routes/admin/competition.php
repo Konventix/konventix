@@ -23,6 +23,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
 use Konventix\Competition\Http\Controllers\Admin\DeskResultController;
 use Konventix\Competition\Http\Controllers\Admin\DisciplineAdminController;
 use Konventix\Competition\Http\Controllers\Admin\EntrantAdminController;
@@ -41,6 +42,13 @@ Route::post('/competitions', [CompetitionAdminController::class, 'store'])->name
 Route::get('/competitions/{competition}/edit', [CompetitionAdminController::class, 'edit'])->name('admin.competitions.edit');
 Route::put('/competitions/{competition}', [CompetitionAdminController::class, 'update'])->name('admin.competitions.update');
 Route::post('/competitions/{competition}/transition', [CompetitionAdminController::class, 'transition'])->name('admin.competitions.transition');
+
+// A competition's stages (board design §9.3): add behind the last, remove an
+// undrawn later one.
+Route::post('/competitions/{competition}/stages', [CompetitionStageController::class, 'store'])
+    ->name('admin.competitions.stages.store');
+Route::delete('/competition-stages/{stage}', [CompetitionStageController::class, 'destroy'])
+    ->name('admin.competition-stages.destroy');
 
 /*
  * The field of one competition (design §5.2, §5.4, §5.5): §5.4's prompt for

@@ -23,6 +23,7 @@ import {
     update as updateCompetition,
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
+import StagesPanel from '../../../components/admin/StagesPanel.vue';
 import ConfirmDialog from '../../../components/confirm/ConfirmDialog.vue';
 import { useConfirmation } from '../../../components/confirm/useConfirmation';
 import {
@@ -69,6 +70,9 @@ type Props = {
         proofPolicy: string[];
     };
     transitions: { status: string; label: string }[];
+    stages: Konventix.Competition.Data.StageRowData[];
+    stageOptions: { format: string[]; entrySource: string[] };
+    canManage: boolean;
 };
 
 const props = defineProps<Props>();
@@ -613,5 +617,17 @@ function move(status: string): void {
                 </div>
             </div>
         </form>
+
+        <!--
+            Its own form (add) and its own delete calls, so it lives outside
+            `submit`'s form rather than nested inside it — nesting a `<form>`
+            inside another is invalid HTML.
+        -->
+        <StagesPanel
+            :competition-id="props.competition.id"
+            :stages="props.stages"
+            :formats="props.stageOptions.format"
+            :can-manage="props.canManage"
+        />
     </div>
 </template>

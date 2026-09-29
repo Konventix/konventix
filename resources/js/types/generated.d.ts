@@ -1171,6 +1171,22 @@ declare namespace Konventix {
                 readonly displayName: string;
                 readonly username: string;
             };
+            export type StageData = {
+                readonly name: string;
+                readonly format: string;
+                readonly entrySource: Konventix.Competition.Enums.StageEntrySource;
+                readonly advanceCount: number | null;
+                readonly settings: Record<string, any> | null;
+            };
+            export type StageRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly entrySource: string;
+                readonly advanceCount: number | null;
+                readonly generated: boolean;
+            };
             export type TeamMatchData = {
                 readonly competitionSlug: string;
                 readonly competitionName: string;
