@@ -376,7 +376,10 @@ projection listens to what they emit:
   every page under it answer 404 for an event created before the table
   existed, because a tournament page is public only for a `published`,
   `running` or `concluded` event (see **Backfilling the ticket's read
-  models**).
+  models**). Since the Competition Board (#362) it also fills the event's
+  start and end on `competition_event_summaries`; until it has run the board
+  has no event window and shows no slack for an event created before the
+  deploy.
 - `identity:announce-social-identities` fills
   `competition_linked_identities`, which a discipline's Steam requirement is
   checked against (see **Backfilling Competition's linked accounts**). Once
