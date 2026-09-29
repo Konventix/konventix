@@ -15,6 +15,7 @@ use Konventix\Competition\Actions\ResetStage;
 use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\ScheduleRound;
 use Konventix\Competition\Actions\SeedStage;
+use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\ScheduleMatchData;
 use Konventix\Competition\Data\ScheduleRoundData;
 use Konventix\Competition\Data\SeedOrderData;
@@ -176,6 +177,21 @@ class TournamentDeskController
         ));
 
         return $this->done(__('Match scheduled.'));
+    }
+
+    /** Start a match (board design §4.4) — idempotent, so a double click is harmless. */
+    public function start(Request $request, string $match, StartMatch $start): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSchedule->value);
+
+        /** @var CompetitionMatch $model */
+        $model = CompetitionMatch::withoutBrandScope()->findOrFail($match);
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        $this->attempt(fn () => $start->handle($model, $this->actorId($request)));
+
+        return $this->done(__('Match started.'));
     }
 
     private function findStage(string $stage): Stage

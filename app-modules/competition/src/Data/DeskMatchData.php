@@ -34,5 +34,11 @@ final class DeskMatchData extends Data
         /** @var array<int, DeskSideData> in slot order */
         #[DataCollectionOf(DeskSideData::class)]
         public readonly array $sides,
+        public readonly ?string $startedAt = null,
+        /**
+         * Reserved for GameOps' `MatchSessionFailed`/`SessionUnhealthy` badge
+         * (board design §8.4 point 3); nothing writes it yet.
+         */
+        public readonly ?string $sessionState = null,
     ) {}
 }

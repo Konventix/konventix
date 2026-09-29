@@ -137,6 +137,7 @@ final class TournamentDesk
                 state: $match->state,
                 scheduledAt: $match->scheduled_at?->toIso8601String(),
                 disputed: $match->isDisputed(),
+                startedAt: $match->started_at?->toIso8601String(),
                 sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                     fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                         position: $slot->position,

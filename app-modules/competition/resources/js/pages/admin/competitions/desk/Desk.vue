@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { formatDateTime } from '@/lib/datetime';
+import { start as startMatch } from '@/routes/admin/competition-matches';
 import {
     checkIn as competitionCheckIn,
     edit as editCompetition,
@@ -64,6 +65,10 @@ function openResult(match: Match, mode: ResultMode): void {
 function openSchedule(match: Match): void {
     selected.value = match;
     scheduleOpen.value = true;
+}
+
+function start(match: Match): void {
+    router.post(startMatch(match.id).url, {}, { preserveScroll: true });
 }
 
 const stage = computed(() => props.desk.stage);
@@ -156,6 +161,7 @@ const stage = computed(() => props.desk.stage);
                 :powers="props.desk.powers"
                 @result="openResult"
                 @schedule="openSchedule"
+                @start="start"
             />
 
             <VerificationQueue

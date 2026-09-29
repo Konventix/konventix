@@ -87,7 +87,10 @@ function competitionOperator(array $permissions = [
     }
 
     $role = Role::query()->create([
-        'name' => 'Operator Admin',
+        // Suffixed: roles are unique on (brand_id, name, guard_name), and a
+        // test calling this helper more than once for the same operator
+        // would otherwise collide on the fixed name.
+        'name' => 'Operator Admin '.Str::random(8),
         'guard_name' => 'web',
         'brand_id' => $operator->getKey(),
     ]);

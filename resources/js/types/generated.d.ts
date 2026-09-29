@@ -995,6 +995,8 @@ declare namespace Konventix {
                 readonly scheduledAt: string | null;
                 readonly disputed: boolean;
                 readonly sides: Konventix.Competition.Data.DeskSideData[];
+                readonly startedAt: string | null;
+                readonly sessionState: string | null;
             };
             export type DeskPowersData = {
                 readonly checkInEntrants: boolean;
@@ -1113,6 +1115,7 @@ declare namespace Konventix {
                 readonly canReport: boolean;
                 readonly canConfirm: boolean;
                 readonly canDispute: boolean;
+                readonly canStart: boolean;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;
@@ -1236,6 +1239,7 @@ declare namespace Konventix {
             export type MatchHistoryKind =
                 | 'scheduled'
                 | 'rescheduled'
+                | 'started'
                 | 'checked_in'
                 | 'reported'
                 | 'confirmed'

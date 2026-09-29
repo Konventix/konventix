@@ -114,6 +114,8 @@ Route::post('/competition-stages/{stage}/schedule-round', [TournamentDeskControl
     ->name('admin.competition-stages.schedule-round');
 Route::put('/competition-matches/{match}/schedule', [TournamentDeskController::class, 'scheduleMatch'])
     ->name('admin.competition-matches.schedule');
+Route::post('/competition-matches/{match}/start', [TournamentDeskController::class, 'start'])
+    ->name('admin.competition-matches.start');
 
 Route::post('/competition-matches/{match}/record', [DeskResultController::class, 'record'])
     ->name('admin.competition-matches.record');

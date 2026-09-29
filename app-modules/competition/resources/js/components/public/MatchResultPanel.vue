@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
-import { confirm, dispute, report } from '@/routes/competition/matches';
+import { confirm, dispute, report, start } from '@/routes/competition/matches';
 import { sideName } from '../bracket/bracketModel';
 
 /**
@@ -52,6 +52,7 @@ const disputeForm = useForm({ reason: '' });
 useUnsavedChanges(() => reportForm.isDirty || disputeForm.isDirty);
 
 const confirmError = ref<string | undefined>();
+const startError = ref<string | undefined>();
 
 function url(route: typeof report): string {
     return route({
@@ -71,6 +72,19 @@ function submitReport(): void {
             ),
         }))
         .post(url(report), { preserveScroll: true });
+}
+
+function submitStart(): void {
+    startError.value = undefined;
+
+    router.post(
+        url(start),
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => (startError.value = errors.result),
+        },
+    );
 }
 
 function submitConfirm(): void {
@@ -159,6 +173,20 @@ function claim(scores: Record<number, number | null>): string {
                 )
             }}
         </p>
+
+        <div v-if="props.viewer.canStart" class="flex flex-col gap-1">
+            <p class="text-sm text-text">
+                {{
+                    $t(
+                        'Both teams are here? Start the match so the organizers see it is being played.',
+                    )
+                }}
+            </p>
+            <div>
+                <Button @click="submitStart">{{ $t('Start match') }}</Button>
+            </div>
+            <InputError :message="startError" role="alert" />
+        </div>
 
         <div v-if="props.viewer.canConfirm" class="flex flex-col gap-1">
             <p v-if="props.match.disputed" class="text-sm text-text">

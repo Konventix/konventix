@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Competition\Actions\ConfirmMatchResult;
 use Konventix\Competition\Actions\DisputeMatchResult;
 use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\DisputeResultData;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
@@ -45,6 +46,15 @@ final class MatchPageController
         return Inertia::render('competition/Match', [
             'page' => $pages->matchPage($event, $pages->competition($event, $competition), $match, $this->viewerId($request)),
         ]);
+    }
+
+    public function start(Request $request, string $competition, string $match, TournamentPages $pages, StartMatch $start): RedirectResponse
+    {
+        [$model, , $userId] = $this->resolveSide($request, $competition, $match, $pages);
+
+        $this->attempt(fn () => $start->handle($model, $userId), 'result');
+
+        return $this->done(__('Match started. Good luck!'));
     }
 
     public function report(Request $request, string $competition, string $match, TournamentPages $pages, ReportMatchResult $report): RedirectResponse

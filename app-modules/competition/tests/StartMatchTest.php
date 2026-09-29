@@ -9,10 +9,15 @@ use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Identity\Models\User;
 
 function startTestHistory(string $matchId): int
 {
@@ -115,4 +120,65 @@ it('refuses outside signup_closed and running', function (): void {
 
     expect(fn () => app(StartMatch::class)->handle($match))
         ->toThrow(CompetitionLifecycleException::class);
+});
+
+function startTestUrl(string $path): string
+{
+    return 'http://admin.tournaments.test/admin'.$path;
+}
+
+it('lets the desk start a match with ManageSchedule and refuses without it', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+
+    [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
+    $this->actingAs($viewer)->post(startTestUrl("/competition-matches/{$match->id}/start"))->assertForbidden();
+
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-schedule']);
+    $this->actingAs($desk)->post(startTestUrl("/competition-matches/{$match->id}/start"))->assertSessionHasNoErrors();
+
+    // `Builder::value()` hydrates a model to read the column, so the cast on
+    // `CompetitionMatch::$casts['state']` applies and this reads back the
+    // enum, not the raw column string the brief's literal compared against.
+    expect(CompetitionMatch::withoutBrandScope()->whereKey($match->id)->value('state'))
+        ->toBe(MatchState::Live);
+});
+
+/** A real account on an entrant's roster — `writeGuardsTestMember()`'s shape, private to this file. */
+function startTestMember(Entrant $entrant): User
+{
+    $user = User::factory()->create();
+
+    $member = new CompetitionTeamMember([
+        'competition_team_id' => $entrant->competition_team_id,
+        'user_id' => (string) $user->getKey(),
+        'role' => TeamRole::Member,
+    ]);
+    $member->forceFill(['brand_id' => $entrant->brand_id])->save();
+
+    return $user;
+}
+
+it('lets a member of either side start the match from the match page and 404s a stranger', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => competitionPublicEvent($brand->getKey()),
+    ]);
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $side = Entrant::query()->findOrFail(array_values(competitionSidesOf($match))[0]);
+    $member = startTestMember($side);
+    $stranger = User::factory()->create();
+
+    $this->actingAs($stranger)
+        ->post("/tournaments/{$competition->id}/matches/{$match->id}/start")
+        ->assertNotFound();
+
+    $this->actingAs($member)
+        ->post("/tournaments/{$competition->id}/matches/{$match->id}/start")
+        ->assertSessionHasNoErrors();
+
+    expect($match->refresh()->state)->toBe(MatchState::Live);
 });
