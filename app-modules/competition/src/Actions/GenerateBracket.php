@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
 use Konventix\Competition\Brackets\PlanWriter;
@@ -49,7 +50,7 @@ final class GenerateBracket
         return DB::transaction(function () use ($stage): BracketPlan {
             // §4: drawn once signup is closed — never while signup may still
             // add somebody the bracket would leave out.
-            $this->guardDrawIsOpen($stage->competition_id);
+            $competition = $this->guardDrawIsOpen($stage->competition_id);
 
             if ($stage->isGenerated()) {
                 throw new StageDrawRefusedException(sprintf(
@@ -83,6 +84,10 @@ final class GenerateBracket
             // (final review, part 1, I4). The slots alone would not do — an
             // odd Swiss round one leaves its bye entrant out of every match.
             $stage->forceFill(['generated_at' => now(), 'drawn_entrant_ids' => $field])->save();
+
+            DB::afterCommit(static function () use ($competition): void {
+                event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+            });
 
             return $plan;
         });

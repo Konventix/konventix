@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\StagePlan;
@@ -28,7 +29,7 @@ final class RemoveStage
     public function handle(Stage $stage): void
     {
         DB::transaction(function () use ($stage): void {
-            $this->lockedCompetition($stage->competition_id);
+            $competition = $this->lockedCompetition($stage->competition_id);
 
             $locked = Stage::withoutBrandScope()->whereKey($stage->id)->lockForUpdate()->firstOrFail();
 
@@ -54,6 +55,10 @@ final class RemoveStage
             StagePlan::withoutBrandScope()->where('stage_id', $locked->id)->delete();
 
             $locked->delete();
+
+            DB::afterCommit(static function () use ($competition): void {
+                event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+            });
         });
     }
 }

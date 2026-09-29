@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
@@ -70,6 +71,10 @@ final class AddStage
             ])->save();
 
             $this->plans->handle($stage);
+
+            DB::afterCommit(static function () use ($locked): void {
+                event(new BoardInputChanged($locked->brand_id, $locked->event_id));
+            });
 
             return $stage;
         });

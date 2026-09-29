@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\StageFormat;
@@ -55,6 +56,7 @@ final class UpdateCompetition
 
             $previousStartsAt = $competition->starts_at?->toIso8601String();
             $startsAt = $data->startsAtInstant();
+            $previousMustFinishBy = $competition->getOriginal('must_finish_by');
 
             $competition->forceFill([
                 'event_id' => $data->eventId,
@@ -90,6 +92,17 @@ final class UpdateCompetition
                         startsAt: $startsAt?->toIso8601String(),
                         at: now()->toIso8601String(),
                     ));
+                });
+            }
+
+            // `BoardProjection` reads `must_finish_by` as the deadline it
+            // measures slack against: a change to it needs no contract
+            // event, only the board's own ping.
+            $mustFinishByChanged = $previousMustFinishBy?->toIso8601String() !== $competition->must_finish_by?->toIso8601String();
+
+            if ($mustFinishByChanged) {
+                DB::afterCommit(static function () use ($competition): void {
+                    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
                 });
             }
 

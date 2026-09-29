@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Broadcast;
 use Konventix\Community\Broadcasting\RoomChannel;
+use Konventix\Competition\Board\Broadcasting\BoardChannel;
 use Konventix\Identity\Models\User;
 
 /*
@@ -32,3 +33,10 @@ Broadcast::channel('Konventix.Identity.Models.User.{id}', function (User $user, 
  * is displayed and never enforced (ADR-0067 decision 2).
  */
 Broadcast::channel(RoomChannel::PATTERN, RoomChannel::class);
+
+/*
+ * The competition board's per-event channel (board design §6).
+ * `BoardChannel::join()` is the gate: `ViewCompetitions`, the event's brand
+ * inside the console scope, and `competition` on for it.
+ */
+Broadcast::channel(BoardChannel::PATTERN, BoardChannel::class);

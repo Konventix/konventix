@@ -7,6 +7,8 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ClearsTheDraw;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
 
 /**
@@ -33,7 +35,15 @@ final class ResetStage
         return DB::transaction(function () use ($stage): Stage {
             $this->guardDrawMayBeEmptied($stage->competition_id);
 
-            return $this->clearDraw($stage);
+            $cleared = $this->clearDraw($stage);
+
+            $competition = Competition::withoutBrandScope()->findOrFail($stage->competition_id);
+
+            DB::afterCommit(static function () use ($competition): void {
+                event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+            });
+
+            return $cleared;
         });
     }
 }

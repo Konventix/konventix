@@ -16,6 +16,9 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Board\Events\MatchStarted;
+use Konventix\Competition\Board\Listeners\RefreshBoard;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Formats\DoubleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\GroupStageGenerator;
@@ -28,11 +31,19 @@ use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\CompetitionPublished;
+use Konventix\Competition\Events\CompetitionRescheduled;
+use Konventix\Competition\Events\CompetitionStarted;
+use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Events\EntrantWithdrawn;
 use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Events\MatchResultCorrected;
 use Konventix\Competition\Events\MatchScheduled;
+use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
@@ -434,6 +445,29 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(EntrantWithdrawn::class, [RecordCompetitionMetrics::class, 'handleEntrantWithdrawn']);
         Event::listen(MatchScheduled::class, [RecordCompetitionMetrics::class, 'handleMatchScheduled']);
         Event::listen(MatchFinished::class, [RecordCompetitionMetrics::class, 'handleMatchFinished']);
+
+        // The competition board's forget-and-ping (board design §6): every
+        // input of the board, one listener. `BoardInputChanged` covers the
+        // writes no contract event announces (plans, pauses, draws, closes).
+        foreach ([
+            BoardInputChanged::class,
+            MatchStarted::class,
+            MatchScheduled::class,
+            MatchFinished::class,
+            MatchResultCorrected::class,
+            EntrantRegistered::class,
+            EntrantWithdrawn::class,
+            EntrantCheckedIn::class,
+            CompetitionPublished::class,
+            CompetitionRescheduled::class,
+            CompetitionStarted::class,
+            CompetitionFinished::class,
+            CompetitionCancelled::class,
+            CompetitionUnpublished::class,
+            SignupClosed::class,
+        ] as $trigger) {
+            Event::listen($trigger, [RefreshBoard::class, 'handle']);
+        }
     }
 
     /**

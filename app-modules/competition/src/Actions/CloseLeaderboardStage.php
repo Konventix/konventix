@@ -6,7 +6,9 @@ namespace Konventix\Competition\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
 
 /**
@@ -42,6 +44,12 @@ final class CloseLeaderboardStage
 
             $this->standings->handle($locked);
             $locked->forceFill(['closed_at' => now()])->save();
+
+            $competition = Competition::withoutBrandScope()->findOrFail($locked->competition_id);
+
+            DB::afterCommit(static function () use ($competition): void {
+                event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+            });
 
             return $locked;
         });
