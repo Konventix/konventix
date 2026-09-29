@@ -35,7 +35,7 @@ final class StagePeople
         $now ??= CarbonImmutable::now();
 
         /** @var Competition $competition */
-        $competition = Competition::withoutBrandScope()->findOrFail($stage->competition_id);
+        $competition = Competition::withoutBrandScope()->where('brand_id', $stage->brand_id)->findOrFail($stage->competition_id);
         $drawn = $stage->isGenerated() && ! $stage->isLeaderboard() ? array_map(strval(...), $stage->drawn_entrant_ids ?? []) : null;
 
         $entrants = Entrant::withoutBrandScope()
@@ -45,8 +45,9 @@ final class StagePeople
             ->when($drawn !== null, fn ($query) => $query->whereIn('id', $drawn))
             ->get();
 
-        $teams = CompetitionTeam::withoutBrandScope()->whereIn('id', $entrants->pluck('competition_team_id'))->pluck('name', 'id');
+        $teams = CompetitionTeam::withoutBrandScope()->where('brand_id', $stage->brand_id)->whereIn('id', $entrants->pluck('competition_team_id'))->pluck('name', 'id');
         $members = CompetitionTeamMember::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
             ->whereIn('competition_team_id', $entrants->pluck('competition_team_id'))
             ->get(['competition_team_id', 'user_id']);
         $names = ParticipantProfile::displayNamesFor(array_values(array_map(strval(...), $members->pluck('user_id')->all())));
@@ -88,7 +89,7 @@ final class StagePeople
 
         $holds = [];
 
-        foreach (MatchSlot::withoutBrandScope()->whereIn('competition_match_id', $open)->get()->groupBy('competition_match_id') as $slots) {
+        foreach (MatchSlot::withoutBrandScope()->where('brand_id', $stage->brand_id)->whereIn('competition_match_id', $open)->get()->groupBy('competition_match_id') as $slots) {
             $sides = $slots->pluck('entrant_id')->filter();
 
             if ($sides->count() === 2) {
@@ -115,6 +116,7 @@ final class StagePeople
             ->pluck('name', 'id');
 
         $matches = CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_id', $others->keys())
             ->where(fn ($query) => $query
                 ->where('state', MatchState::Live->value)
@@ -124,9 +126,10 @@ final class StagePeople
             ->get(['id', 'competition_id', 'state'])
             ->keyBy('id');
 
-        $slots = MatchSlot::withoutBrandScope()->whereIn('competition_match_id', $matches->keys())->whereNotNull('entrant_id')->get();
-        $teamOf = Entrant::withoutBrandScope()->whereIn('id', $slots->pluck('entrant_id'))->pluck('competition_team_id', 'id');
+        $slots = MatchSlot::withoutBrandScope()->where('brand_id', $competition->brand_id)->whereIn('competition_match_id', $matches->keys())->whereNotNull('entrant_id')->get();
+        $teamOf = Entrant::withoutBrandScope()->where('brand_id', $competition->brand_id)->whereIn('id', $slots->pluck('entrant_id'))->pluck('competition_team_id', 'id');
         $membersOf = CompetitionTeamMember::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_team_id', $teamOf->values())
             ->whereIn('user_id', $userIds)
             ->get(['competition_team_id', 'user_id'])
