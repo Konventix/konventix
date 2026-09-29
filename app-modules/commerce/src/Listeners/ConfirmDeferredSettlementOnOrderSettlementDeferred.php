@@ -7,9 +7,9 @@ namespace Konventix\Commerce\Listeners;
 use Konventix\Commerce\Actions\IssueInvoiceAtPlacement;
 use Konventix\Commerce\Actions\SendSettlementInstructions;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 
 /**
  * What a deferred start owes the payer (ADR-0071 point 5, spec §5):
@@ -40,6 +40,7 @@ final class ConfirmDeferredSettlementOnOrderSettlementDeferred
     public function __construct(
         private readonly IssueInvoiceAtPlacement $issueAtPlacement,
         private readonly SendSettlementInstructions $mails,
+        private readonly SettlementInstructions $instructions,
     ) {}
 
     public function handle(OrderSettlementDeferred $event): void
@@ -60,7 +61,7 @@ final class ConfirmDeferredSettlementOnOrderSettlementDeferred
             return;
         }
 
-        $hadInvoice = Invoice::withoutBrandScope()->where('order_id', $order->getKey())->exists();
+        $hadInvoice = $this->instructions->openInvoiceOf($order) !== null;
         $invoice = $this->issueAtPlacement->handle($order);
 
         // Fresh, or not sealed yet: `SendInvoiceMail` sends the confirmation

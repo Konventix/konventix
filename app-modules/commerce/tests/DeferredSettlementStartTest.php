@@ -13,6 +13,7 @@ use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
@@ -92,6 +93,34 @@ it('dates the due day by the brand\'s calendar, not the UTC day', function (stri
     // CEST is UTC+2 on 28.09.2026.
     '23:30 Berlin on 28.09. counts from the 28th' => ['2026-09-28 21:30:00', '2026-10-08'],
     '00:30 Berlin on 29.09. counts from the 29th, though UTC is still the 28th' => ['2026-09-28 22:30:00', '2026-10-09'],
+]);
+
+it('caps a repayment transfer\'s due day at the reversal\'s repay deadline, so the sweep never cancels before "Pay by"', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class]);
+    $account = SettlementAccount::factory()->bankTransfer(10)->create();
+    $order = Order::factory()->create(['status' => OrderStatus::PaymentReversed]);
+    PaymentReversal::factory()->create(['order_id' => $order->id, 'repay_due_on' => '2026-10-02']);
+
+    deferredStartAdapter('bank_transfer')->startSettlement($account, $order);
+
+    expect($order->fresh()->settlement_due_on?->toDateString())->toBe('2026-10-02');
+    Event::assertDispatched(OrderSettlementDeferred::class, fn (OrderSettlementDeferred $e): bool => $e->dueOn === '2026-10-02');
+});
+
+it('keeps the payment window where it is the earlier day or the order was never reversed', function (OrderStatus $status, string $repayDueOn): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class]);
+    $account = SettlementAccount::factory()->bankTransfer(10)->create();
+    $order = Order::factory()->create(['status' => $status]);
+    PaymentReversal::factory()->create(['order_id' => $order->id, 'repay_due_on' => $repayDueOn]);
+
+    deferredStartAdapter('bank_transfer')->startSettlement($account, $order);
+
+    expect($order->fresh()->settlement_due_on?->toDateString())->toBe('2026-10-08');
+})->with([
+    'reversed, deadline after the window' => [OrderStatus::PaymentReversed, '2026-10-20'],
+    'ordinary pending order, a stray earlier reversal row is ignored' => [OrderStatus::Pending, '2026-10-02'],
 ]);
 
 it('starts on site with no due day and one line event per registration line of a cart', function (): void {

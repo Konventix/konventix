@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement;
 
+use Illuminate\Support\Carbon;
 use Konventix\Commerce\Actions\StartDeferredSettlement;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Models\Order;
@@ -18,6 +19,11 @@ use Konventix\Messaging\Actions\ResolveBrandTimezone;
  * counted in the brand's own calendar (`ResolveBrandTimezone`, the setting
  * the payer-facing mails already use), so a start late in the evening in
  * Berlin is not dated by the UTC day.
+ *
+ * A repayment after a reversal (ADR-0057) is capped at the reversal's
+ * `repay_due_on`: `commerce:cancel-unpaid-reversals` cancels on that day,
+ * so a "Pay by" beyond it would promise time the sweep does not grant.
+ * `PayLink::deadlineReversalFor()` is the sweep's own pick of the reversal.
  */
 final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement, SettlementAdapter
 {
@@ -26,6 +32,7 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
     public function __construct(
         private readonly StartDeferredSettlement $start,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly PayLink $payLink,
     ) {}
 
     public function startSettlement(SettlementAccount $account, Order $order): CheckoutRedirect
@@ -33,7 +40,14 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
         $details = BankTransferDetailsData::ofDetails($account->details ?? []);
         $zone = $this->brandTimezone->handle($order->brand_id);
 
-        $payment = $this->start->handle($account, $order, now($zone)->addDays($details->paymentWindowDays));
+        $dueOn = now($zone)->addDays($details->paymentWindowDays)->startOfDay();
+        $repayDueOn = $this->payLink->deadlineReversalFor($order)?->repay_due_on;
+
+        if ($repayDueOn !== null && $repayDueOn->toDateString() < $dueOn->toDateString()) {
+            $dueOn = Carbon::parse($repayDueOn->toDateString(), $zone);
+        }
+
+        $payment = $this->start->handle($account, $order, $dueOn);
 
         return new CheckoutRedirect(
             paymentId: $payment->id,

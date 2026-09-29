@@ -47,6 +47,10 @@ describe('purchase path wording', () => {
         expect(deferredSettlementNote('bank_transfer')).toContain(
             'once the transfer has been received',
         );
+        // No GiroCode promise: a non-euro brand gets none (ADR-0071, #358).
+        expect(deferredSettlementNote('bank_transfer')).not.toContain(
+            'GiroCode',
+        );
         expect(deferredSettlementNote('on_site')).toContain('at the entrance');
         expect(deferredSettlementNote('stripe')).toBeNull();
     });

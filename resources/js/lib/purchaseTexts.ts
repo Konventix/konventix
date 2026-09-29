@@ -101,7 +101,7 @@ export function fulfilmentNote(offersPayment: boolean): string {
 export function deferredSettlementNote(provider: string): string | null {
     if (provider === 'bank_transfer') {
         return trans(
-            'You pay by bank transfer: after ordering you get the bank details, the payment reference and a GiroCode on your order page and by email. Your order is held; your ticket follows once the transfer has been received.',
+            'You pay by bank transfer: after ordering you get the bank details and the payment reference on your order page and by email. Your order is held; your ticket follows once the transfer has been received.',
         );
     }
 

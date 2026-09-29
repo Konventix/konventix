@@ -70,10 +70,23 @@ final class IssueInvoiceAtPlacement
             return null;
         }
 
-        $existing = Invoice::withoutBrandScope()->where('order_id', $order->getKey())->first();
+        // The open invoice is reused (a switch back to transfer, a retrofit
+        // replay); any other invoice of the order — the paid one of a
+        // reversed order's first payment — means none is issued at all
+        // (ADR-0048: one per order). Brand-pinned, newest first (ADR-0010).
+        $open = $this->instructions->openInvoiceOf($order);
 
-        if ($existing !== null) {
-            return $existing->isPaid() ? null : $existing;
+        if ($open !== null) {
+            return $open;
+        }
+
+        $hasInvoice = Invoice::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('brand_id', $order->brand_id)
+            ->exists();
+
+        if ($hasInvoice) {
+            return null;
         }
 
         $reason = $this->withholding->reasonFor($order);

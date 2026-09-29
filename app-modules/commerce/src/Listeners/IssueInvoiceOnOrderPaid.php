@@ -15,6 +15,7 @@ use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -55,6 +56,7 @@ final class IssueInvoiceOnOrderPaid
         private readonly OperatorSettings $operatorSettings,
         private readonly InvoiceWithholding $withholding,
         private readonly MarkInvoicePaid $markInvoicePaid,
+        private readonly SettlementInstructions $instructions,
     ) {}
 
     public function handle(OrderPaid $event): void
@@ -95,11 +97,23 @@ final class IssueInvoiceOnOrderPaid
         // is marked paid, never re-issued (ADR-0048: one per order) and
         // never re-rendered (ADR-0031). A replayed `OrderPaid` finds it
         // paid already and changes nothing.
-        $existing = Invoice::withoutBrandScope()->where('order_id', $order->id)->first();
+        $open = $this->instructions->openInvoiceOf($order);
 
-        if ($existing !== null) {
-            $this->markInvoicePaid->handle($existing, $paid);
+        if ($open !== null) {
+            $this->markInvoicePaid->handle($open, $paid);
 
+            return;
+        }
+
+        // Any other invoice of the order (already paid — a replay, or a
+        // reversed order's first payment) is the one per order; brand-pinned
+        // (ADR-0010).
+        $hasInvoice = Invoice::withoutBrandScope()
+            ->where('order_id', $order->id)
+            ->where('brand_id', $order->brand_id)
+            ->exists();
+
+        if ($hasInvoice) {
             return;
         }
 
