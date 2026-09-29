@@ -57,12 +57,14 @@ final class StageInputsLoader
         }
 
         $ids = $byId->keys()->all();
+        $brandIds = $byId->map(fn (Competition $competition): string => (string) $competition->brand_id)->unique()->values()->all();
 
-        $stages = Stage::withoutBrandScope()->whereIn('competition_id', $ids)->orderBy('sequence')->get();
+        $stages = Stage::withoutBrandScope()->whereIn('brand_id', $brandIds)->whereIn('competition_id', $ids)->orderBy('sequence')->get();
         $stageIds = $stages->pluck('id')->all();
-        $plans = StagePlan::withoutBrandScope()->whereIn('stage_id', $stageIds)->get()->keyBy('stage_id');
-        $matches = CompetitionMatch::withoutBrandScope()->whereIn('stage_id', $stageIds)->get()->groupBy('stage_id');
+        $plans = StagePlan::withoutBrandScope()->whereIn('brand_id', $brandIds)->whereIn('stage_id', $stageIds)->get()->keyBy('stage_id');
+        $matches = CompetitionMatch::withoutBrandScope()->whereIn('brand_id', $brandIds)->whereIn('stage_id', $stageIds)->get()->groupBy('stage_id');
         $slots = collect(MatchSlot::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
             ->whereIn('competition_match_id', $matches->flatten()->pluck('id')->all())
             ->get()
             ->groupBy('competition_match_id')
@@ -70,6 +72,7 @@ final class StageInputsLoader
             ->all());
         $registered = Entrant::withoutBrandScope()
             ->selectRaw('competition_id, count(*) as aggregate')
+            ->whereIn('brand_id', $brandIds)
             ->whereIn('competition_id', $ids)
             ->whereIn('state', Entrant::slotHoldingStates())
             ->groupBy('competition_id')
