@@ -36,7 +36,10 @@ final class AnnounceProjectedEnd
         $result = $this->timeline->for($competition);
         $end = $result->projectedEndsAt;
 
-        if ($end === null) {
+        // Neither the competition nor its event has a start: the timeline
+        // is right to project from now, but that end moves every time this
+        // runs and is not something to tell Agenda (final review, I3).
+        if ($end === null || $result->anchoredAtNow) {
             return false;
         }
 

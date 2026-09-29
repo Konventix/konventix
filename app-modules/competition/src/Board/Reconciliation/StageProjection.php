@@ -11,6 +11,12 @@ use Konventix\Competition\Board\Estimation\StageEstimate;
  * A stage after reconciliation (board design §5.2): the estimate, the
  * projected window, the calibration factor, the last result of the current
  * round and when that round became playable (ruling 16).
+ *
+ * `evidence` is this stage's calibration sums combined with everything
+ * inherited from the stages before it in the same competition — not the
+ * clamped `calibration` factor itself, but what it was computed from — so
+ * `CompetitionTimeline::project()` can hand it to the next stage (final
+ * review, I4).
  */
 final readonly class StageProjection
 {
@@ -26,6 +32,7 @@ final readonly class StageProjection
         public ?CarbonImmutable $lastResultAt,
         public ?CarbonImmutable $playableSince,
         public bool $done,
+        public CalibrationEvidence $evidence = new CalibrationEvidence(0.0, 0.0),
     ) {}
 
     public function currentRound(): ?ProjectedRound

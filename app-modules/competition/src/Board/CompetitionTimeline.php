@@ -10,6 +10,7 @@ use Konventix\Competition\Board\Estimation\StageEstimator;
 use Konventix\Competition\Board\Loading\PauseClockLoader;
 use Konventix\Competition\Board\Loading\StageInputs;
 use Konventix\Competition\Board\Loading\StageInputsLoader;
+use Konventix\Competition\Board\Reconciliation\CalibrationEvidence;
 use Konventix\Competition\Board\Reconciliation\StageReconciler;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
@@ -41,11 +42,21 @@ final class CompetitionTimeline
         CarbonImmutable $now,
         ?CarbonImmutable $fallbackAnchor = null,
     ): TimelineResult {
+        // Neither the competition nor the event supplies a start: the
+        // anchor below is `$now` itself, which moves every time this runs
+        // (final review, I3) — the caller must not announce that as if it
+        // were a real end.
+        $anchoredAtNow = $competition->starts_at === null && $fallbackAnchor === null;
+
         $anchor = $competition->starts_at === null
             ? ($fallbackAnchor ?? $now)
             : CarbonImmutable::instance($competition->starts_at);
 
         $projections = [];
+        // The competition's calibration evidence, accumulated stage by
+        // stage (final review, I4): each stage inherits the sums from every
+        // stage before it and hands the combined total to the next one.
+        $evidence = CalibrationEvidence::none();
 
         foreach ($stages as $input) {
             $estimate = $this->estimator->estimate(
@@ -67,15 +78,17 @@ final class CompetitionTimeline
                 $now,
                 $input->plan->calibrate,
                 $input->stage->closed_at === null ? null : CarbonImmutable::instance($input->stage->closed_at),
+                $evidence,
             );
 
             $projections[] = $projection;
             $anchor = $projection->projectedEndsAt;
+            $evidence = $projection->evidence;
         }
 
         $last = $projections === [] ? null : $projections[array_key_last($projections)];
 
-        return new TimelineResult($projections, $last?->estimate->plannedEndsAt, $last?->projectedEndsAt);
+        return new TimelineResult($projections, $last?->estimate->plannedEndsAt, $last?->projectedEndsAt, $anchoredAtNow);
     }
 
     public function for(Competition $competition, ?CarbonImmutable $now = null): TimelineResult

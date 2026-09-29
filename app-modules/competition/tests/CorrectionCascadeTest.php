@@ -9,6 +9,7 @@ use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\CorrectMatchResult;
 use Konventix\Competition\Actions\RecordMatchResult;
+use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Events\MatchFinished;
@@ -336,4 +337,40 @@ it('walks the whole tail of the bracket, not just the next round', function (): 
     app(CalculateStandings::class)->handle($stage->fresh());
 
     expect(cascadeTestPlacements($stage))->toBe([]);
+});
+
+it('clears started_at when a correction reopens a downstream match (M5)', function (): void {
+    // A stale `started_at` from the voided play would otherwise read as the
+    // reopened round's actual start to the board reconciler, long before it
+    // is actually played again.
+    $this->withBrand();
+
+    [$competition] = competitionFieldWithRosters(4);
+    $stage = competitionGeneratedStage($competition);
+
+    $first = competitionMatchAt($stage, 1, 1);
+    $second = competitionMatchAt($stage, 1, 2);
+    $final = competitionMatchAt($stage, 2, 1);
+
+    [$a, $b] = array_values(competitionSidesOf($first));
+
+    cascadeTestPlay($first);   // A beats B
+    cascadeTestPlay($second);  // C beats D
+
+    app(StartMatch::class)->handle($final->fresh());
+    expect($final->fresh()->started_at)->not->toBeNull();
+
+    cascadeTestPlay($final);
+    expect($final->fresh()->started_at)->not->toBeNull();
+
+    app(CorrectMatchResult::class)->handle(
+        $first->fresh(),
+        [$a => 0, $b => 2],
+        $b,
+        correctedByUserId: (string) Str::ulid(),
+        note: 'Falscher Sieger eingetragen.',
+    );
+
+    expect($final->fresh()->state)->toBe(MatchState::Pending)
+        ->and($final->fresh()->started_at)->toBeNull();
 });

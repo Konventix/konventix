@@ -47,7 +47,7 @@ it('keeps swiss, round robin and group stages flat', function (): void {
 });
 
 it('walks the entrant-count ladder in order', function (): void {
-    // drawn > override > later stage's advance count > ready (signup closed) > max > registered > 8
+    // drawn > override > later stage's advance count > ready (signup closed, ready >= 2) > max > registered > 8
     expect(EntrantCountLadder::resolve(13, 20, true, true, 9, 32, 11, null))->toBe(13)
         ->and(EntrantCountLadder::resolve(null, 20, true, true, 9, 32, 11, null))->toBe(20)
         ->and(EntrantCountLadder::resolve(null, null, false, true, 9, 32, 11, 4))->toBe(4)
@@ -56,6 +56,18 @@ it('walks the entrant-count ladder in order', function (): void {
         ->and(EntrantCountLadder::resolve(null, null, true, false, 9, 32, 11, null))->toBe(32)
         ->and(EntrantCountLadder::resolve(null, null, true, false, 9, null, 11, null))->toBe(11)
         ->and(EntrantCountLadder::resolve(null, null, true, false, 0, null, 0, null))->toBe(8);
+});
+
+it('falls through past a closed signup with fewer than two ready entrants (I2)', function (): void {
+    // A check-in competition between signup close and check-in opening: signup
+    // is closed but `ready` (checked-in) is under two, so the ladder must not
+    // hand back a near-zero field — it falls through exactly as if signup were
+    // still open: max_entrants, else registered, else eight.
+    expect(EntrantCountLadder::resolve(null, null, true, true, 1, 32, 11, null))->toBe(32)
+        ->and(EntrantCountLadder::resolve(null, null, true, true, 0, null, 11, null))->toBe(11)
+        ->and(EntrantCountLadder::resolve(null, null, true, true, 1, null, 0, null))->toBe(8)
+        // Two or more ready is enough to trust, even though it is a small field.
+        ->and(EntrantCountLadder::resolve(null, null, true, true, 2, 32, 11, null))->toBe(2);
 });
 
 function boardAt(string $time): CarbonImmutable

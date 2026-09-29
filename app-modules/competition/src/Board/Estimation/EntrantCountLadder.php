@@ -8,8 +8,15 @@ namespace Konventix\Competition\Board\Estimation;
  * How many entrants a stage is estimated for (board design §5.1), in order:
  * the drawn field when the stage is drawn (the truth); the organizer's
  * override; for a later stage the previous stage's `advance_count`; for the
- * first stage the ready entrants once signup is closed, else `max_entrants`,
- * else the registered count, else eight.
+ * first stage the ready entrants once signup is closed *and* there are at
+ * least two of them, else `max_entrants`, else the registered count, else
+ * eight.
+ *
+ * The `ready >= 2` guard (final review, I2) keeps a check-in competition from
+ * estimating a zero-width stage between signup close and check-in opening,
+ * when `ready` (checked-in entrants) is genuinely zero but the field itself
+ * is not: `SignupField` counts only who has checked in, so "signup closed"
+ * alone is not yet "the field is known".
  */
 final class EntrantCountLadder
 {
@@ -37,7 +44,7 @@ final class EntrantCountLadder
             return $previousAdvanceCount ?? self::FALLBACK;
         }
 
-        if ($signupClosed) {
+        if ($signupClosed && $ready >= 2) {
             return $ready;
         }
 

@@ -20,9 +20,18 @@ use Konventix\Competition\Enums\MatchState;
  *   of its planned span from its start and `now + remaining share ×
  *   turnaround`, never before now while a match is open;
  * - **later waves** follow from there, laid through the pauses;
+ * - an **undrawn stage with no facts** (and not a closed leaderboard) is
+ *   laid from `max(anchor, now)` through the clock instead of keeping a
+ *   past anchor (final review, I1): only the live projection moves, since
+ *   before the event the anchor is already in the future;
  * - **calibration**: the map-weighted ratio of actual to planned turnaround
  *   over the finished waves, clamped to [0.5, 2.5], scales everything not
- *   yet finished; `calibrate: false` pins it to 1.
+ *   yet finished, *and* an unstarted stage's re-lay; the sums are inherited
+ *   from the stages before it in the same competition (spec §5.2, "per
+ *   competition"; final review, I4) — `$inherited` carries them in, the
+ *   projection's own `evidence` carries the running total back out for the
+ *   next stage; `calibrate: false` pins the factor this stage applies to 1,
+ *   but its own finished waves still count toward what later stages inherit.
  *
  * A stage without facts keeps its estimate. The plan is never rewritten.
  * Pure.
@@ -43,9 +52,10 @@ final class StageReconciler
         CarbonImmutable $now,
         bool $calibrate,
         ?CarbonImmutable $leaderboardClosedAt = null,
+        CalibrationEvidence $inherited = new CalibrationEvidence(0.0, 0.0),
     ): StageProjection {
         if ($estimate->isLeaderboard) {
-            return $this->leaderboard($estimate, $now, $leaderboardClosedAt);
+            return $this->leaderboard($estimate, $now, $leaderboardClosedAt, $inherited);
         }
 
         $byKey = [];
@@ -59,11 +69,12 @@ final class StageReconciler
         $waves = $estimate->waves();
 
         if ($byKey === [] || $waves === []) {
-            return $this->asPlanned($estimate);
+            return $this->asPlanned($estimate, $clock, $now, $calibrate, $inherited);
         }
 
         $finished = $this->finishedWaves($waves, $byKey, $estimate->plannedStartsAt);
-        $factor = $calibrate ? $this->calibration($waves, $finished, $clock) : 1.0;
+        $evidence = $inherited->plus($this->evidenceOf($waves, $finished, $clock));
+        $factor = $calibrate ? $evidence->factor(self::CALIBRATION_MIN, self::CALIBRATION_MAX) : 1.0;
 
         $rounds = [];
         $cursor = $estimate->plannedStartsAt;
@@ -133,29 +144,47 @@ final class StageReconciler
             lastResultAt: $lastResultAt,
             playableSince: $playableSince,
             done: count($finished) === count($waves),
+            evidence: $evidence,
         );
     }
 
-    private function leaderboard(StageEstimate $estimate, CarbonImmutable $now, ?CarbonImmutable $closedAt): StageProjection
+    private function leaderboard(StageEstimate $estimate, CarbonImmutable $now, ?CarbonImmutable $closedAt, CalibrationEvidence $inherited): StageProjection
     {
         $end = $closedAt
             ?? ($now > $estimate->plannedStartsAt && $now > $estimate->plannedEndsAt ? $now : $estimate->plannedEndsAt);
 
-        return new StageProjection($estimate, [], $estimate->plannedStartsAt, $end, 1.0, null, null, $closedAt !== null);
+        return new StageProjection($estimate, [], $estimate->plannedStartsAt, $end, 1.0, null, null, $closedAt !== null, $inherited);
     }
 
-    private function asPlanned(StageEstimate $estimate): StageProjection
+    /**
+     * A stage with no facts to reconcile against (undrawn, or every match
+     * still a bye): live from `max(plannedStartsAt, now)` through the clock,
+     * scaled by the factor inherited from the competition's earlier stages
+     * (final review, I1 + I4). Before the event `now` is behind the anchor
+     * and nothing moves; only once the event is running can an idle stage
+     * be caught up to the present.
+     */
+    private function asPlanned(StageEstimate $estimate, ProgressClock $clock, CarbonImmutable $now, bool $calibrate, CalibrationEvidence $inherited): StageProjection
     {
-        $rounds = array_map(
-            static fn (RoundEstimate $round): ProjectedRound => new ProjectedRound(
-                $round, $round->plannedStartsAt, $round->plannedEndsAt, null, null, false, false,
-            ),
-            $estimate->rounds,
-        );
+        $factor = $calibrate ? $inherited->factor(self::CALIBRATION_MIN, self::CALIBRATION_MAX) : 1.0;
+        $start = $clock->startAt($now > $estimate->plannedStartsAt ? $now : $estimate->plannedStartsAt);
 
-        return new StageProjection(
-            $estimate, $rounds, $estimate->plannedStartsAt, $estimate->plannedEndsAt, 1.0, null, null, false,
-        );
+        $rounds = [];
+        $cursor = $start;
+
+        foreach ($estimate->waves() as $waveRounds) {
+            $span = count($waveRounds) > 0 ? max(array_map(static fn (RoundEstimate $round): int => $round->span(), $waveRounds)) : 0;
+            $waveStart = $clock->startAt($cursor);
+            $waveEnd = $clock->advance($waveStart, $span * $factor);
+
+            foreach ($waveRounds as $round) {
+                $rounds[] = new ProjectedRound($round, $waveStart, $waveEnd, null, null, false, false);
+            }
+
+            $cursor = $waveEnd;
+        }
+
+        return new StageProjection($estimate, $rounds, $start, $cursor, $factor, null, null, false, $inherited);
     }
 
     /**
@@ -186,10 +215,15 @@ final class StageReconciler
     }
 
     /**
+     * This stage's own contribution to the competition's calibration
+     * evidence (final review, I4): the map-weighted sum of actual over
+     * planned turnaround across its own finished waves, unclamped — clamping
+     * happens once, after a later stage's evidence is inherited and added.
+     *
      * @param  array<int, list<RoundEstimate>>  $waves
      * @param  array<int, array{0: CarbonImmutable, 1: CarbonImmutable}>  $finished
      */
-    private function calibration(array $waves, array $finished, ProgressClock $clock): float
+    private function evidenceOf(array $waves, array $finished, ProgressClock $clock): CalibrationEvidence
     {
         $weighted = 0.0;
         $weights = 0.0;
@@ -207,11 +241,7 @@ final class StageReconciler
             $weights += $weight;
         }
 
-        if ($weights <= 0.0) {
-            return 1.0;
-        }
-
-        return max(self::CALIBRATION_MIN, min(self::CALIBRATION_MAX, $weighted / $weights));
+        return new CalibrationEvidence($weighted, $weights);
     }
 
     /**

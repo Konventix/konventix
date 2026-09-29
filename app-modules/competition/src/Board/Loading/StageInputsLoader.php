@@ -140,7 +140,14 @@ final class StageInputsLoader
         foreach ($matches as $match) {
             $matchSlots = $slots->get($match->id) ?? collect();
             $entrantIds = array_values(array_map(strval(...), $matchSlots->pluck('entrant_id')->filter()->all()));
-            $isBye = count($entrantIds) === 1 && $match->round === $firstRound[$match->bracket ?? ''];
+            // The "one side known in the first round" bye rule does not hold
+            // for a losers bracket: its round one is waiting for a drop-in
+            // from winners round one, still being played, so a single known
+            // side there is a real match in progress, not a bye (final
+            // review, M1).
+            $isBye = count($entrantIds) === 1
+                && $match->round === $firstRound[$match->bracket ?? '']
+                && ($match->bracket ?? '') !== 'losers';
 
             $cells[] = ['bracket' => $match->bracket, 'round' => $match->round, 'bye' => $isBye];
             $facts[] = new MatchFact(

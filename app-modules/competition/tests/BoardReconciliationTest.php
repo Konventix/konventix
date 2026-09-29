@@ -3,23 +3,33 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Konventix\Competition\Board\CompetitionTimeline;
 use Konventix\Competition\Board\Estimation\PauseWindow;
 use Konventix\Competition\Board\Estimation\ProgressClock;
 use Konventix\Competition\Board\Estimation\RoundShapeReader;
 use Konventix\Competition\Board\Estimation\StageEstimate;
 use Konventix\Competition\Board\Estimation\StageEstimator;
 use Konventix\Competition\Board\Estimation\StagePlanInput;
+use Konventix\Competition\Board\Loading\StageInputs;
 use Konventix\Competition\Board\Reconciliation\MatchFact;
 use Konventix\Competition\Board\Reconciliation\StageReconciler;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageFormat;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Stage;
 
 /*
  * Reconciliation (board design §5.2): SE of 8 at the default turnarounds —
  * round 1 18:00–19:05 (55+10), round 2 19:05–20:25 (65+15), final
  * 20:25–22:00 (75+20). Hand-derived expectations beside each assertion.
  */
+
+/** A bare in-memory stage, never persisted — `CompetitionTimeline::project()` is pure. */
+function reconStage(string $id): Stage
+{
+    return (new Stage)->forceFill(['id' => $id]);
+}
 
 function reconAt(string $time): CarbonImmutable
 {
@@ -63,6 +73,20 @@ function reconRoundOneDone(string $end): array
         reconFact('|2', MatchState::Pending),
         reconFact('|3', MatchState::Pending),
     ];
+}
+
+/** A single-round SE stage's `StageInputs`, undrawn (planned shapes), for the CompetitionTimeline tests below. */
+function reconStageInputs(string $id, int $entrants, StagePlanInput $plan, array $facts): StageInputs
+{
+    return new StageInputs(
+        stage: reconStage($id),
+        plan: $plan,
+        format: StageFormat::SingleElimination,
+        bestOf: 1,
+        shapes: app(RoundShapeReader::class)->planned(StageFormat::SingleElimination, [], $entrants),
+        facts: $facts,
+        entrantCount: $entrants,
+    );
 }
 
 it('keeps a stage that has not started on its estimate', function (): void {
@@ -155,4 +179,54 @@ it('calls a stage done when every round is finished, and a leaderboard when it i
     expect($done->done)->toBeTrue()
         ->and($done->projectedEndsAt->format('H:i'))->toBe('21:00')
         ->and($done->remainingReserveMinutes())->toBe(0);
+});
+
+it('lays an undrawn later stage from now when its anchor lies in the past (I1)', function (): void {
+    // Stage 1: a single SE-2 round (the final), plan 60+10, actual span
+    // 19:00–20:00 — exactly its planned turnaround, so calibration stays 1.0
+    // and does not confound this test.
+    $competition = new Competition(['starts_at' => reconAt('18:00')]);
+    $stage1 = reconStageInputs('stage-1', 2, new StagePlanInput(60, 10), [
+        reconFact('|1', MatchState::Finished, '19:00', '20:00'),
+    ]);
+    // Stage 2: undrawn — no facts at all — so its anchor is stage 1's actual
+    // end (20:00), two hours behind `now`.
+    $stage2 = reconStageInputs('stage-2', 8, new StagePlanInput(45, 10), []);
+
+    $result = app(CompetitionTimeline::class)->project(
+        $competition, [$stage1, $stage2], 30, new ProgressClock, reconAt('22:00'),
+    );
+
+    expect($result->stages[0]->projectedEndsAt->format('H:i'))->toBe('20:00')
+        ->and($result->stages[0]->done)->toBeTrue()
+        ->and($result->stages[0]->calibration)->toBe(1.0)
+        // The fix: stage 2 starts at `now` (22:00), not at its stale 20:00
+        // anchor.
+        ->and($result->stages[1]->projectedStartsAt->format('H:i'))->toBe('22:00');
+});
+
+it('inherits calibration evidence across a competition\'s stages (I4)', function (): void {
+    // Stage 1: a single SE-2 round, plan 60+10, actual span 19:00–21:00 —
+    // double its planned turnaround, so its own evidence is 1 map at ratio
+    // 2.0, clamped factor 2.0.
+    $competition = new Competition(['starts_at' => reconAt('18:00')]);
+    $stage1 = reconStageInputs('stage-1', 2, new StagePlanInput(60, 10), [
+        reconFact('|1', MatchState::Finished, '19:00', '21:00'),
+    ]);
+    // Stage 2: another SE-2 round, live since stage 1's end (21:00), nothing
+    // finished yet of its own — its own evidence is empty, so it must
+    // inherit stage 1's factor rather than starting back at 1.0.
+    $stage2 = reconStageInputs('stage-2', 2, new StagePlanInput(60, 10), [
+        reconFact('|1', MatchState::Live, '21:00'),
+    ]);
+
+    $result = app(CompetitionTimeline::class)->project(
+        $competition, [$stage1, $stage2], 30, new ProgressClock, reconAt('21:00'),
+    );
+
+    expect($result->stages[0]->calibration)->toBe(2.0)
+        ->and($result->stages[1]->calibration)->toBe(2.0)
+        // Span 60+10=70 × 2.0 = 140 minutes from the 21:00 start: 23:20 —
+        // ahead of the live projection (21:00 + 0.5 × 60 × 2.0 = 60 min).
+        ->and($result->stages[1]->rounds[0]->projectedEndsAt->format('H:i'))->toBe('23:20');
 });

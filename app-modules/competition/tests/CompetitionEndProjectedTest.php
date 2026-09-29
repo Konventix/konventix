@@ -139,3 +139,30 @@ it('estimates a later stage without an advance count from the previous stage\'s 
         ->and($result->stages[0]->estimate->entrantCount)->toBe(12)
         ->and($result->stages[1]->estimate->entrantCount)->toBe(12);
 });
+
+/*
+ * Final review, I3: a competition with no `starts_at` and no event start
+ * anchors its timeline to `now`, which moves every time it is computed — the
+ * board is right to render that, but announcing it would tell Agenda an end
+ * that is never the same twice.
+ */
+it('announces nothing for a competition with no start and no event start', function (): void {
+    $this->withBrand();
+    Event::fake([CompetitionEndProjected::class]);
+
+    $competition = Competition::factory()->create([
+        'status' => CompetitionStatus::Published,
+        'starts_at' => null,
+        'max_entrants' => null,
+        'discipline_id' => Discipline::factory()->create(['avg_match_minutes' => 30])->id,
+    ]);
+    $stage = Stage::factory()->create(['competition_id' => $competition->id]);
+    app(EnsureStagePlan::class)->handle($stage);
+
+    $result = app(CompetitionTimeline::class)->for($competition);
+    expect($result->anchoredAtNow)->toBeTrue();
+
+    expect(app(AnnounceProjectedEnd::class)->handle($competition->refresh()))->toBeFalse();
+
+    Event::assertNotDispatched(CompetitionEndProjected::class);
+});
