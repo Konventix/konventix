@@ -13,6 +13,7 @@ use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Enums\BlockStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Models\Stage;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
@@ -103,6 +104,22 @@ it('renders the rows of an event nobody has told it the times of, without slack'
         ->and($board->rows[0]->slackMinutes)->toBeNull()
         ->and($board->rows[0]->slackState)->toBeNull()
         ->and($board->timezone)->toBeNull();
+});
+
+it('caps the window at 14 days when the event runs absurdly long', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    projectionHalfDoneGroups($eventId);
+    // A typo'd year (2926 for 2026) once asked the demand slicer for
+    // ~16 million boxes and took the worker down with it.
+    EventSummary::withoutBrandScope()->where('brand_id', $brand->getKey())->where('event_id', $eventId)
+        ->update(['ends_at' => '2926-11-22 18:00:00']);
+
+    $board = app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, CarbonImmutable::parse('2026-11-20 20:00', 'UTC'));
+
+    expect($board->startsAt)->toBe('2026-11-20T09:00:00+00:00')
+        ->and($board->endsAt)->toBe('2026-12-04T09:00:00+00:00')
+        ->and($board->demand)->toHaveCount(14 * 48);
 });
 
 it('caches per event and box, and forgets every box at once', function (): void {

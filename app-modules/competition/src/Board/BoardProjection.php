@@ -51,6 +51,8 @@ use Konventix\Competition\Models\ScoreEntry;
  */
 final class BoardProjection
 {
+    private const int MAX_WINDOW_DAYS = 14;
+
     public function __construct(
         private readonly StageInputsLoader $loader,
         private readonly CompetitionTimeline $timeline,
@@ -503,7 +505,10 @@ final class BoardProjection
 
         $start = $eventStart ?? ($starts === [] ? $now : min($starts));
         $end = $eventEnd ?? ($ends === [] ? $now->addDay() : max($ends));
+        $end = $end > $start ? $end : $start->addDay();
 
-        return [$start, $end > $start ? $end : $start->addDay()];
+        // A typo'd end year must not ask the demand slicer for millions of
+        // boxes; no event the board serves runs longer than this.
+        return [$start, min($end, $start->addDays(self::MAX_WINDOW_DAYS))];
     }
 }
