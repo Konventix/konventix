@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+use Konventix\Competition\Actions\AdvanceBracket;
+use Konventix\Competition\Actions\CalculateStandings;
+use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\RecordMatchResult;
+use Konventix\Competition\Actions\SeedStage;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\StageEntrySource;
+use Konventix\Competition\Exceptions\StageDrawRefusedException;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Seeding\PreviousStageField;
+use Konventix\Competition\Seeding\StageCompletion;
+
+/** Plays every open match of a stage, slot 1 winning 1:0, and computes its standings. */
+function multiStagePlayOut(Stage $stage): void
+{
+    foreach (CompetitionMatch::withoutBrandScope()->where('stage_id', $stage->id)->orderBy('round')->orderBy('position')->get() as $match) {
+        if ($match->state === MatchState::Finished) {
+            continue;
+        }
+
+        $sides = competitionSidesOf($match);
+
+        if (count($sides) < 2) {
+            continue;
+        }
+
+        $settled = app(RecordMatchResult::class)->handle($match, [$sides[1] => 1, $sides[2] => 0], $sides[1]);
+        // `RecordMatchResult` records; moving the winner on is `AdvanceBracket`'s
+        // (the desk's settle path runs both, `SettlesAMatch`).
+        app(AdvanceBracket::class)->handle($settled);
+    }
+
+    app(CalculateStandings::class)->handle($stage->refresh());
+}
+
+/** A group stage of eight (two groups of four) and single-elimination playoffs of four behind it. */
+function multiStageCompetition(): array
+{
+    [$competition, $field] = competitionFieldWithRosters(8);
+    $groups = competitionGeneratedStage($competition, 'group_stage');
+    $groups->forceFill(['advance_count' => 4])->save();
+
+    $playoffs = Stage::factory()
+        ->entrySource(StageEntrySource::PreviousStage)
+        ->create(['competition_id' => $competition->id, 'sequence' => 2, 'name' => 'Playoffs']);
+
+    return [$competition, $groups, $playoffs, $field];
+}
+
+it('refuses to draw a later stage while the previous one is still being played', function (): void {
+    $this->withBrand();
+    [, , $playoffs] = multiStageCompetition();
+
+    expect(fn () => app(GenerateBracket::class)->handle($playoffs))
+        ->toThrow(StageDrawRefusedException::class, 'previous stage');
+});
+
+it('draws the second stage from the top advance_count of the first stage\'s standings', function (): void {
+    $this->withBrand();
+    [, $groups, $playoffs] = multiStageCompetition();
+    multiStagePlayOut($groups);
+
+    expect(app(StageCompletion::class)->isDone($groups->refresh()))->toBeTrue();
+
+    app(GenerateBracket::class)->handle($playoffs);
+
+    // Ruling T5: a group stage's round robin can genuinely tie three ways on
+    // both points and difference (a rock-paper-scissors cycle among the
+    // entrants who all lost to the group's winner), which a single
+    // field-wide sort by (placement, group) would let one group's tied tail
+    // crowd out the other group's turn. So `$expected` is derived the same
+    // way `PreviousStageField` is documented to draw a group stage: rank
+    // each group's own standings — placement, then points, then entrant_id —
+    // into a 1..n position, then interleave every group at each position
+    // (every group's 1st before any group's 2nd).
+    $expected = Standing::withoutBrandScope()
+        ->where('stage_id', $groups->id)
+        ->get(['entrant_id', 'group', 'placement', 'points'])
+        ->groupBy('group')
+        ->flatMap(fn ($members, $group) => $members
+            ->sort(fn (Standing $a, Standing $b): int => [$a->placement, -$a->points, (string) $a->entrant_id]
+                <=> [$b->placement, -$b->points, (string) $b->entrant_id])
+            ->values()
+            ->map(fn (Standing $standing, int $index): array => [
+                'position' => $index + 1,
+                'group' => $group,
+                'entrant_id' => (string) $standing->entrant_id,
+            ]))
+        ->sortBy([['position', 'asc'], ['group', 'asc']])
+        ->pluck('entrant_id')
+        ->take(4)
+        ->values()
+        ->all();
+
+    $playoffs->refresh();
+
+    expect($playoffs->drawn_entrant_ids)->toBe($expected)
+        // Both groups' winners and runners-up: two of each group.
+        ->and(Standing::withoutBrandScope()->whereIn('entrant_id', $expected)->where('stage_id', $groups->id)
+            ->pluck('group')->countBy()->values()->all())->toBe([2, 2]);
+});
+
+it('breaks a group placement tie by points before falling back to entrant_id', function (): void {
+    $this->withBrand();
+    [$competition, $field] = competitionFieldWithRosters(4);
+
+    $previous = Stage::factory()->format('group_stage')->create([
+        'competition_id' => $competition->id,
+        'sequence' => 1,
+        'advance_count' => 2,
+    ]);
+
+    // A shape `CalculateStandings` itself never produces — its tie predicate
+    // requires points *and* difference to match — forced here to pin that
+    // `PreviousStageField` breaks a level `placement` by `points` before
+    // ever reaching `entrant_id`. Lower entrant_id, higher points: an
+    // entrant_id-first order would get this backwards.
+    $lowIdHighPoints = $field[0]->id < $field[1]->id ? $field[0] : $field[1];
+    $highIdLowPoints = $lowIdHighPoints->is($field[0]) ? $field[1] : $field[0];
+
+    Standing::create([
+        'competition_id' => $competition->id,
+        'stage_id' => $previous->id,
+        'entrant_id' => $highIdLowPoints->id,
+        'group' => 'group-A',
+        'placement' => 1,
+        'points' => 3,
+        'computed_at' => now(),
+    ]);
+    Standing::create([
+        'competition_id' => $competition->id,
+        'stage_id' => $previous->id,
+        'entrant_id' => $lowIdHighPoints->id,
+        'group' => 'group-A',
+        'placement' => 1,
+        'points' => 9,
+        'computed_at' => now(),
+    ]);
+
+    $playoffs = Stage::factory()
+        ->entrySource(StageEntrySource::PreviousStage)
+        ->create(['competition_id' => $competition->id, 'sequence' => 2]);
+
+    expect(app(PreviousStageField::class)->entrantIds($playoffs))
+        ->toBe([(string) $lowIdHighPoints->id, (string) $highIdLowPoints->id]);
+});
+
+it('refuses to seed a stage that takes its field from the previous stage', function (): void {
+    $this->withBrand();
+    [, , $playoffs] = multiStageCompetition();
+
+    expect(fn () => app(SeedStage::class)->handle($playoffs))
+        ->toThrow(StageDrawRefusedException::class, 'standings');
+});
+
+it('is not done while a swiss stage still has rounds to pair', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    $swiss = competitionGeneratedStage($competition, 'swiss');
+    multiStagePlayOut($swiss);
+
+    // Round one of three is played; rounds two and three are not paired yet.
+    expect(app(StageCompletion::class)->isDone($swiss->refresh()))->toBeFalse();
+});
+
+it('calls a leaderboard done only once it is closed', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4);
+    $board = Stage::factory()->leaderboard()->create(['competition_id' => $competition->id]);
+
+    expect(app(StageCompletion::class)->isDone($board))->toBeFalse();
+
+    $board->forceFill(['closed_at' => now()])->save();
+
+    expect(app(StageCompletion::class)->isDone($board->refresh()))->toBeTrue();
+});

@@ -46,6 +46,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property array<string, mixed>|null $settings
  * @property Carbon|null $generated_at
  * @property list<string>|null $drawn_entrant_ids the field the stage was drawn from; null while undrawn
+ * @property Carbon|null $closed_at when a leaderboard stage was closed by the organizer; null for every other format
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -60,7 +61,7 @@ class Stage extends Model
 
     protected $fillable = [
         'competition_id', 'name', 'format', 'sequence', 'entry_source',
-        'advance_count', 'settings', 'generated_at',
+        'advance_count', 'settings', 'generated_at', 'closed_at',
     ];
 
     public function isGenerated(): bool
@@ -127,6 +128,7 @@ class Stage extends Model
             'entry_source' => StageEntrySource::class,
             'advance_count' => 'integer',
             'generated_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
     }
 

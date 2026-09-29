@@ -9,9 +9,12 @@ use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
 use Konventix\Competition\Brackets\PlanWriter;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
+use Konventix\Competition\Seeding\StageCompletion;
 
 /**
  * Persists a stage's bracket from its format's plan (ADR-0019).
@@ -37,6 +40,8 @@ final class GenerateBracket
         private readonly FormatRegistry $formats,
         private readonly PlanWriter $writer,
         private readonly SignupField $field,
+        private readonly PreviousStageField $previousStageField,
+        private readonly StageCompletion $completion,
     ) {}
 
     public function handle(Stage $stage): BracketPlan
@@ -62,7 +67,9 @@ final class GenerateBracket
             // rules that decide it (design §6, §7.5) so that this and the
             // seed sources that *order* the same field cannot disagree about
             // who is in it.
-            $field = $this->field->entrantIds($stage);
+            $field = $stage->entry_source === StageEntrySource::PreviousStage
+                ? $this->previousStageField($stage)
+                : $this->field->entrantIds($stage);
 
             $plan = $generator->generate(
                 $field,
@@ -79,5 +86,26 @@ final class GenerateBracket
 
             return $plan;
         });
+    }
+
+    /**
+     * A later stage draws once the one before it is done (board design
+     * §9.3): every match settled and standings computed, or the leaderboard
+     * closed.
+     *
+     * @return list<string>
+     */
+    private function previousStageField(Stage $stage): array
+    {
+        $previous = $this->completion->previousOf($stage);
+
+        if ($previous === null || ! $this->completion->isDone($previous)) {
+            throw new StageDrawRefusedException(sprintf(
+                'Stage [%s] takes its field from the previous stage, which is not done yet: every match settled and standings calculated, or the leaderboard closed.',
+                $stage->id,
+            ));
+        }
+
+        return $this->previousStageField->entrantIds($stage);
     }
 }
