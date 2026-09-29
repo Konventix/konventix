@@ -363,6 +363,7 @@ design's §12 and why.
 | `CompetitionUnpublished` (0.9.1, #331; design §14) | An announced competition goes back to `Draft`. Only on a successful transition; a refused unpublish sends nothing | `competition_id`, `event_id`, `brand_id`, `unpublished_at` |
 | `CompetitionAnnounced` (0.9.1, #331) — **projection-only, backfill** | `competition:announce-competitions`, once per competition of every brand and every status, on demand. Not a lifecycle event and not auditable; only a read model may listen, and a replay changes nothing once every row is projected. Never a replay of `CompetitionPublished` | `competition_id`, `event_id`, `brand_id`, `name`, `slug`, `status`, `starts_at`, `announced` (`status` is not `draft` and `published_at` is set; `false` tells a consumer to forget the competition) |
 | `CompetitionRescheduled` | An announced competition's `starts_at` moves | `competition_id`, `event_id`, `brand_id`, `previous_starts_at`, `starts_at`, `at` |
+| `CompetitionEndProjected` (board design §8.3, #362) | A plan or pause write changes a published competition's projected end, and by `competition:board-tick` when reconciliation has moved it by more than 15 minutes since the last emission (`competitions.projected_ends_at_announced`). Not for drafts, finished or cancelled competitions | `competition_id`, `event_id`, `brand_id`, `planned_ends_at` (nullable), `projected_ends_at`, `at` |
 | `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `status`, `at` |
 | `SignupOpened` / `SignupClosed` (D-CMP-15) | Publish into an open window, reopen, or the window opening (`competition:signup-tick`, once per window); the organizer closes, or the tick once `signup_closes_at` passes | `competition_id`, `event_id`, `brand_id`, `entrant_count`, `at` |
 | `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`) |
@@ -405,6 +406,7 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 | `SocialIdentityLinked` / `SocialIdentityUnlinked` / `SocialIdentityAnnounced` / `AccountsMerged` | Identity | Maintains `competition_linked_identities`, the providers a person has linked, which a discipline's `requires_linked_provider` is checked against on entry and on every roster join (design §5.6). Global rather than per brand, and it stores no provider account id. It is ungated, because the events carry no brand and a brand switching the module on must find the links already there. `identity:announce-social-identities` backfills it. |
 | `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone and lifecycle state — which the public tournament pages resolve by and are gated on. Ungated. `event:replay-details --with-state` backfills it. |
 | `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), and since #330 by the ticket leg of the §5.1 gate: a holder named on a row that still stands may enter (D-CMP-05 as amended 2026-09-23). Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. Since #336 a holder that resolves to a tombstoned `ParticipantProfile` is written as `holder_user_id: null` instead — the backfill can no longer bring an erased person back into the door read model or the §5.1 gate's ticket leg. |
+| `AgendaItemPublished` / `AgendaItemRescheduled` / `AgendaItemCancelled` / `AgendaItemAnnounced` (#364) | Agenda | `Listeners\ProjectAgendaPause` projects a programme item flagged "pauses tournaments" into `competition_pauses` on `agenda_item_id` (board design §8.2): a publish or reschedule that carries both times and the flag upserts the pause; a cancel, a reschedule without the flag, or an unpublished announcement deletes it. Ungated — a brand that switches Competition on later finds its pauses already in place. Every write dispatches `BoardInputChanged` and, if the module is active for that brand, re-announces the event's projected ends via `AnnounceProjectedEnd::forEvent()`. `agenda:announce-items` backfills it. |
 | `MatchSessionLive` *(proposed)* | GameOps | The server is up and the handler has started the match; Competition moves the match to live and can show connection details. It is a lifecycle signal, not a result. |
 | `MatchResultReported` *(proposed)* | GameOps | The match handler observed a final score. Competition remains the owner of result state: it decides whether the reported score is recorded, held for review, or overridden. |
 | `MatchSessionFailed` *(proposed)* | GameOps | Provisioning or the handler failed; the match is flagged for the tournament desk rather than silently stalling. |
@@ -468,6 +470,21 @@ that brand as a consequence — every trigger it reacts to originates here — s
 enabling `game-ops` without `competition` gives a brand nothing.
 `CompetitionActivationTest` proves both hosts go quiet.
 
+## Surfaces
+
+**The competition board** (board design §117, ADR-0029) is
+`/admin/competitions/board`, on the operator console: `Gate::authorize()`
+against `ViewCompetitions` opens the page, its JSON refetch and the block
+modal's lazy tabs alike, and `ScopesToOperator` answers 404 for an event of
+another operator's brand or of a brand with `competition` off — there is no
+brand-area entry, because the operator console resolves no brand at all
+(ADR-0029). The board's own writes — the Plan tab's save and both drags
+(`BoardPlanController`) and the hand-entered pause editor
+(`BoardPauseController`) — sit behind `ManageSchedule` on their own
+controllers; adding or removing a stage (`CompetitionStageController`) stays
+behind `ManageCompetitions`, the same capability the competition form itself
+needs.
+
 ## Observability
 
 ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four
@@ -491,15 +508,26 @@ dispute by nothing else (design §8.4). Runbook:
 ## Personal data
 
 `src/Gdpr/CompetitionGdprHandler.php` exports team memberships, interest rows
-and their notes, linked providers, the result reports, score entries and
-match-history rows a person wrote. On erasure it **tombstones** the profile
+and their notes, linked providers, the result reports, score entries,
+match-history rows and calls to play (`play_calls`: stage, round, when — board
+design §9.4) a person wrote or issued. On erasure it **tombstones** the profile
 (#336: `anonymized_at` set, `display_name` → `'—'`, `username` → `null` —
 never a delete, since a deleted row let the `registration:announce-standing`
 and `admission:announce-ownership` backfills recreate it later), deletes the
 interest rows and the linked providers, and nulls the person's ULID on every
 row that must survive as the competition's history: score entries, reports,
-history, door presence and eligibility. Free text on a surviving row keeps
-its words (design §14).
+history, door presence, eligibility and `competition_play_calls.issued_by`
+(the call to play stays, the person who issued it does not). Free text on a
+surviving row keeps its words (design §14).
+
+The **cached board** (board design §9.4) is not a database row but holds a
+person's display name in its lens and in team or opponent names, so it is
+never stored beyond its five-minute TTL and is forgotten outright on erasure:
+`Actions\ForgetPerson::forever()` looks up every event the person holds a
+roster place in and calls `BoardCache::forget()` for each, clearing all three
+box sizes. The per-event gauge snapshot (`BoardCache::gaugeKey()`) holds only
+a competition's slug and slack minutes and a stalled-block count — no person
+— so it needs no erasure.
 
 Two paths tombstone a profile — this handler, and `Listeners\ForgetAnonymizedParticipant`
 on Identity's `UserAnonymized` — both through the shared

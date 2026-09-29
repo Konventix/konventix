@@ -9,11 +9,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Data\MyOrderData;
 use Konventix\Commerce\Data\MyOrderDetailData;
+use Konventix\Commerce\Documents\GiroCodeImage;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Settlement\PayLink;
+use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
 
 /**
  * The payer's own orders (ADR-0044) — reached from the account menu.
@@ -33,7 +36,12 @@ use Konventix\Commerce\Settlement\PayLink;
  */
 final class MyOrdersController
 {
-    public function __construct(private readonly PayLink $payLink) {}
+    public function __construct(
+        private readonly PayLink $payLink,
+        private readonly SettlementInstructions $instructions,
+        private readonly GiroCodeImage $giroCodes,
+        private readonly ResolveBrandTimezone $brandTimezone,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -109,6 +117,14 @@ final class MyOrdersController
             ->latest('created_at')
             ->first();
 
+        // ADR-0071 / spec §5: an order waiting for a transfer or a door
+        // payment says how to pay it — the page every deferred `start`
+        // lands on. Only the two instruction Data objects reach the page,
+        // never the settlement row.
+        $deferred = $model->pendingDeferredPayment();
+        $bankTransfer = $deferred === null ? null : $this->instructions->bankTransferFor($model);
+        $giroCode = $bankTransfer === null ? null : $this->instructions->giroCodeFor($bankTransfer);
+
         return Inertia::render('commerce/my/Show', [
             'order' => MyOrderDetailData::ofOrder(
                 $model,
@@ -116,7 +132,29 @@ final class MyOrdersController
                 $creditNotes,
                 $latestPayment,
                 $this->payLink->repayDueOnFor($model),
+                awaitingSettlementVia: $deferred?->provider,
+                bankTransfer: $bankTransfer,
+                giroCodeSvg: $giroCode === null ? null : $this->giroCodes->svg($giroCode),
+                onSite: $deferred === null ? null : $this->instructions->onSiteFor($model),
+                settlementOverdue: $deferred !== null && $this->isPastDueDay($model),
             )->toArray(),
         ]);
+    }
+
+    /**
+     * The transfer's due day has fully passed in the brand's own calendar
+     * — the rule of `PaymentWindow::endOfDueDay()` and
+     * `CommerceGauges::deferredOrderRows()` (today in the brand's zone >
+     * due day). The due day itself is not overdue. Display only: nothing
+     * here cancels or closes the order.
+     */
+    private function isPastDueDay(Order $order): bool
+    {
+        if ($order->settlement_due_on === null) {
+            return false;
+        }
+
+        return now($this->brandTimezone->handle($order->brand_id))->toDateString()
+            > $order->settlement_due_on->toDateString();
     }
 }

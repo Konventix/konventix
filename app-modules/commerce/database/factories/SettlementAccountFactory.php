@@ -39,6 +39,38 @@ class SettlementAccountFactory extends Factory
         ]);
     }
 
+    /**
+     * A live bank transfer row with valid details (ADR-0071 point 6).
+     * DE89370400440532013000 is the ISO 13616 textbook IBAN — its mod-97
+     * checksum holds.
+     */
+    public function bankTransfer(int $paymentWindowDays = 7): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'provider' => SettlementAccount::PROVIDER_BANK_TRANSFER,
+            'label' => 'Bank transfer',
+            'details' => [
+                'account_holder' => 'SXLAN e.V.',
+                'iban' => 'DE89370400440532013000',
+                'bic' => 'COBADEFFXXX',
+                'bank_name' => 'Commerzbank',
+                'payment_window_days' => $paymentWindowDays,
+            ],
+        ]);
+    }
+
+    /**
+     * A live pay-at-the-entrance row (ADR-0071).
+     */
+    public function onSite(?string $instructions = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'provider' => SettlementAccount::PROVIDER_ON_SITE,
+            'label' => 'On site',
+            'details' => ['instructions' => $instructions],
+        ]);
+    }
+
     public function disconnected(): static
     {
         return $this->state(fn (array $attributes): array => [

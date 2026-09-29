@@ -9,12 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Competition\Actions\CloseLeaderboardStage;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RegenerateBracket;
 use Konventix\Competition\Actions\ResetStage;
 use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\ScheduleRound;
 use Konventix\Competition\Actions\SeedStage;
+use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\ScheduleMatchData;
 use Konventix\Competition\Data\ScheduleRoundData;
 use Konventix\Competition\Data\SeedOrderData;
@@ -61,7 +63,7 @@ class TournamentDeskController
         Permission::ManageSchedule,
     ];
 
-    public function show(string $competition, TournamentDesk $desk): Response
+    public function show(Request $request, string $competition, TournamentDesk $desk): Response
     {
         abort_unless(Gate::any(array_map(fn (Permission $power): string => $power->value, self::DESK_POWERS)), 403);
 
@@ -71,7 +73,7 @@ class TournamentDeskController
         $this->ensureOperatorOwns($model->brand_id);
 
         return Inertia::render('admin/competitions/desk/Desk', [
-            'desk' => $desk->for($model),
+            'desk' => $desk->for($model, $request->string('stage')->toString() ?: null),
         ]);
     }
 
@@ -157,6 +159,18 @@ class TournamentDeskController
         return $this->done(trans_choice('{0} No matches scheduled.|{1} :count match scheduled.|[2,*] :count matches scheduled.', $moved));
     }
 
+    /** Close a leaderboard stage (board design §9.3). */
+    public function close(string $stage, CloseLeaderboardStage $close): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSchedule->value);
+
+        $model = $this->findStage($stage);
+
+        $this->attempt(fn () => $close->handle($model));
+
+        return $this->done(__('Leaderboard closed.'));
+    }
+
     /** One match's `scheduled_at` (D-CMP-21). */
     public function scheduleMatch(Request $request, string $match, ScheduleMatch $schedule): RedirectResponse
     {
@@ -176,6 +190,21 @@ class TournamentDeskController
         ));
 
         return $this->done(__('Match scheduled.'));
+    }
+
+    /** Start a match (board design §4.4) — idempotent, so a double click is harmless. */
+    public function start(Request $request, string $match, StartMatch $start): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSchedule->value);
+
+        /** @var CompetitionMatch $model */
+        $model = CompetitionMatch::withoutBrandScope()->findOrFail($match);
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        $this->attempt(fn () => $start->handle($model, $this->actorId($request)));
+
+        return $this->done(__('Match started.'));
     }
 
     private function findStage(string $stage): Stage

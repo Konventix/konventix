@@ -40,6 +40,16 @@ final class IllegalCompetitionStateTransitionException extends RuntimeException
     }
 
     /**
+     * A precondition on `finish` rather than `start` (board design §9.3):
+     * the transition itself is legal on the table, but a multi-stage
+     * competition's last stage is not done yet (ruling 1 of the board plan).
+     */
+    public static function forFinishPrecondition(string $competitionId, string $reason): self
+    {
+        return new self(sprintf('Competition [%s] cannot finish: %s', $competitionId, $reason));
+    }
+
+    /**
      * Signup reopened over a drawn bracket would take entries the bracket
      * never draws (design §4, §14; final review, part 1, I4).
      */

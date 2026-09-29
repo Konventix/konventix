@@ -76,19 +76,42 @@ export function taxNote(
 }
 
 /**
- * How and when what was bought arrives (#75). `settlesInstantly` is true
- * where the brand offers at least one hosted checkout account, false where
- * it settles by bank transfer only — the two cases differ in *when*, which
- * is exactly half of what has to be stated.
+ * How and when what was bought arrives (#75). `offersPayment` is true where
+ * the brand offers the payer at least one way to pay — a hosted checkout,
+ * a bank transfer or payment at the entrance (ADR-0071) — and false where
+ * it offers none and books payments by hand. The false case promises no
+ * bank details: none are sent then (#188).
  */
-export function fulfilmentNote(settlesInstantly: boolean): string {
-    return settlesInstantly
+export function fulfilmentNote(offersPayment: boolean): string {
+    return offersPayment
         ? trans(
-              'Delivery is by email: your order confirmation, and your ticket where the order contains one, are sent to your email address as soon as the payment is confirmed — usually within a few minutes.',
+              'Delivery is by email: your order confirmation, and your ticket where the order contains one, are sent to your email address once the payment is confirmed — within minutes for an online payment, once received for a bank transfer, and at the desk for a payment at the entrance.',
           )
         : trans(
-              'Delivery is by email: this organizer settles by bank transfer, so the payment details arrive with your order confirmation, and your ticket follows once the transfer has been received.',
+              'Delivery is by email: your order confirmation is sent to your email address. This organizer has not set up a way to pay online yet and will tell you how to pay; your ticket follows once the payment has been received.',
           );
+}
+
+/**
+ * What choosing a deferred provider means, said on the confirmation step
+ * before the binding order button (ADR-0071, §312j BGB transparency): the
+ * order is held, and no ticket exists until the money is booked. Null for
+ * every hosted provider.
+ */
+export function deferredSettlementNote(provider: string): string | null {
+    if (provider === 'bank_transfer') {
+        return trans(
+            'You pay by bank transfer: after ordering you get the bank details and the payment reference on your order page and by email. Your order is held; your ticket follows once the transfer has been received.',
+        );
+    }
+
+    if (provider === 'on_site') {
+        return trans(
+            'You pay at the entrance: your order is held until then, and your ticket is issued once you have paid at the desk.',
+        );
+    }
+
+    return null;
 }
 
 /**

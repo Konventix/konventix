@@ -1820,3 +1820,7 @@ draw, and the text says to put the check-ins back or withdraw the entrant.
 The three retirement Actions also re-read the entrant under the lock after
 the competition lock, so two concurrent submits send one `EntrantWithdrawn`,
 not two.
+
+### A stage is done, and multi-stage is built (2026-09-28, board #362)
+
+§7.3 left open what "the previous stage is done" means. Answer (board design §9.3, D-CMP-34): every match of the stage is `finished` or `cancelled` and `CalculateStandings` has run for it — a Swiss stage also has all its rounds paired — or, for a leaderboard, the organizer closed it (`CloseLeaderboardStage`, `competition_stages.closed_at`). A `previous_stage` stage draws the top `advance_count` of the preceding stage's standings (placement, then group); `advance_count` stays on the stage people advance out of. Such a stage is not seeded by `SeedStage`, because `entrants.seed` is competition-wide. `FinishCompetition` refuses while a multi-stage competition's last stage is not done; it is not automatic, because an automatic finish would lock the desk out of correcting the final.

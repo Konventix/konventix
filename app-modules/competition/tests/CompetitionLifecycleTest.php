@@ -7,12 +7,15 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Konventix\Competition\Actions\CancelCompetition;
 use Konventix\Competition\Actions\CloseSignup;
+use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Actions\FinishCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\PublishCompetition;
 use Konventix\Competition\Actions\ReopenSignup;
 use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Actions\UnpublishCompetition;
+use Konventix\Competition\Actions\UpdateCompetition;
+use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Events\CompetitionCancelled;
@@ -24,6 +27,7 @@ use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Events\SignupOpened;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 
@@ -44,6 +48,25 @@ function lifecycleTestGeneratedStage(Competition $competition): Stage
         'competition_id' => $competition->getKey(),
         'generated_at' => now(),
     ]);
+}
+
+/**
+ * A draft competition with an undrawn single-elimination stage of eight (no
+ * entrants yet, no max), from 18:00: 65 + 80 + 95 minutes projects to 22:00
+ * (the fixture `CompetitionEndProjectedTest.php` pins). `EnsureStagePlan`
+ * gives the stage the plan row `CompetitionTimeline` reads.
+ */
+function lifecycleTestCompetitionWithStage(): Competition
+{
+    $competition = Competition::factory()->status(CompetitionStatus::Draft)->create([
+        'starts_at' => '2026-11-20 18:00:00',
+        'max_entrants' => null,
+        'discipline_id' => Discipline::factory()->create(['avg_match_minutes' => 30])->id,
+    ]);
+    $stage = Stage::factory()->create(['competition_id' => $competition->id]);
+    app(EnsureStagePlan::class)->handle($stage);
+
+    return $competition;
 }
 
 it('names exactly the transitions design §4 draws', function (): void {
@@ -165,6 +188,126 @@ it('announces nothing when an unpublish is refused', function (): void {
 
     expect($competition->refresh()->status)->toBe(CompetitionStatus::SignupClosed);
     Event::assertNotDispatched(CompetitionUnpublished::class);
+});
+
+/*
+ * Final review, I1: the first publish is the moment a scheduled
+ * competition's end can reach Agenda — before this fix, `AnnounceProjectedEnd`
+ * refused a draft and `PublishCompetition` announced nothing, so the block
+ * stayed open-ended until some other write happened to re-announce it.
+ * Events run for real here (only `SignupOpened` is faked) so Agenda's own
+ * listener, `ProjectProgrammeCompetition`, really creates and fills
+ * `agenda_competitions` — the read model `ProgrammeCompetitionEndTest.php`
+ * owns, reached here only through the raw table (ADR-0004: no module
+ * imports another's model, tests included).
+ */
+it('publishing a scheduled competition announces its projected end into Agenda\'s row', function (): void {
+    $this->withBrand();
+    Event::fake([SignupOpened::class]);
+
+    $competition = lifecycleTestCompetitionWithStage();
+
+    app(PublishCompetition::class)->handle($competition);
+
+    expect($competition->refresh()->projected_ends_at_announced?->toIso8601String())
+        ->toBe('2026-11-20T22:00:00+00:00');
+
+    $row = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    expect($row)->not->toBeNull()
+        ->and(CarbonImmutable::parse($row->ends_at)->utc()->toIso8601String())
+        ->toBe('2026-11-20T22:00:00+00:00');
+});
+
+it('clears the projected end marker on unpublish, and republishing restores Agenda\'s end', function (): void {
+    $this->withBrand();
+    Event::fake([SignupOpened::class]);
+
+    $competition = lifecycleTestCompetitionWithStage();
+
+    app(PublishCompetition::class)->handle($competition);
+    expect($competition->refresh()->projected_ends_at_announced)->not->toBeNull();
+
+    app(UnpublishCompetition::class)->handle($competition);
+    expect($competition->refresh()->projected_ends_at_announced)->toBeNull()
+        ->and(DB::table('agenda_competitions')->where('competition_id', $competition->id)->exists())->toBeFalse();
+
+    app(PublishCompetition::class)->handle($competition->refresh());
+
+    expect($competition->refresh()->projected_ends_at_announced?->toIso8601String())
+        ->toBe('2026-11-20T22:00:00+00:00');
+
+    $row = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    expect($row)->not->toBeNull()
+        ->and(CarbonImmutable::parse($row->ends_at)->utc()->toIso8601String())
+        ->toBe('2026-11-20T22:00:00+00:00');
+});
+
+it('competition:announce-competitions restores a projected end Agenda\'s row lost', function (): void {
+    $this->withBrand();
+    Event::fake([SignupOpened::class]);
+
+    $competition = lifecycleTestCompetitionWithStage();
+    app(PublishCompetition::class)->handle($competition);
+
+    DB::table('agenda_competitions')->where('competition_id', $competition->id)->update(['ends_at' => null]);
+    expect(DB::table('agenda_competitions')->where('competition_id', $competition->id)->value('ends_at'))->toBeNull();
+
+    $this->artisan('competition:announce-competitions')->assertSuccessful();
+
+    $endsAt = DB::table('agenda_competitions')->where('competition_id', $competition->id)->value('ends_at');
+    expect($endsAt)->not->toBeNull()
+        ->and(CarbonImmutable::parse($endsAt)->utc()->toIso8601String())->toBe('2026-11-20T22:00:00+00:00');
+});
+
+/*
+ * Provider-order regression (final review, carried from the slice 3 final
+ * review): P3's re-announce and P8's stale-end guard both react to
+ * `CompetitionRescheduled`, but from two different modules' listeners —
+ * `php artisan event:list` currently orders Agenda's
+ * `ProjectProgrammeCompetition::handleRescheduled` before Competition's own
+ * `RefreshBoard::handle` for this event, and that order is exactly what keeps
+ * this correct: Agenda's row already carries the new `starts_at` by the time
+ * `RefreshBoard` computes and re-announces the fresh end, so P8's guard in
+ * `handleEndProjected` compares the fresh end against the *new* start, not
+ * the stale one. Reversed, the fresh end would read as earlier than Agenda's
+ * still-old start and get silently dropped, leaving the row's end far in the
+ * future instead of the fresh one the move provoked.
+ *
+ * Fired for real, through the actual registered listeners — not staged by
+ * hand with two bare `event()` calls the way the tests above pin P3/P8 — and
+ * moving the start *earlier* rather than later past the stored end, the
+ * direction the carried item named as untested.
+ */
+it('moving a competition\'s start earlier re-announces a fresh end through the real listeners, not a stale one', function (): void {
+    $this->withBrand();
+    Event::fake([SignupOpened::class]);
+
+    $competition = lifecycleTestCompetitionWithStage();
+    app(PublishCompetition::class)->handle($competition);
+    $competition->refresh();
+
+    $before = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    expect(CarbonImmutable::parse($before->starts_at)->utc()->toIso8601String())->toBe('2026-11-20T18:00:00+00:00')
+        ->and(CarbonImmutable::parse($before->ends_at)->utc()->toIso8601String())->toBe('2026-11-20T22:00:00+00:00');
+
+    $data = CompetitionData::validateAndCreate(competitionAdminPayload(
+        $competition->event_id,
+        (string) $competition->discipline_id,
+        ['maxEntrants' => null, 'startsAt' => '2026-11-20T14:00:00+00:00'],
+    ));
+
+    app(UpdateCompetition::class)->handle($competition, $data);
+
+    $row = DB::table('agenda_competitions')->where('competition_id', $competition->id)->first();
+    $startsAt = CarbonImmutable::parse($row->starts_at)->utc();
+    $endsAt = CarbonImmutable::parse($row->ends_at)->utc();
+
+    expect($startsAt->toIso8601String())->toBe('2026-11-20T14:00:00+00:00')
+        ->and($endsAt->greaterThanOrEqualTo($startsAt))->toBeTrue()
+        // The fresh end the earlier start provokes (14:00 + the same 4h the
+        // fixture's docblock names), not a stale one left over from before
+        // the move.
+        ->and($endsAt->toIso8601String())->toBe('2026-11-20T18:00:00+00:00');
 });
 
 it('carries the competition slug on CompetitionPublished', function (): void {

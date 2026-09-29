@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Konventix\Agenda\Database\Factories\AgendaItemFactory;
+use Konventix\Agenda\Enums\CompetitionPauseFlag;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -46,6 +47,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property CarbonImmutable|null $ends_at
  * @property string|null $location_note
  * @property string|null $speaker
+ * @property CompetitionPauseFlag|null $competition_pause
+ * @property string|null $competition_pause_factor
  * @property ItemState $state
  * @property string|null $cancelled_reason
  * @property CarbonImmutable|null $created_at
@@ -70,6 +73,8 @@ class AgendaItem extends Model
         'ends_at',
         'location_note',
         'speaker',
+        'competition_pause',
+        'competition_pause_factor',
         'state',
         'cancelled_reason',
     ];
@@ -103,6 +108,14 @@ class AgendaItem extends Model
         return $this->belongsTo(Location::class);
     }
 
+    /** The factor as a float for the event payload, null unless the item slows tournaments. */
+    public function competitionPauseFactor(): ?float
+    {
+        return $this->competition_pause === CompetitionPauseFlag::Slow && $this->competition_pause_factor !== null
+            ? (float) $this->competition_pause_factor
+            : null;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -111,6 +124,8 @@ class AgendaItem extends Model
         return [
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
+            'competition_pause' => CompetitionPauseFlag::class,
+            'competition_pause_factor' => 'decimal:2',
             'state' => ItemState::class,
         ];
     }

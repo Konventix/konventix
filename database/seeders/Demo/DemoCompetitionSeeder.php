@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace Database\Seeders\Demo;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\CloseSignup;
+use Konventix\Competition\Actions\CreatePause;
+use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Actions\EnterCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\StartCompetition;
+use Konventix\Competition\Data\PauseData;
+use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
@@ -62,6 +69,9 @@ final class DemoCompetitionSeeder
         private readonly CalculateStandings $calculateStandings,
         private readonly CloseSignup $closeSignup,
         private readonly StartCompetition $startCompetition,
+        private readonly EnsureStagePlan $plans,
+        private readonly CreatePause $createPause,
+        private readonly AddStage $addStage,
     ) {}
 
     /**
@@ -144,6 +154,8 @@ final class DemoCompetitionSeeder
         if ($side !== null) {
             $this->scheduleRound($side, $event, round: 1, at: 16);
         }
+
+        $this->seedBoard($event, $discipline->getKey(), $field);
     }
 
     /**
@@ -158,6 +170,7 @@ final class DemoCompetitionSeeder
         string $name,
         string $slug,
         Collection $players,
+        string $format = 'single_elimination',
     ): ?Stage {
         $competition = Competition::factory()
             ->forEvent($event->getKey())
@@ -180,7 +193,7 @@ final class DemoCompetitionSeeder
         // the transitions — and their guards — the product walks.
         $competition = $this->closeSignup->handle($competition);
 
-        $stage = Stage::factory()->format('single_elimination')->create([
+        $stage = Stage::factory()->format($format)->create([
             'competition_id' => $competition->getKey(),
             'name' => 'Playoffs',
         ]);
@@ -190,6 +203,68 @@ final class DemoCompetitionSeeder
         $this->startCompetition->handle($competition->refresh());
 
         return $stage;
+    }
+
+    /**
+     * What the competition board needs to have something to say (board
+     * design §11): a night slow pause and two stop pauses, a group stage
+     * into single-elimination playoffs with group A played out, a double
+     * elimination bracket, a leaderboard, overlapping rosters (the same
+     * field everywhere), and a plan row for every seeded stage.
+     *
+     * @param  Collection<int, string>  $field
+     */
+    private function seedBoard(Event $event, string $disciplineId, Collection $field): void
+    {
+        $opening = CarbonImmutable::instance($event->startsAtInstant());
+        $eventId = (string) $event->getKey();
+
+        foreach ([
+            ['Opening', $opening->addHours(1), $opening->addHours(2), 'stop', null],
+            ['Quiz', $opening->addHours(26), $opening->addHours(27), 'stop', null],
+            ['Night', $opening->addHours(8), $opening->addHours(15), 'slow', 0.3],
+        ] as [$label, $from, $to, $kind, $factor]) {
+            try {
+                $this->createPause->handle($event->brand_id, $eventId, PauseData::from([
+                    'label' => $label,
+                    'startsAt' => $from->toIso8601String(),
+                    'endsAt' => $to->toIso8601String(),
+                    'kind' => $kind,
+                    'slowFactor' => $factor,
+                ]));
+            } catch (BoardWriteRefusedException) {
+                // A seeded event that is already over takes no pauses.
+            }
+        }
+
+        $groups = $this->seedBracket($event, $disciplineId, 'Group Cup', Str::slug($event->slug.'-group-cup'), $field, 'group_stage');
+
+        if ($groups !== null) {
+            foreach (CompetitionMatch::withoutBrandScope()->where('brand_id', $event->brand_id)->where('stage_id', $groups->id)->where('bracket', 'group-A')->get() as $match) {
+                $sides = MatchSlot::withoutBrandScope()->where('brand_id', $event->brand_id)->where('competition_match_id', $match->id)->orderBy('position')->pluck('entrant_id')->all();
+                $this->recordResult->handle($match, [$sides[0] => 1, $sides[1] => 0], $sides[0]);
+            }
+
+            $this->addStage->handle(
+                Competition::withoutBrandScope()->where('brand_id', $event->brand_id)->findOrFail($groups->competition_id),
+                StageData::from(['name' => 'Playoffs', 'format' => 'single_elimination', 'entrySource' => 'previous_stage', 'advanceCount' => 4]),
+            );
+        }
+
+        $this->seedBracket($event, $disciplineId, 'Double Trouble', Str::slug($event->slug.'-double-trouble'), $field, 'double_elimination');
+
+        $leaderboard = Competition::factory()->forEvent($event->getKey())->create([
+            'discipline_id' => $disciplineId,
+            'name' => 'Time Trial',
+            'slug' => Str::slug($event->slug.'-time-trial'),
+        ]);
+        Stage::factory()->leaderboard()->create(['competition_id' => $leaderboard->getKey(), 'name' => 'Leaderboard']);
+
+        Stage::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->whereIn('competition_id', Competition::withoutBrandScope()->where('brand_id', $event->brand_id)->where('event_id', $eventId)->select('id'))
+            ->get()
+            ->each(fn (Stage $stage) => $this->plans->handle($stage));
     }
 
     /**

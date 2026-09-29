@@ -3120,12 +3120,67 @@
       "id": 59
     },
     {
+      "type": "stat",
+      "title": "Calls to play (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 12,
+        "y": 118
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_competition_calls_to_play_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Calls to play the desk sent from the competition board (board design §7.4, §8.5). One per call, not per message.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 60
+    },
+    {
       "type": "timeseries",
       "title": "Open disputes by brand",
       "gridPos": {
         "w": 8,
         "h": 8,
-        "x": 12,
+        "x": 16,
         "y": 118
       },
       "targets": [
@@ -3171,7 +3226,7 @@
           "sort": "desc"
         }
       },
-      "id": 60
+      "id": 61
     },
     {
       "type": "timeseries",
@@ -3226,7 +3281,7 @@
           "sort": "desc"
         }
       },
-      "id": 61
+      "id": 62
     },
     {
       "type": "timeseries",
@@ -3281,7 +3336,7 @@
           "sort": "desc"
         }
       },
-      "id": 62
+      "id": 63
     },
     {
       "type": "timeseries",
@@ -3335,16 +3390,184 @@
           "sort": "desc"
         }
       },
-      "id": 63
+      "id": 64
     },
     {
-      "id": 64,
+      "type": "timeseries",
+      "title": "Calls to play per hour by brand",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 134
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand) (increase(konventix_competition_calls_to_play_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 65
+    },
+    {
+      "type": "stat",
+      "title": "Stalled stages",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 134
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_competition_stages_stalled{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Board blocks with open matches and no result for 1.5 turnarounds outside pauses (competition board §5.3). KonventixCompetitionStagesStalled fires after 45 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 66
+    },
+    {
+      "type": "timeseries",
+      "title": "Slack per running competition",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 12,
+        "y": 134
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "konventix_competition_slack_minutes{job=\"$release\", namespace=\"$namespace\"}",
+          "legendFormat": "{{brand}} {{competition}}",
+          "range": true
+        }
+      ],
+      "description": "Minutes to the deadline (must finish by, else the event end) after the projected end. Below zero the competition will run late (competition board §5.3).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 67
+    },
+    {
+      "id": 68,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 134,
+        "y": 142,
         "w": 24,
         "h": 1
       },
@@ -3357,7 +3580,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 135
+        "y": 143
       },
       "targets": [
         {
@@ -3402,7 +3625,7 @@
           "sort": "desc"
         }
       },
-      "id": 65
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3411,7 +3634,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 135
+        "y": 143
       },
       "targets": [
         {
@@ -3456,7 +3679,7 @@
           "sort": "desc"
         }
       },
-      "id": 66
+      "id": 70
     },
     {
       "type": "timeseries",
@@ -3465,7 +3688,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 143
+        "y": 151
       },
       "targets": [
         {
@@ -3510,7 +3733,7 @@
           "sort": "desc"
         }
       },
-      "id": 67
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -3519,7 +3742,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 143
+        "y": 151
       },
       "targets": [
         {
@@ -3564,16 +3787,16 @@
           "sort": "desc"
         }
       },
-      "id": 68
+      "id": 72
     },
     {
-      "id": 69,
+      "id": 73,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 151,
+        "y": 159,
         "w": 24,
         "h": 1
       },
@@ -3586,7 +3809,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 152
+        "y": 160
       },
       "targets": [
         {
@@ -3640,7 +3863,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 70
+      "id": 74
     },
     {
       "type": "stat",
@@ -3649,7 +3872,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 152
+        "y": 160
       },
       "targets": [
         {
@@ -3699,7 +3922,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 71
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3708,7 +3931,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 152
+        "y": 160
       },
       "targets": [
         {
@@ -3753,7 +3976,7 @@
           "sort": "desc"
         }
       },
-      "id": 72
+      "id": 76
     }
   ]
 }

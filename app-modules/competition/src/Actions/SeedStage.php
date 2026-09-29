@@ -7,6 +7,8 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
+use Konventix\Competition\Enums\StageEntrySource;
+use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\SeedSource;
@@ -56,6 +58,13 @@ final class SeedStage
     public function handle(Stage $stage, ?SeedSource $source = null): array
     {
         return DB::transaction(function () use ($stage, $source): array {
+            if ($stage->entry_source === StageEntrySource::PreviousStage) {
+                throw new StageDrawRefusedException(sprintf(
+                    'Stage [%s] is seeded by the previous stage\'s standings; it has no seed order of its own.',
+                    $stage->id,
+                ));
+            }
+
             $this->guardDrawIsOpen($stage->competition_id);
             $this->guardNoRecordedResult($stage);
 

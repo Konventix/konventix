@@ -21,8 +21,13 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Competition\Http\Controllers\Admin\BoardCallController;
+use Konventix\Competition\Http\Controllers\Admin\BoardController;
+use Konventix\Competition\Http\Controllers\Admin\BoardPauseController;
+use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
 use Konventix\Competition\Http\Controllers\Admin\DeskResultController;
 use Konventix\Competition\Http\Controllers\Admin\DisciplineAdminController;
 use Konventix\Competition\Http\Controllers\Admin\EntrantAdminController;
@@ -34,6 +39,21 @@ Route::post('/disciplines', [DisciplineAdminController::class, 'store'])->name('
 Route::get('/disciplines/{discipline}/edit', [DisciplineAdminController::class, 'edit'])->name('admin.disciplines.edit');
 Route::put('/disciplines/{discipline}', [DisciplineAdminController::class, 'update'])->name('admin.disciplines.update');
 
+// The competition board (board design §7): the page, its JSON refetch and
+// the block modal's lazy tabs. Literal segments before `{competition}`.
+Route::get('/competitions/board', [BoardController::class, 'show'])->name('admin.competitions.board');
+Route::get('/competitions/board/data', [BoardController::class, 'data'])->name('admin.competitions.board-data');
+Route::get('/competition-stages/{stage}/board', [BoardController::class, 'stage'])->name('admin.competition-stages.board');
+
+// The board's plan and pause writes (board design §7.3, §7.4): the Plan
+// tab's save and both drags, and the hand-entered pause editor.
+// `ManageSchedule`.
+Route::put('/competition-stages/{stage}/plan', [BoardPlanController::class, 'update'])->name('admin.competition-stages.plan');
+Route::post('/competition-stages/{stage}/call-to-play', [BoardCallController::class, 'store'])->name('admin.competition-stages.call-to-play');
+Route::post('/competition-pauses', [BoardPauseController::class, 'store'])->name('admin.competition-pauses.store');
+Route::put('/competition-pauses/{pause}', [BoardPauseController::class, 'update'])->name('admin.competition-pauses.update');
+Route::delete('/competition-pauses/{pause}', [BoardPauseController::class, 'destroy'])->name('admin.competition-pauses.destroy');
+
 // Competitions (design §9) and their lifecycle (§4).
 Route::get('/competitions', [CompetitionAdminController::class, 'index'])->name('admin.competitions.index');
 Route::get('/competitions/create', [CompetitionAdminController::class, 'create'])->name('admin.competitions.create');
@@ -41,6 +61,13 @@ Route::post('/competitions', [CompetitionAdminController::class, 'store'])->name
 Route::get('/competitions/{competition}/edit', [CompetitionAdminController::class, 'edit'])->name('admin.competitions.edit');
 Route::put('/competitions/{competition}', [CompetitionAdminController::class, 'update'])->name('admin.competitions.update');
 Route::post('/competitions/{competition}/transition', [CompetitionAdminController::class, 'transition'])->name('admin.competitions.transition');
+
+// A competition's stages (board design §9.3): add behind the last, remove an
+// undrawn later one.
+Route::post('/competitions/{competition}/stages', [CompetitionStageController::class, 'store'])
+    ->name('admin.competitions.stages.store');
+Route::delete('/competition-stages/{stage}', [CompetitionStageController::class, 'destroy'])
+    ->name('admin.competition-stages.destroy');
 
 /*
  * The field of one competition (design §5.2, §5.4, §5.5): §5.4's prompt for
@@ -112,8 +139,12 @@ Route::post('/competition-stages/{stage}/reset', [TournamentDeskController::clas
     ->name('admin.competition-stages.reset');
 Route::post('/competition-stages/{stage}/schedule-round', [TournamentDeskController::class, 'scheduleRound'])
     ->name('admin.competition-stages.schedule-round');
+Route::post('/competition-stages/{stage}/close', [TournamentDeskController::class, 'close'])
+    ->name('admin.competition-stages.close');
 Route::put('/competition-matches/{match}/schedule', [TournamentDeskController::class, 'scheduleMatch'])
     ->name('admin.competition-matches.schedule');
+Route::post('/competition-matches/{match}/start', [TournamentDeskController::class, 'start'])
+    ->name('admin.competition-matches.start');
 
 Route::post('/competition-matches/{match}/record', [DeskResultController::class, 'record'])
     ->name('admin.competition-matches.record');

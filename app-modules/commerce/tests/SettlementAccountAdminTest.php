@@ -9,6 +9,7 @@ use Konventix\Commerce\Events\SettlementAccountConnected;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\StripeSettings;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
@@ -172,7 +173,7 @@ it('lists a brand\'s live accounts with offered flags and remaining connectable 
             ->where('brands.0.accounts.0.provider', 'mollie')
             ->where('brands.0.accounts.0.offered', true)
             ->where('brands.0.accounts.1.provider', 'unzer')
-            ->where('brands.0.connectableProviders', ['stripe']));
+            ->where('brands.0.connectableProviders', ['stripe', 'bank_transfer', 'on_site']));
 });
 
 it('still offers the remaining providers once one is connected', function (): void {
@@ -188,7 +189,7 @@ it('still offers the remaining providers once one is connected', function (): vo
         ->get('http://admin.settlement.test/admin/settlement-accounts')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('brands.0.connectableProviders', ['stripe', 'unzer']));
+            ->where('brands.0.connectableProviders', ['stripe', 'unzer', 'bank_transfer', 'on_site']));
 });
 
 /*
@@ -851,4 +852,160 @@ it('refuses a settlement account or commerce settings for a brand outside the co
     $this->actingAs($admin)
         ->put("http://admin.settlement.test/admin/brands/{$foreign->getKey()}/commerce-settings", ['reversalRepaymentDays' => 14])
         ->assertNotFound();
+});
+
+/*
+ * ADR-0071 point 1/6: bank transfer and pay at the entrance are switched on
+ * by connecting their row and off by disconnecting it; the bank details are
+ * validated here and read nowhere but in this console.
+ */
+it('connects bank transfer with validated, normalised details and emits the contract event', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    Event::fake([SettlementAccountConnected::class]);
+
+    $this->actingAs($admin)
+        ->post('http://admin.settlement.test/admin/settlement-accounts/bank-transfer', [
+            'brandId' => $brand->id,
+            'checkoutLabel' => '',
+            'accountHolder' => 'SXLAN e.V.',
+            'iban' => 'de89 3704 0044 0532 0130 00',
+            'bic' => 'cobadeffxxx',
+            'bankName' => 'Commerzbank',
+            'paymentWindowDays' => 10,
+        ])
+        ->assertRedirect();
+
+    $account = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->sole();
+
+    expect($account->provider)->toBe('bank_transfer')
+        ->and($account->checkout_label)->toBeNull()
+        ->and($account->details)->toBe([
+            'account_holder' => 'SXLAN e.V.',
+            'iban' => 'DE89370400440532013000',
+            'bic' => 'COBADEFFXXX',
+            'bank_name' => 'Commerzbank',
+            'payment_window_days' => 10,
+        ]);
+    Event::assertDispatched(SettlementAccountConnected::class, fn (SettlementAccountConnected $e): bool => $e->provider === 'bank_transfer');
+});
+
+it('refuses an IBAN whose checksum fails and connects nothing', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+
+    $this->actingAs($admin)
+        ->from('http://admin.settlement.test/admin/settlement-accounts')
+        ->post('http://admin.settlement.test/admin/settlement-accounts/bank-transfer', [
+            'brandId' => $brand->id,
+            'accountHolder' => 'SXLAN e.V.',
+            'iban' => 'DE89370400440532013001',
+            'bankName' => 'Commerzbank',
+            'paymentWindowDays' => 7,
+        ])
+        ->assertSessionHasErrors('iban');
+
+    expect(SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->exists())->toBeFalse();
+});
+
+it('connects pay at the entrance with its optional sentence and caps it at 500 characters', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+
+    $this->actingAs($admin)
+        ->from('http://admin.settlement.test/admin/settlement-accounts')
+        ->post('http://admin.settlement.test/admin/settlement-accounts/on-site', [
+            'brandId' => $brand->id,
+            'instructions' => str_repeat('x', 501),
+        ])
+        ->assertSessionHasErrors('instructions');
+
+    $this->actingAs($admin)
+        ->post('http://admin.settlement.test/admin/settlement-accounts/on-site', [
+            'brandId' => $brand->id,
+            'checkoutLabel' => 'Abendkasse',
+            'instructions' => 'Kasse im Foyer',
+        ])
+        ->assertRedirect();
+
+    $account = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->sole();
+    expect($account->provider)->toBe('on_site')
+        ->and($account->checkout_label)->toBe('Abendkasse')
+        ->and($account->details)->toBe(['instructions' => 'Kasse im Foyer']);
+});
+
+it('refuses a deferred provider for a brand outside the console scope', function (): void {
+    [$admin] = settlementAdminOperator();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'dd-foreign']);
+
+    $this->actingAs($admin)
+        ->from('http://admin.settlement.test/admin/settlement-accounts')
+        ->post('http://admin.settlement.test/admin/settlement-accounts/on-site', ['brandId' => $foreign->getKey()])
+        ->assertSessionHasErrors('brandId');
+
+    expect(SettlementAccount::withoutBrandScope()->where('brand_id', $foreign->getKey())->exists())->toBeFalse();
+});
+
+it('shows a deferred row\'s details in the console', function (): void {
+    [$admin] = settlementAdminOperator();
+    SettlementAccount::factory()->bankTransfer(10)->create();
+
+    $this->actingAs($admin)
+        ->get('http://admin.settlement.test/admin/settlement-accounts')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands.0.accounts.0.provider', 'bank_transfer')
+            ->where('brands.0.accounts.0.details.iban', 'DE89370400440532013000')
+            ->where('brands.0.accounts.0.details.paymentWindowDays', 10));
+});
+
+it('corrects the bank details in place, and only on a row the console may see', function (): void {
+    [$admin] = settlementAdminOperator();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+
+    $this->actingAs($admin)
+        ->put("http://admin.settlement.test/admin/settlement-accounts/{$account->id}/details", [
+            'accountHolder' => 'SXLAN e.V.',
+            'iban' => 'GB82 WEST 1234 5698 7654 32',
+            'bic' => null,
+            'bankName' => 'Westminster',
+            'paymentWindowDays' => 14,
+        ])
+        ->assertRedirect();
+
+    expect($account->fresh()->details)->toMatchArray(['iban' => 'GB82WEST12345698765432', 'bic' => null, 'payment_window_days' => 14]);
+
+    $foreignBrand = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'dd-foreign-2']);
+    $foreign = SettlementAccount::factory()->onSite()->create(['brand_id' => $foreignBrand->getKey()]);
+
+    $this->actingAs($admin)
+        ->put("http://admin.settlement.test/admin/settlement-accounts/{$foreign->id}/details", ['instructions' => 'x'])
+        ->assertNotFound();
+});
+
+it('has no details to edit on a PSP row', function (): void {
+    [$admin] = settlementAdminOperator();
+    $mollie = SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+
+    $this->actingAs($admin)
+        ->put("http://admin.settlement.test/admin/settlement-accounts/{$mollie->id}/details", ['instructions' => 'x'])
+        ->assertNotFound();
+});
+
+it('stops offering a deferred provider at checkout once its row is disconnected', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    $account = SettlementAccount::factory()->onSite()->create();
+
+    expect(app(OfferedSettlementAccounts::class)->forBrand($brand->id)->pluck('provider')->all())->toBe(['on_site']);
+
+    $this->actingAs($admin)
+        ->post("http://admin.settlement.test/admin/settlement-accounts/{$account->id}/disconnect")
+        ->assertRedirect();
+
+    expect(app(OfferedSettlementAccounts::class)->forBrand($brand->id))->toHaveCount(0);
+});
+
+it('403s the deferred connect routes without the manage capability', function (): void {
+    [$admin, $brand] = settlementAdminOperator(['platform.access-admin']);
+
+    $this->actingAs($admin)
+        ->post('http://admin.settlement.test/admin/settlement-accounts/on-site', ['brandId' => $brand->id])
+        ->assertForbidden();
 });

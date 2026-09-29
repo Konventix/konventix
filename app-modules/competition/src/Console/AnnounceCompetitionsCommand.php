@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Models\Competition;
 
 /**
@@ -26,6 +27,14 @@ use Konventix\Competition\Models\Competition;
  * brand scope would otherwise read nothing and report success. There is no
  * module gate either, for the same reason as the identity precedent: only
  * projections listen, and each decides for itself whether it is gated.
+ *
+ * Since #364 (final review, I1): a published competition whose
+ * `projected_ends_at_announced` is set also gets `CompetitionEndProjected`
+ * re-emitted, straight from that column and bypassing
+ * `AnnounceProjectedEnd`'s de-dupe — the one documented way to restate an
+ * end Agenda's row lost (a publish before this fix existed, or a listener
+ * failure after the marker was committed). `handleEndProjected` is
+ * idempotent, so restating an end that already matches changes nothing.
  */
 final class AnnounceCompetitionsCommand extends Command
 {
@@ -43,6 +52,9 @@ final class AnnounceCompetitionsCommand extends Command
             ->chunkById($chunk, function (Collection $competitions) use (&$announced): void {
                 /** @var Competition $competition */
                 foreach ($competitions as $competition) {
+                    $isAnnounced = $competition->status !== CompetitionStatus::Draft
+                        && $competition->published_at !== null;
+
                     event(new CompetitionAnnounced(
                         competitionId: $competition->id,
                         eventId: $competition->event_id,
@@ -51,9 +63,19 @@ final class AnnounceCompetitionsCommand extends Command
                         slug: $competition->slug,
                         status: $competition->status->value,
                         startsAt: $competition->starts_at?->toIso8601String(),
-                        announced: $competition->status !== CompetitionStatus::Draft
-                            && $competition->published_at !== null,
+                        announced: $isAnnounced,
                     ));
+
+                    if ($isAnnounced && $competition->projected_ends_at_announced !== null) {
+                        event(new CompetitionEndProjected(
+                            competitionId: $competition->id,
+                            eventId: $competition->event_id,
+                            brandId: $competition->brand_id,
+                            plannedEndsAt: null,
+                            projectedEndsAt: $competition->projected_ends_at_announced->toIso8601String(),
+                            at: now()->toIso8601String(),
+                        ));
+                    }
 
                     $announced++;
                 }

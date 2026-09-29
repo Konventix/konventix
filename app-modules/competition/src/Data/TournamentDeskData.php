@@ -33,6 +33,7 @@ final class TournamentDeskData extends Data
      * @param  array<int, DeskDisputeData>  $disputes
      * @param  array<int, DeskStandingData>  $standings
      * @param  array<int, DeskScoreEntryData>  $queue
+     * @param  array<int, DeskStageData>  $stages
      */
     public function __construct(
         public readonly string $competitionId,
@@ -66,5 +67,9 @@ final class TournamentDeskData extends Data
         #[DataCollectionOf(DeskScoreEntryData::class)]
         public readonly array $queue,
         public readonly DeskPowersData $powers,
+
+        /** @var array<int, DeskStageData> every stage of the competition, in sequence order */
+        #[DataCollectionOf(DeskStageData::class)]
+        public readonly array $stages = [],
     ) {}
 }

@@ -14,8 +14,10 @@ use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Events\OrderLineReversed;
 use Konventix\Commerce\Events\OrderLineSettled;
+use Konventix\Commerce\Events\OrderLineSettlementDeferred;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
@@ -81,6 +83,8 @@ use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
 use Konventix\Registration\Listeners\PruneEntryConditionAssertions;
 use Konventix\Registration\Listeners\RecordCartHoldOnLinePlaced;
+use Konventix\Registration\Listeners\RecordDeferredSettlementOnOrderLineSettlementDeferred;
+use Konventix\Registration\Listeners\RecordDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Registration\Listeners\RecordDoorVerification;
 use Konventix\Registration\Listeners\RecordPaymentOnOrderLineSettled;
 use Konventix\Registration\Listeners\RecordPaymentOnOrderPaid;
@@ -164,6 +168,12 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // ADR-0047 point 4 (Task 11): the counterpart for a cart order,
         // whose lines `OrderPaid` alone cannot tell apart.
         Event::listen(OrderLineSettled::class, RecordPaymentOnOrderLineSettled::class);
+
+        // ADR-0071 point 3: the payer chose to settle later. The registration
+        // holds its place unconfirmed and says so for Resources; the per-line
+        // twin is a cart order's, exactly as with `OrderLineSettled`.
+        Event::listen(OrderSettlementDeferred::class, RecordDeferredSettlementOnOrderSettlementDeferred::class);
+        Event::listen(OrderLineSettlementDeferred::class, RecordDeferredSettlementOnOrderLineSettlementDeferred::class);
 
         // ADR-0057 point 5: a settled payment that left again revives the
         // receivable — `payment_status` back to pending — while the seat and

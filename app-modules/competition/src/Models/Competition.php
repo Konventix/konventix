@@ -51,6 +51,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $signup_closes_at
  * @property Carbon|null $signup_opened_at when `SignupOpened` last went out; written by the lifecycle Actions only
  * @property Carbon|null $starts_at
+ * @property Carbon|null $must_finish_by the organizer's hard end (board design §4.3); null means the event's end
+ * @property Carbon|null $projected_ends_at_announced the last projected end told outside through `CompetitionEndProjected` (§8.3)
  * @property Carbon|null $published_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -66,7 +68,7 @@ class Competition extends Model
         // No `status`: the lifecycle Actions are its only writer, through
         // `TransitionsCompetitionStatus` and `forceFill()` (final review, M7).
         'discipline_id', 'event_id', 'name', 'slug', 'description', 'rules',
-        'max_entrants', 'signup_opens_at', 'signup_closes_at', 'starts_at', 'published_at',
+        'max_entrants', 'signup_opens_at', 'signup_closes_at', 'starts_at', 'must_finish_by', 'published_at',
         'check_in_mode', 'check_in_opens_minutes_before', 'requires_event_check_in',
         'result_submission_mode', 'proof_policy',
     ];
@@ -196,6 +198,8 @@ class Competition extends Model
             'signup_closes_at' => 'datetime',
             'signup_opened_at' => 'datetime',
             'starts_at' => 'datetime',
+            'must_finish_by' => 'datetime',
+            'projected_ends_at_announced' => 'datetime',
             'published_at' => 'datetime',
         ];
     }

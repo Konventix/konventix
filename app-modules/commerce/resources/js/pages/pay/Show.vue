@@ -4,7 +4,9 @@ import {
     CheckCircle2,
     Clock3,
     CreditCard,
+    Landmark,
     RotateCcw,
+    Store,
     XCircle,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -14,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
+import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
 
 /**
@@ -52,7 +55,9 @@ type Props = {
      * #131 — the moment this order's payment window closes, ISO-8601.
      * Sixty minutes from placement on a brand that offers a hosted
      * checkout; null on one that settles by bank transfer, where a transfer
-     * takes as long as it takes and nothing sweeps the order.
+     * takes as long as it takes and nothing sweeps the order. On an order
+     * awaiting a transfer it is the end of the due day — shown, never
+     * enforced (ADR-0071 point 7) — so it is not worded as a hold then.
      */
     holdUntil: string | null;
     payable: boolean;
@@ -63,6 +68,15 @@ type Props = {
      * from the newest final reversal. Null for every other status.
      */
     repayDueOn: string | null;
+    /**
+     * #358: `bank_transfer` or `on_site` while the order awaits a deferred
+     * settlement, null otherwise. Such an order is held without a clock and
+     * stays payable past its due day, so neither the hold notice nor the
+     * provider banner is true of it.
+     */
+    awaitingSettlementVia: string | null;
+    /** The transfer's due day (a calendar date), null at the entrance. */
+    settlementDueOn: string | null;
 };
 
 const props = defineProps<Props>();
@@ -106,8 +120,14 @@ const paid = computed(() => props.order.status === 'paid');
  * and the page must say why it is asking a second time.
  */
 const reversed = computed(() => props.order.status === 'payment_reversed');
+const awaitingVia = computed(() => props.awaitingSettlementVia);
+// A pending transfer or door payment waits for a person, not for a
+// provider's webhook (ADR-0071): the banner below would be false for it.
 const awaitingConfirmation = computed(
-    () => !paid.value && props.paymentStatus === 'pending',
+    () =>
+        !paid.value &&
+        props.paymentStatus === 'pending' &&
+        awaitingVia.value === null,
 );
 const lastAttemptFailed = computed(
     () =>
@@ -224,7 +244,7 @@ const lastAttemptFailed = computed(
             </div>
 
             <p
-                v-if="props.payable && holdUntilLabel"
+                v-if="props.payable && holdUntilLabel && awaitingVia === null"
                 role="status"
                 class="text-sm text-text-muted"
             >
@@ -235,6 +255,44 @@ const lastAttemptFailed = computed(
                     )
                 }}
             </p>
+
+            <!--
+                #358: an order awaiting a transfer or a door payment has a due
+                day at most, never a release — it stays payable past it
+                (ADR-0071 point 7). The full instructions live on the order
+                page.
+            -->
+            <div
+                v-if="props.payable && awaitingVia !== null"
+                role="status"
+                class="flex flex-col gap-2 rounded-md border border-border bg-surface p-4 text-sm text-text-muted"
+            >
+                <span
+                    v-if="awaitingVia === 'bank_transfer'"
+                    class="flex items-center gap-2"
+                >
+                    <Landmark class="size-4" />
+                    <span>
+                        {{ $t('Bank transfer (prepayment)') }}
+                        <template v-if="props.settlementDueOn">
+                            — {{ $t('Pay by') }}
+                            <time :datetime="props.settlementDueOn">{{
+                                formatCalendarDate(props.settlementDueOn)
+                            }}</time>
+                        </template>
+                    </span>
+                </span>
+                <span v-else class="flex items-center gap-2">
+                    <Store class="size-4" />
+                    <span>{{ $t('Pay at the entrance') }}</span>
+                </span>
+                <Link
+                    :href="showMyOrder(props.order.id).url"
+                    class="text-text underline underline-offset-4"
+                >
+                    {{ $t('See how to pay on your order page') }}
+                </Link>
+            </div>
 
             <p
                 v-if="!props.payable"

@@ -30,6 +30,7 @@ use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
@@ -38,6 +39,7 @@ use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
+use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
@@ -51,6 +53,7 @@ use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
+use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
 use Konventix\Commerce\Metrics\CommerceGauges;
 use Konventix\Commerce\Metrics\CommerceMetrics;
@@ -62,12 +65,14 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
+use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
+use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -281,6 +286,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // before this.
         Event::listen(OrderPaid::class, IssueInvoiceOnOrderPaid::class);
 
+        // Spec §5.1, ruling A1: an open invoice the payer already holds,
+        // paid by this payment, confirmed to the payer. MUST stay directly
+        // after IssueInvoiceOnOrderPaid: the dispatcher calls listeners in
+        // registration order, and this one reads the snapshot
+        // MarkInvoicePaid has just written (it emits no event of its own).
+        Event::listen(OrderPaid::class, SendPaymentReceivedMailOnOrderPaid::class);
+
+        // ADR-0071 point 5: a bank transfer start issues its Rechnung at
+        // placement (the invoice number is the payment reference) and the
+        // payer is told how to pay — both off Commerce's own event.
+        Event::listen(OrderSettlementDeferred::class, ConfirmDeferredSettlementOnOrderSettlementDeferred::class);
+
         // ADR-0048 point 3: the module that owns an event owns its mail —
         // a cart checkout's own confirmation, a failed payment explained to
         // the payer, and the shop manager told about both a sold-out
@@ -339,6 +356,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $registry->register(SettlementAccount::PROVIDER_STRIPE, StripeSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_MOLLIE, MollieSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_UNZER, UnzerSettlementAdapter::class);
+
+            // ADR-0071: payer-selectable, booked by a person — no PSP, no
+            // webhook, never in `CommerceMetrics::WEBHOOK_PROVIDERS`.
+            $registry->register(SettlementAccount::PROVIDER_BANK_TRANSFER, BankTransferSettlementAdapter::class);
+            $registry->register(SettlementAccount::PROVIDER_ON_SITE, OnSiteSettlementAdapter::class);
 
             return $registry;
         });
@@ -742,6 +764,315 @@ class CommerceServiceProvider extends ModuleServiceProvider
             ],
         ));
 
+        // ADR-0071 point 5, spec §5.1: how to pay by transfer — the text
+        // block is the accessible form (ADR-0055 point 3), the PDF and the
+        // GiroCode ride as attachments. Contractual: no topic, no opt-out.
+        // `SendSettlementInstructions` sends it.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.order-confirmation-bank-transfer',
+            subjects: [
+                'de' => 'Deine Bestellung {{ $orderNumberShort }} – so bezahlst du per Überweisung',
+                'en' => 'Your order {{ $orderNumberShort }} – how to pay by bank transfer',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>vielen Dank für deine Bestellung <strong>{{ $orderNumberShort }}</strong>.
+                    Sie ist vorgemerkt. Bitte überweise den Betrag auf dieses Konto:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Zahlbar bis</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    <p>Gib bitte genau diesen Verwendungszweck an, damit wir deine Zahlung
+                    zuordnen können.</p>
+                    @if ($giroCodeAttached)
+                    <p>Im Anhang findest du einen GiroCode (girocode.svg), den deine
+                    Banking-App scannen kann.</p>
+                    @endif
+                    @if ($invoiceNumber)
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt dieser Mail bei.</p>
+                    @endif
+                    <p>Dein Ticket bekommst du, sobald die Überweisung bei uns eingegangen ist.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>thank you for your order <strong>{{ $orderNumberShort }}</strong>.
+                    It is held for you. Please transfer the amount to this account:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Pay by</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Payment reference</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    <p>Please quote exactly this payment reference so we can match your
+                    payment.</p>
+                    @if ($giroCodeAttached)
+                    <p>The attached GiroCode (girocode.svg) can be scanned by your banking
+                    app.</p>
+                    @endif
+                    @if ($invoiceNumber)
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached.</p>
+                    @endif
+                    <p>Your ticket follows once the transfer has reached us.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'accountHolder' => 'SXLAN e.V.',
+                'iban' => 'DE89 3704 0044 0532 0130 00',
+                'bic' => 'COBADEFFXXX',
+                'bankName' => 'Commerzbank',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'dueOn' => '08.10.2026',
+                'purpose' => 'KVX-2026-00042',
+                'invoiceNumber' => 'KVX-2026-00042',
+                'giroCodeAttached' => true,
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // ADR-0071 point 7: the payment reminder, sent only when a person
+        // clicks (#359's console) — the same block as the confirmation.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.payment-reminder',
+            subjects: [
+                'de' => 'Erinnerung: Zahlung zu Bestellung {{ $orderNumberShort }} noch offen',
+                'en' => 'Reminder: payment for order {{ $orderNumberShort }} still open',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>zu deiner Bestellung <strong>{{ $orderNumberShort }}</strong> haben wir noch
+                    keinen Zahlungseingang gefunden. Falls du schon überwiesen hast, kannst du
+                    diese Mail ignorieren. Sonst überweise den Betrag bitte auf dieses Konto:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Zahlbar bis</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @if ($invoiceNumber)
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt noch einmal bei.</p>
+                    @endif
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>we have not yet received the payment for your order
+                    <strong>{{ $orderNumberShort }}</strong>. If you have already transferred it,
+                    please ignore this mail. Otherwise please transfer the amount to this account:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $accountHolder }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $iban }}</strong></td></tr>
+                    @if ($bic)
+                    <tr><td>BIC</td><td>{{ $bic }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankName }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $amount }} {{ $currency }}</strong></td></tr>
+                    @if ($dueOn)
+                    <tr><td>Pay by</td><td><strong>{{ $dueOn }}</strong></td></tr>
+                    @endif
+                    <tr><td>Payment reference</td><td><strong>{{ $purpose }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @if ($invoiceNumber)
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached again.</p>
+                    @endif
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'accountHolder' => 'SXLAN e.V.',
+                'iban' => 'DE89 3704 0044 0532 0130 00',
+                'bic' => null,
+                'bankName' => 'Commerzbank',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'dueOn' => '08.10.2026',
+                'purpose' => 'KVX-2026-00042',
+                'invoiceNumber' => null,
+                'giroCodeAttached' => true,
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // Spec §5.2: pay at the entrance — the amount and the reference to
+        // give at the desk. No ticket and no invoice exist yet, and the
+        // template names neither. Contractual, no topic.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.order-confirmation-on-site',
+            subjects: [
+                'de' => 'Deine Bestellung {{ $orderNumberShort }} – Zahlung am Eingang',
+                'en' => 'Your order {{ $orderNumberShort }} – pay at the entrance',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>vielen Dank für deine Bestellung <strong>{{ $orderNumberShort }}</strong>.
+                    Sie ist vorgemerkt; du bezahlst am Eingang
+                    <strong>{{ $amount }} {{ $currency }}</strong>.</p>
+                    <p>Nenn an der Kasse deine Bestellnummer <strong>{{ $reference }}</strong>.</p>
+                    @if ($instructions)
+                    <p>{{ $instructions }}</p>
+                    @endif
+                    <p>Dein Ticket bekommst du, sobald du am Eingang bezahlt hast.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>thank you for your order <strong>{{ $orderNumberShort }}</strong>.
+                    It is held for you; you pay <strong>{{ $amount }} {{ $currency }}</strong>
+                    at the entrance.</p>
+                    <p>Give your order number <strong>{{ $reference }}</strong> at the desk.</p>
+                    @if ($instructions)
+                    <p>{{ $instructions }}</p>
+                    @endif
+                    <p>Your ticket is issued once you have paid at the entrance.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'reference' => 'A1B2C3D4',
+                'instructions' => 'Kasse im Foyer, ab 16 Uhr.',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
+        // Spec §5.1, ruling A1: an open invoice the payer already holds,
+        // now paid — by transfer, or by card or at the door after a switch
+        // (`SendPaymentReceivedMailOnOrderPaid`). Contractual, no topic.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.payment-received',
+            subjects: [
+                'de' => 'Zahlung zu Bestellung {{ $orderNumberShort }} eingegangen',
+                'en' => 'Payment for order {{ $orderNumberShort }} received',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>deine Zahlung über <strong>{{ $amount }} {{ $currency }}</strong> zur
+                    Bestellung <strong>{{ $orderNumberShort }}</strong> ist am
+                    <strong>{{ $receivedOn }}</strong> bei uns eingegangen
+                    ({{ $paidVia }}). Vielen Dank!</p>
+                    @if ($invoiceNumber)
+                    <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> ist damit bezahlt.</p>
+                    @endif
+                    <p>Enthält deine Bestellung ein Ticket, bekommst du es gleich in einer
+                    eigenen Mail.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>your payment of <strong>{{ $amount }} {{ $currency }}</strong> for order
+                    <strong>{{ $orderNumberShort }}</strong> reached us on
+                    <strong>{{ $receivedOn }}</strong> ({{ $paidVia }}). Thank you!</p>
+                    @if ($invoiceNumber)
+                    <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is now paid.</p>
+                    @endif
+                    <p>If your order includes a ticket, it follows in a separate mail.</p>
+                    <p><a href="{{ $orderUrl }}">View order</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'amount' => '119.00',
+                'currency' => 'EUR',
+                'receivedOn' => '02.10.2026',
+                'paidVia' => 'Überweisung (Vorkasse)',
+                'invoiceNumber' => 'KVX-2026-00042',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+            ],
+        ));
+
         // ADR-0048 point 3: a failed attempt explained to the payer, with a
         // link back to wherever they can try again
         // (`SendPaymentFailedMailOnPaymentFailed`).
@@ -791,9 +1122,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0057 point 8: money that had settled left again, explained to
         // the payer with the deadline of point 4 and the link back to paying
         // (`SendPaymentReversedMailOnPaymentReversed`). `reasonDe`/`reasonEn`
-        // arrive as finished sentences, so this template branches on nothing
-        // — the raw bank or network code never reaches the payer, because
+        // arrive as finished sentences, so this template never branches on
+        // the reason — the raw bank or network code never reaches the payer, because
         // "the mail informs, it does not accuse".
+        // The bank details appear when the brand offers transfer (ADR-0071
+        // point 6, #188). That is the one `@if ($bankTransfer)` branch here
+        // and in `commerce.payment-reversed-manual`: whether a brand offers
+        // transfer is a fact of the brand, not a second kind of reversal, so
+        // it does not earn a key variant of its own (two keys would become
+        // four). The reference is the order reference, never the paid
+        // invoice of the payment that left (`openInvoiceOf()`).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.payment-reversed',
             subjects: [
@@ -809,6 +1147,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>Deine Bestellung bleibt bestehen. Bitte gleich den Betrag bis zum
                     <strong>{{ $dueOn }}</strong> aus.</p>
                     <p><a href="{{ $payUrl }}">Jetzt bezahlen</a></p>
+                    @if ($bankTransfer)
+                    <p>Du kannst den Betrag auch überweisen:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -819,31 +1172,59 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>Your order stands. Please settle the amount by
                     <strong>{{ $dueOn }}</strong>.</p>
                     <p><a href="{{ $payUrl }}">Pay now</a></p>
+                    @if ($bankTransfer)
+                    <p>You can also pay the amount by bank transfer:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Payment reference</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
-                'orderNumberShort' => 'A1B2C3',
+                'orderNumberShort' => 'A1B2C3D4',
                 'amount' => '119.00',
                 'currency' => 'EUR',
                 'reasonDe' => 'Die Bank meldet, dass das Konto zum Zeitpunkt der Abbuchung nicht ausreichend gedeckt war.',
                 'reasonEn' => 'The bank reports that the account did not have sufficient funds at the time of the debit.',
                 'dueOn' => '14.09.2026',
-                'payUrl' => 'https://example.test/pay/A1B2C3',
+                'payUrl' => 'https://example.test/pay/A1B2C3D4',
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'bankTransfer' => [
+                    'accountHolder' => 'SXLAN e.V.',
+                    'iban' => 'DE89370400440532013000',
+                    'ibanGrouped' => 'DE89 3704 0044 0532 0130 00',
+                    'bic' => 'COBADEFFXXX',
+                    'bankName' => 'Commerzbank',
+                    'amount' => '119.00',
+                    'currency' => 'EUR',
+                    'dueOn' => null,
+                    'purpose' => 'A1B2C3D4',
+                    'purposeIsInvoiceNumber' => false,
+                ],
             ],
         ));
 
         // The same fact for an order that cannot be repaid online: a cart
         // order, because `CheckoutController` is addressed by registration
         // ULID and repaying a reversed cart is a follow-up. Its own key
-        // rather than an `@if ($payUrl)` branch — a branch-free template is
-        // what keeps a per-brand `TemplateOverride` branch-free too
+        // rather than an `@if ($payUrl)` branch — keeping the templates
+        // free of branches keeps a per-brand `TemplateOverride` simple too
         // (`.ai/rules/app-modules-src.md`), the same split
-        // `commerce.invoice-issued`/`commerce.invoice-paid` draws.
+        // `commerce.invoice-issued`/`commerce.invoice-paid` draws. The one
+        // exception is the `@if ($bankTransfer)` block above (#188).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.payment-reversed-manual',
             subjects: [
@@ -860,6 +1241,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <strong>{{ $dueOn }}</strong> erneut offen. Eine Online-Zahlung ist für
                     diese Bestellung derzeit nicht möglich — der Veranstalter kann eine
                     Überweisung oder eine Zahlung vor Ort verbuchen.</p>
+                    @if ($bankTransfer)
+                    <p>Du kannst den Betrag auch überweisen:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Kontoinhaber</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Betrag</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Verwendungszweck</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -871,13 +1267,28 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <strong>{{ $dueOn }}</strong>. Paying online is not available for this
                     order at the moment — the organizer can book a bank transfer or a
                     payment at the door.</p>
+                    @if ($bankTransfer)
+                    <p>You can also pay the amount by bank transfer:</p>
+                    <table>
+                    <tbody>
+                    <tr><td>Account holder</td><td><strong>{{ $bankTransfer['accountHolder'] }}</strong></td></tr>
+                    <tr><td>IBAN</td><td><strong>{{ $bankTransfer['ibanGrouped'] }}</strong></td></tr>
+                    @if ($bankTransfer['bic'])
+                    <tr><td>BIC</td><td>{{ $bankTransfer['bic'] }}</td></tr>
+                    @endif
+                    <tr><td>Bank</td><td>{{ $bankTransfer['bankName'] }}</td></tr>
+                    <tr><td>Amount</td><td><strong>{{ $bankTransfer['amount'] }} {{ $bankTransfer['currency'] }}</strong></td></tr>
+                    <tr><td>Payment reference</td><td><strong>{{ $bankTransfer['purpose'] }}</strong></td></tr>
+                    </tbody>
+                    </table>
+                    @endif
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
-                'orderNumberShort' => 'A1B2C3',
+                'orderNumberShort' => 'A1B2C3D4',
                 'amount' => '119.00',
                 'currency' => 'EUR',
                 'reasonDe' => 'Die Bank meldet, dass das Konto zum Zeitpunkt der Abbuchung nicht ausreichend gedeckt war.',
@@ -885,6 +1296,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'dueOn' => '14.09.2026',
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'bankTransfer' => [
+                    'accountHolder' => 'SXLAN e.V.',
+                    'iban' => 'DE89370400440532013000',
+                    'ibanGrouped' => 'DE89 3704 0044 0532 0130 00',
+                    'bic' => 'COBADEFFXXX',
+                    'bankName' => 'Commerzbank',
+                    'amount' => '119.00',
+                    'currency' => 'EUR',
+                    'dueOn' => null,
+                    'purpose' => 'A1B2C3D4',
+                    'purposeIsInvoiceNumber' => false,
+                ],
             ],
         ));
 

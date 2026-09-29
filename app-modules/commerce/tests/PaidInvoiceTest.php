@@ -178,13 +178,19 @@ it('stays at one invoice when OrderPaid itself is replayed straight into the lis
         ->and($invoices->first()->id)->toBe($firstInvoiceId);
 });
 
-it('does not issue a second invoice when an already invoice-settled order is paid later', function (): void {
-    $brand = paidInvoiceBrand();
+it('does not issue a second invoice when an already invoice-settled order is paid later, and marks the one it has paid', function (): void {
+    paidInvoiceBrand();
 
     $order = paidInvoiceOrder('registration');
     // Issued at placement, the way an `invoice`-settled registration
-    // already gets one today (PlaceOrderFromSettlementRequest).
-    $existingInvoice = Invoice::factory()->create(['order_id' => $order->id]);
+    // already gets one today (PlaceOrderFromSettlementRequest), with its
+    // document already archived — so "not re-rendered" compares a real
+    // path and hash, not two nulls.
+    $existingInvoice = Invoice::factory()->create([
+        'order_id' => $order->id,
+        'document_path' => 'invoices/placement-issued.pdf',
+        'document_sha256' => hash('sha256', 'placement-issued'),
+    ]);
 
     $payment = paidInvoicePayment($order, 'manual');
 
@@ -194,9 +200,12 @@ it('does not issue a second invoice when an already invoice-settled order is pai
 
     expect($invoices)->toHaveCount(1)
         ->and($invoices->first()->id)->toBe($existingInvoice->id)
-        // Untouched — an invoice already issued stays exactly as issued
-        // (ADR-0031 immutability), even though the order is paid now.
-        ->and($invoices->first()->paid_at)->toBeNull();
+        // Spec 2026-09-24 §4.3: the one invoice is marked paid; its
+        // document is not re-rendered (ADR-0031).
+        ->and($invoices->first()->paid_at)->not->toBeNull()
+        ->and($invoices->first()->paid_provider)->toBe('manual')
+        ->and($invoices->first()->document_path)->toBe('invoices/placement-issued.pdf')
+        ->and($invoices->first()->document_sha256)->toBe($existingInvoice->document_sha256);
 });
 
 it('logs a warning and issues nothing when the paid order has no billing party', function (): void {

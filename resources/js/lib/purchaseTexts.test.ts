@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    deferredSettlementNote,
     displayUnitAmount,
     fulfilmentNote,
     noVatSmallBusiness,
@@ -24,17 +25,34 @@ describe('purchase path wording', () => {
         expect(taxNote('net')).toBe('excl. VAT');
     });
 
-    it('says how and when what was bought arrives, in both settlement cases', () => {
+    it('says how and when what was bought arrives, whatever way the payer pays', () => {
         expect(fulfilmentNote(true)).toContain('by email');
-        expect(fulfilmentNote(true)).toContain(
-            'as soon as the payment is confirmed',
-        );
+        expect(fulfilmentNote(true)).toContain('once the payment is confirmed');
+        expect(fulfilmentNote(true)).toContain('bank transfer');
+        expect(fulfilmentNote(true)).toContain('entrance');
 
+        // #188 / ADR-0071: a brand with nothing for the payer to choose
+        // must not promise bank details that no mail carries.
         expect(fulfilmentNote(false)).toContain('by email');
-        expect(fulfilmentNote(false)).toContain('bank transfer');
         expect(fulfilmentNote(false)).toContain(
+            'has not set up a way to pay online',
+        );
+        expect(fulfilmentNote(false)).not.toContain('payment details arrive');
+    });
+
+    it('says what choosing a deferred provider means before the order is placed', () => {
+        expect(deferredSettlementNote('bank_transfer')).toContain(
+            'bank details',
+        );
+        expect(deferredSettlementNote('bank_transfer')).toContain(
             'once the transfer has been received',
         );
+        // No GiroCode promise: a non-euro brand gets none (ADR-0071, #358).
+        expect(deferredSettlementNote('bank_transfer')).not.toContain(
+            'GiroCode',
+        );
+        expect(deferredSettlementNote('on_site')).toContain('at the entrance');
+        expect(deferredSettlementNote('stripe')).toBeNull();
     });
 
     it('prints the end price where the brand displays gross, the net one otherwise', () => {

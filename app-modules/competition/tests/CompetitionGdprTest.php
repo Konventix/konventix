@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -17,6 +19,7 @@ use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -255,4 +258,26 @@ it('hands an erased captain\'s team to its longest-standing member, leaves a tea
     $this->get('/events/sxlan-27/tournaments/main-cup/teams/'.$full->competition_team_id)->assertOk();
     $this->app->forgetScopedInstances();
     $this->get('/events/sxlan-27/tournaments/main-cup/matches/'.$match->id)->assertOk();
+});
+
+it('exports and erases the calls to play a person issued, and forgets the boards that name them', function (): void {
+    $this->withBrand();
+    [$competition, , $members] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+    $stage = competitionGeneratedStage($competition);
+    $issuer = (string) Str::ulid();
+    $member = array_values($members)[0];
+
+    $call = new PlayCall(['stage_id' => $stage->id, 'bracket' => null, 'round' => 1, 'issued_by' => $issuer, 'issued_at' => now()]);
+    $call->forceFill(['brand_id' => $stage->brand_id])->save();
+    Cache::put(BoardCache::key($competition->event_id, 30), 'names inside', 300);
+
+    $export = (new CompetitionGdprHandler)->exportFor(SubjectRef::forUser($issuer));
+    expect($export['play_calls'])->toHaveCount(1)
+        ->and($export['play_calls'][0]['round'])->toBe(1);
+
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($issuer), DeletionMode::Erase);
+    expect($call->refresh()->issued_by)->toBeNull();
+
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($member), DeletionMode::Erase);
+    expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
 });

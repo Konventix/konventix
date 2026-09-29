@@ -11,6 +11,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\DunningLevelRaised;
 use Konventix\Commerce\Events\InvoiceOverdue;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
 
 /**
  * The dunning sweep: finds issued invoices past their due date whose order is
@@ -84,12 +85,23 @@ final class RaiseDunningLevel
     {
         $query = Invoice::withoutBrandScope()
             ->whereDate('due_on', '<', now())
-            ->whereHas('order', fn ($order) => $order->whereNotIn('status', [
-                OrderStatus::Paid->value,
-                OrderStatus::Cancelled->value,
-                OrderStatus::Refunded->value,
-                OrderStatus::PaymentReversed->value,
-            ]));
+            // A typed `Order` subquery rather than `whereHas('order', …)`:
+            // Larastan types a `whereHas` closure's builder as
+            // `Builder<Model>`, where the order scope below does not exist.
+            ->whereIn('order_id', Order::withoutBrandScope()
+                ->select('id')
+                ->whereNotIn('status', [
+                    OrderStatus::Paid->value,
+                    OrderStatus::Cancelled->value,
+                    OrderStatus::Refunded->value,
+                    OrderStatus::PaymentReversed->value,
+                ])
+                // ADR-0071 point 7: an order waiting for a transfer or a
+                // door payment is shown as overdue, never dunned — the
+                // operator reads the bank statement, not a timer. Its
+                // placement invoice joins the ladder only once nothing
+                // deferred is pending any more.
+                ->notAwaitingDeferredSettlement());
 
         return $brandId === null ? $query : $query->where('brand_id', $brandId);
     }

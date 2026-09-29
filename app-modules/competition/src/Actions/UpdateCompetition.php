@@ -7,8 +7,11 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
+use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
@@ -39,6 +42,10 @@ final class UpdateCompetition
 {
     use GuardsCompetitionIdentity;
 
+    public function __construct(
+        private readonly EnsureStagePlan $plans,
+    ) {}
+
     public function handle(Competition $competition, CompetitionData $data): Competition
     {
         return DB::transaction(function () use ($competition, $data): Competition {
@@ -49,6 +56,7 @@ final class UpdateCompetition
 
             $previousStartsAt = $competition->starts_at?->toIso8601String();
             $startsAt = $data->startsAtInstant();
+            $previousMustFinishBy = $competition->getOriginal('must_finish_by');
 
             $competition->forceFill([
                 'event_id' => $data->eventId,
@@ -61,6 +69,7 @@ final class UpdateCompetition
                 'signup_opens_at' => $data->signupOpensAtInstant(),
                 'signup_closes_at' => $data->signupClosesAtInstant(),
                 'starts_at' => $startsAt,
+                'must_finish_by' => $data->mustFinishByInstant(),
                 'check_in_mode' => $data->checkInMode,
                 'check_in_opens_minutes_before' => $data->checkInOpensMinutesBefore,
                 'requires_event_check_in' => $data->requiresEventCheckIn,
@@ -86,6 +95,17 @@ final class UpdateCompetition
                 });
             }
 
+            // `BoardProjection` reads `must_finish_by` as the deadline it
+            // measures slack against: a change to it needs no contract
+            // event, only the board's own ping.
+            $mustFinishByChanged = $previousMustFinishBy?->toIso8601String() !== $competition->must_finish_by?->toIso8601String();
+
+            if ($mustFinishByChanged) {
+                DB::afterCommit(static function () use ($competition): void {
+                    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+                });
+            }
+
             return $competition;
         });
     }
@@ -104,7 +124,8 @@ final class UpdateCompetition
             ->first();
 
         if ($stage === null) {
-            (new Stage)->forceFill([
+            $stage = new Stage;
+            $stage->forceFill([
                 'brand_id' => $competition->brand_id,
                 'competition_id' => $competition->getKey(),
                 'name' => $data->stageName,
@@ -112,6 +133,8 @@ final class UpdateCompetition
                 'sequence' => 1,
                 'settings' => $data->stageSettings,
             ])->save();
+
+            $this->plans->handle($stage);
 
             return;
         }
@@ -122,11 +145,29 @@ final class UpdateCompetition
             ]);
         }
 
+        $formatChanged = $stage->format !== $data->stageFormat;
+        $oldFormat = $stage->stageFormat() ?? StageFormat::SingleElimination;
+        $oldFlat = TurnaroundDefaults::flatFor($oldFormat);
+        $oldLeaderboardMinutes = $stage->isLeaderboard() ? TurnaroundDefaults::LEADERBOARD_MINUTES : null;
+        $plan = $this->plans->handle($stage);
+        $planUnedited = $plan->turnaround_minutes === $oldFlat['turnaround']
+            && $plan->reserve_minutes === $oldFlat['reserve']
+            && $plan->leaderboard_minutes === $oldLeaderboardMinutes;
+
         $stage->forceFill([
             'name' => $data->stageName,
             'format' => $data->stageFormat,
             'settings' => $data->stageSettings,
         ])->save();
+
+        if ($formatChanged && $planUnedited) {
+            $defaults = EnsureStagePlan::defaultsFor($stage);
+            $plan->forceFill([
+                'turnaround_minutes' => $defaults['turnaround_minutes'],
+                'reserve_minutes' => $defaults['reserve_minutes'],
+                'leaderboard_minutes' => $defaults['leaderboard_minutes'],
+            ])->save();
+        }
     }
 
     private function guardFrozenEvent(Competition $competition, CompetitionData $data): void

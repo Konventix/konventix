@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Commerce\Listeners;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Data\PaymentReceivedMailData;
+use Konventix\Commerce\Events\OrderPaid;
+use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\PayerUrls;
+use Konventix\Commerce\Settlement\ProviderLabels;
+use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Locales\LocaleResolver;
+use Konventix\Platform\Locales\Locales;
+use Konventix\Platform\Operators\OperatorDateTimeFormat;
+use RuntimeException;
+
+/**
+ * Spec §5.1, controller ruling A1: when this `OrderPaid` settled an invoice
+ * the payer already holds — issued open at placement for a bank transfer
+ * (ADR-0071 point 5) — the payer is told the money arrived, how it was
+ * paid, and that that Rechnung is now paid. For every settlement method:
+ * the booked transfer, and a card or door payment after the payer switched
+ * away from the transfer. `commerce.invoice-paid` is never sent for such an
+ * invoice: `MarkInvoicePaid` does not re-render it (ADR-0031), so its
+ * archived PDF still reads "payable by".
+ *
+ * `MarkInvoicePaid` emits no event, so "marked paid by this payment" is
+ * read off the invoice row. This listener is registered directly after
+ * `IssueInvoiceOnOrderPaid` in `CommerceServiceProvider::registerListeners()`
+ * (Laravel's dispatcher calls a class's listeners in registration order),
+ * so the row already carries this payment's snapshot. It counts only when
+ * all three hold:
+ *
+ * - the invoice is paid, by this event's settlement method;
+ * - its `paid_at` is this event's `paidAt` — `IssueInvoiceOnOrderPaid`
+ *   writes exactly that value, while an invoice paid earlier (a repayment
+ *   of a reversed order, a replayed event) keeps its older `paid_at`
+ *   (`MarkInvoicePaid` is idempotent);
+ * - it was created before that moment. An invoice issued paid by this very
+ *   payment (no open invoice existed: a plain card or door order) is
+ *   created at or after the order's `paid_at` inside the same transaction;
+ *   it keeps today's `commerce.invoice-paid` mail instead.
+ *
+ * A booked bank transfer that marked no open invoice paid (a repayment
+ * after a reversal, a Rechnung withheld for a missing address) is still
+ * confirmed, naming the order reference and no invoice number — unless
+ * this payment issued a new invoice paid, which keeps today's
+ * `commerce.invoice-paid` (review round 1, I1).
+ *
+ * No payer (`payer_user_id` null) is logged and skipped; a `SendMessage`
+ * failure is caught, as `SendPaymentFailedMailOnPaymentFailed` does.
+ */
+final class SendPaymentReceivedMailOnOrderPaid
+{
+    public const string TEMPLATE_KEY = 'commerce.payment-received';
+
+    public function __construct(
+        private readonly SendMessage $sendMessage,
+        private readonly PayerUrls $urls,
+        private readonly OperatorDateTimeFormat $dates,
+        private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly LocaleResolver $localeResolver,
+        private readonly Locales $locales,
+    ) {}
+
+    public function handle(OrderPaid $event): void
+    {
+        $paidAt = CarbonImmutable::parse($event->paidAt);
+        $invoice = $this->invoiceMarkedPaidBy($event, $paidAt);
+
+        if ($invoice === null && ! $this->isTransferWithoutNewInvoice($event, $paidAt)) {
+            return;
+        }
+
+        $order = Order::withoutBrandScope()->whereKey($event->orderId)->first();
+
+        if ($order === null) {
+            return;
+        }
+
+        if ($order->payer_user_id === null) {
+            Log::info('Open invoice paid on an order with no payer account; no payment-received mail.', [
+                'order_id' => $order->id,
+                'brand_id' => $event->brandId,
+            ]);
+
+            return;
+        }
+
+        $locale = $this->localeResolver->forUserId($order->payer_user_id, $order->brand_id);
+
+        try {
+            $this->sendMessage->handle(new SendMessageRequest(
+                recipientId: $order->payer_user_id,
+                templateKey: self::TEMPLATE_KEY,
+                payload: new PaymentReceivedMailData(
+                    orderNumberShort: SettlementInstructions::orderReference($order),
+                    recipientName: $order->billing_party?->displayName(),
+                    amount: $event->amountPaid,
+                    currency: $event->currency,
+                    receivedOn: $this->dates->date($paidAt, $this->brandTimezone->handle($order->brand_id)),
+                    paidVia: $this->locales->within($locale, fn (): string => ProviderLabels::labelFor($event->settlementMethod)),
+                    invoiceNumber: $invoice?->invoice_number,
+                    orderUrl: $this->urls->order($order),
+                    ordersUrl: $this->urls->orders($order->brand_id),
+                ),
+                recipientLocale: $locale,
+                brandId: $order->brand_id,
+            ));
+        } catch (RuntimeException $exception) {
+            Log::warning('Payment-received mail could not be sent.', [
+                'order_id' => $order->id,
+                'reason' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    private function invoiceMarkedPaidBy(OrderPaid $event, CarbonImmutable $paidAt): ?Invoice
+    {
+        $invoice = Invoice::withoutBrandScope()
+            ->where('order_id', $event->orderId)
+            ->where('brand_id', $event->brandId)
+            ->where('paid_provider', $event->settlementMethod)
+            ->where('paid_at', $paidAt)
+            ->where('created_at', '<', $paidAt)
+            ->first();
+
+        return $invoice?->isPaid() === true ? $invoice : null;
+    }
+
+    /**
+     * Review round 1 (I1): a booked transfer that marked no open invoice
+     * paid — a repayment of a reversed order whose invoice was paid before,
+     * or an order whose Rechnung is withheld for a missing address (#4) —
+     * is still confirmed, by order reference alone. Not when this payment
+     * issued a new invoice paid: that one gets today's
+     * `commerce.invoice-paid`, and a second mail would say the same thing.
+     */
+    private function isTransferWithoutNewInvoice(OrderPaid $event, CarbonImmutable $paidAt): bool
+    {
+        if ($event->settlementMethod !== SettlementAccount::PROVIDER_BANK_TRANSFER) {
+            return false;
+        }
+
+        return ! Invoice::withoutBrandScope()
+            ->where('order_id', $event->orderId)
+            ->where('brand_id', $event->brandId)
+            ->where('created_at', '>=', $paidAt)
+            ->exists();
+    }
+}

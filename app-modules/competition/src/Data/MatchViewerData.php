@@ -27,5 +27,6 @@ final class MatchViewerData extends Data
         public readonly bool $canReport,
         public readonly bool $canConfirm,
         public readonly bool $canDispute,
+        public readonly bool $canStart = false,
     ) {}
 }

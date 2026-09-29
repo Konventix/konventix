@@ -332,7 +332,10 @@ registration status; **run it once after the 0.9.1 deploy**, because until it
 has run, a ticket issued before 0.9.1 shows no type and no status in the
 list), `admission:announce-ownership` (door presence, and since
 #330 the ticket half of the competition gate),
-`identity:announce-social-identities` and, since 0.9.1,
+`identity:announce-social-identities`, `agenda:announce-items` (#364;
+`competition_pauses` from flagged programme items, and the tournament
+programme's projected end — see **Turning tournaments on** and
+**Tournaments in the programme**) and, since 0.9.1,
 `competition:announce-competitions` (the programme's tournaments; **run it
 once after the 0.9.1 deploy**, see **Tournaments in the programme**). On the
 cluster:
@@ -352,9 +355,10 @@ Unlinking and re-linking there also repairs a single account.
 
 Competition reads other modules only through its own read models (ADR-0004),
 so a brand that switches `competition` on, or a deploy that brings one of
-those tables, finds them empty for everything that happened before. Five of
-the post-rollout backfills fill them. All five are safe to re-run, and only a
-projection listens to what they emit:
+those tables, finds them empty for everything that happened before. Seven of
+the post-rollout backfills fill them. All seven are safe to re-run; six of
+them listen to a projection, and `competition:board-backfill-plans` below is
+the exception — it writes a stage's own plan row directly, once:
 
 - `registration:announce-standing` fills `competition_eligible_registrations`,
   the §5.1 gate: who holds a confirmed registration for the event. The
@@ -376,7 +380,16 @@ projection listens to what they emit:
   every page under it answer 404 for an event created before the table
   existed, because a tournament page is public only for a `published`,
   `running` or `concluded` event (see **Backfilling the ticket's read
-  models**).
+  models**). Since the Competition Board (#362) it also fills the event's
+  start and end on `competition_event_summaries`; until it has run the board
+  has no event window and shows no slack for an event created before the
+  deploy.
+- `competition:board-backfill-plans` gives every stage older than the
+  Competition Board (#362) its plan row. Once after the deploy; safe to
+  re-run. Until it has run the board uses the format's defaults for such a
+  stage and a plan edit creates the row. Run it after `event:replay-details
+  --with-state` above: the board needs the event's window before it needs a
+  stage's plan.
 - `identity:announce-social-identities` fills
   `competition_linked_identities`, which a discipline's Steam requirement is
   checked against (see **Backfilling Competition's linked accounts**). Once
@@ -403,6 +416,15 @@ projection listens to what they emit:
        where brand_id = '<brand>' and holder_user_id is not null and state <> 'revoked';
       select count(*) from competition_admission_presence
        where brand_id = '<brand>' and holder_user_id is not null;
+- `agenda:announce-items` fills `competition_pauses` from programme items
+  flagged as tournament pauses (#364). Once after the deploy; safe to re-run.
+  Until it has run, an item flagged before the deploy does not pause the
+  board. Run `competition:announce-competitions` (below, **Tournaments in
+  the programme**) after this one, not before: since #364 it also restates a
+  competition's projected end, and that end is only worth telling Agenda
+  once `event:replay-details --with-state` and
+  `competition:board-backfill-plans` above have given the block its start
+  and the timeline its plans.
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.
@@ -414,6 +436,12 @@ and announces `SignupOpened` once when a window opens. Brands with
 `competition` off are skipped. A competition reopened without moving its
 close date is therefore closed again within a minute: move the date first.
 Safe to run by hand; a second run changes nothing.
+
+**The board's clock.** The scheduler runs `competition:board-tick` every
+five minutes. For every running event of a brand with `competition` on it
+rebuilds the competition board into the cache — the slack and stalled
+gauges read that cache — and announces `CompetitionEndProjected` where a
+projected end moved by more than 15 minutes. Safe to run by hand.
 
 **Enabling Competition in the middle of an event: leave
 `requires_event_check_in` off.** `admission:announce-ownership` restates who
@@ -771,6 +799,19 @@ published before 0.9.1 is missing from the editor's panel, because
 Agenda's read model only hears tournaments published since. The projection
 is not gated on `agenda`, so a brand that switches the programme on later
 needs no second run.
+
+**A projected end lost before it reached Agenda.** Since #364 (final review,
+I1) publishing an already-scheduled competition announces its projected end
+itself, right after Agenda's row exists, and unpublishing clears the marker
+so a later republish's end is never mistaken for the one already told. A
+tournament published before this fix, or an end lost some other way (the
+listener failing after the marker was written), stays open-ended until
+`competition:announce-competitions` runs again: the command now also
+re-emits `CompetitionEndProjected` for every published competition whose end
+was last told, straight from that column, bypassing the usual de-dupe. Run
+it after `event:replay-details --with-state` and `agenda:announce-items` in
+the replay order below — both give the block its start and the plan rows the
+timeline reads, which an end is worth restating only once they are in place.
 
 ## Staffing
 
@@ -1641,6 +1682,12 @@ every dispute within ten minutes but always has a new one open will also
 fire this after 30 minutes. That is still worth a look, because it means the
 desk is busy all the time. The *Tournaments* row of the Platform dashboard
 shows the open disputes per brand over time.
+
+### KonventixCompetitionStagesStalled
+
+A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
+
+Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
 
 ### KonventixRoleUnavailable
 

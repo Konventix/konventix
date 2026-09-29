@@ -27,6 +27,7 @@ final class ConnectSettlementAccount
 {
     /**
      * @param  array<string, string>|null  $credentials
+     * @param  array<string, mixed>|null  $details  ADR-0071 point 6: a deferred provider's plain details
      */
     public function handle(
         string $brandId,
@@ -36,8 +37,9 @@ final class ConnectSettlementAccount
         ?array $credentials = null,
         ?string $checkoutLabel = null,
         ?string $statementDescriptorSuffix = null,
+        ?array $details = null,
     ): SettlementAccount {
-        return DB::transaction(function () use ($brandId, $provider, $label, $providerAccountId, $credentials, $checkoutLabel, $statementDescriptorSuffix): SettlementAccount {
+        return DB::transaction(function () use ($brandId, $provider, $label, $providerAccountId, $credentials, $checkoutLabel, $statementDescriptorSuffix, $details): SettlementAccount {
             $live = SettlementAccount::liveAccountsFor($brandId)->firstWhere('provider', $provider);
 
             if ($live !== null) {
@@ -51,6 +53,7 @@ final class ConnectSettlementAccount
                 'statement_descriptor_suffix' => $statementDescriptorSuffix,
                 'provider_account_id' => $providerAccountId,
                 'credentials' => $credentials,
+                'details' => $details,
                 'connected_at' => now(),
             ]);
             // brand_id explicit, not ambient context (ADR-0010): connecting

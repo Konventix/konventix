@@ -8,7 +8,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
+import {
+    deferredSettlementNote,
+    orderWithObligationToPay,
+    taxNote,
+} from '@/lib/purchaseTexts';
 import { consentListSignature } from './confirmation';
 import type { ConfirmationSlot } from './confirmation';
 
@@ -61,11 +65,22 @@ const props = defineProps<{
      * brand that settles by bank transfer. Stated once and never ticking
      * (.ai/rules/js.md, ADR-0055 point 4); it is on this page as well as on
      * step one because a single-account brand never sees step one.
+     * Not shown for a deferred provider (ADR-0071): that order is held
+     * without a clock.
      */
     holdUntil: string | null;
     paymentStatus: string | null;
     /** ADR-0057 point 4 — the day a reversed order's money is owed back by. */
     repayDueOn: string | null;
+    /**
+     * #358: `bank_transfer` or `on_site` while the *order* awaits a deferred
+     * settlement, whatever account is chosen here — `holdUntil` is then the
+     * transfer's due day, not a hold, and a payer switching to a card must
+     * not see it stated as one.
+     */
+    awaitingSettlementVia: string | null;
+    /** The transfer's due day (a calendar date), null otherwise. */
+    settlementDueOn: string | null;
 }>();
 
 const page = usePage();
@@ -80,6 +95,11 @@ const starting = ref(false);
 
 const holdUntilLabel = computed(() =>
     props.holdUntil === null ? null : formatDateTime(props.holdUntil),
+);
+// ADR-0071: a transfer or door payment holds the order without a clock;
+// the cart hold is not what binds it, so it is not stated for them.
+const deferredNote = computed(() =>
+    deferredSettlementNote(props.account.provider),
 );
 const lastAttemptFailed = computed(
     () => props.paymentStatus === 'failed' || props.paymentStatus === 'expired',
@@ -170,6 +190,9 @@ function pay(): void {
                     {{ $t('Paying with') }}
                     <strong>{{ props.account.label }}</strong>
                 </p>
+                <p v-if="deferredNote" class="text-text-muted">
+                    {{ deferredNote }}
+                </p>
             </CardContent>
         </Card>
 
@@ -193,7 +216,15 @@ function pay(): void {
             >.
         </p>
 
-        <p v-if="holdUntilLabel" role="status" class="text-sm text-text-muted">
+        <p
+            v-if="
+                holdUntilLabel &&
+                deferredNote === null &&
+                props.awaitingSettlementVia === null
+            "
+            role="status"
+            class="text-sm text-text-muted"
+        >
             {{
                 $t(
                     'Your place is held until :time. After that the order is released and the place goes back on sale.',

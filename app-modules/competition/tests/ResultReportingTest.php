@@ -756,6 +756,7 @@ describe('match history (§8.6)', function (): void {
         expect(array_column(MatchHistoryKind::cases(), 'value'))->toBe([
             'scheduled',
             'rescheduled',
+            'started',
             'checked_in',
             'reported',
             'confirmed',

@@ -147,6 +147,10 @@ Route::middleware(['auth'])->group(function (): void {
             ->whereUlid('competition')
             ->name('competition.score-entries.store');
 
+        Route::post('/tournaments/{competition}/matches/{match}/start', [MatchPageController::class, 'start'])
+            ->whereUlid(['competition', 'match'])
+            ->name('competition.matches.start');
+
         Route::post('/tournaments/{competition}/matches/{match}/report', [MatchPageController::class, 'report'])
             ->whereUlid(['competition', 'match'])
             ->name('competition.matches.report');

@@ -6,6 +6,7 @@ namespace Konventix\Competition\Http\Controllers\Admin\Concerns;
 
 use Konventix\Competition\Providers\CompetitionServiceProvider;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 
 /**
@@ -85,6 +86,22 @@ trait ScopesToOperator
         return array_values(array_filter(
             app(ConsoleScope::class)->brandOptions(),
             static fn (array $option): bool => in_array($option['id'], $ids, true),
+        ));
+    }
+
+    /**
+     * Every event the console knows, less those of another operator's
+     * brands.
+     *
+     * @return list<array{id: string, name: string, brandId: string}>
+     */
+    private function operatorEvents(ConsoleEventSources $sources): array
+    {
+        $brandIds = $this->operatorBrandIds();
+
+        return array_values(array_filter(
+            $sources->eventsFor(null),
+            fn (array $event): bool => in_array($event['brandId'], $brandIds, true),
         ));
     }
 }

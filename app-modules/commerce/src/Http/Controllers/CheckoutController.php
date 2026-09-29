@@ -20,6 +20,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
+use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
@@ -29,8 +30,11 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
+use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -76,6 +80,7 @@ class CheckoutController
         private readonly CheckoutConsentSlots $consentSlots,
         private readonly PaymentWindow $paymentWindow,
         private readonly PayLink $payLink,
+        private readonly OfferedSettlementAccounts $offered,
     ) {}
 
     public function show(Request $request, string $registration): Response|RedirectResponse
@@ -173,6 +178,7 @@ class CheckoutController
             // reversed order reads as "owed again until …" rather than as an
             // ordinary unpaid one. Null for every other status.
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
+            ...$this->deferredSettlementProps($order),
         ]);
     }
 
@@ -341,24 +347,11 @@ class CheckoutController
 
         $this->emitConsent($request, $order, $context, $consentSlots);
 
-        $adapter = $this->registry->forProvider($account->provider);
-
-        // offeredAccounts() only returns accounts whose adapter implements
-        // this — unreachable in practice, but narrows the type for PHPStan.
-        abort_unless($adapter instanceof ProvidesHostedCheckout, 409, 'This brand takes no online payment.');
-
-        // Back to the order's own page afterwards (`commerce.mine.show`,
-        // bugfix round 2026-09-21, Task 3) — success, cancel and failure
-        // alike, since every adapter takes one URL for all three. That page
-        // branches on the order's state and still offers the way back here
-        // while the order is payable; the cart checkout and `startOrder()`
-        // hand the provider the same page, so every hosted checkout lands in
-        // one place.
-        $redirect = $adapter->startCheckout(
-            $account,
-            $order,
-            route('commerce.mine.show', ['order' => $order->getKey()]),
-        );
+        // Hosted or deferred (ADR-0071 point 1): both answer where the
+        // payer goes next, and both land them on the order's own page in
+        // the end — a hosted provider after its own page, a deferred one at
+        // once.
+        $redirect = $this->beginSettlement($account, $order);
 
         // The choice has done its work. A payer who comes back for another
         // attempt chooses again and is shown the list again — which is the
@@ -451,6 +444,7 @@ class CheckoutController
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
             'payable' => $refusal === null,
             'refusalReason' => $refusal,
+            ...$this->deferredSettlementProps($model),
         ]);
     }
 
@@ -568,22 +562,45 @@ class CheckoutController
 
         $this->emitConsent($request, $model, $context, $consentSlots);
 
-        $adapter = $this->registry->forProvider($account->provider);
-
-        abort_unless($adapter instanceof ProvidesHostedCheckout, 409, 'This brand takes no online payment.');
-
-        // The order's own page, as in `start()` (Task 3 of the 2026-09-21
-        // bugfix round): this repay page has no paid state to land on and
-        // used to greet a successful payer with the "already settled" refusal.
-        $redirectToProvider = $adapter->startCheckout(
-            $account,
-            $model,
-            route('commerce.mine.show', ['order' => $model->getKey()]),
-        );
+        $redirectToProvider = $this->beginSettlement($account, $model);
 
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $model->getKey());
 
         return Inertia::location($redirectToProvider->url);
+    }
+
+    /**
+     * Starts the chosen account's settlement: a deferred provider writes its
+     * pending row and answers with the order page (ADR-0071), a hosted one
+     * opens its session with the order page as the return URL (bugfix
+     * round 2026-09-21, Task 3). `offeredAccounts()` only returns accounts
+     * of one of the two shapes, so the 409 is unreachable in practice and
+     * narrows the type for PHPStan.
+     */
+    private function beginSettlement(SettlementAccount $account, Order $order): CheckoutRedirect
+    {
+        $adapter = $this->registry->forProvider($account->provider);
+
+        // The refusal check already passed, but a sweep may cancel the
+        // order before the start takes its lock (final review M3, #357):
+        // the payer reads the same sentence `refusalReason()` gives.
+        if ($adapter instanceof ProvidesDeferredSettlement) {
+            try {
+                return $adapter->startSettlement($account, $order);
+            } catch (OrderNotAwaitingPaymentException) {
+                throw ValidationException::withMessages([
+                    'account' => __('This order is no longer awaiting payment.'),
+                ]);
+            }
+        }
+
+        abort_unless($adapter instanceof ProvidesHostedCheckout, 409, 'This brand takes no online payment.');
+
+        return $adapter->startCheckout(
+            $account,
+            $order,
+            route('commerce.mine.show', ['order' => $order->getKey()]),
+        );
     }
 
     /**
@@ -690,6 +707,33 @@ class CheckoutController
             // ADR-0057 point 4: a reversed order is owed back by a day, and
             // that day is what a payer on this page needs, not the hold.
             'repayDueOn' => $this->payLink->deadlineReversalFor($order)?->repay_due_on?->toDateString(),
+            // Of the *order*, not of the account chosen here: a payer who
+            // ordered by transfer and now switches to a card must not see
+            // the transfer's due day stated as a hold (#358).
+            ...$this->deferredSettlementProps($order),
+        ];
+    }
+
+    /**
+     * What a pay page needs to word an order that awaits a transfer or a
+     * door payment (ADR-0071 point 7, #358): `holdUntil` is then the
+     * transfer's due day — shown, never enforced, possibly already past on
+     * an order that is still payable — and must not read as a reservation
+     * that is released. `settlementDueOn` is that day as a calendar date,
+     * null at the entrance; both are null for every other order. The full
+     * instructions stay on the order page.
+     *
+     * @return array{awaitingSettlementVia: string|null, settlementDueOn: string|null}
+     */
+    private function deferredSettlementProps(Order $order): array
+    {
+        $via = $order->pendingDeferredPayment()?->provider;
+
+        return [
+            'awaitingSettlementVia' => $via,
+            'settlementDueOn' => $via === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $order->settlement_due_on?->toDateString()
+                : null,
         ];
     }
 
@@ -883,8 +927,15 @@ class CheckoutController
         // held that could be sold twice — `ExpireCarts` sweeps a
         // `pending` order only, so a reversed one is never cancelled, and
         // what its lines claim was handed over when it was first paid.
+        // ADR-0071 point 7: a deferred order's deadline is shown, never
+        // enforced. Neither a missing cart hold (an on-site cart order has
+        // none) nor a passed due day may refuse a payer who wants to pay —
+        // by transfer after all, or another way.
+        $awaitsDeferred = $this->paymentWindow->awaitsDeferredSettlement($order);
+
         if ($order->status === OrderStatus::Pending
             && $order->settles_type === 'cart'
+            && ! $awaitsDeferred
             && ($hold === null || $hold->isPast())) {
             return __('The reservation for this order has run out.');
         }
@@ -918,7 +969,7 @@ class CheckoutController
         // window is not a refusal here, unlike the cart arm: a
         // bank-transfer brand's order genuinely has none and stays payable
         // for as long as the transfer takes.
-        if ($order->settles_type === 'registration' && $this->paymentWindow->hasClosed($hold)) {
+        if ($order->settles_type === 'registration' && ! $awaitsDeferred && $this->paymentWindow->hasClosed($hold)) {
             return __('The payment window for this order has run out.');
         }
 
@@ -1076,16 +1127,13 @@ class CheckoutController
     }
 
     /**
-     * Every account the payer may choose from (ADR-0046): live, offered,
-     * and able to send the payer to a hosted checkout page.
+     * Every account the payer may choose from (ADR-0046, ADR-0071): the
+     * shared predicate, narrowed for a shop-only cart order.
      *
      * @return Collection<int, SettlementAccount>
      */
     private function offeredAccounts(Order $order): Collection
     {
-        return SettlementAccount::liveAccountsFor($order->brand_id)
-            ->filter(fn (SettlementAccount $account): bool => $account->isOffered()
-                && $this->registry->forProvider($account->provider) instanceof ProvidesHostedCheckout)
-            ->values();
+        return $this->offered->forOrder($order);
     }
 }

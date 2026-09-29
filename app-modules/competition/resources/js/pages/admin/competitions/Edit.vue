@@ -22,6 +22,8 @@ import {
     transition as transitionCompetition,
     update as updateCompetition,
 } from '@/routes/admin/competitions';
+import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
+import StagesPanel from '../../../components/admin/StagesPanel.vue';
 import ConfirmDialog from '../../../components/confirm/ConfirmDialog.vue';
 import { useConfirmation } from '../../../components/confirm/useConfirmation';
 import {
@@ -68,6 +70,9 @@ type Props = {
         proofPolicy: string[];
     };
     transitions: { status: string; label: string }[];
+    stages: Konventix.Competition.Data.StageRowData[];
+    stageOptions: { format: string[]; entrySource: string[] };
+    canManage: boolean;
 };
 
 const props = defineProps<Props>();
@@ -83,6 +88,7 @@ const form = useForm({
     signupOpensAt: toLocalDateTimeInput(props.competition.signupOpensAt),
     signupClosesAt: toLocalDateTimeInput(props.competition.signupClosesAt),
     startsAt: toLocalDateTimeInput(props.competition.startsAt),
+    mustFinishBy: toLocalDateTimeInput(props.competition.mustFinishBy),
     stageName: props.competition.stageName,
     stageFormat: props.competition.stageFormat,
     stageSettings: props.competition.stageSettings,
@@ -103,6 +109,7 @@ function submit(): void {
         signupOpensAt: toInstant(data.signupOpensAt),
         signupClosesAt: toInstant(data.signupClosesAt),
         startsAt: toInstant(data.startsAt),
+        mustFinishBy: toInstant(data.mustFinishBy),
     })).put(updateCompetition(props.competition.id).url, {
         preserveScroll: true,
     });
@@ -412,6 +419,10 @@ function move(status: string): void {
                             "
                             :error="form.errors.startsAt"
                         />
+                        <CompetitionDeadlineField
+                            v-model="form.mustFinishBy"
+                            :error="form.errors.mustFinishBy"
+                        />
                     </CardContent>
                 </Card>
             </div>
@@ -606,5 +617,17 @@ function move(status: string): void {
                 </div>
             </div>
         </form>
+
+        <!--
+            Its own form (add) and its own delete calls, so it lives outside
+            `submit`'s form rather than nested inside it — nesting a `<form>`
+            inside another is invalid HTML.
+        -->
+        <StagesPanel
+            :competition-id="props.competition.id"
+            :stages="props.stages"
+            :formats="props.stageOptions.format"
+            :can-manage="props.canManage"
+        />
     </div>
 </template>

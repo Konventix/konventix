@@ -56,6 +56,11 @@ Route::put('/settlement-accounts/stripe/settings', [SettlementAccountAdminContro
 Route::delete('/settlement-accounts/stripe/settings', [SettlementAccountAdminController::class, 'clearStripeSettings'])->name('admin.settlement-accounts.stripe-settings.destroy');
 Route::post('/settlement-accounts/mollie', [SettlementAccountAdminController::class, 'connectMollie'])->name('admin.settlement-accounts.mollie');
 Route::post('/settlement-accounts/unzer', [SettlementAccountAdminController::class, 'connectUnzer'])->name('admin.settlement-accounts.unzer');
+// ADR-0071: payer-selectable providers a person books — switched on by
+// connecting the row, off by disconnecting it, details corrected in place.
+Route::post('/settlement-accounts/bank-transfer', [SettlementAccountAdminController::class, 'connectBankTransfer'])->name('admin.settlement-accounts.bank-transfer');
+Route::post('/settlement-accounts/on-site', [SettlementAccountAdminController::class, 'connectOnSite'])->name('admin.settlement-accounts.on-site');
+Route::put('/settlement-accounts/{account}/details', [SettlementAccountAdminController::class, 'updateDetails'])->name('admin.settlement-accounts.details');
 Route::post('/settlement-accounts/{account}/disconnect', [SettlementAccountAdminController::class, 'disconnect'])->name('admin.settlement-accounts.disconnect');
 Route::put('/settlement-accounts/{account}/label', [SettlementAccountAdminController::class, 'updateLabel'])->name('admin.settlement-accounts.label');
 

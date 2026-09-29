@@ -633,6 +633,7 @@ final class TournamentPages
                 canReport: false,
                 canConfirm: false,
                 canDispute: false,
+                canStart: false,
             );
         }
 
@@ -663,6 +664,7 @@ final class TournamentPages
             canReport: $powers->canReport,
             canConfirm: $powers->canConfirm,
             canDispute: $powers->canDispute,
+            canStart: $powers->canStart,
         );
     }
 

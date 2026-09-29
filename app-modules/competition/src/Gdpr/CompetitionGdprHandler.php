@@ -12,6 +12,7 @@ use Konventix\Competition\Models\LinkedIdentity;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
@@ -28,7 +29,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * match's history that names them as the actor. Proofs are exported as the
  * media ULID; the image is Platform's and its handler's (ADR-0035).
  *
- * Six things **are** scrubbed on deletion. Two of them hold something other
+ * Seven things **are** scrubbed on deletion. Two of them hold something other
  * than ULIDs: the `ParticipantProfile` row, which carries a display name and
  * a username, and the interested-list rows, whose free-text note the person
  * wrote themselves and which are public on the competition page.
@@ -200,6 +201,16 @@ final class CompetitionGdprHandler implements GdprHandler
                     'at' => $entry->created_at?->toIso8601String(),
                 ])
                 ->all(),
+            'play_calls' => PlayCall::withoutBrandScope()
+                ->where('issued_by', $subjectId)
+                ->orderBy('issued_at')
+                ->get()
+                ->map(fn (PlayCall $call): array => [
+                    'stage_id' => $call->stage_id,
+                    'round' => $call->round,
+                    'issued_at' => $call->issued_at->toIso8601String(),
+                ])
+                ->all(),
         ];
     }
 
@@ -247,6 +258,12 @@ final class CompetitionGdprHandler implements GdprHandler
         MatchHistoryEntry::withoutBrandScope()
             ->where('actor_user_id', $subject->userId)
             ->update(['actor_user_id' => null]);
+
+        // The board's calls to play (board design §9.4): the call stays, the
+        // person who issued it does not.
+        PlayCall::withoutBrandScope()
+            ->where('issued_by', $subject->userId)
+            ->update(['issued_by' => null]);
     }
 
     /**

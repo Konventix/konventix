@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Competition\Actions;
 
 use Carbon\CarbonInterface;
+use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Models\AdmissionPresence;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\EligibleRegistration;
+use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
 
 /**
@@ -38,11 +42,34 @@ use Konventix\Competition\Models\ParticipantProfile;
  * Both `withoutBrandScope()`: this runs from a queue worker processing
  * Identity's anonymization job and from the compliance fan-out, neither of
  * which resolves an ambient brand (ADR-0010).
+ *
+ * A fourth thing, not a database write: the **cached board** (board design
+ * §9.4) carries this person's display name in its lens and in any team or
+ * opponent name it renders, for every event they hold a roster place in. It
+ * is forgotten — all three box sizes, via `BoardCache::forget()` — before the
+ * roster lookup below can be affected by anything else this method does, so
+ * the events are still found. The per-event gauge snapshot
+ * (`BoardCache::gaugeKey()`) holds only slugs and counts, never a name, so it
+ * needs no erasure (ruling P2).
  */
 final class ForgetPerson
 {
     public static function forever(string $userId, CarbonInterface $anonymizedAt): void
     {
+        // Read the roster first — the tombstone below does not change which
+        // teams this person belongs to, but running the cache forget last
+        // would be one query further from where a future edit could put
+        // something that does.
+        $teamIds = CompetitionTeamMember::withoutBrandScope()->where('user_id', $userId)->pluck('competition_team_id');
+        $eventIds = Competition::withoutBrandScope()
+            ->whereIn('id', Entrant::withoutBrandScope()->whereIn('competition_team_id', $teamIds)->select('competition_id'))
+            ->distinct()
+            ->pluck('event_id');
+
+        foreach ($eventIds as $eventId) {
+            app(BoardCache::class)->forget((string) $eventId);
+        }
+
         ParticipantProfile::query()->updateOrCreate(
             ['user_id' => $userId],
             [

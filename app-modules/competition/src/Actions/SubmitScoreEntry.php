@@ -77,6 +77,10 @@ final class SubmitScoreEntry
         return DB::transaction(function () use ($stage, $entrant, $data, $submittedByUserId, $asOrganizer): ScoreEntry {
             $this->guardStillBeingPlayed($stage->competition_id);
 
+            if ($stage->closed_at !== null) {
+                throw ResultSubmissionException::stageClosed($stage->id);
+            }
+
             $competition = $this->competitionOf($stage);
 
             $this->guardStage($stage, $entrant);

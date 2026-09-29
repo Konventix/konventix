@@ -33,6 +33,7 @@ final readonly class MatchPowers
         public bool $canDispute,
         /** Every side is there: no slot waits on an undecided match, and it is not a bye. */
         public bool $everySide,
+        public bool $canStart,
     ) {}
 
     /**
@@ -79,6 +80,11 @@ final readonly class MatchPowers
         $everySide = count(array_filter($data->sides, fn (BracketSideData $slot): bool => $slot->entrantId !== null)) >= 2
             && ! collect($data->sides)->contains(fn (BracketSideData $slot): bool => $slot->awaiting);
 
+        $canStart = $everySide
+            && in_array($match->state, [MatchState::Pending, MatchState::Scheduled], true)
+            && ! $match->isDisputed()
+            && in_array($competition->status, [CompetitionStatus::SignupClosed, CompetitionStatus::Running], true);
+
         return new self(
             // Carry ruling: no upload control while proofs are readable by
             // ULID (#322). Where a proof is required, a report without one
@@ -105,6 +111,7 @@ final readonly class MatchPowers
                 && ! $competitionOver
                 && ($opposing !== null || $match->state === MatchState::Finished),
             everySide: $everySide,
+            canStart: $canStart,
         );
     }
 }

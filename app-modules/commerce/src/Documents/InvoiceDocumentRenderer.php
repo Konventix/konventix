@@ -17,6 +17,7 @@ use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Settlement\GiroCodePayload;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
@@ -39,6 +40,7 @@ final class InvoiceDocumentRenderer
     public function __construct(
         private readonly OperatorDateTimeFormat $dates,
         private readonly Locales $locales,
+        private readonly GiroCodeImage $giroCodes,
     ) {}
 
     public function render(Invoice $invoice): string
@@ -62,6 +64,7 @@ final class InvoiceDocumentRenderer
             // console and the mails read, so the archived PDF and the page
             // that links to it cannot disagree about a due date.
             'dates' => $this->dates,
+            'giroCode' => $this->giroCodeFor($invoice),
         ])->output());
 
         $xml = $this->buildFacturX($invoice, $order);
@@ -69,6 +72,31 @@ final class InvoiceDocumentRenderer
         $pdfBuilder = new ZugferdDocumentPdfBuilder($xml, $visualPdf);
 
         return $pdfBuilder->generateDocument()->downloadString();
+    }
+
+    /**
+     * The GiroCode (ADR-0071 point 5) as a PNG `data:` URI for dompdf, or
+     * null: only an open invoice with a payee account asks for a transfer,
+     * and `GiroCodePayload::forTransfer()` declines a non-euro or
+     * non-positive amount — the text block is printed either way.
+     */
+    private function giroCodeFor(Invoice $invoice): ?string
+    {
+        if ($invoice->isPaid() || $invoice->payee_account === null) {
+            return null;
+        }
+
+        $payee = $invoice->payee_account;
+        $payload = GiroCodePayload::forTransfer(
+            accountHolder: $payee->accountHolder,
+            iban: $payee->iban,
+            bic: $payee->bic,
+            amount: (string) $invoice->total_gross,
+            currency: $invoice->currency,
+            remittance: $invoice->invoice_number,
+        );
+
+        return $payload === null ? null : $this->giroCodes->pngDataUri($payload);
     }
 
     private function buildFacturX(Invoice $invoice, Order $order): ZugferdDocumentBuilder
@@ -146,6 +174,20 @@ final class InvoiceDocumentRenderer
                 typeCode: $this->paymentMeansTypecodeFor($invoice->paid_provider),
                 information: $invoice->paid_via,
             );
+        } elseif ($invoice->payee_account !== null) {
+            // ADR-0071 point 5: an open bank-transfer invoice states how it
+            // is to be paid — SEPA credit transfer (code 58) to the payee
+            // account (BT-84 IBAN, BT-85 holder, BT-86 BIC) quoting the
+            // invoice number as payment reference (BT-83), the same string
+            // the GiroCode and the page carry.
+            $payee = $invoice->payee_account;
+            $document->addDocumentPaymentMeanToCreditTransfer(
+                $payee->iban,
+                $payee->accountHolder,
+                null,
+                $payee->bic,
+                $invoice->invoice_number,
+            );
         }
 
         $document->setDocumentSummation(
@@ -176,7 +218,7 @@ final class InvoiceDocumentRenderer
     private function paymentMeansTypecodeFor(?string $paidProvider): string
     {
         return match ($paidProvider) {
-            'manual' => ZugferdPaymentMeans::UNTDID_4461_58,
+            'manual', 'bank_transfer' => ZugferdPaymentMeans::UNTDID_4461_58,
             'stripe', 'mollie', 'unzer' => ZugferdPaymentMeans::UNTDID_4461_48,
             default => ZugferdPaymentMeans::UNTDID_4461_ZZZ,
         };

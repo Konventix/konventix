@@ -11,13 +11,13 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Platform\Brands\BrandUrl;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 
@@ -44,7 +44,7 @@ final class SendOrderConfirmationOnOrderPlaced
 {
     public function __construct(
         private readonly SendMessage $sendMessage,
-        private readonly BrandUrl $brandUrl,
+        private readonly PayerUrls $payerUrls,
         // One instance per class, not one per formatted value: the service
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
@@ -54,6 +54,14 @@ final class SendOrderConfirmationOnOrderPlaced
     public function handle(OrderPlaced $event): void
     {
         if ($event->settlesType !== 'cart') {
+            return;
+        }
+
+        // ADR-0071: a cart placed for bank transfer or the entrance hears
+        // from `ConfirmDeferredSettlementOnOrderSettlementDeferred` instead —
+        // with the bank details or the desk reference — not first "your
+        // reservation holds until …, pay now".
+        if (in_array($event->settlementProvider, SettlementAccount::DEFERRED_PROVIDERS, true)) {
             return;
         }
 
@@ -112,10 +120,10 @@ final class SendOrderConfirmationOnOrderPlaced
                 currency: $order->currency,
                 paid: $order->status === OrderStatus::Paid,
                 reservationUntil: $payableUntil === null ? null : $this->dates->dateTime($payableUntil, $zone),
-                ordersUrl: $this->absoluteUrl($event->brandId, 'commerce.mine.index'),
+                ordersUrl: $this->payerUrls->orders($event->brandId),
                 // The order's own page (Task 9 of the 2026-09-21 bugfix
                 // round): the mail is about this order, so it lands on it.
-                orderUrl: $this->absoluteUrl($event->brandId, 'commerce.mine.show', ['order' => $order->id]),
+                orderUrl: $this->payerUrls->order($order),
                 // GitLab #5: an unpaid order's confirmation says where to pay
                 // it. `PayLink` owns the rule so this mail and the
                 // payment-failed one cannot point at different places.
@@ -129,19 +137,6 @@ final class SendOrderConfirmationOnOrderPlaced
     {
         $link = app(PayLink::class)->forOrder($order);
 
-        return $link === null ? null : $this->absoluteUrl($brandId, $link['route'], $link['parameters']);
-    }
-
-    /**
-     * @param  array<string, string>  $parameters
-     */
-    private function absoluteUrl(string $brandId, string $routeName, array $parameters = []): string
-    {
-        $brand = Brand::query()->find($brandId);
-        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
-
-        return $base === null
-            ? route($routeName, $parameters, absolute: true)
-            : rtrim($base, '/').route($routeName, $parameters, absolute: false);
+        return $link === null ? null : $this->payerUrls->route($brandId, $link['route'], $link['parameters']);
     }
 }

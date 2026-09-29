@@ -40,6 +40,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     result: [match: Match, mode: ResultMode];
     schedule: [match: Match];
+    start: [match: Match];
 }>();
 
 type Round = {
@@ -157,6 +158,7 @@ function canResolve(match: Match): boolean {
                 <li
                     v-for="match in round.matches"
                     :key="match.id"
+                    :data-match-id="match.id"
                     class="flex flex-wrap items-center justify-between gap-3 py-2"
                 >
                     <div class="flex min-w-0 flex-col gap-1">
@@ -212,6 +214,23 @@ function canResolve(match: Match): boolean {
                             @click="emit('schedule', match)"
                         >
                             {{ $t('Set time') }}
+                        </Button>
+                        <Button
+                            v-if="
+                                props.powers.manageSchedule &&
+                                (match.state === 'pending' ||
+                                    match.state === 'scheduled') &&
+                                match.sides.filter(
+                                    (side) => side.entrantId !== null,
+                                ).length === 2 &&
+                                !match.sides.some((side) => side.awaiting) &&
+                                !match.disputed
+                            "
+                            size="sm"
+                            variant="outline"
+                            @click="emit('start', match)"
+                        >
+                            {{ $t('Start') }}
                         </Button>
                         <Button
                             v-if="match.disputed && canResolve(match)"

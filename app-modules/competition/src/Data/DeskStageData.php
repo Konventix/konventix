@@ -27,5 +27,9 @@ final class DeskStageData extends Data
         public readonly bool $hasResult,
         public readonly ?int $heats,
         public readonly ?string $unit,
+        public readonly int $sequence = 1,
+        public readonly string $entrySource = 'signup',
+        public readonly bool $closed = false,
+        public readonly bool $done = false,
     ) {}
 }

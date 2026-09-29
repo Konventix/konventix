@@ -30,7 +30,9 @@ use RuntimeException;
  * the exact snapshot `IssueInvoiceOnOrderPaid` would have built at
  * `OrderPaid` time, had the address been there already. An order still
  * `pending` just gets its address stored; the listener issues the invoice
- * itself once the order actually pays.
+ * itself once the order actually pays — unless it awaits a bank transfer,
+ * whose open placement invoice (ADR-0071 point 5) was held for exactly
+ * this address and is issued here through `IssueInvoiceAtPlacement`.
  *
  * Refuses once an invoice exists (ADR-0031): the party a sealed document
  * printed is frozen for good, the same freeze `UpdateBillingParty` applies
@@ -51,6 +53,7 @@ final class AddBillingAddressToOrder
     public function __construct(
         private readonly IssueInvoice $issueInvoice,
         private readonly OperatorSettings $operatorSettings,
+        private readonly IssueInvoiceAtPlacement $issueInvoiceAtPlacement,
     ) {}
 
     public function handle(Order $order, AddOrderBillingAddressData $data): Order
@@ -115,6 +118,14 @@ final class AddBillingAddressToOrder
                         paymentReference: $payment?->external_id,
                     ),
                 );
+            }
+
+            // ADR-0071 point 5: a bank transfer order whose placement
+            // invoice waited for this address gets it now — open, due on
+            // the order's own deadline, which the late address does not
+            // move. Its mail then names the invoice number as the reference.
+            if ($locked->status !== OrderStatus::Paid) {
+                $this->issueInvoiceAtPlacement->handle($locked);
             }
 
             return $locked->fresh();

@@ -28,7 +28,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * order — a cart order today, because `CheckoutController` is addressed by
  * registration ULID and repaying a cart is a follow-up. The
  * `commerce.payment-reversed-manual` template never reads it; the two keys
- * exist so neither template branches (`.ai/rules/app-modules-src.md`).
+ * exist so neither template branches on it (`.ai/rules/app-modules-src.md`).
+ * The one branch both templates carry is `@if ($bankTransfer)` (#188): a
+ * brand either offers transfer or does not, and a key variant per case
+ * would double both keys for one optional block.
  */
 #[TypeScript]
 final class PaymentReversedMailData extends Data
@@ -48,5 +51,13 @@ final class PaymentReversedMailData extends Data
          * list both templates link beside it.
          */
         public readonly string $orderUrl,
+        /**
+         * ADR-0057 point 3 / ADR-0071 point 6 (#188): where to transfer the
+         * owed amount, when the brand offers bank transfer; null otherwise,
+         * and the templates then name no account. The reference is the
+         * order reference: the paid invoice of the first payment is never
+         * a repayment's reference (`SettlementInstructions::openInvoiceOf()`).
+         */
+        public readonly ?BankTransferInstructionsData $bankTransfer = null,
     ) {}
 }

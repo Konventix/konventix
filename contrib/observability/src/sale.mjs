@@ -27,6 +27,10 @@ export default dashboard({
             timeseries('Pending payments', [prom(`konventix_payments_pending{${J}}`, '{{brand}}')]),
             timeseries('Paid amount per hour', [prom(`sum by (brand, currency) (increase(konventix_order_paid_amount_cents_total{${J}}[1h])) / 100`, '{{brand}} {{currency}}')], { unit: 'currencyEUR' }),
         ]),
+        row('Deferred settlement', [
+            timeseries('Deferred orders open', [prom(`konventix_deferred_orders_open{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer and pay-at-the-entrance orders waiting for a person to book the money (ADR-0071). No alert: an open transfer is console business, not an incident.' }),
+            timeseries('Deferred orders overdue', [prom(`konventix_deferred_orders_overdue{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer orders past their due day. Shown, never enforced — nothing cancels them but a person.' }),
+        ]),
         row('Webhooks', [
             timeseries('Webhooks per minute by provider and outcome', [prom(`sum by (provider, outcome) (rate(konventix_payment_webhooks_total{${J}}[5m])) * 60`, '{{provider}} {{outcome}}')]),
             timeseries('Webhook p95 duration', [prom(`histogram_quantile(0.95, sum by (le, provider) (rate(konventix_payment_webhook_duration_seconds_bucket{${J}}[5m])))`, '{{provider}}')], { unit: 's' }),

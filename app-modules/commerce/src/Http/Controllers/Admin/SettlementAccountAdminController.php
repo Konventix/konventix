@@ -11,8 +11,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\ConnectSettlementAccount;
 use Konventix\Commerce\Actions\DisconnectSettlementAccount;
+use Konventix\Commerce\Actions\UpdateSettlementAccountDetails;
 use Konventix\Commerce\Actions\UpdateSettlementAccountLabel;
+use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
+use Konventix\Commerce\Data\ConnectBankTransferData;
+use Konventix\Commerce\Data\ConnectOnSiteData;
+use Konventix\Commerce\Data\OnSiteDetailsData;
 use Konventix\Commerce\Data\SaveStripeSettingsData;
 use Konventix\Commerce\Data\StripeSetupData;
 use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
@@ -52,7 +57,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 class SettlementAccountAdminController
 {
     /**
-     * Every provider a brand may still connect (ADR-0046): the three known
+     * Every provider a brand may still connect (ADR-0046): the five known
      * providers minus whichever ones already have a live account.
      *
      * @var list<string>
@@ -61,6 +66,8 @@ class SettlementAccountAdminController
         SettlementAccount::PROVIDER_STRIPE,
         SettlementAccount::PROVIDER_MOLLIE,
         SettlementAccount::PROVIDER_UNZER,
+        SettlementAccount::PROVIDER_BANK_TRANSFER,
+        SettlementAccount::PROVIDER_ON_SITE,
     ];
 
     public function index(StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope): Response
@@ -315,6 +322,85 @@ class SettlementAccountAdminController
         return redirect()->route('admin.settlement-accounts.index');
     }
 
+    /**
+     * Switches bank transfer on for a brand (ADR-0071 point 1/6): the row
+     * with the brand's own bank account. Validated after the gate, never
+     * before it — the Data object is built from the request inside.
+     */
+    public function connectBankTransfer(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSettlementAccount->value);
+
+        $data = ConnectBankTransferData::validateAndCreate($request->all());
+
+        try {
+            $connect->handle(
+                brandId: $data->brandId,
+                provider: SettlementAccount::PROVIDER_BANK_TRANSFER,
+                label: 'Bank transfer',
+                checkoutLabel: $data->checkoutLabel,
+                details: $data->details()->toDetails(),
+            );
+        } catch (BrandAlreadyHasLiveProviderException) {
+            return back()->withErrors(['provider' => __('This brand already has a live :provider account.', ['provider' => __('Bank transfer (prepayment)')])]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Bank transfer connected — payers can now choose it at checkout.')]);
+
+        return redirect()->route('admin.settlement-accounts.index');
+    }
+
+    /**
+     * Switches pay at the entrance on for a brand (ADR-0071 point 1).
+     */
+    public function connectOnSite(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSettlementAccount->value);
+
+        $data = ConnectOnSiteData::validateAndCreate($request->all());
+
+        try {
+            $connect->handle(
+                brandId: $data->brandId,
+                provider: SettlementAccount::PROVIDER_ON_SITE,
+                label: 'On site',
+                checkoutLabel: $data->checkoutLabel,
+                details: $data->details()->toDetails(),
+            );
+        } catch (BrandAlreadyHasLiveProviderException) {
+            return back()->withErrors(['provider' => __('This brand already has a live :provider account.', ['provider' => __('Pay at the entrance')])]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Pay at the entrance connected — payers can now choose it at checkout.')]);
+
+        return redirect()->route('admin.settlement-accounts.index');
+    }
+
+    /**
+     * Corrects a deferred row's details in place (ADR-0071 point 6). 404 for
+     * a row outside the console scope and for a provider that has none.
+     */
+    public function updateDetails(string $account, Request $request, UpdateSettlementAccountDetails $update, ConsoleScope $scope): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageSettlementAccount->value);
+
+        $model = SettlementAccount::withoutBrandScope()->findOrFail($account);
+
+        abort_unless($scope->allows($model->brand_id), 404);
+
+        $details = match ($model->provider) {
+            SettlementAccount::PROVIDER_BANK_TRANSFER => BankTransferDetailsData::validateAndCreate($request->all()),
+            SettlementAccount::PROVIDER_ON_SITE => OnSiteDetailsData::validateAndCreate($request->all()),
+            default => abort(404),
+        };
+
+        $update->handle($model, $details);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment details saved.')]);
+
+        return back();
+    }
+
     public function disconnect(string $account, DisconnectSettlementAccount $disconnect): RedirectResponse
     {
         Gate::authorize(Permission::ManageSettlementAccount->value);
@@ -351,6 +437,14 @@ class SettlementAccountAdminController
             'providerAccountId' => $account->provider_account_id,
             'connectedAt' => $account->connected_at?->toDateString(),
             'offered' => $account->isOffered(),
+            // ADR-0071 point 6: the console is the one surface that reads a
+            // deferred row's details; every payer-facing prop goes through
+            // `CheckoutAccountData`, which has no such field.
+            'details' => match ($account->provider) {
+                SettlementAccount::PROVIDER_BANK_TRANSFER => BankTransferDetailsData::ofDetails($account->details ?? [])->toArray(),
+                SettlementAccount::PROVIDER_ON_SITE => OnSiteDetailsData::ofDetails($account->details ?? [])->toArray(),
+                default => null,
+            },
         ];
     }
 }

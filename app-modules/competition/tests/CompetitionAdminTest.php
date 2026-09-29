@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
@@ -30,30 +31,6 @@ use Konventix\Platform\Navigation\NavigationRegistry;
  * (ADR-0004) — `competitionConsoleEvent()` stands in for whichever module
  * owns events.
  */
-function competitionAdminPayload(string $eventId, string $disciplineId, array $overrides = []): array
-{
-    return array_merge([
-        'eventId' => $eventId,
-        'disciplineId' => $disciplineId,
-        'name' => 'Main Cup',
-        'slug' => 'main-cup',
-        'description' => null,
-        'rules' => null,
-        'maxEntrants' => 16,
-        'signupOpensAt' => null,
-        'signupClosesAt' => null,
-        'startsAt' => null,
-        'stageName' => 'Playoffs',
-        'stageFormat' => 'single_elimination',
-        'stageSettings' => null,
-        'checkInMode' => 'none',
-        'checkInOpensMinutesBefore' => 60,
-        'requiresEventCheckIn' => false,
-        'resultSubmissionMode' => 'desk_only',
-        'proofPolicy' => 'none',
-    ], $overrides);
-}
-
 it('403s the competition console without the view capability', function (): void {
     [, $admin] = competitionOperator(['platform.access-admin']);
 
@@ -218,6 +195,61 @@ it('saves the editor and announces a moved start to the programme', function ():
         && $e->startsAt === '2027-06-16T16:00:00+00:00');
 });
 
+it('rewrites the first stage\'s untouched plan onto the new format\'s defaults when its format changes', function (): void {
+    // Ruling 5 (final review I5): the plan row still holds Swiss's flat
+    // defaults; switching to single elimination without touching the plan
+    // must not leave it running Swiss's numbers under a different format.
+    $brand = $this->withBrand();
+    $eventId = competitionConsoleEvent($brand);
+    [, $admin] = competitionOperator();
+
+    $discipline = Discipline::factory()->create();
+    $competition = Competition::factory()
+        ->forEvent($eventId)
+        ->status(CompetitionStatus::Published)
+        ->create(['discipline_id' => $discipline->getKey()]);
+    $stage = Stage::factory()->format('swiss')->create(['competition_id' => $competition->getKey()]);
+    $plan = app(EnsureStagePlan::class)->handle($stage);
+
+    expect([$plan->turnaround_minutes, $plan->reserve_minutes])->toBe([50, 10]);
+
+    $this->actingAs($admin)
+        ->put('http://admin.tournaments.test/admin/competitions/'.$competition->getKey(), competitionAdminPayload(
+            $eventId,
+            (string) $discipline->getKey(),
+            ['stageFormat' => 'single_elimination'],
+        ))
+        ->assertSessionHasNoErrors();
+
+    expect($plan->refresh()->turnaround_minutes)->toBe(45)
+        ->and($plan->reserve_minutes)->toBe(10);
+});
+
+it('leaves an organizer-edited plan alone when the first stage\'s format changes', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionConsoleEvent($brand);
+    [, $admin] = competitionOperator();
+
+    $discipline = Discipline::factory()->create();
+    $competition = Competition::factory()
+        ->forEvent($eventId)
+        ->status(CompetitionStatus::Published)
+        ->create(['discipline_id' => $discipline->getKey()]);
+    $stage = Stage::factory()->format('swiss')->create(['competition_id' => $competition->getKey()]);
+    $plan = app(EnsureStagePlan::class)->handle($stage);
+    $plan->forceFill(['turnaround_minutes' => 99])->save();
+
+    $this->actingAs($admin)
+        ->put('http://admin.tournaments.test/admin/competitions/'.$competition->getKey(), competitionAdminPayload(
+            $eventId,
+            (string) $discipline->getKey(),
+            ['stageFormat' => 'single_elimination'],
+        ))
+        ->assertSessionHasNoErrors();
+
+    expect($plan->refresh()->turnaround_minutes)->toBe(99);
+});
+
 it('moves the lifecycle through one endpoint and refuses an illegal move', function (): void {
     $brand = $this->withBrand();
     $eventId = competitionConsoleEvent($brand);
@@ -316,18 +348,21 @@ it('renders the create and edit pages with the Data object and the arrows out of
             ]));
 });
 
-it('contributes two admin navigation entries gated by capability', function (): void {
+it('contributes three admin navigation entries gated by capability', function (): void {
     // Admin-area entries skip the brand gate (there is no brand on the admin
     // host) and rely on their capability — `NavigationRegistry`.
     $entries = app(NavigationRegistry::class)->all()
         ->filter(fn (NavigationItem $item): bool => $item->module === 'competition' && $item->area === NavigationItem::AREA_ADMIN)
         ->values();
 
-    expect($entries)->toHaveCount(2)
+    expect($entries)->toHaveCount(3)
         ->and($entries[0]->label)->toBe('Competitions')
         ->and($entries[0]->url)->toBe('/admin/competitions')
         ->and($entries[0]->permission)->toBe('competition.view-competitions')
-        ->and($entries[1]->label)->toBe('Disciplines')
-        ->and($entries[1]->url)->toBe('/admin/disciplines')
-        ->and($entries[1]->permission)->toBe('competition.manage-disciplines');
+        ->and($entries[1]->label)->toBe('Competition board')
+        ->and($entries[1]->url)->toBe('/admin/competitions/board')
+        ->and($entries[1]->permission)->toBe('competition.view-competitions')
+        ->and($entries[2]->label)->toBe('Disciplines')
+        ->and($entries[2]->url)->toBe('/admin/disciplines')
+        ->and($entries[2]->permission)->toBe('competition.manage-disciplines');
 });

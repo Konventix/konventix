@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Data;
 
+use Carbon\CarbonImmutable;
 use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\ProgrammeEntryKind;
@@ -38,9 +39,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   stays on the page, struck through and with its reason, instead of
  *   quietly disappearing on somebody who planned an afternoon around it.
  * - `kind` says whether the cell is an organizer's item or a selected
- *   competition (§4.5). A competition is an open-ended block: Competition
- *   owns its start and nobody has an end for it yet (D-AGD-03), so
- *   `endsAt` is null and it covers one row.
+ *   competition (§4.5). A competition starts as an open-ended block:
+ *   Competition owns its start, and `endsAt` is null until it also
+ *   announces a projected end (`CompetitionEndProjected`, board design
+ *   §8.3, D-AGD-03 delivered); it covers one row either way.
  * - `url` is where the title links to, relative, or null for no link.
  *   Items never link; a competition links to its own public page only
  *   while Competition is on for the brand — `ProgrammeBuilder` and
@@ -103,15 +105,25 @@ final class ProgrammeCellData extends Data
     }
 
     /**
-     * A selected competition as an open-ended block (§4.5, D-AGD-03): its
+     * A selected competition as a block (§4.5, D-AGD-03): its
      * Competition-owned start on the event's wall clock (ADR-0027), no
-     * end, no speaker and no place. A cancelled one stays, struck, like an
-     * item (D-AGD-08) — without a reason, because Competition sends none.
+     * speaker and no place. `endsAt` is null — open-ended — until
+     * Competition announces a projected end (`CompetitionEndProjected`,
+     * board design §8.3); once it has, the block closes like any timed
+     * item. A cancelled one stays, struck, like an item (D-AGD-08) —
+     * without a reason, because Competition sends none.
      *
      * `$url` is decided by the caller, which knows the event's slug and
      * whether Competition is on for the brand.
+     *
+     * `$endsAt` overrides the competition's own instant when the caller
+     * has already rounded it (`ProgrammeEntry::ofCompetition`, final review
+     * M4) — the row the grid places the block in and the text this cell
+     * prints must agree, and only the caller knows the rounded value it used
+     * for the row. Falls back to the competition's own instant for a caller
+     * that has none to give.
      */
-    public static function ofCompetition(ProgrammeCompetition $competition, string $timezone, int $rowSpan = 1, ?string $url = null): self
+    public static function ofCompetition(ProgrammeCompetition $competition, string $timezone, int $rowSpan = 1, ?string $url = null, ?CarbonImmutable $endsAt = null): self
     {
         return new self(
             itemId: $competition->competition_id,
@@ -119,7 +131,7 @@ final class ProgrammeCellData extends Data
             speaker: null,
             location: null,
             startsAt: $competition->starts_at?->setTimezone($timezone)->format('H:i'),
-            endsAt: null,
+            endsAt: ($endsAt ?? $competition->ends_at)?->setTimezone($timezone)->format('H:i'),
             rowSpan: $rowSpan,
             cancelled: $competition->state === CompetitionBlockState::Cancelled,
             cancelledReason: null,

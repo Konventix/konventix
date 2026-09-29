@@ -218,6 +218,35 @@ it('adds, publishes and cancels one item through their own endpoints', function 
 });
 
 /**
+ * Final review, I2 (option b): deleting a *published*, flagged item used to
+ * leave a board pause nobody could remove — `GuardsPauseWrites` refuses to
+ * let the board touch an Agenda-sourced pause, and `agenda:announce-items`
+ * only restates items that still exist. The refusal lands on the same error
+ * bag the editor's item form already reads. A draft — never seen, never a
+ * pause — still deletes.
+ */
+it('refuses to delete a published item and still deletes a draft one', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda');
+    $event = agendaPublishedEvent($brand);
+    $published = agendaPublishedItem($event->getKey(), 'Lötkurs', '2026-11-20T15:00:00+01:00');
+    $draft = AgendaItem::factory()->forEvent($event->getKey())->create(['title' => 'Entwurf']);
+    [$operator, $admin] = agendaAdminOperator($brand);
+
+    $this->actingAs($admin)
+        ->delete("http://{$operator->admin_host}/admin/events/{$event->getKey()}/agenda/items/{$published->getKey()}")
+        ->assertSessionHasErrors('item');
+
+    expect(AgendaItem::withoutBrandScope()->whereKey($published->getKey())->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->delete("http://{$operator->admin_host}/admin/events/{$event->getKey()}/agenda/items/{$draft->getKey()}")
+        ->assertRedirect();
+
+    expect(AgendaItem::withoutBrandScope()->whereKey($draft->getKey())->exists())->toBeFalse();
+});
+
+/**
  * D-AGD-04's "neither" is the one refused combination, and the form says so
  * before the check constraint has to.
  */

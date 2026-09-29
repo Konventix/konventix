@@ -106,6 +106,13 @@ final class CompetitionData extends Data
 
         #[Nullable]
         public readonly ?array $stageSettings = null,
+
+        /**
+         * The board's deadline (board design §4.3): null means the event's
+         * end. Typed like every console instant, in the reader's zone.
+         */
+        #[Nullable, Date]
+        public readonly ?string $mustFinishBy = null,
     ) {}
 
     public function signupOpensAtInstant(): ?CarbonImmutable
@@ -121,6 +128,11 @@ final class CompetitionData extends Data
     public function startsAtInstant(): ?CarbonImmutable
     {
         return self::asInstant($this->startsAt);
+    }
+
+    public function mustFinishByInstant(): ?CarbonImmutable
+    {
+        return self::asInstant($this->mustFinishBy);
     }
 
     /**
@@ -150,6 +162,7 @@ final class CompetitionData extends Data
             signupClosesAt: $competition->signup_closes_at?->toIso8601String(),
             startsAt: $competition->starts_at?->toIso8601String(),
             stageSettings: $stage?->settings,
+            mustFinishBy: $competition->must_finish_by?->toIso8601String(),
         );
     }
 

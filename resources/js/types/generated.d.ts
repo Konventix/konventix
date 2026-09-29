@@ -210,6 +210,8 @@ declare namespace Konventix {
                 readonly speaker: string | null;
                 readonly startsAt: string | null;
                 readonly endsAt: string | null;
+                readonly competitionPause: string | null;
+                readonly competitionPauseFactor: number | null;
             };
             export type CompetitionEntryData = {
                 readonly competitionId: string;
@@ -270,6 +272,7 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type CompetitionBlockState = 'published' | 'cancelled';
+            export type CompetitionPauseFlag = 'stop' | 'slow';
             export type ItemState = 'draft' | 'published' | 'cancelled';
             export type Permission = 'agenda.manage-agenda';
             export type ProgrammeEntryKind = 'item' | 'competition';
@@ -280,6 +283,41 @@ declare namespace Konventix {
             export type AddToCartData = {
                 readonly variantId: string;
                 readonly quantity: number;
+            };
+            export type BankTransferDetailsData = {
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly paymentWindowDays: number;
+            };
+            export type BankTransferInstructionsData = {
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly ibanGrouped: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly dueOn: string | null;
+                readonly purpose: string;
+                readonly purposeIsInvoiceNumber: boolean;
+            };
+            export type BankTransferMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly dueOn: string | null;
+                readonly purpose: string;
+                readonly invoiceNumber: string | null;
+                readonly giroCodeAttached: boolean;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
             };
             export type BillingPartyData = {
                 readonly organizationName: string | null;
@@ -325,6 +363,20 @@ declare namespace Konventix {
             };
             export type CommerceBrandSettingsData = {
                 readonly reversalRepaymentDays: number;
+            };
+            export type ConnectBankTransferData = {
+                readonly brandId: string;
+                readonly checkoutLabel: string | null;
+                readonly accountHolder: string;
+                readonly iban: string;
+                readonly bic: string | null;
+                readonly bankName: string;
+                readonly paymentWindowDays: number;
+            };
+            export type ConnectOnSiteData = {
+                readonly brandId: string;
+                readonly checkoutLabel: string | null;
+                readonly instructions: string | null;
             };
             export type CreditNoteMailData = {
                 readonly creditNoteNumber: string;
@@ -384,6 +436,12 @@ declare namespace Konventix {
                 readonly billingParty: Konventix.Commerce.Data.BillingPartyData | null;
                 readonly repayDueOn: string | null;
                 readonly settledExternally: Konventix.Commerce.Data.MySettledExternallyData | null;
+                readonly awaitingSettlementVia: string | null;
+                readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
+                readonly giroCodeSvg: string | null;
+                readonly onSite: Konventix.Commerce.Data.OnSiteInstructionsData | null;
+                readonly invoiceFollows: boolean;
+                readonly settlementOverdue: boolean;
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -396,6 +454,25 @@ declare namespace Konventix {
             export type MySettledExternallyData = {
                 readonly source: string;
                 readonly settledAt: string;
+            };
+            export type OnSiteDetailsData = {
+                readonly instructions: string | null;
+            };
+            export type OnSiteInstructionsData = {
+                readonly amount: string;
+                readonly currency: string;
+                readonly reference: string;
+                readonly instructions: string | null;
+            };
+            export type OnSiteMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly amount: string;
+                readonly currency: string;
+                readonly reference: string;
+                readonly instructions: string | null;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
             };
             export type OperationsNoticeData = {
                 readonly kind: Konventix.Commerce.Enums.OperationsNoticeKind;
@@ -453,6 +530,17 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly payBy: string | null;
             };
+            export type PaymentReceivedMailData = {
+                readonly orderNumberShort: string;
+                readonly recipientName: string | null;
+                readonly amount: string;
+                readonly currency: string;
+                readonly receivedOn: string;
+                readonly paidVia: string;
+                readonly invoiceNumber: string | null;
+                readonly orderUrl: string;
+                readonly ordersUrl: string;
+            };
             export type PaymentReversedMailData = {
                 readonly orderNumberShort: string;
                 readonly amount: string;
@@ -463,6 +551,7 @@ declare namespace Konventix {
                 readonly payUrl: string | null;
                 readonly ordersUrl: string;
                 readonly orderUrl: string;
+                readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
             };
             export type ProductData = {
                 readonly id: string;
@@ -780,6 +869,181 @@ declare namespace Konventix {
     }
     namespace Competition {
         namespace Data {
+            export type BoardBlockData = {
+                readonly stageId: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly isLeaderboard: boolean;
+                readonly plannedStartsAt: string;
+                readonly plannedEndsAt: string;
+                readonly projectedStartsAt: string;
+                readonly projectedEndsAt: string;
+                readonly driftMinutes: number;
+                readonly mapsPlayed: number;
+                readonly mapsExpected: number;
+                readonly workDone: number;
+                readonly dispersion: number;
+                readonly dispersionLeft: string | null;
+                readonly dispersionRight: string | null;
+                readonly blockingShare: number;
+                readonly entrantsElsewhere: number;
+                readonly status: Konventix.Competition.Enums.BlockStatus;
+                readonly calibration: number;
+                readonly entrantCount: number;
+                readonly plan: Konventix.Competition.Data.BoardPlanData;
+                readonly rounds: Konventix.Competition.Data.BoardRoundData[];
+                readonly leaderboardVerified: number | null;
+                readonly leaderboardExpected: number | null;
+            };
+            export type BoardData = {
+                readonly eventId: string;
+                readonly brandId: string;
+                readonly eventName: string;
+                readonly timezone: string | null;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly now: string;
+                readonly version: number;
+                readonly boxMinutes: number;
+                readonly rows: Konventix.Competition.Data.BoardRowData[];
+                readonly pauses: Konventix.Competition.Data.BoardPauseData[];
+                readonly lens: Konventix.Competition.Data.BoardPersonData[];
+                readonly demand: Konventix.Competition.Data.BoardDemandBoxData[];
+            };
+            export type BoardDemandBoxData = {
+                readonly startsAt: string;
+                readonly demand: number;
+                readonly collision: number;
+                readonly collisionFactor: number;
+                readonly pause: Konventix.Competition.Enums.PauseKind | null;
+            };
+            export type BoardPageData = {
+                readonly board: Konventix.Competition.Data.BoardData | null;
+                readonly events: {
+                    id: string;
+                    name: string;
+                }[];
+                readonly selectedEventId: string | null;
+                readonly boxMinutes: number;
+                readonly powers: Konventix.Competition.Data.BoardPowersData;
+            };
+            export type BoardPauseData = {
+                readonly id: string;
+                readonly label: string;
+                readonly kind: Konventix.Competition.Enums.PauseKind;
+                readonly slowFactor: number | null;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly agendaItemId: string | null;
+            };
+            export type BoardPersonData = {
+                readonly userId: string;
+                readonly name: string;
+                readonly load: number;
+                readonly blocks: number;
+                readonly liveMatch: Konventix.Competition.Data.BoardPersonMatchData | null;
+                readonly nextUp: Konventix.Competition.Data.BoardPersonMatchData | null;
+                readonly openMatches: Konventix.Competition.Data.BoardPersonMatchData[];
+            };
+            export type BoardPersonMatchData = {
+                readonly matchId: string;
+                readonly competitionId: string;
+                readonly competitionName: string;
+                readonly stageId: string;
+                readonly roundKey: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly opponentName: string;
+                readonly state: Konventix.Competition.Enums.MatchState;
+                readonly scheduledAt: string | null;
+                readonly playable: boolean;
+            };
+            export type BoardPhaseData = {
+                readonly kind: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+            };
+            export type BoardPlanData = {
+                readonly plannedStartsAt: string | null;
+                readonly turnaroundMinutes: number;
+                readonly reserveMinutes: number;
+                readonly entrantCountOverride: number | null;
+                readonly leaderboardMinutes: number | null;
+                readonly calibrate: boolean;
+                readonly notes: string | null;
+                readonly roundOverrides: Record<
+                    string,
+                    {
+                        turnaround?: number;
+                        reserve?: number;
+                    }
+                >;
+            };
+            export type BoardPlayCallData = {
+                readonly roundKey: string | null;
+                readonly issuedAt: string;
+            };
+            export type BoardPowersData = {
+                readonly manageSchedule: boolean;
+                readonly manageCompetitions: boolean;
+                readonly recordResults: boolean;
+                readonly correctResults: boolean;
+                readonly checkInEntrants: boolean;
+            };
+            export type BoardRoundData = {
+                readonly key: string;
+                readonly bracket: string | null;
+                readonly brackets: (string | null)[];
+                readonly round: number;
+                readonly wave: number;
+                readonly matches: number;
+                readonly openMatches: number;
+                readonly expectedMaps: number;
+                readonly playMinutes: number;
+                readonly turnaround: number;
+                readonly reserve: number;
+                readonly overridden: boolean;
+                readonly plannedStartsAt: string;
+                readonly plannedEndsAt: string;
+                readonly projectedStartsAt: string;
+                readonly projectedEndsAt: string;
+                readonly actualStartsAt: string | null;
+                readonly actualEndsAt: string | null;
+                readonly finished: boolean;
+                readonly current: boolean;
+            };
+            export type BoardRowData = {
+                readonly competitionId: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly disciplineName: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly startsAt: string | null;
+                readonly mustFinishBy: string | null;
+                readonly deadline: string | null;
+                readonly plannedEndsAt: string | null;
+                readonly projectedEndsAt: string | null;
+                readonly slackMinutes: number | null;
+                readonly slackState: Konventix.Competition.Enums.SlackState | null;
+                readonly stalled: boolean;
+                readonly phases: Konventix.Competition.Data.BoardPhaseData[];
+                readonly blocks: Konventix.Competition.Data.BoardBlockData[];
+            };
+            export type BoardStageData = {
+                readonly desk: Konventix.Competition.Data.TournamentDeskData;
+                readonly people: Konventix.Competition.Data.BoardStagePersonData[];
+                readonly calls: Konventix.Competition.Data.BoardPlayCallData[];
+            };
+            export type BoardStagePersonData = {
+                readonly userId: string;
+                readonly name: string;
+                readonly entrantId: string;
+                readonly teamName: string;
+                readonly whereabouts: string;
+                readonly whereCompetitionName: string | null;
+                readonly holdsUp: number;
+            };
             export type BracketConnectionData = {
                 readonly sourceMatchId: string;
                 readonly outcome: string;
@@ -829,6 +1093,7 @@ declare namespace Konventix {
                 readonly signupClosesAt: string | null;
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
+                readonly mustFinishBy: string | null;
             };
             export type CompetitionDetailData = {
                 readonly id: string;
@@ -909,6 +1174,8 @@ declare namespace Konventix {
                 readonly scheduledAt: string | null;
                 readonly disputed: boolean;
                 readonly sides: Konventix.Competition.Data.DeskSideData[];
+                readonly startedAt: string | null;
+                readonly sessionState: string | null;
             };
             export type DeskPowersData = {
                 readonly checkInEntrants: boolean;
@@ -950,6 +1217,10 @@ declare namespace Konventix {
                 readonly hasResult: boolean;
                 readonly heats: number | null;
                 readonly unit: string | null;
+                readonly sequence: number;
+                readonly entrySource: string;
+                readonly closed: boolean;
+                readonly done: boolean;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -1027,6 +1298,7 @@ declare namespace Konventix {
                 readonly canReport: boolean;
                 readonly canConfirm: boolean;
                 readonly canDispute: boolean;
+                readonly canStart: boolean;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;
@@ -1068,6 +1340,13 @@ declare namespace Konventix {
                 readonly eventTimezone: string | null;
                 readonly pollSeconds: number | null;
             };
+            export type PauseData = {
+                readonly label: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly kind: Konventix.Competition.Enums.PauseKind;
+                readonly slowFactor: number | null;
+            };
             export type PendingConfirmationData = {
                 readonly eventSlug: string | null;
                 readonly competitionSlug: string;
@@ -1080,6 +1359,32 @@ declare namespace Konventix {
                 readonly userId: string;
                 readonly displayName: string;
                 readonly username: string;
+            };
+            export type StageData = {
+                readonly name: string;
+                readonly format: string;
+                readonly entrySource: Konventix.Competition.Enums.StageEntrySource;
+                readonly advanceCount: number | null;
+                readonly settings: Record<string, any> | null;
+            };
+            export type StagePlanData = {
+                readonly turnaroundMinutes: number;
+                readonly reserveMinutes: number;
+                readonly calibrate: boolean;
+                readonly plannedStartsAt: string | null;
+                readonly entrantCountOverride: number | null;
+                readonly leaderboardMinutes: number | null;
+                readonly notes: string | null;
+                readonly roundOverrides: Record<string, any>;
+            };
+            export type StageRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly entrySource: string;
+                readonly advanceCount: number | null;
+                readonly generated: boolean;
             };
             export type TeamMatchData = {
                 readonly competitionSlug: string;
@@ -1125,9 +1430,12 @@ declare namespace Konventix {
                 readonly standings: Konventix.Competition.Data.DeskStandingData[];
                 readonly queue: Konventix.Competition.Data.DeskScoreEntryData[];
                 readonly powers: Konventix.Competition.Data.DeskPowersData;
+                readonly stages: Konventix.Competition.Data.DeskStageData[];
             };
         }
         namespace Enums {
+            export type BlockStatus =
+                'not_started' | 'running' | 'stalled' | 'done';
             export type CheckInMode = 'none' | 'self_service' | 'desk';
             export type CompetitionStatus =
                 | 'draft'
@@ -1150,6 +1458,7 @@ declare namespace Konventix {
             export type MatchHistoryKind =
                 | 'scheduled'
                 | 'rescheduled'
+                | 'started'
                 | 'checked_in'
                 | 'reported'
                 | 'confirmed'
@@ -1169,6 +1478,7 @@ declare namespace Konventix {
                 | 'awaiting_confirmation'
                 | 'report'
                 | 'due';
+            export type PauseKind = 'stop' | 'slow';
             export type Permission =
                 | 'competition.view-competitions'
                 | 'competition.manage-disciplines'
@@ -1181,6 +1491,8 @@ declare namespace Konventix {
                 | 'competition.view-entrant-contacts';
             export type ProofPolicy = 'none' | 'optional' | 'required';
             export type ResultSubmissionMode = 'desk_only' | 'participants';
+            export type SlackState =
+                'ahead' | 'on_track' | 'behind' | 'critical';
             export type StageEntrySource = 'signup' | 'previous_stage';
             export type StageFormat =
                 | 'single_elimination'

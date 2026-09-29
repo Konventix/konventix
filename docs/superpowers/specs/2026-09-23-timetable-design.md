@@ -140,11 +140,17 @@ The public page is genuinely public: a programme is an announcement, and gating 
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `AgendaItemPublished` | a draft item becomes visible | `agenda_item_id, event_id, brand_id, title, starts_at (nullable), ends_at (nullable)` |
-| `AgendaItemRescheduled` | a published item's times change | `agenda_item_id, event_id, brand_id, starts_at (nullable), ends_at (nullable)` |
+| `AgendaItemPublished` | a draft item becomes visible | `agenda_item_id, event_id, brand_id, title, starts_at (nullable), ends_at (nullable), competition_pause (nullable), competition_pause_factor (nullable)` |
+| `AgendaItemRescheduled` | a published item's times, or its pause flag, change | `agenda_item_id, event_id, brand_id, starts_at (nullable), ends_at (nullable), competition_pause (nullable), competition_pause_factor (nullable), title (nullable)` |
 | `AgendaItemCancelled` | a published item is cancelled | `agenda_item_id, event_id, brand_id, reason (nullable)` |
 
-Nothing consumes these in 0.9.0. They exist so Messaging can notify a participant that "Lötkurs 15:00 fällt aus" without Agenda ever learning what a notification is, and so D's presence work has something to react to later.
+Nothing consumed these in 0.9.0, when this table was written. They exist so Messaging can notify a participant that "Lötkurs 15:00 fällt aus" without Agenda ever learning what a notification is, and so D's presence work has something to react to later.
+
+*Amended 2026-09-29, Task 25 (#364, competition board design §8.2):* the two
+publish/reschedule events gain the competition pause flag
+(`competition_pause`, `competition_pause_factor`), and `AgendaItemRescheduled`
+also fires when only that flag or its factor changes on a published item.
+Competition's `ProjectAgendaPause` now consumes all three events.
 
 ## 8. Capabilities, activation, GDPR, observability
 

@@ -26,6 +26,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
+use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
@@ -52,6 +53,7 @@ use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAmended;
+use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAwaitingDeferredSettlement;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
 use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
@@ -432,6 +434,13 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(
             RegistrationConfirmed::class,
             FulfilClaimsOnRegistrationConfirmed::class,
+        );
+
+        // ADR-0071 point 4: a registration awaiting a deferred settlement
+        // picks its place now; confirmation later adds nothing.
+        Event::listen(
+            RegistrationAwaitingDeferredSettlement::class,
+            FulfilClaimsOnRegistrationAwaitingDeferredSettlement::class,
         );
 
         Event::listen(

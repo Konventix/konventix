@@ -34,6 +34,13 @@ enum MatchHistoryKind: string
     /** An existing `scheduled_at` moved. */
     case Rescheduled = 'rescheduled';
 
+    /**
+     * Somebody started the match (board design §4.4): a side member, the
+     * desk or the board. `session_live` stays GameOps' own kind and is
+     * written beside this one when the handler is the starter.
+     */
+    case Started = 'started';
+
     /** Reserved: a per-match check-in. Nothing writes this in 0.9. */
     case CheckedIn = 'checked_in';
 

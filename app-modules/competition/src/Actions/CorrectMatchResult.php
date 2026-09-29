@@ -341,6 +341,11 @@ final class CorrectMatchResult
             // to `pending`.
             'state' => $match->scheduled_at !== null ? MatchState::Scheduled : MatchState::Pending,
             'winner_entrant_id' => null,
+            // Cleared along with the state (final review, M5): a stale
+            // `started_at` from the voided play would otherwise read as this
+            // round's actual start to the reconciler, long before the match
+            // is played again.
+            'started_at' => null,
             'finished_at' => null,
             'reported_at' => null,
             'disputed_at' => null,

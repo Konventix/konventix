@@ -24,9 +24,10 @@ Agenda:
       Closing it needs a new Competition event, e.g. a details-updated one
       for announced competitions (#332).
 - [ ] **Following `CompetitionStarted` / `CompetitionFinished`** for a truer
-      "Jetzt": today a block is open-ended, and "Jetzt" gives it the same
-      two hours as an open-ended item. The block's end itself waits on
-      #117's duration estimator (D-AGD-03).
+      "Jetzt": a block now closes once Competition has projected an end
+      (#364, below), but until then it still reads "now" the way an
+      open-ended item does — two hours past the start — rather than
+      reacting to the match state Competition already tracks.
 
 Deferred by D-AGD-09 unless noted — each is somebody else's module, and none
 is waiting on anything here:
@@ -44,6 +45,17 @@ is waiting on anything here:
 
 ## Done
 
+- [x] **The board's Agenda coupling** (#364, competition board design §8.2,
+      §8.3). A published item can carry a pause flag (`stop`/`slow`, both
+      times required) that `Listeners\ProjectAgendaPause`, ungated on
+      Competition's side, projects into a board pause; `agenda:announce-items`
+      backfills it. Competition's `CompetitionEndProjected` closes an
+      Agenda-selected competition's open-ended block:
+      `agenda_competitions.ends_at`, projected by
+      `ProjectProgrammeCompetition::handleEndProjected`, guarded against a
+      projected end earlier than the block's own current start — the hazard
+      a start move and its own re-announced end can cross in flight. Carried
+      through `ProgrammeEntry`/`ProgrammeCellData` onto the public programme.
 - [x] Write `SPEC.md` — purpose, ownership boundary, event contract.
 - [x] **Task 1 — the model.** `agenda_tracks`, `agenda_locations`,
       `agenda_items` with the three time shapes and the check constraint that

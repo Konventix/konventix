@@ -235,6 +235,8 @@
 
 ## Done
 
+- [x] #357: `settlement_deferred_via`, `RegistrationAwaitingDeferredSettlement` (after approval), grants payload shared with `RegistrationConfirmed` via `BuildsGrantPayload` (ADR-0071 point 3).
+
 - [x] #220 — the cancellation reason comes from the trigger, not from a
       hard-coded string: `Enums\CartHoldEnded` (`cart_expired` /
       `cart_line_removed`), passed by

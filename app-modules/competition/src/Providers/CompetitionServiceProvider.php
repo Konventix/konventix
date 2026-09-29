@@ -16,6 +16,13 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Agenda\Events\AgendaItemAnnounced;
+use Konventix\Agenda\Events\AgendaItemCancelled;
+use Konventix\Agenda\Events\AgendaItemPublished;
+use Konventix\Agenda\Events\AgendaItemRescheduled;
+use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Board\Events\MatchStarted;
+use Konventix\Competition\Board\Listeners\RefreshBoard;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Formats\DoubleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\GroupStageGenerator;
@@ -23,21 +30,32 @@ use Konventix\Competition\Brackets\Formats\RoundRobinGenerator;
 use Konventix\Competition\Brackets\Formats\SingleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
+use Konventix\Competition\Console\BackfillStagePlansCommand;
+use Konventix\Competition\Console\BoardTickCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\CompetitionPublished;
+use Konventix\Competition\Events\CompetitionRescheduled;
+use Konventix\Competition\Events\CompetitionStarted;
+use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Events\EntrantWithdrawn;
 use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Events\MatchResultCorrected;
 use Konventix\Competition\Events\MatchScheduled;
+use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
+use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
 use Konventix\Competition\Listeners\ProjectLinkedIdentity;
@@ -152,6 +170,8 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         $this->commands([
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
+            BackfillStagePlansCommand::class,
+            BoardTickCommand::class,
         ]);
     }
 
@@ -167,11 +187,22 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * `callAfterResolving` so the scheduler is only built in the role that
      * runs it. The module gate is asked per brand inside the command
      * (ADR-0003), because the scheduler has no brand in context.
+     *
+     * `competition:board-tick` (board design §6) runs every five minutes for
+     * the same reason: stalled, due and slack move with the clock, not only
+     * with events, so even an event nobody touches is rebuilt at least that
+     * often and a projected end that drifted quietly still gets announced.
+     * `withoutOverlapping(10)` (final review I3, dated 2026-09-29): the
+     * command already isolates one event's failure from the rest, so the
+     * mutex only has to survive a genuinely stuck run — ten minutes, not the
+     * default day, or a tick killed mid-run (OOM, pod eviction) would block
+     * the next one until tomorrow.
      */
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(SignupWindowTickCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(BoardTickCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
         });
     }
 
@@ -278,10 +309,19 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             ),
             new NavigationItem(
                 module: 'competition',
+                label: 'Competition board',
+                url: '/admin/competitions/board',
+                icon: 'layout-grid',
+                order: 51,
+                permission: Permission::ViewCompetitions->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            new NavigationItem(
+                module: 'competition',
                 label: 'Disciplines',
                 url: '/admin/disciplines',
                 icon: 'gamepad-2',
-                order: 51,
+                order: 52,
                 permission: Permission::ManageDisciplines->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
@@ -432,6 +472,39 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(EntrantWithdrawn::class, [RecordCompetitionMetrics::class, 'handleEntrantWithdrawn']);
         Event::listen(MatchScheduled::class, [RecordCompetitionMetrics::class, 'handleMatchScheduled']);
         Event::listen(MatchFinished::class, [RecordCompetitionMetrics::class, 'handleMatchFinished']);
+
+        // The competition board's forget-and-ping (board design §6): every
+        // input of the board, one listener. `BoardInputChanged` covers the
+        // writes no contract event announces (plans, pauses, draws, closes).
+        foreach ([
+            BoardInputChanged::class,
+            MatchStarted::class,
+            MatchScheduled::class,
+            MatchFinished::class,
+            MatchResultCorrected::class,
+            EntrantRegistered::class,
+            EntrantWithdrawn::class,
+            EntrantCheckedIn::class,
+            CompetitionPublished::class,
+            CompetitionRescheduled::class,
+            CompetitionStarted::class,
+            CompetitionFinished::class,
+            CompetitionCancelled::class,
+            CompetitionUnpublished::class,
+            SignupClosed::class,
+        ] as $trigger) {
+            Event::listen($trigger, [RefreshBoard::class, 'handle']);
+        }
+
+        // A programme item flagged "pauses tournaments" becomes a board pause
+        // (board design §8.2, D-CMP-33). Ungated, like the projections above:
+        // a brand that switches Competition on after Agenda already flagged
+        // an item must find the pause in place. `AgendaItemAnnounced` is the
+        // backfill (`agenda:announce-items`).
+        Event::listen(AgendaItemPublished::class, [ProjectAgendaPause::class, 'handlePublished']);
+        Event::listen(AgendaItemRescheduled::class, [ProjectAgendaPause::class, 'handleRescheduled']);
+        Event::listen(AgendaItemCancelled::class, [ProjectAgendaPause::class, 'handleCancelled']);
+        Event::listen(AgendaItemAnnounced::class, [ProjectAgendaPause::class, 'handleAnnounced']);
     }
 
     /**
@@ -614,6 +687,59 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => 'The team was not complete when signup closed.',
+            ],
+        ));
+
+        // Board design §8.5: the desk asks the sides of a round's open
+        // matches to play. Addressed to every roster member, like the
+        // result notice, because whoever is at a keyboard can start.
+        //
+        // Final review I1: the payload carries `bracketLabel`/`roundLabel`
+        // as English catalog keys plus their `:placeholder` values
+        // (`EntrantNoticeData`), never a pre-rendered label — the desk's own
+        // locale must not leak into what the recipient reads. Each body
+        // resolves both itself, through `TemplateRenderer`'s
+        // `Locales::within()`, with `{{ __($field, $field) }}` —
+        // `TemplateOverrideGuard`'s allowed shape, which a `@php` block or a
+        // literal string could not use — and hides the bracket prefix with
+        // `@isset` for the one-bracket formats that carry none, matching
+        // `matchLabel.ts`'s `roundLabel()` vocabulary on the console side.
+        $registry->register(new MessageTemplate(
+            key: 'competition.call-to-play',
+            subjects: [
+                'de' => 'Ihr seid dran: {{ $competitionName }}',
+                'en' => 'You are up: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Ihr seid dran: <strong>{{ $competitionName }}</strong>,
+                    @isset($bracketLabel)
+                    {{ __($bracketLabel, $bracketLabelParams) }} ·
+                    @endisset
+                    {{ __($roundLabel, $roundLabelParams) }} gegen <strong>{{ $opponentName }}</strong>.</p>
+                    <p>Bitte meldet euch am Turnier-Desk oder startet das Match.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>You are up: <strong>{{ $competitionName }}</strong>,
+                    @isset($bracketLabel)
+                    {{ __($bracketLabel, $bracketLabelParams) }} ·
+                    @endisset
+                    {{ __($roundLabel, $roundLabelParams) }} against <strong>{{ $opponentName }}</strong>.</p>
+                    <p>Please come to the tournament desk or start the match.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => '',
+                'bracketLabel' => 'Losers',
+                'bracketLabelParams' => [],
+                'roundLabel' => 'Round :round',
+                'roundLabelParams' => ['round' => '2'],
+                'opponentName' => 'Die Dachbodenbande',
             ],
         ));
     }

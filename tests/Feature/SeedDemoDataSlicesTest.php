@@ -172,15 +172,20 @@ it('seeds resources, staffing and a played tournament', function () {
         ->and(Shift::withoutBrandScope()->where('event_id', $live->getKey())->count())->toBe(3)
         ->and(Assignment::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBeGreaterThan(0);
 
-    // Two brackets of the same eight-team field: the Main Cup played to the
-    // final (7 matches), the Side Bracket drawn with round one on the clock.
-    expect(Entrant::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(16);
+    // Four brackets of the same eight-team field (board design §11, seeded
+    // by `DemoCompetitionSeeder::seedBoard()`): the Main Cup played to the
+    // final (7 matches), the Side Bracket drawn with round one on the clock,
+    // a Group Cup with group A played out, and a Double Trouble bracket
+    // drawn but untouched.
+    expect(Entrant::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(32);
 
     $matches = CompetitionMatch::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($matches->where('state', MatchState::Finished))->toHaveCount(7)
+    expect($matches->where('state', MatchState::Finished))->toHaveCount(13)
         ->and($matches->where('state', MatchState::Scheduled))->toHaveCount(4)
-        // Standings exist only because the final was decided: in single
-        // elimination you finish where you were knocked out.
+        ->and($matches->where('state', MatchState::Pending))->toHaveCount(24)
+        // Standings exist only because the Main Cup final was decided: in
+        // single elimination you finish where you were knocked out, and
+        // nothing else seeded here reaches a decided state.
         ->and(Standing::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8);
 });
 

@@ -6,10 +6,13 @@ namespace Konventix\Commerce\Metrics;
 
 use Illuminate\Support\Facades\Cache;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Collectors\Collector;
@@ -63,6 +66,9 @@ final class CommerceGauges implements Collector
             ->value(function (): array {
                 $pending = Order::withoutBrandScope()
                     ->where('status', OrderStatus::Pending)
+                    // ADR-0071 §7: money a person will book is not a webhook
+                    // that failed to arrive.
+                    ->notAwaitingDeferredSettlement()
                     ->selectRaw('brand_id, count(*) as pending')
                     ->groupBy('brand_id')
                     ->pluck('pending', 'brand_id');
@@ -76,6 +82,18 @@ final class CommerceGauges implements Collector
                     ->values()
                     ->all();
             });
+
+        Prometheus::addGauge('Deferred orders open')
+            ->name('deferred_orders_open')
+            ->labels(['brand', 'provider'])
+            ->helpText('Orders waiting for a bank transfer or a payment at the entrance (ADR-0071).')
+            ->value(fn (): array => $this->deferredOrderRows(overdueOnly: false));
+
+        Prometheus::addGauge('Deferred orders overdue')
+            ->name('deferred_orders_overdue')
+            ->labels(['brand', 'provider'])
+            ->helpText('Bank transfer orders past their due day — shown, never enforced (ADR-0071).')
+            ->value(fn (): array => $this->deferredOrderRows(overdueOnly: true));
 
         Prometheus::addGauge('Waiting room depth')
             ->name('waiting_room_depth')
@@ -117,6 +135,70 @@ final class CommerceGauges implements Collector
 
                 return $rows;
             });
+    }
+
+    /**
+     * One row per brand and deferred provider, zero included (class
+     * docblock): orders still owed (`pending` or `payment_reversed`) whose
+     * pending payment waits on that provider. Overdue is a transfer whose
+     * `settlement_due_on` has fully passed in the brand's own calendar
+     * (`ResolveBrandTimezone`, the zone `PaymentWindow::endsFor()` ends the
+     * day in) — the due day itself is not yet overdue, and neither is the
+     * next UTC day while it is still the due day at the brand.
+     *
+     * Must stay equivalent to `PaymentWindow::endOfDueDay()` (now past the
+     * due day's end in the brand's zone); #359 extracts both.
+     *
+     * @return list<array{float, list<string>}>
+     */
+    private function deferredOrderRows(bool $overdueOnly): array
+    {
+        $query = Payment::withoutBrandScope()
+            ->toBase()
+            ->join('orders', 'orders.id', '=', 'payments.order_id')
+            ->where('payments.status', PaymentStatus::Pending->value)
+            ->whereIn('payments.provider', SettlementAccount::DEFERRED_PROVIDERS)
+            ->whereIn('orders.status', [OrderStatus::Pending->value, OrderStatus::PaymentReversed->value]);
+
+        if ($overdueOnly) {
+            // Grouped by due day as well, so "today" can be each brand's own.
+            $query->whereNotNull('orders.settlement_due_on')
+                ->groupBy('orders.settlement_due_on')
+                ->addSelect('orders.settlement_due_on as due_on');
+        }
+
+        $brands = Brand::query()->pluck('slug', 'id');
+        $timezones = app(ResolveBrandTimezone::class);
+        $today = [];
+        $counts = [];
+
+        foreach ($query
+            ->selectRaw('payments.brand_id as brand_id, payments.provider as provider, count(distinct orders.id) as total')
+            ->groupBy('payments.brand_id', 'payments.provider')
+            ->get() as $row) {
+            $brandId = (string) $row->brand_id;
+
+            if ($overdueOnly) {
+                $today[$brandId] ??= now($timezones->handle($brandId))->toDateString();
+
+                if (substr((string) $row->due_on, 0, 10) >= $today[$brandId]) {
+                    continue;
+                }
+            }
+
+            $key = $brandId.'|'.$row->provider;
+            $counts[$key] = ($counts[$key] ?? 0) + (int) $row->total;
+        }
+
+        $rows = [];
+
+        foreach ($brands as $brandId => $slug) {
+            foreach (SettlementAccount::DEFERRED_PROVIDERS as $provider) {
+                $rows[] = [(float) ($counts[$brandId.'|'.$provider] ?? 0), [(string) $slug, $provider]];
+            }
+        }
+
+        return $rows;
     }
 
     /**

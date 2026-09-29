@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
@@ -35,7 +36,7 @@ trait AnswersTheDesk
     {
         try {
             return $work();
-        } catch (StageDrawRefusedException|CompetitionLifecycleException|IllegalMatchStateTransitionException|ResultSubmissionException $e) {
+        } catch (StageDrawRefusedException|CompetitionLifecycleException|IllegalMatchStateTransitionException|ResultSubmissionException|BoardWriteRefusedException $e) {
             throw ValidationException::withMessages(['desk' => $e->getMessage()]);
         }
     }

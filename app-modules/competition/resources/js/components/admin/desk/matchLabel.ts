@@ -13,6 +13,7 @@ function brackets(): Record<string, string> {
         winners: trans('Winners'),
         losers: trans('Losers'),
         grand_final: trans('Grand final'),
+        group: trans('Groups'),
     };
 }
 

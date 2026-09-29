@@ -28,6 +28,34 @@ use RuntimeException;
 final class CompetitionLifecycleException extends RuntimeException
 {
     /**
+     * The German sentence for a participant, or null for a console-only
+     * cause (`drawNotOpen`, `wouldEmptyARunningCompetition`).
+     */
+    private ?string $participantMessage = null;
+
+    /**
+     * What a participant is told (ADR-0001): the cause in German, or a
+     * generic German sentence for a cause only the desk should reach.
+     */
+    public function participantMessage(): string
+    {
+        return $this->participantMessage
+            ?? __('This tournament is over and takes no more results.');
+    }
+
+    /**
+     * A refusal a participant can reach: the English message for the console
+     * and the log, the German one for the participant's page.
+     */
+    private static function refusal(string $message, string $participantMessage): self
+    {
+        $exception = new self($message);
+        $exception->participantMessage = $participantMessage;
+
+        return $exception;
+    }
+
+    /**
      * §4: the bracket is drawn and seeded in `SignupClosed` — before it,
      * signup may still add an entrant the draw would leave out — and redrawn
      * in `Running` only until the first result (D-CMP-20).
@@ -67,5 +95,26 @@ final class CompetitionLifecycleException extends RuntimeException
             $competitionId,
             $status->value,
         ));
+    }
+
+    /**
+     * A match starts once signup is closed or the competition runs (board
+     * design §4.4) — not in a draft, while signup is open, or after the end.
+     * A participant reaching this on a stale page is not necessarily looking
+     * at a competition that is over — it may still be `Published` or
+     * `SignupOpen` — so this gets its own sentence rather than the generic
+     * "tournament is over" `over()` falls back to (final review, part 3,
+     * M4), worded to hold in either direction.
+     */
+    public static function notPlaying(string $competitionId, CompetitionStatus $status): self
+    {
+        return self::refusal(
+            sprintf(
+                'Competition [%s] is `%s`; a match starts only once signup is closed or the competition is running.',
+                $competitionId,
+                $status->value,
+            ),
+            __('No match can be started in this tournament right now.'),
+        );
     }
 }

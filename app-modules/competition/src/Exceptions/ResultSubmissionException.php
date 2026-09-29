@@ -237,6 +237,24 @@ final class ResultSubmissionException extends RuntimeException
     }
 
     /**
+     * A match that cannot be started (board design §4.4): a bye, a slot
+     * still waiting for its side, or a disputed match the desk has to decide
+     * first. `$reason` is `bye`, `side` or `disputed` and ends up in the
+     * desk's English message.
+     */
+    public static function cannotStart(string $matchId, string $reason): self
+    {
+        return self::refusal(
+            sprintf('Match [%s] cannot be started: %s.', $matchId, match ($reason) {
+                'disputed' => 'it is disputed; resolve the dispute first',
+                'side' => 'a side is still to come',
+                default => 'it is a bye',
+            }),
+            __('This match cannot be started right now.'),
+        );
+    }
+
+    /**
      * A draw where the format or the discipline has none (§7.1, ADR-0062):
      * an elimination bracket cannot send "nobody" on, and a discipline
      * without draws has a winner in every match.
@@ -266,6 +284,15 @@ final class ResultSubmissionException extends RuntimeException
                 $format,
             ),
             __('This tournament does not enter results into a leaderboard.'),
+        );
+    }
+
+    /** A leaderboard the organizer has closed takes no more scores (board design §9.3). */
+    public static function stageClosed(string $stageId): self
+    {
+        return self::refusal(
+            sprintf('Stage [%s] is closed; it takes no more score entries.', $stageId),
+            __('This leaderboard is closed and takes no more scores.'),
         );
     }
 

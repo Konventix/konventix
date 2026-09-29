@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
 
 /**
  * How long an unpaid order stays payable, for every kind of order there is
@@ -24,8 +26,15 @@ use Konventix\Commerce\Models\SettlementAccount;
  * order and records `PaymentUnapplied`, and the money sits stranded until
  * an operator notices (the hazard filed as #231 for the cart sweep).
  *
- * Two kinds of order, two sources for the same fact:
+ * Two kinds of order, two sources for the same fact — unless the payer
+ * chose a deferred provider, which comes first:
  *
+ * - an order that **awaits a deferred settlement** (ADR-0071 point 7: a
+ *   pending `bank_transfer` or `on_site` payment) answers the end of the
+ *   transfer's due day in the brand's own timezone, or no deadline at all
+ *   at the entrance. That deadline is shown to the payer and never
+ *   enforced: no sweep cancels such an order, so for it "stops being
+ *   payable" below reads "is due".
  * - a **cart** order's window is its checked-out cart's `expires_at`, set
  *   when the payer was sent to the PSP — and **renewed by a retry**:
  *   `PlaceOrderFromCart` reuses a checked-out cart's still-pending order
@@ -62,7 +71,10 @@ final class PaymentWindow
 
     private const string SETTLES_REGISTRATION = 'registration';
 
-    public function __construct(private readonly SettlementAdapterRegistry $registry) {}
+    public function __construct(
+        private readonly SettlementAdapterRegistry $registry,
+        private readonly ResolveBrandTimezone $brandTimezone,
+    ) {}
 
     /**
      * The moment this order stops being payable, or null when it has no
@@ -74,6 +86,18 @@ final class PaymentWindow
      */
     public function endsFor(Order $order): ?CarbonInterface
     {
+        // ADR-0071 point 7: once the payer chose a deferred provider, the
+        // only deadline is the one they were told — the transfer's due day,
+        // or none at the entrance — and it wins over the cart hold and the
+        // sixty-minute window alike. Shown, never enforced.
+        $deferred = $order->pendingDeferredPayment();
+
+        if ($deferred !== null) {
+            return $deferred->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $this->endOfDueDay($order)
+                : null;
+        }
+
         if ($order->settles_type !== self::SETTLES_REGISTRATION) {
             return Cart::withoutBrandScope()
                 ->where('checked_out_order_id', $order->getKey())
@@ -96,6 +120,27 @@ final class PaymentWindow
     }
 
     /**
+     * The last second of the transfer's due day in the brand's own calendar
+     * — the zone `BankTransferSettlementAdapter` counted the day in — as a
+     * UTC instant. End of day in UTC would read as the next morning in a
+     * zone east of it (a Berlin transfer due the 5th shown as "06.10. 01:59").
+     *
+     * Must stay equivalent to `CommerceGauges::deferredOrderRows()`'s overdue
+     * rule (today in the brand's zone > due day); #359 extracts both.
+     */
+    private function endOfDueDay(Order $order): ?CarbonInterface
+    {
+        if ($order->settlement_due_on === null) {
+            return null;
+        }
+
+        return Carbon::parse(
+            $order->settlement_due_on->toDateString(),
+            $this->brandTimezone->handle($order->brand_id),
+        )->endOfDay()->utc();
+    }
+
+    /**
      * Whether that window has closed. `<=` rather than `<` because the
      * sweep's own predicate is `created_at <= now() - MINUTES`: at the
      * exact boundary the sweep cancels, so the page must already refuse.
@@ -103,6 +148,17 @@ final class PaymentWindow
     public function hasClosed(?CarbonInterface $endsAt): bool
     {
         return $endsAt !== null && $endsAt->lessThanOrEqualTo(now());
+    }
+
+    /**
+     * Whether a person, not a webhook, will settle this order (ADR-0071):
+     * a pending payment on a deferred provider. The pay pages ask it before
+     * they refuse on a deadline, because a deferred order's deadline is
+     * never a reason to refuse.
+     */
+    public function awaitsDeferredSettlement(Order $order): bool
+    {
+        return $order->pendingDeferredPayment() !== null;
     }
 
     /**

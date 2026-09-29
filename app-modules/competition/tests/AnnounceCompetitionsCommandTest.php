@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Models\Competition;
 use Konventix\Platform\Brands\BrandContext;
@@ -131,6 +132,46 @@ it('never replays CompetitionPublished', function (): void {
 
     Event::assertDispatchedTimes(CompetitionAnnounced::class, 1);
     Event::assertNotDispatched(CompetitionPublished::class);
+});
+
+/**
+ * Final review, I1: the command re-emits `CompetitionEndProjected` for a
+ * published competition whose end was told, straight from the stored
+ * column and regardless of whether it already matches what Agenda holds
+ * (no de-dupe) — the one documented way to restate an end Agenda's row
+ * lost. A draft, and a published competition that has never had an end
+ * told, get none.
+ */
+it('re-emits CompetitionEndProjected for a published competition whose end was told', function (): void {
+    $brand = $this->withBrand();
+    $told = Competition::factory()->create([
+        'starts_at' => CarbonImmutable::parse('2026-10-03 14:00:00', 'UTC'),
+        'projected_ends_at_announced' => CarbonImmutable::parse('2026-10-03 18:00:00', 'UTC'),
+    ]);
+    $neverTold = Competition::factory()->create(['projected_ends_at_announced' => null]);
+    $draftTold = Competition::factory()->unpublished()->create([
+        // A draft carrying a marker is not a real case (nothing announces one
+        // before Draft → Published), but the guard is `announced`, not the
+        // column alone — a draft must stay silent even so.
+        'projected_ends_at_announced' => CarbonImmutable::parse('2026-10-03 18:00:00', 'UTC'),
+    ]);
+
+    app(BrandContext::class)->forget();
+    Event::fake([CompetitionAnnounced::class, CompetitionPublished::class, CompetitionEndProjected::class]);
+
+    $this->artisan('competition:announce-competitions')->assertSuccessful();
+
+    Event::assertDispatchedTimes(CompetitionEndProjected::class, 1);
+    Event::assertDispatched(CompetitionEndProjected::class, fn (CompetitionEndProjected $event): bool => $event->competitionId === $told->id
+        && $event->eventId === $told->event_id
+        && $event->brandId === $brand->id
+        && $event->plannedEndsAt === null
+        && $event->projectedEndsAt === '2026-10-03T18:00:00+00:00');
+
+    Event::assertNotDispatched(
+        CompetitionEndProjected::class,
+        fn (CompetitionEndProjected $event): bool => in_array($event->competitionId, [$neverTold->id, $draftTold->id], true),
+    );
 });
 
 it('walks the table in chunks', function (): void {

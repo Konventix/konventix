@@ -32,6 +32,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $name
  * @property string|null $state
  * @property string|null $timezone the event's IANA zone (ADR-0027), for showing match times on its wall clock
+ * @property string|null $starts_at the event's start, `Y-m-d H:i:s` on its wall clock (ADR-0027)
+ * @property string|null $ends_at the event's end, `Y-m-d H:i:s` on its wall clock (ADR-0027)
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -42,7 +44,7 @@ class EventSummary extends Model
 
     protected $table = 'competition_event_summaries';
 
-    protected $fillable = ['event_id', 'slug', 'name', 'state', 'timezone'];
+    protected $fillable = ['event_id', 'slug', 'name', 'state', 'timezone', 'starts_at', 'ends_at'];
 
     /**
      * The lifecycle states in which an event's tournaments are public —
@@ -82,5 +84,26 @@ class EventSummary extends Model
         $event = self::query()->where('event_id', $eventId)->first();
 
         return $event !== null && $event->name !== null && $event->isPublic();
+    }
+
+    /** The event's start as an instant, or null until `EventCreated`/`EventRescheduled` was heard. */
+    public function startsAtInstant(): ?CarbonImmutable
+    {
+        return $this->wallClockInstant($this->starts_at);
+    }
+
+    /** The event's end as an instant — the board's default deadline (design §4.3). */
+    public function endsAtInstant(): ?CarbonImmutable
+    {
+        return $this->wallClockInstant($this->ends_at);
+    }
+
+    private function wallClockInstant(?string $wallClock): ?CarbonImmutable
+    {
+        if ($wallClock === null || $wallClock === '') {
+            return null;
+        }
+
+        return CarbonImmutable::parse($wallClock, $this->timezone ?? 'UTC')->utc();
     }
 }

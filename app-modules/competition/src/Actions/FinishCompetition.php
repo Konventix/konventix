@@ -8,7 +8,10 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Seeding\StageCompletion;
 
 /**
  * Closes the tournament: `Running → Finished` (D-CMP-15, design §4).
@@ -18,14 +21,24 @@ use Konventix\Competition\Models\Competition;
  * Driven by the organizer today. The automatic call, when the last stage's
  * final result lands, hangs off the result Actions of §8 and comes with
  * them; both paths end up here rather than writing the state themselves.
+ *
+ * A multi-stage competition still waits for its last stage to be done
+ * (board design §9.3, ruling 1 of the board plan) — the organizer presses
+ * Finish either way, but a last stage still being played refuses it.
  */
 final class FinishCompetition
 {
     use TransitionsCompetitionStatus;
 
+    public function __construct(
+        private readonly StageCompletion $completion,
+    ) {}
+
     public function handle(Competition $competition): Competition
     {
         return DB::transaction(function () use ($competition): Competition {
+            $this->guardLastStageIsDone($competition);
+
             $competition = $this->transition($competition, CompetitionStatus::Finished);
 
             DB::afterCommit(static function () use ($competition): void {
@@ -41,5 +54,32 @@ final class FinishCompetition
 
             return $competition;
         });
+    }
+
+    /**
+     * A multi-stage competition finishes once its last stage is done (board
+     * design §9.3). The organizer still presses Finish — an automatic finish
+     * would lock the desk out of correcting the final (ruling 1 of the board
+     * plan). A single-stage competition keeps today's behaviour.
+     */
+    private function guardLastStageIsDone(Competition $competition): void
+    {
+        $stages = Stage::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->where('competition_id', $competition->id)
+            ->count();
+
+        if ($stages < 2) {
+            return;
+        }
+
+        $last = $this->completion->lastOf($competition->brand_id, $competition->id);
+
+        if ($last !== null && ! $this->completion->isDone($last)) {
+            throw IllegalCompetitionStateTransitionException::forFinishPrecondition(
+                $competition->id,
+                'its last stage is not done yet — play it out (or close the leaderboard) first.',
+            );
+        }
     }
 }

@@ -94,15 +94,31 @@ at one end (D-AGD-04).
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `AgendaItemPublished` | a draft item becomes publicly visible | `agendaItemId`, `eventId`, `brandId`, `title`, `startsAt?`, `endsAt?` |
-| `AgendaItemRescheduled` | a **published** item's times change | `agendaItemId`, `eventId`, `brandId`, `startsAt?`, `endsAt?` |
+| `AgendaItemPublished` | a draft item becomes publicly visible | `agendaItemId`, `eventId`, `brandId`, `title`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?` |
+| `AgendaItemRescheduled` | a **published** item's times, or its pause flag, change | `agendaItemId`, `eventId`, `brandId`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?`, `title?` |
 | `AgendaItemCancelled` | a **published** item is called off | `agendaItemId`, `eventId`, `brandId`, `reason?` |
+| `AgendaItemAnnounced` | **projection-only backfill** (#364): re-emitted by `agenda:announce-items` once per item of every brand and state | `agendaItemId`, `eventId`, `brandId`, `title`, `startsAt?`, `endsAt?`, `competitionPause?`, `competitionPauseFactor?`, `published` |
 
 All three are announcements to people, which is why all three are about items
 that were already public: moving or cancelling a draft tells nobody, and
-publishing twice announces once. Nothing consumes them in 0.9.0 — they exist
-so Messaging can one day say "Lötkurs 15:00 fällt aus" without Agenda ever
-learning what a notification is.
+publishing twice announces once. Competition's `ProjectAgendaPause` consumes
+all three (competition board design §8.2): the first two carry the pause
+flag it projects into `competition_pauses`; the third deletes it. They also
+exist so Messaging can one day say "Lötkurs 15:00 fällt aus" without Agenda
+ever learning what a notification is.
+
+*Amended 2026-09-29, Task 25 (#364):* the item gains `competition_pause`
+(`stop`/`slow`) and `competition_pause_factor`, set in the programme editor.
+Only a published item with both a start and an end can carry the flag —
+`SaveAgendaItem` refuses it otherwise — but a draft may carry it inertly and
+it projects once the item is published. Changing only the flag or its factor
+on an already published item now also emits `AgendaItemRescheduled`, so a
+cleared flag reaches Competition as a deletion.
+
+*Amended 2026-09-29, Task 26 (#364):* `AgendaItemAnnounced` backfills read
+models via the `agenda:announce-items` command, once per item of every brand
+and state. Projection-only: only read models listen, and a replay changes
+nothing once every row is projected.
 
 ## Consumes
 
@@ -112,7 +128,7 @@ Listeners are idempotent and replayable (ADR-0004).
 |---|---|---|
 | `EventCreated`, `EventDetailsUpdated`, `EventRescheduled`, `EventDaysChanged` | Event | slug, name, timezone and the day set the switcher is built from |
 | `EventAnnounced`, `EventPublished`, `EventUnpublished`, `EventStarted`, `EventConcluded`, `EventCancelled`, `EventArchived` | Event | the lifecycle state that decides whether the public programme page resolves at all |
-| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); and the backfill's restatement of all of it. **Ungated, like `ProjectEventSummary`**, for the same reason |
+| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced`, `CompetitionEndProjected` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); the backfill's restatement of all of it; and the projected end that closes the block, D-AGD-03. **Ungated, like `ProjectEventSummary`**, for the same reason |
 
 `Listeners\ProjectEventSummary` and `Listeners\ProjectProgrammeCompetition` are
 deliberately **not** short-circuited on the Pennant gate, unlike a listener
