@@ -508,15 +508,26 @@ dispute by nothing else (design §8.4). Runbook:
 ## Personal data
 
 `src/Gdpr/CompetitionGdprHandler.php` exports team memberships, interest rows
-and their notes, linked providers, the result reports, score entries and
-match-history rows a person wrote. On erasure it **tombstones** the profile
+and their notes, linked providers, the result reports, score entries,
+match-history rows and calls to play (`play_calls`: stage, round, when — board
+design §9.4) a person wrote or issued. On erasure it **tombstones** the profile
 (#336: `anonymized_at` set, `display_name` → `'—'`, `username` → `null` —
 never a delete, since a deleted row let the `registration:announce-standing`
 and `admission:announce-ownership` backfills recreate it later), deletes the
 interest rows and the linked providers, and nulls the person's ULID on every
 row that must survive as the competition's history: score entries, reports,
-history, door presence and eligibility. Free text on a surviving row keeps
-its words (design §14).
+history, door presence, eligibility and `competition_play_calls.issued_by`
+(the call to play stays, the person who issued it does not). Free text on a
+surviving row keeps its words (design §14).
+
+The **cached board** (board design §9.4) is not a database row but holds a
+person's display name in its lens and in team or opponent names, so it is
+never stored beyond its five-minute TTL and is forgotten outright on erasure:
+`Actions\ForgetPerson::forever()` looks up every event the person holds a
+roster place in and calls `BoardCache::forget()` for each, clearing all three
+box sizes. The per-event gauge snapshot (`BoardCache::gaugeKey()`) holds only
+a competition's slug and slack minutes and a stalled-block count — no person
+— so it needs no erasure.
 
 Two paths tombstone a profile — this handler, and `Listeners\ForgetAnonymizedParticipant`
 on Identity's `UserAnonymized` — both through the shared

@@ -363,6 +363,43 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] **Board slice 4 — Personen-Schicht** (#365, board design §5.3, §7.4,
+      §8.5, §9.4). The lens: `Board\People\PersonLens` (pure) lists every
+      person with at least one open match across the event's competitions
+      (plan ruling 18, not every roster member), each with their open
+      matches and next-up; `BoardData::$lens` (`list<BoardPersonData>`, each
+      with `list<BoardPersonMatchData>`) carries it, rendered by the new
+      right-hand `LensDrawer.vue`, which can focus a match on the desk's Tree
+      tab. Demand and collision: `Board\People\DemandSlicer` (pure) cuts the
+      window into `box`-wide boxes and sums each box's participant-minutes
+      and person-overlap, rated by `ProgressClock`, into
+      `BoardData::$demand`. Call to play (board design §8.5):
+      `Actions\CallToPlay` notifies every roster member of every side of
+      every match not yet being played (`pending`/`scheduled`, plan ruling
+      19) in a scope, each side addressed with its opponent's name, gated on
+      `competition` being on for the brand since Messaging is a kernel
+      module that cannot be off (plan ruling 7); race-safe inside one
+      transaction that locks the competition row
+      (`GuardsCompetitionLifecycle::guardStillBeingPlayed()`) then the stage
+      row before checking and writing the 15-minute window, so two
+      concurrent calls to the same scope serialise. Gauges (ADR-0059):
+      `competition_slack_minutes` and `competition_stages_stalled` are
+      evaluated at scrape time from `BoardCache::gaugeSnapshot()`, the
+      tick's own per-event snapshot, never a live projection (plan ruling
+      8, ruling P2 carried forward); the `competition` label is the slug.
+      GDPR (design §13, §9.4): `CompetitionGdprHandler` exports and nulls
+      `competition_play_calls.issued_by` on erasure (the call stays, its
+      issuer does not; `started_by` needed nothing new, ruling 13);
+      `Actions\ForgetPerson::forever()` now also forgets the cached board
+      (`BoardCache::forget()`, all three box sizes) of every event the
+      person holds a roster place in, since the cache carries their display
+      name in the lens and in team/opponent names — the per-event gauge
+      snapshot holds only slugs and counts and needs no erasure. Every new
+      `Board*Data` class this slice added (`BoardPersonData`,
+      `BoardPersonMatchData`, `BoardDemandBoxData`) went onto
+      `config/cache.php`'s `serializable_classes` allowlist (ruling P5
+      carried forward).
+
 - [x] **Board slice 3 — Agenda coupling** (#364, board design §8.2, §8.3).
       `Listeners\ProjectAgendaPause` consumes Agenda's four programme-item
       events (ADR-0004), ungated (the #331 precedent), and upserts
