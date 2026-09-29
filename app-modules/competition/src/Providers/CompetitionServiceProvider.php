@@ -17,6 +17,7 @@ use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Competition\Board\Estimation\RoundShapeReader;
+use Konventix\Competition\Board\Estimation\StageEstimator;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Formats\DoubleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\GroupStageGenerator;
@@ -232,6 +233,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
 
         $this->app->singleton(RoundShapeReader::class, function ($app): RoundShapeReader {
             return new RoundShapeReader($app->make(FormatRegistry::class));
+        });
+
+        $this->app->singleton(StageEstimator::class, function (): StageEstimator {
+            return new StageEstimator;
         });
 
         $this->app->singleton(StandingsCalculatorRegistry::class, function (): StandingsCalculatorRegistry {

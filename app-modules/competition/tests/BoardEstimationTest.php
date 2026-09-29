@@ -9,6 +9,9 @@ use Konventix\Competition\Board\Estimation\PauseWindow;
 use Konventix\Competition\Board\Estimation\ProgressClock;
 use Konventix\Competition\Board\Estimation\RoundShape;
 use Konventix\Competition\Board\Estimation\RoundShapeReader;
+use Konventix\Competition\Board\Estimation\StageEstimate;
+use Konventix\Competition\Board\Estimation\StageEstimator;
+use Konventix\Competition\Board\Estimation\StagePlanInput;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageFormat;
@@ -186,4 +189,117 @@ it('reads a drawn stage from its real matches', function (): void {
     ]);
 
     expect(array_map(fn (RoundShape $s): array => [$s->key, $s->matchCount], $shapes))->toBe([['|1', 1], ['|2', 1]]);
+});
+
+function boardEstimate(
+    StageFormat $format,
+    int $entrants,
+    ?StagePlanInput $plan = null,
+    array $pauses = [],
+    int $bestOf = 1,
+    int $minutesPerMap = 30,
+    string $anchor = '2026-11-20 18:00',
+): StageEstimate {
+    $flat = TurnaroundDefaults::flatFor($format);
+
+    return app(StageEstimator::class)->estimate(
+        stageId: 'stage',
+        format: $format,
+        shapes: app(RoundShapeReader::class)->planned($format, ['best_of' => $bestOf], $entrants),
+        bestOf: $bestOf,
+        minutesPerMap: $minutesPerMap,
+        plan: $plan ?? new StagePlanInput($flat['turnaround'], $flat['reserve']),
+        anchor: boardAt($anchor),
+        clock: new ProgressClock($pauses),
+        entrantCount: $entrants,
+    );
+}
+
+/** @return list<array{string, string, string}> key, planned start, planned end */
+function boardWindows(StageEstimate $estimate): array
+{
+    return array_map(
+        fn ($round): array => [$round->shape->key, $round->plannedStartsAt->format('H:i'), $round->plannedEndsAt->format('H:i')],
+        $estimate->rounds,
+    );
+}
+
+it('lays single elimination of 8 end to end from the anchor with the per-position defaults', function (): void {
+    // 55+10, 65+15, 75+20 minutes: 18:00–19:05–20:25–22:00.
+    $estimate = boardEstimate(StageFormat::SingleElimination, 8);
+
+    expect(boardWindows($estimate))->toBe([
+        ['|1', '18:00', '19:05'],
+        ['|2', '19:05', '20:25'],
+        ['|3', '20:25', '22:00'],
+    ])
+        ->and($estimate->plannedEndsAt->format('H:i'))->toBe('22:00')
+        ->and($estimate->mapsExpected())->toBe(7.0);
+});
+
+it('derives the whisker triple: play minutes, turnaround, turnaround + reserve', function (): void {
+    $first = boardEstimate(StageFormat::SingleElimination, 8)->rounds[0];
+
+    expect([$first->playMinutes, $first->turnaround, $first->turnaround + $first->reserve])->toBe([30, 55, 65]);
+});
+
+it('floors a turnaround at the play time and applies best-of map expectations', function (): void {
+    // Bo5 at 20 min per map: 4 maps → 80 minutes of play, above the 55 default.
+    $first = boardEstimate(StageFormat::SingleElimination, 8, bestOf: 5, minutesPerMap: 20)->rounds[0];
+
+    expect($first->expectedMaps)->toBe(4.0)->and($first->playMinutes)->toBe(80)->and($first->turnaround)->toBe(80);
+});
+
+it('uses the block numbers once the organizer changed them, and a round override above both', function (): void {
+    $estimate = boardEstimate(StageFormat::SingleElimination, 8, new StagePlanInput(60, 10, roundOverrides: ['|2' => ['turnaround' => 100]]));
+
+    expect(array_map(fn ($r): array => [$r->turnaround, $r->reserve, $r->overridden], $estimate->rounds))
+        ->toBe([[60, 10, false], [100, 10, true], [60, 10, false]]);
+});
+
+it('starts at the plan\'s own start when it has one', function (): void {
+    $estimate = boardEstimate(StageFormat::SingleElimination, 2, new StagePlanInput(45, 10, plannedStartsAt: boardAt('2026-11-20 21:00')));
+
+    expect($estimate->plannedStartsAt->format('H:i'))->toBe('21:00');
+});
+
+it('lets a round cross a stop window and starts one that would begin inside it at its end', function (): void {
+    // A final: 75 + 20 = 95 minutes. 60 to 19:00, the quiz hour, 35 more.
+    expect(boardEstimate(StageFormat::SingleElimination, 2, pauses: [boardStop('2026-11-20 19:00', '2026-11-20 20:00')])
+        ->plannedEndsAt->format('H:i'))->toBe('20:35')
+        ->and(boardEstimate(StageFormat::SingleElimination, 2, pauses: [boardStop('2026-11-20 19:00', '2026-11-20 20:00')], anchor: '2026-11-20 19:30')
+            ->plannedStartsAt->format('H:i'))->toBe('20:00');
+});
+
+it('stretches a round by 1/factor inside a slow window', function (): void {
+    // 95 minutes of progress at 0.5 = 190 minutes of clock: 18:00–21:10.
+    expect(boardEstimate(StageFormat::SingleElimination, 2, pauses: [boardSlow('2026-11-20 12:00', '2026-11-21 12:00', 0.5)])
+        ->plannedEndsAt->format('H:i'))->toBe('21:10');
+});
+
+it('runs parallel rounds side by side: a wave lasts as long as its longest round', function (): void {
+    // DE 8, wave 2 = winners round 2 (65+15) beside losers round 1 (45+10) → 80 minutes.
+    $estimate = boardEstimate(StageFormat::DoubleElimination, 8);
+    $wave2 = array_values(array_filter($estimate->rounds, fn ($r): bool => $r->shape->wave === 2));
+
+    expect(count($wave2))->toBe(2)
+        ->and($wave2[0]->plannedStartsAt->format('H:i'))->toBe('19:05')
+        ->and($wave2[0]->plannedEndsAt->format('H:i'))->toBe('20:25')
+        ->and($wave2[1]->plannedEndsAt->format('H:i'))->toBe('20:25');
+});
+
+it('gives a leaderboard its minutes and no rounds', function (): void {
+    $estimate = boardEstimate(StageFormat::Leaderboard, 12, new StagePlanInput(45, 10, leaderboardMinutes: 150));
+
+    expect($estimate->isLeaderboard)->toBeTrue()
+        ->and($estimate->rounds)->toBe([])
+        ->and($estimate->plannedEndsAt->format('H:i'))->toBe('20:30');
+});
+
+it('keeps a zero-width window for a field too small to play', function (): void {
+    $estimate = boardEstimate(StageFormat::SingleElimination, 1);
+
+    expect($estimate->rounds)->toBe([])
+        ->and($estimate->plannedEndsAt->equalTo($estimate->plannedStartsAt))->toBeTrue()
+        ->and($estimate->mapsExpected())->toBe(0.0);
 });
