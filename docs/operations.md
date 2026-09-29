@@ -410,7 +410,12 @@ the exception — it writes a stage's own plan row directly, once:
 - `agenda:announce-items` fills `competition_pauses` from programme items
   flagged as tournament pauses (#364). Once after the deploy; safe to re-run.
   Until it has run, an item flagged before the deploy does not pause the
-  board.
+  board. Run `competition:announce-competitions` (below, **Tournaments in
+  the programme**) after this one, not before: since #364 it also restates a
+  competition's projected end, and that end is only worth telling Agenda
+  once `event:replay-details --with-state` and
+  `competition:board-backfill-plans` above have given the block its start
+  and the timeline its plans.
 - `identity:replay-profiles` fills `competition_participant_profiles`, the
   names every tournament page and the console's person search show. Without
   it a roster renders with dashes until each person edits their profile.
@@ -789,6 +794,19 @@ published before 0.9.1 is missing from the editor's panel, because
 Agenda's read model only hears tournaments published since. The projection
 is not gated on `agenda`, so a brand that switches the programme on later
 needs no second run.
+
+**A projected end lost before it reached Agenda.** Since #364 (final review,
+I1) publishing an already-scheduled competition announces its projected end
+itself, right after Agenda's row exists, and unpublishing clears the marker
+so a later republish's end is never mistaken for the one already told. A
+tournament published before this fix, or an end lost some other way (the
+listener failing after the marker was written), stays open-ended until
+`competition:announce-competitions` runs again: the command now also
+re-emits `CompetitionEndProjected` for every published competition whose end
+was last told, straight from that column, bypassing the usual de-dupe. Run
+it after `event:replay-details --with-state` and `agenda:announce-items` in
+the replay order below — both give the block its start and the plan rows the
+timeline reads, which an end is worth restating only once they are in place.
 
 ## Staffing
 

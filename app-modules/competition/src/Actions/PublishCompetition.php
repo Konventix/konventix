@@ -22,6 +22,13 @@ use Konventix\Competition\Models\Entrant;
  *
  * `published_at` is set here rather than being the state: it is the
  * timestamp of this transition, which is all it ever meant.
+ *
+ * Since #364 (final review, I1): a stage or plan edited before this
+ * announces nothing (`AnnounceProjectedEnd` refuses a draft), and Agenda's
+ * own row does not exist until `CompetitionPublished` has been handled — so
+ * publishing an already-scheduled competition is the first moment a
+ * projected end can reach Agenda, and this is where that call goes, after
+ * the event that creates the row it lands on.
  */
 final class PublishCompetition
 {
@@ -55,6 +62,13 @@ final class PublishCompetition
                     startsAt: $competition->starts_at?->toIso8601String(),
                     at: now()->toIso8601String(),
                 ));
+
+                // I1 (final review): Agenda's row now exists — the handler
+                // of the event just dispatched creates it — so a first
+                // publish is the moment the projected end reaches Agenda
+                // too, rather than waiting for a later plan, pause or start
+                // move to happen to announce it.
+                app(AnnounceProjectedEnd::class)->handle($competition);
 
                 if ($signupIsOpen) {
                     event(new SignupOpened(

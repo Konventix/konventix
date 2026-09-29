@@ -24,6 +24,13 @@ use Konventix\Competition\Models\Competition;
  * `CompetitionPublished` can forget it. The dispatch is registered only after
  * `transition()` has succeeded: a refused unpublish throws before it and
  * announces nothing.
+ *
+ * Since #364 (final review, I1): `projected_ends_at_announced` is cleared
+ * with the same reasoning as `signup_opened_at` — Agenda's row is gone too
+ * (its own listener deletes it on this event), so the marker of what was
+ * last told about an end that no longer has anywhere to land would
+ * otherwise survive and block a republish's own fresh end from looking like
+ * a change.
  */
 final class UnpublishCompetition
 {
@@ -37,7 +44,7 @@ final class UnpublishCompetition
                 CompetitionStatus::Draft,
                 // `signup_opened_at` too: a competition published again is
                 // announced again when its window is open (`AnnounceSignupOpened`).
-                ['published_at' => null, 'signup_opened_at' => null],
+                ['published_at' => null, 'signup_opened_at' => null, 'projected_ends_at_announced' => null],
             );
 
             DB::afterCommit(static function () use ($competition): void {
