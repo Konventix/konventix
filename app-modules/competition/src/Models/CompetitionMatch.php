@@ -50,6 +50,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property MatchState $state
  * @property string|null $winner_entrant_id
  * @property CarbonInterface|null $scheduled_at
+ * @property CarbonInterface|null $started_at
  * @property CarbonInterface|null $finished_at
  * @property CarbonInterface|null $finished_event_emitted_at
  * @property CarbonInterface|null $reported_at
@@ -69,7 +70,7 @@ class CompetitionMatch extends Model
 
     protected $fillable = [
         'competition_id', 'stage_id', 'round', 'position', 'bracket', 'state',
-        'winner_entrant_id', 'scheduled_at', 'finished_at', 'finished_event_emitted_at',
+        'winner_entrant_id', 'scheduled_at', 'started_at', 'finished_at', 'finished_event_emitted_at',
         'reported_at', 'disputed_at', 'dispute_resolved_at',
     ];
 
@@ -133,6 +134,7 @@ class CompetitionMatch extends Model
             'round' => 'integer',
             'position' => 'integer',
             'scheduled_at' => 'datetime',
+            'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'finished_event_emitted_at' => 'datetime',
             'reported_at' => 'datetime',

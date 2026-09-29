@@ -43,6 +43,7 @@ function historyKinds(): Record<string, string> {
     return {
         scheduled: trans('Scheduled'),
         rescheduled: trans('Rescheduled'),
+        started: trans('Match started'),
         checked_in: trans('Checked in'),
         reported: trans('Result reported'),
         confirmed: trans('Result confirmed'),

@@ -68,4 +68,17 @@ final class CompetitionLifecycleException extends RuntimeException
             $status->value,
         ));
     }
+
+    /**
+     * A match starts once signup is closed or the competition runs (board
+     * design §4.4) — not in a draft, while signup is open, or after the end.
+     */
+    public static function notPlaying(string $competitionId, CompetitionStatus $status): self
+    {
+        return new self(sprintf(
+            'Competition [%s] is `%s`; a match starts only once signup is closed or the competition is running.',
+            $competitionId,
+            $status->value,
+        ));
+    }
 }
