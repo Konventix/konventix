@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
+use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\EntrantRegistered;
@@ -13,6 +15,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
+use Konventix\Event\Events\EventStarted;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -167,6 +170,60 @@ it('counts score entries waiting for the desk in competitions that are not over'
         ->toContain('konventix_competition_score_entries_unverified{brand="'.BrandSlugs::of($brand->getKey()).'"} 2');
 });
 
+/*
+ * Ruling P2 (controller override on Task 32's brief): the gauges read the
+ * board-tick's own gauge snapshot (`BoardCache::gaugeSnapshot()`), not the
+ * board cache the brief named — the snapshot is what survives a
+ * `RefreshBoard`-triggered `BoardCache::forget()` between ticks.
+ */
+it('reports slack per running competition and stalled blocks per brand from the cached board', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = competitionPublicEvent($brand->getKey());
+    event(new EventStarted(eventId: $eventId, brandId: $brand->getKey(), startedAt: '2026-11-20T09:00:00+00:00'));
+
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => $eventId,
+        'starts_at' => '2026-11-20 18:00:00',
+    ]);
+    competitionGeneratedStage($competition);
+
+    Artisan::call('competition:board-tick');
+
+    expect(competitionMetricsScrape($this))
+        ->toContain('konventix_competition_slack_minutes{brand="'.BrandSlugs::of($brand->getKey()).'",competition="'.$competition->slug.'"}')
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
+});
+
+/*
+ * The snapshot lives under its own cache key on purpose (Task 24, ruling
+ * P2): `RefreshBoard` forgets the board cache on every result, pause and
+ * reschedule, but must never forget the gauges with it, or
+ * `KonventixCompetitionStagesStalled` would reset every time a match
+ * finishes instead of only every five minutes.
+ */
+it('keeps reporting the gauges after a RefreshBoard-style cache forget', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = competitionPublicEvent($brand->getKey());
+    event(new EventStarted(eventId: $eventId, brandId: $brand->getKey(), startedAt: '2026-11-20T09:00:00+00:00'));
+
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => $eventId,
+        'starts_at' => '2026-11-20 18:00:00',
+    ]);
+    competitionGeneratedStage($competition);
+
+    Artisan::call('competition:board-tick');
+    app(BoardCache::class)->forget($eventId);
+
+    expect(competitionMetricsScrape($this))
+        ->toContain('konventix_competition_slack_minutes{brand="'.BrandSlugs::of($brand->getKey()).'",competition="'.$competition->slug.'"}')
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
+});
+
 it('declares every Competition metric in the catalogue exactly once', function (): void {
     $declared = array_map(fn (MetricDefinition $d): string => $d->name, app(MetricCatalog::class)->all());
 
@@ -177,5 +234,7 @@ it('declares every Competition metric in the catalogue exactly once', function (
             'competition_disputes_open',
             'competition_score_entries_unverified',
             'competition_calls_to_play_total',
+            'competition_slack_minutes',
+            'competition_stages_stalled',
         ]);
 });

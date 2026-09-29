@@ -33,6 +33,21 @@ use Konventix\Platform\Observability\MetricKind;
  *   sends from the competition board (board design §7.4, §8.5), recorded by
  *   `CallToPlay` itself: one per call, not per message, so a call to a round
  *   of four open matches counts once whatever `count()` people it addresses.
+ * - `competition_slack_minutes{brand,competition}` is a gauge: minutes
+ *   between a running competition's projected end and its deadline, one
+ *   series per running competition of a running event with a cached board
+ *   (board design §5.3, §9.5). Negative is late. `competition` is the
+ *   slug, never the id.
+ * - `competition_stages_stalled{brand}` is a gauge: board blocks with open
+ *   matches and no result for one and a half turnarounds, outside pauses, in
+ *   running events (board design §5.3, §9.5).
+ *   `KonventixCompetitionStagesStalled` fires when it has stayed above zero
+ *   for 45 minutes.
+ *
+ * Both new gauges are answered from `BoardCache::gaugeSnapshot()`, the
+ * per-event reading `competition:board-tick` writes every five minutes —
+ * never from the board cache itself, which `RefreshBoard` forgets on every
+ * result, so a scrape between ticks would otherwise find nothing.
  *
  * `brand` is the slug. `state` is a value of `EntrantState` or `MatchState`.
  * Both are bounded sets, and no competition, match or entrant id is ever a
@@ -72,6 +87,18 @@ final class CompetitionMetrics
                 'competition_calls_to_play_total',
                 MetricKind::Counter,
                 'Calls to play the desk sent from the competition board (one per call, not per message).',
+                ['brand'],
+            ),
+            new MetricDefinition(
+                'competition_slack_minutes',
+                MetricKind::Gauge,
+                'Minutes between a running competition\'s projected end and its deadline, from the cached competition board. Negative is late.',
+                ['brand', 'competition'],
+            ),
+            new MetricDefinition(
+                'competition_stages_stalled',
+                MetricKind::Gauge,
+                'Board blocks with open matches and no result for 1.5 turnarounds, outside pauses, in running events.',
                 ['brand'],
             ),
         ];

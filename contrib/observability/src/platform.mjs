@@ -103,6 +103,8 @@ export default dashboard({
             timeseries('Matches per hour by state', [prom(`sum by (state) (increase(konventix_competition_matches_total{${J}}[1h]))`, '{{state}}')], { w: 8, description: 'scheduled counts every announcement, a reschedule included; finished counts each match once.' }),
             timeseries('Scores to verify by brand', [prom(`konventix_competition_score_entries_unverified{${J}}`, '{{brand}}')], { w: 8 }),
             timeseries('Calls to play per hour by brand', [prom(`sum by (brand) (increase(konventix_competition_calls_to_play_total{${J}}[1h]))`, '{{brand}}')], { w: 8 }),
+            stat('Stalled stages', [prom(`sum(konventix_competition_stages_stalled{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Board blocks with open matches and no result for 1.5 turnarounds outside pauses (competition board §5.3). KonventixCompetitionStagesStalled fires after 45 minutes.' }),
+            timeseries('Slack per running competition', [prom(`konventix_competition_slack_minutes{${J}}`, '{{brand}} {{competition}}')], { w: 8, description: 'Minutes to the deadline (must finish by, else the event end) after the projected end. Below zero the competition will run late (competition board §5.3).' }),
         ]),
         row('Runtime', [
             timeseries('CPU per role', [prom(`sum by (container) (rate(container_cpu_usage_seconds_total{${K}, container!="", container!="POD"}[5m]))`, '{{container}}')], { unit: 'short' }),

@@ -536,6 +536,28 @@ tests:
               summary: "A tournament dispute for sxlan has waited for the desk for 30 minutes"
               runbook: "docs/operations.md#konventixcompetitiondisputewaiting"
 
+  # Competition board §9.5: a stalled block for 45 minutes pages the desk.
+  # sxlan stays stalled (fires at 46, not at 44); xpertise recovers.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="sxlan"}'
+        values: '1x60'
+      - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="xpertise"}'
+        values: '1x20 0x40'
+    alert_rule_test:
+      - eval_time: 44m
+        groupname: konventix.app
+        alertname: KonventixCompetitionStagesStalled
+        exp_alerts: []
+      - eval_time: 46m
+        groupname: konventix.app
+        alertname: KonventixCompetitionStagesStalled
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "A tournament stage for sxlan has had no result for 45 minutes"
+              runbook: "docs/operations.md#konventixcompetitionstagesstalled"
+
   # Two instances share the release name (dev `konventix` in namespace
   # konventix, staging `konventix` in its own namespace) and therefore the
   # job label; only the namespace tells them apart. Another instance's

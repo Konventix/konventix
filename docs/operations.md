@@ -1678,6 +1678,12 @@ fire this after 30 minutes. That is still worth a look, because it means the
 desk is busy all the time. The *Tournaments* row of the Platform dashboard
 shows the open disputes per brand over time.
 
+### KonventixCompetitionStagesStalled
+
+A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
+
+Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
+
 ### KonventixRoleUnavailable
 
 A deployment has had unavailable replicas for ten minutes. `kubectl -n

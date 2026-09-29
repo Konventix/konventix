@@ -3447,7 +3447,121 @@
       "id": 65
     },
     {
-      "id": 66,
+      "type": "stat",
+      "title": "Stalled stages",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 134
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_competition_stages_stalled{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Board blocks with open matches and no result for 1.5 turnarounds outside pauses (competition board §5.3). KonventixCompetitionStagesStalled fires after 45 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 66
+    },
+    {
+      "type": "timeseries",
+      "title": "Slack per running competition",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 12,
+        "y": 134
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "konventix_competition_slack_minutes{job=\"$release\", namespace=\"$namespace\"}",
+          "legendFormat": "{{brand}} {{competition}}",
+          "range": true
+        }
+      ],
+      "description": "Minutes to the deadline (must finish by, else the event end) after the projected end. Below zero the competition will run late (competition board §5.3).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 67
+    },
+    {
+      "id": 68,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
@@ -3511,7 +3625,7 @@
           "sort": "desc"
         }
       },
-      "id": 67
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3565,7 +3679,7 @@
           "sort": "desc"
         }
       },
-      "id": 68
+      "id": 70
     },
     {
       "type": "timeseries",
@@ -3619,7 +3733,7 @@
           "sort": "desc"
         }
       },
-      "id": 69
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -3673,10 +3787,10 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 72
     },
     {
-      "id": 71,
+      "id": 73,
       "type": "row",
       "title": "Database",
       "collapsed": false,
@@ -3749,7 +3863,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 74
     },
     {
       "type": "stat",
@@ -3808,7 +3922,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 73
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3862,7 +3976,7 @@
           "sort": "desc"
         }
       },
-      "id": 74
+      "id": 76
     }
   ]
 }

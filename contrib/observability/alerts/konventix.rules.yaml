@@ -208,6 +208,15 @@ groups:
           summary: "A tournament dispute for {{ $labels.brand }} has waited for the desk for 30 minutes"
           runbook: "docs/operations.md#konventixcompetitiondisputewaiting"
 
+      - alert: KonventixCompetitionStagesStalled
+        expr: |
+          max by (brand) (konventix_competition_stages_stalled{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 45m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "A tournament stage for {{ $labels.brand }} has had no result for 45 minutes"
+          runbook: "docs/operations.md#konventixcompetitionstagesstalled"
+
   - name: konventix.platform
     rules:
       - alert: KonventixDatabaseBackupMissing
