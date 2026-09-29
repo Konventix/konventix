@@ -1162,6 +1162,13 @@ declare namespace Konventix {
                 readonly eventTimezone: string | null;
                 readonly pollSeconds: number | null;
             };
+            export type PauseData = {
+                readonly label: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly kind: Konventix.Competition.Enums.PauseKind;
+                readonly slowFactor: number | null;
+            };
             export type PendingConfirmationData = {
                 readonly eventSlug: string | null;
                 readonly competitionSlug: string;
@@ -1291,6 +1298,7 @@ declare namespace Konventix {
                 | 'awaiting_confirmation'
                 | 'report'
                 | 'due';
+            export type PauseKind = 'stop' | 'slow';
             export type Permission =
                 | 'competition.view-competitions'
                 | 'competition.manage-disciplines'
