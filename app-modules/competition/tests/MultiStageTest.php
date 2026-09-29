@@ -119,15 +119,15 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
     // A shape `CalculateStandings` itself never produces — its tie predicate
     // requires points *and* difference to match — forced here to pin that
     // `PreviousStageField` breaks a level `placement` by `points` before
-    // ever reaching `entrant_id`. Lower entrant_id, higher points: an
-    // entrant_id-first order would get this backwards.
-    $lowIdHighPoints = $field[0]->id < $field[1]->id ? $field[0] : $field[1];
-    $highIdLowPoints = $lowIdHighPoints->is($field[0]) ? $field[1] : $field[0];
+    // ever reaching `entrant_id`. The higher entrant_id holds the higher
+    // points: an entrant_id-first order would get this backwards.
+    $lowId = $field[0]->id < $field[1]->id ? $field[0] : $field[1];
+    $highId = $lowId->is($field[0]) ? $field[1] : $field[0];
 
     Standing::create([
         'competition_id' => $competition->id,
         'stage_id' => $previous->id,
-        'entrant_id' => $lowIdHighPoints->id,
+        'entrant_id' => $lowId->id,
         'group' => 'group-A',
         'placement' => 1,
         'points' => 3,
@@ -136,7 +136,7 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
     Standing::create([
         'competition_id' => $competition->id,
         'stage_id' => $previous->id,
-        'entrant_id' => $highIdLowPoints->id,
+        'entrant_id' => $highId->id,
         'group' => 'group-A',
         'placement' => 1,
         'points' => 9,
@@ -148,7 +148,7 @@ it('breaks a group placement tie by points before falling back to entrant_id', f
         ->create(['competition_id' => $competition->id, 'sequence' => 2]);
 
     expect(app(PreviousStageField::class)->entrantIds($playoffs))
-        ->toBe([(string) $highIdLowPoints->id, (string) $lowIdHighPoints->id]);
+        ->toBe([(string) $highId->id, (string) $lowId->id]);
 });
 
 it('refuses to seed a stage that takes its field from the previous stage', function (): void {
