@@ -103,7 +103,10 @@ return Application::configure(basePath: dirname(__DIR__))
             SetRequestLocale::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // Capped: the console pages import ~300 chunks, and the full
+            // header outgrew the ingress's 32k proxy-buffer-size (502 on the
+            // Competition board). The HTML still preloads every chunk.
+            AddLinkHeadersForPreloadedAssets::using(100),
             AssignRequestContext::class,
         ]);
 
