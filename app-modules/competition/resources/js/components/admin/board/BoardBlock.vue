@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import { formatDateTime } from '@/lib/datetime';
 import type { AxisRange } from './boardAxis';
@@ -81,7 +82,7 @@ const description = computed(() =>
         statusLabel(props.block.status),
         props.row.slackMinutes === null
             ? null
-            : `${props.row.slackMinutes} min`,
+            : `${props.row.slackMinutes} ${trans('min')}`,
         `${Math.round(props.block.workDone * 100)} %`,
     ]
         .filter((part) => part !== null)
@@ -90,6 +91,16 @@ const description = computed(() =>
 
 let dragStart: number | null = null;
 let dragKind: 'move' | 'resize' = 'move';
+
+/**
+ * Whether the `click` that follows a `pointerup` on this element should be
+ * ignored: pointer capture keeps `click` targeted here even once the pointer
+ * has moved away, so every `pointerdown`/`pointerup` pair that already
+ * decided what it meant (open, move or resize) must not let that trailing
+ * click decide again (Task 22 review — `up()` emitted `open` on a small
+ * delta and the native click then re-fired `@click.self`).
+ */
+let suppressClick = false;
 
 function down(event: PointerEvent, kind: 'move' | 'resize'): void {
     if (!props.canDrag) {
@@ -109,6 +120,7 @@ function up(event: PointerEvent): void {
 
     const delta = event.clientX - dragStart;
     dragStart = null;
+    suppressClick = true;
 
     if (Math.abs(delta) < 3) {
         emit('open');
@@ -121,6 +133,16 @@ function up(event: PointerEvent): void {
     } else {
         emit('resize', delta);
     }
+}
+
+function openFromClick(): void {
+    if (suppressClick) {
+        suppressClick = false;
+
+        return;
+    }
+
+    emit('open');
 }
 </script>
 
@@ -150,7 +172,7 @@ function up(event: PointerEvent): void {
             :aria-description="description"
             @pointerdown="down($event, 'move')"
             @pointerup="up"
-            @click.self="dragStart === null && emit('open')"
+            @click.self="openFromClick"
             @keydown.enter.prevent="emit('open')"
             @keydown.space.prevent="emit('open')"
             @mouseenter="hovering = true"

@@ -3,7 +3,11 @@ import { Head, router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { Button } from '@/components/ui/button';
+import { formatDateTime } from '@/lib/datetime';
 import { board as boardRoute } from '@/routes/admin/competitions';
+import BlockModal from '../../../../components/admin/board/BlockModal.vue';
+import type { BoardTab } from '../../../../components/admin/board/BlockModal.vue';
 import type { Zoom } from '../../../../components/admin/board/boardAxis';
 import {
     hashFor,
@@ -14,7 +18,9 @@ import {
     slackClass,
 } from '../../../../components/admin/board/boardLabels';
 import BoardTimeline from '../../../../components/admin/board/BoardTimeline.vue';
+import PauseEditor from '../../../../components/admin/board/PauseEditor.vue';
 import { useBoardFeed } from '../../../../components/admin/board/useBoardFeed';
+import { usePendingPlans } from '../../../../components/admin/board/usePendingPlans';
 
 /**
  * The competition board (board design §7, D-CMP-30): one row per
@@ -23,6 +29,9 @@ import { useBoardFeed } from '../../../../components/admin/board/useBoardFeed';
  * Task 23 adds the block modal, the pause editor and the drags.
  */
 const props = defineProps<{ page: Konventix.Competition.Data.BoardPageData }>();
+
+type Block = Konventix.Competition.Data.BoardBlockData;
+type Row = Konventix.Competition.Data.BoardRowData;
 
 const zoom = ref<Zoom>('event');
 const box = ref(props.page.boxMinutes);
@@ -34,6 +43,30 @@ const feed =
         : useBoardFeed(props.page.board, () => box.value);
 const board = computed(() => feed?.board.value ?? null);
 
+const plans = usePendingPlans();
+const modalOpen = ref(false);
+const modalTab = ref<BoardTab>('plan');
+const pausesOpen = ref(false);
+const openBlockId = ref<string | null>(null);
+
+const openRow = computed<Row | null>(
+    () =>
+        board.value?.rows.find((row) =>
+            row.blocks.some((block) => block.stageId === openBlockId.value),
+        ) ?? null,
+);
+const openBlock = computed<Block | null>(
+    () =>
+        openRow.value?.blocks.find(
+            (block) => block.stageId === openBlockId.value,
+        ) ?? null,
+);
+
+function openModal(block: Block): void {
+    openBlockId.value = block.stageId;
+    modalOpen.value = true;
+}
+
 onMounted(() => {
     wide.value = window.matchMedia('(min-width: 1024px)').matches;
     const { zoom: fromHash, at } = parseHash(window.location.hash);
@@ -41,6 +74,19 @@ onMounted(() => {
 
     if (at !== null) {
         requestAnimationFrame(() => timeline.value?.scrollTo(at));
+    }
+
+    const query = new URLSearchParams(window.location.search);
+    const fromUrl = query.get('block');
+
+    if (fromUrl !== null) {
+        openBlockId.value = fromUrl;
+        modalTab.value = (
+            ['plan', 'tree', 'people'].includes(query.get('tab') ?? '')
+                ? query.get('tab')
+                : 'plan'
+        ) as BoardTab;
+        modalOpen.value = true;
     }
 });
 
@@ -143,8 +189,12 @@ function zoomLabel(value: Zoom): string {
                 ref="timeline"
                 :board="board"
                 :zoom="zoom"
-                :can-drag="false"
+                :can-drag="props.page.powers.manageSchedule"
                 @scrolled="remember"
+                @open="openModal"
+                @move="plans.move"
+                @resize="plans.resize"
+                @pauses="pausesOpen = true"
             />
 
             <ul v-else class="flex flex-col gap-2">
@@ -162,6 +212,53 @@ function zoomLabel(value: Zoom): string {
                     >
                 </li>
             </ul>
+
+            <div
+                v-if="Object.keys(plans.pending.value).length > 0"
+                class="flex flex-wrap items-center gap-3 rounded-md border border-warning bg-surface-raised p-3 text-sm"
+                role="status"
+            >
+                <span class="text-warning">{{ $t('Unsaved changes') }}</span>
+                <span
+                    v-for="(change, stageId) in plans.pending.value"
+                    :key="stageId"
+                >
+                    {{ change.name }}:
+                    <!-- datetime-raw: change.startsAt — a pending drag's instant, printed on the event's wall clock -->
+                    {{
+                        formatDateTime(
+                            new Date(change.startsAt).toISOString(),
+                            { timeZone: board.timezone ?? undefined },
+                        )
+                    }}
+                    –
+                    <!-- datetime-raw: change.endsAt — a pending drag's instant, printed on the event's wall clock -->
+                    {{
+                        formatDateTime(new Date(change.endsAt).toISOString(), {
+                            timeZone: board.timezone ?? undefined,
+                        })
+                    }}
+                </span>
+                <Button size="sm" @click="plans.save">{{ $t('Save') }}</Button>
+                <Button size="sm" variant="outline" @click="plans.discard">{{
+                    $t('Discard')
+                }}</Button>
+            </div>
+
+            <BlockModal
+                v-model:open="modalOpen"
+                v-model:tab="modalTab"
+                :block="openBlock"
+                :row="openRow"
+                :zone="board.timezone"
+                :powers="props.page.powers"
+            />
+            <PauseEditor
+                v-model:open="pausesOpen"
+                :pauses="board.pauses"
+                :event-id="board.eventId"
+                :can-manage="props.page.powers.manageSchedule"
+            />
         </template>
     </div>
 </template>
