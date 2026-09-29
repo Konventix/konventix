@@ -70,10 +70,10 @@ final class BoardProjection
         $clock = new ProgressClock(array_values($pauses->map(fn (CompetitionPause $pause) => PauseClockLoader::windowOf($pause))->all()));
 
         $inputs = $this->loader->forCompetitions($competitions);
-        $disciplines = Discipline::withoutBrandScope()->whereIn('id', $competitions->pluck('discipline_id')->unique())->get()->keyBy('id');
+        $disciplines = Discipline::withoutBrandScope()->where('brand_id', $brandId)->whereIn('id', $competitions->pluck('discipline_id')->unique())->get()->keyBy('id');
         [$rosterOf, $activeByCompetition] = $this->rosters($brandId, $competitions);
         $busyIn = Blocking::busyIn($this->openMatches($inputs, $rosterOf, $now));
-        $verified = $this->verifiedEntries($inputs);
+        $verified = $this->verifiedEntries($brandId, $inputs);
         $pauseActive = $clock->activePauseAt($now) !== null;
 
         $rows = [];
@@ -295,7 +295,7 @@ final class BoardProjection
      * @param  array<string, list<StageInputs>>  $inputs
      * @return array<string, int>
      */
-    private function verifiedEntries(array $inputs): array
+    private function verifiedEntries(string $brandId, array $inputs): array
     {
         $leaderboards = [];
 
@@ -313,6 +313,7 @@ final class BoardProjection
 
         return ScoreEntry::withoutBrandScope()
             ->selectRaw('stage_id, count(*) as aggregate')
+            ->where('brand_id', $brandId)
             ->whereIn('stage_id', $leaderboards)
             ->whereNotNull('verified_at')
             ->groupBy('stage_id')
