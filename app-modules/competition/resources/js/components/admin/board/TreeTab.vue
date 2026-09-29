@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import { start as startMatch } from '@/routes/admin/competition-matches';
 import MatchBoard from '../desk/MatchBoard.vue';
 import ResultDialog from '../desk/ResultDialog.vue';
@@ -13,13 +13,30 @@ import VerificationQueue from '../desk/VerificationQueue.vue';
  * dialogs for this stage — start, schedule, record, correct, resolve — with
  * exactly the desk's capabilities; a leaderboard shows the verification
  * queue instead. The board never gets a second implementation of a match
- * action.
+ * action. `focusMatchId` (the participant lens, §7.2) scrolls the named
+ * match into view once the board has rendered.
  */
 type Match = Konventix.Competition.Data.DeskMatchData;
 
 const props = defineProps<{
     data: Konventix.Competition.Data.BoardStageData;
+    focusMatchId?: string | null;
 }>();
+
+function focusMatch(): void {
+    if (!props.focusMatchId) {
+        return;
+    }
+
+    void nextTick(() => {
+        document
+            .querySelector(`[data-match-id="${props.focusMatchId}"]`)
+            ?.scrollIntoView({ block: 'center' });
+    });
+}
+
+onMounted(focusMatch);
+watch(() => props.focusMatchId, focusMatch);
 
 const resultOpen = ref(false);
 const resultMode = ref<ResultMode>('record');

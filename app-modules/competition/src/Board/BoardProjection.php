@@ -16,9 +16,11 @@ use Konventix\Competition\Board\Metrics\Phases;
 use Konventix\Competition\Board\Metrics\Slack;
 use Konventix\Competition\Board\Metrics\StageStatusResolver;
 use Konventix\Competition\Board\Metrics\WorkDone;
+use Konventix\Competition\Board\People\PersonLens;
 use Konventix\Competition\Data\BoardBlockData;
 use Konventix\Competition\Data\BoardData;
 use Konventix\Competition\Data\BoardPauseData;
+use Konventix\Competition\Data\BoardPersonMatchData;
 use Konventix\Competition\Data\BoardPhaseData;
 use Konventix\Competition\Data\BoardPlanData;
 use Konventix\Competition\Data\BoardRoundData;
@@ -29,10 +31,12 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionPause;
+use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\ScoreEntry;
 
 /**
@@ -71,12 +75,13 @@ final class BoardProjection
 
         $inputs = $this->loader->forCompetitions($competitions);
         $disciplines = Discipline::withoutBrandScope()->where('brand_id', $brandId)->whereIn('id', $competitions->pluck('discipline_id')->unique())->get()->keyBy('id');
-        [$rosterOf, $activeByCompetition] = $this->rosters($brandId, $competitions);
+        [$rosterOf, $activeByCompetition, $teamOf] = $this->rosters($brandId, $competitions);
         $busyIn = Blocking::busyIn($this->openMatches($inputs, $rosterOf, $now));
         $verified = $this->verifiedEntries($brandId, $inputs);
         $pauseActive = $clock->activePauseAt($now) !== null;
 
         $rows = [];
+        $timelines = [];
 
         foreach ($competitions as $competition) {
             $stages = $inputs[(string) $competition->getKey()] ?? [];
@@ -89,6 +94,7 @@ final class BoardProjection
             $minutesPerMap = $discipline !== null ? $discipline->avg_match_minutes : 30;
             $disciplineName = $discipline !== null ? $discipline->name : '—';
             $timeline = $this->timeline->project($competition, $stages, $minutesPerMap, $clock, $now, $eventStart);
+            $timelines[(string) $competition->getKey()] = $timeline;
 
             $rows[] = $this->row(
                 $competition, $stages, $timeline, $disciplineName, $eventEnd, $now, $pauseActive,
@@ -105,6 +111,13 @@ final class BoardProjection
         // the summary, so the fallback still applies once it is not null.
         $eventName = $summary !== null ? ($summary->name ?? '—') : '—';
 
+        $lens = PersonLens::of(
+            $this->lensMatches($competitions, $inputs, $timelines),
+            $rosterOf,
+            ParticipantProfile::displayNamesFor(array_values(array_unique(array_merge(...array_values($rosterOf) ?: [[]])))),
+            $teamOf,
+        );
+
         return new BoardData(
             eventId: $eventId,
             brandId: $brandId,
@@ -117,6 +130,7 @@ final class BoardProjection
             boxMinutes: $boxMinutes,
             rows: $rows,
             pauses: array_values($pauses->map(fn (CompetitionPause $pause): BoardPauseData => BoardPauseData::ofPause($pause))->all()),
+            lens: $lens,
         );
     }
 
@@ -228,10 +242,11 @@ final class BoardProjection
     }
 
     /**
-     * Rosters by entrant, and each competition's active entrants.
+     * Rosters by entrant, each competition's active entrants, and each
+     * entrant's team name for the lens's opponent display.
      *
      * @param  Collection<int, Competition>  $competitions
-     * @return array{0: array<string, list<string>>, 1: array<string, list<string>>}
+     * @return array{0: array<string, list<string>>, 1: array<string, list<string>>, 2: array<string, string>}
      */
     private function rosters(string $brandId, Collection $competitions): array
     {
@@ -246,18 +261,25 @@ final class BoardProjection
             ->get(['competition_team_id', 'user_id'])
             ->groupBy('competition_team_id');
 
+        $teams = CompetitionTeam::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('id', $entrants->pluck('competition_team_id'))
+            ->pluck('name', 'id');
+
         $rosterOf = [];
         $active = [];
+        $teamOf = [];
 
         foreach ($entrants as $entrant) {
             $rosterOf[(string) $entrant->id] = array_values(array_map(strval(...), ($members->get($entrant->competition_team_id) ?? collect())->pluck('user_id')->all()));
+            $teamOf[(string) $entrant->id] = (string) ($teams[$entrant->competition_team_id] ?? '—');
 
             if (in_array($entrant->state, [EntrantState::Registered, EntrantState::CheckedIn], true)) {
                 $active[(string) $entrant->competition_id][] = (string) $entrant->id;
             }
         }
 
-        return [$rosterOf, $active];
+        return [$rosterOf, $active, $teamOf];
     }
 
     /**
@@ -283,6 +305,58 @@ final class BoardProjection
                         'userIds' => array_merge(...array_map(static fn (string $id): array => $rosterOf[$id] ?? [], $fact->entrantIds)),
                         'live' => $fact->state === MatchState::Live,
                         'due' => $fact->scheduledAt !== null && $fact->scheduledAt <= $now,
+                    ];
+                }
+            }
+        }
+
+        return $open;
+    }
+
+    /**
+     * Every open, two-sided match across the event's competitions, paired
+     * with its entrant ULIDs, for the participant lens (board design §5.3).
+     * `playable` on the resulting `BoardPersonMatchData` needs the
+     * competition's projected timeline, so this runs after the row loop has
+     * filled `$timelines`.
+     *
+     * @param  Collection<int, Competition>  $competitions
+     * @param  array<string, list<StageInputs>>  $inputs
+     * @param  array<string, TimelineResult>  $timelines
+     * @return list<array{match: BoardPersonMatchData, sides: list<string>}>
+     */
+    private function lensMatches(Collection $competitions, array $inputs, array $timelines): array
+    {
+        $open = [];
+
+        foreach ($competitions as $competition) {
+            $id = (string) $competition->getKey();
+
+            foreach ($inputs[$id] ?? [] as $index => $stage) {
+                $current = $timelines[$id]->stages[$index]->currentRound()?->estimate->shape->key;
+
+                foreach ($stage->facts as $fact) {
+                    if (! $fact->isOpen() || $fact->isBye || count($fact->entrantIds) !== 2) {
+                        continue;
+                    }
+
+                    [$bracket, $round] = explode('|', $fact->roundKey);
+
+                    $open[] = [
+                        'match' => new BoardPersonMatchData(
+                            matchId: $fact->matchId,
+                            competitionId: $id,
+                            competitionName: $competition->name,
+                            stageId: $stage->stage->id,
+                            roundKey: $fact->roundKey,
+                            bracket: $bracket === '' ? null : $bracket,
+                            round: (int) $round,
+                            opponentName: '—',
+                            state: $fact->state,
+                            scheduledAt: $fact->scheduledAt?->toIso8601String(),
+                            playable: $fact->roundKey === $current,
+                        ),
+                        'sides' => $fact->entrantIds,
                     ];
                 }
             }

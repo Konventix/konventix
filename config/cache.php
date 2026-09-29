@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 use Konventix\Competition\Data\BoardBlockData;
 use Konventix\Competition\Data\BoardData;
 use Konventix\Competition\Data\BoardPauseData;
+use Konventix\Competition\Data\BoardPersonData;
+use Konventix\Competition\Data\BoardPersonMatchData;
 use Konventix\Competition\Data\BoardPhaseData;
 use Konventix\Competition\Data\BoardPlanData;
 use Konventix\Competition\Data\BoardRoundData;
@@ -174,6 +176,9 @@ return [
         BoardRoundData::class,
         BoardPlanData::class,
         BoardPauseData::class,
+        // The participant lens (task 29, board design §5.3).
+        BoardPersonData::class,
+        BoardPersonMatchData::class,
     ],
 
 ];

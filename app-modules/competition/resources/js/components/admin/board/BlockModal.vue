@@ -30,6 +30,7 @@ const props = defineProps<{
     row: Konventix.Competition.Data.BoardRowData | null;
     zone: string | null;
     powers: Konventix.Competition.Data.BoardPowersData;
+    focusMatchId?: string | null;
 }>();
 
 const stage = ref<Konventix.Competition.Data.BoardStageData | null>(null);
@@ -165,7 +166,11 @@ function tabLabel(value: BoardTab): string {
                     :can-manage="props.powers.manageSchedule"
                 />
                 <template v-else-if="stage">
-                    <TreeTab v-if="tab === 'tree'" :data="stage" />
+                    <TreeTab
+                        v-if="tab === 'tree'"
+                        :data="stage"
+                        :focus-match-id="props.focusMatchId"
+                    />
                     <PeopleTab
                         v-else-if="tab === 'people'"
                         :people="stage.people"

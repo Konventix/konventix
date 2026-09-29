@@ -908,6 +908,7 @@ declare namespace Konventix {
                 readonly boxMinutes: number;
                 readonly rows: Konventix.Competition.Data.BoardRowData[];
                 readonly pauses: Konventix.Competition.Data.BoardPauseData[];
+                readonly lens: Konventix.Competition.Data.BoardPersonData[];
             };
             export type BoardPageData = {
                 readonly board: Konventix.Competition.Data.BoardData | null;
@@ -927,6 +928,28 @@ declare namespace Konventix {
                 readonly startsAt: string;
                 readonly endsAt: string;
                 readonly agendaItemId: string | null;
+            };
+            export type BoardPersonData = {
+                readonly userId: string;
+                readonly name: string;
+                readonly load: number;
+                readonly blocks: number;
+                readonly liveMatch: Konventix.Competition.Data.BoardPersonMatchData | null;
+                readonly nextUp: Konventix.Competition.Data.BoardPersonMatchData | null;
+                readonly openMatches: Konventix.Competition.Data.BoardPersonMatchData[];
+            };
+            export type BoardPersonMatchData = {
+                readonly matchId: string;
+                readonly competitionId: string;
+                readonly competitionName: string;
+                readonly stageId: string;
+                readonly roundKey: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly opponentName: string;
+                readonly state: Konventix.Competition.Enums.MatchState;
+                readonly scheduledAt: string | null;
+                readonly playable: boolean;
             };
             export type BoardPhaseData = {
                 readonly kind: string;

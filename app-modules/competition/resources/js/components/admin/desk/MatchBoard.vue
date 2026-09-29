@@ -158,6 +158,7 @@ function canResolve(match: Match): boolean {
                 <li
                     v-for="match in round.matches"
                     :key="match.id"
+                    :data-match-id="match.id"
                     class="flex flex-wrap items-center justify-between gap-3 py-2"
                 >
                     <div class="flex min-w-0 flex-col gap-1">

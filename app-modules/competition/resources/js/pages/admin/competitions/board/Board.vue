@@ -19,6 +19,7 @@ import {
     slackClass,
 } from '../../../../components/admin/board/boardLabels';
 import BoardTimeline from '../../../../components/admin/board/BoardTimeline.vue';
+import LensDrawer from '../../../../components/admin/board/LensDrawer.vue';
 import PauseEditor from '../../../../components/admin/board/PauseEditor.vue';
 import { useBoardFeed } from '../../../../components/admin/board/useBoardFeed';
 import { usePendingPlans } from '../../../../components/admin/board/usePendingPlans';
@@ -58,7 +59,9 @@ const plans = usePendingPlans();
 const modalOpen = ref(false);
 const modalTab = ref<BoardTab>('plan');
 const pausesOpen = ref(false);
+const lensOpen = ref(false);
 const openBlockId = ref<string | null>(null);
+const focusMatchId = ref<string | null>(null);
 
 const openRow = computed<Row | null>(
     () =>
@@ -75,7 +78,17 @@ const openBlock = computed<Block | null>(
 
 function openModal(block: Block): void {
     openBlockId.value = block.stageId;
+    focusMatchId.value = null;
     modalOpen.value = true;
+}
+
+/** The participant lens (board design §7.2): a match opens the block modal on its Tree tab, in focus. */
+function openLensMatch(stageId: string, matchId: string): void {
+    openBlockId.value = stageId;
+    modalTab.value = 'tree';
+    focusMatchId.value = matchId;
+    modalOpen.value = true;
+    lensOpen.value = false;
 }
 
 onMounted(() => {
@@ -194,6 +207,16 @@ function zoomLabel(value: Zoom): string {
                         : $t('Refreshing every minute')
                 }}
             </span>
+
+            <button
+                v-if="board"
+                type="button"
+                class="rounded-md border border-border px-3 py-1"
+                :aria-expanded="lensOpen"
+                @click="lensOpen = true"
+            >
+                {{ $t('People') }}
+            </button>
         </div>
 
         <template v-if="board">
@@ -265,12 +288,18 @@ function zoomLabel(value: Zoom): string {
                 :row="openRow"
                 :zone="board.timezone"
                 :powers="props.page.powers"
+                :focus-match-id="focusMatchId"
             />
             <PauseEditor
                 v-model:open="pausesOpen"
                 :pauses="board.pauses"
                 :event-id="board.eventId"
                 :can-manage="props.page.powers.manageSchedule"
+            />
+            <LensDrawer
+                v-model:open="lensOpen"
+                :lens="board.lens"
+                @match="openLensMatch"
             />
         </template>
     </div>

@@ -20,6 +20,7 @@ final class BoardData extends Data
     /**
      * @param  list<BoardRowData>  $rows
      * @param  list<BoardPauseData>  $pauses
+     * @param  list<BoardPersonData>  $lens
      */
     public function __construct(
         public readonly string $eventId,
@@ -35,5 +36,7 @@ final class BoardData extends Data
         public readonly array $rows,
         #[DataCollectionOf(BoardPauseData::class)]
         public readonly array $pauses,
+        #[DataCollectionOf(BoardPersonData::class)]
+        public readonly array $lens = [],
     ) {}
 }
