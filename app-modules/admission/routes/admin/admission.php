@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
+use Konventix\Admission\Http\Controllers\Admin\CheckInLogController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
@@ -86,3 +87,8 @@ Route::get('/events/{event}/entrance/door-checks', [DoorCheckController::class, 
     ->name('admin.events.entrance.door-checks');
 Route::put('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'update'])
     ->name('admin.events.entrance.door-checks.update');
+
+// Einlass → Log (entrance PWA design §4.5): gated by
+// `admission.view-check-in-log`, then scoped to the host's operator.
+Route::get('/events/{event}/entrance/log', [CheckInLogController::class, 'index'])
+    ->name('admin.events.entrance.log');

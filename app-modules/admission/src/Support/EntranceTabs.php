@@ -24,6 +24,7 @@ final class EntranceTabs
         'devices' => Permission::ManageCheckpoints,
         'checkpoints' => Permission::ManageCheckpoints,
         'door-checks' => Permission::ManageCheckpoints,
+        'log' => Permission::ViewCheckInLog,
     ];
 
     /**

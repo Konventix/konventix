@@ -50,6 +50,33 @@ declare namespace Konventix {
                 readonly cancelledAt: string | null;
                 readonly cancelledByDeviceLabel: string | null;
             };
+            export type CheckInLogAnswerData = {
+                readonly key: string;
+                readonly outcome: 'confirmed' | 'refused';
+                readonly source: 'type' | 'event';
+            };
+            export type CheckInLogCheckpointData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type CheckInLogRowData = {
+                readonly id: string;
+                readonly scannedAt: string;
+                readonly direction: 'in' | 'out';
+                readonly result: 'accepted' | 'rejected';
+                readonly reason: string | null;
+                readonly source: 'door' | 'console';
+                readonly checkpointName: string | null;
+                readonly deviceLabel: string | null;
+                readonly consoleUserName: string | null;
+                readonly nameTag: string | null;
+                readonly holderName: string | null;
+                readonly ticketReference: string | null;
+                readonly answers: Konventix.Admission.Data.CheckInLogAnswerData[];
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
+                readonly cancelledByNameTag: string | null;
+            };
             export type CheckpointOptionData = {
                 readonly id: string;
                 readonly name: string;

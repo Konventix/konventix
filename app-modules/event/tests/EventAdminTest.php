@@ -516,3 +516,16 @@ it('refuses a brand user creating an event under a sibling brand', function (): 
         ->post('http://admin.eventsadmin.test/admin/events', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
         ->assertSessionHasErrors('brand_id');
 });
+
+it('offers the Entrance button to an account holding only admission.view-check-in-log', function (): void {
+    [, $admin] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'admission.view-check-in-log']);
+
+    $this->withBrand();
+    $event = Event::factory()->create();
+
+    // Derivation: the Log tab exists from this task on, so reading the log alone reaches the Entrance area.
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true));
+});

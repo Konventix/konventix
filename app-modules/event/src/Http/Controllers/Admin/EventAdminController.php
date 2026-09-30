@@ -151,7 +151,7 @@ class EventAdminController
             // the button never leads to a 403.
             'can' => [
                 'attendees' => Gate::allows('admission.check-in-attendees'),
-                'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees']),
+                'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees', 'admission.view-check-in-log']),
             ],
             'slots' => $this->slots->for('event.admin.dashboard')
                 ->map(fn (array $entry): array => [
