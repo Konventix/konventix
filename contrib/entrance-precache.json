@@ -1,0 +1,14 @@
+{
+    "globPatterns": [
+        "build/assets/entrance-client*.{js,css}",
+        "build/assets/app-*.css",
+        "build/assets/runtime-core.esm-bundler-*.js",
+        "build/assets/runtime-dom.esm-bundler-*.js",
+        "build/assets/_plugin-vue_export-helper-*.js",
+        "build/assets/preload-helper-*.js",
+        "build/assets/camera-*.js",
+        "build/assets/rolldown-runtime-*.js",
+        "build/assets/fallbackDecoder-*.js",
+        "build/assets/*.wasm"
+    ]
+}

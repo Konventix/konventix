@@ -570,6 +570,10 @@ test:php:
     # exists when an SSR process answers (config/inertia.php has SSR on by
     # default, ADR-0049 §6).
     - npm run build:ssr
+    # The door's service worker must precache the offline client's whole
+    # static-import closure; a chunk Rollup splits off later breaks a cold
+    # offline start silently otherwise (Task 3.13 found two such).
+    - npm run entrance:precache-check
     # Backgrounded so it outlives this command; the runner reaps it at job end.
     # Inertia falls back to client rendering while it warms up, so the sleep is
     # what makes the first suite request deterministic.

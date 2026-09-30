@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOverlayKeyBuffer, shouldRefocusWedge } from './wedge';
+import { createFieldBurstGuard, createOverlayKeyBuffer, shouldRefocusWedge } from './wedge';
 
 describe('shouldRefocusWedge', () => {
     it('refocuses when focus went nowhere', () => {
@@ -151,5 +151,61 @@ describe('createOverlayKeyBuffer', () => {
             consumed: false,
             code: null,
         });
+    });
+});
+
+describe('createFieldBurstGuard', () => {
+    type Fields = { query: string };
+    const type = (
+        guard: ReturnType<typeof createFieldBurstGuard<Fields>>,
+        text: string,
+        start: number,
+        field: { value: string },
+    ) => {
+        let at = start;
+
+        for (const char of text) {
+            guard.push(char, at, { query: field.value });
+            field.value += char; // the browser inserts the key after the keydown
+            at += 5;
+        }
+
+        return at;
+    };
+
+    it('puts the field back to its pre-burst value when a scanner burst ends in Enter', () => {
+        const guard = createFieldBurstGuard<Fields>();
+        const field = { value: 'ki' }; // the operator had typed "ki"
+        const end = type(guard, 'ABC-123456', 1000, field);
+
+        // Burst of 10 keys, 5 ms apart, then Enter: consumed, restore "ki".
+        expect(guard.push('Enter', end, { query: field.value })).toEqual({
+            consumed: true,
+            restore: { query: 'ki' },
+        });
+    });
+
+    it('leaves a person typing slowly alone', () => {
+        const guard = createFieldBurstGuard<Fields>();
+        const field = { value: '' };
+
+        // 300 ms between keys: each is its own "burst", never 6 in a row.
+        for (const [i, char] of [...'kraft!'].entries()) {
+            guard.push(char, i * 300, { query: field.value });
+            field.value += char;
+        }
+
+        expect(guard.push('Enter', 2000, { query: field.value })).toEqual({
+            consumed: false,
+            restore: null,
+        });
+    });
+
+    it('does not consume an Enter after a short burst', () => {
+        const guard = createFieldBurstGuard<Fields>();
+        const field = { value: '' };
+        const end = type(guard, 'abc', 0, field);
+
+        expect(guard.push('Enter', end, { query: field.value }).consumed).toBe(false);
     });
 });

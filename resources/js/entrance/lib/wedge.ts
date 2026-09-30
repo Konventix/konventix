@@ -84,3 +84,40 @@ export function createOverlayKeyBuffer(
         },
     };
 }
+
+/**
+ * For a sheet with text fields that stays up while a hardware scanner can
+ * still be read (the name tag sheet): the scanner types its code into the
+ * focused field before its Enter arrives. `push` is given the fields' value
+ * at each keydown; when the Enter that ends a scanner burst comes, it says the
+ * key is `consumed` and returns the fields as they were before the burst's
+ * first key (`restore`), so no scanned character stays behind.
+ */
+export function createFieldBurstGuard<T>(
+    options: { gapMs?: number; minLength?: number } = {},
+) {
+    const gapMs = options.gapMs ?? 100;
+    const keys = createOverlayKeyBuffer(options);
+    let lastAt = 0;
+    let before: T | null = null;
+
+    return {
+        push(
+            key: string,
+            at: number,
+            fields: T,
+        ): { consumed: boolean; restore: T | null } {
+            if (key.length === 1) {
+                if (at - lastAt > gapMs) {
+                    before = fields;
+                }
+
+                lastAt = at;
+            }
+
+            const { consumed } = keys.push(key, at);
+
+            return { consumed, restore: consumed ? before : null };
+        },
+    };
+}

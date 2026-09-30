@@ -2,7 +2,7 @@ import { ref } from 'vue';
 import type { EventDoorCheck } from './checks';
 import { isValidTag } from './nameTag';
 import type { CrewMember, NameTag } from './nameTag';
-import { allDeltaEntries, getState, putState } from './store';
+import { allDeltaEntries, deleteState, getState, putState } from './store';
 import type { DoorSession } from './useDoorSession';
 
 /**
@@ -57,27 +57,54 @@ export function useDoorLists(session: DoorSession) {
         }
     });
 
+    /**
+     * Writes one persisted value only while the pass is current, and takes it
+     * back when the device was wiped or re-paired while the write was in
+     * flight (the old event's data must not outlive the wipe on disk).
+     */
+    async function persist(
+        key: string,
+        value: unknown,
+        superseded: () => boolean,
+    ): Promise<boolean> {
+        if (superseded()) {
+            return false;
+        }
+
+        await putState(key, value);
+
+        if (superseded()) {
+            await deleteState(key);
+
+            return false;
+        }
+
+        return true;
+    }
+
     session.onDelta(async (delta, superseded) => {
         // Older servers omit both fields: keep what is stored rather than clear it.
+        // A superseded pass touches neither memory nor disk, after every await.
         if (delta.crew !== undefined) {
+            if (superseded()) {
+                return;
+            }
+
             crew.value = delta.crew;
             crewKnown.value = true;
 
-            if (superseded()) {
+            if (!(await persist('crew', delta.crew, superseded))) {
                 return;
             }
-
-            await putState('crew', delta.crew);
         }
 
         if (delta.door_checks !== undefined) {
-            eventChecks.value = delta.door_checks;
-
             if (superseded()) {
                 return;
             }
 
-            await putState('door_checks', delta.door_checks);
+            eventChecks.value = delta.door_checks;
+            await persist('door_checks', delta.door_checks, superseded);
         }
     });
 
@@ -96,18 +123,11 @@ export function useDoorLists(session: DoorSession) {
         nameTag.value = tag;
         nameTagOpen.value = false;
 
-        // The device was wiped or re-paired while the sheet was open: `onReset`
-        // already emptied the tag, and the next pairing asks again.
-        if (
-            !session.generation.isCurrent(gen) ||
-            session.deviceToken.value === null
-        ) {
+        // A wipe or re-pairing during the write empties the tag (`onReset`) and
+        // takes the stored copy back; the next pairing asks again.
+        if (!(await persist('name_tag', tag, () => !session.generation.isCurrent(gen)))) {
             nameTag.value = null;
-
-            return;
         }
-
-        await putState('name_tag', tag);
     }
 
     return {

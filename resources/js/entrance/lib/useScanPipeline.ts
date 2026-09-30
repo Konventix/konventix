@@ -221,7 +221,12 @@ export function useScanPipeline(
                       hasKnownEntry(
                           decision.admissionId,
                           lists.feedEntered.value,
-                          await allHistory().catch(() => []),
+                          await allHistory().catch((error) => {
+                              // Unreadable history: ask the first-entry checks again.
+                              console.error(error);
+
+                              return [];
+                          }),
                       ),
                   )
                 : [];

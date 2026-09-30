@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { crewTag, filterCrew, freeTextTag } from '../lib/nameTag';
 import type { CrewMember, NameTag } from '../lib/nameTag';
-import { createOverlayKeyBuffer } from '../lib/wedge';
+import { createFieldBurstGuard } from '../lib/wedge';
 
 /**
  * Who is at the door (spec §6.2, D-ENT-02): a name tag for the audit trail,
@@ -65,10 +65,7 @@ function confirm(): void {
     }
 }
 
-const keys = createOverlayKeyBuffer();
-const BURST_GAP_MS = 100;
-let lastKeyAt = 0;
-let before = { query: '', typed: '' };
+const burst = createFieldBurstGuard<{ query: string; typed: string }>();
 let previouslyFocused: HTMLElement | null = null;
 
 /** Capture phase on the document, like the overlay: it sees the scanner before the field does. */
@@ -77,22 +74,19 @@ function onKeydown(event: KeyboardEvent): void {
         return;
     }
 
-    // The first key of a possible burst: remember the fields as they were.
-    if (event.key.length === 1 && event.timeStamp - lastKeyAt > BURST_GAP_MS) {
-        before = { query: query.value, typed: typed.value };
-    }
-
-    if (event.key.length === 1) {
-        lastKeyAt = event.timeStamp;
-    }
-
-    const { consumed } = keys.push(event.key, event.timeStamp);
+    const { consumed, restore } = burst.push(event.key, event.timeStamp, {
+        query: query.value,
+        typed: typed.value,
+    });
 
     if (consumed) {
         event.preventDefault();
         event.stopPropagation();
-        query.value = before.query;
-        typed.value = before.typed;
+
+        if (restore !== null) {
+            query.value = restore.query;
+            typed.value = restore.typed;
+        }
     }
 }
 

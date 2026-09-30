@@ -6,6 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import entrancePrecache from './contrib/entrance-precache.json' with { type: 'json' };
 
 export default defineConfig({
     plugins: [
@@ -61,43 +62,21 @@ export default defineConfig({
                 globDirectory: 'public',
                 // Only this client's own bundle. Its styles are scoped inside
                 // the SFC, so it needs none of the app's Tailwind CSS — and a
-                // door tablet should not be made to carry the admin UI. The
-                // entry itself imports three chunks Vite splits out rather
-                // than inlining (`public/build/manifest.json`'s
-                // `entrance-client` entry, checked after a build): the Vue
-                // runtime (`runtime-core.esm-bundler-*.js`,
-                // `runtime-dom.esm-bundler-*.js`) and `@vitejs/plugin-vue`'s
-                // small SFC default-export helper
-                // (`_plugin-vue_export-helper-*.js`) — without them a
-                // power-cycled scanner with no uplink has a shell but
-                // nothing to run it with (#338). The lazily loaded QR fallback
-                // (`lib/fallbackDecoder.ts`) is a dynamic-import chunk plus a
-                // wasm asset, listed below by name.
-                globPatterns: [
-                    'build/assets/entrance-client*.{js,css}',
-                    'build/assets/app-*.css',
-                    'build/assets/runtime-core.esm-bundler-*.js',
-                    'build/assets/runtime-dom.esm-bundler-*.js',
-                    'build/assets/_plugin-vue_export-helper-*.js',
-                    // Vite's dynamic-import helper: the entry gains this
-                    // import as soon as it lazy-loads anything.
-                    'build/assets/preload-helper-*.js',
-                    // `lib/camera.ts` is imported by the entry and by the
-                    // console's Check-in tab, so Rollup makes it a shared
-                    // chunk of its own instead of inlining it (found in
-                    // Task 3.13's build check): without it a power-cycled
-                    // scanner cannot even start the entry.
-                    'build/assets/camera-*.js',
-                    // The bundler's own runtime helper chunk, which that
-                    // shared chunk imports.
-                    'build/assets/rolldown-runtime-*.js',
-                    // The lazily loaded QR fallback (lib/fallbackDecoder.ts)
-                    // and its wasm. Lazy for the download, precached for the
-                    // outage: a tablet that pairs online must still decode
-                    // at a venue with no uplink.
-                    'build/assets/fallbackDecoder-*.js',
-                    'build/assets/*.wasm',
-                ],
+                // door tablet should not be made to carry the admin UI. What
+                // the door must be able to boot offline is the entry's whole
+                // static-import closure: the Vue runtime chunks, the SFC
+                // export helper (#338), and any chunk Rollup splits off
+                // because the console shares it (`camera-*`, with the
+                // bundler's `rolldown-runtime-*`, found in Task 3.13), plus
+                // the lazily loaded QR fallback (`fallbackDecoder-*`) and its
+                // wasm, which are precached for the outage although they load
+                // lazily. The patterns live in `contrib/entrance-precache.json`
+                // so `contrib/check-entrance-precache.mjs` can hold this list
+                // to the built manifest: the MR pipeline runs it after
+                // `npm run build:ssr` and fails when a chunk of the entry is
+                // not covered. A new shared chunk therefore breaks CI, not a
+                // scanner in a cellar.
+                globPatterns: entrancePrecache.globPatterns,
                 // The zxing wasm is about 1 MB; workbox's default ceiling is
                 // 2 MiB per file.
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
