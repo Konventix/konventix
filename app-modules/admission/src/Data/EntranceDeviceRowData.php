@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Admission\Data;
+
+use Carbon\CarbonInterface;
+use Konventix\Admission\Models\EntranceDevice;
+use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
+
+/**
+ * One row of the Devices tab (entrance PWA design §4.2): label, door, last
+ * seen, status, who created it and when. `status` is what the API would say
+ * right now — revoked wins over expired, and a legacy row with no expiry is
+ * active. Instants go out as ISO 8601 (`.ai/rules/js.md`).
+ */
+#[TypeScript]
+final class EntranceDeviceRowData extends Data
+{
+    public function __construct(
+        public readonly string $id,
+        public readonly string $label,
+        public readonly ?string $checkpointName,
+        #[LiteralTypeScriptType("'active' | 'revoked' | 'expired'")]
+        public readonly string $status,
+        public readonly ?string $lastSeenAt,
+        public readonly ?string $expiresAt,
+        public readonly ?string $createdByName,
+        public readonly string $createdAt,
+    ) {}
+
+    public static function ofDevice(EntranceDevice $device, ?string $checkpointName, ?string $createdByName, CarbonInterface $now): self
+    {
+        $status = match (true) {
+            $device->isRevoked() => 'revoked',
+            ! $device->isUsableAt($now) => 'expired',
+            default => 'active',
+        };
+
+        return new self(
+            id: $device->id,
+            label: $device->label,
+            checkpointName: $checkpointName,
+            status: $status,
+            lastSeenAt: $device->last_seen_at?->toIso8601String(),
+            expiresAt: $device->expires_at?->toIso8601String(),
+            createdByName: $createdByName,
+            createdAt: $device->created_at?->toIso8601String() ?? $now->toIso8601String(),
+        );
+    }
+}

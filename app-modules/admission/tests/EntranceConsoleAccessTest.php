@@ -10,9 +10,18 @@ use Konventix\Platform\Models\Role;
 /**
  * The Einlass page's front door (entrance PWA design §4 intro, §5.8): one
  * URL that opens on the first tab the user may see, 403 for a user who may
- * see none, 404 for an event outside their scope. The positive redirect is
- * asserted in EntranceDevicesTabTest, once the Devices route exists.
+ * see none, 404 for an event outside their scope.
  */
+it('redirects to the Devices tab for a user holding only manage-checkpoints', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    [$operator, $admin] = entranceConsole($brand, ['platform.access-admin', 'admission.manage-checkpoints']);
+
+    $this->actingAs($admin)
+        ->get(entranceConsoleUrl($operator, $eventId))
+        ->assertRedirect(entranceConsoleUrl($operator, $eventId, 'devices'));
+});
+
 it('is 403 for a console account holding none of the tab capabilities', function (): void {
     $brand = $this->withBrand();
     ['eventId' => $eventId] = attendeeFixture($brand);

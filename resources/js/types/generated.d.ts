@@ -48,6 +48,10 @@ declare namespace Konventix {
                 readonly actorUserId: string | null;
                 readonly actorName: string | null;
             };
+            export type CheckpointOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type ClaimLandingData = {
                 readonly linkId: string;
                 readonly eventName: string | null;
@@ -65,10 +69,25 @@ declare namespace Konventix {
                     outcome: 'confirmed' | 'refused';
                 }>;
             };
+            export type CreateEntranceDeviceData = {
+                readonly label: string;
+                readonly checkpointId: string | null;
+                readonly expiresAt: string;
+            };
             export type DoorCheckData = {
                 readonly key: string;
                 readonly label: string;
                 readonly documentHint: string | null;
+            };
+            export type EntranceDeviceRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly checkpointName: string | null;
+                readonly status: 'active' | 'revoked' | 'expired';
+                readonly lastSeenAt: string | null;
+                readonly expiresAt: string | null;
+                readonly createdByName: string | null;
+                readonly createdAt: string;
             };
             export type EntranceTabsData = {
                 readonly eventId: string;
@@ -83,6 +102,13 @@ declare namespace Konventix {
                 readonly intendedEmail: string | null;
                 readonly expiresAt: string;
                 readonly url: string;
+            };
+            export type IssuedDevicePairingData = {
+                readonly deviceId: string;
+                readonly label: string;
+                readonly token: string;
+                readonly pairUrl: string | null;
+                readonly qrSvg: string | null;
             };
             export type ManagedAdmissionData = {
                 readonly id: string;
