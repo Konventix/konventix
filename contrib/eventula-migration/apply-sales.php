@@ -299,7 +299,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $brand, $
 $messagesAfter = DB::table('messaging_messages')->count();
 
 fwrite(STDERR, sprintf(
-    "%d Bestellungen angelegt (%d vorhanden), %d Anmeldungen angelegt (%d vorhanden), "
+    '%d Bestellungen angelegt (%d vorhanden), %d Anmeldungen angelegt (%d vorhanden), '
     ."%d Kontingent-Einheiten, Nachrichten %d -> %d\n",
     $counts['orders'], $counts['orders_existing'], $counts['registrations'],
     $counts['registrations_existing'], $counts['quota_units'], $messagesBefore, $messagesAfter,

@@ -196,7 +196,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
 });
 
 fwrite(STDERR, sprintf(
-    "%d Events angelegt (%d vorhanden), %d Ticketarten angelegt (%d vorhanden), "
+    '%d Events angelegt (%d vorhanden), %d Ticketarten angelegt (%d vorhanden), '
     ."%d Orte angelegt (%d vorhanden), %d Ortszuweisungen\n",
     $counts['events'], $counts['events_existing'], $counts['types'], $counts['types_existing'],
     $counts['venues'], $counts['venues_existing'], $counts['assigned'],
