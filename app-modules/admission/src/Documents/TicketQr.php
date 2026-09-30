@@ -21,9 +21,14 @@ final class TicketQr
 {
     public const int SIZE_PX = 320;
 
-    public function svg(string $token): string
+    /**
+     * `$margin` is the quiet zone in modules: 0 for the ticket page, whose
+     * container supplies its own, and 4 (the QR standard) where the SVG must
+     * carry its light border itself, as on a dark-themed page.
+     */
+    public function svg(string $token, int $margin = 0): string
     {
-        $writer = new Writer(new ImageRenderer(new RendererStyle(self::SIZE_PX, 0), new SvgImageBackEnd));
+        $writer = new Writer(new ImageRenderer(new RendererStyle(self::SIZE_PX, $margin), new SvgImageBackEnd));
 
         // The XML declaration is for a file, not for markup inlined into
         // an HTML document; dropped so `v-html` gets a bare `<svg>`.

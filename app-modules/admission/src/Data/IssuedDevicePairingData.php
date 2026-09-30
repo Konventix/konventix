@@ -19,6 +19,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class IssuedDevicePairingData extends Data
 {
+    /** The QR standard's quiet zone, painted by the SVG itself so the code scans in dark mode. */
+    private const int QUIET_ZONE_MODULES = 4;
+
     public function __construct(
         public readonly string $deviceId,
         public readonly string $label,
@@ -39,7 +42,7 @@ final class IssuedDevicePairingData extends Data
             label: $issued['label'],
             token: $issued['token'],
             pairUrl: $url,
-            qrSvg: $url === null ? null : $qr->svg($url),
+            qrSvg: $url === null ? null : $qr->svg($url, self::QUIET_ZONE_MODULES),
         );
     }
 }

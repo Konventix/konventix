@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -139,6 +140,49 @@ it('creates a device, redirects, and shows the pairing QR and token once', funct
     expect($audit->actor_user_id)->toBe($admin->id);
 });
 
+it('paints its own white quiet zone into the pairing QR', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    $door = Checkpoint::factory()->forEvent($eventId)->create();
+    [$operator, $admin] = entranceConsole($brand);
+
+    $this->actingAs($admin)
+        ->post(entranceConsoleUrl($operator, $eventId, 'devices'), ['label' => 'T', 'checkpointId' => $door->id, 'expiresAt' => '2026-10-17T06:00:00+00:00']);
+
+    $this->actingAs($admin)
+        ->get(entranceConsoleUrl($operator, $eventId, 'devices'))
+        ->assertInertia(function (Assert $page): void {
+            $issued = $page->toArray()['props']['issued'];
+
+            // Derivation: a margin of 4 modules changes the module offset
+            // against the ticket page's margin 0 for the same payload, and
+            // the SVG carries its own light background rect.
+            expect($issued['qrSvg'])->not->toBe(app(TicketQr::class)->svg($issued['pairUrl']))
+                ->and($issued['qrSvg'])->toMatch('/<rect[^>]*fill="#ffffff"/i');
+        });
+});
+
+it('shows the token only on the very next request, and only for its own event', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    ['eventId' => $otherId] = attendeeFixture($brand);
+    [$operator, $admin] = entranceConsole($brand);
+    $post = fn (string $id) => $this->actingAs($admin)
+        ->post(entranceConsoleUrl($operator, $id, 'devices'), ['label' => 'T', 'expiresAt' => '2026-10-17T06:00:00+00:00'])
+        ->assertSessionHasNoErrors();
+
+    // (a) the redirect was not followed: another page consumes the flash.
+    $post($eventId);
+    $this->actingAs($admin)->get(entranceConsoleUrl($operator, $eventId))->assertRedirect();
+    $this->actingAs($admin)->get(entranceConsoleUrl($operator, $eventId, 'devices'))
+        ->assertInertia(fn (Assert $page) => $page->where('issued', null));
+
+    // (b) issued for event A, the very next request is event B's tab: not shown.
+    $post($eventId);
+    $this->actingAs($admin)->get(entranceConsoleUrl($operator, $otherId, 'devices'))
+        ->assertInertia(fn (Assert $page) => $page->where('issued', null));
+});
+
 it('has no pairing link for a brand without a domain, but still shows the token', function (): void {
     $brand = $this->withBrand(ticketOperatorBrand());
     ['eventId' => $eventId] = attendeeFixture($brand);
@@ -181,6 +225,11 @@ it('revokes a device of the event, once, with an audit entry', function (): void
     $lane = entranceTestLane($eventId);
     [$operator, $admin] = entranceConsole($brand);
 
+    $this->actingAs($admin)
+        ->post(entranceConsoleUrl($operator, $eventId, "devices/{$lane['device']->id}/revoke"))
+        ->assertSessionHasNoErrors();
+
+    // A second revoke changes nothing and audits nothing more.
     $this->actingAs($admin)
         ->post(entranceConsoleUrl($operator, $eventId, "devices/{$lane['device']->id}/revoke"))
         ->assertSessionHasNoErrors();

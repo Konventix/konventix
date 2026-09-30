@@ -35,8 +35,9 @@ use Konventix\Platform\Operators\ConsoleScope;
  * console checkpoint is not a place a device can be.
  *
  * The plaintext token exists in exactly one place after creation: the
- * session entry `store()` writes for the redirect. `index()` pulls it, so it
- * is shown once and gone on the next read.
+ * flash entry `store()` writes for the redirect. Laravel drops it after the
+ * next request, so it is shown once and gone, and it carries its event so
+ * another event's tab never renders it.
  */
 final class EntranceDeviceController
 {
@@ -72,8 +73,11 @@ final class EntranceDeviceController
         $doorNames = $doors->pluck('name', 'id');
         $now = CarbonImmutable::now();
 
-        /** @var array{device_id: string, label: string, token: string}|null $issued */
-        $issued = $request->session()->pull(self::ISSUED_KEY);
+        // Flashed by `store()`: the very next request consumes it, whatever it
+        // asks for. An entry issued for another event is not shown here.
+        /** @var array{device_id: string, label: string, token: string, event_id: string}|null $issued */
+        $issued = $request->session()->get(self::ISSUED_KEY);
+        $issued = $issued !== null && $issued['event_id'] === $summary->event_id ? $issued : null;
 
         $brand = $scope->brand($summary->brand_id);
 
@@ -113,7 +117,8 @@ final class EntranceDeviceController
             $this->actorId($request),
         );
 
-        $request->session()->put(self::ISSUED_KEY, [
+        $request->session()->flash(self::ISSUED_KEY, [
+            'event_id' => $summary->event_id,
             'device_id' => $issued->device->id,
             'label' => $issued->device->label,
             'token' => $issued->token,
