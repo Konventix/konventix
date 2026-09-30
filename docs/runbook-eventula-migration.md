@@ -487,35 +487,132 @@ verkaufsbereit:
 
 ## Schritt 3 — Verkäufe
 
-Noch nicht gelaufen. Ab 0.10.4 trägt Konventix den Marker aus **#295**, und
-Schritt 3 schreibt jeden Eventula-Kauf in genau dieser Form:
+Erprobt am 30.09.2026 gegen Staging (Chart 0.12.1). Voraussetzung: Schritt 2
+samt 2.5 **vor** diesem Schritt — die Platz-Grants und Kontingente der SX31-Arten
+müssen stehen, denn eine bestätigte Anmeldung bekommt nachträglich keinen
+Platzanspruch, und ein Kontingent zählt nur, was nach seiner Verknüpfung
+gebucht wird.
 
-- `orders`: `legacy_source = 'eventula'`,
-  `legacy_reference = 'purchase:<Eventula-Purchase-Id>'`, `status = paid`,
-  `paid_at` = Kaufzeitpunkt in Eventula. Der Marker ist die Sperre: keine
-  Rechnungsnummer (weder über `OrderPaid` noch über `IssueInvoice`), keine
-  Erstattung, kein Eigen-Erstattungs-Eintrag, keine manuelle Zahlung — die
-  Konsole antwortet darauf mit 422 und zeigt die Herkunft an.
-- genau eine `payments`-Zeile: `status = succeeded`, `provider` aus
-  `paypal|stripe|cash`, `provider_transaction_id` = Eventula-Transaktions-Id,
-  `external_id` NULL (das hält den Pending-Lauf von `ReconcilePayments` und
-  die Mollie-/Unzer-Rückfragen fern; den Stripe-Settled-Lauf hält der Marker
-  an der Bestellung fern), `settlement_account_id` NULL,
-  `received_at` = Kaufzeitpunkt (die Konsole sortiert die Zahlungen einer
-  Bestellung danach, um den Anbieter zu zeigen).
-- Kein `OrderPaid`, nur `RegistrationConfirmed`.
+### 3.1 Was mitkommt — Entscheidungen vom 30.09.2026
 
-Die Stripe-Sandbox kennt die Produktionsvorgänge nicht, und PayPal wird nicht
-mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
-`provider_transaction_id` als Klartext tragen.
+Von 547 Tickets der sechs Events kommen **486**:
 
-Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
-aufzubewahren.
+- **Nicht:** 60 widerrufene Tickets (58 davon hatten ein gültiges
+  Ersatzticket im selben Event), 1 unbezahlte Abendkasse (`onsite` +
+  `Pending`), Shop-Bestellungen, Einlass-Historie (`signed_in`).
+- **Mit Bestellung:** 449 bezahlte Käufe (393 PayPal, 42 Stripe, 14 Bar) mit
+  454 Tickets, 13.167,30 €. Ein Kauf mit mehreren Tickets wird eine Bestellung
+  mit einer Zeile und einer Anmeldung je Ticket.
+- **Ohne Bestellung:** 32 Crew- und Freitickets (Arten aus 2.2) und die
+  `system`-Käufe der SX30-Crew — Anmeldung mit Einlass, keine Zahlung.
+- **Person:** die Anmeldung gehört `tickets.user_id` (wem das Ticket
+  zugewiesen ist), die Bestellung `purchases.user_id` (wer bezahlt hat). In
+  Eventula ist `owner_id` der Käufer, nicht der Teilnehmer; bei zwei
+  SX30-Tickets (503, 535) fallen die beiden auseinander.
+- **Preis:** Eventula speichert keinen Kaufbetrag; bezahlt ist der Preis der
+  Art. **Zeitstempel sind UTC** (die ersten Check-ins liegen in UTC 1–2 h vor
+  Einlass) und gehen unverändert hinüber, wie `users.created_at` in Schritt 1.
 
-Nach Schritt 3 die Backfills der Anmeldungen und Tickets (`docs/operations.md`):
-`registration:announce-ownership`, `registration:announce-standing`,
-`admission:announce-ownership`, danach `event:replay-details --with-state`
-noch einmal.
+Jede Bestellung: `legacy_source = 'eventula'`, `legacy_reference =
+'purchase:<Eventula-Purchase-Id>'`, `status = paid`, `paid_at` = Kaufzeitpunkt,
+Steuer über den `TaxCalculator` mit dem §19-Schalter des Betreibers
+(`small_business`, 0,00 Steuer). Der Marker ist die Sperre: keine
+Rechnungsnummer, keine Erstattung, keine manuelle Zahlung — die Konsole
+antwortet darauf mit 422 und zeigt die Herkunft an. Genau eine `payments`-Zeile:
+`succeeded`, `provider` `paypal|stripe|cash`, `provider_transaction_id` =
+Eventula-Transaktions-Id (Bar: leer), `external_id` NULL (hält
+`ReconcilePayments` fern), `settlement_account_id` NULL, `received_at` =
+Kaufzeitpunkt. Die Zeilen verweisen per `settles_kind = registration` auf die
+Anmeldungen.
+
+Die Anmeldung schreibt `apply-sales.php` direkt (die Wächter von
+`SubmitRegistration` lehnen die Historie ab: Arten `link`, Verkaufsfenster
+vorbei, Pflichttexte), feuert `RegistrationSubmitted` von Hand und bestätigt
+über `ConfirmRegistration` — so entstehen Einlässe, Platzansprüche und die
+Projektionen, und für `external` keine Abrechnung. Alles wird per
+`Carbon::setTestNow` auf den Kaufzeitpunkt datiert. Kein `OrderPaid`, also
+keine Rechnung.
+
+**Keine Mail:** die beiden Mail-Listener (`MailOnRegistrationSubmitted`,
+`MailOnRegistrationConfirmed`) meldet das Skript in seinem eigenen Prozess ab;
+es bricht mit Exit 1 ab, wenn `messaging_messages` danach gewachsen ist. Vor
+einem Lauf gegen Produktion trotzdem zusätzlich die Vorbedingung oben (Queue
+`messaging` angehalten oder Mail-Driver `log`).
+
+### 3.2 Verkäufe ausziehen
+
+```bash
+MAP_DIR="$WORK/map" python3 extract-sales.py > "$WORK/work/sales.ndjson"
+```
+
+Erwartet: `449 Bestellungen mit 454 Tickets, 32 Tickets ohne Bestellung;
+ausgelassen: 1 Abendkasse unbezahlt, 60 widerrufen` und
+`je Event: 2=104, 3=53, 4=110, 6=114, 7=81, 9=24`.
+
+Der Auszug liest die ULIDs aus `map/users.tsv` und `map/events.tsv` und bricht
+ab, wenn ein Konto, eine Art oder eine Zahlungsart fehlt.
+
+### 3.3 Verkäufe anlegen
+
+Erst trocken — derselbe Lauf zweimal in einer Transaktion, die zurückgerollt
+wird (der zweite Durchgang prüft die Idempotenz). Ein Wrapper genügt:
+
+```php
+<?php // /tmp/dry-sales.php
+Illuminate\Support\Facades\DB::beginTransaction();
+try { require '/tmp/apply-sales.php'; require '/tmp/apply-sales.php'; }
+finally { Illuminate\Support\Facades\DB::rollBack(); }
+```
+
+```bash
+kx cp "$WORK/work/sales.ndjson" $POD:/tmp/sales.ndjson -c web
+kx cp apply-sales.php            $POD:/tmp/apply-sales.php -c web
+kx exec $POD -c web -- php artisan tinker /tmp/dry-sales.php   # trocken
+kx exec $POD -c web -- php artisan tinker /tmp/apply-sales.php \
+  > "$WORK/map/sales.raw" 2> "$WORK/map/sales.err"
+grep -P '^ticket\t' "$WORK/map/sales.raw" > "$WORK/map/sales.tsv"
+cat "$WORK/map/sales.err"
+```
+
+Erwartet: `449 Bestellungen angelegt (0 vorhanden), 486 Anmeldungen angelegt
+(0 vorhanden), 24 Kontingent-Einheiten, Nachrichten 0 -> 0`. Ein zweiter Lauf
+meldet `0 … angelegt (449 vorhanden)`, `(486 vorhanden)`.
+
+### 3.4 Gegenprüfung
+
+```bash
+psq -At -F$'\t' -c "select id, registration_type_id, registrant_user_id, status, payment_status
+  from registrations;" > "$WORK/kx-registrations.tsv"
+psq -At -F$'\t' -c "select o.legacy_reference, o.id, o.payer_user_id, o.status, o.total_gross,
+       coalesce(max(p.provider),''), count(p.id)
+  from orders o left join payments p on p.order_id=o.id
+ where o.legacy_source='eventula' group by o.id;" > "$WORK/kx-orders.tsv"
+
+python3 verify-sales.py "$WORK/work/sales.ndjson" "$WORK/map/sales.tsv" \
+  "$WORK/kx-registrations.tsv" "$WORK/kx-orders.tsv"
+psq -c "select name, capacity, consumed from quotas;" \
+    -c "select state, count(*) from resource_claims group by 1;" \
+    -c "select count(*) from invoices;"
+```
+
+Erwartet: `verglichen: 486 Tickets, 449 Bestellungen, Abweichungen: 0`,
+„Sitzplätze" 160/**24**, 24 `unplaced` Platzansprüche (SX31), 0 Rechnungen.
+Einlässe: 426 (486 minus 60 „+1 Tisch" ohne Einlass).
+
+### 3.5 Read-Models nachziehen
+
+```bash
+kx exec $POD -c web -- php artisan registration:announce-ownership   # 486
+kx exec $POD -c web -- php artisan registration:announce-standing    # 486
+kx exec $POD -c web -- php artisan admission:announce-ownership      # 426
+kx exec $POD -c web -- php artisan event:replay-details --with-state # 6
+```
+
+Danach SX31 freigeben (2.5, die Punkte „nach Schritt 3") und den Sitzplan
+veröffentlichen — erst dann können die 24 SX31-Teilnehmer ihre Plätze wählen.
+
+`map/*.tsv` bis zur Abnahme aufbewahren: `sales.tsv` ist die Zuordnung
+Eventula-Ticket → Anmeldung → Bestellung.
 
 ## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
 
