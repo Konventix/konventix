@@ -34,7 +34,10 @@ export async function decoderKind(
 ): Promise<'native' | 'fallback'> {
     const native = scope.BarcodeDetector;
 
-    if (native === undefined || typeof native.getSupportedFormats !== 'function') {
+    if (
+        native === undefined ||
+        typeof native.getSupportedFormats !== 'function'
+    ) {
         return 'fallback';
     }
 
@@ -128,7 +131,8 @@ export async function startScanner(
     }
 
     // The slow part (the lazy fallback and its wasm) happens with the camera off.
-    const detector = deps.detector ?? (await (deps.createDetector ?? createDetector)());
+    const detector =
+        deps.detector ?? (await (deps.createDetector ?? createDetector)());
 
     const stream = await mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
@@ -151,7 +155,9 @@ export async function startScanner(
 
     const deduper = createDeduper(DEDUPE_MS, deps.now ?? Date.now);
     const track = stream.getVideoTracks()[0];
-    const capabilities = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
+    const capabilities = (track?.getCapabilities?.() ?? {}) as {
+        torch?: boolean;
+    };
     const hasTorch = capabilities.torch === true;
 
     let paused = false;

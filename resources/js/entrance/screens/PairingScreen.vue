@@ -153,7 +153,11 @@ function submit(): void {
                 <p v-if="notPairingCode" class="error" role="alert">
                     {{ $t('This is not a pairing code.') }}
                 </p>
-                <button type="button" class="btn btn-quiet" @click="closeCamera">
+                <button
+                    type="button"
+                    class="btn btn-quiet"
+                    @click="closeCamera"
+                >
                     {{ $t('Cancel') }}
                 </button>
             </div>
@@ -171,7 +175,12 @@ function submit(): void {
                 :aria-describedby="invalid ? 'pairing-code-error' : undefined"
                 @keyup.enter="submit"
             />
-            <p v-if="invalid" id="pairing-code-error" class="error" role="alert">
+            <p
+                v-if="invalid"
+                id="pairing-code-error"
+                class="error"
+                role="alert"
+            >
                 {{ $t('That is not a pairing code.') }}
             </p>
             <button class="btn" @click="submit">{{ $t('Pair') }}</button>

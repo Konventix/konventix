@@ -65,4 +65,41 @@ describe('EntranceApi request timeout', () => {
 
         expect(vi.getTimerCount()).toBe(0);
     });
+
+    it('aborts when the headers arrive but the body never finishes', async () => {
+        let signal: AbortSignal | undefined;
+
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (_url: string, init: RequestInit) => {
+                signal = init.signal ?? undefined;
+
+                return {
+                    status: 200,
+                    ok: true,
+                    json: () =>
+                        new Promise((_resolve, reject) => {
+                            signal?.addEventListener('abort', () =>
+                                reject(
+                                    new DOMException('aborted', 'AbortError'),
+                                ),
+                            );
+                        }),
+                } as unknown as Response;
+            }),
+        );
+
+        const outcome = new EntranceApi('https://x.test', 't')
+            .signingKeys()
+            .then(
+                () => 'resolved',
+                (error: Error) => error.name,
+            );
+
+        await vi.advanceTimersByTimeAsync(15_000);
+
+        expect(signal?.aborted).toBe(true);
+        expect(await outcome).toBe('AbortError');
+        expect(vi.getTimerCount()).toBe(0);
+    });
 });

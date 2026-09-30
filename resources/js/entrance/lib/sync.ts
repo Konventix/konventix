@@ -92,21 +92,19 @@ export class EntranceApi {
     ) {}
 
     async signingKeys(): Promise<SigningKey[]> {
-        const response = await this.request(
+        const body = await this.request<{ keys: SigningKey[] }>(
             'GET',
             '/api/entrance/signing-keys',
         );
 
-        return ((await response.json()) as { keys: SigningKey[] }).keys;
+        return body.keys;
     }
 
     async delta(since: number): Promise<DeltaResponse> {
-        const response = await this.request(
+        return this.request<DeltaResponse>(
             'GET',
             `/api/entrance/delta?since=${since}`,
         );
-
-        return (await response.json()) as DeltaResponse;
     }
 
     /**
@@ -115,28 +113,30 @@ export class EntranceApi {
      * the tail of a long outage.
      */
     async submitScans(scans: ScanSubmission[]): Promise<SyncResponse> {
-        const response = await this.request('POST', '/api/entrance/scans', {
+        return this.request<SyncResponse>('POST', '/api/entrance/scans', {
             scans,
         });
-
-        return (await response.json()) as SyncResponse;
     }
 
-    private async request(
+    /**
+     * Sends the request and returns the parsed JSON body. The abort timer
+     * stays armed until the body has been read: a server that sends headers
+     * and then stalls must not hold the serialised flush either.
+     */
+    private async request<T>(
         method: string,
         path: string,
         body?: unknown,
-    ): Promise<Response> {
+    ): Promise<T> {
         // AbortSignal.timeout() does not exist before Safari/iOS 16, and the
         // door tablets are not all new. WLAN up, no uplink: a hung request
         // would hold the serialised flush (and the "Synced" pill) until the
         // browser gives up.
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-        let response: Response;
 
         try {
-            response = await fetch(`${this.baseUrl}${path}`, {
+            const response = await fetch(`${this.baseUrl}${path}`, {
                 method,
                 headers: {
                     Authorization: `Bearer ${this.deviceToken}`,
@@ -148,21 +148,21 @@ export class EntranceApi {
                 body: body === undefined ? undefined : JSON.stringify(body),
                 signal: controller.signal,
             });
+
+            if (response.status === 401) {
+                throw new DeviceRejectedError(this.deviceToken);
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    `Entrance API ${method} ${path} failed with ${response.status}`,
+                );
+            }
+
+            return (await response.json()) as T;
         } finally {
             clearTimeout(timer);
         }
-
-        if (response.status === 401) {
-            throw new DeviceRejectedError(this.deviceToken);
-        }
-
-        if (!response.ok) {
-            throw new Error(
-                `Entrance API ${method} ${path} failed with ${response.status}`,
-            );
-        }
-
-        return response;
     }
 }
 

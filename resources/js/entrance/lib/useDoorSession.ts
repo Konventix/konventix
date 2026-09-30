@@ -118,6 +118,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
               : 'synced',
     );
 
+    let stopped = false;
     let timer: number | undefined;
     let clock: number | undefined;
 
@@ -172,9 +173,25 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         flushedHooks.push(fn);
     }
 
+    /**
+     * A throwing hook is logged and skipped: one slice's bug must not skip
+     * the rest of a wipe or of the flush bookkeeping.
+     */
+    async function runHook(work: () => void | Promise<void>): Promise<void> {
+        try {
+            await work();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
     function runResetHooks(): void {
         for (const hook of resetHooks) {
-            hook();
+            try {
+                hook();
+            } catch (error) {
+                console.error(error);
+            }
         }
     }
 
@@ -229,7 +246,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         );
 
         for (const hook of hydrateHooks) {
-            await hook();
+            await runHook(hook);
         }
 
         pendingCount.value = (await pendingScans()).length;
@@ -454,7 +471,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
                         return;
                     }
 
-                    await hook(entry, superseded);
+                    await runHook(() => hook(entry, superseded));
                 }
             }
 
@@ -526,7 +543,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
      * results back into the emptied stores.
      */
     function livePort(gen: number): QueuePort {
-        const live = async <T,>(
+        const live = async <T>(
             write: () => Promise<T>,
         ): Promise<T | undefined> =>
             generation.isCurrent(gen) ? write() : undefined;
@@ -570,7 +587,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
             syncFailed.value = outcome.failed;
 
             for (const hook of flushedHooks) {
-                hook(outcome);
+                try {
+                    hook(outcome);
+                } catch (hookError) {
+                    console.error(hookError);
+                }
             }
         } catch (error) {
             if (error instanceof DeviceRejectedError) {
@@ -616,9 +637,18 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
      * sync, the poll and the clock. Call once from `onMounted`.
      */
     async function start(): Promise<void> {
+        if (stopped) {
+            return;
+        }
+
         window.addEventListener('online', onOnline);
         window.addEventListener('offline', onOffline);
         await hydrate();
+
+        if (stopped) {
+            return;
+        }
+
         ready.value = true;
 
         const fromFragment = parsePairFragment(window.location.hash);
@@ -641,12 +671,17 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
             void sync();
         }
 
+        if (stopped) {
+            return;
+        }
+
         startPolling();
         clock = window.setInterval(() => (now.value = new Date()), 10_000);
     }
 
     /** Undoes `start()`: call from `onUnmounted`. */
     function stop(): void {
+        stopped = true;
         window.clearInterval(timer);
         window.clearInterval(clock);
         window.removeEventListener('online', onOnline);

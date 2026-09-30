@@ -43,7 +43,9 @@ describe('useDoorSession revocation', () => {
         session.onReset(reset);
 
         const reject = () =>
-            session.guarded(() => Promise.reject(new DeviceRejectedError('tok')));
+            session.guarded(() =>
+                Promise.reject(new DeviceRejectedError('tok')),
+            );
         const first = reject();
         const second = reject(); // still in flight: joins the first
         await Promise.resolve();
@@ -123,6 +125,43 @@ describe('useDoorSession revocation', () => {
         expect(order).toEqual(['a', 'b']);
         expect(session.revokedNotice.value).toBe(false);
 
+        scope.stop();
+    });
+
+    it('a throwing reset hook is logged and does not skip the others', () => {
+        const { session, scope } = pairedSession({});
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const later = vi.fn();
+        session.onReset(() => {
+            throw new Error('boom');
+        });
+        session.onReset(later);
+
+        session.resetToPairing(true);
+
+        expect(later).toHaveBeenCalledTimes(1);
+        expect(error).toHaveBeenCalled();
+        expect(session.revokedNotice.value).toBe(true);
+
+        error.mockRestore();
+        scope.stop();
+    });
+
+    it('start() after stop() registers no listeners', async () => {
+        const { session, scope } = pairedSession({});
+        const add = vi.fn();
+        vi.stubGlobal('window', {
+            addEventListener: add,
+            removeEventListener: vi.fn(),
+            clearInterval: vi.fn(),
+        });
+
+        session.stop();
+        await session.start();
+
+        expect(add).not.toHaveBeenCalled();
+
+        vi.unstubAllGlobals();
         scope.stop();
     });
 });

@@ -1,4 +1,7 @@
-import { BarcodeDetector, setZXingModuleOverrides } from 'barcode-detector/ponyfill';
+import {
+    BarcodeDetector,
+    setZXingModuleOverrides,
+} from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 
 /**
@@ -17,7 +20,8 @@ import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
  * from, so the wasm binary matches its glue code.
  */
 setZXingModuleOverrides({
-    locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),
+    locateFile: (path: string, prefix: string) =>
+        path.endsWith('.wasm') ? wasmUrl : prefix + path,
 });
 
 export { BarcodeDetector };

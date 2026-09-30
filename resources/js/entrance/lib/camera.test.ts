@@ -26,7 +26,9 @@ function nativeScope(formats: string[] | Error) {
 
 describe('decoderKind', () => {
     it('is native when the browser detects qr_code', async () => {
-        expect(await decoderKind(nativeScope(['qr_code', 'ean_13']))).toBe('native');
+        expect(await decoderKind(nativeScope(['qr_code', 'ean_13']))).toBe(
+            'native',
+        );
     });
 
     it('falls back when the native API lacks qr_code (some desktop builds)', async () => {
@@ -34,7 +36,9 @@ describe('decoderKind', () => {
     });
 
     it('falls back when getSupportedFormats throws', async () => {
-        expect(await decoderKind(nativeScope(new Error('nope')))).toBe('fallback');
+        expect(await decoderKind(nativeScope(new Error('nope')))).toBe(
+            'fallback',
+        );
     });
 
     it('falls back when there is no BarcodeDetector at all (iOS)', async () => {
@@ -117,7 +121,12 @@ describe('cameraFailure', () => {
     });
 
     it('maps everything else to unavailable', () => {
-        for (const name of ['NotFoundError', 'NotReadableError', 'OverconstrainedError', 'TypeError']) {
+        for (const name of [
+            'NotFoundError',
+            'NotReadableError',
+            'OverconstrainedError',
+            'TypeError',
+        ]) {
             expect(cameraFailure(named(name))).toBe('unavailable');
         }
 
@@ -145,9 +154,16 @@ describe('startScanner', () => {
             applyConstraints: vi.fn(async () => undefined),
             stop: vi.fn(),
         };
-        const stream = { getVideoTracks: () => [track], getTracks: () => [track] };
+        const stream = {
+            getVideoTracks: () => [track],
+            getTracks: () => [track],
+        };
         const mediaDevices = { getUserMedia: vi.fn(async () => stream) };
-        const video = { srcObject: null as unknown, play: vi.fn(async () => undefined), readyState: 4 };
+        const video = {
+            srcObject: null as unknown,
+            play: vi.fn(async () => undefined),
+            readyState: 4,
+        };
 
         return {
             detector,
@@ -167,7 +183,10 @@ describe('startScanner', () => {
         await startScanner(h.video as never, vi.fn(), h.deps as never);
 
         expect(h.mediaDevices.getUserMedia).toHaveBeenCalledWith({
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+            video: {
+                facingMode: { ideal: 'environment' },
+                width: { ideal: 1280 },
+            },
             audio: false,
         });
         expect(h.video.play).toHaveBeenCalled();
@@ -187,7 +206,11 @@ describe('startScanner', () => {
     it('does not re-emit a code still in view after resume() within the window', async () => {
         const h = harness(['A']); // A stays in view forever
         const onCode = vi.fn();
-        const scanner = await startScanner(h.video as never, onCode, h.deps as never);
+        const scanner = await startScanner(
+            h.video as never,
+            onCode,
+            h.deps as never,
+        );
 
         await tick(); // emits at t=0, paused
         h.setClock(2900);
@@ -202,7 +225,11 @@ describe('startScanner', () => {
     it('emits the same code again once it has left the frame for the whole window', async () => {
         const h = harness(['A', null, 'A']);
         const onCode = vi.fn();
-        const scanner = await startScanner(h.video as never, onCode, h.deps as never);
+        const scanner = await startScanner(
+            h.video as never,
+            onCode,
+            h.deps as never,
+        );
 
         await tick(); // A at t=0
         scanner.resume();
@@ -216,19 +243,37 @@ describe('startScanner', () => {
 
     it('reports a torch only when the track has the capability, and applies the constraint', async () => {
         const withTorch = harness(['A'], true);
-        const scanner = await startScanner(withTorch.video as never, vi.fn(), withTorch.deps as never);
+        const scanner = await startScanner(
+            withTorch.video as never,
+            vi.fn(),
+            withTorch.deps as never,
+        );
 
         expect(scanner.hasTorch).toBe(true);
         await scanner.setTorch(true);
-        expect(withTorch.track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] });
+        expect(withTorch.track.applyConstraints).toHaveBeenCalledWith({
+            advanced: [{ torch: true }],
+        });
 
         const without = harness(['A'], false);
-        expect((await startScanner(without.video as never, vi.fn(), without.deps as never)).hasTorch).toBe(false);
+        expect(
+            (
+                await startScanner(
+                    without.video as never,
+                    vi.fn(),
+                    without.deps as never,
+                )
+            ).hasTorch,
+        ).toBe(false);
     });
 
     it('stop() releases the camera and ends the loop', async () => {
         const h = harness([null]);
-        const scanner = await startScanner(h.video as never, vi.fn(), h.deps as never);
+        const scanner = await startScanner(
+            h.video as never,
+            vi.fn(),
+            h.deps as never,
+        );
 
         await tick(2);
         const calls = h.detector.detect.mock.calls.length;
@@ -247,7 +292,10 @@ describe('startScanner', () => {
         });
 
         await expect(
-            startScanner(h.video as never, vi.fn(), { mediaDevices: h.mediaDevices, createDetector } as never),
+            startScanner(h.video as never, vi.fn(), {
+                mediaDevices: h.mediaDevices,
+                createDetector,
+            } as never),
         ).rejects.toThrow('wasm failed');
         expect(h.mediaDevices.getUserMedia).not.toHaveBeenCalled();
     });
@@ -256,7 +304,9 @@ describe('startScanner', () => {
         const h = harness([null]);
         h.video.play.mockRejectedValueOnce(new Error('autoplay'));
 
-        await expect(startScanner(h.video as never, vi.fn(), h.deps as never)).rejects.toThrow('autoplay');
+        await expect(
+            startScanner(h.video as never, vi.fn(), h.deps as never),
+        ).rejects.toThrow('autoplay');
         expect(h.track.stop).toHaveBeenCalled();
         expect(h.video.srcObject).toBeNull();
     });
@@ -265,13 +315,20 @@ describe('startScanner', () => {
         const h = harness([null]);
 
         await expect(
-            startScanner(h.video as never, vi.fn(), { detector: h.detector, mediaDevices: undefined } as never),
+            startScanner(h.video as never, vi.fn(), {
+                detector: h.detector,
+                mediaDevices: undefined,
+            } as never),
         ).rejects.toThrow(/not available/);
     });
 
     it('does not touch the track for a torch it does not have', async () => {
         const h = harness(['A'], false);
-        const scanner = await startScanner(h.video as never, vi.fn(), h.deps as never);
+        const scanner = await startScanner(
+            h.video as never,
+            vi.fn(),
+            h.deps as never,
+        );
 
         await scanner.setTorch(true);
 
@@ -281,9 +338,15 @@ describe('startScanner', () => {
     it('runs one detect at a time, and ignores a result that lands after stop()', async () => {
         const h = harness([null]);
         let resolve!: (v: Array<{ rawValue: string }>) => void;
-        h.detector.detect.mockImplementation(() => new Promise((r) => (resolve = r)));
+        h.detector.detect.mockImplementation(
+            () => new Promise((r) => (resolve = r)),
+        );
         const onCode = vi.fn();
-        const scanner = await startScanner(h.video as never, onCode, h.deps as never);
+        const scanner = await startScanner(
+            h.video as never,
+            onCode,
+            h.deps as never,
+        );
 
         await tick(4);
         expect(h.detector.detect).toHaveBeenCalledTimes(1);

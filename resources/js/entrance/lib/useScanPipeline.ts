@@ -3,7 +3,12 @@ import { createDeduper } from './camera';
 import { codeAction, isOversizedCode } from './codeAction';
 import { checkedInKey, evaluateScan } from './evaluate';
 import { playFeedback, setSoundEnabled, getSoundEnabled } from './feedback';
-import { dropUnsyncedScan, enqueue, idbPort, releaseOrphanedAwaiting } from './queue';
+import {
+    dropUnsyncedScan,
+    enqueue,
+    idbPort,
+    releaseOrphanedAwaiting,
+} from './queue';
 import {
     allRejected,
     markAllRejectedSeen,
@@ -183,7 +188,12 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
         }
 
         const at = new Date();
-        const decision = evaluateScan(code, session.localState(), at, direction);
+        const decision = evaluateScan(
+            code,
+            session.localState(),
+            at,
+            direction,
+        );
 
         // ADR-0066 checks are entry conditions: none owed on the way out.
         const checks =
