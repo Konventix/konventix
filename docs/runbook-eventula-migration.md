@@ -138,7 +138,9 @@ union all select 'brand memberships', count(*)::text from brand_memberships
 union all select 'brand admins',      count(*)::text from model_has_roles mr
            join roles r on r.id=mr.role_id where r.default_key='platform.brand-admin'
 union all select 'person projections', count(*)::text from admission_people
-union all select 'state != active',    count(*)::text from users where state <> 'active';"
+union all select 'state != active',    count(*)::text from users where state <> 'active'
+union all select 'steam linked != registered', count(*)::text from social_identities s
+           join users u on u.id=s.user_id where s.linked_at <> u.created_at;"
 ```
 
 | Prüfung | Sollwert | Warum |
@@ -152,6 +154,7 @@ union all select 'state != active',    count(*)::text from users where state <> 
 | brand admins | 17 | Login seit 30.10.2025 (SX30) |
 | person projections | 253 | `UserRegistered` ist bei jedem angekommen |
 | state != active | 0 | in Eventula ist niemand gesperrt |
+| steam linked != registered | 0 | Eventula kennt kein Verknüpfungsdatum; `linked_at` = Registrierung |
 
 Ein importiertes Konto ohne `brand_memberships`-Zeile für die Brand, in die
 es importiert wurde, bekommt keine Passwort-Reset-Mail — `AuthMailer` findet

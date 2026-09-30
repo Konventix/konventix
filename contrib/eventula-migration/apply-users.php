@@ -113,12 +113,21 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $brand, $
         }
 
         if ($row['steam_id'] !== null) {
-            app(LinkSocialIdentity::class)->handle($user, new SocialIdentityData(
+            $link = app(LinkSocialIdentity::class)->handle($user, new SocialIdentityData(
                 provider: 'steam',
                 providerUserId: (string) $row['steam_id'],
                 nickname: $row['steam_nickname'],
                 avatarUrl: $row['steam_avatar'],
             ));
+
+            // Eventula fuehrt kein Verknuepfungsdatum, nur die SteamID am
+            // Konto; das Registrierungsdatum ist der naechste belegte Wert
+            // (wie `first_seen_at` oben). `created_at` der Zeile bleibt der
+            // echte Schreibzeitpunkt. Nur frisch angelegte Links: ein zweiter
+            // Lauf faesst vorhandene nicht an. Entscheidung 30.09.2026.
+            if ($link->wasRecentlyCreated) {
+                $link->forceFill(['linked_at' => $row['created_at']])->save();
+            }
             $counts['steam']++;
         }
 
