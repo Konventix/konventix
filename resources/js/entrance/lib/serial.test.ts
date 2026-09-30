@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSerial } from './serial';
+import { createSerial, skipSuperseded } from './serial';
 
 function gate(): { promise: Promise<void>; open: () => void } {
     let open!: () => void;
@@ -56,5 +56,51 @@ describe('createSerial', () => {
         await expect(serial(0)).rejects.toThrow('rejected');
         fail = false;
         await expect(serial(0)).resolves.toBeUndefined();
+    });
+});
+
+describe('skipSuperseded', () => {
+    it('skips a rerun queued for a generation that is no longer current', async () => {
+        let current = 1;
+        const runs: string[] = [];
+        const hold = gate();
+        const serial = createSerial(
+            skipSuperseded(
+                (gen) => gen === current,
+                async (arg: { gen: number; client: string }) => {
+                    runs.push(arg.client);
+                    await hold.promise;
+                },
+            ),
+        );
+
+        const first = serial({ gen: 1, client: 'old-token' });
+        const rerun = serial({ gen: 1, client: 'old-token' }); // queued as the rerun
+        current = 2; // re-paired while the first run is in flight
+        hold.open();
+        await Promise.all([first, rerun]);
+
+        expect(runs).toEqual(['old-token']); // the rerun never ran
+    });
+
+    it('runs a rerun that is still current', async () => {
+        const runs: number[] = [];
+        const hold = gate();
+        const serial = createSerial(
+            skipSuperseded(
+                () => true,
+                async (arg: { gen: number }) => {
+                    runs.push(arg.gen);
+                    await hold.promise;
+                },
+            ),
+        );
+
+        const a = serial({ gen: 1 });
+        const b = serial({ gen: 1 });
+        hold.open();
+        await Promise.all([a, b]);
+
+        expect(runs).toEqual([1, 1]);
     });
 });

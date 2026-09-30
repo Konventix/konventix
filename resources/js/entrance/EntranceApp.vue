@@ -24,7 +24,7 @@ import {
     releaseOrphanedAwaiting,
 } from './lib/queue';
 import type { QueuePort } from './lib/queue';
-import { createSerial } from './lib/serial';
+import { createSerial, skipSuperseded } from './lib/serial';
 import {
     allConditions,
     allDeltaEntries,
@@ -470,7 +470,7 @@ async function runSync(): Promise<void> {
         return;
     }
 
-    await flush(client);
+    await flush({ client, gen });
 }
 
 /**
@@ -497,10 +497,18 @@ function livePort(gen: number): QueuePort {
  * A rejection (401) is rethrown for `guarded()`: it is a wipe, not "offline".
  */
 /** One at a time; a request meanwhile becomes a single rerun (poll, scan, release and online all ask). */
-const flush = createSerial(runFlush);
+const flush = createSerial(
+    skipSuperseded(
+        (gen) => generation.isCurrent(gen),
+        (job: { client: EntranceApi; gen: number }) => runFlush(job.client, job.gen),
+    ),
+);
 
-async function runFlush(client: EntranceApi): Promise<void> {
-    const gen = generation.current();
+/** Asks for a flush of what the device holds now, with the token it holds now. */
+const requestFlush = (): Promise<void> =>
+    flush({ client: api.value, gen: generation.current() });
+
+async function runFlush(client: EntranceApi, gen: number): Promise<void> {
 
     try {
         const outcome = await queueFlush(client, livePort(gen));
@@ -690,7 +698,7 @@ async function scan(code: string): Promise<void> {
     }
 
     pendingCount.value = (await pendingScans()).length;
-    void guarded(() => flush(api.value));
+    void guarded(requestFlush);
 }
 
 /** Door staff answered one check. The scan is released on Continue/close. */
@@ -725,7 +733,7 @@ async function releasePendingScan(): Promise<void> {
 
     pendingCount.value = (await pendingScans()).length;
 
-    void guarded(() => flush(api.value));
+    void guarded(requestFlush);
 }
 
 /** Idempotent: the auto-close timer and a tap may both arrive. */

@@ -35,3 +35,20 @@ export function createSerial<A>(
         return inFlight;
     };
 }
+
+/**
+ * Wraps a serialised job whose argument carries the generation it was asked
+ * for: a rerun that was queued for a device that has since been wiped or
+ * re-paired does nothing, instead of running with the old client against the
+ * new device's data.
+ */
+export function skipSuperseded<A extends { gen: number }>(
+    isCurrent: (gen: number) => boolean,
+    run: (arg: A) => Promise<void>,
+): (arg: A) => Promise<void> {
+    return async (arg) => {
+        if (isCurrent(arg.gen)) {
+            await run(arg);
+        }
+    };
+}
