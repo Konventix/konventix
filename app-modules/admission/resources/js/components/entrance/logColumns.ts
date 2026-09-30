@@ -108,12 +108,9 @@ export function logColumns(timezone: string): ColumnDef<LogRow>[] {
                               trans('Cancelled :time', {
                                   time: formatDateTime(
                                       row.original.cancelledAt,
-                                      {
-                                          timeStyle: 'short',
-                                          timeZone: timezone,
-                                      },
-                                  ),
-                              }) +
+                                      cancelledFormat(row.original, timezone),
+ ),
+ })) +
                                   (row.original.cancelledByDeviceLabel === null
                                       ? ''
                                       : ` · ${row.original.cancelledByDeviceLabel}`) +

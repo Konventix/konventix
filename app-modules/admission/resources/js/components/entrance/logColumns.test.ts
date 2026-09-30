@@ -60,7 +60,7 @@ describe('log cells', () => {
         ];
 
         expect(logAnswers(row({ answers }))).toEqual([
-            'Student ID: confirmed',
+            'Student ID: Confirmed',
             'Wristband *: Refused',
         ]);
     });
