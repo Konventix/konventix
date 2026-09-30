@@ -2993,6 +2993,13 @@ declare namespace Konventix {
             export type ShapeKind = 'point' | 'rect' | 'ellipse' | 'polygon';
         }
     }
+    namespace Sponsoring {
+        namespace Enums {
+            export type Permission =
+                | 'sponsoring.manage-sponsors'
+                | 'sponsoring.select-event-sponsors';
+        }
+    }
     namespace Staffing {
         namespace Data {
             export type CrewMemberData = {
