@@ -14,13 +14,13 @@ use Inertia\Response;
 use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Actions\RevokeRoleFromUser;
 use Konventix\Platform\Actions\SaveRole;
-use Konventix\Platform\Contracts\UserDirectory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Permissions\PermissionCatalog;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: per-brand role assignment (decision log Round 6,
@@ -89,7 +89,10 @@ class RoleAssignmentController
 
         // One directory call for the whole page. A member whose account no
         // longer exists keeps the ULID and gets no name.
-        $names = $directory->namesFor(array_values(array_unique($memberIds)));
+        $names = $directory->namesFor(
+            array_values(array_unique($memberIds)),
+            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
+        );
 
         return Inertia::render('admin/roles/Index', [
             'brands' => $brands,
@@ -98,7 +101,7 @@ class RoleAssignmentController
                 ...$role,
                 'members' => array_map(fn (string $id): array => [
                     'id' => $id,
-                    'name' => $names[$id]['name'] ?? null,
+                    'name' => ($names[$id]['name'] ?? '') !== '' ? $names[$id]['name'] : null,
                     'email' => $names[$id]['email'] ?? null,
                 ], $role['members']),
             ])->all(),
@@ -113,6 +116,9 @@ class RoleAssignmentController
     public function searchUsers(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
     {
         Gate::authorize(Permission::ManageRoles->value);
+
+        // `?q[]=x` is a validation error, not a 500.
+        $request->validate(['q' => ['nullable', 'string', 'max:200']]);
 
         $term = trim($request->string('q')->toString());
 

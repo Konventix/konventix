@@ -258,7 +258,7 @@ function submitCreate(): void {
                         class="flex items-center gap-2"
                     >
                         <div class="flex min-w-0 flex-col">
-                            <template v-if="member.name !== null">
+                            <template v-if="member.name">
                                 <span class="truncate text-sm">{{
                                     member.name
                                 }}</span>
@@ -269,9 +269,7 @@ function submitCreate(): void {
                             </template>
                             <code
                                 class="font-mono text-xs"
-                                :class="
-                                    member.name !== null && 'text-text-muted'
-                                "
+                                :class="member.name && 'text-text-muted'"
                             >
                                 {{ member.id }}
                             </code>
@@ -284,7 +282,7 @@ function submitCreate(): void {
                             <ShieldMinus class="size-4 text-danger" />
                             <span class="sr-only">{{
                                 $t('Revoke role from :user', {
-                                    user: member.name ?? member.id,
+                                    user: member.name || member.id,
                                 })
                             }}</span>
                         </Button>

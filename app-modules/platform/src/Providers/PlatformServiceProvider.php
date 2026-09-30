@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Loader;
+use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\ParticipantAdmissionReplaced;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
@@ -120,7 +123,19 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerCaddyAskRoute();
         $this->registerMediaFileRoute();
         $this->registerMetrics();
+        $this->configureRateLimiting();
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * The roles page's account type-ahead (#377): one bucket per console
+     * user, sized for a person typing behind a 250 ms debounce, not a script
+     * walking the alphabet.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

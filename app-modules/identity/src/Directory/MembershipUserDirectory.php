@@ -6,7 +6,7 @@ namespace Konventix\Identity\Directory;
 
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Contracts\UserDirectory;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Answers Platform's `UserDirectory` from `users` and `brand_memberships`
@@ -46,15 +46,23 @@ final class MembershipUserDirectory implements UserDirectory
             ->all());
     }
 
-    public function namesFor(array $ids): array
+    public function namesFor(array $ids, ?array $brandIds = null): array
     {
-        if ($ids === []) {
+        if ($ids === [] || $brandIds === []) {
             return [];
         }
 
         $names = [];
 
-        foreach (User::query()->whereIn('id', $ids)->get(['id', 'name', 'email']) as $user) {
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->when($brandIds !== null, fn ($query) => $query->whereIn(
+                'id',
+                BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
+            ))
+            ->get(['id', 'name', 'email']);
+
+        foreach ($users as $user) {
             $names[(string) $user->getKey()] = ['name' => (string) $user->name, 'email' => (string) $user->email];
         }
 

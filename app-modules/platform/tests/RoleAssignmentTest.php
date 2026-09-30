@@ -351,3 +351,46 @@ it('shows role members by name and email, and falls back to the ULID for a delet
                 ->and($members[$ghost])->toMatchArray(['name' => null, 'email' => null]);
         });
 });
+
+it('answers an array-valued q with a validation error, not a 500', function (): void {
+    [, $admin] = rolesOperator();
+
+    $this->actingAs($admin)->getJson('http://admin.roles.test/admin/roles/users?q[]=x')->assertUnprocessable();
+});
+
+it('throttles the user search to sixty a minute', function (): void {
+    [, $admin] = rolesOperator();
+
+    foreach (range(1, 60) as $n) {
+        $this->actingAs($admin)->getJson(searchUsersUrl('nobody'))->assertOk();
+    }
+
+    $this->actingAs($admin)->getJson(searchUsersUrl('nobody'))->assertStatus(429);
+});
+
+it('gives a brand user only the ULID for a member outside their brand, and treats an empty name as none', function (): void {
+    [$operator] = rolesOperator();
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'nm-mine']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'nm-other']);
+    $role = brandRole($mine->getKey());
+    $inside = memberOf($mine, ['name' => '', 'email' => 'blank@example.test']);
+    $outside = memberOf($other, ['name' => 'Olga Outside', 'email' => 'olga@example.test']);
+    $actor = brandConsoleUser($mine, ['platform.access-admin', 'platform.manage-roles']);
+
+    foreach ([$inside, $outside] as $member) {
+        DB::table('model_has_roles')->insert([
+            'role_id' => $role->id,
+            'model_type' => $member->getMorphClass(),
+            'model_id' => $member->id,
+            'brand_id' => $mine->id,
+        ]);
+    }
+
+    $this->actingAs($actor)
+        ->get("http://admin.roles.test/admin/roles?brand={$mine->id}")
+        ->assertInertia(function (AssertableInertia $page) use ($inside, $outside): void {
+            $members = collect(collect($page->toArray()['props']['roles'])->firstWhere('name', 'Event Manager')['members'])->keyBy('id');
+            expect($members[$outside->id])->toMatchArray(['name' => null, 'email' => null])
+                ->and($members[$inside->id])->toMatchArray(['name' => null, 'email' => 'blank@example.test']);
+        });
+});

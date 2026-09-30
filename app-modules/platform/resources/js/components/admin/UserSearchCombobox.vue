@@ -8,7 +8,12 @@ import {
     ComboboxInput,
     ComboboxItem,
 } from '@/components/ui/combobox';
-import { searchableTerm, USER_SEARCH_DEBOUNCE_MS } from '@/lib/userSearch';
+import {
+    createLatestGuard,
+    searchableTerm,
+    termStillCurrent,
+    USER_SEARCH_DEBOUNCE_MS,
+} from '@/lib/userSearch';
 import { users as searchUsers } from '@/routes/admin/roles';
 
 /**
@@ -25,13 +30,20 @@ const picked = ref<Hit | null>(null);
 const searchTerm = ref('');
 const hits = ref<Hit[]>([]);
 const open = ref(false);
-let sequence = 0;
+const guard = createLatestGuard();
+const status = ref<'idle' | 'loading' | 'done' | 'error'>('idle');
 let controller: AbortController | null = null;
 
 async function runSearch(term: string): Promise<void> {
-    const mine = ++sequence;
+    // The debounce may have queued this before the input changed again.
+    if (!termStillCurrent(term, searchTerm.value)) {
+        return;
+    }
+
+    const ticket = guard.begin();
     controller?.abort();
     controller = new AbortController();
+    status.value = 'loading';
 
     try {
         const response = await fetch(searchUsers({ query: { q: term } }).url, {
@@ -39,13 +51,31 @@ async function runSearch(term: string): Promise<void> {
             signal: controller.signal,
         });
 
-        if (!response.ok || mine !== sequence) {
+        if (!guard.isLatest(ticket)) {
             return;
         }
 
-        hits.value = (await response.json()).users as Hit[];
+        if (!response.ok) {
+            hits.value = [];
+            status.value = 'error';
+
+            return;
+        }
+
+        const body = await response.json();
+
+        if (!guard.isLatest(ticket)) {
+            return;
+        }
+
+        hits.value = body.users as Hit[];
+        status.value = 'done';
     } catch {
-        // Aborted or offline: the list simply stays as it was.
+        // Aborted means a newer search owns the state; anything else is an error.
+        if (guard.isLatest(ticket)) {
+            hits.value = [];
+            status.value = 'error';
+        }
     }
 }
 
@@ -65,9 +95,10 @@ watch(searchTerm, (raw) => {
     const term = searchableTerm(raw);
 
     if (term === null) {
-        sequence++;
+        guard.invalidate();
         controller?.abort();
         hits.value = [];
+        status.value = 'idle';
 
         return;
     }
@@ -111,11 +142,17 @@ onBeforeUnmount(() => controller?.abort());
             autocomplete="off"
         />
         <ComboboxContent>
-            <ComboboxEmpty v-if="searchableTerm(searchTerm) !== null">
-                {{ $t('No matching accounts') }}
+            <ComboboxEmpty v-if="status === 'idle'">
+                {{ $t('Type at least two characters') }}
+            </ComboboxEmpty>
+            <ComboboxEmpty v-else-if="status === 'loading'">
+                {{ $t('Searching…') }}
+            </ComboboxEmpty>
+            <ComboboxEmpty v-else-if="status === 'error'" role="alert">
+                {{ $t('The search failed — try again.') }}
             </ComboboxEmpty>
             <ComboboxEmpty v-else>
-                {{ $t('Type at least two characters') }}
+                {{ $t('No matching accounts') }}
             </ComboboxEmpty>
             <ComboboxItem
                 v-for="hit in hits"
