@@ -14,6 +14,7 @@ use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
+use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
@@ -70,3 +71,9 @@ Route::put('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointContr
     ->name('admin.events.entrance.checkpoints.update');
 Route::delete('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointController::class, 'destroy'])
     ->name('admin.events.entrance.checkpoints.destroy');
+
+// Einlass → Door checks (#328, spec §4.4): the event-wide check list.
+Route::get('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'edit'])
+    ->name('admin.events.entrance.door-checks');
+Route::put('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'update'])
+    ->name('admin.events.entrance.door-checks.update');

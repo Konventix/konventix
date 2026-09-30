@@ -22,6 +22,7 @@ final class EntranceTabs
     private const array TABS = [
         'devices' => Permission::ManageCheckpoints,
         'checkpoints' => Permission::ManageCheckpoints,
+        'door-checks' => Permission::ManageCheckpoints,
     ];
 
     /**
