@@ -35,7 +35,7 @@
       door checks are not audited (only the list changes; add an
       `EventDoorChecksChanged` auditable event if the operator wants a trail);
       the ticket-type label on the verdict is still `null`.
-- [ ] Entrance PWA slice 4 (#328): search endpoint, `CheckInFromDevice`,
+- [x] Entrance PWA slice 4 (#328): search endpoint, `CheckInFromDevice`,
       search sheet online and offline, ADR-0033 amendment.
 - [ ] Entrance PWA slice 5 (#328): cancellation endpoint, `check_in_cancelled`
       delta, undo strip, Log tab.

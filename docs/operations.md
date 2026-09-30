@@ -243,6 +243,20 @@ device wipes the tablet at its next request; a device also stops working at its
 `expires_at`, and legacy devices keep no expiry. Run `permissions:sync` after
 deploy so the Einlass role gains `manage-checkpoints` and `view-check-in-log`.
 
+### Door search and crew names on devices — the privacy paperwork for 0.13.0
+
+Not code, and nothing deploys it for you. From 0.13.0 a door device can search
+attendees by name, ticket reference or handle (`GET /api/entrance/search`,
+online only) and stores the display names of the event's crew for the
+operator name tag. Before the first event that uses it, **add both to the
+record of processing activities and to the privacy notice**: attendee names
+shown on a door device's screen (never stored there, every search audited with
+device, name tag and result count, never the query), and crew display names
+held on paired devices until revocation, expiry or any 401 (ADR-0033, amended
+2026-09-30). Searches are limited to 30 a minute per device; a door reporting
+"too many searches" is a person typing the alphabet, not a fault. The audit
+entries are `admission.entrance-search` in the audit log.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:
