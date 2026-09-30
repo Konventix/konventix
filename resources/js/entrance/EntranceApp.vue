@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { checkedInKey, evaluateScan, REJECTION } from './lib/evaluate';
+import { checkedInKey, evaluateScan } from './lib/evaluate';
 import type {
     Decision,
     EventDay,
     LocalState,
     ReentryPolicy,
-    RejectionReason,
 } from './lib/evaluate';
 import { createGeneration } from './lib/generation';
-import { t } from './lib/i18n';
 import {
     guardDevice,
     parsePairFragment,
@@ -35,6 +33,7 @@ import type { ConditionOutcome, DoorCondition } from './lib/store';
 import { DeviceRejectedError, EntranceApi, isStale } from './lib/sync';
 import type { DeviceContext } from './lib/sync';
 import type { SigningKey } from './lib/token';
+import { reasonSentence } from './lib/verdict';
 import PairingScreen from './screens/PairingScreen.vue';
 
 /**
@@ -99,39 +98,6 @@ const conditionsByAdmission = ref<Map<string, DoorCondition[]>>(new Map());
 const pendingChecks = ref<DoorCondition[]>([]);
 const pendingScanId = ref<string | null>(null);
 const pendingOutcomes = ref<Record<string, 'confirmed' | 'refused'>>({});
-
-/**
- * The refusal as a sentence staff can read out. The same words the console
- * uses for the same reason code (`CheckInRejectionReason::consoleSentence()`),
- * so the two surfaces share one translation.
- */
-function reasonSentence(reason: RejectionReason): string {
-    const sentences: Record<RejectionReason, string> = {
-        [REJECTION.UnknownAdmission]: t('This ticket does not exist.'),
-        [REJECTION.InvalidSignature]: t(
-            'The ticket code could not be verified.',
-        ),
-        [REJECTION.TokenExpired]: t('The ticket code has expired.'),
-        [REJECTION.NonceSuperseded]: t(
-            'This ticket code has been replaced by a newer one.',
-        ),
-        [REJECTION.AdmissionNotValid]: t(
-            'This ticket is not valid: it has been revoked or is outside its validity period.',
-        ),
-        [REJECTION.OutsideEventDay]: t(
-            'There is no event day today, so nobody can be checked in right now.',
-        ),
-        [REJECTION.NotValidOnThisDay]: t(
-            'This ticket is not valid on this event day.',
-        ),
-        [REJECTION.ReentryNotPermitted]: t(
-            'This event does not permit re-entry, and this ticket has already been used to enter.',
-        ),
-        [REJECTION.WrongEvent]: t('This ticket belongs to a different event.'),
-    };
-
-    return sentences[reason] ?? reason;
-}
 
 const stale = computed(() =>
     isStale(lastSyncedAt.value, staleAfterSeconds.value, now.value),
