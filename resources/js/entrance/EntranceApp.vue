@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { codeAction } from './lib/codeAction';
 import { checkedInKey, evaluateScan } from './lib/evaluate';
 import type { EventDay, LocalState, ReentryPolicy } from './lib/evaluate';
 import {
@@ -16,12 +17,14 @@ import {
     wipeIfRejectedIsCurrent,
 } from './lib/pairing';
 import {
+    dropUnsyncedScan,
     enqueue,
     flush as queueFlush,
     idbPort,
     releaseOrphanedAwaiting,
 } from './lib/queue';
 import type { QueuePort } from './lib/queue';
+import { createSerial } from './lib/serial';
 import {
     allConditions,
     allDeltaEntries,
@@ -47,7 +50,7 @@ import { DeviceRejectedError, EntranceApi, isStale } from './lib/sync';
 import type { DeviceContext } from './lib/sync';
 import type { SigningKey } from './lib/token';
 import { ticketReference } from './lib/token';
-import { buildVerdict } from './lib/verdict';
+import { buildVerdict, unrecordedVerdict } from './lib/verdict';
 import type { Verdict } from './lib/verdict';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
@@ -278,6 +281,10 @@ function resetToPairing(wasRevoked: boolean): void {
  * Later slices call this, they do not duplicate it.
  */
 const handleRevoked = async (rejectedToken: string): Promise<void> => {
+    // Before anything awaits: a pass or scan in flight must stop writing now,
+    // not after the wipe has finished.
+    generation.bump();
+
     let wiped = true;
 
     try {
@@ -489,7 +496,10 @@ function livePort(gen: number): QueuePort {
  * Uploads buffered scans. The server is authoritative; this only reports.
  * A rejection (401) is rethrown for `guarded()`: it is a wipe, not "offline".
  */
-async function flush(client: EntranceApi = api.value): Promise<void> {
+/** One at a time; a request meanwhile becomes a single rerun (poll, scan, release and online all ask). */
+const flush = createSerial(runFlush);
+
+async function runFlush(client: EntranceApi): Promise<void> {
     const gen = generation.current();
 
     try {
@@ -502,7 +512,14 @@ async function flush(client: EntranceApi = api.value): Promise<void> {
         syncFailed.value = outcome.failed;
 
         if (outcome.rejectedAfterSync.length > 0) {
-            rejected.value = [...outcome.rejectedAfterSync, ...rejected.value];
+            const known = new Set(rejected.value.map((r) => r.client_scan_id));
+
+            rejected.value = [
+                ...outcome.rejectedAfterSync.filter(
+                    (r) => !known.has(r.client_scan_id),
+                ),
+                ...rejected.value,
+            ];
         }
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
@@ -527,10 +544,17 @@ async function flush(client: EntranceApi = api.value): Promise<void> {
  */
 async function onCode(raw: string): Promise<void> {
     const code = raw.trim();
+    const action =
+        code === '' ? 'ignore' : codeAction(verdict.value?.kind ?? null, handling);
 
-    if (code === '' || handling || verdict.value !== null) {
-        // Nothing to decide, or a decision is already on screen / under way.
-        scanScreen.value?.resume();
+    if (action === 'ignore') {
+        // With a verdict open the scanner is resumed when it closes; without
+        // one the code (empty, or one that arrived mid-scan) must not leave
+        // the scanner paused. A scan in flight resumes it itself if it ends
+        // with no verdict.
+        if (verdict.value === null && !handling) {
+            scanScreen.value?.resume();
+        }
 
         return;
     }
@@ -538,19 +562,26 @@ async function onCode(raw: string): Promise<void> {
     handling = true;
 
     try {
+        if (action === 'close-and-process') {
+            await closeVerdict();
+        }
+
         await scan(code);
     } catch (error) {
         console.error(error);
+    } finally {
+        handling = false;
 
         if (verdict.value === null) {
             scanScreen.value?.resume();
         }
-    } finally {
-        handling = false;
     }
 }
 
 async function scan(code: string): Promise<void> {
+    const gen = generation.current();
+    const superseded = (): boolean => !generation.isCurrent(gen);
+
     // Whoever was on screen a moment ago is behind the person now at the
     // door: release their scan with whatever was answered (ADR-0066), so a
     // check nobody got round to never holds a buffer back.
@@ -559,6 +590,51 @@ async function scan(code: string): Promise<void> {
     const direction = scanDirection.value;
     const at = new Date();
     const decision = evaluateScan(code, localState(), at, direction);
+
+    // ADR-0066 checks are entry conditions: none owed on the way out.
+    const checks =
+        decision.accepted && direction === 'in'
+            ? (conditionsByAdmission.value.get(decision.admissionId) ?? [])
+            : [];
+    const clientScanId = crypto.randomUUID();
+
+    try {
+        await enqueue(
+            {
+                type: 'scan',
+                client_scan_id: clientScanId,
+                token: code,
+                scanned_at: at.toISOString(),
+                direction,
+                conditions_checked: [],
+            },
+            idbPort,
+            {
+                result: decision.accepted ? 'accepted' : 'rejected',
+                reason: decision.accepted ? null : decision.reason,
+                awaiting: checks.length > 0,
+            },
+        );
+    } catch (error) {
+        // Nothing was stored, so nothing may count as admitted: say so and
+        // let the guest scan again.
+        console.error(error);
+
+        if (!superseded()) {
+            verdict.value = unrecordedVerdict(direction, clientScanId);
+            playFeedback('refuse', soundOn.value);
+        }
+
+        return;
+    }
+
+    if (superseded()) {
+        // The device was wiped or re-paired meanwhile: the row belongs to
+        // nobody now.
+        await dropUnsyncedScan(clientScanId);
+
+        return;
+    }
 
     if (decision.accepted && direction === 'in') {
         // Remembered immediately so a second scan at THIS lane is caught even
@@ -572,41 +648,28 @@ async function scan(code: string): Promise<void> {
         );
     }
 
-    // ADR-0066 checks are entry conditions: none owed on the way out.
-    const checks =
-        decision.accepted && direction === 'in'
-            ? (conditionsByAdmission.value.get(decision.admissionId) ?? [])
-            : [];
-    const clientScanId = crypto.randomUUID();
-
-    await enqueue(
-        {
-            type: 'scan',
-            client_scan_id: clientScanId,
-            token: code,
-            scanned_at: at.toISOString(),
-            direction,
-            conditions_checked: [],
-        },
-        idbPort,
-        {
-            result: decision.accepted ? 'accepted' : 'rejected',
-            reason: decision.accepted ? null : decision.reason,
-            awaiting: checks.length > 0,
-        },
-    );
-
     if (decision.admissionId !== null) {
-        await putHistory({
-            client_scan_id: clientScanId,
-            admission_id: decision.admissionId,
-            ticket_reference: ticketReference(decision.admissionId),
-            token: code,
-            direction,
-            scanned_at: at.toISOString(),
-            accepted: decision.accepted,
-            synced: false,
-        });
+        try {
+            await putHistory({
+                client_scan_id: clientScanId,
+                admission_id: decision.admissionId,
+                ticket_reference: ticketReference(decision.admissionId),
+                token: code,
+                direction,
+                scanned_at: at.toISOString(),
+                accepted: decision.accepted,
+                synced: false,
+            });
+        } catch (error) {
+            // History only feeds search and undo; the scan itself is safe.
+            console.error(error);
+        }
+    }
+
+    if (superseded()) {
+        await dropUnsyncedScan(clientScanId);
+
+        return;
     }
 
     pendingChecks.value = checks;
@@ -627,7 +690,7 @@ async function scan(code: string): Promise<void> {
     }
 
     pendingCount.value = (await pendingScans()).length;
-    void guarded(() => flush());
+    void guarded(() => flush(api.value));
 }
 
 /** Door staff answered one check. The scan is released on Continue/close. */
@@ -662,7 +725,7 @@ async function releasePendingScan(): Promise<void> {
 
     pendingCount.value = (await pendingScans()).length;
 
-    void guarded(() => flush());
+    void guarded(() => flush(api.value));
 }
 
 /** Idempotent: the auto-close timer and a tap may both arrive. */

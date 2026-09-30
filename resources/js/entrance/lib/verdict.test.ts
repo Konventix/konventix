@@ -11,7 +11,7 @@ vi.mock('./i18n', () => ({
 // Vite ?raw: the PHP enum source as text, so the test needs no node types.
 import enumSource from '../../../../app-modules/admission/src/Enums/CheckInRejectionReason.php?raw';
 import { REJECTION } from './evaluate';
-import { buildVerdict, reasonSentence } from './verdict';
+import { buildVerdict, reasonSentence, unrecordedVerdict } from './verdict';
 
 const admitted = {
     accepted: true as const,
@@ -135,5 +135,16 @@ describe('reasonSentence', () => {
         for (const code of [...serverCodes, ...Object.values(REJECTION)]) {
             expect(reasonSentence(code), code).not.toBe(code);
         }
+    });
+});
+
+describe('unrecordedVerdict', () => {
+    it('is a red verdict with the scan-again reason and no reference', () => {
+        expect(unrecordedVerdict('in', 'scan-1')).toMatchObject({
+            kind: 'red',
+            reason: 'Scan not recorded — scan again',
+            reference: null,
+            clientScanId: 'scan-1',
+        });
     });
 });

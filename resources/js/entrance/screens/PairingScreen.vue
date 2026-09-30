@@ -146,7 +146,7 @@ function submit(): void {
                 <p v-if="cameraError" class="error" role="alert">
                     {{
                         $t(
-                            'The camera is not available. You can still scan with a hardware scanner.',
+                            'The camera is not available. Paste the pairing code below instead.',
                         )
                     }}
                 </p>

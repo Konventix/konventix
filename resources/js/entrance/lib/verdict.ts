@@ -115,3 +115,23 @@ export function buildVerdict(input: {
         checks: [],
     };
 }
+
+/**
+ * The red answer for a scan the device could not store. Nothing was recorded
+ * (and nothing admitted): the guest has to scan again.
+ */
+export function unrecordedVerdict(
+    direction: 'in' | 'out',
+    clientScanId: string,
+): Verdict {
+    return {
+        kind: 'red',
+        direction,
+        word: t('NO ENTRY'),
+        reason: t('Scan not recorded — scan again'),
+        reference: null,
+        ticketType: null,
+        checks: [],
+        clientScanId,
+    };
+}
