@@ -20,7 +20,11 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Sponsoring\Http\Controllers\Admin\EventSponsorsController;
 use Konventix\Sponsoring\Http\Controllers\Admin\SponsorAdminController;
+use Konventix\Sponsoring\Http\Controllers\Admin\SponsorChoicesController;
 
+// The block editors' sponsor list (JSON). Its own capability check: page
+// editors may ask as well as sponsor managers.
+Route::get('/sponsors/choices', SponsorChoicesController::class)->name('admin.sponsors.choices');
 Route::get('/sponsors', [SponsorAdminController::class, 'index'])->name('admin.sponsors.index');
 Route::get('/sponsors/create', [SponsorAdminController::class, 'create'])->name('admin.sponsors.create');
 Route::post('/sponsors', [SponsorAdminController::class, 'store'])->name('admin.sponsors.store');
