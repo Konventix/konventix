@@ -19,7 +19,9 @@ use Konventix\Sponsoring\Models\Sponsor;
  * Sponsoring's event summary, never from the request) and appear once; a
  * refusal leaves the previous selection as it was. The chosen sponsors are
  * locked for the length of the write, so a `DeleteSponsor` running at the
- * same moment waits and then sees the selection (Resolved item 14).
+ * same moment waits and then sees the selection, so `event_sponsors`' cascade
+ * can never remove it unseen. The event's summary row is locked first, so two
+ * saves of one event take turns instead of merging their rows.
  */
 final class SyncEventSponsors
 {
@@ -33,10 +35,14 @@ final class SyncEventSponsors
         }
 
         DB::transaction(function () use ($summary, $sponsorIds): void {
+            // Serialises saves of this event, empty selections included; the sponsor locks below only cover overlapping sets.
+            EventSummary::withoutBrandScope()->whereKey($summary->getKey())->lockForUpdate()->first();
+
             // Locks the rows; FOR UPDATE cannot ride on an aggregate, so the ids are plucked and counted here.
             $known = $sponsorIds === [] ? [] : Sponsor::withoutBrandScope()
                 ->forBrand($summary->brand_id)
                 ->whereKey($sponsorIds)
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->pluck('id')
                 ->all();
@@ -50,11 +56,13 @@ final class SyncEventSponsors
                 ->where('event_id', $summary->event_id)
                 ->delete();
 
-            foreach ($sponsorIds as $position => $sponsorId) {
+            $position = 0;
+
+            foreach ($sponsorIds as $sponsorId) {
                 $row = new EventSponsor([
                     'event_id' => $summary->event_id,
                     'sponsor_id' => $sponsorId,
-                    'position' => $position,
+                    'position' => $position++,
                 ]);
                 $row->brand_id = $summary->brand_id;
                 $row->save();

@@ -31,7 +31,7 @@ final class EventSponsorSelectionInput extends Data
     public static function rules(): array
     {
         return [
-            'sponsorIds' => ['present', 'array', 'max:50'],
+            'sponsorIds' => ['present', 'array', 'list', 'max:50'],
             'sponsorIds.*' => ['required', 'string', 'ulid', 'distinct'],
         ];
     }

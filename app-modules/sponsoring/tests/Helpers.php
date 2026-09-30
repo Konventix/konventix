@@ -13,6 +13,7 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Sponsoring\Data\SponsorInput;
 use Konventix\Sponsoring\Enums\Permission as SponsoringPermission;
+use Konventix\Sponsoring\Models\EventSponsor;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -118,4 +119,14 @@ function sponsoringEvent(Brand $brand, ?string $eventId = null, string $name = '
     ));
 
     return $eventId;
+}
+
+/**
+ * The sponsor ids selected for `$eventId`, in display order.
+ *
+ * @return list<string>
+ */
+function sponsoringSelectionOf(string $eventId): array
+{
+    return EventSponsor::withoutBrandScope()->where('event_id', $eventId)->orderBy('position')->pluck('sponsor_id')->all();
 }

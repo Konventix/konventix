@@ -18,11 +18,6 @@ use Konventix\Sponsoring\Queries\VisibleSponsors;
  * while active, or once the event has ended; a block has no event and shows
  * active sponsors only.
  */
-function sponsoringSelectionOf(string $eventId): array
-{
-    return EventSponsor::withoutBrandScope()->where('event_id', $eventId)->orderBy('position')->pluck('sponsor_id')->all();
-}
-
 it('saves the selection in the given order and replaces it wholesale', function (): void {
     $brand = $this->withBrand();
     $summary = EventSummary::query()->where('event_id', sponsoringEvent($brand))->firstOrFail();
