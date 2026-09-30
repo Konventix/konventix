@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
+use Konventix\Admission\Data\EntranceDeviceContextData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Checkpoint;
@@ -15,6 +16,7 @@ use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Admission\Models\EventSummary;
 
 /**
  * The entrance API a scanner talks to (ADR-0033).
@@ -90,6 +92,8 @@ final class EntranceController
      * bought and never who bought it (spec §11) — and it is a separate kind
      * rather than a field on the revocation stream precisely so neither can
      * overwrite the other.
+     *
+     * `event`, `checkpoint` and `device` tell a freshly paired tablet where it is (§5.2).
      */
     public function delta(Request $request): JsonResponse
     {
@@ -115,7 +119,13 @@ final class EntranceController
             ->where('event_id', $checkpoint->event_id)
             ->first();
 
+        $summary = EventSummary::withoutBrandScope()
+            ->where('brand_id', $device->brand_id)
+            ->where('event_id', $checkpoint->event_id)
+            ->first();
+
         return response()->json([
+            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary)->toArray(),
             'since' => $since,
             'next' => $entries->max('sequence') ?? $since,
             'entries' => $entries->map(fn (EntranceDeltaEntry $entry): array => [
