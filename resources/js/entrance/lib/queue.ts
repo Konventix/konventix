@@ -204,6 +204,15 @@ export async function flush(
     };
     const rejectedIds = new Set<string>();
 
+    // A cancellation whose scan the server already answered goes before this
+    // pass's scans: it may predate a rescan of the same admission, which
+    // `once_only` would otherwise refuse while the old row still stands.
+    await flushCancellations(api, port, outcome, rejectedIds);
+
+    if (outcome.failed) {
+        return outcome;
+    }
+
     for (let from = 0; from < ready.length; from += BATCH_SIZE) {
         const planned = ready.slice(from, from + BATCH_SIZE);
         const chunk: BufferedScan[] = [];
@@ -302,9 +311,11 @@ export async function flush(
 }
 
 /**
- * Cancellations go after the scans of the same pass, oldest request first, and
- * only once their scan is answered: the server says `not_found` to a scan it
- * has not seen. A cancellation whose scan was rejected has nothing to undo.
+ * Cancellations, oldest request first, and only once their scan is answered:
+ * the server says `not_found` to a scan it has not seen. `flush` calls this
+ * twice, before the scans (cancels of scans answered in an earlier pass) and
+ * after them (cancels of scans answered in this pass). A cancellation whose
+ * scan was rejected has nothing to undo.
  */
 async function flushCancellations(
     api: Pick<EntranceApi, 'submitCancellations'>,

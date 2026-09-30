@@ -114,6 +114,22 @@ describe('cancellation queue', () => {
         expect(await pendingItems(port)).toEqual([]);
     });
 
+    it('sends an earlier-answered cancellation before a later rescan of the same admission', async () => {
+        const { port } = memoryPort(
+            [
+                scan('s1', '2026-10-16T10:00:00Z', { synced: 1 }),
+                scan('s2', '2026-10-16T10:02:00Z'),
+            ],
+            [],
+            [cancel('s1', '2026-10-16T10:01:00Z')],
+        );
+        const { api, calls } = fakeApi();
+
+        await flush(api, port);
+
+        expect(calls).toEqual(['cancels:c-s1', 'scans:s2']);
+    });
+
     it('holds a cancellation back while its scan is still queued (upload failed)', async () => {
         const { port } = memoryPort([scan('s1')], [], [cancel('s1')]);
         const { api, submitCancellations } = fakeApi({

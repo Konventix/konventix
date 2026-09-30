@@ -239,8 +239,9 @@ evaluation. Search results are never persisted.
 
 ### 6.6 Queue and undo
 One ordered queue of scans and cancellations in IndexedDB. Undo on a scan still queued removes it locally and
-sends nothing. Undo on a synced scan queues a cancellation behind it. `flush()` sends scans first, then
-cancellations, and handles each result (§5.3, §5.4). Scan history (ticket reference, token, direction, time, result)
+sends nothing. Undo on a synced scan queues a cancellation behind it. `flush()` sends a cancellation after its
+own scan and before any later scan: cancellations whose scan was answered in an earlier pass go first, then the
+scans, then the cancellations of scans answered in this pass. It handles each result (§5.3, §5.4). Scan history (ticket reference, token, direction, time, result)
 is kept for the event and wiped with everything else on 401.
 
 ### 6.7 Languages
