@@ -11,6 +11,7 @@ import {
     checkpoints,
     devices,
     doorChecks,
+    log,
 } from '@/routes/admin/events/entrance';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
@@ -45,6 +46,10 @@ const definitions: Record<
     devices: {
         label: () => trans('Devices'),
         href: (eventId) => devices(eventId).url,
+    },
+    log: {
+        label: () => trans('Log'),
+        href: (eventId) => log(eventId).url,
     },
 };
 
