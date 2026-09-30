@@ -26,7 +26,8 @@ final class UpdateSponsor
         $this->guardLogos($sponsor->brand_id, $input, $sponsor);
 
         return DB::transaction(function () use ($sponsor, $input): Sponsor {
-            $before = $this->logosOf($sponsor);
+            $locked = Sponsor::withoutBrandScope()->whereKey($sponsor->getKey())->lockForUpdate()->first() ?? $sponsor;
+            $before = $this->logosOf($locked);
 
             $sponsor->fill($this->attributes($input))->save();
 

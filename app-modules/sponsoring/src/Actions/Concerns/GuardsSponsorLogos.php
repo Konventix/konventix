@@ -24,7 +24,7 @@ trait GuardsSponsorLogos
     /**
      * A logo the sponsor already wears is not measured again: it passed when
      * it was chosen, and a sponsor must stay editable even when its file
-     * predates this rule or can no longer be read (Review Focus 1).
+     * predates this rule or can no longer be read.
      */
     private function guardLogos(string $brandId, SponsorInput $input, ?Sponsor $current = null): void
     {

@@ -158,3 +158,32 @@ it('refuses to delete a sponsor an event still shows, and deletes it with its us
     expect(Sponsor::query()->whereKey($sponsor->getKey())->exists())->toBeFalse()
         ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $logo)->exists())->toBeFalse();
 });
+
+it('releases the dark logo\'s usage when an update removes it, and re-checks a changed dark logo', function (): void {
+    $brand = $this->withBrand();
+    $light = sponsoringLogo($brand);
+    $dark = sponsoringLogo($brand);
+    $sponsor = app(CreateSponsor::class)->handle((string) $brand->getKey(), sponsoringInput($light, ['logoDarkMediaId' => $dark]));
+
+    $portrait = sponsoringLogo($brand, 100, 300);
+
+    expect(fn () => app(UpdateSponsor::class)->handle($sponsor, sponsoringInput($light, ['logoDarkMediaId' => $portrait])))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors())->toHaveKey('logoDarkMediaId'));
+
+    app(UpdateSponsor::class)->handle($sponsor, sponsoringInput($light));
+
+    expect($sponsor->fresh()->logo_dark_media_id)->toBeNull()
+        ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $dark)->exists())->toBeFalse()
+        ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $light)->exists())->toBeTrue();
+});
+
+it('releases both usages when a sponsor with a dark logo is deleted', function (): void {
+    $brand = $this->withBrand();
+    $light = sponsoringLogo($brand);
+    $dark = sponsoringLogo($brand);
+    $sponsor = app(CreateSponsor::class)->handle((string) $brand->getKey(), sponsoringInput($light, ['logoDarkMediaId' => $dark]));
+
+    app(DeleteSponsor::class)->handle($sponsor);
+
+    expect(MediaUsage::withoutBrandScope()->whereIn('media_item_id', [$light, $dark])->exists())->toBeFalse();
+});

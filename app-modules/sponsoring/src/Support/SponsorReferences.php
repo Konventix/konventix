@@ -10,8 +10,8 @@ use Konventix\Sponsoring\Models\Sponsor;
 /**
  * Who still uses a sponsor (event sponsors design D-SPO-05): the console
  * list's "chosen by N events", the edit page's explanation, and the delete
- * guard all ask here, so the three cannot disagree. Page blocks join in
- * Task 4.4.
+ * guard all ask here, so the three cannot disagree. Page-block references
+ * join this check once blocks can point at sponsors.
  *
  * Console-side: every query escapes `BrandScope` (the admin host has no
  * brand) and pins the sponsor's own brand or ids instead.
