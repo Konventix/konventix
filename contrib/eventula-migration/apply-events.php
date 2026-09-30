@@ -166,9 +166,12 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
                     // Rechnungsnummer fuer Umsaetze aus 2022-2026 (#295).
                     'settlement' => RegistrationSettlement::External,
                     'confirmation_gate' => ConfirmationGate::OnSubmit,
-                    'grants' => new DataCollection(GrantData::class, [
+                    // "+1 Tisch" ist ein Ausruestungsplatz, kein Einlass: ohne
+                    // Grant entstuende je Kauf ein zweiter Teilnehmer. Der
+                    // Platz-Grant kommt in der Konsole (Runbook 2.5).
+                    'grants' => new DataCollection(GrantData::class, $type['admission'] ? [
                         new GrantData(kind: GrantKind::Admission, role: 'participant', quantity: 1),
-                    ]),
+                    ] : []),
                     // Brutto == Netto, weil der Betreiber Kleinunternehmer
                     // nach §19 UStG ist (Entscheidung 22.09.2026): die
                     // Rechnung traegt keine Umsatzsteuerzeile, der

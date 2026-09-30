@@ -303,7 +303,20 @@ Finanzamt, keine Eigenschaft der Brand (ADR-0030).
 python3 extract-events.py > "$WORK/work/events.ndjson"
 ```
 
-Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt, 1 Ort(e)`.
+Erwartet: `6 Events, 57 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 1 Ort(e)`.
+
+Zwei Sonderfälle, beide Entscheidungen vom 30.09.2026 und im Skript als
+Eventula-Ids festgehalten:
+
+- **„10er Reihe" kommt nicht mit** (`SKIP_TYPES`: 55, 56 in SX30, 62, 67 in
+  SX31). Sie gab sechs Personen Einlass und zehn Plätze, vier davon für
+  Ausrüstung — das bildet Konventix noch nicht ab, und verkauft wurde keine
+  (0 Tickets). Hätte eine doch ein Ticket, bricht der Auszug ab.
+- **„+1 Tisch" kommt ohne Einlass** (`EXTRA_SEAT_TYPES`: 5, 15, 24, 37, 51,
+  68). Es ist ein zusätzlicher Platz für die Ausrüstung einer Person, die ein
+  eigenes Ticket hat; mit dem üblichen Admission-Grant entstünde je Kauf ein
+  zweiter Teilnehmer (65 Käufe über alle Events). Die Art bekommt eine leere
+  Grant-Liste; den Platz-Grant setzt 2.5.
 
 Migriert werden die Events 2, 3, 4, 6, 7 (SX26–SX30) und 9 (SX31). **Nicht**
 dabei: 1 (`INTERNAL TESTING - NO BUY!!!`), 5 (`Attendee-Mülltonne`) und
@@ -337,7 +350,7 @@ cat "$WORK/map/events.err"
 ```
 
 Erwartet auf einer leeren Instanz:
-`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden),
+`6 Events angelegt (0 vorhanden), 57 Ticketarten angelegt (0 vorhanden),
 1 Orte angelegt (0 vorhanden), 6 Ortszuweisungen`. Ein zweiter Lauf meldet
 `0 Orte angelegt (1 vorhanden), 0 Ortszuweisungen`.
 
@@ -368,16 +381,17 @@ select e.slug, e.state, e.starts_at, e.ends_at, coalesce(v.slug,'')
   left join venues v on v.id=ev.venue_id
  order by e.slug;" > "$WORK/kx-events.tsv"
 psq -At -F$'\t' -c "
-select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
+select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement,
+       (select count(*) from json_array_elements(rt.grants::json) g where g->>'kind'='admission')
   from registration_types rt join events e on e.id=rt.event_id
  order by e.slug, rt.name;" > "$WORK/kx-types.tsv"
 
 python3 verify-events.py "$WORK/work/events.ndjson" "$WORK/kx-events.tsv" "$WORK/kx-types.tsv"
 ```
 
-Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0` — der
+Erwartet: `verglichen: 6 Events, 57 Ticketarten, Abweichungen: 0` — der
 Vergleich prüft auch, dass jedes Event `mensa-hochschule-stralsund` als
-primären Ort hat. Der Ort selbst:
+primären Ort hat und nur „+1 Tisch" ohne Admission-Grant ist. Der Ort selbst:
 
 ```bash
 psq -c "select slug, name, address_line1, address_line2, postal_code, city, country_code,
@@ -394,8 +408,8 @@ Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
 | sx27 (04/2023) | concluded | 5 |
 | sx28 (11/2023) | concluded | 8 |
 | sx29 (11/2024) | concluded | 14 |
-| sx30 (10/2025) | concluded | 16 |
-| sx31 (11/2026) | published | 11 |
+| sx30 (10/2025) | concluded | 14 |
+| sx31 (11/2026) | published | 9 |
 
 `concluded` und nicht `archived`: die Teilnehmer sollen ihre Historie weiter
 sehen.
@@ -425,27 +439,32 @@ Mensch in der Konsole. Bis diese Liste abgearbeitet ist, ist SX31 nicht
 verkaufsbereit:
 
 - [ ] **Sichtbarkeit** des Events von `unlisted` auf `public`.
-- [ ] **Settlement** der elf Ticketarten von `external` auf `instant` — erst
-      damit entsteht bei einem Kauf eine Konventix-Bestellung mit Rechnung.
-      Die fünf „SX30 Special"-Varianten sind Vorverkauf und ausverkauft; sie
+- [ ] **Settlement** der verkäuflichen Ticketarten von `external` auf
+      `instant` — erst damit entsteht bei einem Kauf eine Konventix-Bestellung
+      mit Rechnung. **Erst nach Schritt 3**, zusammen mit den beiden
+      Sichtbarkeiten: vorher zählten Kontingente ohne die 24 Eventula-Tickets.
+      Die vier „SX30 Special"-Varianten sind Vorverkauf und ausverkauft; sie
       müssen als Ziel existieren, aber nicht verkäuflich sein.
 - [ ] **Sichtbarkeit** der verkäuflichen Ticketarten von `link` auf `public`.
 - [ ] **Kontingente** setzen (Eventula: 160 Gesamtkapazität, `quantity` je
       Ticketart). Der Import legt keine an — ein Kontingent ist die Obergrenze
       und gehört gesetzt, nicht abgeleitet (#282).
 - [ ] **Seating-Grant** auf den Ticketarten, die einen Platz geben sollen, und
-      der Sitzplan. In Eventula hat SX31 einen Plan „Mensa" **ohne eine
+      der Sitzplan — auch auf „+1 Tisch" (1 Platz, kein Einlass; die
+      Kategorie für Ausrüstungsplätze entscheidet der Betreiber). In Eventula hat SX31 einen Plan „Mensa" **ohne eine
       einzige Sitzzeile** — zu migrieren ist hier nichts, der Plan wird neu
       gebaut. Wichtig: der Grant muss stehen, **bevor** Anmeldungen bestätigt
       werden. Eine bereits bestätigte Anmeldung auf einer Ticketart, die den
       Grant erst danach bekommt, erhält keinen Platzanspruch, und es gibt
       keinen Nachzieh-Befehl (`docs/operations.md`, „Cutover hand-over").
 - [ ] **Verkaufsfenster** (`sales_start`/`sales_end`) gegen Eventula prüfen.
-- [ ] **Preise** gegen Eventula prüfen: 35 / 42 / 15 / 22 / 230 (SX30 Special)
-      und 45 / 52 / 20 / 27 / 290 / 15.
+- [ ] **Preise** gegen Eventula prüfen: 35 / 42 / 15 / 22 (SX30 Special)
+      und 45 / 52 / 20 / 27 / 15.
 
 ### Was Schritt 2 bewusst nicht tut
 
+- **Keine „10er Reihe".** Siehe 2.2; kommt eine solche Reihe wieder, braucht
+  sie eine eigene Sitzplan-Kategorie mit Selbstplatzierung.
 - **Keine Ortsdetails.** Der Ort kommt mit Name und Adresse; Koordinaten,
   Zugang, Anfahrt, Parken und Bilder gibt es in Eventula nicht.
 - **Keine Kontingente.** Siehe 2.5.
