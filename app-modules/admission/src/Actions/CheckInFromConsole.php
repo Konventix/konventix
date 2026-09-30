@@ -44,8 +44,10 @@ use Konventix\Platform\Brands\BrandContext;
  *    ones, `OwedDoorChecks`, and the event-wide ones, `OwedEventChecks`,
  *    resolved here on the server) must all be answered, `confirmed` or
  *    `refused`, and nothing else may be — refused likewise before any write.
- *    Event-wide answers are stored with `source: event`. A `refused` answer still checks in, as at the
- *    door (ADR-0066 §5, T-8). A ticket the core will refuse for its day or
+ *    Event-wide answers are stored with `source: event`. A type condition and
+ *    an event check sharing a key cannot be told apart in an answer, so that
+ *    is refused (`checksShareKey`). A `refused` answer still checks in, as at
+ *    the door (ADR-0066 §5, T-8). A ticket the core will refuse for its day or
  *    its validity owes nothing, so the core's door-equivalent rejection is
  *    what gets written.
  * 4. The event's console checkpoint is found or created (one per event, a
@@ -189,6 +191,10 @@ final class CheckInFromConsole
         $owedByKey = [];
 
         foreach ($owed as $check) {
+            if (isset($owedByKey[$check['key']])) {
+                throw ConsoleCheckInRefusedException::checksShareKey();
+            }
+
             $owedByKey[$check['key']] = $check;
         }
 

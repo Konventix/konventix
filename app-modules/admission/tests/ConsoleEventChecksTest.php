@@ -215,3 +215,23 @@ it('never lets an event answer stand in for a ticket type check with the same ke
         ->and(OwedDoorChecks::for(Admission::query()->findOrFail($typeAnswered->admission_id), null))->toBe([])
         ->and(app(TicketDetailQuery::class)->handle($admission, now(), false)->doorChecks[0]->outcome)->toBeNull();
 });
+
+it('refuses a check-in when a ticket condition and an event check share a key, and writes nothing', function (): void {
+    $brand = $this->withBrand();
+    $event = attendeeFixture($brand);
+    $profile = EntranceEventProfile::withoutBrandScope()->where('event_id', $event['eventId'])->sole();
+    $profile->door_checks = [['key' => 'student', 'label' => 'Event student check', 'scope' => 'every_entry']];
+    $profile->save();
+    $admission = Admission::factory()->create([
+        'event_id' => $event['eventId'],
+        'entry_conditions' => [
+            ['key' => 'student', 'label' => 'Student ticket', 'verification' => 'document_at_door', 'document_hint' => null],
+        ],
+    ]);
+
+    // Derivation: one answer per key cannot say which check it answers.
+    expect(fn () => app(CheckInFromConsole::class)->handle($admission, $event['eventId'], (string) Str::ulid(), 'in', [
+        ['key' => 'student', 'outcome' => 'confirmed'],
+    ]))->toThrow(ConsoleCheckInRefusedException::class, 'share a key')
+        ->and(CheckIn::query()->count())->toBe(0);
+});

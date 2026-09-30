@@ -64,6 +64,11 @@ final class ConsoleCheckInRefusedException extends RuntimeException
         return new self(self::CHECKS_INVALID, __('The door check answers do not match the checks this ticket owes. Reload the ticket and try again.'));
     }
 
+    public static function checksShareKey(): self
+    {
+        return new self(self::CHECKS_INVALID, __('Two door checks share a key; ask the Einlass lead to rename the event check.'));
+    }
+
     public static function wrongEvent(string $sentence): self
     {
         return new self(self::WRONG_EVENT, $sentence);
