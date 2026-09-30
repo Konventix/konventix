@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,8 @@ use SensitiveParameter;
  * @property string $token_hash
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $revoked_at
+ * @property Carbon|null $expires_at
+ * @property string|null $created_by_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -49,6 +52,8 @@ class EntranceDevice extends Model
         'token_hash',
         'last_seen_at',
         'revoked_at',
+        'expires_at',
+        'created_by_user_id',
     ];
 
     /**
@@ -76,6 +81,20 @@ class EntranceDevice extends Model
     }
 
     /**
+     * Whether the token still opens the API at `$at`: not revoked, and either
+     * no expiry (a legacy row) or an expiry strictly after `$at`. The expiry
+     * instant itself is already past (entrance PWA design §5.1).
+     */
+    public function isUsableAt(CarbonInterface $at): bool
+    {
+        if ($this->isRevoked()) {
+            return false;
+        }
+
+        return $this->expires_at === null || $this->expires_at->greaterThan($at);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -83,6 +102,7 @@ class EntranceDevice extends Model
         return [
             'last_seen_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 

@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  * brand, not the hostname. Everything downstream then scopes explicitly to
  * `$device->brand_id`, which is why nothing here sets ambient context.
  *
- * A revoked device is rejected with the same 401 as an unknown one: telling a
+ * A revoked or expired device is rejected with the same 401 as an unknown one: telling a
  * caller "this token existed but was revoked" is information a lost scanner's
  * finder has no business getting.
  */
@@ -39,7 +39,7 @@ final class EnsureEntranceDevice
             ->where('token_hash', EntranceDevice::hashToken($token))
             ->first();
 
-        if ($device === null || $device->isRevoked()) {
+        if ($device === null || ! $device->isUsableAt(now())) {
             return $this->unauthenticated();
         }
 
