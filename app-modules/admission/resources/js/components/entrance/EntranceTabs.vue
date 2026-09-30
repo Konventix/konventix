@@ -7,6 +7,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { show as showEvent } from '@/routes/admin/events';
 import {
+    checkIn,
     checkpoints,
     devices,
     doorChecks,
@@ -29,6 +30,10 @@ const definitions: Record<
     string,
     { label: () => string; href: (eventId: string) => string }
 > = {
+    'check-in': {
+        label: () => trans('Check-in'),
+        href: (eventId) => checkIn(eventId).url,
+    },
     checkpoints: {
         label: () => trans('Checkpoints'),
         href: (eventId) => checkpoints(eventId).url,

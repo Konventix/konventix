@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\IssueAdmissionToken;
+use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Admission\Tokens\AdmissionTokenCodec;
+use Konventix\Admission\Tokens\AdmissionTokenPayload;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -77,6 +81,60 @@ it('answers the door\'s reason when the code cannot be used', function (): void 
             ->assertExactJson(['reason' => $reason->value, 'message' => $reason->consoleSentence()])
             ->assertJsonPath('reason', $reason->value);
     }
+});
+
+it('answers token_expired for a code past its lifetime and invalid_signature for another brand\'s key', function (): void {
+    $brand = $this->withBrand();
+    ['event' => $event, 'admission' => $admission, 'token' => $token] = checkInTabTicket($brand);
+    [$operator, $admin] = entranceConsole($brand, ['platform.access-admin', 'admission.check-in-attendees']);
+    $url = entranceConsoleUrl($operator, $event['eventId'], 'check-in/resolve');
+
+    // Signed by a key that belongs to a different brand: this brand cannot verify it.
+    $otherKey = app(RotateEntranceSigningKey::class)->handle(Brand::factory()->create()->getKey());
+    $foreign = (new AdmissionTokenCodec)->encode(
+        new AdmissionTokenPayload(
+            admissionId: $admission->id,
+            eventId: $event['eventId'],
+            nonce: (string) Str::ulid(),
+            issuedAt: now()->getTimestamp(),
+            expiresAt: now()->addDays(30)->getTimestamp(),
+            dayIds: [],
+        ),
+        $otherKey->kid,
+        $otherKey->private_key,
+    );
+
+    $this->actingAs($admin)->postJson($url, ['token' => $foreign])
+        ->assertStatus(422)
+        ->assertExactJson([
+            'reason' => CheckInRejectionReason::InvalidSignature->value,
+            'message' => CheckInRejectionReason::InvalidSignature->consoleSentence(),
+        ]);
+
+    $this->app->forgetScopedInstances();
+
+    // Derivation: a token lives IssueAdmissionToken::LIFETIME_DAYS (60) days, so
+    // 61 days on the very same code is ours but stale.
+    $this->travel(IssueAdmissionToken::LIFETIME_DAYS + 1)->days();
+
+    $this->actingAs($admin)->postJson($url, ['token' => $token])
+        ->assertStatus(422)
+        ->assertExactJson([
+            'reason' => CheckInRejectionReason::TokenExpired->value,
+            'message' => CheckInRejectionReason::TokenExpired->consoleSentence(),
+        ]);
+});
+
+it('refuses a token longer than 2048 characters before verifying it', function (): void {
+    $brand = $this->withBrand();
+    ['event' => $event] = checkInTabTicket($brand);
+    [$operator, $admin] = entranceConsole($brand, ['platform.access-admin', 'admission.check-in-attendees']);
+
+    // Derivation: 2048 is the limit, so 2049 characters is the smallest refused input.
+    $this->actingAs($admin)
+        ->postJson(entranceConsoleUrl($operator, $event['eventId'], 'check-in/resolve'), ['token' => str_repeat('a', 2049)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['token']);
 });
 
 it('needs a token', function (): void {

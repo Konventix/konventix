@@ -475,6 +475,20 @@ it('offers the Entrance button to an account holding admission.manage-checkpoint
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true));
 });
 
+it('offers the Entrance button to an account holding only admission.check-in-attendees', function (): void {
+    [, $admin] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'admission.check-in-attendees']);
+
+    $this->withBrand();
+    $event = Event::factory()->create();
+
+    // Derivation: the Check-in tab exists from this task on, so the attendee
+    // capability alone is enough to reach the Entrance area.
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true));
+});
+
 it('shows a brand user only their brand\'s events', function (): void {
     // #163: a brand user's event list spans their brand, never a sibling's.
     [$operator] = eventsAdminOperator();

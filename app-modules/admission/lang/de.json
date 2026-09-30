@@ -281,5 +281,22 @@
     "the end": "Ende",
     "tickets": "Tickets",
     "{1} Download ticket (PDF)|[2,*] Download all tickets (PDF)": "{1} Ticket herunterladen (PDF)|[2,*] Alle Tickets herunterladen (PDF)",
-    "{1} Ticket|[2,*] Tickets": "{1} Ticket|[2,*] Tickets"
+    "{1} Ticket|[2,*] Tickets": "{1} Ticket|[2,*] Tickets",
+    "Check-in · :event": "Einchecken · :event",
+    "For a door device that is down or a code that will not scan. Scan the ticket here, or search for the guest.": "Für ein ausgefallenes Einlassgerät oder einen Code, der sich nicht scannen lässt. Scanne das Ticket hier oder suche den Gast.",
+    "No event day covers today, so nobody can be checked in or out until the next event day.": "Heute liegt kein Veranstaltungstag, deshalb kann bis zum nächsten Veranstaltungstag niemand ein- oder ausgecheckt werden.",
+    "Scan a ticket": "Ticket scannen",
+    "Scan the QR code, or type a ticket reference": "QR-Code scannen oder Ticketnummer eintippen",
+    "Look up": "Suchen",
+    "Camera": "Kamera",
+    "Search by name, username, email or ticket reference…": "Nach Name, Benutzername, E-Mail oder Ticketnummer suchen …",
+    "Scan a ticket, or search by name, username, email or ticket reference.": "Scanne ein Ticket oder suche nach Name, Benutzername, E-Mail oder Ticketnummer.",
+    "No ticket matches this search.": "Kein Ticket passt zu dieser Suche.",
+    "The code could not be checked. Check your connection and try again.": "Der Code konnte nicht geprüft werden. Prüfe deine Verbindung und versuche es noch einmal.",
+    "This code is too long to be a ticket code.": "Dieser Code ist zu lang für einen Ticketcode.",
+    "Ticket :reference can neither be checked in nor out right now.": "Ticket :reference kann gerade weder ein- noch ausgecheckt werden.",
+    "The camera is not available. Use a scanner, or type the ticket reference.": "Die Kamera ist nicht verfügbar. Nutze einen Scanner oder tippe die Ticketnummer ein.",
+    "Camera access was denied. Allow it in the browser, use a scanner, or type the ticket reference.": "Der Kamerazugriff wurde verweigert. Erlaube ihn im Browser, nutze einen Scanner oder tippe die Ticketnummer ein.",
+    "Scan with the camera": "Mit der Kamera scannen",
+    "Hold the ticket QR code in front of the camera.": "Halte den QR-Code des Tickets vor die Kamera."
 }

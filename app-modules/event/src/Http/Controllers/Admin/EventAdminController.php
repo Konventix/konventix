@@ -145,13 +145,13 @@ class EventAdminController
             // the way `modules` above names modules: Admission's attendee
             // list needs `admission.check-in-attendees` (#329);
             // the Einlass page (#328) needs at least one capability of one of
-            // its tabs. Slice 1 has the Devices and Checkpoints tabs only, so
-            // it asks for `admission.manage-checkpoints`; the check-in tab
-            // (`check-in-attendees`) and the log tab (`view-check-in-log`) add
-            // theirs when they exist, so the button never leads to a 403.
+            // its tabs. It asks for `admission.manage-checkpoints` (Devices,
+            // Checkpoints) or `admission.check-in-attendees` (Check-in); the
+            // log tab (`view-check-in-log`) adds its own when it exists, so
+            // the button never leads to a 403.
             'can' => [
                 'attendees' => Gate::allows('admission.check-in-attendees'),
-                'entrance' => Gate::allows('admission.manage-checkpoints'),
+                'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees']),
             ],
             'slots' => $this->slots->for('event.admin.dashboard')
                 ->map(fn (array $entry): array => [
