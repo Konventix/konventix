@@ -66,6 +66,18 @@ describe('matchHistory', () => {
         }),
     ];
 
+    it('skips a cancelled history row', () => {
+        const cancelled = [
+            entry({
+                admission_id: 'C',
+                ticket_reference: 'QQ11-WW22',
+                cancelled: true,
+            }),
+        ];
+
+        expect(matchHistory(cancelled, 'QQ11-WW22')).toEqual([]);
+    });
+
     it.each([
         'AB12-CD34',
         'ab12-cd34',

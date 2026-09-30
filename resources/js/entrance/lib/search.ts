@@ -75,6 +75,7 @@ export function matchHistory(
     for (const entry of history) {
         if (
             entry.token === '' ||
+            entry.cancelled === true ||
             !normalizeReference(entry.ticket_reference).includes(needle)
         ) {
             continue;
