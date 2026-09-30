@@ -138,7 +138,9 @@ union all select 'brand memberships', count(*)::text from brand_memberships
 union all select 'brand admins',      count(*)::text from model_has_roles mr
            join roles r on r.id=mr.role_id where r.default_key='platform.brand-admin'
 union all select 'person projections', count(*)::text from admission_people
-union all select 'state != active',    count(*)::text from users where state <> 'active';"
+union all select 'state != active',    count(*)::text from users where state <> 'active'
+union all select 'steam linked != registered', count(*)::text from social_identities s
+           join users u on u.id=s.user_id where s.linked_at <> u.created_at;"
 ```
 
 | Prüfung | Sollwert | Warum |
@@ -152,6 +154,7 @@ union all select 'state != active',    count(*)::text from users where state <> 
 | brand admins | 17 | Login seit 30.10.2025 (SX30) |
 | person projections | 253 | `UserRegistered` ist bei jedem angekommen |
 | state != active | 0 | in Eventula ist niemand gesperrt |
+| steam linked != registered | 0 | Eventula kennt kein Verknüpfungsdatum; `linked_at` = Registrierung |
 
 Ein importiertes Konto ohne `brand_memberships`-Zeile für die Brand, in die
 es importiert wurde, bekommt keine Passwort-Reset-Mail — `AuthMailer` findet
@@ -173,6 +176,22 @@ python3 verify-users.py "$WORK/work/users.ndjson" "$WORK/kx-users.tsv"
 
 Erwartet: `verglichen: 253 Konten, Abweichungen: 0`. Jede Abweichung ist zu
 erklären, sonst gilt C12 (Abbruch).
+
+### 1.4a Read-Models der Konten nachziehen
+
+`apply-users.php` feuert nur `UserRegistered`. Community-Profile („Mitglied
+seit"), Competitions verknüpfte Konten und weitere Read-Models kennen die
+Konten erst nach den Backfills aus `docs/operations.md` (beide idempotent):
+
+```bash
+kx exec $POD -c web -- php artisan identity:replay-profiles
+kx exec $POD -c web -- php artisan identity:announce-social-identities
+psq -c "select count(*), min(member_since) from community_members;"
+```
+
+Erwartet: `Replayed 254 account profile(s)`, `Announced 143 linked
+identity(ies)`, `community_members` = 254 mit `min` = 2021-12-14 (Eventulas
+ältestes Konto — `member_since` kommt aus `first_seen_at`).
 
 ### 1.5 Zustimmungen
 
@@ -255,7 +274,7 @@ psq -c "select capture_context, count(*) from consents group by 1;"
   über einen Widerruf.** 1.5 schreibt nur, was die Brand heute verlangt, und
   wer einer Version schon zugestimmt oder sie widerrufen hat, bleibt unberührt.
 
-## Schritt 2 — Events und Registrierungsarten
+## Schritt 2 — Events, Registrierungsarten und Ort
 
 ### 2.1 §19-Schalter des Betreibers prüfen
 
@@ -284,7 +303,7 @@ Finanzamt, keine Eigenschaft der Brand (ADR-0030).
 python3 extract-events.py > "$WORK/work/events.ndjson"
 ```
 
-Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt`.
+Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt, 1 Ort(e)`.
 
 Migriert werden die Events 2, 3, 4, 6, 7 (SX26–SX30) und 9 (SX31). **Nicht**
 dabei: 1 (`INTERNAL TESTING - NO BUY!!!`), 5 (`Attendee-Mülltonne`) und
@@ -297,6 +316,14 @@ die erste, es entstünde eine Ticketart zu wenig, und im Verkaufsschritt hingen
 sechs Tickets am falschen Preis. Der erste Träger des Namens behält ihn, jeder
 weitere bekommt seinen Preis angehängt: `Standard (20.00 EUR)`.
 
+Zum Ort: Eventula hat genau einen (`event_venues` 1, „Mensa Hochschule
+Stralsund"), alle Events hängen daran, Bilder gibt es keine. Der Auszug hängt
+ihn jedem Event an. Eventulas Slug `venuenamehere-9` ist ein Rest der Vorlage;
+der Konventix-Slug `mensa-hochschule-stralsund` steht in `VENUE_SLUGS` und ist
+eine Entscheidung. `address_street` wird Adresszeile 1, `address_1`/`address_2`
+Zeile 2, das Land `Germany` wird `DE`. Ein Ort ohne Slug oder ein Land ohne
+ISO-Code bricht den Auszug ab.
+
 ### 2.3 Events anlegen
 
 ```bash
@@ -305,12 +332,19 @@ kx cp apply-events.php            $POD:/tmp/apply-events.php -c web
 kx exec $POD -c web -- php artisan tinker /tmp/apply-events.php \
   > "$WORK/map/events.raw" 2> "$WORK/map/events.err"
 
-grep -E '^(event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
+grep -E '^(venue|event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
 cat "$WORK/map/events.err"
 ```
 
 Erwartet auf einer leeren Instanz:
-`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden)`.
+`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden),
+1 Orte angelegt (0 vorhanden), 6 Ortszuweisungen`. Ein zweiter Lauf meldet
+`0 Orte angelegt (1 vorhanden), 0 Ortszuweisungen`.
+
+Den Ort legt `CreateVenue` an und weist ihn per `AssignVenue` als primären Ort
+zu — dieselben Actions wie die Konsole, also mit `VenueCreated` und
+`VenueAssigned`. Koordinaten, Zugang, Anfahrt, Parken und Bilder kennt Eventula
+nicht; sie werden nach dem Import in der Konsole ergänzt.
 
 `map/events.tsv` hält beide Zuordnungen — `event` und `type`, je mit
 Eventula-Id und ULID. **Die Typ-Zeilen sind die Eingabe des
@@ -327,8 +361,12 @@ sichtbar oder verkäuflich, bevor 2.5 gelaufen ist.
 ### 2.4 Gegenprüfung
 
 ```bash
-psq -At -F$'\t' -c "select slug, state, starts_at, ends_at from events order by slug;" \
-  > "$WORK/kx-events.tsv"
+psq -At -F$'\t' -c "
+select e.slug, e.state, e.starts_at, e.ends_at, coalesce(v.slug,'')
+  from events e
+  left join event_venues ev on ev.event_id=e.id and ev.is_primary
+  left join venues v on v.id=ev.venue_id
+ order by e.slug;" > "$WORK/kx-events.tsv"
 psq -At -F$'\t' -c "
 select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
   from registration_types rt join events e on e.id=rt.event_id
@@ -337,7 +375,18 @@ select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
 python3 verify-events.py "$WORK/work/events.ndjson" "$WORK/kx-events.tsv" "$WORK/kx-types.tsv"
 ```
 
-Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0`.
+Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0` — der
+Vergleich prüft auch, dass jedes Event `mensa-hochschule-stralsund` als
+primären Ort hat. Der Ort selbst:
+
+```bash
+psq -c "select slug, name, address_line1, address_line2, postal_code, city, country_code,
+               (select count(*) from event_venues ev where ev.venue_id=v.id and ev.is_primary) events
+          from venues v;"
+```
+
+Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
+`18435 Stralsund` / `DE`, `events` = 6.
 
 | Event | Zustand | Ticketarten |
 |---|---|---|
@@ -350,6 +399,23 @@ Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0`.
 
 `concluded` und nicht `archived`: die Teilnehmer sollen ihre Historie weiter
 sehen.
+
+### 2.4a Read-Models der Events nachziehen
+
+`apply-events.php` legt die Events per `Event::create` an, ohne die
+Ereigniskette. Die Read-Models anderer Module bleiben dann leer — sichtbar
+zuerst in der Konsole: die Registrierungsarten zeigen unter „Angeboten bei"
+die ULID statt des Eventnamens (`registration_event_summaries` leer). Der
+Backfill aus `docs/operations.md` baut sie aus dem aktuellen Stand, samt Ort
+und Lebenszyklus:
+
+```bash
+kx exec $POD -c web -- php artisan event:replay-details --with-state
+psq -c "select name, slug from registration_event_summaries order by name;"
+```
+
+Erwartet: `Re-emitted the lifecycle state of 6 event(s)` und sechs Zeilen
+SX26–SX31.
 
 ### 2.5 SX31 von Hand richtigstellen
 
@@ -380,8 +446,8 @@ verkaufsbereit:
 
 ### Was Schritt 2 bewusst nicht tut
 
-- **Keine Venues.** Eventula führt `event_venues`; Konventix bekommt die
-  Events ohne Ort.
+- **Keine Ortsdetails.** Der Ort kommt mit Name und Adresse; Koordinaten,
+  Zugang, Anfahrt, Parken und Bilder gibt es in Eventula nicht.
 - **Keine Kontingente.** Siehe 2.5.
 - **Kein Seating.** Die 394 belegten Plätze aus SX26–SX30 bleiben in Eventula;
   SX31 hat keine.
@@ -414,6 +480,11 @@ mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
 
 Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
 aufzubewahren.
+
+Nach Schritt 3 die Backfills der Anmeldungen und Tickets (`docs/operations.md`):
+`registration:announce-ownership`, `registration:announce-standing`,
+`admission:announce-ownership`, danach `event:replay-details --with-state`
+noch einmal.
 
 ## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
 

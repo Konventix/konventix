@@ -3,7 +3,7 @@
 
     python3 verify-events.py work/events.ndjson kx-events.tsv kx-types.tsv
 
-`kx-events.tsv`: slug, state, starts_at, ends_at
+`kx-events.tsv`: slug, state, starts_at, ends_at, Slug des primaeren Orts
 `kx-types.tsv`:  slug, name, unitAmountNet, settlement
 
 Beendet sich mit 1, sobald etwas abweicht.
@@ -23,7 +23,7 @@ def main() -> int:
     target_events = {}
     for line in open(events_path, encoding="utf-8"):
         fields = line.rstrip("\n").split("\t")
-        if len(fields) == 4:
+        if len(fields) == 5:
             target_events[fields[0]] = fields
 
     target_types: dict[tuple[str, str], list[str]] = {}
@@ -49,6 +49,9 @@ def main() -> int:
             problems.append(f"{slug}: Beginn {found[2][:19]!r} statt {event['starts_at']!r}")
         if found[3][:19] != event["ends_at"]:
             problems.append(f"{slug}: Ende {found[3][:19]!r} statt {event['ends_at']!r}")
+        venue = (event.get("venue") or {}).get("slug", "")
+        if found[4] != venue:
+            problems.append(f"{slug}: primaerer Ort {found[4]!r} statt {venue!r}")
 
         for entry in event["types"]:
             expected_types += 1
