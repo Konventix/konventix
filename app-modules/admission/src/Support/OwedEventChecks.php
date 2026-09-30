@@ -29,7 +29,7 @@ final class OwedEventChecks
      */
     public static function for(string $brandId, string $eventId, string $admissionId): array
     {
-        return self::forMany($brandId, $eventId, [$admissionId])[$admissionId];
+        return self::forMany($brandId, $eventId, [$admissionId])[$admissionId] ?? [];
     }
 
     /**

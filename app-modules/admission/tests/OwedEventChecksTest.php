@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\IssueCrewAdmission;
 use Konventix\Admission\Data\EventDoorCheckData;
@@ -140,5 +141,46 @@ it('lists the crew of the event: live crew admissions only, one row per person, 
         ['user_id' => $adam->id, 'display_name' => 'Adam Aal'],
         ['user_id' => $kim->id, 'display_name' => 'Kim Kraft'],
         ['user_id' => $zoe->id, 'display_name' => 'Zoe Zander'],
+    ]);
+});
+
+it('ignores another brand\'s profile and check-ins for the same event and admission id', function (): void {
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $otherBrand = Brand::factory()->create();
+
+    // The other brand's profile and entry are created first, then moved over.
+    $foreignProfile = EntranceEventProfile::factory()->withDoorChecks([
+        ['key' => '01j000000000000000000other1', 'label' => 'Other brand check', 'scope' => 'every_entry'],
+    ])->create(['event_id' => $eventId]);
+    DB::table('entrance_event_profiles')->where('id', $foreignProfile->id)->update(['brand_id' => $otherBrand->getKey()]);
+
+    EntranceEventProfile::factory()->withDoorChecks(owedEventList())->create(['event_id' => $eventId]);
+    $admission = Admission::factory()->create(['event_id' => $eventId]);
+
+    $foreignEntry = CheckIn::factory()->create(['admission_id' => $admission->id, 'direction' => 'in']);
+    DB::table('check_ins')->where('id', $foreignEntry->id)->update(['brand_id' => $otherBrand->getKey()]);
+
+    // Derivation: only this brand's profile counts and the other brand's
+    // accepted `in` is no entry here, so both checks are still owed.
+    expect(owedEventKeys($admission))->toBe([OWED_EVENT_WRISTBAND, OWED_EVENT_BAG]);
+});
+
+it('leaves out crew whose holder has no person row or a blank name', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $issue = app(IssueCrewAdmission::class);
+
+    $ada = ticketPerson(['display_name' => 'Ada Alive']);
+    $blank = ticketPerson(['display_name' => '   ']);
+
+    $issue->handle('asg-ada', $eventId, $brand->getKey(), $ada->id, 'crew');
+    $issue->handle('asg-blank', $eventId, $brand->getKey(), $blank->id, 'crew');
+    $issue->handle('asg-ghost', $eventId, $brand->getKey(), (string) Str::ulid(), 'crew');
+
+    // Derivation: the ghost has no admission_people row (inner join drops
+    // it) and the blank name is filtered, leaving Ada.
+    expect(EventCrew::for($brand->getKey(), $eventId))->toBe([
+        ['user_id' => $ada->id, 'display_name' => 'Ada Alive'],
     ]);
 });

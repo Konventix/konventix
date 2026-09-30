@@ -29,6 +29,7 @@ final class EventCrew
             ->where('admissions.event_id', $eventId)
             ->whereNotNull('admissions.assignment_id')
             ->where('admissions.state', '<>', AdmissionState::Revoked->value)
+            ->whereRaw("trim(person.display_name) <> ''")
             ->select('person.id as user_id', 'person.display_name as display_name')
             ->distinct()
             ->orderBy('person.display_name')

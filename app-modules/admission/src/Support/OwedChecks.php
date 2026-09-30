@@ -14,6 +14,9 @@ use Konventix\Admission\Models\Admission;
  * attendee list, the ticket page and `CheckInFromConsole` all read this one
  * merge so the dialog and the server cannot disagree about what is owed.
  *
+ * `source` is the discriminator: a type key and an event key live in
+ * different namespaces, so the key alone does not say which one it is.
+ *
  * @phpstan-type Owed array{key: string, label: string, documentHint: string|null, source: 'type'|'event'}
  */
 final class OwedChecks
