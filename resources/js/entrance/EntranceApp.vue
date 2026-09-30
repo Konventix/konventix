@@ -8,6 +8,7 @@ import type {
     ReentryPolicy,
     RejectionReason,
 } from './lib/evaluate';
+import { createGeneration } from './lib/generation';
 import { t } from './lib/i18n';
 import { guardDevice, parsePairFragment, stripPairFragment } from './lib/pairing';
 import {
@@ -59,6 +60,9 @@ const context = ref<DeviceContext | null>(null);
 const eventId = ref('');
 const revokedNotice = ref(false);
 const unreachable = ref(false);
+const invalidLink = ref(false);
+/** Bumped by every reset and pairing, so a pass in flight cannot write back. */
+const generation = createGeneration();
 
 const keys = ref<SigningKey[]>([]);
 const days = ref<EventDay[]>([]);
@@ -187,12 +191,18 @@ async function hydrate(): Promise<void> {
  * unsynced scans are lost by design (the console log keeps what did sync).
  */
 async function guarded(work: () => Promise<void>): Promise<void> {
-    // guardDevice hands a rejection to `handleRevoked`: wipe, then reset.
-    await guardDevice(work, handleRevoked);
+    try {
+        // guardDevice hands a rejection to `handleRevoked`: wipe, then reset.
+        await guardDevice(work, handleRevoked);
+    } catch {
+        // Callers fire this without awaiting; a failed wipe or an unexpected
+        // error must not become an unhandled rejection.
+    }
 }
 
 /** Forgets everything in memory too, so nothing of the old device is shown. */
 function resetToPairing(wasRevoked: boolean): void {
+    generation.bump();
     deviceToken.value = null;
     context.value = null;
     eventId.value = '';
@@ -223,14 +233,19 @@ function resetToPairing(wasRevoked: boolean): void {
  * notice. Later slices call this, they do not duplicate it.
  */
 const handleRevoked = async (): Promise<void> => {
-    await wipeAll();
-    resetToPairing(true);
+    try {
+        await wipeAll();
+    } finally {
+        resetToPairing(true);
+    }
 };
 
 /** Pairs with a token from the `#pair=` fragment or the paste field. */
 async function pair(token: string): Promise<void> {
+    generation.bump();
     revokedNotice.value = false;
     unreachable.value = false;
+    invalidLink.value = false;
 
     // A new pairing starts from nothing: whatever an earlier device left in
     // IndexedDB is not this device's.
@@ -256,8 +271,16 @@ async function sync(): Promise<void> {
  * (401), which `guarded()` turns into a wipe.
  */
 async function runSync(): Promise<void> {
+    const gen = generation.current();
+    const superseded = (): boolean => !generation.isCurrent(gen);
+
     try {
         const fetched = await api.value.signingKeys();
+
+        if (superseded()) {
+            return;
+        }
+
         keys.value = fetched;
         await putState('keys', fetched);
     } catch (error) {
@@ -271,6 +294,10 @@ async function runSync(): Promise<void> {
         const delta = await api.value.delta(cursor.value);
 
         for (const entry of delta.entries) {
+            if (superseded()) {
+                return;
+            }
+
             // Each kind into its own place. `entry_conditions` deliberately
             // never reaches the delta store: that store is keyed by
             // admission id, so the two would overwrite each other.
@@ -294,6 +321,10 @@ async function runSync(): Promise<void> {
             }
         }
 
+        if (superseded()) {
+            return;
+        }
+
         const nextContext: DeviceContext = {
             event: delta.event,
             checkpoint: delta.checkpoint,
@@ -310,13 +341,23 @@ async function runSync(): Promise<void> {
         eventId.value = nextContext.event.id;
         unreachable.value = false;
 
-        await putState('cursor', delta.next);
-        await putState('days', delta.days);
-        await putState('reentry_policy', delta.reentry_policy);
-        await putState('poll_seconds', delta.poll_seconds);
-        await putState('stale_after_seconds', delta.stale_after_seconds);
-        await putState('last_synced_at', lastSyncedAt.value.toISOString());
-        await putState('context', nextContext);
+        const persisted: Array<[string, unknown]> = [
+            ['cursor', delta.next],
+            ['days', delta.days],
+            ['reentry_policy', delta.reentry_policy],
+            ['poll_seconds', delta.poll_seconds],
+            ['stale_after_seconds', delta.stale_after_seconds],
+            ['last_synced_at', lastSyncedAt.value.toISOString()],
+            ['context', nextContext],
+        ];
+
+        for (const [key, value] of persisted) {
+            if (superseded()) {
+                return;
+            }
+
+            await putState(key, value);
+        }
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
             throw error;
@@ -329,11 +370,16 @@ async function runSync(): Promise<void> {
         return;
     }
 
+    if (superseded()) {
+        return;
+    }
+
     await flush();
 }
 
 /** Uploads buffered scans. The server is authoritative; this only reports. */
 async function flush(): Promise<void> {
+    const gen = generation.current();
     const buffered = await pendingScans();
 
     if (buffered.length === 0) {
@@ -352,6 +398,10 @@ async function flush(): Promise<void> {
                 conditions_checked: scan.conditions_checked ?? [],
             })),
         );
+
+        if (!generation.isCurrent(gen)) {
+            return;
+        }
 
         await markSynced(
             response.results.map((result) => result.client_scan_id),
@@ -481,6 +531,16 @@ onMounted(async () => {
 
     const fromFragment = parsePairFragment(window.location.hash);
 
+    if (
+        fromFragment === null &&
+        new URLSearchParams(window.location.hash.replace(/^#/, '')).has('pair')
+    ) {
+        // A pairing link that is cut off or mangled: say so, and do not leave
+        // it in the address bar.
+        invalidLink.value = true;
+        stripPairFragment();
+    }
+
     if (fromFragment !== null) {
         await pair(fromFragment);
     } else {
@@ -504,10 +564,10 @@ onUnmounted(() => {
             <span v-if="context" class="where">{{
                 `${context.event.name} · ${context.checkpoint.name} · ${context.device.label}`
             }}</span>
-            <span :class="['pill', stale ? 'pill-warn' : 'pill-ok']">
+            <span v-if="context" :class="['pill', stale ? 'pill-warn' : 'pill-ok']">
                 {{ stale ? $t('Signature-only (feed stale)') : $t('Synced') }}
             </span>
-            <span v-if="pendingCount > 0" class="pill pill-info">{{
+            <span v-if="context && pendingCount > 0" class="pill pill-info">{{
                 $t(':count buffered', { count: String(pendingCount) })
             }}</span>
         </header>
@@ -517,6 +577,7 @@ onUnmounted(() => {
             :connecting="deviceToken !== null && !unreachable"
             :unreachable="unreachable"
             :revoked="revokedNotice"
+            :invalid-link="invalidLink"
             @pair="pair"
             @retry="sync"
         />

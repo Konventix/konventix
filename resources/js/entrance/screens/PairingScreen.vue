@@ -16,10 +16,12 @@ import { parsePastedPairing } from '../lib/pairing';
  * `connecting` (a token is stored, the first sync has not answered) and
  * `unreachable` (that sync failed on the network).
  */
-defineProps<{
+const props = defineProps<{
     connecting: boolean;
     unreachable: boolean;
     revoked: boolean;
+    /** The address carried a `#pair=` that is not a valid code. */
+    invalidLink?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -28,7 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const pasted = ref('');
-const invalid = ref(false);
+const invalid = ref(props.invalidLink === true);
 
 function submit(): void {
     const token = parsePastedPairing(pasted.value);
