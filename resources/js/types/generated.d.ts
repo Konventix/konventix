@@ -2994,6 +2994,16 @@ declare namespace Konventix {
         }
     }
     namespace Sponsoring {
+        namespace Data {
+            export type SponsorInput = {
+                readonly name: string;
+                readonly url: string;
+                readonly logoMediaId: string;
+                readonly logoDarkMediaId: string | null;
+                readonly description: string | null;
+                readonly active: boolean;
+            };
+        }
         namespace Enums {
             export type Permission =
                 | 'sponsoring.manage-sponsors'
