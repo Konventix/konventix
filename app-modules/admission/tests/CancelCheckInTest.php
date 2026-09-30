@@ -182,6 +182,20 @@ it('is idempotent per client_cancel_id: a replay answers cancelled and writes no
     expect(app(CancelCheckIn::class)->handle($this->lane['device'], $stolen)['reason'])->toBe('not_found');
 });
 
+it('does not answer another device from a stored cancel: the replay is for the device that cancelled', function (): void {
+    $checkIn = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T10:00:00+00:00');
+    $item = cancelTestItem($checkIn, '2026-10-16T10:02:00+00:00');
+    expect(app(CancelCheckIn::class)->handle($this->lane['device'], $item)['result'])->toBe('cancelled');
+
+    $otherLane = entranceTestLane($this->lane['eventId']);
+    $answer = app(CancelCheckIn::class)->handle($otherLane['device'], $item);
+
+    // Derivation: same brand, same scan id, same cancel id, but the stored row
+    // was cancelled by the first device, so the second is refused as any
+    // entry that is not its own (other_device), not told "cancelled".
+    expect($answer)->toBe(['client_cancel_id' => $item['client_cancel_id'], 'result' => 'refused', 'reason' => 'other_device']);
+});
+
 it('answers cancelled to a retry of the same cancel id even after the row was cancelled meanwhile', function (): void {
     $checkIn = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T10:00:00+00:00');
     $item = cancelTestItem($checkIn, '2026-10-16T10:02:00+00:00');

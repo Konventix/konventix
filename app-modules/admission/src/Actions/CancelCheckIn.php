@@ -55,9 +55,16 @@ final class CancelCheckIn
                 ->first();
 
             if ($replay !== null) {
-                return $replay->client_scan_id === $scanId
+                // Only the device that cancelled hears the stored answer; a
+                // used id from another device gets the refusal it would get
+                // for any entry that is not its own.
+                if ($replay->client_scan_id !== $scanId) {
+                    return $this->answer($cancelId, CancelRefusalReason::NotFound);
+                }
+
+                return $replay->cancelled_by_device_id === $device->id
                     ? $this->answer($cancelId, null)
-                    : $this->answer($cancelId, CancelRefusalReason::NotFound);
+                    : $this->answer($cancelId, CancelRefusalReason::OtherDevice);
             }
 
             $checkIn = CheckIn::withoutBrandScope()
@@ -68,7 +75,7 @@ final class CancelCheckIn
 
             // A concurrent retry of the same cancel id waited on the lock above
             // and now finds the first one's work: that is the original answer.
-            if ($checkIn?->client_cancel_id === $cancelId) {
+            if ($checkIn?->client_cancel_id === $cancelId && $checkIn->cancelled_by_device_id === $device->id) {
                 return $this->answer($cancelId, null);
             }
 
