@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
 use Konventix\Admission\Data\EntranceDeviceContextData;
+use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Checkpoint;
@@ -17,6 +18,7 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Support\EventCrew;
 use Konventix\Admission\Support\OperatorAttribution;
 
 /**
@@ -95,6 +97,11 @@ final class EntranceController
      * overwrite the other.
      *
      * `event`, `checkpoint` and `device` tell a freshly paired tablet where it is (§5.2).
+     *
+     * `door_checks` carries the event-wide checks asked of everyone (D-ENT-05),
+     * and `crew` the current name-tag roster — the only place a device holds
+     * personal data (ADR-0033 amendment). Both are filtered to the device's
+     * own event and brand.
      */
     public function delta(Request $request): JsonResponse
     {
@@ -145,6 +152,14 @@ final class EntranceController
             'stale_after_seconds' => $profile === null
                 ? EntranceEventProfile::DEFAULT_STALE_AFTER_SECONDS
                 : $profile->staleAfterSeconds(),
+            // Slice 3: what the door asks of everybody (D-ENT-05) and who may put a
+            // name tag on (D-ENT-10). The crew list is the one place a device holds
+            // personal data — see the ADR-0033 amendment of 2026-09-30.
+            'door_checks' => array_map(
+                static fn (EventDoorCheckData $check): array => $check->toArray(),
+                EventDoorCheckData::ofProfile($profile),
+            ),
+            'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
         ]);
     }
 
