@@ -29,7 +29,6 @@ use Konventix\Admission\Events\ConsoleCheckInRecorded;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
-use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
