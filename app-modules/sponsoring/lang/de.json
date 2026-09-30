@@ -77,5 +77,6 @@
     "Website": "Website",
     "Without text, the sponsor’s own description is shown.": "Ohne Text wird die Beschreibung des Sponsors gezeigt.",
     "sponsors": "Sponsoren",
-    "{1} Chosen for :count event|[0,*] Chosen for :count events": "{1} Bei :count Veranstaltung ausgewählt|[0,*] Bei :count Veranstaltungen ausgewählt"
+    "{1} Chosen for :count event|[0,*] Chosen for :count events": "{1} Bei :count Veranstaltung ausgewählt|[0,*] Bei :count Veranstaltungen ausgewählt",
+    "{1} Shown on :count page|[0,*] Shown on :count pages": "{1} Auf :count Seite zu sehen|[0,*] Auf :count Seiten zu sehen"
 }

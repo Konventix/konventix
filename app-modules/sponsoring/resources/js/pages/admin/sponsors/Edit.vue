@@ -358,6 +358,14 @@ function destroy(): void {
                                 )
                             }}
                         </p>
+                        <p class="text-sm text-text-muted">
+                            {{
+                                transChoice(
+                                    '{1} Shown on :count page|[0,*] Shown on :count pages',
+                                    props.sponsor.pageCount,
+                                )
+                            }}
+                        </p>
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(

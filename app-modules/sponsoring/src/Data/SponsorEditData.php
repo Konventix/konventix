@@ -12,7 +12,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * The sponsor form's starting values plus what the page explains around
  * them: the saved description rendered (the preview), and how many events
- * still choose the sponsor (why "Delete" may be refused, D-SPO-05).
+ * choose the sponsor and on how many pages a block shows it (why "Delete"
+ * may be refused, D-SPO-05).
  */
 #[TypeScript]
 final class SponsorEditData extends Data
@@ -27,9 +28,10 @@ final class SponsorEditData extends Data
         public readonly ?string $descriptionHtml,
         public readonly bool $active,
         public readonly int $eventCount,
+        public readonly int $pageCount,
     ) {}
 
-    public static function ofModel(Sponsor $sponsor, int $eventCount): self
+    public static function ofModel(Sponsor $sponsor, int $eventCount, int $pageCount): self
     {
         return new self(
             id: (string) $sponsor->getKey(),
@@ -41,6 +43,7 @@ final class SponsorEditData extends Data
             descriptionHtml: SponsorMarkdown::toHtml($sponsor->description),
             active: $sponsor->active,
             eventCount: $eventCount,
+            pageCount: $pageCount,
         );
     }
 }

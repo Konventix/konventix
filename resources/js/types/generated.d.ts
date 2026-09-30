@@ -3023,6 +3023,7 @@ declare namespace Konventix {
                 readonly descriptionHtml: string | null;
                 readonly active: boolean;
                 readonly eventCount: number;
+                readonly pageCount: number;
             };
             export type SponsorInput = {
                 readonly name: string;

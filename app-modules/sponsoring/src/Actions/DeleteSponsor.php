@@ -13,9 +13,8 @@ use Konventix\Sponsoring\Support\SponsorReferences;
 
 /**
  * D-SPO-05: a sponsor goes only while nothing shows it — no event's
- * selection, no page block (once blocks can point at
- * sponsors). Otherwise the answer is "deactivate
- * it", which keeps past events intact (D-SPO-04).
+ * selection, no page block. Otherwise the answer is "deactivate it",
+ * which keeps past events intact (D-SPO-04).
  *
  * The check runs under a lock on the sponsor's row, and `SyncEventSponsors`
  * locks the sponsors it selects: a selection saved at the same moment either

@@ -129,7 +129,7 @@ final class SponsorAdminController
         $model = $this->findSponsor($sponsor);
 
         return Inertia::render('admin/sponsors/Edit', [
-            'sponsor' => SponsorEditData::ofModel($model, $references->eventCount($model))->toArray(),
+            'sponsor' => SponsorEditData::ofModel($model, $references->eventCount($model), $references->pageCount($model))->toArray(),
             'brand' => ['id' => $model->brand_id, 'name' => app(ConsoleScope::class)->brandNames()[$model->brand_id] ?? '—'],
             'brands' => [],
             'media' => $library->pickableImages($model->brand_id),
