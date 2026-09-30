@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 use Laravel\Reverb\Exceptions\InvalidApplication;
 
 /**
@@ -73,13 +74,47 @@ it('rejects unknown applications', function (): void {
     new BrandApplicationProvider()->findByKey('no-such-key');
 })->throws(InvalidApplication::class);
 
-it('lists one application per brand', function (): void {
-    // The localhost brand from TestCase::setUp() plus two more.
+it('lists one application per brand, and the operator console\'s', function (): void {
     Brand::factory()->count(2)->create();
 
     $applications = new BrandApplicationProvider()->all();
+    $operatorApp = OperatorReverbApp::fromConfig(config());
 
-    expect($applications)->toHaveCount(3)
+    // The localhost brand from TestCase::setUp() plus two more = 3 brand
+    // apps, plus the one operator app (#374) = 4.
+    expect($applications)->toHaveCount(4)
         ->and($applications->map->id()->all())
-        ->toEqualCanonicalizing(Brand::query()->pluck('id')->all());
+        ->toEqualCanonicalizing([...Brand::query()->pluck('id')->all(), $operatorApp?->id]);
 });
+
+it('answers for the operator console app by id and by key, pinned to the admin hosts only', function (): void {
+    Operator::query()->firstOrFail()->forceFill(['admin_host' => 'admin.sxlan.test'])->save();
+    Operator::factory()->create(['admin_host' => 'admin.second.test']);
+    Brand::factory()->withDomain('sxlan.test')->create();
+    $operatorApp = OperatorReverbApp::fromConfig(config());
+
+    $byKey = new BrandApplicationProvider()->findByKey((string) $operatorApp?->key);
+    $byId = new BrandApplicationProvider()->findById((string) $operatorApp?->id);
+
+    // Every operator's console host, ordered by host; no brand host, no wildcard.
+    expect($byKey->id())->toBe($operatorApp?->id)
+        ->and($byKey->secret())->toBe($operatorApp?->secret)
+        ->and($byId->key())->toBe($operatorApp?->key)
+        ->and($byKey->allowedOrigins())->toBe(['admin.second.test', 'admin.sxlan.test'])
+        ->and($byKey->allowedOrigins())->not->toContain('sxlan.test')
+        ->and($byKey->allowedOrigins())->not->toContain('*');
+});
+
+it('keeps answering brand apps by their own credentials beside the operator app', function (): void {
+    $brand = Brand::factory()->withDomain('beside.test')->create();
+
+    expect(new BrandApplicationProvider()->findByKey((string) $brand->reverb_app_key)->id())->toBe($brand->getKey());
+});
+
+it('has no operator app when there is no APP_KEY to derive it from', function (): void {
+    $operatorKey = (string) OperatorReverbApp::fromConfig(config())?->key;
+
+    config(['app.key' => '', 'reverb.operator' => ['app_id' => null, 'key' => null, 'secret' => null]]);
+
+    new BrandApplicationProvider()->findByKey($operatorKey);
+})->throws(InvalidApplication::class);
