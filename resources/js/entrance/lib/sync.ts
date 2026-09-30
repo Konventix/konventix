@@ -107,13 +107,13 @@ export class EntranceApi {
     }
 
     /**
-     * Batches are capped to match the server's own `max:500` validation —
-     * a device that has been offline for a day must chunk rather than have
-     * its whole buffer rejected.
+     * Sends what it is given: callers chunk (queue.ts BATCH_SIZE, matching
+     * the server's own `max:500` validation). Truncating here silently lost
+     * the tail of a long outage.
      */
     async submitScans(scans: ScanSubmission[]): Promise<SyncResponse> {
         const response = await this.request('POST', '/api/entrance/scans', {
-            scans: scans.slice(0, 500),
+            scans,
         });
 
         return (await response.json()) as SyncResponse;

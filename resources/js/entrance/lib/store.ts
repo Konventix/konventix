@@ -11,12 +11,14 @@
  */
 
 const DB_NAME = 'konventix-entrance';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const STORE_STATE = 'state';
 export const STORE_DELTA = 'delta';
 export const STORE_SCANS = 'scans';
 export const STORE_CONDITIONS = 'conditions';
+export const STORE_HISTORY = 'history';
+export const STORE_REJECTED = 'rejected';
 
 /**
  * One document check this admission owes at the door (ADR-0066 §6.4). The
@@ -56,6 +58,27 @@ export type BufferedScan = {
      */
     awaiting_conditions: 0 | 1;
     synced: 0 | 1;
+};
+
+/** What this device did, for offline ticket-code search and the undo strip. PII-free: ids, references, tokens. */
+export type ScanHistoryEntry = {
+    client_scan_id: string;
+    admission_id: string;
+    ticket_reference: string;
+    token: string;
+    direction: 'in' | 'out';
+    scanned_at: string;
+    accepted: boolean;
+    synced: boolean;
+};
+
+/** A scan the door admitted and the server refused (spec 5.3), shown until seen. */
+export type RejectedAfterSync = {
+    client_scan_id: string;
+    ticket_reference: string | null;
+    reason_code: string | null;
+    at: string;
+    seen: boolean;
 };
 
 let connection: Promise<IDBDatabase> | null = null;
@@ -102,6 +125,18 @@ function open(): Promise<IDBDatabase> {
             if (!db.objectStoreNames.contains(STORE_CONDITIONS)) {
                 db.createObjectStore(STORE_CONDITIONS, {
                     keyPath: 'admission_id',
+                });
+            }
+
+            if (!db.objectStoreNames.contains(STORE_HISTORY)) {
+                db.createObjectStore(STORE_HISTORY, {
+                    keyPath: 'client_scan_id',
+                });
+            }
+
+            if (!db.objectStoreNames.contains(STORE_REJECTED)) {
+                db.createObjectStore(STORE_REJECTED, {
+                    keyPath: 'client_scan_id',
                 });
             }
         };
@@ -287,6 +322,63 @@ export async function markSynced(ids: string[]): Promise<void> {
     }
 }
 
+export const putHistory = (entry: ScanHistoryEntry) =>
+    tx(STORE_HISTORY, 'readwrite', (s) => s.put(entry));
+export const getHistory = (id: string) =>
+    tx<ScanHistoryEntry | undefined>(
+        STORE_HISTORY,
+        'readonly',
+        (s) => s.get(id) as IDBRequest<ScanHistoryEntry | undefined>,
+    );
+export const allHistory = () =>
+    tx<ScanHistoryEntry[]>(
+        STORE_HISTORY,
+        'readonly',
+        (s) => s.getAll() as IDBRequest<ScanHistoryEntry[]>,
+    );
+export const deleteHistory = (id: string) =>
+    tx(STORE_HISTORY, 'readwrite', (s) => s.delete(id));
+export const getScan = (id: string) =>
+    tx<BufferedScan | undefined>(
+        STORE_SCANS,
+        'readonly',
+        (s) => s.get(id) as IDBRequest<BufferedScan | undefined>,
+    );
+export const allScans = () =>
+    tx<BufferedScan[]>(
+        STORE_SCANS,
+        'readonly',
+        (s) => s.getAll() as IDBRequest<BufferedScan[]>,
+    );
+export const deleteScan = (id: string) =>
+    tx(STORE_SCANS, 'readwrite', (s) => s.delete(id));
+export const putRejected = (entry: RejectedAfterSync) =>
+    tx(STORE_REJECTED, 'readwrite', (s) => s.put(entry));
+export const allRejected = () =>
+    tx<RejectedAfterSync[]>(
+        STORE_REJECTED,
+        'readonly',
+        (s) => s.getAll() as IDBRequest<RejectedAfterSync[]>,
+    );
+
+export async function markHistorySynced(ids: string[]): Promise<void> {
+    for (const id of ids) {
+        const existing = await getHistory(id);
+
+        if (existing !== undefined) {
+            await putHistory({ ...existing, synced: true });
+        }
+    }
+}
+
+export async function markAllRejectedSeen(): Promise<void> {
+    for (const entry of await allRejected()) {
+        if (!entry.seen) {
+            await putRejected({ ...entry, seen: true });
+        }
+    }
+}
+
 const KEY_DEVICE_TOKEN = 'device_token';
 const LEGACY_TOKEN_KEY = 'entrance.device_token';
 const LEGACY_EVENT_KEY = 'entrance.event_id';
@@ -347,6 +439,9 @@ export async function setDeviceToken(token: string): Promise<void> {
  */
 export async function wipeAll(): Promise<void> {
     const db = await open();
+    // Every store the database has, not a hand-kept list: a store added by a
+    // later version must never survive a 401 (history and rejected did not
+    // exist when this was first written).
     const names = Array.from(db.objectStoreNames);
 
     if (names.length > 0) {
