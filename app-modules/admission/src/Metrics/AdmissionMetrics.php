@@ -77,6 +77,16 @@ final class AdmissionMetrics
                 'Check-ins and check-outs written from the operator console, by outcome.',
                 ['brand', 'outcome'],
             ),
+            // #328 / D-ENT-06: door check-ins undone within five minutes.
+            // Recorded by Listeners\Metrics\RecordCheckInCancelledMetrics off
+            // AdmissionCheckInCancelled. A rising count at one gate is a
+            // scanner reading the wrong thing or staff scanning twice.
+            new MetricDefinition(
+                'admission_check_ins_cancelled_total',
+                MetricKind::Counter,
+                'Door check-ins undone by the device that made them.',
+                ['brand'],
+            ),
         ];
     }
 }

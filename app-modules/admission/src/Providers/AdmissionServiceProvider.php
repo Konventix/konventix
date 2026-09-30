@@ -38,6 +38,7 @@ use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
 use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
+use Konventix\Admission\Listeners\Metrics\RecordCheckInCancelledMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordConsoleCheckInMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
@@ -379,8 +380,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
         // ADR-0059, #329: check-ins written from the operator console, by
         // outcome. The audit entry off the same event is Compliance's own
-        // wildcard subscriber (ConsoleCheckInRecorded is an AuditableEvent).
+        // wildcard subscriber (ConsoleCheckInRecorded and, for the #328 undo,
+        // AdmissionCheckInCancelled are AuditableEvents).
         Event::listen(ConsoleCheckInRecorded::class, RecordConsoleCheckInMetrics::class);
+        Event::listen(AdmissionCheckInCancelled::class, RecordCheckInCancelledMetrics::class);
 
         // Admission's own metric (ADR-0059, design doc §9): the one
         // rejection reason among CheckInRejected's nine that answers

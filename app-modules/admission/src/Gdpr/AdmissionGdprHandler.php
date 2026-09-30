@@ -57,7 +57,8 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * name that tag showed. Exported with the crew member's data (ids and facts,
  * not the guest), and both columns are nulled on deletion in both modes; the
  * rows stay. A free-text label with no user id names nobody this module can
- * identify, so it is kept.
+ * identify, so it is kept. The crew member who undid a check-in (#328,
+ * `cancelled_by_operator_*`) is exported and forgotten the same way.
  *
  * Both methods are idempotent.
  */
@@ -173,6 +174,19 @@ final class AdmissionGdprHandler implements GdprHandler
             // the operator at a door device. Ids and facts only — the guest
             // is not this subject.
             'operated_check_ins' => $this->checkInFacts('operator_user_id', $subjectId),
+            // Check-ins this person undid at a door device (#328, D-ENT-06).
+            // Ids and facts only.
+            'cancelled_check_ins' => CheckIn::withoutBrandScope()
+                ->where('cancelled_by_operator_user_id', $subjectId)
+                ->orderBy('cancelled_at')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (CheckIn $checkIn): array => [
+                    'id' => $checkIn->getKey(),
+                    'admission_id' => $checkIn->admission_id,
+                    'cancelled_at' => $checkIn->cancelled_at?->toIso8601String(),
+                ])
+                ->all(),
         ];
     }
 
@@ -225,13 +239,19 @@ final class AdmissionGdprHandler implements GdprHandler
         CheckIn::withoutBrandScope()
             ->where('operator_user_id', $subjectId)
             ->update(['operator_user_id' => null, 'operator_label' => null]);
+
+        // Both modes (#328, D-ENT-06): the same for the crew member who undid
+        // a check-in; the row stays cancelled, it only forgets who.
+        CheckIn::withoutBrandScope()
+            ->where('cancelled_by_operator_user_id', $subjectId)
+            ->update(['cancelled_by_operator_user_id' => null, 'cancelled_by_operator_label' => null]);
     }
 
     /**
      * The check-ins a person is named on through one of the operator columns,
      * as ids and facts only — the guest on the other end is not the subject.
      *
-     * @return list<array{id: string, admission_id: string, direction: string, result: string, scanned_at: string}>
+     * @return array<int, array<string, mixed>>
      */
     private function checkInFacts(string $column, string $subjectId): array
     {

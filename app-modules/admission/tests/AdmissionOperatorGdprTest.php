@@ -52,3 +52,36 @@ it('nulls both operator columns of the erased person, in both modes, and keeps e
         ->and($theirs->fresh()->operator_user_id)->toBe($otherId)
         ->and($typed->fresh()->operator_label)->toBe('Kim from the bar');
 })->with([DeletionMode::Anonymize, DeletionMode::Erase]);
+
+it('exports the check-ins a person undid, beside the ones they operated', function (): void {
+    $this->withBrand();
+    $operatorId = (string) Str::ulid();
+
+    $undone = CheckIn::factory()->create(['cancelled_by_operator_user_id' => $operatorId, 'cancelled_at' => now()]);
+    CheckIn::factory()->create(['cancelled_by_operator_user_id' => (string) Str::ulid(), 'cancelled_at' => now()]);
+
+    $export = (new AdmissionGdprHandler)->exportFor(SubjectRef::forUser($operatorId));
+
+    // Derivation: one row was undone by this person; the other user's undo is not theirs.
+    expect($export['cancelled_check_ins'])->toBe([
+        ['id' => $undone->id, 'admission_id' => $undone->admission_id, 'cancelled_at' => $undone->fresh()->cancelled_at->toIso8601String()],
+    ]);
+});
+
+it('nulls both cancelling-operator columns of the erased person, in both modes, and keeps every row', function (DeletionMode $mode): void {
+    $this->withBrand();
+    $operatorId = (string) Str::ulid();
+    $otherId = (string) Str::ulid();
+
+    $mine = CheckIn::factory()->create(['cancelled_by_operator_user_id' => $operatorId, 'cancelled_by_operator_label' => 'Kim', 'cancelled_at' => now()]);
+    $theirs = CheckIn::factory()->create(['cancelled_by_operator_user_id' => $otherId, 'cancelled_at' => now()]);
+
+    (new AdmissionGdprHandler)->delete(SubjectRef::forUser($operatorId), $mode);
+
+    // Derivation: both rows survive; only the erased person's row loses id and label, and it stays cancelled.
+    expect(CheckIn::query()->count())->toBe(2)
+        ->and($mine->fresh()->cancelled_by_operator_user_id)->toBeNull()
+        ->and($mine->fresh()->cancelled_by_operator_label)->toBeNull()
+        ->and($mine->fresh()->cancelled_at)->not->toBeNull()
+        ->and($theirs->fresh()->cancelled_by_operator_user_id)->toBe($otherId);
+})->with([DeletionMode::Anonymize, DeletionMode::Erase]);
