@@ -16,10 +16,14 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Sponsoring\Data\PublicSponsorData;
 use Konventix\Sponsoring\Data\SponsorsCardData;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Hub\SponsorsCard;
 use Konventix\Sponsoring\Listeners\ProjectEventSummary;
+use Konventix\Sponsoring\Queries\VisibleSponsors;
+use Konventix\Sponsoring\Support\PublicSponsors;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -114,5 +118,28 @@ class SponsoringServiceProvider extends ModuleServiceProvider
             payload: static fn (ActiveEventData $event, Authenticatable $user): ?SponsorsCardData => app(SponsorsCard::class)($event, $user),
             order: 90,
         ));
+    }
+
+    /**
+     * The Sponsors section on the public event page (event sponsors design
+     * §5 "Event page"), below the offers, the calendar link and the crew.
+     * Props are resolved by a closure at render time so the logos are in the
+     * first paint; `SlotRegistry::for()` runs it only where `sponsoring` is
+     * on (ADR-0003 point 3). An empty list renders nothing.
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.landing',
+            module: 'sponsoring',
+            component: 'sponsoring/EventSponsorsSection',
+            props: static fn (array $context): array => [
+                'sponsors' => array_map(
+                    static fn (PublicSponsorData $sponsor): array => $sponsor->toArray(),
+                    app(PublicSponsors::class)->of(app(VisibleSponsors::class)->forEvent((string) $context['eventId'], now())),
+                ),
+            ],
+            order: 90,
+        );
     }
 }
