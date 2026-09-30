@@ -27,8 +27,21 @@ export function logAnswers(row: LogRow): string[] {
         const name =
             answer.label ?? `${trans('Removed check')} (${answer.key})`;
 
-        return `${name}${answer.source === 'event' ? ' *' : ''}: ${answer.outcome}`;
+        return `${name}${answer.source === 'event' ? ' *' : ''}: ${trans(answer.outcome === 'confirmed' ? 'Confirmed' : 'Refused')}`;
     });
+}
+
+/** Time only, or date and time when the undo fell on another local day than the scan. */
+function cancelledFormat(
+    row: LogRow,
+    timezone: string,
+): Intl.DateTimeFormatOptions {
+    const day = (value: string | null) =>
+        formatDateTime(value, { dateStyle: 'short', timeZone: timezone });
+
+    return day(row.cancelledAt) === day(row.scannedAt)
+        ? { timeStyle: 'short', timeZone: timezone }
+        : { dateStyle: 'short', timeStyle: 'short', timeZone: timezone };
 }
 
 const resultClasses: Record<string, string> = {
@@ -73,7 +86,7 @@ export function logColumns(timezone: string): ColumnDef<LogRow>[] {
                     h(
                         'span',
                         {
-                            class: `inline-flex w-fit rounded px-2 py-0.5 text-xs font-medium ${resultClasses[row.original.result]}`,
+                            class: `inline-flex w-fit rounded px-2 py-0.5 text-xs font-medium ${resultClasses[row.original.result] ?? 'bg-subtle text-text'}`,
                         },
                         `${row.original.direction === 'out' ? trans('Out') : trans('In')} · ${row.original.result === 'accepted' ? trans('Accepted') : trans('Rejected')}`,
                     ),

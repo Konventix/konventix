@@ -61,7 +61,7 @@ describe('log cells', () => {
 
         expect(logAnswers(row({ answers }))).toEqual([
             'Student ID: confirmed',
-            'Wristband *: refused',
+            'Wristband *: Refused',
         ]);
     });
 
@@ -76,7 +76,7 @@ describe('log cells', () => {
         ];
 
         expect(logAnswers(row({ answers }))).toEqual([
-            'Removed check (wristband) *: refused',
+            'Removed check (wristband) *: Refused',
         ]);
     });
 });

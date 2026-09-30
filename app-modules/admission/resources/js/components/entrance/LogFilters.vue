@@ -104,7 +104,10 @@ const typed = (name: string, value: string | number | null): void =>
                 type="datetime-local"
                 class="w-52"
                 :model-value="filters.from ?? ''"
-                @update:model-value="(value) => typed('from', value)"
+                @change="
+                    (event: Event) =>
+                        typed('from', (event.target as HTMLInputElement).value)
+                "
             />
         </div>
 
@@ -117,7 +120,10 @@ const typed = (name: string, value: string | number | null): void =>
                 type="datetime-local"
                 class="w-52"
                 :model-value="filters.to ?? ''"
-                @update:model-value="(value) => typed('to', value)"
+                @change="
+                    (event: Event) =>
+                        typed('to', (event.target as HTMLInputElement).value)
+                "
             />
         </div>
 
