@@ -204,7 +204,11 @@ export function putState<T>(key: string, value: T): Promise<IDBValidKey> {
 
 /** Removes one state key; used to take back a write that lost a race with a wipe. */
 export function deleteState(key: string): Promise<undefined> {
-    return tx<undefined>(STORE_STATE, 'readwrite', (s) => s.delete(key) as IDBRequest<undefined>);
+    return tx<undefined>(
+        STORE_STATE,
+        'readwrite',
+        (s) => s.delete(key) as IDBRequest<undefined>,
+    );
 }
 
 export function getState<T>(key: string): Promise<T | undefined> {

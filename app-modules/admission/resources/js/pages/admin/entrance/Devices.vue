@@ -23,7 +23,11 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import { formatDateTime, toInstant, toLocalDateTimeInput } from '@/lib/datetime';
+import {
+    formatDateTime,
+    toInstant,
+    toLocalDateTimeInput,
+} from '@/lib/datetime';
 import { revoke, store } from '@/routes/admin/events/entrance/devices';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
@@ -181,7 +185,9 @@ function statusLabel(status: Row['status']): string {
                         <th scope="col" class="px-3 py-2">
                             {{ $t('Checkpoint') }}
                         </th>
-                        <th scope="col" class="px-3 py-2">{{ $t('Status') }}</th>
+                        <th scope="col" class="px-3 py-2">
+                            {{ $t('Status') }}
+                        </th>
                         <th scope="col" class="px-3 py-2">
                             {{ $t('Last seen') }}
                         </th>
@@ -208,7 +214,9 @@ function statusLabel(status: Row['status']): string {
                         <th scope="row" class="px-3 py-2 font-medium">
                             {{ row.label }}
                         </th>
-                        <td class="px-3 py-2">{{ row.checkpointName ?? '—' }}</td>
+                        <td class="px-3 py-2">
+                            {{ row.checkpointName ?? '—' }}
+                        </td>
                         <td class="px-3 py-2" :class="statusClass(row.status)">
                             {{ statusLabel(row.status) }}
                         </td>
@@ -226,7 +234,9 @@ function statusLabel(status: Row['status']): string {
                                     : formatDateTime(row.expiresAt)
                             }}
                         </td>
-                        <td class="px-3 py-2">{{ row.createdByName ?? '—' }}</td>
+                        <td class="px-3 py-2">
+                            {{ row.createdByName ?? '—' }}
+                        </td>
                         <td class="px-3 py-2">
                             {{ formatDateTime(row.createdAt) }}
                         </td>
@@ -363,11 +373,17 @@ function statusLabel(status: Row['status']): string {
                     v-if="issued.qrSvg"
                     class="mx-auto w-64 max-w-full rounded-lg bg-surface p-2 [&>svg]:size-full"
                     role="img"
-                    :aria-label="$t('Pairing code for :device', { device: issued.label })"
+                    :aria-label="
+                        $t('Pairing code for :device', { device: issued.label })
+                    "
                     data-test="pairing-qr"
                     v-html="issued.qrSvg"
                 />
-                <p v-else class="text-sm text-text-muted" data-test="pairing-no-host">
+                <p
+                    v-else
+                    class="text-sm text-text-muted"
+                    data-test="pairing-no-host"
+                >
                     {{
                         $t(
                             'This brand has no domain yet, so there is no pairing link. Paste the device code into the door app instead.',

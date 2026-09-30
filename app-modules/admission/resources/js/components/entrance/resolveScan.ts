@@ -50,7 +50,8 @@ export async function resolveScan(
 
     const request = options.fetch ?? fetch;
     const xsrf = xsrfToken(
-        options.cookie ?? (typeof document === 'undefined' ? '' : document.cookie),
+        options.cookie ??
+            (typeof document === 'undefined' ? '' : document.cookie),
     );
 
     try {
@@ -67,12 +68,28 @@ export async function resolveScan(
         });
         const body = (await response.json()) as Record<string, unknown>;
 
-        if (response.ok && typeof body.admission_id === 'string' && typeof body.reference === 'string') {
-            return { kind: 'admission', admissionId: body.admission_id, reference: body.reference };
+        if (
+            response.ok &&
+            typeof body.admission_id === 'string' &&
+            typeof body.reference === 'string'
+        ) {
+            return {
+                kind: 'admission',
+                admissionId: body.admission_id,
+                reference: body.reference,
+            };
         }
 
-        if (response.status === 422 && typeof body.reason === 'string' && typeof body.message === 'string') {
-            return { kind: 'refused', reason: body.reason, message: body.message };
+        if (
+            response.status === 422 &&
+            typeof body.reason === 'string' &&
+            typeof body.message === 'string'
+        ) {
+            return {
+                kind: 'refused',
+                reason: body.reason,
+                message: body.message,
+            };
         }
     } catch {
         // Fall through: an unreachable server is an error to show, not to throw.

@@ -121,7 +121,10 @@ function confirmDelete(): void {
         </p>
 
         <div v-else class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm" data-test="checkpoints-table">
+            <table
+                class="w-full text-left text-sm"
+                data-test="checkpoints-table"
+            >
                 <thead class="bg-subtle text-text-muted">
                     <tr>
                         <th scope="col" class="px-3 py-2">{{ $t('Name') }}</th>
@@ -249,7 +252,9 @@ function confirmDelete(): void {
                     </DialogDescription>
                 </DialogHeader>
                 <InputError
-                    :message="(deleteForm.errors as Record<string, string>).checkpoint"
+                    :message="
+                        (deleteForm.errors as Record<string, string>).checkpoint
+                    "
                 />
                 <div class="flex items-center gap-3">
                     <Button

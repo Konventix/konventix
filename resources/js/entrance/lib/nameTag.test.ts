@@ -1,14 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { LABEL_MAX, crewTag, filterCrew, freeTextTag, isStale, isValidTag, operatorFields, withOperator } from './nameTag';
+import {
+    LABEL_MAX,
+    crewTag,
+    filterCrew,
+    freeTextTag,
+    isStale,
+    isValidTag,
+    operatorFields,
+    withOperator,
+} from './nameTag';
 import type { CrewMember } from './nameTag';
 
-const kim: CrewMember = { user_id: '01j0000000000000000000kim1', display_name: 'Kim Kraft' };
-const adam: CrewMember = { user_id: '01j00000000000000000adam1', display_name: 'Adam Aal' };
-const zoe: CrewMember = { user_id: '01j00000000000000000zoe01', display_name: 'Zoë Zander' };
+const kim: CrewMember = {
+    user_id: '01j0000000000000000000kim1',
+    display_name: 'Kim Kraft',
+};
+const adam: CrewMember = {
+    user_id: '01j00000000000000000adam1',
+    display_name: 'Adam Aal',
+};
+const zoe: CrewMember = {
+    user_id: '01j00000000000000000zoe01',
+    display_name: 'Zoë Zander',
+};
 const crew = [adam, kim, zoe];
 
 describe('filterCrew', () => {
-    it('returns everybody, in the server\'s order, for an empty query', () => {
+    it("returns everybody, in the server's order, for an empty query", () => {
         expect(filterCrew(crew, '')).toEqual(crew);
         expect(filterCrew(crew, '   ')).toEqual(crew);
     });
@@ -27,7 +45,10 @@ describe('filterCrew', () => {
     });
 
     it('finds a German name with and without the umlaut', () => {
-        const mueller: CrewMember = { user_id: '01j000000000000000mueller1', display_name: 'Müller' };
+        const mueller: CrewMember = {
+            user_id: '01j000000000000000mueller1',
+            display_name: 'Müller',
+        };
 
         expect(filterCrew([mueller, kim], 'mul')).toEqual([mueller]);
         expect(filterCrew([mueller, kim], 'mül')).toEqual([mueller]);
@@ -40,7 +61,10 @@ describe('filterCrew', () => {
 
 describe('freeTextTag', () => {
     it('trims and collapses whitespace', () => {
-        expect(freeTextTag('  Kim   from the  bar ')).toEqual({ user_id: null, label: 'Kim from the bar' });
+        expect(freeTextTag('  Kim   from the  bar ')).toEqual({
+            user_id: null,
+            label: 'Kim from the bar',
+        });
     });
 
     it('is nothing for blank input', () => {
@@ -49,18 +73,26 @@ describe('freeTextTag', () => {
     });
 
     it('cuts at 60 characters, counting code points like the server does', () => {
-        expect(Array.from(freeTextTag('x'.repeat(80))?.label ?? '')).toHaveLength(LABEL_MAX);
-        expect(Array.from(freeTextTag('😀'.repeat(80))?.label ?? '')).toHaveLength(LABEL_MAX);
+        expect(
+            Array.from(freeTextTag('x'.repeat(80))?.label ?? ''),
+        ).toHaveLength(LABEL_MAX);
+        expect(
+            Array.from(freeTextTag('😀'.repeat(80))?.label ?? ''),
+        ).toHaveLength(LABEL_MAX);
     });
 });
 
 describe('operatorFields', () => {
     it('uploads a crew member as the user id alone, never the name', () => {
-        expect(operatorFields(crewTag(kim))).toEqual({ operator_user_id: '01j0000000000000000000kim1' });
+        expect(operatorFields(crewTag(kim))).toEqual({
+            operator_user_id: '01j0000000000000000000kim1',
+        });
     });
 
     it('uploads free text as the label alone', () => {
-        expect(operatorFields(freeTextTag('Kim from the bar'))).toEqual({ operator_label: 'Kim from the bar' });
+        expect(operatorFields(freeTextTag('Kim from the bar'))).toEqual({
+            operator_label: 'Kim from the bar',
+        });
     });
 
     it('uploads nothing without a name tag', () => {
@@ -70,7 +102,11 @@ describe('operatorFields', () => {
     it('is merged into a scan without disturbing it', () => {
         const scan = { client_scan_id: 's1', direction: 'in' as const };
 
-        expect(withOperator(scan, crewTag(adam))).toEqual({ client_scan_id: 's1', direction: 'in', operator_user_id: adam.user_id });
+        expect(withOperator(scan, crewTag(adam))).toEqual({
+            client_scan_id: 's1',
+            direction: 'in',
+            operator_user_id: adam.user_id,
+        });
         expect(withOperator(scan, null)).toEqual(scan);
     });
 });
@@ -87,7 +123,9 @@ describe('isValidTag', () => {
         expect(isValidTag({})).toBe(false);
         expect(isValidTag({ user_id: null, label: '' })).toBe(false);
         expect(isValidTag({ user_id: 7, label: 'Kim' })).toBe(false);
-        expect(isValidTag({ user_id: null, label: 'x'.repeat(LABEL_MAX + 1) })).toBe(false);
+        expect(
+            isValidTag({ user_id: null, label: 'x'.repeat(LABEL_MAX + 1) }),
+        ).toBe(false);
     });
 
     it('rejects an empty user id (it would upload as a crew member nobody is)', () => {
@@ -120,8 +158,11 @@ describe('isStale', () => {
 });
 
 describe('operatorFields label cap', () => {
-    it('applies the queue\'s code-point cap to a stored free-text label', () => {
-        const fields = operatorFields({ user_id: null, label: '😀'.repeat(80) });
+    it("applies the queue's code-point cap to a stored free-text label", () => {
+        const fields = operatorFields({
+            user_id: null,
+            label: '😀'.repeat(80),
+        });
 
         expect(Array.from(fields.operator_label ?? '')).toHaveLength(LABEL_MAX);
     });

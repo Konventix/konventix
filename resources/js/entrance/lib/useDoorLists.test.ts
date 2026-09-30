@@ -16,7 +16,11 @@ vi.mock('./store', async (importOriginal) => ({
 }));
 
 const kim: CrewMember = { user_id: 'u-kim', display_name: 'Kim Kraft' };
-const wristband = { key: 'wb', label: 'Wristband', scope: 'first_entry' as const };
+const wristband = {
+    key: 'wb',
+    label: 'Wristband',
+    scope: 'first_entry' as const,
+};
 
 /** A session that only records what the lists register, and runs it on demand. */
 function stubSession() {
@@ -24,7 +28,9 @@ function stubSession() {
     const handlers = {
         reset: [] as Array<() => void>,
         hydrate: [] as Array<() => Promise<void>>,
-        entry: [] as Array<(e: { kind: string; admission_id: string }) => Promise<void>>,
+        entry: [] as Array<
+            (e: { kind: string; admission_id: string }) => Promise<void>
+        >,
         delta: [] as Array<
             (d: unknown, superseded: () => boolean) => Promise<void>
         >,
@@ -58,7 +64,11 @@ describe('useDoorLists hydrate', () => {
     it('reads crew, checks, a valid tag and the checked-in feed', async () => {
         const { session, handlers } = stubSession();
         const lists = useDoorLists(session);
-        storedState({ crew: [kim], door_checks: [wristband], name_tag: crewTag(kim) });
+        storedState({
+            crew: [kim],
+            door_checks: [wristband],
+            name_tag: crewTag(kim),
+        });
         vi.mocked(store.allDeltaEntries).mockResolvedValue([
             { admission_id: 'a1', kind: 'checked_in' },
             { admission_id: 'a2', kind: 'revoked' },
@@ -101,7 +111,10 @@ describe('useDoorLists onDelta', () => {
         const { session, handlers } = stubSession();
         const lists = useDoorLists(session);
 
-        await handlers.delta[0]({ crew: [kim], door_checks: [wristband] }, () => false);
+        await handlers.delta[0](
+            { crew: [kim], door_checks: [wristband] },
+            () => false,
+        );
 
         expect(lists.crew.value).toEqual([kim]);
         expect(lists.eventChecks.value).toEqual([wristband]);
@@ -124,7 +137,10 @@ describe('useDoorLists onDelta', () => {
         const { session, handlers } = stubSession();
         const lists = useDoorLists(session);
 
-        await handlers.delta[0]({ crew: [kim], door_checks: [wristband] }, () => true);
+        await handlers.delta[0](
+            { crew: [kim], door_checks: [wristband] },
+            () => true,
+        );
 
         expect(lists.crew.value).toEqual([]);
         expect(lists.eventChecks.value).toEqual([]);
@@ -184,7 +200,10 @@ describe('useDoorLists name tag', () => {
         const { session, handlers } = stubSession();
         const lists = useDoorLists(session);
 
-        await handlers.delta[0]({ crew: [kim], door_checks: [wristband] }, () => false);
+        await handlers.delta[0](
+            { crew: [kim], door_checks: [wristband] },
+            () => false,
+        );
         await lists.confirmNameTag(crewTag(kim));
         handlers.reset[0]();
 

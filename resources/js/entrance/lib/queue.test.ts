@@ -367,18 +367,32 @@ describe('releaseOrphanedAwaiting', () => {
 describe('operator name tag', () => {
     it('uploads the operator stored with the scan, and only the field that is set', async () => {
         const { port } = memoryPort([
-            scan('crew', '2026-09-30T10:00:01Z', { operator_user_id: '01j0000000000000000000kim1', operator_label: null }),
-            scan('typed', '2026-09-30T10:00:02Z', { operator_user_id: null, operator_label: 'Kim from the bar' }),
+            scan('crew', '2026-09-30T10:00:01Z', {
+                operator_user_id: '01j0000000000000000000kim1',
+                operator_label: null,
+            }),
+            scan('typed', '2026-09-30T10:00:02Z', {
+                operator_user_id: null,
+                operator_label: 'Kim from the bar',
+            }),
             scan('none', '2026-09-30T10:00:03Z'),
         ]);
         const { api, submitScans } = apiAnswering((ids) => ids.map(accepted));
 
         await flush(api, port);
 
-        const sent = submitScans.mock.calls[0][0] as Array<Record<string, unknown>>;
-        expect(sent[0]).toMatchObject({ client_scan_id: 'crew', operator_user_id: '01j0000000000000000000kim1' });
+        const sent = submitScans.mock.calls[0][0] as Array<
+            Record<string, unknown>
+        >;
+        expect(sent[0]).toMatchObject({
+            client_scan_id: 'crew',
+            operator_user_id: '01j0000000000000000000kim1',
+        });
         expect(sent[0]).not.toHaveProperty('operator_label');
-        expect(sent[1]).toMatchObject({ client_scan_id: 'typed', operator_label: 'Kim from the bar' });
+        expect(sent[1]).toMatchObject({
+            client_scan_id: 'typed',
+            operator_label: 'Kim from the bar',
+        });
         expect(sent[1]).not.toHaveProperty('operator_user_id');
         expect(sent[2]).not.toHaveProperty('operator_user_id');
         expect(sent[2]).not.toHaveProperty('operator_label');
@@ -388,11 +402,21 @@ describe('operator name tag', () => {
         const { port, rows } = memoryPort([]);
 
         await enqueue(
-            { type: 'scan', client_scan_id: 's1', token: 't', scanned_at: '2026-09-30T10:00:00Z', direction: 'in', conditions_checked: [], operator_user_id: '01j0000000000000000000kim1' },
+            {
+                type: 'scan',
+                client_scan_id: 's1',
+                token: 't',
+                scanned_at: '2026-09-30T10:00:00Z',
+                direction: 'in',
+                conditions_checked: [],
+                operator_user_id: '01j0000000000000000000kim1',
+            },
             port,
         );
 
-        expect(rows.get('s1')).toMatchObject({ operator_user_id: '01j0000000000000000000kim1' });
+        expect(rows.get('s1')).toMatchObject({
+            operator_user_id: '01j0000000000000000000kim1',
+        });
         expect(rows.get('s1')).not.toHaveProperty('operator_label');
     });
 });
@@ -400,10 +424,26 @@ describe('operator name tag', () => {
 describe('operator label cap', () => {
     it('trims and caps the label to 60 characters before it is stored, and drops a blank one', async () => {
         const { port, rows } = memoryPort([]);
-        const base = { type: 'scan' as const, token: 't', scanned_at: '2026-09-30T10:00:00Z', direction: 'in' as const, conditions_checked: [] };
+        const base = {
+            type: 'scan' as const,
+            token: 't',
+            scanned_at: '2026-09-30T10:00:00Z',
+            direction: 'in' as const,
+            conditions_checked: [],
+        };
 
-        await enqueue({ ...base, client_scan_id: 'long', operator_label: `  ${'x'.repeat(80)}  ` }, port);
-        await enqueue({ ...base, client_scan_id: 'blank', operator_label: '   ' }, port);
+        await enqueue(
+            {
+                ...base,
+                client_scan_id: 'long',
+                operator_label: `  ${'x'.repeat(80)}  `,
+            },
+            port,
+        );
+        await enqueue(
+            { ...base, client_scan_id: 'blank', operator_label: '   ' },
+            port,
+        );
 
         expect(rows.get('long')?.operator_label).toBe('x'.repeat(60));
         expect(rows.get('blank')).not.toHaveProperty('operator_label');
@@ -411,10 +451,26 @@ describe('operator label cap', () => {
 
     it('caps by code points, never leaving half an emoji', async () => {
         const { port, rows } = memoryPort([]);
-        const base = { type: 'scan' as const, token: 't', scanned_at: '2026-09-30T10:00:00Z', direction: 'in' as const, conditions_checked: [] };
+        const base = {
+            type: 'scan' as const,
+            token: 't',
+            scanned_at: '2026-09-30T10:00:00Z',
+            direction: 'in' as const,
+            conditions_checked: [],
+        };
 
-        await enqueue({ ...base, client_scan_id: 'emoji', operator_label: `${'x'.repeat(59)}😀😀` }, port);
-        await enqueue({ ...base, client_scan_id: 'uml', operator_label: 'ä'.repeat(70) }, port);
+        await enqueue(
+            {
+                ...base,
+                client_scan_id: 'emoji',
+                operator_label: `${'x'.repeat(59)}😀😀`,
+            },
+            port,
+        );
+        await enqueue(
+            { ...base, client_scan_id: 'uml', operator_label: 'ä'.repeat(70) },
+            port,
+        );
 
         const emoji = rows.get('emoji')?.operator_label as string;
         expect(Array.from(emoji)).toHaveLength(60);

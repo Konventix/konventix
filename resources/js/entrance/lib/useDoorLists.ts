@@ -125,7 +125,13 @@ export function useDoorLists(session: DoorSession) {
 
         // A wipe or re-pairing during the write empties the tag (`onReset`) and
         // takes the stored copy back; the next pairing asks again.
-        if (!(await persist('name_tag', tag, () => !session.generation.isCurrent(gen)))) {
+        if (
+            !(await persist(
+                'name_tag',
+                tag,
+                () => !session.generation.isCurrent(gen),
+            ))
+        ) {
             nameTag.value = null;
         }
     }

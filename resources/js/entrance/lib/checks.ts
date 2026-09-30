@@ -54,7 +54,12 @@ export function owedChecks(
             continue;
         }
 
-        owed.push({ key: check.key, label: check.label, hint: null, source: 'event' });
+        owed.push({
+            key: check.key,
+            label: check.label,
+            hint: null,
+            source: 'event',
+        });
     }
 
     return owed;

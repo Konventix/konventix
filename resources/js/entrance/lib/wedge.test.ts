@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createFieldBurstGuard, createOverlayKeyBuffer, shouldRefocusWedge } from './wedge';
+import {
+    createFieldBurstGuard,
+    createOverlayKeyBuffer,
+    shouldRefocusWedge,
+} from './wedge';
 
 describe('shouldRefocusWedge', () => {
     it('refocuses when focus went nowhere', () => {
@@ -206,6 +210,8 @@ describe('createFieldBurstGuard', () => {
         const field = { value: '' };
         const end = type(guard, 'abc', 0, field);
 
-        expect(guard.push('Enter', end, { query: field.value }).consumed).toBe(false);
+        expect(guard.push('Enter', end, { query: field.value }).consumed).toBe(
+            false,
+        );
     });
 });
