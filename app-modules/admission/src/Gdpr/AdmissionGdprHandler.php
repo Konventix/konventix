@@ -165,6 +165,9 @@ final class AdmissionGdprHandler implements GdprHandler
                     'reason_code' => $checkIn->reason_code,
                     'scanned_at' => $checkIn->scanned_at->toIso8601String(),
                     'conditions_checked' => $checkIn->conditions_checked,
+                    // An undone check-in must not read as an admission. The
+                    // cancelling device and operator are other people's data.
+                    'cancelled_at' => $checkIn->cancelled_at?->toIso8601String(),
                 ])
                 ->all(),
             // Check-ins this person wrote as an operator (#329 §6): ids and
