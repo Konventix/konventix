@@ -20,6 +20,7 @@ final class EntranceTabs
 {
     /** @var array<string, Permission> */
     private const array TABS = [
+        'check-in' => Permission::CheckInAttendees,
         'devices' => Permission::ManageCheckpoints,
         'checkpoints' => Permission::ManageCheckpoints,
         'door-checks' => Permission::ManageCheckpoints,

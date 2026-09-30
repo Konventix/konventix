@@ -757,13 +757,13 @@ function dryRunConsoleRedirectAllowed(): array
  * first tab the user may open, so the walk asserts the redirect target
  * instead of a 200. The tabs themselves are walked as ordinary screens.
  * `EntranceConsoleController::index` (#328) sends the operator admin, who
- * holds every capability, to the devices tab.
+ * holds every capability, to the check-in tab.
  *
  * @return array<string, string> route name => route name redirected to
  */
 function dryRunConsoleRedirectTargets(): array
 {
-    return ['admin.events.entrance.index' => 'admin.events.entrance.devices'];
+    return ['admin.events.entrance.index' => 'admin.events.entrance.check-in'];
 }
 
 /**

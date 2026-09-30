@@ -15,6 +15,7 @@ use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
+use Konventix\Admission\Http\Controllers\Admin\EntranceCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
@@ -50,6 +51,14 @@ Route::post('/tickets/{admission}/check-out', [ConsoleCheckInController::class, 
 // the first tab they may see; every tab is its own route below it.
 Route::get('/events/{event}/entrance', [EntranceConsoleController::class, 'index'])
     ->name('admin.events.entrance.index');
+
+// Einlass → Check-in (#328, spec §4.1): the desk fallback. The lookup spends
+// the same per-user budget as the writes it leads to.
+Route::get('/events/{event}/entrance/check-in', [EntranceCheckInController::class, 'show'])
+    ->name('admin.events.entrance.check-in');
+Route::post('/events/{event}/entrance/check-in/resolve', [EntranceCheckInController::class, 'resolve'])
+    ->middleware('throttle:admission-console-check-in')
+    ->name('admin.events.entrance.check-in.resolve');
 
 // Einlass → Devices (entrance PWA design §4.2): needs
 // `admission.manage-checkpoints`. The pairing token is shown once, through
