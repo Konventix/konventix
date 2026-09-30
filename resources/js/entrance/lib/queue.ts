@@ -5,7 +5,7 @@ import type {
     ScanHistoryEntry,
 } from './store';
 import type { EntranceApi, ScanSubmission } from './sync';
-import { DeviceRejectedError } from './sync';
+import { DeviceRejectedError, EntranceApiError } from './sync';
 
 export const BATCH_SIZE = 500;
 
@@ -207,7 +207,7 @@ export async function flush(
     // A cancellation whose scan the server already answered goes before this
     // pass's scans: it may predate a rescan of the same admission, which
     // `once_only` would otherwise refuse while the old row still stands.
-    await flushCancellations(api, port, outcome, rejectedIds);
+    await flushCancellations(api, port, outcome, rejectedIds, true);
 
     if (outcome.failed) {
         return outcome;
@@ -322,6 +322,7 @@ async function flushCancellations(
     port: QueuePort,
     outcome: FlushOutcome,
     rejectedIds: Set<string>,
+    early = false,
 ): Promise<void> {
     const queued = (await port.allCancels()).sort(
         (a, b) =>
@@ -371,6 +372,12 @@ async function flushCancellations(
         } catch (error) {
             if (error instanceof DeviceRejectedError) {
                 throw error;
+            }
+
+            // A server error in the early pass must not hold the scans back:
+            // the cancels stay queued and the scans go up as usual.
+            if (early && error instanceof EntranceApiError) {
+                return;
             }
 
             outcome.failed = true;

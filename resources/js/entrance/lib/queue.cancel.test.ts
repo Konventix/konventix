@@ -14,7 +14,7 @@ import {
     rejectedBy,
     scan,
 } from './queue.testkit';
-import { DeviceRejectedError } from './sync';
+import { DeviceRejectedError, EntranceApiError } from './sync';
 import type { CancelResult, ScanResult } from './sync';
 import { undoCandidate } from './undo';
 
@@ -128,6 +128,26 @@ describe('cancellation queue', () => {
         await flush(api, port);
 
         expect(calls).toEqual(['cancels:c-s1', 'scans:s2']);
+    });
+
+    it('keeps cancellations queued on a server error in the early pass and still uploads the scans', async () => {
+        const { port, queued } = memoryPort(
+            [
+                scan('s1', '2026-10-16T10:00:00Z', { synced: 1 }),
+                scan('s2', '2026-10-16T10:02:00Z'),
+            ],
+            [],
+            [cancel('s1', '2026-10-16T10:01:00Z')],
+        );
+        const { api, submitScans } = fakeApi({
+            cancelsThrow: new EntranceApiError('boom', 500),
+        });
+
+        const outcome = await flush(api, port);
+
+        expect(submitScans).toHaveBeenCalledTimes(1);
+        expect(outcome.sent).toBe(1);
+        expect([...queued.keys()]).toEqual(['c-s1']);
     });
 
     it('holds a cancellation back while its scan is still queued (upload failed)', async () => {
