@@ -176,35 +176,28 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      *
      * The door's name search (entrance PWA design §5.5) has its own budget:
      * thirty a minute per device, a person typing rather than a script
-     * walking the alphabet. Keyed on the device id from the authenticated
-     * request. Laravel may order `throttle` ahead of EnsureEntranceDevice,
-     * so the token hash is the fallback: still exactly one bucket per
-     * device, an unauthenticated request cannot spend another device's
-     * budget (it hashes to a bucket of its own) and the middleware refuses
-     * it afterwards.
+     * walking the alphabet. Both entrance limiters are keyed on the hash of
+     * the bearer token: `throttle` runs before EnsureEntranceDevice, so the
+     * device is not resolved yet. That is still exactly one bucket per paired
+     * device, an unauthenticated request hashes to a bucket of its own and
+     * cannot spend another device's budget, and the middleware refuses it
+     * afterwards.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for('admission-console-check-in', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('admission-console-check-in:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
-        RateLimiter::for('admission-entrance-search', function (Request $request): Limit {
-            $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
-            $key = $device instanceof EntranceDevice
-                ? $device->id
-                : 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
+        RateLimiter::for('admission-entrance-search', fn (Request $request): Limit => Limit::perMinute(30)
+            ->by('admission-entrance-search:'.$this->entranceTokenKey($request)));
 
-            return Limit::perMinute(30)->by('admission-entrance-search:'.$key);
-        });
+        RateLimiter::for('admission-entrance-check-in', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by('admission-entrance-check-in:'.$this->entranceTokenKey($request)));
+    }
 
-        RateLimiter::for('admission-entrance-check-in', function (Request $request): Limit {
-            $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
-            $key = $device instanceof EntranceDevice
-                ? $device->id
-                : 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
-
-            return Limit::perMinute(120)->by('admission-entrance-check-in:'.$key);
-        });
+    private function entranceTokenKey(Request $request): string
+    {
+        return 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
     }
 
     /**

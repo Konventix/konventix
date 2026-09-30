@@ -84,7 +84,7 @@ describe('useDoorSearch', () => {
     it('shows an accepted check-in by name as a verdict, remembers it for the day and records a token-less history row', async () => {
         const { search, pipeline, session } = setup();
 
-        await search.onSearchVerdict(served());
+        await search.onSearchVerdict(served(), new Date());
 
         expect(pipeline.verdict.value).toMatchObject({
             kind: 'green',
@@ -109,13 +109,29 @@ describe('useDoorSearch', () => {
         });
     });
 
+    it('stamps the history row and the day key with the sent time, not the answer time', async () => {
+        const { search, session } = setup();
+        const sent = new Date('2026-08-12T09:58:00');
+
+        // The answer arrives two minutes later.
+        await search.onSearchVerdict(served(), sent);
+
+        expect(store.putHistory).toHaveBeenCalledWith(
+            expect.objectContaining({ scanned_at: sent.toISOString() }),
+        );
+        expect([...session.checkedIn.value]).toEqual([
+            '01HZZZZZZZZZZZZZZZZZAB12CD34:d1',
+        ]);
+    });
+
     it('does not remember a refusal or a check-out as checked in', async () => {
         const { search, session } = setup();
 
         await search.onSearchVerdict(
             served({ result: 'rejected', reasonCode: 'reentry_not_permitted' }),
+            new Date(),
         );
-        await search.onSearchVerdict(served({ direction: 'out' }));
+        await search.onSearchVerdict(served({ direction: 'out' }), new Date());
 
         expect(session.checkedIn.value.size).toBe(0);
         expect(feedback.playFeedback).toHaveBeenCalledWith('refuse', true);
@@ -134,9 +150,9 @@ describe('useDoorSearch', () => {
         });
 
         // The first response never arrived; the retry is the first time the device sees the verdict.
-        await search.onSearchVerdict(served({ duplicate: true }));
+        await search.onSearchVerdict(served({ duplicate: true }), new Date());
         // A further replay finds the row and leaves it alone.
-        await search.onSearchVerdict(served({ duplicate: true }));
+        await search.onSearchVerdict(served({ duplicate: true }), new Date());
 
         expect(store.putHistory).toHaveBeenCalledTimes(1);
         expect(rows.get('scan-1')).toMatchObject({
@@ -152,7 +168,7 @@ describe('useDoorSearch', () => {
             client_scan_id: 'scan-1',
         } as never);
 
-        await search.onSearchVerdict(served({ duplicate: true }));
+        await search.onSearchVerdict(served({ duplicate: true }), new Date());
 
         expect(store.putHistory).not.toHaveBeenCalled();
     });
@@ -163,7 +179,7 @@ describe('useDoorSearch', () => {
             generation.bump();
         });
 
-        await search.onSearchVerdict(served());
+        await search.onSearchVerdict(served(), new Date());
 
         expect(store.putHistory).not.toHaveBeenCalled();
     });

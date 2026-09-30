@@ -243,19 +243,29 @@ device wipes the tablet at its next request; a device also stops working at its
 `expires_at`, and legacy devices keep no expiry. Run `permissions:sync` after
 deploy so the Einlass role gains `manage-checkpoints` and `view-check-in-log`.
 
-### Door search and crew names on devices — the privacy paperwork for 0.13.0
+### Door search and crew names on devices — the privacy paperwork
 
-Not code, and nothing deploys it for you. From 0.13.0 a door device can search
+Not code, and nothing deploys it for you. From the entrance PWA release (#328) a door device can search
 attendees by name, ticket reference or handle (`GET /api/entrance/search`,
 online only) and stores the display names of the event's crew for the
 operator name tag. Before the first event that uses it, **add both to the
 record of processing activities and to the privacy notice**: attendee names
 shown on a door device's screen (never stored there, every search audited with
-device, name tag and result count, never the query), and crew display names
+device, name tag and result count; the audit entry never holds the query), and crew display names
 held on paired devices until revocation, expiry or any 401 (ADR-0033, amended
 2026-09-30). Searches are limited to 30 a minute per device; a door reporting
 "too many searches" is a person typing the alphabet, not a fault. The audit
 entries are `admission.entrance-search` in the audit log.
+
+**Open operator decision: search terms in logs.** Search is
+`GET /api/entrance/search?q=`, so the partial names typed at the door travel in
+the URL. They land in the ingress access log and in the request URL of any
+Sentry event from a 500 on that route (the app's own `http.request` log line
+carries the route name only). Options: (a) accept it and name it in the record
+of processing activities together with the ingress log retention; (b) an
+ingress log filter for `/api/entrance/search` plus a Sentry `before_send`
+scrub of `q`; (c) switch the endpoint to POST (a spec change). The record of
+processing activities must reflect whichever option is chosen.
 
 ### Backfilling the ticket's read models
 

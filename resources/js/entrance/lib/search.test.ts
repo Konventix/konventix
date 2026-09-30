@@ -255,10 +255,31 @@ describe('check-in by name decisions', () => {
         const first = attemptFor(null, 'in', mint);
 
         expect(attemptFor(first, 'in', mint)).toBe(first);
-        expect(attemptFor(first, 'out', mint)).toEqual({
+        expect(attemptFor(first, 'out', mint)).toMatchObject({
             id: 'id2',
             direction: 'out',
         });
+    });
+
+    it('keeps one scannedAt for the attempt, so a retry resends the identical time', () => {
+        const times = [
+            new Date('2026-08-12T10:00:00Z'),
+            new Date('2026-08-12T10:03:00Z'),
+        ];
+        const clock = () => times.shift() as Date;
+        const first = attemptFor(null, 'in', () => 'id1', clock);
+        const retry = attemptFor(first, 'in', () => 'id2', clock);
+
+        expect(retry.scannedAt.toISOString()).toBe('2026-08-12T10:00:00.000Z');
+        expect(retry.scannedAt).toBe(first.scannedAt);
+        expect(
+            attemptFor(
+                first,
+                'out',
+                () => 'id3',
+                clock,
+            ).scannedAt.toISOString(),
+        ).toBe('2026-08-12T10:03:00.000Z');
     });
 });
 

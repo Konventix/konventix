@@ -39,7 +39,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     close: [];
-    verdict: [verdict: Konventix.Admission.Data.EntranceVerdictData];
+    verdict: [
+        verdict: Konventix.Admission.Data.EntranceVerdictData,
+        scannedAt: Date,
+    ];
     offlineScan: [token: string, direction: 'in' | 'out'];
     deviceRejected: [token: string];
 }>();
@@ -220,7 +223,7 @@ async function act(direction: 'in' | 'out'): Promise<void> {
             {
                 ...props.operator,
                 client_scan_id: attempt.value.id,
-                scanned_at: new Date().toISOString(),
+                scanned_at: attempt.value.scannedAt.toISOString(),
                 conditions_checked: conditionsFromAnswers(
                     target.owedChecks,
                     answers.value,
@@ -229,7 +232,7 @@ async function act(direction: 'in' | 'out'): Promise<void> {
             },
         );
 
-        emit('verdict', verdict);
+        emit('verdict', verdict, attempt.value.scannedAt);
         emit('close');
     } catch (error) {
         if (error instanceof DeviceRejectedError) {

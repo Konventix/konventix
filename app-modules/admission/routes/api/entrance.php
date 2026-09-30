@@ -27,7 +27,7 @@ Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
         Route::post('scans', [EntranceController::class, 'scans'])->name('scans');
 
         // Names leave the server here and nowhere else on this API (ADR-0033,
-        // amended 2026-09-30): rate-limited per device.
+        // amended 2026-09-30): rate-limited per device token.
         Route::get('search', EntranceSearchController::class)
             ->middleware('throttle:admission-entrance-search')
             ->name('search');

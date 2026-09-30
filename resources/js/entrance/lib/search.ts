@@ -234,20 +234,28 @@ export function checkInFailure(status: number | null): {
     }
 }
 
-export type CheckInAttempt = { id: string; direction: 'in' | 'out' };
+export type CheckInAttempt = {
+    id: string;
+    direction: 'in' | 'out';
+    /** Fixed with the id: a retry resends the instant the server may already hold. */
+    scannedAt: Date;
+};
 
 /**
  * One id per (guest, direction) until the server has answered, so a retry
- * after a dropped response is idempotent instead of a second check-in.
+ * after a dropped response is idempotent instead of a second check-in. The
+ * attempt also fixes `scannedAt`, so the sent time, the history row and the
+ * day key are one instant for the attempt's whole life.
  */
 export function attemptFor(
     current: CheckInAttempt | null,
     direction: 'in' | 'out',
     newId: () => string,
+    now: () => Date = () => new Date(),
 ): CheckInAttempt {
     return current !== null && current.direction === direction
         ? current
-        : { id: newId(), direction };
+        : { id: newId(), direction, scannedAt: now() };
 }
 
 /**

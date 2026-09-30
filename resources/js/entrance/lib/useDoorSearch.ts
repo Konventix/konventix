@@ -72,9 +72,11 @@ export function useDoorSearch(
      * keep the device consistent with what the server now knows: an accepted IN
      * is in the lane's duplicate set, and history has an entry (no token, there
      * was no code; already synced) that Slice 5's undo finds by client_scan_id.
+     * `scannedAt` is the attempt's sent time: history and day key use that instant.
      */
     async function onSearchVerdict(
         served: Konventix.Admission.Data.EntranceVerdictData,
+        scannedAt: Date,
     ): Promise<void> {
         const gen = session.generation.current();
 
@@ -87,7 +89,8 @@ export function useDoorSearch(
         }
 
         const input = verdictInput(served);
-        const at = new Date();
+        // The instant the check-in was sent (and the server stored), not the answer's.
+        const at = scannedAt;
 
         pipeline.verdict.value = buildVerdict(input);
         playFeedback(
