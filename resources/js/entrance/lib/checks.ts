@@ -45,6 +45,11 @@ export function owedChecks(
     }));
 
     for (const check of eventChecks) {
+        // A key already owed (type wins) is not asked twice: outcomes stay unique per key.
+        if (owed.some((o) => o.key === check.key)) {
+            continue;
+        }
+
         if (check.scope === 'first_entry' && knownEntered) {
             continue;
         }

@@ -66,6 +66,8 @@ export async function enqueue(
         throw new Error('cancellations are queued from slice 5');
     }
 
+    const itemLabel = cappedLabel(item.operator_label);
+
     await port.putScan({
         client_scan_id: item.client_scan_id,
         token: item.token,
@@ -78,9 +80,7 @@ export async function enqueue(
         ...(item.operator_user_id
             ? { operator_user_id: item.operator_user_id }
             : {}),
-        ...(cappedLabel(item.operator_label)
-            ? { operator_label: cappedLabel(item.operator_label) }
-            : {}),
+        ...(itemLabel ? { operator_label: itemLabel } : {}),
         synced: 0,
     });
 }
@@ -118,12 +118,17 @@ function compare(a: string, b: string): number {
 export const OPERATOR_LABEL_MAX = 60;
 
 function cappedLabel(label: string | null | undefined): string | undefined {
-    const capped = (label ?? '').trim().slice(0, OPERATOR_LABEL_MAX).trim();
+    const capped = Array.from((label ?? '').trim())
+        .slice(0, OPERATOR_LABEL_MAX)
+        .join('')
+        .trim();
 
     return capped === '' ? undefined : capped;
 }
 
 function submissionOf(scan: BufferedScan): ScanSubmission {
+    const label = cappedLabel(scan.operator_label);
+
     return {
         token: scan.token,
         client_scan_id: scan.client_scan_id,
@@ -133,9 +138,7 @@ function submissionOf(scan: BufferedScan): ScanSubmission {
         ...(scan.operator_user_id
             ? { operator_user_id: scan.operator_user_id }
             : {}),
-        ...(cappedLabel(scan.operator_label)
-            ? { operator_label: cappedLabel(scan.operator_label) }
-            : {}),
+        ...(label ? { operator_label: label } : {}),
     };
 }
 

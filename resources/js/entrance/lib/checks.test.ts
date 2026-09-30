@@ -20,6 +20,12 @@ describe('owedChecks', () => {
         expect(owedChecks([], [wristband, bag], true).map((c) => c.key)).toEqual(['01j0bag']);
     });
 
+    it('drops an event check whose key an earlier check already owes (type wins)', () => {
+        const clash: EventDoorCheck = { key: 'student', label: 'Other', scope: 'every_entry' };
+
+        expect(owedChecks([student], [clash], false).map((c) => c.source)).toEqual(['type']);
+    });
+
     it('owes nothing when nothing is declared', () => {
         expect(owedChecks([], [], false)).toEqual([]);
     });

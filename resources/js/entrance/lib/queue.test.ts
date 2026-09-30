@@ -397,7 +397,6 @@ describe('operator name tag', () => {
     });
 });
 
-
 describe('operator label cap', () => {
     it('trims and caps the label to 60 characters before it is stored, and drops a blank one', async () => {
         const { port, rows } = memoryPort([]);
@@ -408,5 +407,20 @@ describe('operator label cap', () => {
 
         expect(rows.get('long')?.operator_label).toBe('x'.repeat(60));
         expect(rows.get('blank')).not.toHaveProperty('operator_label');
+    });
+
+    it('caps by code points, never leaving half an emoji', async () => {
+        const { port, rows } = memoryPort([]);
+        const base = { type: 'scan' as const, token: 't', scanned_at: '2026-09-30T10:00:00Z', direction: 'in' as const, conditions_checked: [] };
+
+        await enqueue({ ...base, client_scan_id: 'emoji', operator_label: `${'x'.repeat(59)}😀😀` }, port);
+        await enqueue({ ...base, client_scan_id: 'uml', operator_label: 'ä'.repeat(70) }, port);
+
+        const emoji = rows.get('emoji')?.operator_label as string;
+        expect(Array.from(emoji)).toHaveLength(60);
+        expect(emoji.endsWith('😀')).toBe(true);
+        expect(JSON.parse(JSON.stringify(emoji))).toBe(emoji);
+        expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emoji)).toBe(false);
+        expect(rows.get('uml')?.operator_label).toBe('ä'.repeat(60));
     });
 });
