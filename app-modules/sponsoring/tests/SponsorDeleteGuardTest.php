@@ -38,7 +38,7 @@ it('refuses to delete a sponsor a page block still shows, whichever block holds 
     expect(Sponsor::query()->whereKey($listed->id)->exists())->toBeFalse();
 });
 
-it('tells the edit page on how many pages the sponsor is shown', function (): void {
+it('tells the edit page on how many pages the sponsor is used', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('sponsoring', $brand);
     $sponsor = Sponsor::factory()->create();
@@ -51,4 +51,20 @@ it('tells the edit page on how many pages the sponsor is shown', function (): vo
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('sponsor.pageCount', 2)
             ->where('sponsor.eventCount', 0));
+});
+
+it('refuses the console delete of a page-referenced sponsor, for an operator user and for a brand user', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $sponsor = Sponsor::factory()->create();
+    // A draft page: it blocks deletion on purpose.
+    StaticPage::factory()->create(['published_at' => null, 'blocks' => [['type' => 'sponsor-hero', 'data' => ['sponsorId' => $sponsor->id, 'headline' => null, 'text' => null]]]]);
+    [$operator, $admin] = sponsoringConsoleOperator($brand);
+    $brandUser = brandConsoleUser($brand, ['platform.access-admin', 'sponsoring.manage-sponsors']);
+    $url = "http://{$operator->admin_host}/admin/sponsors/{$sponsor->id}";
+
+    $this->actingAs($admin)->from("{$url}/edit")->delete($url)->assertSessionHasErrors('sponsor');
+    $this->actingAs($brandUser)->from("{$url}/edit")->delete($url)->assertSessionHasErrors('sponsor');
+
+    expect(Sponsor::withoutBrandScope()->whereKey($sponsor->id)->exists())->toBeTrue();
 });

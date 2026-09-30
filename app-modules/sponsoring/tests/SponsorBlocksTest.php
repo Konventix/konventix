@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
@@ -133,4 +134,88 @@ it('renders nothing of a sponsor block on a brand with Sponsoring off', function
     ]);
 
     expect($rendered)->toBe([]);
+});
+
+it('strips raw HTML and script-carrying links from the hero text before it reaches v-html', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+    $sponsor = Sponsor::factory()->create(['logo_media_id' => sponsoringLogo($brand)]);
+
+    $html = (new SponsorHeroBlock)->resolve([
+        'sponsorId' => $sponsor->id,
+        'headline' => null,
+        'text' => "**ok** [click](javascript:alert(3))\n\n<script>alert(1)</script>\n\nbefore <img src=x onerror=alert(2)> after",
+    ])['textHtml'];
+
+    expect($html)->toContain('<strong>ok</strong>')
+        ->not->toContain('<script')
+        ->not->toContain('<img')
+        ->not->toContain('onerror')
+        ->not->toContain('javascript:');
+});
+
+it('hides a hero that points at another brand\'s sponsor', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'spo-hero-foreign']);
+    $this->withBrand($other);
+    $foreign = Sponsor::factory()->create(['logo_media_id' => sponsoringLogo($other)]);
+    $this->withBrand($brand);
+
+    expect((new SponsorHeroBlock)->resolve(['sponsorId' => $foreign->id, 'headline' => null, 'text' => null])['found'])->toBeFalse();
+});
+
+it('caps the list at 24 sponsors and refuses anything that is not a list of ids', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $mine = Sponsor::factory()->create();
+    $page = StaticPage::factory()->create(['title' => 'Cap', 'slug' => 'cap']);
+    $errorsOf = function (mixed $ids) use ($page): array {
+        try {
+            app(SaveStaticPage::class)->handle($page, UpdateStaticPageData::from([
+                'title' => 'Cap',
+                'slug' => 'cap',
+                'published' => true,
+                'blocks' => [['type' => 'sponsors', 'data' => ['sponsorIds' => $ids, 'heading' => null, 'logoSize' => 'small']]],
+            ]));
+        } catch (ValidationException $e) {
+            return array_keys($e->errors());
+        }
+
+        return [];
+    };
+
+    // Derivation: 25 distinct ULIDs is one over Max(24); the cap fires before
+    // any sponsor lookup matters.
+    $tooMany = array_map(fn (): string => (string) Str::ulid(), range(1, 25));
+
+    expect($errorsOf($tooMany))->toContain('blocks.0.data.sponsorIds')
+        ->and($errorsOf('not-a-list'))->toContain('blocks.0.data.sponsorIds')
+        ->and($errorsOf(['a' => $mine->id]))->toContain('blocks.0.data.sponsorIds')
+        ->and($errorsOf([$mine->id]))->toBe([]);
+});
+
+it('renders a page with odd stored block payloads instead of failing', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    Storage::fake('media');
+    $sponsor = Sponsor::factory()->create(['name' => 'Hexatech', 'logo_media_id' => sponsoringLogo($brand)]);
+
+    $rendered = app(BlockCompositionRenderer::class)->render([
+        // An unknown size falls back to small; non-string ids are dropped.
+        ['type' => 'sponsors', 'data' => ['sponsorIds' => [$sponsor->id, 42, null, ['x']], 'heading' => ['no'], 'logoSize' => 'huge']],
+        ['type' => 'sponsors', 'data' => ['sponsorIds' => 'x', 'logoSize' => 7]],
+        ['type' => 'sponsors', 'data' => ['sponsorIds' => ['a' => $sponsor->id]]],
+        ['type' => 'sponsor-hero', 'data' => ['sponsorId' => null, 'headline' => 5, 'text' => ['x']]],
+        ['type' => 'sponsor-hero', 'data' => []],
+    ]);
+
+    expect($rendered)->toHaveCount(5)
+        ->and($rendered[0]['props']['logoSize'])->toBe('small')
+        ->and($rendered[0]['props']['heading'])->toBeNull()
+        ->and(array_column($rendered[0]['props']['sponsors'], 'name'))->toBe(['Hexatech'])
+        ->and($rendered[1]['props']['sponsors'])->toBe([])
+        ->and(array_column($rendered[2]['props']['sponsors'], 'name'))->toBe(['Hexatech'])
+        ->and($rendered[3]['props']['found'])->toBeFalse()
+        ->and($rendered[4]['props']['found'])->toBeFalse();
 });

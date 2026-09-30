@@ -19,7 +19,9 @@ use Konventix\Sponsoring\Support\SponsorReferences;
  * The check runs under a lock on the sponsor's row, and `SyncEventSponsors`
  * locks the sponsors it selects: a selection saved at the same moment either
  * lands first and is seen here, or waits and then finds the id gone — it
- * can never be cascaded away unseen by `event_sponsors.sponsor_id`.
+ * can never be cascaded away unseen by `event_sponsors.sponsor_id`. A page
+ * saved at the same moment is not locked: it may keep a dangling id, which
+ * renders nothing and shows as an unknown sponsor in the block editor.
  */
 final class DeleteSponsor
 {

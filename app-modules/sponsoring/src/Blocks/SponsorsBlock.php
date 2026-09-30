@@ -50,7 +50,13 @@ final class SponsorsBlock implements BlockType, HasBlockEditor, ResolvesBlockPro
      */
     public function resolve(array $data): array
     {
-        $payload = SponsorsBlockData::from($data);
+        // Stored JSON is validated on save, but a hand-edited or imported row
+        // must never take the whole public page down: odd shapes are
+        // normalised here instead of thrown on.
+        $ids = is_array($data['sponsorIds'] ?? null) ? array_values(array_filter($data['sponsorIds'], is_string(...))) : [];
+        $size = is_string($data['logoSize'] ?? null) ? SponsorLogoSize::tryFrom($data['logoSize']) ?? SponsorLogoSize::Small : SponsorLogoSize::Small;
+        $heading = is_string($data['heading'] ?? null) ? $data['heading'] : null;
+        $payload = new SponsorsBlockData(sponsorIds: $ids, heading: $heading, logoSize: $size);
 
         return (new SponsorsBlockResolvedData(
             heading: BlankText::nullIfBlank($payload->heading),

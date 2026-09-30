@@ -20,6 +20,11 @@ use Konventix\Platform\Models\StaticPage;
  * operator, so SQL only narrows the candidates by a text match on the
  * serialised column; the exact, structure-aware check runs in PHP on those
  * few pages.
+ *
+ * The caller passes the brand that owns the thing it guards, never the
+ * request's: `withoutBrandScope()` narrows to the acting console user's
+ * brands, so another brand's id would answer "no pages" and read as
+ * "unreferenced".
  */
 final class BlockReferences
 {

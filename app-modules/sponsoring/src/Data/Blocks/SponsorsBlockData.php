@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Data\Blocks;
 
+use Closure;
 use Konventix\Sponsoring\Enums\SponsorLogoSize;
 use Konventix\Sponsoring\Rules\SponsorOfCurrentBrand;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
@@ -42,6 +43,13 @@ final class SponsorsBlockData extends Data
     public static function rules(): array
     {
         return [
+            // Written out in full: a key named here replaces the attribute
+            // rules. The closure refuses a JSON object ({"a": id}), which
+            // would pass `array` and be stored as one, while the editor and
+            // every reader expect a list.
+            'sponsorIds' => ['present', 'array', 'max:24', static fn (string $attribute, mixed $value, Closure $fail) => is_array($value) && ! array_is_list($value)
+                ? $fail(__('The sponsors must be a list.'))
+                : null],
             'sponsorIds.*' => ['required', 'string', 'ulid', 'distinct', new SponsorOfCurrentBrand],
         ];
     }

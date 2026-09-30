@@ -64,3 +64,17 @@ it('looks at the named brand only', function (): void {
     expect($references->pagesReferencing((string) $home->getKey(), ['probe-single'], $target))->toBe([])
         ->and(array_column($references->pagesReferencing((string) $other->getKey(), ['probe-single'], $target), 'title'))->toBe(['Theirs']);
 });
+
+it('counts a draft page and finds a value that cannot be narrowed in SQL', function (): void {
+    $brand = $this->withBrand();
+
+    StaticPage::factory()->create(['title' => 'Draft', 'published_at' => null, 'blocks' => [['type' => 'probe-single', 'data' => ['thingId' => 'a-b']]]]);
+    // A value with a slash and a non-ASCII letter is escaped differently by
+    // encoders, so the prefilter is skipped and the PHP walk decides alone.
+    StaticPage::factory()->create(['title' => 'Odd', 'blocks' => [['type' => 'probe-list', 'data' => ['nested' => ['deeper' => ['é/x']]]]]]);
+
+    $references = app(BlockReferences::class);
+
+    expect(array_column($references->pagesReferencing((string) $brand->getKey(), ['probe-single'], 'a-b'), 'title'))->toBe(['Draft'])
+        ->and(array_column($references->pagesReferencing((string) $brand->getKey(), ['probe-list'], 'é/x'), 'title'))->toBe(['Odd']);
+});

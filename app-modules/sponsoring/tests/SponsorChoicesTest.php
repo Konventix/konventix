@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Sponsoring\Models\Sponsor;
 
 /**
@@ -41,4 +43,29 @@ it('answers an empty list for no brand, a brand it does not serve or Sponsoring 
     $this->actingAs($admin)->getJson($base)->assertOk()->assertExactJson([]);
     $this->actingAs($admin)->getJson("{$base}?brand=".Str::ulid())->assertOk()->assertExactJson([]);
     $this->actingAs($stranger)->getJson("{$base}?brand={$brand->getKey()}")->assertForbidden();
+});
+
+it('lists to a user who only manages sponsors, and answers nothing for another operator\'s brand', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    Sponsor::factory()->create(['name' => 'Mine']);
+    [$operator, $manager] = sponsoringConsoleOperator($brand, ['platform.access-admin', 'sponsoring.manage-sponsors']);
+
+    $this->actingAs($manager)
+        ->getJson("http://{$operator->admin_host}/admin/sponsors/choices?brand={$brand->getKey()}")
+        ->assertOk()
+        ->assertJsonCount(1)
+        ->assertJsonPath('0.name', 'Mine');
+
+    // A real brand of another operator, with Sponsoring on and a sponsor.
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey(), 'slug' => 'spo-choices-foreign']);
+    $this->withBrand($foreign);
+    $this->activateModule('sponsoring', $foreign);
+    Sponsor::factory()->create(['name' => 'Theirs']);
+    $this->withBrand($brand);
+
+    $this->actingAs($manager)
+        ->getJson("http://{$operator->admin_host}/admin/sponsors/choices?brand={$foreign->getKey()}")
+        ->assertOk()
+        ->assertExactJson([]);
 });

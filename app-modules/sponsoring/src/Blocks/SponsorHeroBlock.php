@@ -49,7 +49,12 @@ final class SponsorHeroBlock implements BlockType, HasBlockEditor, ResolvesBlock
      */
     public function resolve(array $data): array
     {
-        $payload = SponsorHeroBlockData::from($data);
+        // See SponsorsBlock::resolve(): odd stored shapes are normalised, not thrown on.
+        $payload = new SponsorHeroBlockData(
+            sponsorId: is_string($data['sponsorId'] ?? null) ? $data['sponsorId'] : '',
+            headline: is_string($data['headline'] ?? null) ? $data['headline'] : null,
+            text: is_string($data['text'] ?? null) ? $data['text'] : null,
+        );
         $sponsor = app(VisibleSponsors::class)->activeAmong([$payload->sponsorId])[0] ?? null;
         $public = $sponsor === null ? null : app(PublicSponsors::class)->of([$sponsor])[0] ?? null;
 
