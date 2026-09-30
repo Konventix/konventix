@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { parsePastedPairing } from '../lib/pairing';
+import { pairingTokenFromScan, parsePastedPairing } from '../lib/pairing';
+import CameraView from './CameraView.vue';
 
 /**
  * The screen a device shows without a token, or between receiving one and
@@ -8,8 +9,8 @@ import { parsePastedPairing } from '../lib/pairing';
  * no login and no event id to type: the console creates the device and shows
  * its token as a QR; the tablet reads it from the `#pair=` fragment the QR's
  * URL carries — scanning the QR with the tablet's camera app is enough — or
- * takes it from the paste field. In-app camera pairing comes with the camera
- * (slice 2).
+ * takes it from the paste field, or reads the QR with the app's own camera
+ * (the shared `CameraView`; the result leaves through the same `pair` event).
  *
  * It renders three states from its props and owns none of the pairing logic:
  * `revoked` (the last token was rejected — revoked, expired or never valid),
@@ -33,6 +34,38 @@ const emit = defineEmits<{
 
 const pasted = ref('');
 const invalid = ref(props.invalidLink === true);
+
+const cameraOpen = ref(false);
+const cameraError = ref(false);
+const notPairingCode = ref(false);
+const camera = ref<InstanceType<typeof CameraView> | null>(null);
+
+function openCamera(): void {
+    cameraError.value = false;
+    notPairingCode.value = false;
+    cameraOpen.value = true;
+}
+
+function closeCamera(): void {
+    cameraOpen.value = false;
+    notPairingCode.value = false;
+}
+
+function onCameraCode(code: string): void {
+    const token = pairingTokenFromScan(code);
+
+    if (token === null) {
+        // Not ours (a ticket, say): say so and let the operator try again.
+        notPairingCode.value = true;
+        camera.value?.resume();
+
+        return;
+    }
+
+    cameraOpen.value = false;
+    notPairingCode.value = false;
+    emit('pair', token);
+}
 
 function submit(): void {
     const token = parsePastedPairing(pasted.value);
@@ -93,6 +126,37 @@ function submit(): void {
                     )
                 }}
             </p>
+            <button
+                v-if="!cameraOpen"
+                type="button"
+                class="btn"
+                @click="openCamera"
+            >
+                {{ $t('Scan pairing code') }}
+            </button>
+            <div v-else class="camera-box">
+                <div class="viewport">
+                    <CameraView
+                        ref="camera"
+                        :active="cameraOpen"
+                        @code="onCameraCode"
+                        @error="cameraError = true"
+                    />
+                </div>
+                <p v-if="cameraError" class="error" role="alert">
+                    {{
+                        $t(
+                            'The camera is not available. You can still scan with a hardware scanner.',
+                        )
+                    }}
+                </p>
+                <p v-if="notPairingCode" class="error" role="alert">
+                    {{ $t('This is not a pairing code.') }}
+                </p>
+                <button type="button" class="btn btn-quiet" @click="closeCamera">
+                    {{ $t('Cancel') }}
+                </button>
+            </div>
             <label class="label" for="pairing-code">{{
                 $t('Pairing code')
             }}</label>
@@ -151,6 +215,20 @@ function submit(): void {
     border-radius: var(--radius);
     background: var(--accent);
     color: var(--on-accent);
+}
+.camera-box {
+    display: grid;
+    gap: 0.5rem;
+}
+.viewport {
+    aspect-ratio: 1;
+    width: 100%;
+    overflow: hidden;
+    border-radius: var(--radius);
+}
+.btn-quiet {
+    background: var(--surface-muted);
+    color: var(--text);
 }
 .notice {
     padding: 0.75rem 1rem;
