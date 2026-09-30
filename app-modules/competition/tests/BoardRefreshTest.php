@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -63,11 +64,11 @@ dataset('board triggers', [
 ]);
 
 /*
- * Ruling P6 (dated 2026-09-29, final review I1): the live ping is off until
- * the operator-level Reverb application exists. `RefreshBoard` still forgets
- * every trigger's board; it no longer dispatches `CompetitionBoardChanged`.
+ * #374 (supersedes ruling P6): every trigger forgets the event's board at
+ * once and pings it once, at the end of the request, through the
+ * operator console's Reverb application.
  */
-it('forgets the event\'s board on every trigger, and never pings', function (Closure $trigger): void {
+it('forgets the event\'s board on every trigger, and pings it once when the request ends', function (Closure $trigger): void {
     $this->withBrand();
     Event::fake([CompetitionBoardChanged::class]);
     $competition = Competition::factory()->create();
@@ -77,6 +78,11 @@ it('forgets the event\'s board on every trigger, and never pings', function (Clo
 
     expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
     Event::assertNotDispatched(CompetitionBoardChanged::class);
+
+    app(DeferredCallbackCollection::class)->invoke();
+
+    Event::assertDispatchedTimes(CompetitionBoardChanged::class, 1);
+    Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $competition->event_id);
 })->with('board triggers');
 
 /*

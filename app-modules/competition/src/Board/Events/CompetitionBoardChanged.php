@@ -5,22 +5,24 @@ declare(strict_types=1);
 namespace Konventix\Competition\Board\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Konventix\Competition\Board\Broadcasting\BoardChannel;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 
 /**
  * "The board of this event changed" (board design §6): a version and
  * nothing else — the page refetches the JSON endpoint when it sees a
  * version newer than its own.
  *
- * Dormant since ruling P6 (dated 2026-09-29, final review I1): `RefreshBoard`
- * no longer dispatches this event, and `useBoardFeed.ts` no longer
- * subscribes to it. Kept, with `BoardChannel` and its `routes/channels.php`
- * registration, for the follow-up issue that gives the console its own
- * operator-level Reverb application; until then the 60-second poll is the
- * board's only refresh path.
+ * Queued (`ShouldBroadcast`, #374 D-RVB-05): the request that changed the
+ * board never waits on Reverb, and a Reverb outage fails the queue job, not
+ * the write. Sent only through `BoardPingCoalescer`, once per event per
+ * request or job. It goes out on the operator console's own Reverb
+ * connection (ADR-0025 amendment), the one the console subscribed with,
+ * whatever brand the worker restored — or on the default connection where
+ * this deployment does not broadcast through Reverb.
  */
-final readonly class CompetitionBoardChanged implements ShouldBroadcastNow
+final readonly class CompetitionBoardChanged implements ShouldBroadcast
 {
     public function __construct(
         public string $eventId,
@@ -30,6 +32,14 @@ final readonly class CompetitionBoardChanged implements ShouldBroadcastNow
     public function broadcastOn(): PrivateChannel
     {
         return new PrivateChannel(BoardChannel::nameFor($this->eventId));
+    }
+
+    /**
+     * @return list<string|null>
+     */
+    public function broadcastConnections(): array
+    {
+        return [OperatorReverbApp::broadcastConnection(config())];
     }
 
     public function broadcastAs(): string
