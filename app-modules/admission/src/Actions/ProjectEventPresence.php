@@ -50,8 +50,14 @@ final class ProjectEventPresence
 {
     public function __construct(private readonly PresenceWindow $window) {}
 
-    public function checkIn(string $brandId, string $eventId, string $admissionId, string $direction, CarbonImmutable $scannedAt): ?EventPresence
+    public function checkIn(string $brandId, string $eventId, string $admissionId, string $direction, CarbonImmutable $scannedAt, ?string $checkInId = null): ?EventPresence
     {
+        // The undo job can overtake a delayed projection of the very scan it undid;
+        // admitting from a cancelled row would override it for good.
+        if ($checkInId !== null && CheckIn::withoutBrandScope()->where('brand_id', $brandId)->whereKey($checkInId)->whereNotNull('cancelled_at')->exists()) {
+            return null;
+        }
+
         // An offline batch carries the device's own offset
         // (`SynchronizeScanBatch`), and the datetime cast writes a Carbon's
         // wall-clock digits without converting it — so anchor to UTC first
@@ -408,6 +414,7 @@ final class ProjectEventPresence
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
             ->where('holder_user_id', $admission->holder_user_id)
+            ->where('state', '!=', AdmissionState::Revoked)
             ->select('id');
 
         $standing = static fn () => CheckIn::withoutBrandScope()

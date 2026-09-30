@@ -6,11 +6,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event as EventBus;
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\CancelCheckIn;
+use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\HubAccessEndReason;
 use Konventix\Admission\Enums\ReentryPolicy;
+use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
+use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventPresence;
@@ -141,6 +144,73 @@ it('does nothing for a holder without an account or without a presence row', fun
     $this->travelTo(CarbonImmutable::parse('2026-10-16 18:03:00', 'UTC'));
 
     app(CancelCheckIn::class)->handle($this->lane['device'], cancelTestItem($row, '2026-10-16T20:02:00+02:00'));
+
+    expect(EventPresence::query()->count())->toBe(0);
+});
+
+it('does nothing for a holder with an account but no presence row', function (): void {
+    $row = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T20:00:00+02:00');
+    $this->travelTo(CarbonImmutable::parse('2026-10-16 18:03:00', 'UTC'));
+
+    app(CancelCheckIn::class)->handle($this->lane['device'], cancelTestItem($row, '2026-10-16T20:02:00+02:00'));
+
+    // Derivation: the scan never went through the projection, so there is no row to recompute.
+    expect(EventPresence::query()->count())->toBe(0);
+});
+
+it('does not reopen access that ended for another reason', function (): void {
+    $crew = Admission::factory()->create(['event_id' => $this->eventId, 'holder_user_id' => $this->holder->id]);
+    cancelPresenceScan($this, $this->admission, '2026-10-16T20:00:00+02:00');
+    $later = cancelPresenceScan($this, $crew, '2026-10-16T20:30:00+02:00');
+    cancelPresenceRow($this)->forceFill(['hub_access' => false, 'access_ended_reason' => HubAccessEndReason::Concluded])->save();
+
+    $this->travelTo(CarbonImmutable::parse('2026-10-16 18:33:00', 'UTC'));
+    EventBus::fake([ParticipantAdmitted::class, ParticipantHubAccessEnded::class]);
+
+    app(CancelCheckIn::class)->handle($this->lane['device'], cancelTestItem($later, '2026-10-16T20:32:00+02:00'));
+
+    // Derivation: the earlier ticket scan remains, but the row was concluded before the undo; nothing may flip it back.
+    $presence = cancelPresenceRow($this);
+    expect($presence->hub_access)->toBeFalse()
+        ->and($presence->access_ended_reason)->toBe(HubAccessEndReason::Concluded)
+        ->and($presence->admission_id)->toBe($this->admission->id);
+    EventBus::assertNotDispatched(ParticipantAdmitted::class);
+    EventBus::assertNotDispatched(ParticipantHubAccessEnded::class);
+});
+
+it('does not fall back to a revoked admission of the same person', function (): void {
+    $crew = Admission::factory()->create(['event_id' => $this->eventId, 'holder_user_id' => $this->holder->id]);
+    cancelPresenceScan($this, $this->admission, '2026-10-16T20:00:00+02:00');
+    $later = cancelPresenceScan($this, $crew, '2026-10-16T20:30:00+02:00');
+    $this->admission->forceFill(['state' => AdmissionState::Revoked])->save();
+
+    $this->travelTo(CarbonImmutable::parse('2026-10-16 18:33:00', 'UTC'));
+
+    app(CancelCheckIn::class)->handle($this->lane['device'], cancelTestItem($later, '2026-10-16T20:32:00+02:00'));
+
+    // Derivation: the only other standing `in` belongs to a revoked admission, so nothing valid is left: access ends as never admitted.
+    $presence = cancelPresenceRow($this);
+    expect($presence->hub_access)->toBeFalse()
+        ->and($presence->access_ended_reason)->toBe(HubAccessEndReason::Cancelled)
+        ->and($presence->admission_id)->toBe($crew->id);
+});
+
+it('does not admit from a delayed projection of a check-in that was already undone', function (): void {
+    $row = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T20:00:00+02:00');
+    $row->forceFill(['cancelled_at' => now()])->save();
+
+    // The undo job ran first (no presence row, nothing to do); now the old projection arrives.
+    app(ProjectPresenceOnAdmissionCheckedIn::class)->handle(new AdmissionCheckedIn(
+        checkInId: $row->id,
+        admissionId: $this->admission->id,
+        registrationId: $this->admission->registration_id ?? (string) Str::ulid(),
+        eventId: $this->eventId,
+        brandId: $this->brand->id,
+        eventDayId: null,
+        checkpointId: null,
+        direction: 'in',
+        scannedAt: '2026-10-16T20:00:00+02:00',
+    ));
 
     expect(EventPresence::query()->count())->toBe(0);
 });
