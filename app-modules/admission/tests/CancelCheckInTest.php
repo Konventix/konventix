@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\CancelCheckIn;
@@ -185,15 +186,29 @@ it('answers cancelled to a retry of the same cancel id even after the row was ca
     $checkIn = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T10:00:00+00:00');
     $item = cancelTestItem($checkIn, '2026-10-16T10:02:00+00:00');
 
-    // The row already carries this cancel id (the first call won); the retry must
-    // not be told already_cancelled. The post-lock re-check in the action covers
-    // the true race, where the replay lookup ran before the first commit.
-    $checkIn->forceFill(['cancelled_at' => now(), 'client_cancel_id' => $item['client_cancel_id'], 'cancelled_by_device_id' => $this->lane['device']->id])->save();
+    // The true race: the first call commits between the retry's replay lookup
+    // (which finds nothing) and its row lock. Stamp the row just before the
+    // locking query runs, so only the post-lock re-check can answer correctly.
+    $stamped = false;
+    DB::beforeExecuting(function (string $query) use (&$stamped, $checkIn, $item): void {
+        if ($stamped || ! str_contains(strtolower($query), 'for update')) {
+            return;
+        }
+
+        $stamped = true;
+        DB::table('check_ins')->where('id', $checkIn->id)->update([
+            'cancelled_at' => now(),
+            'client_cancel_id' => $item['client_cancel_id'],
+            'cancelled_by_device_id' => $this->lane['device']->id,
+        ]);
+    });
 
     $answer = app(CancelCheckIn::class)->handle($this->lane['device'], $item);
 
     // Derivation: same cancel id, same scan => the original answer, not already_cancelled.
-    expect($answer['result'])->toBe('cancelled')->and($answer['reason'])->toBeNull();
+    expect($stamped)->toBeTrue()
+        ->and($answer['result'])->toBe('cancelled')
+        ->and($answer['reason'])->toBeNull();
 });
 
 it('owes a first_entry event check again after the first check-in was cancelled', function (): void {

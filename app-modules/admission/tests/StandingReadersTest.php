@@ -66,13 +66,16 @@ it('seeds no presence from a cancelled scan', function (): void {
     $lane = entranceTestLane();
     $admission = Admission::factory()->create(['event_id' => $lane['eventId'], 'holder_user_id' => ticketPerson()->id]);
     cancelTestCheckIn($lane, $admission, '2026-10-16T10:00:00+00:00', 'in', ['cancelled_at' => now()]);
+    $control = Admission::factory()->create(['event_id' => $lane['eventId'], 'holder_user_id' => ticketPerson()->id]);
+    cancelTestCheckIn($lane, $control, '2026-10-16T10:05:00+00:00');
 
     $this->artisan('admission:replay-presence', ['--event' => $lane['eventId'], '--seed' => true])
-        ->expectsOutputToContain('Seeded 0 check-in(s) into presence.')
+        ->expectsOutputToContain('Seeded 1 check-in(s) into presence.')
         ->assertSuccessful();
 
-    // Derivation: the only scan is cancelled, so nobody is inside.
-    expect(EventPresence::query()->count())->toBe(0);
+    // Derivation: of two scans only the control's still counts, so exactly one person is inside.
+    expect(EventPresence::query()->count())->toBe(1)
+        ->and(EventPresence::query()->where('user_id', $admission->holder_user_id)->exists())->toBeFalse();
 });
 
 it('lets the buyer take a ticket back once its only check-in was cancelled', function (): void {
