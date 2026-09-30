@@ -59,8 +59,7 @@ const userId = computed<string | undefined>(() => {
 const reverbKey = computed<string | null>(() =>
     inboxSocketKey(
         page.props.reverb as
-            | { key?: string | null; app?: string | null }
-            | undefined,
+            { key?: string | null; app?: string | null } | undefined,
     ),
 );
 

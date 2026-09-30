@@ -85,7 +85,11 @@ describe('reverbAuthOptions', () => {
         stubPageScript({
             textContent: JSON.stringify({
                 props: {
-                    reverb: { key: 'brand-key', authEndpoint: null, app: 'brand' },
+                    reverb: {
+                        key: 'brand-key',
+                        authEndpoint: null,
+                        app: 'brand',
+                    },
                 },
             }),
         });
