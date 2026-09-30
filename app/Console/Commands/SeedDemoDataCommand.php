@@ -17,6 +17,7 @@ use Database\Seeders\Demo\DemoPlatformSeeder;
 use Database\Seeders\Demo\DemoRegistrationSeeder;
 use Database\Seeders\Demo\DemoResourcesSeeder;
 use Database\Seeders\Demo\DemoRushSeeder;
+use Database\Seeders\Demo\DemoSponsoringSeeder;
 use Database\Seeders\Demo\DemoStaffingSeeder;
 use Database\Seeders\Demo\DemoStaticPageSeeder;
 use Database\Seeders\Demo\DemoUserSeeder;
@@ -109,6 +110,8 @@ class SeedDemoDataCommand extends Command
     private DemoResourcesSeeder $resources;
 
     private DemoStaffingSeeder $staffing;
+
+    private DemoSponsoringSeeder $sponsoring;
 
     private DemoCompetitionSeeder $competition;
 
@@ -229,6 +232,7 @@ class SeedDemoDataCommand extends Command
         $this->admission = app(DemoAdmissionSeeder::class);
         $this->resources = app(DemoResourcesSeeder::class);
         $this->staffing = app(DemoStaffingSeeder::class);
+        $this->sponsoring = app(DemoSponsoringSeeder::class);
         $this->competition = app(DemoCompetitionSeeder::class);
         $this->content = app(DemoContentSeeder::class);
         $this->compliance = app(DemoComplianceSeeder::class);
@@ -368,6 +372,12 @@ class SeedDemoDataCommand extends Command
         $this->inBrand($brand, fn () => $this->compliance->handle($brand, $members));
         $this->inBrand($brand, fn () => $this->content->handle($brand, $firstEvent, $members, $archetype));
         $this->inBrand($brand, fn () => $this->staticPages->handle($brand, $firstEvent, $media));
+
+        // Sponsors only where the archetype runs the module (ADR-0003), the
+        // way tournaments are seeded only for a LAN.
+        if (in_array('sponsoring', $archetype->activeModules(), true)) {
+            $this->inBrand($brand, fn () => $this->sponsoring->handle($brand, $media));
+        }
     }
 
     /**

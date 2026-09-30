@@ -236,11 +236,14 @@ it('seeds the media library with referenced and unreferenced files', function ()
     expect($home->blocks[0]->data['imageMediaId'])->toBe($media['sxlan-hero.jpg']->getKey());
 
     $usages = MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($usages)->toHaveCount(3)
+    expect($usages)->toHaveCount(4)
         ->and($usages->where('module', 'admission'))->toHaveCount(2)
         ->and($usages->firstWhere('module', 'platform')->entity_id)->toBe($home->getKey())
-        // The sponsor logos stay unreferenced, so the console has deletable
-        // files next to guarded ones.
+        // The LAN archetype runs Sponsoring, and its one seeded sponsor
+        // wears the Hexatech logo (event sponsors plan, Task 1.5).
+        ->and($usages->firstWhere('module', 'sponsoring')->media_item_id)->toBe($media['sponsor-hexatech.png']->getKey())
+        // Northwind stays unreferenced, so the console has a deletable file
+        // next to guarded ones.
         ->and($usages->pluck('media_item_id'))->not->toContain($media['sponsor-northwind.png']->getKey());
 
     // Re-running tops up rather than duplicating: media is idempotent per
@@ -249,7 +252,7 @@ it('seeds the media library with referenced and unreferenced files', function ()
 
     expect(MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(5)
         ->and(BadgeTemplate::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(1)
-        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(3);
+        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4);
 });
 
 /**
@@ -275,8 +278,10 @@ it('seeds brand theming, module activation, roles and favorites', function () {
         // On since 0.9.0, when Agenda stopped being a scaffold — a seeded
         // brand now has a programme editor and a public timetable.
         ->and(Feature::for($brand)->active($gate->featureName('agenda')))->toBeTrue()
+        // On for the LAN since the event sponsors feature (0.14.0).
+        ->and(Feature::for($brand)->active($gate->featureName('sponsoring')))->toBeTrue()
         // Still a scaffold, and the one that keeps the gate visible here.
-        ->and(Feature::for($brand)->active($gate->featureName('sponsoring')))->toBeFalse();
+        ->and(Feature::for($brand)->active($gate->featureName('newsletter')))->toBeFalse();
 
     $roles = Role::query()->where('brand_id', $brand->getKey())->get();
     expect($roles->pluck('name')->all())->toContain('Brand Admin', 'Registration Desk', 'Content Editor')

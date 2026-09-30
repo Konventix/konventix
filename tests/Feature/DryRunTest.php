@@ -48,6 +48,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Support\Models\SupportRequest;
 use Laravel\Pennant\Feature;
 
@@ -613,6 +614,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             $parameter === 'discipline' => Discipline::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            // The sponsor form (`admin.sponsors.edit`). `DemoSponsoringSeeder`
+            // gives the LAN archetype one sponsor; the fair runs no
+            // Sponsoring, and this walk runs the console against the LAN.
+            $parameter === 'sponsor' => Sponsor::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             // The board's block modal (`admin.competition-stages.board`).
