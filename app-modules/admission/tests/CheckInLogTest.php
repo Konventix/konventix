@@ -6,6 +6,9 @@ use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Models\Brand;
 
@@ -24,6 +27,9 @@ function checkInLogFixture(Brand $brand): array
     $event = attendeeFixture($brand);
     $holder = ticketPerson(['display_name' => 'Erika Musterfrau']);
     $admission = Admission::factory()->create(['event_id' => $event['eventId'], 'holder_user_id' => $holder->id]);
+    $profile = EntranceEventProfile::withoutBrandScope()->where('event_id', $event['eventId'])->sole();
+    $profile->door_checks = [['key' => 'wristband', 'label' => 'Wristband handed out', 'scope' => 'first_entry']];
+    $profile->save();
     $laneA = entranceTestLane($event['eventId']);
     $laneB = entranceTestLane($event['eventId']);
     $laneA['device']->forceFill(['label' => 'Gate A tablet'])->save();
@@ -64,7 +70,7 @@ it('lists every row of the event, newest first, with names, device, name tag, an
             ->where('rows.data.2.ticketReference', TicketReference::of($f['admission']->id))
             ->where('rows.data.2.deviceLabel', 'Gate A tablet')
             ->where('rows.data.2.nameTag', 'Kim')
-            ->where('rows.data.2.answers.0', ['key' => 'wristband', 'outcome' => 'confirmed', 'source' => 'event'])
+            ->where('rows.data.2.answers.0', ['key' => 'wristband', 'outcome' => 'confirmed', 'source' => 'event', 'label' => 'Wristband handed out'])
             ->where('rows.data.1.result', 'rejected')
             ->where('rows.data.1.reason', fn ($reason) => is_string($reason) && $reason !== '')
             ->where('rows.data.0.cancelledByDeviceLabel', 'Gate A tablet')
@@ -167,5 +173,91 @@ it('still lists an answer whose check has since been removed', function (): void
     $this->actingAs($f['admin'])
         ->get(entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('rows.data.2.answers.0', ['key' => 'gone-check', 'outcome' => 'refused', 'source' => 'type']));
+            ->where('rows.data.2.answers.0', ['key' => 'gone-check', 'outcome' => 'refused', 'source' => 'type', 'label' => null]));
+});
+
+it('labels a ticket-type answer from the ticket\'s conditions and an event answer from the event checks', function (): void {
+    $f = checkInLogFixture($this->withBrand());
+    $f['admission']->forceFill(['entry_conditions' => [
+        ['key' => 'student', 'label' => 'Student ID', 'verification' => 'visual', 'document_hint' => null],
+    ]])->save();
+    $f['accepted']->forceFill(['conditions_checked' => [
+        ['key' => 'student', 'outcome' => 'confirmed'],
+        ['key' => 'wristband', 'outcome' => 'refused', 'source' => 'event'],
+        // Same key, other source: the event list has no "student", so it reads as removed.
+        ['key' => 'student', 'outcome' => 'confirmed', 'source' => 'event'],
+    ]])->save();
+
+    $this->actingAs($f['admin'])
+        ->get(entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rows.data.2.answers.0.label', 'Student ID')
+            ->where('rows.data.2.answers.1.label', 'Wristband handed out')
+            ->where('rows.data.2.answers.2.label', null));
+});
+
+it('keeps the filters in the page links', function (): void {
+    $f = checkInLogFixture($this->withBrand());
+    // Derivation: gate A holds 2 rows (10:00, 10:10), so per_page=1 leaves a next page.
+    $gateA = $f['laneA']['checkpoint']->id;
+
+    $this->actingAs($f['admin'])
+        ->get(entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log').'?'.http_build_query(['per_page' => 1, 'checkpoint' => $gateA]))
+        ->assertInertia(fn (Assert $page) => $page->where('rows.next_page_url', fn ($url) => str_contains((string) $url, 'checkpoint='.$gateA) && str_contains((string) $url, 'per_page=1')));
+});
+
+it('shows a console row with its user, and a scan whose token matched no ticket', function (): void {
+    $f = checkInLogFixture($this->withBrand());
+    $desk = Checkpoint::factory()->forEvent($f['event']['eventId'])->create(['kind' => 'console']);
+    $clerk = ticketPerson(['display_name' => 'Desk Clerk']);
+    $console = CheckIn::factory()->create([
+        'admission_id' => $f['admission']->id, 'registration_id' => $f['admission']->registration_id,
+        'checkpoint_id' => $desk->id, 'device_id' => null, 'actor_user_id' => $clerk->id,
+        'direction' => 'in', 'scanned_at' => CarbonImmutable::parse('2026-10-16T10:30:00+00:00'),
+    ]);
+    $orphan = CheckIn::factory()->create([
+        'admission_id' => null, 'registration_id' => null,
+        'checkpoint_id' => $f['laneA']['checkpoint']->id, 'device_id' => $f['laneA']['device']->id,
+        'direction' => 'in', 'scanned_at' => CarbonImmutable::parse('2026-10-16T10:40:00+00:00'),
+        'result' => CheckInResult::Rejected, 'reason_code' => 'unknown_admission',
+    ]);
+
+    // Derivation: 10:40 orphan is newest, then the 10:30 console row.
+    $this->actingAs($f['admin'])
+        ->get(entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rows.total', 5)
+            ->where('rows.data.0.id', $orphan->id)
+            ->where('rows.data.0.ticketReference', null)
+            ->where('rows.data.0.holderName', null)
+            ->where('rows.data.1.id', $console->id)
+            ->where('rows.data.1.source', 'console')
+            ->where('rows.data.1.consoleUserName', 'Desk Clerk')
+            ->where('rows.data.1.deviceLabel', null));
+});
+
+it('ignores a checkpoint filter naming another event\'s checkpoint', function (): void {
+    $f = checkInLogFixture($this->withBrand());
+    $other = attendeeFixture($f['brand'], 'Other Fest');
+    $foreign = entranceTestLane($other['eventId']);
+
+    $this->actingAs($f['admin'])
+        ->get(entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log').'?'.http_build_query(['checkpoint' => $foreign['checkpoint']->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 3)->where('filters.checkpoint', null));
+});
+
+it('includes the whole minute of `to` and refuses out-of-range times', function (): void {
+    $f = checkInLogFixture($this->withBrand());
+    $f['rejected']->forceFill(['scanned_at' => CarbonImmutable::parse('2026-10-16T10:08:30+00:00')])->save();
+    $url = entranceConsoleUrl($f['operator'], $f['event']['eventId'], 'log');
+
+    // Berlin is UTC+2: to=12:08 local covers up to 10:08:59Z, so the 10:08:30Z row is in; the 10:10 row is not.
+    $this->actingAs($f['admin'])
+        ->get($url.'?'.http_build_query(['from' => '2026-10-16T12:08', 'to' => '2026-10-16T12:08']))
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('rows.data.0.id', $f['rejected']->id));
+
+    // Overflowing values are ignored, not rolled over into another date.
+    $this->actingAs($f['admin'])
+        ->get($url.'?'.http_build_query(['from' => '2026-13-45T99:99']))
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 3)->where('filters.from', null));
 });

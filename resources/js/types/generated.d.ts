@@ -54,6 +54,7 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly outcome: 'confirmed' | 'refused';
                 readonly source: 'type' | 'event';
+                readonly label: string | null;
             };
             export type CheckInLogCheckpointData = {
                 readonly id: string;

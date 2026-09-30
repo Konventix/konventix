@@ -13,9 +13,11 @@ use Inertia\Response;
 use Konventix\Admission\Data\CheckInLogCheckpointData;
 use Konventix\Admission\Data\CheckInLogRowData;
 use Konventix\Admission\Data\EntranceTabsData;
+use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Queries\CheckInLogQuery;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 
@@ -48,13 +50,18 @@ final class CheckInLogController
             $filters['checkpoint'] = null;
         }
 
+        $eventLabels = collect(EventDoorCheckData::ofProfile(
+            EntranceEventProfile::withoutBrandScope()
+                ->where('brand_id', $summary->brand_id)->where('event_id', $summary->event_id)->first(),
+        ))->pluck('label', 'key')->all();
+
         $from = $this->localInstant($request->string('from')->toString(), $zone);
-        $to = $this->localInstant($request->string('to')->toString(), $zone);
+        $to = $this->localInstant($request->string('to')->toString(), $zone, endOfMinute: true);
 
         return Inertia::render('admin/entrance/Log', [
             'tabs' => EntranceTabsData::ofEvent($summary, 'log'),
             'rows' => $query->handle($summary, $filters, $from, $to, $perPage)
-                ->through(fn (object $row): CheckInLogRowData => CheckInLogRowData::ofRow($row)),
+                ->through(fn (object $row): CheckInLogRowData => CheckInLogRowData::ofRow($row, $eventLabels)),
             'filters' => $this->currentFilters($request, ['column' => 'scanned_at', 'direction' => 'desc'], $perPage, [
                 ...$filters,
                 'from' => $from === null ? null : $request->string('from')->toString(),
@@ -65,17 +72,26 @@ final class CheckInLogController
         ]);
     }
 
-    /** `YYYY-MM-DDTHH:mm` read as wall-clock time in the event's zone, as a UTC instant; null when unparsable. */
-    private function localInstant(string $value, string $zone): ?CarbonImmutable
+    /** `YYYY-MM-DDTHH:mm` read as wall-clock time in the event's zone, as a UTC instant; null when unparsable or out of range. */
+    private function localInstant(string $value, string $zone, bool $endOfMinute = false): ?CarbonImmutable
     {
         if ($value === '') {
             return null;
         }
 
         try {
-            return CarbonImmutable::createFromFormat('Y-m-d\TH:i', $value, $zone)?->utc() ?: null;
+            $local = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $value, $zone);
         } catch (InvalidFormatException) {
             return null;
         }
+
+        // Overflow ("2026-13-45T99:99") is rolled over rather than refused; a
+        // round trip that does not give the input back means it was not a time.
+        if (! $local instanceof CarbonImmutable || $local->format('Y-m-d\TH:i') !== $value) {
+            return null;
+        }
+
+        // `to` is inclusive of its whole minute.
+        return ($endOfMinute ? $local->endOfMinute() : $local)->utc();
     }
 }

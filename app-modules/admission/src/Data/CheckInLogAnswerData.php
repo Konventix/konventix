@@ -13,7 +13,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * whether it was confirmed or refused, and whether the check came from the
  * ticket type or the event. The key is carried through even when the check
  * has since been removed from the type or the event, so the log can still
- * show the answer.
+ * show the answer. `label` is the check's current label (the ticket's own
+ * conditions for `type`, the event's door checks for `event`); `null` means the
+ * check no longer exists ("removed check").
  */
 #[TypeScript]
 final class CheckInLogAnswerData extends Data
@@ -24,5 +26,6 @@ final class CheckInLogAnswerData extends Data
         public readonly string $outcome,
         #[LiteralTypeScriptType("'type' | 'event'")]
         public readonly string $source,
+        public readonly ?string $label = null,
     ) {}
 }

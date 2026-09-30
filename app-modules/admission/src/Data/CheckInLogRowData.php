@@ -55,8 +55,9 @@ final class CheckInLogRowData extends Data
      * From a row of `Queries\CheckInLogQuery`.
      *
      * @param  LogRow  $row
+     * @param  array<string, string>  $eventLabels  the event's current door checks, key => label
      */
-    public static function ofRow(object $row): self
+    public static function ofRow(object $row, array $eventLabels = []): self
     {
         $console = $row->checkpoint_kind === CheckpointKind::Console->value;
         $rejected = $row->result === CheckInResult::Rejected->value;
@@ -66,16 +67,29 @@ final class CheckInLogRowData extends Data
             ? json_decode($row->conditions_checked, true)
             : $row->conditions_checked;
 
+        $typeLabels = [];
+        $conditions = is_string($row->entry_conditions) ? json_decode($row->entry_conditions, true) : $row->entry_conditions;
+
+        foreach (is_array($conditions) ? $conditions : [] as $condition) {
+            if (is_array($condition) && is_string($condition['key'] ?? null) && is_string($condition['label'] ?? null)) {
+                $typeLabels[$condition['key']] = $condition['label'];
+            }
+        }
+
         foreach (is_array($decoded) ? $decoded : [] as $answer) {
             if (! is_array($answer) || ! isset($answer['key'], $answer['outcome'])) {
                 continue;
             }
 
             // Answers written before the event checks existed carry no source.
+            $source = ($answer['source'] ?? 'type') === 'event' ? 'event' : 'type';
+            $key = (string) $answer['key'];
+
             $answers[] = new CheckInLogAnswerData(
-                key: (string) $answer['key'],
+                key: $key,
                 outcome: (string) $answer['outcome'],
-                source: ($answer['source'] ?? 'type') === 'event' ? 'event' : 'type',
+                source: $source,
+                label: ($source === 'event' ? $eventLabels : $typeLabels)[$key] ?? null,
             );
         }
 
