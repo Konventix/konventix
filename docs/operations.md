@@ -1084,6 +1084,88 @@ turn has come. A command that does this with a warning and a confirmation
 is worth having before the first production rotation; it does not exist
 yet.
 
+## The operator console's Reverb application
+
+The admin host resolves no brand (ADR-0029), so the console has its own
+application on the shared Reverb server beside the brand ones (#374,
+ADR-0025 amendment). Today it carries one thing: the Competition Board's
+live ping on `private-competition-board.{eventId}`.
+
+**Nothing has to be provisioned.** Its `app_id`, `key` and `secret` are
+derived from `APP_KEY` — HMAC-SHA256 over the labels
+`konventix.reverb.operator.id`, `.key` and `.secret`
+(`Konventix\Platform\Realtime\OperatorReverbApp`) — so the web, queue and
+reverb roles of one deployment compute the same values from the secret
+they already share. Its only allowed origins are the operators' admin
+hosts (normalised to the bare host Reverb compares against).
+`REVERB_OPERATOR_APP_ID`, `REVERB_OPERATOR_APP_KEY` and
+`REVERB_OPERATOR_APP_SECRET` pin a part by hand and win when set; with an
+empty `APP_KEY` there is no operator application at all unless all three
+are set. Rotating `APP_KEY` rotates this application with it: open
+consoles fall back to the poll until they are reloaded. `php artisan
+config:cache` writes the derived connection, secret included, into the
+cached config file — the same exposure as `app.key` in that file, and
+nothing more.
+
+**How it is wired.** The console's pages carry the operator key as
+`reverb.key` and `/admin/broadcasting/auth` as `reverb.authEndpoint`;
+that route runs in the admin route group, so the signed-in user's console
+scope is resolved before `BoardChannel::join()` decides. The board channel
+is registered on the `reverb-operator` connection only, so a brand host's
+`/broadcasting/auth` refuses it. Broadcasts go out on that connection,
+never through the brand-swapped `reverb` one. `RefreshBoard` records every
+board input change in `BoardPingCoalescer`, which queues one
+`CompetitionBoardChanged` per event after the request (or queue job) that
+changed the board — on the default queue, through Horizon like every other
+job. Without an operator application (no `APP_KEY`, no overrides) or
+without `BROADCAST_CONNECTION=reverb` no ping is sent. The board polls
+every 60 seconds regardless.
+
+**After a deploy, restart the reverb role.** It loads the provider class
+at start and then resolves applications per connection; a process that
+predates this release rejects the operator application id, and every
+console stays on the poll. Releases restart the roles anyway; after a hand
+rollout or on dev, restart it explicitly.
+
+**"Live" stays off on the board.** The header reads "Refreshing every
+minute" and the board still refreshes, just slower. Check, in this order:
+
+1. The deployment broadcasts through Reverb with the brands provider:
+   `BROADCAST_CONNECTION=reverb` and `REVERB_APP_PROVIDER=brands`. The
+   `config` provider knows no operator application; with any other
+   broadcaster the ping goes to that broadcaster and never reaches a
+   socket.
+2. The browser console shows no Echo or websocket errors, and the network
+   tab shows `POST /admin/broadcasting/auth` answering 200. A 403 is the
+   channel's own refusal — no `ViewCompetitions`, the event's brand
+   outside the user's console scope, or `competition` off for that
+   brand — and the poll carries the board by design.
+3. `/ws` is routed to Reverb on the admin host too, not only on brand
+   hosts. A websocket handshake against
+   `https://<admin-host>/ws/app/<operator key>` answers
+   `pusher:connection_established` when the application and the origin
+   are right. Print the key with
+   `kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute 'echo Konventix\Platform\Realtime\OperatorReverbApp::fromConfig(config())?->key;'`.
+4. The reverb role runs the current release (see above).
+5. `APP_KEY` is the same value on the web, queue and reverb roles. A role
+   with another key derives another application: the page signs with one
+   secret and Reverb, or the worker, knows a different one.
+
+**When pings are lost.** A ping that cannot reach Reverb fails its queue
+job: one failed `Illuminate\Broadcasting\BroadcastEvent` per coalesced
+ping among Horizon's failed jobs, the exception in the Logs dashboard. The
+default supervisor runs it with `tries` 1, so there is no retry, and the
+write that caused it has already succeeded — the next poll shows it.
+There is no metric or alert of its own for this (#374, D-RVB-07; a
+follow-up under ADR-0059 is in the Competition TODO): a Reverb outage
+shows through `KonventixRoleUnavailable` for the reverb role and, while a
+shoutbox is busy, `KonventixShoutboxBroadcastFailing`. Nothing needs
+replaying.
+
+**Known gap.** Nothing enforces that a future console channel registers on
+`reverb-operator` and broadcasts on that connection; the first one after
+the board has to do both by hand (Competition TODO).
+
 ## Mail quota
 
 The default mail transport sits behind a mailbox provider that refuses

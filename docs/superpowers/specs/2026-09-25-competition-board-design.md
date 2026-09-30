@@ -372,3 +372,7 @@ Slice 4 also carried two earlier controller rulings forward onto new code, and a
 **Spec gap 2** (§9.5 "→ the desk's alert route"): there is no desk-specific alert route. `KonventixCompetitionStagesStalled` carries only `team: konventix`, the same label the dispute alert uses; a dedicated route is a follow-up if the desk ever needs to be paged separately from the rest of the team.
 
 **Spec gap 3** (§9.5 "a 'Tournament programme' panel"): no separate panel was built. The stat and its timeseries were added to the existing *Tournaments* dashboard row instead, which already carries the programme's other tournament metrics.
+
+### Follow-up #374 (2026-09-30) — ruling P6 lifted
+
+The live ping is back on. The console has its own operator-level Reverb application (`docs/superpowers/specs/2026-09-30-console-reverb-app-design.md`, ADR-0025 amendment): `RefreshBoard` records every trigger in the request-scoped `BoardPingCoalescer`, which queues one `CompetitionBoardChanged` per event per request or job after commit on the `reverb-operator` connection; `useBoardFeed.ts` subscribes through `/admin/broadcasting/auth`. Unlike §6's original shape, the 60-second poll now runs all the time rather than only while the socket is down, and "Live" reflects the connection state as well as the subscription.
