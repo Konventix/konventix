@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -74,7 +76,7 @@ it('lists a brand role with its members on the index', function (): void {
             ->where('selectedBrandId', $brand->id)
             ->has('roles', 1)
             ->where('roles.0.name', 'Event Manager')
-            ->where('roles.0.members.0', $member->id));
+            ->where('roles.0.members.0.id', $member->id));
 });
 
 it('assigns a brand role to a user referenced by ULID', function (): void {
@@ -257,4 +259,95 @@ it('404s creating a role for a brand outside the scope', function (): void {
     $this->actingAs($admin)
         ->post('http://admin.roles.test/admin/roles', ['brand_id' => $foreign->getKey(), 'name' => 'Door'])
         ->assertNotFound();
+});
+
+// ---- User search for the assign field (#377) ----
+
+function searchUsersUrl(string $term): string
+{
+    return 'http://admin.roles.test/admin/roles/users?'.http_build_query(['q' => $term]);
+}
+
+function memberOf(Brand $brand, array $attributes): User
+{
+    $user = User::factory()->create($attributes);
+    BrandMembership::withoutBrandScope()->forceCreate(['brand_id' => $brand->getKey(), 'user_id' => $user->getKey(), 'first_seen_at' => now()]);
+
+    return $user;
+}
+
+it('finds only accounts of the brand user\'s own brand', function (): void {
+    [$operator] = rolesOperator();
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'us-mine']);
+    $theirs = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'us-theirs']);
+    $inside = memberOf($mine, ['name' => 'Zora Findme', 'email' => 'zora@example.test']);
+    memberOf($theirs, ['name' => 'Zack Findme', 'email' => 'zack@example.test']);
+    User::factory()->create(['name' => 'Zed Findme', 'email' => 'zed@example.test']);
+    $actor = brandConsoleUser($mine, ['platform.access-admin', 'platform.manage-roles']);
+
+    $this->actingAs($actor)
+        ->getJson(searchUsersUrl('findme'))
+        ->assertOk()
+        ->assertExactJson(['users' => [['id' => $inside->getKey(), 'name' => 'Zora Findme', 'email' => 'zora@example.test']]]);
+});
+
+it('lets an operator user find every account', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'us-a']);
+    memberOf($a, ['name' => 'Yara Everyone', 'email' => 'yara@example.test']);
+    User::factory()->create(['name' => 'Yves Everyone', 'email' => 'yves@example.test']);
+
+    $this->actingAs($admin)
+        ->getJson(searchUsersUrl('everyone'))
+        ->assertOk()
+        ->assertJsonCount(2, 'users');
+});
+
+it('matches by email, treats percent and underscore literally and caps the hits at ten', function (): void {
+    [, $admin] = rolesOperator();
+    User::factory()->create(['name' => 'Literal', 'email' => 'a_b@example.test']);
+    User::factory()->create(['name' => 'Decoy', 'email' => 'axb@example.test']);
+    User::factory()->count(12)->sequence(fn ($s) => ['name' => 'Bulk '.$s->index, 'email' => "bulk{$s->index}@crowd.test"])->create();
+
+    $this->actingAs($admin)->getJson(searchUsersUrl('a_b@'))->assertJsonCount(1, 'users')->assertJsonPath('users.0.name', 'Literal');
+    $this->actingAs($admin)->getJson(searchUsersUrl('%'))->assertJsonCount(0, 'users');
+    $this->actingAs($admin)->getJson(searchUsersUrl('@crowd.test'))->assertJsonCount(10, 'users');
+});
+
+it('answers nothing for a term shorter than two characters', function (): void {
+    [, $admin] = rolesOperator();
+    User::factory()->create(['name' => 'Quentin']);
+
+    $this->actingAs($admin)->getJson(searchUsersUrl('q'))->assertOk()->assertJsonCount(0, 'users');
+});
+
+it('403s the user search without the manage-roles capability', function (): void {
+    [, $admin] = rolesOperator(['platform.access-admin']);
+
+    $this->actingAs($admin)->getJson(searchUsersUrl('anyone'))->assertForbidden();
+});
+
+it('shows role members by name and email, and falls back to the ULID for a deleted account', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $role = brandRole($brand->id);
+    $member = User::factory()->create(['name' => 'Mona Member', 'email' => 'mona@example.test']);
+    $ghost = (string) Str::ulid();
+
+    foreach ([$member->id, $ghost] as $id) {
+        DB::table('model_has_roles')->insert([
+            'role_id' => $role->id,
+            'model_type' => $member->getMorphClass(),
+            'model_id' => $id,
+            'brand_id' => $brand->id,
+        ]);
+    }
+
+    $this->actingAs($admin)
+        ->get("http://admin.roles.test/admin/roles?brand={$brand->id}")
+        ->assertInertia(function (AssertableInertia $page) use ($member, $ghost): void {
+            $members = collect($page->toArray()['props']['roles'][0]['members'])->keyBy('id');
+            expect($members[$member->id])->toMatchArray(['name' => 'Mona Member', 'email' => 'mona@example.test'])
+                ->and($members[$ghost])->toMatchArray(['name' => null, 'email' => null]);
+        });
 });

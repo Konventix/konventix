@@ -29,6 +29,7 @@ use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Gdpr\IdentityGdprHandler;
@@ -66,6 +67,7 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Brands\BrandMemberLookup;
+use Konventix\Platform\Contracts\UserDirectory;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -233,6 +235,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // importing BrandMembership (ADR-0004, #350). The lookup holds no
         // state and escapes the brand scope itself.
         $this->app->singleton(BrandMemberLookup::class, BrandMembershipsMemberLookup::class);
+
+        // The console's role screen names and searches accounts without
+        // importing User (ADR-0004, #377); stateless, escapes the scope itself.
+        $this->app->singleton(UserDirectory::class, MembershipUserDirectory::class);
 
         $this->registerSessionIndex();
     }

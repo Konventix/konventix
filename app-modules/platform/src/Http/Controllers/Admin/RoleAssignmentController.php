@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers\Admin;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,7 @@ use Inertia\Response;
 use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Actions\RevokeRoleFromUser;
 use Konventix\Platform\Actions\SaveRole;
+use Konventix\Platform\Contracts\UserDirectory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -22,16 +24,18 @@ use Konventix\Platform\Permissions\PermissionCatalog;
 
 /**
  * Operator console: per-brand role assignment (decision log Round 6,
- * D-BATCH — Platform owns this screen outright; users appear as ULIDs,
- * never through an Identity model import, ADR-0004/ADR-0013).
- *
- * Member display data (name/email) is deliberately absent: a
- * Platform-maintained identity read model fed by Identity's events is the
- * sanctioned way to add it later — see TODO.md.
+ * D-BATCH — Platform owns this screen outright; users are ULIDs here and
+ * get their name and email, and the assign field its type-ahead, from the
+ * `UserDirectory` contract Identity binds — never an Identity model import,
+ * ADR-0004/ADR-0013, #377).
  */
 class RoleAssignmentController
 {
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, OperatorContext $operators): Response
+    private const SEARCH_MIN_CHARACTERS = 2;
+
+    private const SEARCH_LIMIT = 10;
+
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, OperatorContext $operators, UserDirectory $directory): Response
     {
         Gate::authorize(Permission::ManageRoles->value);
 
@@ -57,16 +61,21 @@ class RoleAssignmentController
 
         $teamKey = (string) config('permission.column_names.team_foreign_key');
 
+        $memberIds = [];
+
         $roles = $brandId === null ? collect() : Role::query()
             ->where($teamKey, $brandId)
             ->with('permissions')
             ->orderBy('name')
             ->get()
-            ->map(function (Role $role) use ($teamKey): array {
+            ->map(function (Role $role) use ($teamKey, &$memberIds): array {
                 $members = DB::table(config('permission.table_names.model_has_roles'))
                     ->where('role_id', $role->getKey())
                     ->where($teamKey, $role->getAttribute($teamKey))
-                    ->pluck('model_id');
+                    ->pluck('model_id')
+                    ->map(strval(...));
+
+                array_push($memberIds, ...$members->all());
 
                 return [
                     'id' => $role->getKey(),
@@ -78,11 +87,44 @@ class RoleAssignmentController
                 ];
             });
 
+        // One directory call for the whole page. A member whose account no
+        // longer exists keeps the ULID and gets no name.
+        $names = $directory->namesFor(array_values(array_unique($memberIds)));
+
         return Inertia::render('admin/roles/Index', [
             'brands' => $brands,
             'selectedBrandId' => $brandId,
-            'roles' => $roles->all(),
+            'roles' => $roles->map(fn (array $role): array => [
+                ...$role,
+                'members' => array_map(fn (string $id): array => [
+                    'id' => $id,
+                    'name' => $names[$id]['name'] ?? null,
+                    'email' => $names[$id]['email'] ?? null,
+                ], $role['members']),
+            ])->all(),
         ]);
+    }
+
+    /**
+     * Type-ahead behind the assign field (#377): same gate as assigning, and
+     * only accounts in the searcher's reach — every account for an operator
+     * user, the active brand's members for a brand user.
+     */
+    public function searchUsers(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
+    {
+        Gate::authorize(Permission::ManageRoles->value);
+
+        $term = trim($request->string('q')->toString());
+
+        if (mb_strlen($term) < self::SEARCH_MIN_CHARACTERS) {
+            return response()->json(['users' => []]);
+        }
+
+        return response()->json(['users' => $directory->search(
+            mb_substr($term, 0, 100),
+            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
+            self::SEARCH_LIMIT,
+        )]);
     }
 
     public function store(Request $request, SaveRole $saveRole, ConsoleScope $scope): RedirectResponse

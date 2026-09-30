@@ -16,5 +16,6 @@ Route::get('/roles', [RoleAssignmentController::class, 'index'])->name('admin.ro
 Route::post('/roles', [RoleAssignmentController::class, 'store'])->name('admin.roles.store');
 Route::get('/roles/{role}/edit', [RoleAssignmentController::class, 'edit'])->name('admin.roles.edit');
 Route::put('/roles/{role}', [RoleAssignmentController::class, 'update'])->name('admin.roles.update');
+Route::get('/roles/users', [RoleAssignmentController::class, 'searchUsers'])->name('admin.roles.users');
 Route::post('/roles/assign', [RoleAssignmentController::class, 'assign'])->name('admin.roles.assign');
 Route::post('/roles/revoke', [RoleAssignmentController::class, 'revoke'])->name('admin.roles.revoke');
