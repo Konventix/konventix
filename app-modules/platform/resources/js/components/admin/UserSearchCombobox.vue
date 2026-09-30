@@ -103,6 +103,8 @@ watch(searchTerm, (raw) => {
         return;
     }
 
+    // Show "Searching…" during the debounce, not the too-short hint.
+    status.value = 'loading';
     void debouncedSearch(term);
 });
 

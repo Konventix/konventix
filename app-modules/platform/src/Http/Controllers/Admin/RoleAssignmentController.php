@@ -118,7 +118,7 @@ class RoleAssignmentController
         Gate::authorize(Permission::ManageRoles->value);
 
         // `?q[]=x` is a validation error, not a 500.
-        $request->validate(['q' => ['nullable', 'string', 'max:200']]);
+        $request->validate(['q' => ['nullable', 'string', 'max:100']]);
 
         $term = trim($request->string('q')->toString());
 
