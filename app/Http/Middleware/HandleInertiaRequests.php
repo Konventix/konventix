@@ -33,6 +33,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -101,12 +102,12 @@ class HandleInertiaRequests extends Middleware
             // shop, profile settings, a Steam signup's very first page) an
             // unconfirmed address was identifiable and unprompted.
             'emailVerified' => $request->user()?->hasVerifiedEmail(),
-            // The current brand's Reverb app key (ADR-0025). Echo is
-            // configured from this, because the key differs per brand and
-            // therefore cannot be a build-time VITE constant.
-            'reverb' => [
-                'key' => app(BrandContext::class)->current()?->reverb_app_key,
-            ],
+            // The Reverb application this page talks to (ADR-0025 and its
+            // #374 amendment): the brand's on a brand host, the operator
+            // console's own on the admin host, which resolves no brand.
+            // `resources/js/app.ts` configures Echo from it, because the key
+            // differs per host and cannot be a build-time VITE constant.
+            'reverb' => $this->reverb(),
             // The brand shell's primary navigation: modules contribute
             // entries from their own providers and the registry filters by
             // module activation and capability at render time (ADR-0003,
@@ -224,6 +225,32 @@ class HandleInertiaRequests extends Middleware
                 'functional' => CookiePreferences::fromRequest($request),
                 'declared' => app(CookieRegistry::class)->grouped(),
             ],
+        ];
+    }
+
+    /**
+     * `authEndpoint` is null on a brand host, where Echo keeps its default
+     * `/broadcasting/auth`; the console authorises at its own route
+     * (`ConsoleBroadcastAuthController`). `app` tells a component which of
+     * the two applications the key belongs to — the notification bell only
+     * subscribes on a brand's, the operator app having no user channel.
+     *
+     * @return array{key: string|null, authEndpoint: string|null, app: 'brand'|'operator'}
+     */
+    private function reverb(): array
+    {
+        if (app(OperatorContext::class)->hasOperator()) {
+            return [
+                'key' => OperatorReverbApp::fromConfig(app('config'))?->key,
+                'authEndpoint' => route('admin.broadcasting.auth', absolute: false),
+                'app' => 'operator',
+            ];
+        }
+
+        return [
+            'key' => app(BrandContext::class)->current()?->reverb_app_key,
+            'authEndpoint' => null,
+            'app' => 'brand',
         ];
     }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { brandReverbKey } from '@/lib/reverbKey';
+import { brandReverbKey, reverbAuthOptions } from '@/lib/reverbKey';
 
 /**
  * The DOM shape Inertia v3 actually renders (#340's root cause): the page
@@ -55,5 +55,51 @@ describe('brandReverbKey', () => {
         vi.stubGlobal('document', undefined);
 
         expect(brandReverbKey()).toBeUndefined();
+    });
+});
+
+describe('reverbAuthOptions', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('points Echo at the console route the admin host shares (#374)', () => {
+        stubPageScript({
+            textContent: JSON.stringify({
+                props: {
+                    reverb: {
+                        key: 'operator-key',
+                        authEndpoint: '/admin/broadcasting/auth',
+                        app: 'operator',
+                    },
+                },
+            }),
+        });
+
+        expect(reverbAuthOptions()).toEqual({
+            authEndpoint: '/admin/broadcasting/auth',
+        });
+    });
+
+    it('adds nothing on a brand host, so Echo keeps its default endpoint', () => {
+        stubPageScript({
+            textContent: JSON.stringify({
+                props: {
+                    reverb: { key: 'brand-key', authEndpoint: null, app: 'brand' },
+                },
+            }),
+        });
+
+        // An `authEndpoint: undefined` key would overwrite Echo's default in its option spread.
+        expect(reverbAuthOptions()).toEqual({});
+        expect('authEndpoint' in reverbAuthOptions()).toBe(false);
+    });
+
+    it('adds nothing without a page script, or during SSR', () => {
+        stubPageScript(null);
+        expect(reverbAuthOptions()).toEqual({});
+
+        vi.stubGlobal('document', undefined);
+        expect(reverbAuthOptions()).toEqual({});
     });
 });

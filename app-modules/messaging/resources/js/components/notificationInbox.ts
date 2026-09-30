@@ -163,3 +163,20 @@ export function bellLabel(unread: number): string {
 export function badgeText(unread: number): string {
     return unread > 9 ? '9+' : String(unread);
 }
+
+/**
+ * The Reverb key the inbox subscribes with, from the shared `reverb` prop:
+ * a brand application's only. The console shares its own operator
+ * application (#374), which registers no user channel and never carries a
+ * brand's notifications, so the bell keeps its feed and skips the socket
+ * there exactly as it did while the console had no key at all.
+ */
+export function inboxSocketKey(
+    reverb: { key?: string | null; app?: string | null } | undefined,
+): string | null {
+    if (reverb?.app === 'operator') {
+        return null;
+    }
+
+    return reverb?.key ?? null;
+}

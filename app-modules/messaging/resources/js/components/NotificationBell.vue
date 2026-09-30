@@ -15,7 +15,12 @@ import {
     read as notificationsRead,
     readAll as notificationsReadAll,
 } from '@/routes/notifications';
-import { badgeText, bellLabel, inboxView } from './notificationInbox';
+import {
+    badgeText,
+    bellLabel,
+    inboxSocketKey,
+    inboxView,
+} from './notificationInbox';
 import { useNotificationInbox } from './useNotificationInbox';
 
 /**
@@ -46,15 +51,18 @@ const userId = computed<string | undefined>(() => {
 });
 
 // The current brand's Reverb app key, shared by `HandleInertiaRequests`
-// (ADR-0025); `null` on the operator console host, which has no brand and
-// therefore no realtime — the feed still loads there, the socket is skipped.
-// Typed by hand because the shared-props declaration in `resources/js/types`
-// carries this key only through its index signature.
-const reverbKey = computed<string | null>(() => {
-    const reverb = page.props.reverb as { key?: string | null } | undefined;
-
-    return reverb?.key ?? null;
-});
+// (ADR-0025); `null` on the operator console host, whose own application
+// (#374) carries no brand's notifications — the feed still loads there, the
+// socket is skipped (`inboxSocketKey`). Typed by hand because the
+// shared-props declaration in `resources/js/types` carries this key only
+// through its index signature.
+const reverbKey = computed<string | null>(() =>
+    inboxSocketKey(
+        page.props.reverb as
+            | { key?: string | null; app?: string | null }
+            | undefined,
+    ),
+);
 
 const { inbox, markRead, markAllRead, reload } = useNotificationInbox(
     userId,

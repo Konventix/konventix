@@ -11,10 +11,11 @@ import { configureDateTime } from '@/lib/datetime';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
-import { brandReverbKey } from '@/lib/reverbKey';
+import { brandReverbKey, reverbAuthOptions } from '@/lib/reverbKey';
 
 /**
- * The Reverb app key is per brand (ADR-0025), read off the Inertia page
+ * The Reverb app key is per host — the brand's, or on the admin host the
+ * operator console's (ADR-0025, #374) — read off the Inertia page
  * (`brandReverbKey`, #340) rather than a build-time VITE constant. Host,
  * port and scheme are resolved by `resolveReverbEndpoint` (ADR-0049 §5): dev
  * keeps the build-time VITE values, production derives them from the page
@@ -23,6 +24,9 @@ import { brandReverbKey } from '@/lib/reverbKey';
 configureEcho({
     broadcaster: 'reverb',
     key: brandReverbKey() ?? import.meta.env.VITE_REVERB_APP_KEY,
+    // The console authorises at its own route (#374); brand hosts keep
+    // Echo's default `/broadcasting/auth`.
+    ...reverbAuthOptions(),
     // SSR never opens a websocket; the placeholder location is inert there.
     ...resolveReverbEndpoint(
         typeof window === 'undefined'
