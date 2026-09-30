@@ -29,6 +29,7 @@ use Konventix\Admission\Events\ConsoleCheckInRecorded;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
+use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
@@ -52,6 +53,7 @@ use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
+use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
@@ -171,11 +173,29 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      * Admission's own counter rather than the one every unnamed throttle
      * shares; keyed on the account, as Competition's `competition-participant`
      * is, because every route on it is `auth`.
+     *
+     * The door's name search (entrance PWA design §5.5) has its own budget:
+     * thirty a minute per device, a person typing rather than a script
+     * walking the alphabet. Keyed on the device id from the authenticated
+     * request. Laravel may order `throttle` ahead of EnsureEntranceDevice,
+     * so the token hash is the fallback: still exactly one bucket per
+     * device, an unauthenticated request cannot spend another device's
+     * budget (it hashes to a bucket of its own) and the middleware refuses
+     * it afterwards.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for('admission-console-check-in', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('admission-console-check-in:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        RateLimiter::for('admission-entrance-search', function (Request $request): Limit {
+            $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
+            $key = $device instanceof EntranceDevice
+                ? $device->id
+                : 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
+
+            return Limit::perMinute(30)->by('admission-entrance-search:'.$key);
+        });
     }
 
     /**

@@ -97,6 +97,7 @@ function dryRunSkippedRoutes(): array
         // token, not a session, and returns a delta feed rather than a page.
         'entrance.delta' => 'device-token API',
         'entrance.signing-keys' => 'device-token API',
+        'entrance.search' => 'device-token API',
 
         // Monitoring, not a screen: outside the `web` group so it answers on
         // any host, and gated on a shared secret rather than a session.

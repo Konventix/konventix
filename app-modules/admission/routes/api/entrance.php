@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\EntranceController;
+use Konventix\Admission\Http\Controllers\EntranceSearchController;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 
 /*
@@ -22,4 +23,10 @@ Route::middleware(EnsureEntranceDevice::class)
         Route::get('signing-keys', [EntranceController::class, 'signingKeys'])->name('signing-keys');
         Route::get('delta', [EntranceController::class, 'delta'])->name('delta');
         Route::post('scans', [EntranceController::class, 'scans'])->name('scans');
+
+        // Names leave the server here and nowhere else on this API (ADR-0033,
+        // amended 2026-09-30): rate-limited per device.
+        Route::get('search', EntranceSearchController::class)
+            ->middleware('throttle:admission-entrance-search')
+            ->name('search');
     });
