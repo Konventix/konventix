@@ -139,7 +139,9 @@ final class OwedDoorChecks
 
             foreach ($rows as $row) {
                 foreach ($row->conditions_checked ?? [] as $outcome) {
-                    if (in_array($outcome['outcome'], self::OUTCOMES, true)) {
+                    // An event-wide answer (`source: event`) shares no namespace
+                    // with the ticket's own conditions: same key, other check.
+                    if (($outcome['source'] ?? 'type') === 'type' && in_array($outcome['outcome'], self::OUTCOMES, true)) {
                         $answered[(string) $row->admission_id][] = $outcome['key'];
                     }
                 }

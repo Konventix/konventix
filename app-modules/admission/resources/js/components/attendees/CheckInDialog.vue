@@ -179,6 +179,13 @@ function submit(): void {
                     >
                         <legend class="px-1 text-sm font-medium">
                             {{ check.label }}
+                            <span
+                                v-if="check.source === 'event'"
+                                class="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs font-normal text-text-muted"
+                                data-test="event-check-tag"
+                            >
+                                {{ $t('Event-wide') }}
+                            </span>
                         </legend>
                         <p
                             v-if="check.documentHint"

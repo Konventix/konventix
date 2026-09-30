@@ -81,7 +81,7 @@ final class AttendeeRowData extends Data
      *   core refuses any check-in then (`outside_event_day`), so the dialog
      *   asks nothing and shows the core's sentence.
      *
-     * @param  list<array{key: string, label: string, documentHint: string|null}>  $owed
+     * @param  list<array{key: string, label: string, documentHint: string|null, source?: 'type'|'event'}>  $owed
      * @return array{canCheckIn: bool, canCheckOut: bool, owedDoorChecks: list<DoorCheckData>}
      */
     public static function actions(AdmissionState $state, ?string $lastDirection, bool $outsideEveryDay, array $owed): array
@@ -93,7 +93,7 @@ final class AttendeeRowData extends Data
             'canCheckOut' => $lastDirection === 'in',
             'owedDoorChecks' => $canCheckIn && ! $outsideEveryDay
                 ? array_map(
-                    static fn (array $check): DoorCheckData => new DoorCheckData($check['key'], $check['label'], $check['documentHint']),
+                    static fn (array $check): DoorCheckData => new DoorCheckData($check['key'], $check['label'], $check['documentHint'], $check['source'] ?? 'type'),
                     $owed,
                 )
                 : [],
@@ -105,7 +105,7 @@ final class AttendeeRowData extends Data
      * summary and the latest check-in on the model as extra attributes.
      * `$lastKnown` is `CheckInDay::$outsideEveryDay`.
      *
-     * @param  list<array{key: string, label: string, documentHint: string|null}>  $owedDoorChecks
+     * @param  list<array{key: string, label: string, documentHint: string|null, source?: 'type'|'event'}>  $owedDoorChecks
      */
     public static function ofListRow(Admission $admission, array $owedDoorChecks, bool $lastKnown = false): self
     {

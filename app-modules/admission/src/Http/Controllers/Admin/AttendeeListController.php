@@ -8,13 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Queries\AttendeeListQuery;
-use Konventix\Admission\Support\LatestAcceptedCheckIn;
-use Konventix\Admission\Support\OwedDoorChecks;
+use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 
 /**
@@ -24,16 +21,16 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
  * without it), then the operator scope (404 for another operator's event, or
  * an event this module has no summary of).
  *
- * The door checks each row owes are read for the whole page in one query
- * (`OwedDoorChecks::forMany()`), on the event day that covers now — the day a
- * check-in from the dialog would land on.
+ * The page is built by `Support\BuildAttendeePage`: the checks each row owes
+ * are read for the whole page in one go, on the event day that covers now —
+ * the day a check-in from the dialog would land on.
  */
 final class AttendeeListController
 {
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, string $event, AttendeeListQuery $query): Response
+    public function index(Request $request, string $event, BuildAttendeePage $build): Response
     {
         Gate::authorize(Permission::CheckInAttendees->value);
 
@@ -49,36 +46,16 @@ final class AttendeeListController
 
         $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
-        $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
-
-        $attendees = $query->handle($summary, $search, $filters, $sort, $perPage, $day);
-
-        // Outside every event day the core refuses any check-in, so no row
-        // owes a door check (the dialog then shows the core's own sentence).
-        $owed = $day->outsideEveryDay ? [] : OwedDoorChecks::forMany(
-            $attendees->getCollection()->filter(
-                fn (Admission $admission): bool => AttendeeRowData::admits($admission->state, $this->lastDirection($admission)),
-            )->values(),
-            $day->dayId,
-        );
+        $page = $build->handle($summary, $search, $filters, $sort, $perPage);
 
         return Inertia::render('admin/attendees/Index', [
             'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
-            'attendees' => $attendees->through(
-                fn (Admission $admission): AttendeeRowData => AttendeeRowData::ofListRow($admission, $owed[$admission->id] ?? [], $day->outsideEveryDay),
-            ),
+            'attendees' => $page['rows'],
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             // No event day covers now: every check-in state is the last one
             // known, not today's (Task 4 review M2).
-            'outsideEventDay' => $day->outsideEveryDay,
+            'outsideEventDay' => $page['outsideEveryDay'],
             'canPrintBadge' => Gate::allows(Permission::PrintBadge->value),
         ]);
-    }
-
-    private function lastDirection(Admission $admission): ?string
-    {
-        $direction = $admission->getAttribute('last_direction');
-
-        return is_string($direction) ? $direction : null;
     }
 }

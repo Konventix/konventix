@@ -85,6 +85,7 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly label: string;
                 readonly documentHint: string | null;
+                readonly source: 'type' | 'event';
             };
             export type DoorChecksData = {
                 readonly checks: Array<{

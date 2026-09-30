@@ -18,6 +18,7 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
+use Konventix\Admission\Support\OwedChecks;
 use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Platform\Brands\BrandContext;
 
@@ -39,9 +40,11 @@ use Konventix\Platform\Brands\BrandContext;
  *    is no door-shaped rejection to record: the refusal throws and writes no
  *    row. Outside every day of the event's calendar both are skipped, so the
  *    core's own `outside_event_day` rejection is what gets written and shown.
- * 3. The door checks the ticket owes today (`OwedDoorChecks`) must all be
- *    answered, `confirmed` or `refused`, and nothing else may be — refused
- *    likewise before any write. A `refused` answer still checks in, as at the
+ * 3. The door checks the ticket owes today (`OwedChecks`: its own ADR-0066
+ *    ones, `OwedDoorChecks`, and the event-wide ones, `OwedEventChecks`,
+ *    resolved here on the server) must all be answered, `confirmed` or
+ *    `refused`, and nothing else may be — refused likewise before any write.
+ *    Event-wide answers are stored with `source: event`. A `refused` answer still checks in, as at the
  *    door (ADR-0066 §5, T-8). A ticket the core will refuse for its day or
  *    its validity owes nothing, so the core's door-equivalent rejection is
  *    what gets written.
@@ -161,7 +164,7 @@ final class CheckInFromConsole
      * never carries answers, so nothing is lost by dropping them.
      *
      * @param  list<array{key: string, outcome: string}>  $conditionsChecked
-     * @return list<array{key: string, outcome: string}>
+     * @return list<array{key: string, outcome: string, source?: 'type'|'event'}>
      */
     private function answers(Admission $admission, string $brandId, string $eventId, string $direction, array $conditionsChecked, CarbonInterface $at): array
     {
@@ -180,23 +183,33 @@ final class CheckInFromConsole
                 return [];
             }
 
-            $owed = OwedDoorChecks::for($admission, $dayId);
+            $owed = OwedChecks::for($admission, $dayId);
         }
 
-        $owedKeys = array_column($owed, 'key');
+        $owedByKey = [];
+
+        foreach ($owed as $check) {
+            $owedByKey[$check['key']] = $check;
+        }
+
         $answers = [];
 
         foreach ($conditionsChecked as $answer) {
             $key = $answer['key'];
             $outcome = $answer['outcome'];
 
-            if (! in_array($key, $owedKeys, true)
+            if (! isset($owedByKey[$key])
                 || array_key_exists($key, $answers)
                 || ! in_array($outcome, OwedDoorChecks::OUTCOMES, true)) {
                 throw ConsoleCheckInRefusedException::checksInvalid();
             }
 
-            $answers[$key] = ['key' => $key, 'outcome' => $outcome];
+            // Type answers keep the ADR-0066 `{key, outcome}` shape; event-wide
+            // answers say where they came from. The source is the server's own
+            // knowledge of the key, never the client's claim.
+            $answers[$key] = $owedByKey[$key]['source'] === 'event'
+                ? ['key' => $key, 'outcome' => $outcome, 'source' => 'event']
+                : ['key' => $key, 'outcome' => $outcome];
         }
 
         $unanswered = array_values(array_filter(

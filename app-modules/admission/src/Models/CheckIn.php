@@ -46,7 +46,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $direction
  * @property CheckInResult $result
  * @property string|null $reason_code
- * @property list<array{key: string, outcome: string}>|null $conditions_checked
+ * @property list<array{key: string, outcome: string, source?: 'type'|'event'}>|null $conditions_checked
  * @property Carbon $scanned_at
  * @property Carbon|null $synced_at
  * @property string $client_scan_id
