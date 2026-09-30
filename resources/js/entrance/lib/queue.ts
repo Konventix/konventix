@@ -117,7 +117,7 @@ function compare(a: string, b: string): number {
  */
 export const OPERATOR_LABEL_MAX = 60;
 
-function cappedLabel(label: string | null | undefined): string | undefined {
+export function cappedLabel(label: string | null | undefined): string | undefined {
     const capped = Array.from((label ?? '').trim())
         .slice(0, OPERATOR_LABEL_MAX)
         .join('')

@@ -1,5 +1,6 @@
 import type { EventDoorCheck } from './checks';
 import type { EventDay, ReentryPolicy } from './evaluate';
+import type { CrewMember } from './nameTag';
 import type { ConditionOutcome, DoorCondition } from './store';
 import type { SigningKey } from './token';
 
@@ -42,7 +43,7 @@ export type DeltaResponse = DeviceContext & {
     stale_after_seconds: number;
     /** Absent from a server older than 0.13; the app then keeps what it has stored. */
     door_checks?: EventDoorCheck[];
-    crew?: Array<{ user_id: string; display_name: string }>;
+    crew?: CrewMember[];
 };
 
 export type OperatorTag = {
