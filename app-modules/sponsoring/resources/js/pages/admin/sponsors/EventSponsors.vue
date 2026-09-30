@@ -44,10 +44,17 @@ const form = useForm({
 
 useUnsavedChanges(() => form.isDirty);
 
+/**
+ * The chosen ids the options still know. A sponsor deleted since the page
+ * loaded stays in `form.sponsorIds` but is invisible; moves and the save
+ * work from this list so its absence cannot shift an index or fail the save.
+ */
+const knownIds = computed<string[]>(() =>
+    form.sponsorIds.filter((id) => options.value.has(id)),
+);
+
 const chosen = computed<Option[]>(() =>
-    form.sponsorIds
-        .map((id) => options.value.get(id))
-        .filter((option): option is Option => option !== undefined),
+    knownIds.value.map((id) => options.value.get(id) as Option),
 );
 
 const others = computed<Option[]>(() =>
@@ -75,11 +82,11 @@ function inactiveBadge(option: Option): string | null {
 }
 
 function up(index: number): void {
-    form.sponsorIds = moveUp(form.sponsorIds, index);
+    form.sponsorIds = moveUp(knownIds.value, index);
 }
 
 function down(index: number): void {
-    form.sponsorIds = moveDown(form.sponsorIds, index);
+    form.sponsorIds = moveDown(knownIds.value, index);
 }
 
 function remove(id: string): void {
@@ -91,7 +98,10 @@ function add(id: string): void {
 }
 
 function submit(): void {
-    form.put(updateEventSponsors(props.page.eventId).url, {
+    form.transform((data) => ({
+        ...data,
+        sponsorIds: knownIds.value,
+    })).put(updateEventSponsors(props.page.eventId).url, {
         preserveScroll: true,
     });
 }
