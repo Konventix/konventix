@@ -20,7 +20,7 @@ import {
     putHistory,
     resolveConditions,
 } from './store';
-import type { RejectedAfterSync } from './store';
+import type { RejectedAfterSync, ScanHistoryEntry } from './store';
 import { ticketReference } from './token';
 import type { DoorLists } from './useDoorLists';
 import type { DoorSession } from './useDoorSession';
@@ -46,6 +46,8 @@ export function useScanPipeline(
     const soundOn = ref(true);
     const rejected = ref<RejectedAfterSync[]>([]);
     const rejectedOpen = ref(false);
+    /** The device's scan history (the undo strip's source); `reloadHistory` refreshes it. */
+    const scanHistory = ref<ScanHistoryEntry[]>([]);
     /** The door search sheet is up (`useDoorSearch` opens and closes it). */
     const searchOpen = ref(false);
     /** A scan is being decided and recorded: another code meanwhile is ignored. */
@@ -87,6 +89,7 @@ export function useScanPipeline(
         pendingScanId.value = null;
         answers.value = {};
         rejected.value = [];
+        scanHistory.value = [];
         rejectedOpen.value = false;
         searchOpen.value = false;
         scanDirection.value = 'in';
@@ -99,7 +102,18 @@ export function useScanPipeline(
     session.onHydrate(async () => {
         await releaseOrphanedAwaiting();
         rejected.value = await allRejected();
+        scanHistory.value = await allHistory();
     });
+
+    async function reloadHistory(): Promise<void> {
+        const gen = session.generation.current();
+        const history = await allHistory();
+
+        // A wipe meanwhile: the store belongs to the next pairing.
+        if (session.generation.isCurrent(gen)) {
+            scanHistory.value = history;
+        }
+    }
 
     /** Folds what the server refused after the fact into the list, newest first. */
     function mergeRejected(entries: RejectedAfterSync[]): void {
@@ -115,7 +129,11 @@ export function useScanPipeline(
         ];
     }
 
-    session.onFlushed((outcome) => mergeRejected(outcome.rejectedAfterSync));
+    session.onFlushed((outcome) => {
+        mergeRejected(outcome.rejectedAfterSync);
+        // Uploaded rows are marked synced.
+        void reloadHistory().catch(console.error);
+    });
 
     /** Loads the operator's sound preference; call before the session starts. */
     async function loadSound(): Promise<void> {
@@ -308,6 +326,8 @@ export function useScanPipeline(
                 // History only feeds search and undo; the scan itself is safe.
                 console.error(error);
             }
+
+            await reloadHistory().catch(console.error);
         }
 
         if (superseded()) {
@@ -419,6 +439,8 @@ export function useScanPipeline(
         pendingScanId,
         soundOn,
         rejected,
+        scanHistory,
+        reloadHistory,
         rejectedOpen,
         searchOpen,
         rejectedUnseen,

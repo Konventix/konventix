@@ -4,6 +4,7 @@ import { unlockAudio } from './lib/feedback';
 import { useDoorLists } from './lib/useDoorLists';
 import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
+import { useDoorUndo } from './lib/useDoorUndo';
 import { useScanPipeline } from './lib/useScanPipeline';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
@@ -34,6 +35,7 @@ const pipeline = useScanPipeline(
     lists,
 );
 const search = useDoorSearch(session, pipeline, lists);
+const { onUndo } = useDoorUndo(session, pipeline, lists);
 const { crew, nameTag, nameTagOpen } = lists;
 
 const {
@@ -57,6 +59,7 @@ const {
     answers,
     soundOn,
     rejected,
+    scanHistory,
     rejectedOpen,
     searchOpen,
     rejectedUnseen,
@@ -133,6 +136,8 @@ onUnmounted(() => {
                 :verdict="verdict"
                 :sound-on="soundOn"
                 :overlay-open="overlayOpen"
+                :history="scanHistory"
+                @undo="onUndo"
                 @code="onCode"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"

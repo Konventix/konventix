@@ -134,6 +134,31 @@ describe('buildVerdict', () => {
 });
 
 describe('reasonSentence', () => {
+    it.each([
+        [
+            'cancel_too_late',
+            'Undo refused: the undo came too late, the guest stays checked in.',
+        ],
+        [
+            'cancel_other_device',
+            'Undo refused: the check-in was made on another device, the guest stays checked in.',
+        ],
+        [
+            'cancel_not_found',
+            'Undo refused: the server does not know this scan, the guest stays as recorded.',
+        ],
+        [
+            'cancel_not_accepted',
+            'Undo refused: only an accepted check-in can be undone.',
+        ],
+        [
+            'cancel_already_cancelled',
+            'Undo refused: this check-in was already undone.',
+        ],
+    ])('explains the refused undo %s', (code, sentence) => {
+        expect(reasonSentence(code)).toBe(sentence);
+    });
+
     it('keeps the console wording and falls back to the code for an unknown one', () => {
         expect(reasonSentence(REJECTION.WrongEvent)).toBe(
             'This ticket belongs to a different event.',

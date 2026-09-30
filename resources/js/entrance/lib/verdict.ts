@@ -61,6 +61,21 @@ export function reasonSentence(
             'This event does not permit re-entry, and this ticket has already been used to enter.',
         ),
         [REJECTION.WrongEvent]: t('This ticket belongs to a different event.'),
+        cancel_too_late: t(
+            'Undo refused: the undo came too late, the guest stays checked in.',
+        ),
+        cancel_other_device: t(
+            'Undo refused: the check-in was made on another device, the guest stays checked in.',
+        ),
+        cancel_not_found: t(
+            'Undo refused: the server does not know this scan, the guest stays as recorded.',
+        ),
+        cancel_not_accepted: t(
+            'Undo refused: only an accepted check-in can be undone.',
+        ),
+        cancel_already_cancelled: t(
+            'Undo refused: this check-in was already undone.',
+        ),
     };
 
     return sentences[code] ?? code;

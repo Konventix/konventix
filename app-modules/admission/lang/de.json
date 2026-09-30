@@ -331,5 +331,13 @@
     "Someone else": "Jemand anderes",
     "Type a name": "Name eintippen",
     "Name tag: :name": "Namensschild: :name",
-    "Event check — :label": "Veranstaltungs-Prüfung — :label"
+    "Event check — :label": "Veranstaltungs-Prüfung — :label",
+    "Last: :reference checked in": "Zuletzt: :reference eingelassen",
+    "Undo": "Rückgängig",
+    "Undone: :reference": "Rückgängig gemacht: :reference",
+    "Undo refused: the undo came too late, the guest stays checked in.": "Rückgängig abgelehnt: zu spät, der Gast bleibt eingecheckt.",
+    "Undo refused: the check-in was made on another device, the guest stays checked in.": "Rückgängig abgelehnt: der Check-in kam von einem anderen Gerät, der Gast bleibt eingecheckt.",
+    "Undo refused: the server does not know this scan, the guest stays as recorded.": "Rückgängig abgelehnt: der Server kennt diesen Scan nicht, der Gast bleibt wie erfasst.",
+    "Undo refused: only an accepted check-in can be undone.": "Rückgängig abgelehnt: nur ein akzeptierter Check-in lässt sich rückgängig machen.",
+    "Undo refused: this check-in was already undone.": "Rückgängig abgelehnt: dieser Check-in wurde schon rückgängig gemacht."
 }

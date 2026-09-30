@@ -133,6 +133,7 @@ export function useDoorSearch(
                 accepted: input.decision.accepted,
                 synced: true,
             });
+            await pipeline.reloadHistory();
         } catch (error) {
             // History only feeds search and undo; the check-in itself is on the server.
             console.error(error);

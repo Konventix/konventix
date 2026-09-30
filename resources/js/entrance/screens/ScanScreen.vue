@@ -1,7 +1,16 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import { createDeduper } from '../lib/camera';
 import { unlockAudio } from '../lib/feedback';
+import type { ScanHistoryEntry } from '../lib/store';
+import { undoCandidate } from '../lib/undo';
 import type { Verdict } from '../lib/verdict';
 import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
 import { shouldRefocusWedge } from '../lib/wedge';
@@ -27,6 +36,8 @@ const props = defineProps<{
     verdict: Verdict | null;
     soundOn: boolean;
     overlayOpen: boolean;
+    /** The device's scan history: the undo strip offers its newest check-in. */
+    history: ScanHistoryEntry[];
 }>();
 
 const emit = defineEmits<{
@@ -34,6 +45,7 @@ const emit = defineEmits<{
     'update:direction': [direction: 'in' | 'out'];
     'open-rejected': [];
     'toggle-sound': [];
+    undo: [clientScanId: string];
 }>();
 
 const camera = ref<InstanceType<typeof CameraView> | null>(null);
@@ -120,11 +132,48 @@ function retryCamera(): void {
     cameraKey.value += 1;
 }
 
+// The undo strip (spec §6.4): ticks once a second so the countdown and the
+// five-minute cut-off follow the device clock.
+const now = ref(new Date());
+let timer: number | undefined;
+let undoneTimer: number | undefined;
+const undone = ref<string | null>(null);
+
+const candidate = computed(() => undoCandidate(props.history, now.value));
+
+const countdown = computed(() => {
+    const seconds = Math.ceil((candidate.value?.remaining_ms ?? 0) / 1000);
+
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+});
+
+function undo(): void {
+    const current = candidate.value;
+
+    if (current === null) {
+        return;
+    }
+
+    emit('undo', current.client_scan_id);
+    undone.value = current.ticket_reference;
+    window.clearTimeout(undoneTimer);
+    undoneTimer = window.setTimeout(() => (undone.value = null), 3000);
+    // The scanner's Enter would otherwise click a button that kept focus.
+    refocusAfterTap();
+}
+
 onMounted(() => {
     stopAwake = keepAwakeWhileVisible(keepAwake());
     focusWedge();
+    timer = window.setInterval(() => {
+        now.value = new Date();
+    }, 1000);
 });
-onBeforeUnmount(() => stopAwake?.());
+onBeforeUnmount(() => {
+    stopAwake?.();
+    window.clearInterval(timer);
+    window.clearTimeout(undoneTimer);
+});
 
 defineExpose({
     /** Lets the camera read again after a code that produced no verdict. */
@@ -237,6 +286,35 @@ watch(
                     {{ $t('Allow camera access to scan') }}
                 </button>
             </div>
+        </div>
+
+        <div
+            v-if="undone !== null || candidate !== null"
+            class="undo"
+            role="status"
+            data-test="undo-strip"
+        >
+            <span v-if="undone !== null" class="undo-text">
+                {{ $t('Undone: :reference', { reference: undone }) }}
+            </span>
+            <template v-else-if="candidate !== null">
+                <span class="undo-text">
+                    {{
+                        $t('Last: :reference checked in', {
+                            reference: candidate.ticket_reference,
+                        })
+                    }}
+                    <span class="countdown">{{ countdown }}</span>
+                </span>
+                <button
+                    type="button"
+                    class="undo-btn"
+                    data-test="undo-button"
+                    @click="undo"
+                >
+                    {{ $t('Undo') }}
+                </button>
+            </template>
         </div>
 
         <footer class="bottom">
@@ -360,6 +438,41 @@ watch(
     margin: 0;
     max-width: 30rem;
     font-size: 1.2rem;
+}
+.undo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 2px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text);
+    font-size: 1.1rem;
+}
+.undo-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.countdown {
+    margin-left: 0.5rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.undo-btn {
+    flex-shrink: 0;
+    min-height: 48px;
+    padding: 0 1.25rem;
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
 }
 .direction {
     display: grid;
