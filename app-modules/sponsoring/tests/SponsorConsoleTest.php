@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -60,6 +61,30 @@ it('lists the scope\'s sponsors by name with how many events chose each', functi
             ->where('sponsors.data.1.active', false)
             ->where('sponsors.data.1.eventCount', 0)
             ->where('brands.0.id', $brand->getKey()));
+
+    // Derivation: Alpha is active, Beta inactive; the status filter keeps one each.
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/sponsors?status=inactive")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('sponsors.data', 1)
+            ->where('sponsors.data.0.name', 'Beta'));
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/sponsors?status=active")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('sponsors.data', 1)
+            ->where('sponsors.data.0.name', 'Alpha'));
+});
+
+it('treats % and _ in the search term literally', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    Sponsor::factory()->create(['name' => 'Alpha']);
+    Sponsor::factory()->create(['name' => '100% Cotton']);
+    [$operator, $admin] = sponsoringConsoleOperator($brand);
+
+    // Derivation: unescaped, "%" matches every name; escaped, only the one containing a percent sign.
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/sponsors?search=%25")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('sponsors.data', 1)
+            ->where('sponsors.data.0.name', '100% Cotton'));
 });
 
 it('shows a brand user only the brand they work in and 404s the other brand\'s sponsor (#163)', function (): void {
@@ -87,6 +112,84 @@ it('shows a brand user only the brand they work in and 404s the other brand\'s s
         ->from("http://{$operator->admin_host}/admin/sponsors/create")
         ->post("http://{$operator->admin_host}/admin/sponsors", ['brand_id' => $other->getKey(), 'name' => 'Leak'])
         ->assertSessionHasErrors('brand_id');
+
+    // Derivation: only the pre-existing foreign sponsor exists for $other; nothing was created for either brand.
+    // A raw table read: `withoutBrandScope()` narrows itself to a brand user's own brands.
+    expect(DB::table('sponsors')->where('brand_id', $other->getKey())->count())->toBe(1)
+        ->and(DB::table('sponsors')->where('name', 'Leak')->exists())->toBeFalse();
+});
+
+it('answers 403 on every write and the create form without the capability', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $sponsor = Sponsor::factory()->create();
+    [$operator] = sponsoringConsoleOperator($brand);
+    $stranger = brandConsoleUser($brand, ['platform.access-admin']);
+    $base = "http://{$operator->admin_host}/admin/sponsors";
+
+    $this->actingAs($stranger)->get("{$base}/create")->assertForbidden();
+    $this->actingAs($stranger)->post($base, ['brand_id' => $brand->getKey(), 'name' => 'X'])->assertForbidden();
+    $this->actingAs($stranger)->put("{$base}/{$sponsor->id}", ['name' => 'X'])->assertForbidden();
+    $this->actingAs($stranger)->delete("{$base}/{$sponsor->id}")->assertForbidden();
+
+    expect(Sponsor::withoutBrandScope()->count())->toBe(1)
+        ->and($sponsor->fresh()->name)->toBe($sponsor->name);
+});
+
+it('404s a write on another brand\'s sponsor and leaves the row untouched', function (): void {
+    $home = $this->withBrand();
+    $other = Brand::factory()->create(['operator_id' => $home->operator_id, 'slug' => 'spo-console-other-w']);
+    $this->activateModule('sponsoring', $home);
+    $this->activateModule('sponsoring', $other);
+    $this->withBrand($other);
+    $foreign = Sponsor::factory()->create(['name' => 'Other sponsor']);
+    $this->withBrand($home);
+
+    [$operator] = sponsoringConsoleOperator($home);
+    $user = brandConsoleUser($home, ['platform.access-admin', 'sponsoring.manage-sponsors']);
+    $base = "http://{$operator->admin_host}/admin/sponsors/{$foreign->id}";
+
+    $this->actingAs($user)->put($base, ['name' => 'Hijacked'])->assertNotFound();
+    $this->actingAs($user)->delete($base)->assertNotFound();
+
+    expect(DB::table('sponsors')->where('id', $foreign->id)->value('name'))->toBe('Other sponsor');
+});
+
+it('404s a store into a brand whose module is off and creates nothing', function (): void {
+    $brand = $this->withBrand();
+    $off = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'spo-console-off']);
+    $this->activateModule('sponsoring', $brand);
+    $logo = sponsoringLogo($off);
+    [$operator, $admin] = sponsoringConsoleOperator($brand);
+
+    $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/sponsors", [
+        'brand_id' => $off->getKey(),
+        'name' => 'Nope',
+        'url' => 'https://nope.example',
+        'logoMediaId' => $logo,
+        'active' => true,
+    ])->assertNotFound();
+
+    expect(Sponsor::withoutBrandScope()->count())->toBe(0);
+});
+
+it('reports a portrait logo as an error on logoMediaId', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $portrait = sponsoringLogo($brand, 100, 300);
+    [$operator, $admin] = sponsoringConsoleOperator($brand);
+
+    $this->actingAs($admin)
+        ->from("http://{$operator->admin_host}/admin/sponsors/create")
+        ->post("http://{$operator->admin_host}/admin/sponsors", [
+            'brand_id' => $brand->getKey(),
+            'name' => 'Tall',
+            'url' => 'https://tall.example',
+            'logoMediaId' => $portrait,
+            'active' => true,
+        ])->assertSessionHasErrors('logoMediaId');
+
+    expect(Sponsor::withoutBrandScope()->count())->toBe(0);
 });
 
 it('opens the create form on a brand of the scope, with that brand\'s images', function (): void {
@@ -121,6 +224,8 @@ it('creates a sponsor and lands on its edit page', function (): void {
     ]);
 
     $sponsor = Sponsor::withoutBrandScope()->firstOrFail();
+
+    $response->assertSessionHas('inertia.flash_data.toast.message', 'Sponsor created.');
 
     expect($response->headers->get('Location'))->toEndWith("/admin/sponsors/{$sponsor->id}/edit")
         ->and($sponsor->brand_id)->toBe($brand->getKey())

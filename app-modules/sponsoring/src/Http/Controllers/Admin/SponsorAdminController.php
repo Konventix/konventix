@@ -55,7 +55,7 @@ final class SponsorAdminController
         $sponsors = Sponsor::withoutBrandScope()
             ->whereIn('brand_id', $brandIds)
             ->when($request->filled('search'), function ($query) use ($request): void {
-                $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
+                $query->where('name', 'ilike', '%'.addcslashes((string) $request->string('search')->trim(), '\\%_').'%');
             })
             ->when($filters['brand'] !== null, fn ($query) => $query->forBrand((string) $filters['brand']))
             ->when($filters['status'] !== null, fn ($query) => $query->where('active', $filters['status'] === 'active'))
