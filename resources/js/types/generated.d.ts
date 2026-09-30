@@ -3006,6 +3006,13 @@ declare namespace Konventix {
                 readonly selected: Konventix.Sponsoring.Data.SponsorOptionData[];
                 readonly available: Konventix.Sponsoring.Data.SponsorOptionData[];
             };
+            export type PublicSponsorData = {
+                readonly id: string;
+                readonly name: string;
+                readonly url: string;
+                readonly logoUrl: string;
+                readonly logoDarkUrl: string | null;
+            };
             export type SponsorEditData = {
                 readonly id: string;
                 readonly name: string;
@@ -3039,6 +3046,9 @@ declare namespace Konventix {
                 readonly active: boolean;
                 readonly logoUrl: string | null;
                 readonly eventCount: number;
+            };
+            export type SponsorsCardData = {
+                readonly sponsors: Konventix.Sponsoring.Data.PublicSponsorData[];
             };
         }
         namespace Enums {

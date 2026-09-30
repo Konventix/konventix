@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Providers;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Hub\HubCard;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Sponsoring\Data\SponsorsCardData;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Hub\SponsorsCard;
 use Konventix\Sponsoring\Listeners\ProjectEventSummary;
 
 /**
@@ -84,5 +90,29 @@ class SponsoringServiceProvider extends ModuleServiceProvider
         Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
         Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+    }
+
+    /**
+     * The live hub's Sponsors card (event sponsors design §5, D-SPO-06).
+     * Registered at boot for every brand and hidden by the registry wherever
+     * `sponsoring` is off (ADR-0003); no capability, the hub is already only
+     * for admitted participants. The operator places or hides it per event
+     * in the existing hub layout editor. Order 90: after the day's own
+     * cards (Agenda 20, Community 30, Competition 40/41).
+     *
+     * `static fn` resolving the builder per request: the registry is a
+     * singleton that outlives the request under Octane
+     * (.ai/rules/providers.md).
+     */
+    protected function registerHub(): void
+    {
+        $this->app->make(HubRegistry::class)->add(new HubCard(
+            module: 'sponsoring',
+            key: 'sponsoring.sponsors',
+            label: 'Sponsors',
+            component: 'sponsoring/hub/SponsorsCard',
+            payload: static fn (ActiveEventData $event, Authenticatable $user): ?SponsorsCardData => app(SponsorsCard::class)($event, $user),
+            order: 90,
+        ));
     }
 }
