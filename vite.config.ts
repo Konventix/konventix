@@ -70,14 +70,28 @@ export default defineConfig({
                 // small SFC default-export helper
                 // (`_plugin-vue_export-helper-*.js`) — without them a
                 // power-cycled scanner with no uplink has a shell but
-                // nothing to run it with (#338).
+                // nothing to run it with (#338). The lazily loaded QR fallback
+                // (`lib/fallbackDecoder.ts`) is a dynamic-import chunk plus a
+                // wasm asset, listed below by name.
                 globPatterns: [
                     'build/assets/entrance-client*.{js,css}',
                     'build/assets/app-*.css',
                     'build/assets/runtime-core.esm-bundler-*.js',
                     'build/assets/runtime-dom.esm-bundler-*.js',
                     'build/assets/_plugin-vue_export-helper-*.js',
+                    // Vite's dynamic-import helper: the entry gains this
+                    // import as soon as it lazy-loads anything.
+                    'build/assets/preload-helper-*.js',
+                    // The lazily loaded QR fallback (lib/fallbackDecoder.ts)
+                    // and its wasm. Lazy for the download, precached for the
+                    // outage: a tablet that pairs online must still decode
+                    // at a venue with no uplink.
+                    'build/assets/fallbackDecoder-*.js',
+                    'build/assets/*.wasm',
                 ],
+                // The zxing wasm is about 1 MB; workbox's default ceiling is
+                // 2 MiB per file.
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
                 runtimeCaching: [
                     {
                         // The shell is a Laravel view, not a static file, so it
@@ -91,6 +105,16 @@ export default defineConfig({
                             cacheName: 'entrance-shell',
                             networkTimeoutSeconds: 3,
                         },
+                    },
+                    {
+                        // Safety net if a future Vite splits another chunk off
+                        // the entry: whatever the shell loads from
+                        // /build/assets/ is kept after the first online use,
+                        // so the second boot works offline.
+                        urlPattern: ({ url }: { url: URL }) =>
+                            url.pathname.startsWith('/build/assets/') && /\.(js|wasm)$/.test(url.pathname),
+                        handler: 'CacheFirst',
+                        options: { cacheName: 'entrance-assets' },
                     },
                 ],
                 // The API is deliberately never cached, at build time or at
