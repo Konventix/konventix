@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trans } from 'laravel-vue-i18n';
 import { computed, useId } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
@@ -33,6 +34,22 @@ const current = computed(
             (choice) => choice.id === props.modelValue.sponsorId,
         ) ?? null,
 );
+
+// The block holds an id the list does not show (deleted since, or the list
+// failed to load, or there is no brand): keep it visible instead of posing as
+// an empty choice.
+const unknownStored = computed(
+    () =>
+        props.modelValue.sponsorId !== '' &&
+        current.value === null &&
+        !loading.value,
+);
+
+function choiceLabel(choice: { name: string; active: boolean }): string {
+    return choice.active
+        ? choice.name
+        : `${choice.name} (${trans('Inactive')})`;
+}
 </script>
 
 <template>
@@ -48,12 +65,15 @@ const current = computed(
                 "
             >
                 <option value="">{{ $t('Choose a sponsor') }}</option>
+                <option v-if="unknownStored" :value="props.modelValue.sponsorId">
+                    {{ $t('Unknown sponsor') }}
+                </option>
                 <option
                     v-for="choice in choices"
                     :key="choice.id"
                     :value="choice.id"
                 >
-                    {{ choice.name }}
+                    {{ choiceLabel(choice) }}
                 </option>
             </select>
             <p v-if="loading" class="text-sm text-text-muted">
@@ -64,6 +84,17 @@ const current = computed(
             </p>
             <p v-else-if="choices.length === 0" class="text-sm text-text-muted">
                 {{ $t('This brand has no sponsors yet.') }}
+            </p>
+            <p
+                v-if="unknownStored && !failed"
+                role="status"
+                class="text-sm text-warning"
+            >
+                {{
+                    $t(
+                        'The chosen sponsor no longer exists, so the block shows nothing.',
+                    )
+                }}
             </p>
             <p
                 v-if="current && !current.active"

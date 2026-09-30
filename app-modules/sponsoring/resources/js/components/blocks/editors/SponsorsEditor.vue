@@ -40,19 +40,37 @@ const byId = computed(
 /**
  * The picks in order. An id the brand's list does not know (deleted since,
  * or the list failed to load) stays removable and movable, as an unnamed
- * inactive row.
+ * row flagged `unknown`.
  */
-const picked = computed<Option[]>(() =>
-    props.modelValue.sponsorIds.map(
-        (sponsorId) =>
-            byId.value.get(sponsorId) ?? {
-                id: sponsorId,
-                name: trans('Unknown sponsor'),
-                active: false,
-                logoUrl: null,
-            },
-    ),
+const picked = computed<(Option & { unknown: boolean })[]>(() =>
+    props.modelValue.sponsorIds.map((sponsorId) => {
+        const known = byId.value.get(sponsorId);
+
+        return known
+            ? { ...known, unknown: false }
+            : {
+                  id: sponsorId,
+                  name: trans('Unknown sponsor'),
+                  active: false,
+                  logoUrl: null,
+                  unknown: true,
+              };
+    }),
 );
+
+function badgeOf(option: { active: boolean; unknown: boolean }): string | null {
+    if (option.unknown) {
+        return trans('Unknown');
+    }
+
+    return option.active ? null : trans('Inactive');
+}
+
+function choiceLabel(choice: Option): string {
+    return choice.active
+        ? choice.name
+        : `${choice.name} (${trans('Inactive')})`;
+}
 
 const addable = computed(() =>
     choices.value.filter(
@@ -60,9 +78,15 @@ const addable = computed(() =>
     ),
 );
 
+// Only a list that really loaded can say a pick is inactive: after a failure
+// or without a brand every pick is merely unknown.
+const loaded = computed(
+    () => !loading.value && !failed.value && props.context.brandId != null,
+);
+
 const noneActive = computed(
     () =>
-        !loading.value &&
+        loaded.value &&
         picked.value.length > 0 &&
         picked.value.every((option) => !option.active),
 );
@@ -137,7 +161,7 @@ function add(): void {
                     v-for="(option, index) in picked"
                     :key="option.id"
                     :option="option"
-                    :badge="option.active ? null : $t('Inactive')"
+                    :badge="badgeOf(option)"
                 >
                     <template #actions>
                         <Button
@@ -220,8 +244,7 @@ function add(): void {
                         :key="choice.id"
                         :value="choice.id"
                     >
-                        {{ choice.name }}
-                        {{ choice.active ? '' : `(${$t('Inactive')})` }}
+                        {{ choiceLabel(choice) }}
                     </option>
                 </select>
                 <Button
