@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Identity\Directory;
+
+use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Users\UserDirectory;
+
+/**
+ * Answers Platform's `UserDirectory` from `users` and `brand_memberships`
+ * (ADR-0004, #377). Stateless; it escapes `BrandScope` itself because the
+ * console runs on the admin host, where the scope reads nothing
+ * (`.ai/rules/app-modules-src.md`).
+ */
+final class MembershipUserDirectory implements UserDirectory
+{
+    public function search(string $term, ?array $brandIds, int $limit = 10): array
+    {
+        $term = trim($term);
+
+        if ($term === '' || $brandIds === []) {
+            return [];
+        }
+
+        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+
+        return array_values(User::query()
+            ->when($brandIds !== null, fn ($query) => $query->whereIn(
+                'id',
+                BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
+            ))
+            ->where(function ($inner) use ($pattern): void {
+                $inner->where('name', 'ilike', $pattern)->orWhere('email', 'ilike', $pattern);
+            })
+            ->orderBy('name')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get(['id', 'name', 'email'])
+            ->map(static fn (User $user): array => [
+                'id' => (string) $user->getKey(),
+                'name' => (string) $user->name,
+                'email' => (string) $user->email,
+            ])
+            ->all());
+    }
+
+    public function namesFor(array $ids, ?array $brandIds = null): array
+    {
+        if ($ids === [] || $brandIds === []) {
+            return [];
+        }
+
+        $names = [];
+
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->when($brandIds !== null, fn ($query) => $query->whereIn(
+                'id',
+                BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
+            ))
+            ->get(['id', 'name', 'email']);
+
+        foreach ($users as $user) {
+            $names[(string) $user->getKey()] = ['name' => (string) $user->name, 'email' => (string) $user->email];
+        }
+
+        return $names;
+    }
+}

@@ -7,6 +7,7 @@ import {
     emptyInbox,
     failFeed,
     INBOX_LIMIT,
+    inboxSocketKey,
     inboxView,
     markAllRead,
     markRead,
@@ -164,5 +165,24 @@ describe('notificationInbox', () => {
         expect(badgeText(9)).toBe('9');
         expect(badgeText(10)).toBe('9+');
         expect(bellLabel(10)).toBe('Notifications, 10 unread');
+    });
+});
+
+describe('inboxSocketKey', () => {
+    it('subscribes with a brand app key', () => {
+        expect(inboxSocketKey({ key: 'brand-key', app: 'brand' })).toBe(
+            'brand-key',
+        );
+    });
+
+    it('never subscribes with the operator console app, which has no user channel (#374)', () => {
+        expect(
+            inboxSocketKey({ key: 'operator-key', app: 'operator' }),
+        ).toBeNull();
+    });
+
+    it('does not subscribe without a key', () => {
+        expect(inboxSocketKey({ key: null, app: 'brand' })).toBeNull();
+        expect(inboxSocketKey(undefined)).toBeNull();
     });
 });

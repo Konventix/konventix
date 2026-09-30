@@ -21,6 +21,7 @@ use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
+use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Board\Listeners\RefreshBoard;
@@ -285,6 +286,11 @@ class CompetitionServiceProvider extends ModuleServiceProvider
 
             return $registry;
         });
+
+        // The board pings this request or job still owes (#374, D-RVB-05).
+        // Scoped, never singleton: under Octane a singleton would carry one
+        // request's pending events into the next and skip its pings.
+        $this->app->scoped(BoardPingCoalescer::class);
     }
 
     /**

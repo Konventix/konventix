@@ -32,9 +32,10 @@ use Throwable;
  * request too (`.ai/rules/providers.md`).
  *
  * Every payload and URL closure runs behind a guard — see `drop()`. One
- * module's failure costs its own card, never the page. A URL closure that
- * answers null is not a failure: the link withdraws itself and the rest of
- * the row renders (`HubLink`).
+ * module's failure costs its own card, never the page. A payload closure that
+ * answers null withdraws its card, and a URL closure that answers null
+ * withdraws its link (`HubLink`): neither is a failure, and the rest of the
+ * page renders.
  */
 final class HubPage
 {
@@ -68,7 +69,17 @@ final class HubPage
 
             try {
                 if ($item instanceof HubCard) {
-                    $cardData[] = new HubCardData($item->key, __($item->label), $item->component, ($item->payload)($event, $user));
+                    $payload = ($item->payload)($event, $user);
+
+                    // A payload that answers null withdraws its own card
+                    // (`HubCard`), the way a link's URL closure withdraws a
+                    // link below: the module looked at this event and found
+                    // nothing to show, and an empty titled frame is noise.
+                    if ($payload === null) {
+                        continue;
+                    }
+
+                    $cardData[] = new HubCardData($item->key, __($item->label), $item->component, $payload);
 
                     continue;
                 }

@@ -4,7 +4,29 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Providers;
 
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Event;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventRescheduled;
+use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Hub\HubCard;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Sponsoring\Blocks\SponsorHeroBlock;
+use Konventix\Sponsoring\Blocks\SponsorsBlock;
+use Konventix\Sponsoring\Data\PublicSponsorData;
+use Konventix\Sponsoring\Data\SponsorsCardData;
+use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Hub\SponsorsCard;
+use Konventix\Sponsoring\Listeners\ProjectEventSummary;
+use Konventix\Sponsoring\Queries\VisibleSponsors;
+use Konventix\Sponsoring\Support\PublicSponsors;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -21,5 +43,121 @@ class SponsoringServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'sponsoring';
+    }
+
+    /**
+     * D-SPO-08, ADR-0045: two starting points per brand. The spec asks for
+     * `select-event-sponsors` on "event orga roles"; a default role may
+     * only carry its own module's capabilities (`DefaultRole::of()`
+     * refuses anything else) and Event ships none — Agenda's situation
+     * exactly, answered the same way: a small role an operator hands to an
+     * event organizer. Brand Admin is `everything` and holds both already.
+     * Materialised on activation and by `permissions:sync`; Platform
+     * appends console entry.
+     *
+     * @return list<DefaultRole>
+     */
+    public function defaultRoles(): array
+    {
+        return [
+            DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', ...Permission::cases()),
+            DefaultRole::of('sponsoring.event-sponsors', 'Event Sponsors', Permission::SelectEventSponsors),
+        ];
+    }
+
+    /**
+     * The console entry (event sponsors design §4). Admin entries carry no
+     * brand gate — there is no brand on that host — so the capability is the
+     * only filter; with the module off for every brand in scope the list
+     * answers 404 (`ScopesToOperator::operatorBrandIds()`), Staffing's rule.
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'sponsoring',
+                label: 'Sponsors',
+                url: '/admin/sponsors',
+                icon: 'handshake',
+                order: 26,
+                permission: Permission::ManageSponsors->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+    }
+
+    /**
+     * The event read model (event sponsors design §3). Registered explicitly
+     * — modular event discovery is off (.ai/rules/listeners.md) — and not
+     * gated, like every projection of Event's facts; `event:replay-details`
+     * backfills it.
+     */
+    protected function registerListeners(): void
+    {
+        Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
+        Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+    }
+
+    /**
+     * The live hub's Sponsors card (event sponsors design §5, D-SPO-06).
+     * Registered at boot for every brand and hidden by the registry wherever
+     * `sponsoring` is off (ADR-0003); no capability, the hub is already only
+     * for admitted participants. The operator places or hides it per event
+     * in the existing hub layout editor. Order 90: after the day's own
+     * cards (Agenda 20, Community 30, Competition 40/41).
+     *
+     * `static fn` resolving the builder per request: the registry is a
+     * singleton that outlives the request under Octane
+     * (.ai/rules/providers.md).
+     */
+    protected function registerHub(): void
+    {
+        $this->app->make(HubRegistry::class)->add(new HubCard(
+            module: 'sponsoring',
+            key: 'sponsoring.sponsors',
+            label: 'Sponsors',
+            component: 'sponsoring/hub/SponsorsCard',
+            payload: static fn (ActiveEventData $event, Authenticatable $user): ?SponsorsCardData => app(SponsorsCard::class)($event, $user),
+            order: 90,
+        ));
+    }
+
+    /**
+     * The Sponsors section on the public event page (event sponsors design
+     * §5 "Event page"), after the event's days and venues
+     * (`event.landing.after`).
+     * Props are resolved by a closure at render time so the logos are in the
+     * first paint; `SlotRegistry::for()` runs it only where `sponsoring` is
+     * on (ADR-0003 point 3). An empty list renders nothing.
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.landing.after',
+            module: 'sponsoring',
+            component: 'sponsoring/EventSponsorsSection',
+            props: static fn (array $context): array => [
+                'sponsors' => array_map(
+                    static fn (PublicSponsorData $sponsor): array => $sponsor->toArray(),
+                    app(PublicSponsors::class)->of(app(VisibleSponsors::class)->forEvent((string) $context['eventId'], now())),
+                ),
+            ],
+            order: 90,
+        );
+    }
+
+    /**
+     * The two page blocks (event sponsors design §5), contributed to
+     * Platform's registry like Event's hero and Content's news block.
+     * Platform owns pages, storage and rendering; its gate hides both
+     * wherever `sponsoring` is off.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $blocks = $this->app->make(BlockRegistry::class);
+
+        $blocks->register(new SponsorsBlock);
+        $blocks->register(new SponsorHeroBlock);
     }
 }

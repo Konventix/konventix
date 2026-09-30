@@ -529,3 +529,40 @@ it('offers the Entrance button to an account holding only admission.view-check-i
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true));
 });
+
+/**
+ * Sponsoring's event selection (event sponsors design §4) on the Staffing
+ * button's terms: offered only when the event's brand runs Sponsoring —
+ * the page answers 404 otherwise — and only to an account that may pick
+ * an event's sponsors, so it never leads to a 403. Event names the module
+ * and the capability as strings (ADR-0004).
+ */
+it('offers the sponsors page only to a brand with Sponsoring on', function (): void {
+    [, $admin] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'sponsoring.select-event-sponsors']);
+
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('modules.sponsoring', false)
+            ->where('can.sponsors', true));
+
+    $this->activateModule('sponsoring', $brand);
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('modules.sponsoring', true));
+});
+
+it('hides the sponsors page from an account without sponsoring.select-event-sponsors', function (): void {
+    [, $admin] = eventsAdminOperator();
+
+    $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('can.sponsors', false));
+});

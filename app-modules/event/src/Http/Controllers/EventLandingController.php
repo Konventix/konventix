@@ -167,14 +167,26 @@ final class EventLandingController
             // lets a gateable module — Competition's schedule, Staffing's
             // call for volunteers — join this page later without Event
             // learning it exists.
-            'slots' => $this->slots->for('event.landing', ['eventId' => $event->getKey(), 'eventSlug' => $event->slug])
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => $this->slotEntries('event.landing', $event),
+            // What belongs below the event details (days and venues), e.g.
+            // the sponsors: a second region, so a module can choose its side
+            // of them without Event knowing the module.
+            'slotsAfter' => $this->slotEntries('event.landing.after', $event),
         ]);
+    }
+
+    /**
+     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     */
+    private function slotEntries(string $slot, Event $event): array
+    {
+        return array_values($this->slots->for($slot, ['eventId' => $event->getKey(), 'eventSlug' => $event->slug])
+            ->map(fn (array $entry): array => [
+                'module' => $entry['module'],
+                'component' => $entry['component'],
+                'props' => $entry['props'],
+            ])
+            ->all());
     }
 
     /**

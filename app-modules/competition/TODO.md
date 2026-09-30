@@ -343,12 +343,18 @@ Found on the way and not built. Each one is still true as of #302.
       follow-up).
 - [ ] Board seed with more bracket formats (board design §11, #362
       follow-up).
-- [ ] Operator-level Reverb application for the console (board plan ruling 9,
-      #363): the console resolves no brand, so `configureEcho()` falls back
-      to `VITE_REVERB_APP_KEY` and the board's ping relies on its 60-second
-      poll. Give the operator its own Reverb app (key, secret, admin host as
-      allowed origin), share it on console pages, and let `RefreshBoard`
-      broadcast on it.
+- [x] Operator-level Reverb application for the console (board plan ruling 9,
+      #363): done in #374 — the operator app is derived from `APP_KEY`,
+      shared on console pages, authorised at `/admin/broadcasting/auth`, and
+      `RefreshBoard` pings through `BoardPingCoalescer` again.
+- [ ] Alert on lost board pings (#374, ADR-0059): a failed
+      `CompetitionBoardChanged` is one failed Horizon job and a reported
+      exception, with no metric and no alert; add a counter and a rule if
+      silent loss ever matters.
+- [ ] Enforce that console broadcasts use the operator app (#374): nothing
+      stops a future console channel from registering on the default
+      connection or an event from omitting `broadcastConnections()`; an
+      architecture test for "console broadcast => `reverb-operator`".
 - [ ] Live drag tooltip under the pointer while dragging a board block (board
       plan ruling 20, board design §7.3, #363 follow-up): the pending-changes
       bar naming each block's new start and end is the feedback today.

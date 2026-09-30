@@ -29,17 +29,21 @@ import {
     revoke as revokeRole,
     store as storeRole,
 } from '@/routes/admin/roles';
+import UserSearchCombobox from '../../../components/admin/UserSearchCombobox.vue';
 
 /**
- * Per-brand role assignment (D-BATCH: Platform owns this screen; users are
- * referenced by ULID — copy one from the Users page). Member rows are bare
- * ULIDs until the planned identity read model adds display data.
+ * Per-brand role assignment (D-BATCH: Platform owns this screen). Members
+ * carry the name and email Identity answers through the `UserDirectory`
+ * contract; an account that no longer exists arrives without them and shows
+ * its ULID. The assign field is a type-ahead over the accounts in reach (#377).
  */
+type Member = { id: string; name: string | null; email: string | null };
+
 type RoleRow = {
     id: string;
     name: string;
     permissions: string[];
-    members: string[];
+    members: Member[];
     defaultKey: string | null;
     customized: boolean;
 };
@@ -68,11 +72,19 @@ const form = useForm({
     user_id: '',
 });
 
+// Each role card keeps its own pick, so choosing someone in one card never
+// shows up in another.
+const picks = ref<Record<string, string>>({});
+
 function submitAssign(roleId: string): void {
     form.role_id = roleId;
+    form.user_id = picks.value[roleId] ?? '';
     form.post(assignRole().url, {
         preserveScroll: true,
-        onSuccess: () => form.reset('user_id'),
+        onSuccess: () => {
+            picks.value[roleId] = '';
+            form.reset('user_id');
+        },
     });
 }
 
@@ -242,22 +254,36 @@ function submitCreate(): void {
                     </p>
                     <div
                         v-for="member in role.members"
-                        :key="member"
+                        :key="member.id"
                         class="flex items-center gap-2"
                     >
-                        <code
-                            class="rounded bg-subtle px-2 py-1 font-mono text-xs"
-                        >
-                            {{ member }}
-                        </code>
+                        <div class="flex min-w-0 flex-col">
+                            <template v-if="member.name">
+                                <span class="truncate text-sm">{{
+                                    member.name
+                                }}</span>
+                                <span
+                                    class="truncate text-xs text-text-muted"
+                                    >{{ member.email }}</span
+                                >
+                            </template>
+                            <code
+                                class="font-mono text-xs"
+                                :class="member.name && 'text-text-muted'"
+                            >
+                                {{ member.id }}
+                            </code>
+                        </div>
                         <Button
                             variant="ghost"
                             size="sm"
-                            @click="submitRevoke(role.id, member)"
+                            @click="submitRevoke(role.id, member.id)"
                         >
                             <ShieldMinus class="size-4 text-danger" />
                             <span class="sr-only">{{
-                                $t('Revoke role from :user', { user: member })
+                                $t('Revoke role from :user', {
+                                    user: member.name || member.id,
+                                })
                             }}</span>
                         </Button>
                     </div>
@@ -269,17 +295,12 @@ function submitCreate(): void {
                 >
                     <div class="grid flex-1 gap-1">
                         <Label :for="`assign-${role.id}`" class="text-xs">
-                            {{
-                                $t(
-                                    'Assign by user ULID (copy from the Users page)',
-                                )
-                            }}
+                            {{ $t('Assign to an account') }}
                         </Label>
-                        <Input
+                        <UserSearchCombobox
                             :id="`assign-${role.id}`"
-                            v-model="form.user_id"
-                            :placeholder="'01k...'"
-                            class="font-mono"
+                            :model-value="picks[role.id] ?? ''"
+                            @update:model-value="picks[role.id] = $event"
                         />
                         <InputError
                             :message="
@@ -292,7 +313,7 @@ function submitCreate(): void {
                     <Button
                         type="submit"
                         variant="secondary"
-                        :disabled="form.processing"
+                        :disabled="form.processing || !picks[role.id]"
                     >
                         {{ $t('Assign') }}
                     </Button>

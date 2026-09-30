@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Event\Events\EventHubLayoutChanged;
@@ -168,4 +169,27 @@ it('renders a key listed twice in the layout only once', function (): void {
         ->where('hub.cards', fn (Collection $cards): bool => $cards->pluck('key')->all() === ['platform.once']));
 
     expect($runs)->toBe(1);
+});
+
+// A card with nothing to show withdraws itself by answering null, the way a
+// link's URL closure already does — otherwise the shell draws a titled, empty
+// frame. Not a failure either: without the null branch a null payload is a
+// TypeError that `drop()` contains, logs and counts, which is why the test
+// watches the log, not only the card count.
+it('leaves out a card whose payload answers null, renders the rest, and logs nothing', function (): void {
+    Log::spy();
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    event(hubAdmitted($brand->id, $user->id, (string) Str::ulid()));
+    app(HubRegistry::class)->add(
+        hubPageCard('platform.shown', 1),
+        new HubCard('platform', 'platform.empty', 'empty', 'platform/hub/TestCard', fn (): ?Data => null, null, 2),
+    );
+
+    $this->actingAs($user)->get('/live')->assertInertia(fn (Assert $page) => $page
+        ->component('platform/live/Hub')
+        ->where('hub.cards.0.key', 'platform.shown')
+        ->count('hub.cards', 1));
+
+    Log::shouldNotHaveReceived('error');
 });

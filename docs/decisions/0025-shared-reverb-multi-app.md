@@ -84,3 +84,31 @@ shared server, not a per-brand fleet. Each brand is an entry in Reverb's
 - ADR-0021's remaining content stands: broadcasting abstraction only,
   LanShout deleted, bell + board in Phase 2, chat + presence inheriting the
   transport in Phase 3.
+
+## Amendment (2026-09-30, #374): the operator console's application
+
+The operator console on the admin host resolves no brand (ADR-0029), so it
+had no application to talk to and the Competition Board's live ping was
+switched off (#363, ruling P6). The shared server now serves **one more
+application besides the brands': the operator console's.**
+
+- Its credentials are derived from `APP_KEY` (HMAC-SHA256 over fixed labels,
+  `Konventix\Platform\Realtime\OperatorReverbApp`), with
+  `REVERB_OPERATOR_APP_ID/KEY/SECRET` as overrides — nothing to provision,
+  no chart or secret-store change, and they rotate with `APP_KEY`.
+- `BrandApplicationProvider` answers for it by id and key; its
+  `allowed_origins` are the operators' admin hosts only.
+- Broadcasts to it go through their own broadcast connection,
+  `reverb-operator`, built once per process and never swapped. The brand
+  `reverb` connection keeps having its client swapped per brand
+  (`BrandBroadcasting`, #346); the operator's is never ambient, so a queued
+  console broadcast cannot pick up whichever brand a worker last restored.
+- Only channels registered on that connection can be authorised with it —
+  today the Competition Board's — through the console's own
+  `POST /admin/broadcasting/auth`, which runs in the admin route group.
+
+Brand isolation is unchanged: the operator key subscribes to nothing of a
+brand's application, and no brand key can join a channel of the operator's.
+The architecture expectation above ("current brand ⇒ current brand's Reverb
+app") gains its console counterpart: console broadcasts ⇒ the operator
+application. Nothing enforces that counterpart yet (Competition TODO).

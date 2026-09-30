@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Loader;
+use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\ParticipantAdmissionReplaced;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
@@ -67,6 +70,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
@@ -120,7 +124,51 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerCaddyAskRoute();
         $this->registerMediaFileRoute();
         $this->registerMetrics();
+        $this->registerOperatorBroadcasting();
+        $this->configureRateLimiting();
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * The operator console's Reverb application as its own broadcast
+     * connection (#374, D-RVB-01): the `reverb` connection's settings with
+     * the operator credentials. Set once at boot, before `routes/channels.php`
+     * (a `booted` callback) registers the board channel on it, and never
+     * changed afterwards: Octane hands every request a copy of this config,
+     * and the driver built from it is never swapped the way `BrandBroadcasting`
+     * swaps the brand one. No APP_KEY, no connection (OperatorReverbApp).
+     *
+     * Beware: `Broadcast::purge('reverb-operator')` or `forgetDrivers()` drops
+     * the board channel registration `routes/channels.php` put on the built
+     * driver (the #346 trap); the channels are not re-registered afterwards.
+     */
+    private function registerOperatorBroadcasting(): void
+    {
+        $config = $this->app->make('config');
+        $operatorApp = OperatorReverbApp::fromConfig($config);
+
+        if ($operatorApp === null) {
+            return;
+        }
+
+        $config->set('broadcasting.connections.'.OperatorReverbApp::CONNECTION, [
+            ...(array) $config->get('broadcasting.connections.reverb', []),
+            'driver' => 'reverb',
+            'key' => $operatorApp->key,
+            'secret' => $operatorApp->secret,
+            'app_id' => $operatorApp->id,
+        ]);
+    }
+
+    /**
+     * The roles page's account type-ahead (#377): one bucket per console
+     * user, sized for a person typing behind a 250 ms debounce, not a script
+     * walking the alphabet.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

@@ -6,24 +6,23 @@ namespace Konventix\Competition\Board\Listeners;
 
 use Konventix\Competition\Actions\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
+use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 
 /**
- * Forget, no longer ping (board design §6, ruling P6, dated 2026-09-29): one
- * listener for every input of the board. It forgets the event's cached
- * boards; it does not dispatch `CompetitionBoardChanged` any more.
+ * Forget and ping (board design §6, #374): one listener for every input of
+ * the board. It forgets the event's cached boards at once and records the
+ * event in the request-scoped `BoardPingCoalescer`, which queues one
+ * `CompetitionBoardChanged` per event after commit, when the request or job
+ * ends. The console's `useBoardFeed.ts` refetches on that ping and keeps its
+ * 60-second poll as the fallback. Not gated: forgetting a cache key of a
+ * brand without the module costs nothing, and the channel and the board's
+ * own endpoints are gated.
  *
- * The channel can never authorise on the admin host today (no
- * `/admin/broadcasting/auth` route) and, even once it can, a ping would
- * reach whichever Reverb app is ambient on the worker rather than an
- * operator-level one that does not exist yet (final review I1). Until that
- * application exists (follow-up issue), the board's only refresh path is
- * `useBoardFeed.ts`'s 60-second poll — the guaranteed path ruling 9 already
- * named. Cost of turning the ping off: the board can be up to 60 s stale.
- * `CompetitionBoardChanged`, `BoardChannel` and the `routes/channels.php`
- * registration stay in place, dormant, so the follow-up only has to add the
- * auth route and this dispatch back.
+ * The coalescer is resolved inside `handle()`, never injected: the event
+ * dispatcher builds listeners with the worker's base container, and a
+ * scoped binding from there is not this request's (`.ai/rules/listeners.md`).
  *
  * Ruling P3: the projected end is re-announced only after a competition's
  * start moves — `CompetitionRescheduled` — never on the other fourteen
@@ -31,8 +30,8 @@ use Konventix\Competition\Models\Competition;
  * or removed re-announces from the Action itself, in the same
  * `DB::afterCommit()` closure that dispatches `BoardInputChanged`, the
  * pattern `CreatePause`/`UpdatePause`/`DeletePause` already use — not from
- * here, so this listener stays a plain forget for everything but a start
- * move.
+ * here, so this listener stays a plain forget-and-ping for everything but a
+ * start move.
  */
 final class RefreshBoard
 {
@@ -49,6 +48,8 @@ final class RefreshBoard
         if ($event instanceof CompetitionRescheduled) {
             $this->reannounceProjectedEnd($event);
         }
+
+        app(BoardPingCoalescer::class)->touch($eventId);
     }
 
     private function eventIdOf(object $event): ?string

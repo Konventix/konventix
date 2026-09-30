@@ -485,6 +485,17 @@ controllers; adding or removing a stage (`CompetitionStageController`) stays
 behind `ManageCompetitions`, the same capability the competition form itself
 needs.
 
+The board refreshes live (#374). Every input change reaches `RefreshBoard`,
+which forgets the event's cached boards and records the event in the
+request-scoped `Board\BoardPingCoalescer`; after commit, once per event and
+per request or queue job, that queues one `CompetitionBoardChanged`
+(`ShouldBroadcast`, `competition.board.changed`, payload `version`) on
+`private-competition-board.{eventId}` over the operator console's own Reverb
+application (ADR-0025 amendment). The page joins through
+`POST /admin/broadcasting/auth`, where `BoardChannel::join()` makes the page's
+own three checks, refetches on every newer version and keeps its 60-second
+poll running; its header reads "Live" while connected and subscribed.
+
 ## Observability
 
 ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four

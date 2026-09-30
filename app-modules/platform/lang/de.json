@@ -30,7 +30,6 @@
     "Already answering on: :hosts": "Antwortet bereits auf: :hosts",
     "Alt text (optional)": "Alternativtext (optional)",
     "Assign": "Zuweisen",
-    "Assign by user ULID (copy from the Users page)": "Per Nutzer-ULID zuweisen (von der Seite „Nutzer“ kopieren)",
     "Body": "Text",
     "Border": "Rahmen",
     "Brand": "Brand",
@@ -301,5 +300,11 @@
     "{1} :count capability|[0,*] :count capabilities": "{1} :count Berechtigung|[0,*] :count Berechtigungen",
     "{1} :count entity|[2,*] :count entities": "{1} :count Eintrag|[2,*] :count Einträge",
     "{1} :count file currently lives in this brand’s bucket. It stays readable from there; turning own storage off is refused until it is migrated.|[2,*] :count files currently live in this brand’s bucket. They stay readable from there; turning own storage off is refused until they are migrated.": "{1} :count Datei liegt derzeit im Bucket dieser Brand. Diese bleibt von dort lesbar; der eigene Speicher lässt sich erst abschalten, wenn sie migriert ist.|[2,*] :count Dateien liegen derzeit im Bucket dieser Brand. Diese bleiben von dort lesbar; der eigene Speicher lässt sich erst abschalten, wenn sie migriert sind.",
-    "{1} Role of :brand — :count capability granted|[0,*] Role of :brand — :count capabilities granted": "{1} Rolle von :brand — :count Berechtigung vergeben|[0,*] Rolle von :brand — :count Berechtigungen vergeben"
+    "{1} Role of :brand — :count capability granted|[0,*] Role of :brand — :count capabilities granted": "{1} Rolle von :brand — :count Berechtigung vergeben|[0,*] Rolle von :brand — :count Berechtigungen vergeben",
+    "Assign to an account": "Einem Konto zuweisen",
+    "Search by name or email": "Nach Name oder E-Mail suchen",
+    "No matching accounts": "Keine passenden Konten",
+    "Type at least two characters": "Mindestens zwei Zeichen eingeben",
+    "Searching…": "Suche läuft…",
+    "The search failed — try again.": "Die Suche ist fehlgeschlagen – versuche es noch einmal."
 }

@@ -691,3 +691,53 @@ it('refuses a brand user creating registration types, entry conditions or quotas
             ->assertSessionHasErrors('brand_id');
     }
 });
+
+/**
+ * #376: the editor keeps several new grant rows client-side and sends them in
+ * one save. A row the operator has not filled in arrives with `role: ''`
+ * (ConvertEmptyStringsToNull makes it null) and must fail on its own
+ * `grants.N.role` key — the card maps that key to the row.
+ */
+it('saves three new grants in one request', function (): void {
+    $brand = $this->withBrand();
+    $eventId = registrationTypeEvent($brand);
+    [, $admin] = registrationTypeOperator();
+
+    $type = RegistrationType::factory()->create(['event_id' => $eventId]);
+
+    $this->actingAs($admin)
+        ->put(
+            "http://admin.regtypes.test/admin/registration-types/{$type->id}",
+            registrationTypeWindowPayload($eventId, ['grants' => [
+                ['kind' => 'admission', 'role' => 'visitor', 'quantity' => 1],
+                ['kind' => 'admission', 'role' => 'exhibitor', 'quantity' => 2],
+                ['kind' => 'admission', 'role' => 'crew', 'quantity' => 3],
+            ]]),
+        )
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect($type->refresh()->grants->toCollection()->pluck('role')->all())->toBe(['visitor', 'exhibitor', 'crew']);
+});
+
+it('reports an incomplete new grant on its own row key', function (): void {
+    $brand = $this->withBrand();
+    $eventId = registrationTypeEvent($brand);
+    [, $admin] = registrationTypeOperator();
+
+    $type = RegistrationType::factory()->create(['event_id' => $eventId]);
+    $before = $type->grants->toCollection()->pluck('role')->all();
+
+    $this->actingAs($admin)
+        ->put(
+            "http://admin.regtypes.test/admin/registration-types/{$type->id}",
+            registrationTypeWindowPayload($eventId, ['grants' => [
+                ['kind' => 'admission', 'role' => 'visitor', 'quantity' => 1],
+                ['kind' => 'admission', 'role' => '', 'quantity' => 1],
+                ['kind' => 'admission', 'role' => 'crew', 'quantity' => 3],
+            ]]),
+        )
+        ->assertSessionHasErrors(['grants.1.role']);
+
+    expect($type->refresh()->grants->toCollection()->pluck('role')->all())->toBe($before);
+});

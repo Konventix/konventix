@@ -126,4 +126,22 @@ return [
 
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Operator console application (#374)
+    |--------------------------------------------------------------------------
+    |
+    | The admin host resolves no brand, so the console talks to one more
+    | application next to the brand ones. Its credentials are derived from
+    | APP_KEY (Konventix\Platform\Realtime\OperatorReverbApp); set these only
+    | to pin a part by hand. Empty means "derive".
+    |
+    */
+
+    'operator' => [
+        'app_id' => env('REVERB_OPERATOR_APP_ID'),
+        'key' => env('REVERB_OPERATOR_APP_KEY'),
+        'secret' => env('REVERB_OPERATOR_APP_SECRET'),
+    ],
+
 ];

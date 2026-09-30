@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Models\Room;
+use Konventix\Competition\Board\Broadcasting\BoardChannel;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
 use Konventix\Platform\Models\Brand;
@@ -114,4 +115,28 @@ it('authorises an admitted person for the room channel through the broadcast con
         'channel_name' => 'private-'.RoomChannel::nameFor($room->id),
         'socket_id' => '123.456',
     ])->assertOk();
+});
+
+// #374 D-RVB-04: the operator console's connection exists beside the brand
+// one now. A brand host must still sign with the brand's own application,
+// and must still refuse the board channel, which only the operator
+// connection knows.
+it('keeps signing brand-host subscriptions with the brand\'s own app', function (): void {
+    config(['broadcasting.default' => 'reverb']);
+    require base_path('routes/channels.php');
+
+    $brand = Brand::factory()->withDomain('bell-auth.test')->create();
+    $user = User::factory()->create();
+
+    $auth = $this->actingAs($user)->postJson('http://bell-auth.test/broadcasting/auth', [
+        'channel_name' => 'private-Konventix.Identity.Models.User.'.$user->getKey(),
+        'socket_id' => '123.456',
+    ])->assertOk()->json('auth');
+
+    expect($auth)->toStartWith($brand->reverb_app_key.':');
+
+    $this->actingAs($user)->postJson('http://bell-auth.test/broadcasting/auth', [
+        'channel_name' => 'private-'.BoardChannel::nameFor((string) Str::ulid()),
+        'socket_id' => '123.456',
+    ])->assertForbidden();
 });
