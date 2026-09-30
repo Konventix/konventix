@@ -10,7 +10,12 @@ import type {
 } from './lib/evaluate';
 import { createGeneration } from './lib/generation';
 import { t } from './lib/i18n';
-import { guardDevice, parsePairFragment, stripPairFragment } from './lib/pairing';
+import {
+    guardDevice,
+    parsePairFragment,
+    stripPairFragment,
+    wipeIfRejectedIsCurrent,
+} from './lib/pairing';
 import {
     allConditions,
     allDeltaEntries,
@@ -61,6 +66,7 @@ const eventId = ref('');
 const revokedNotice = ref(false);
 const unreachable = ref(false);
 const invalidLink = ref(false);
+const pairFailed = ref(false);
 /** Bumped by every reset and pairing, so a pass in flight cannot write back. */
 const generation = createGeneration();
 
@@ -220,6 +226,7 @@ function resetToPairing(wasRevoked: boolean): void {
     pendingScanId.value = null;
     pendingOutcomes.value = {};
     unreachable.value = false;
+    manualToken.value = '';
     revokedNotice.value = wasRevoked;
     // Later slices append the reset of each ref they add to the door app here
     // (verdict, rejected list, name tag, crew, search sheet, scan history ...):
@@ -229,14 +236,28 @@ function resetToPairing(wasRevoked: boolean): void {
 /**
  * The wipe-and-show-pairing path for callers that see a rejection outside
  * `guarded()` (the flush in Task 2.11, the search sheet's `device-rejected`
- * event in Task 4.6): wipe IndexedDB, then reset memory with the "revoked"
- * notice. Later slices call this, they do not duplicate it.
+ * event in Task 4.6). Pass the token the rejected request carried
+ * (`DeviceRejectedError.token`). Only when it is still the stored token is
+ * this device wiped, with the "revoked" notice. If another window has paired
+ * a newer token since, nothing is wiped: this instance drops what it holds in
+ * memory and follows the stored pairing. Later slices call this, they do not
+ * duplicate it.
  */
-const handleRevoked = async (): Promise<void> => {
+const handleRevoked = async (rejectedToken: string): Promise<void> => {
+    let wiped = true;
+
     try {
-        await wipeAll();
+        wiped = await wipeIfRejectedIsCurrent(rejectedToken);
     } finally {
-        resetToPairing(true);
+        // A failed wipe still leaves the pairing screen (wiped stays true).
+        if (wiped) {
+            resetToPairing(true);
+        }
+    }
+
+    if (!wiped) {
+        resetToPairing(false);
+        await hydrate();
     }
 };
 
@@ -246,13 +267,25 @@ async function pair(token: string): Promise<void> {
     revokedNotice.value = false;
     unreachable.value = false;
     invalidLink.value = false;
+    pairFailed.value = false;
 
-    // A new pairing starts from nothing: whatever an earlier device left in
-    // IndexedDB is not this device's.
-    await wipeAll();
-    await setDeviceToken(token);
-    deviceToken.value = token;
-    stripPairFragment();
+    try {
+        // A new pairing starts from nothing: whatever an earlier device left
+        // in IndexedDB is not this device's.
+        await wipeAll();
+        await setDeviceToken(token);
+        deviceToken.value = token;
+        // Bumped again now the new token is in place: a pass that started in
+        // the window above carried the old token and must not write.
+        generation.bump();
+        stripPairFragment();
+    } catch {
+        // Leave nothing half-paired on screen, and say so.
+        resetToPairing(false);
+        pairFailed.value = true;
+
+        return;
+    }
 
     await sync();
 }
@@ -271,11 +304,21 @@ async function sync(): Promise<void> {
  * (401), which `guarded()` turns into a wipe.
  */
 async function runSync(): Promise<void> {
+    // Another window on this origin may have paired since this one did: the
+    // shared store is the truth, so follow it instead of syncing an old token.
+    if ((await getDeviceToken()) !== deviceToken.value) {
+        await hydrate();
+
+        return;
+    }
+
     const gen = generation.current();
     const superseded = (): boolean => !generation.isCurrent(gen);
+    // One client, and so one token, for the whole pass.
+    const client = api.value;
 
     try {
-        const fetched = await api.value.signingKeys();
+        const fetched = await client.signingKeys();
 
         if (superseded()) {
             return;
@@ -291,7 +334,7 @@ async function runSync(): Promise<void> {
     }
 
     try {
-        const delta = await api.value.delta(cursor.value);
+        const delta = await client.delta(cursor.value);
 
         for (const entry of delta.entries) {
             if (superseded()) {
@@ -363,6 +406,10 @@ async function runSync(): Promise<void> {
             throw error;
         }
 
+        if (superseded()) {
+            return;
+        }
+
         // Only worth saying while there is nothing else to show: a device
         // that already knows its event just carries on offline.
         unreachable.value = context.value === null;
@@ -374,11 +421,11 @@ async function runSync(): Promise<void> {
         return;
     }
 
-    await flush();
+    await flush(client);
 }
 
 /** Uploads buffered scans. The server is authoritative; this only reports. */
-async function flush(): Promise<void> {
+async function flush(client: EntranceApi = api.value): Promise<void> {
     const gen = generation.current();
     const buffered = await pendingScans();
 
@@ -389,7 +436,7 @@ async function flush(): Promise<void> {
     }
 
     try {
-        const response = await api.value.submitScans(
+        const response = await client.submitScans(
             buffered.map((scan) => ({
                 token: scan.token,
                 client_scan_id: scan.client_scan_id,
@@ -578,6 +625,7 @@ onUnmounted(() => {
             :unreachable="unreachable"
             :revoked="revokedNotice"
             :invalid-link="invalidLink"
+            :pair-failed="pairFailed"
             @pair="pair"
             @retry="sync"
         />

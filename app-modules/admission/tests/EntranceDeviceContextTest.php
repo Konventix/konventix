@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 
+// The expiry below is a fixed instant; without a frozen clock this file goes
+// red the moment that instant passes (EnsureEntranceDevice answers 401).
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-16 18:00:00', 'UTC'));
+});
+
 /**
  * What a freshly paired device learns from its first sync (entrance PWA
  * design §5.2, §6.1): the event, the door and its own label, so nobody types

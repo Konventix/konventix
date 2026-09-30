@@ -1,4 +1,4 @@
-import { wipeAll } from './store';
+import { getDeviceToken, wipeAll } from './store';
 import { DeviceRejectedError } from './sync';
 
 /**
@@ -54,24 +54,51 @@ export function stripPairFragment(): void {
 export type Guarded<T> = { revoked: false; value: T } | { revoked: true };
 
 /**
+ * What a rejection means for the local state. A 401 is about the token that
+ * was sent, not about "whatever is stored now": another tab or window on the
+ * same origin may have paired a newer token since (the normal re-pair flow),
+ * and wiping then would destroy that pairing.
+ *
+ * Wipes and returns true only when the rejected token is still the stored
+ * one; otherwise wipes nothing and returns false, and the caller should
+ * follow the stored pairing instead.
+ */
+export async function wipeIfRejectedIsCurrent(
+    rejectedToken: string,
+    readStoredToken: () => Promise<string | null> = getDeviceToken,
+    wipe: () => Promise<void> = wipeAll,
+): Promise<boolean> {
+    if ((await readStoredToken()) !== rejectedToken) {
+        return false;
+    }
+
+    await wipe();
+
+    return true;
+}
+
+/**
  * Runs network work for a paired device. A `DeviceRejectedError` (any 401)
- * wipes everything through `wipe` and reports `{ revoked: true }`, so the
- * caller can return to the pairing screen and say why. Any other failure —
- * a dead network is the normal state of a door — is rethrown untouched and
- * wipes nothing.
+ * is handed to `onRejected` with the rejected token, and reported as
+ * `{ revoked: true }`. `onRejected` decides whether that token is still this
+ * device's (see `wipeIfRejectedIsCurrent`). Any other failure — a dead
+ * network is the normal state of a door — is rethrown untouched and wipes
+ * nothing.
  *
  * Unsynced scans die with the wipe. That is by design (the device is no
  * longer trusted); the console log still shows everything that did sync.
  */
 export async function guardDevice<T>(
     work: () => Promise<T>,
-    wipe: () => Promise<void> = wipeAll,
+    onRejected: (rejectedToken: string) => Promise<void> = async (token) => {
+        await wipeIfRejectedIsCurrent(token);
+    },
 ): Promise<Guarded<T>> {
     try {
         return { revoked: false, value: await work() };
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
-            await wipe();
+            await onRejected(error.token);
 
             return { revoked: true };
         }

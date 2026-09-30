@@ -22,6 +22,8 @@ const props = defineProps<{
     revoked: boolean;
     /** The address carried a `#pair=` that is not a valid code. */
     invalidLink?: boolean;
+    /** Storing the token on this device failed (private mode, no space). */
+    pairFailed?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -55,6 +57,14 @@ function submit(): void {
             {{
                 $t(
                     'This device was revoked, or its code is not valid. Ask an administrator for a new pairing code.',
+                )
+            }}
+        </p>
+
+        <p v-if="pairFailed" class="notice notice-danger" role="alert">
+            {{
+                $t(
+                    'This device could not save the pairing. Check its storage and try again.',
                 )
             }}
         </p>

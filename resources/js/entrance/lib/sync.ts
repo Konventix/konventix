@@ -71,7 +71,12 @@ export type SyncResponse = {
  * (entrance PWA design §5.1).
  */
 export class DeviceRejectedError extends Error {
-    constructor() {
+    /**
+     * @param token The token that was sent and rejected. Another window may
+     *              have paired a newer token since, so a wipe must compare it
+     *              with the stored one first (see `wipeIfRejectedIsCurrent`).
+     */
+    constructor(public readonly token: string) {
         super('The entrance API rejected this device.');
         this.name = 'DeviceRejectedError';
     }
@@ -132,7 +137,7 @@ export class EntranceApi {
         });
 
         if (response.status === 401) {
-            throw new DeviceRejectedError();
+            throw new DeviceRejectedError(this.deviceToken);
         }
 
         if (!response.ok) {

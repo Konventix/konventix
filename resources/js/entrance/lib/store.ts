@@ -58,8 +58,20 @@ export type BufferedScan = {
     synced: 0 | 1;
 };
 
+let connection: Promise<IDBDatabase> | null = null;
+
+/**
+ * One connection per page, opened lazily and reused: every call used to open
+ * (and leak) its own, and a leaked connection from another tab blocks the
+ * next `DB_VERSION` upgrade. When another tab or window wants to upgrade, this
+ * one closes and reloads so the door comes back on the new schema.
+ */
 function open(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
+    if (connection !== null) {
+        return connection;
+    }
+
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
         request.onupgradeneeded = () => {
@@ -94,9 +106,39 @@ function open(): Promise<IDBDatabase> {
             }
         };
 
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+            const db = request.result;
+
+            db.onversionchange = () => {
+                db.close();
+                connection = null;
+
+                if (typeof location !== 'undefined') {
+                    location.reload();
+                }
+            };
+            // The browser closed it (storage cleared, crash): open afresh.
+            db.onclose = () => {
+                connection = null;
+            };
+
+            resolve(db);
+        };
         request.onerror = () => reject(request.error);
+        // Another connection has not closed for our upgrade. It is told to
+        // through its own `onversionchange`; the request resolves when it does.
+        request.onblocked = () => undefined;
     });
+
+    connection = opening;
+    // A failed open must not be cached, or the door never recovers.
+    opening.catch(() => {
+        if (connection === opening) {
+            connection = null;
+        }
+    });
+
+    return opening;
 }
 
 function tx<T>(

@@ -168,6 +168,7 @@
     "Synced": "Synchronisiert",
     "Take back": "Zurücknehmen",
     "That is not a pairing code.": "Das ist kein Kopplungscode.",
+    "This device could not save the pairing. Check its storage and try again.": "Dieses Gerät konnte die Kopplung nicht speichern. Prüfe den Speicher des Geräts und versuche es erneut.",
     "The check-in was refused.": "Der Check-in wurde abgelehnt.",
     "The device must be valid until a moment in the future.": "Das Gerät muss bis zu einem Zeitpunkt in der Zukunft gültig sein.",
     "The door check answers do not match the checks this ticket owes. Reload the ticket and try again.": "Die Antworten passen nicht zu den Einlassprüfungen dieses Tickets. Lade das Ticket neu und versuche es noch einmal.",

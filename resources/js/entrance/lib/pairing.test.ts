@@ -3,6 +3,7 @@ import {
     guardDevice,
     parsePairFragment,
     parsePastedPairing,
+    wipeIfRejectedIsCurrent,
 } from './pairing';
 import { DeviceRejectedError, EntranceApi } from './sync';
 
@@ -105,5 +106,40 @@ describe('guardDevice', () => {
 
         const init = (fetcher.mock.calls[0] as unknown as [string, RequestInit])[1];
         expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+    });
+});
+
+describe('wipeIfRejectedIsCurrent', () => {
+    const NEWER = 'Zzz999Yyy888Xxx777Www666Vvv555Uuu444Ttt333Sss222';
+
+    it('a 401 for the current token wipes', async () => {
+        const wipe = vi.fn(async () => undefined);
+
+        expect(await wipeIfRejectedIsCurrent(TOKEN, async () => TOKEN, wipe)).toBe(true);
+        expect(wipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('a 401 for an older token does not wipe the newer pairing', async () => {
+        const wipe = vi.fn(async () => undefined);
+
+        // Derivation: another window paired NEWER after this instance sent TOKEN.
+        expect(await wipeIfRejectedIsCurrent(TOKEN, async () => NEWER, wipe)).toBe(false);
+        expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('a 401 when nothing is stored any more does not wipe either', async () => {
+        const wipe = vi.fn(async () => undefined);
+
+        expect(await wipeIfRejectedIsCurrent(TOKEN, async () => null, wipe)).toBe(false);
+        expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('carries the rejected token from the request through guardDevice', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+        const seen = vi.fn(async (token: string) => void token);
+
+        await guardDevice(() => new EntranceApi('https://sxlan.example', TOKEN).delta(0), seen);
+
+        expect(seen).toHaveBeenCalledWith(TOKEN);
     });
 });
