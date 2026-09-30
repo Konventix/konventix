@@ -297,7 +297,7 @@ ratchet; the denial audit is implemented by the dispatcher.
 - New capability `platform.import-data`, operator-only
   (`Platform\Enums\Permission::operatorOnly()`), granted to Operator Admin.
 - Imports are **separate Actions in the owning module** (`ImportAccounts`,
-  `ImportEvents`, `ImportRegistrationTypes`, `ImportSale`, `ImportConsents`,
+  `ImportEvents`, `ImportRegistrationTypes`, `ImportRegistrations`, `ImportOrders`, `ImportConsents`,
   …). They declare `ImportData` as capability and may compose live Actions
   (`ConfirmRegistration`, `AssignVenue`, `CreateVenue`). Live Actions keep
   every guard for live traffic.
@@ -321,7 +321,7 @@ ratchet; the denial audit is implemented by the dispatcher.
   update endpoints); a reference already bound to a different entity of the
   same type → `409 external_reference_conflict`.
 - Commerce's `orders.legacy_source`/`legacy_reference` (#295) stay; the
-  sales import registers orders in both. A one-off command registers the
+  order import registers orders in both. A one-off command registers the
   Eventula rows already on staging (accounts from `map/users.tsv`, events and
   types from `map/events.tsv`, tickets and orders from `map/sales.tsv`) so a
   rerun through the API finds them.
@@ -406,10 +406,10 @@ external references), Q = Query. Capabilities name the owning module's enum.
 | Method | Path | Kind | Payload |
 |---|---|---|---|
 | POST | `/brands/{brand}/imports/events/{event}/registration-types` | I, batch | `reference`, `name`, `settlement`, `visibility`, `approval`, `confirmationGate`, `unitAmountNet`, `taxClass`, `salesStart`, `salesEnd`, `maxQuantityPerRegistration`, `grants[]` |
-| PUT | `/brands/{brand}/registration-types/{type}` | A (`registration.manage-registration-types`) | full update through `UpdateRegistrationType`; `grants[]` as a whole list; seating grants name categories by **slug**: `{ "kind": "seating", "role": "Normal", "quantity": 1, "categories": ["normal"], "seatingMode": "pick" }` |
+| PUT | `/brands/{brand}/registration-types/{type}` | A (`registration.manage-registration-types`) | full update through `UpdateRegistrationType`; `grants[]` as a whole list, in `GrantData`'s own shape: `{ "kind": "seating", "role": "Normal", "quantity": 1, "resourceTypeIds": ["<ULID>"], "seatingMode": "pick" }`. Categories are **this environment's ULIDs**: Registration never reads Resources' tables (design §9.3), so translating a category slug into its ULID is the client's job (§5.6) |
 | DELETE | `/brands/{brand}/registration-types/{type}` | A (`registration.manage-registration-types`) | only without registrations, quota links and invitations, else `409 in_use` |
 | GET | `/brands/{brand}/events/{event}/registration-types` | Q | price, settlement, visibility, grants with category slugs, linked quotas |
-| POST | `/brands/{brand}/quotas` | A (`registration.manage-quotas`) | `name`, `capacity`, `category` (slug, nullable) |
+| POST | `/brands/{brand}/quotas` | A (`registration.manage-quotas`) | `name`, `capacity`, `resourceTypeId` (ULID, nullable) |
 | PUT | `/brands/{brand}/quotas/{quota}/registration-types` | A (`registration.manage-quotas`) | `registrationTypes: [id or reference]` |
 | GET | `/brands/{brand}/quotas` | Q | capacity, consumed, category, linked types |
 
@@ -422,12 +422,21 @@ external references), Q = Query. Capabilities name the owning module's enum.
 | POST | `/brands/{brand}/plans/{plan}:publish` | A (`resources.manage-plans`) | `PublishPlan` |
 | GET | `/brands/{brand}/plans/{plan}/document` | Q | canonical JSON (`ExportPlan`) |
 
-### 5.6 Event setup (composed)
+### 5.6 Event setup — composed by the client, not by an endpoint
 
-| Method | Path | Kind | Notes |
-|---|---|---|---|
-| GET | `/brands/{brand}/events/{event}/setup` | Q | categories, plans (documents with their categories by slug), quotas with category slug and linked type names, grants per type name — no ULIDs of this environment inside |
-| PUT | `/brands/{brand}/events/{event}/setup` | A (`ApplyEventSetup`, composes §5.4/§5.5 Actions) | the export document; one transaction in the order categories → plans (unpublished) → grants → quotas; answers with the diff between payload and result, which must be empty; `DryRunSafe` |
+The architecture test allows a module to import only its own code, the
+Platform kernel, other modules' Events and the published Messaging and
+Compliance surfaces. An endpoint that composes Resources' and Registration's
+Actions would cross that line, so there is **no `setup` endpoint**. The
+migration wrapper (slice 6) composes it:
+
+- **Export (staging):** `GET …/events/{event}/resource-types` (id → slug),
+  `GET …/plans/{plan}/document`, `GET …/events/{event}/registration-types`,
+  `GET …/quotas`; category ULIDs replaced by slugs in the written file.
+- **Apply (production):** categories (§5.5, by slug, idempotent) → their
+  ULIDs by `GET` → plans with `categoryMap` → `PUT` each type's grants with
+  the translated ULIDs → quotas and their links → a final export compared to
+  the input, 0 differences or stop.
 
 ### 5.7 Compliance — legal texts and consents
 
@@ -452,22 +461,36 @@ uses it for `terms` only once #380 is resolved.
 | PUT | `/brands/{brand}/footer-links` | A (`platform.manage-footer-links`) | the footer's link list, e.g. imprint and privacy pointing at the policy pages |
 | PUT | `/brands/{brand}/static-pages/{slug}` | A (`platform.manage-static-pages`) | the `imprint` static page |
 
-### 5.9 Sales (Registration + Commerce)
+### 5.9 Sales — two imports, one per module
 
-| Method | Path | Kind | Payload |
+Registration and Commerce may not use each other's Actions or models, so a
+purchase is imported in two calls the wrapper makes in sequence. A rerun
+after a failure between them completes the second, because both are
+idempotent on their references.
+
+| Method | Path | Kind | Payload (per item) |
 |---|---|---|---|
-| POST | `/brands/{brand}/imports/sales` | I, batch | per item: `kind` (`order` / `noOrder`), `reference` (`purchase:<id>` / `ticket:<id>`), `buyer` (account reference), `at` (UTC), `provider` (`paypal` / `stripe` / `cash`), `transactionId`, `expectedGross`, `tickets[]: { reference, holder, type, unitAmount }` |
-| GET | `/brands/{brand}/imports/sales?source=` | Q | per reference: registrations (type, registrant, status, payment status), order (payer, status, gross, provider, payment count) |
-| GET | `/brands/{brand}/imports/sales/summary` | Q | registrations by status and payment status, orders and gross, payments by provider, admissions, seat claims by state, quota consumption, invoices, messages queued since the first import call (must be 0) |
+| POST | `/brands/{brand}/imports/registrations` | I (Registration), batch | `reference` (`ticket:<id>`), `account` (account reference), `registrationType` (type reference), `at` (UTC), `paymentStatus` (`paid` / `none`) |
+| POST | `/brands/{brand}/imports/orders` | I (Commerce), batch | `reference` (`purchase:<id>`), `payer` (account reference), `at` (UTC), `provider` (`paypal` / `stripe` / `cash`), `transactionId`, `expectedGross`, `lines[]: { registration (ticket reference), label, unitAmountNet, taxClass }` |
+| GET | `/brands/{brand}/imports/registrations?source=` | Q | per reference: registration id, type, registrant, status, payment status |
+| GET | `/brands/{brand}/imports/orders?source=` | Q | per reference: order id, payer, status, gross, provider, payment count |
+| GET | `/brands/{brand}/imports/summary` | Q (`platform.import-data`, Platform) | counts the wrapper stops on, read through each module's own summary contract: registrations by status and payment status, orders and gross, payments by provider, admissions, seat claims by state, quota consumption, invoices, messages queued since the first import call (must be 0) |
 
-`ImportSale` does per ticket what `apply-sales.php` does today: registration
-written directly, `RegistrationSubmitted`, `ConfirmRegistration` (admissions,
-seat claims, projections), quotas consumed, `paymentStatus` paid or none —
-all inside `ImportClock::at($at)` and `ImportContext`. For an order group the
-order with the external marker, lines through `TaxCalculator` with the
-operator's §19 flag, `payer` = buyer, one succeeded payment with
-`externalId` null — no `OrderPaid`, no invoice; `422` when the computed gross
-differs from `expectedGross`.
+`ImportRegistrations` (Registration) does per ticket what `apply-sales.php`
+does today: registration written directly, `RegistrationSubmitted`,
+`ConfirmRegistration` (admissions, seat claims, projections), quotas
+consumed, `paymentStatus` as sent — inside `ImportClock::at($at)` and
+`ImportContext`. `ImportOrders` (Commerce) resolves each line's registration
+through `ExternalReferences`, refuses a line whose registration is not
+imported yet (`422 registration_not_imported`), and writes the order with
+the external marker, lines through `TaxCalculator` with the operator's §19
+flag, one succeeded payment with `externalId` null — no `OrderPaid`, no
+invoice; `422 gross_mismatch` when the computed gross differs from
+`expectedGross`.
+
+The summary is Platform's: each module binds a small contract
+(`Platform\Imports\ImportSummaryContributor`) that returns its own counts,
+the pattern `BrandMemberLookup` already uses.
 
 ### 5.10 Deliberately not in the API
 
@@ -508,6 +531,8 @@ but the migration wrapper does not call it.
   denial audited, system actor audited by name, `ActorContext` restored after
   nested dispatch, audit rows with `actor_type`.
 - **Architecture:** the rules of §3.3.
+- **Module boundaries:** the architecture test stays green; no import Action
+  uses another module's Actions or models (§5.6, §5.9).
 - **Imports:** every import endpoint returns `existing` on a second call and
   `409` on a conflicting reference; backdating reaches admissions and seat
   claims; no `queued` message; dry run leaves the database unchanged; batch
@@ -545,7 +570,7 @@ but the migration wrapper does not call it.
    the contract, `ImportContext` + `SendMessage` check, `ImportClock`, dry
    run, batch envelope, the staging backfill of references.
 4. **Endpoints:** accounts → venues/events/types → categories/plans/quotas
-   and event setup → policies/consents → sales → backfills.
+   (event setup composed by the wrapper) → policies/consents → registrations and orders → summary and backfills.
 5. **OpenAPI generator** (may move behind 4 or later).
 6. **Migration wrapper** `run-migration.sh` against the API; the runbook
    switches over; the tinker scripts stay as fallback until the production
