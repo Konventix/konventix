@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Trash2 } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { trans, transChoice } from 'laravel-vue-i18n';
+import { computed, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import MediaPicker from '@/components/admin/MediaPicker.vue';
 import InputError from '@/components/InputError.vue';
@@ -62,6 +62,22 @@ function urlOf(mediaId: string | null): string | null {
         ? null
         : (props.media.find((item) => item.id === mediaId)?.url ?? null);
 }
+
+// MediaPicker's quick upload keeps the new file in its own list and only emits
+// the id, so the page's `media` prop does not know it yet and the preview
+// would stay blank. Reload just that prop to pick the new file up.
+watch(
+    () => [form.logoMediaId, form.logoDarkMediaId],
+    (ids) => {
+        const unknown = ids.some(
+            (id) => id !== null && !props.media.some((item) => item.id === id),
+        );
+
+        if (unknown) {
+            router.reload({ only: ['media'] });
+        }
+    },
+);
 
 const lightUrl = computed(() => urlOf(form.logoMediaId));
 const darkUrl = computed(() => urlOf(form.logoDarkMediaId) ?? lightUrl.value);
@@ -336,9 +352,10 @@ function destroy(): void {
                     <CardContent class="grid gap-3">
                         <p class="text-sm text-text-muted">
                             {{
-                                $t('Chosen for :count events', {
-                                    count: String(props.sponsor.eventCount),
-                                })
+                                transChoice(
+                                    '{1} Chosen for :count event|[0,*] Chosen for :count events',
+                                    props.sponsor.eventCount,
+                                )
                             }}
                         </p>
                         <p class="text-xs text-text-muted">

@@ -13,7 +13,7 @@ declare(strict_types=1);
  * `ScopesToOperator` asks `ModuleGate::isActiveForBrand()` per brand instead,
  * and every controller method opens with `Gate::authorize(...)`.
  *
- * `{sponsor}` (and `{event}`, Task 2.3) is a ULID as a plain string: rows are
+ * `{sponsor}` (and `{event}`) is a ULID as a plain string: rows are
  * loaded through `ScopesToOperator`, never implicit binding.
  */
 

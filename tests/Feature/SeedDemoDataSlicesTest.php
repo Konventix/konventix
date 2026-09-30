@@ -240,7 +240,7 @@ it('seeds the media library with referenced and unreferenced files', function ()
         ->and($usages->where('module', 'admission'))->toHaveCount(2)
         ->and($usages->firstWhere('module', 'platform')->entity_id)->toBe($home->getKey())
         // The LAN archetype runs Sponsoring, and its one seeded sponsor
-        // wears the Hexatech logo (event sponsors plan, Task 1.5).
+        // wears the Hexatech logo, so the dry run has a referenced sponsor logo.
         ->and($usages->firstWhere('module', 'sponsoring')->media_item_id)->toBe($media['sponsor-hexatech.png']->getKey())
         // Northwind stays unreferenced, so the console has a deletable file
         // next to guarded ones.
