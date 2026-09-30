@@ -132,7 +132,12 @@ def main() -> None:
 
         name = " ".join(p for p in (row["firstname"], row["surname"]) if p and p != "NULL").strip()
         steam_id = nullable(row["steamid"])
+        # Kleingeschrieben: Konventix senkt die Eingabe bei Login und Reset
+        # (fortify `lowercase_usernames`) und sucht dann exakt; eine
+        # gemischte Adresse aus Eventula faende niemand mehr. 14 Konten im
+        # Dump 2026-09-22-001, keine Kollision nach dem Senken.
         email = nullable(row["email"])
+        email = email.strip().lower() if email else email
 
         counts["total"] += 1
         if steam_id:
@@ -155,7 +160,10 @@ def main() -> None:
             "legacy_username": row["username"],
             "email": email,
             "password": nullable(row["password"]),
-            "locale": row["locale"] if row["locale"] in ("de", "en") else "de",
+            # Immer null = folgt der Brand (ADR-0068 §4). Eventulas `en` ist
+            # der Spaltenstandard, keine Wahl der Person; Konventix setzt
+            # solche Werte seit 0.10 selbst zurueck. Entscheidung 24.09.2026.
+            "locale": None,
             "created_at": nullable(row["created_at"]),
             "steam_id": steam_id,
             "steam_nickname": nullable(row["steamname"]),
