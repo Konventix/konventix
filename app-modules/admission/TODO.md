@@ -10,7 +10,7 @@
       tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
       IndexedDB, wipe on 401; `admission.entrance-desk` gained
       `manage-checkpoints` and `view-check-in-log` (run `permissions:sync`).
-- [ ] Entrance PWA slice 2 (#328): camera scanning, verdict overlay, IN/OUT,
+- [x] Entrance PWA slice 2 (#328): camera scanning, verdict overlay, IN/OUT,
       "rejected afterwards" list, scan queue reading `results[]`.
 - [x] Entrance PWA slice 3 (#328): name tag, event-wide door checks and the
       console Check-in tab. `Support\{OwedEventChecks,OwedChecks,EventCrew,
