@@ -6,7 +6,11 @@ import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { show as showEvent } from '@/routes/admin/events';
-import { checkpoints, devices } from '@/routes/admin/events/entrance';
+import {
+    checkpoints,
+    devices,
+    doorChecks,
+} from '@/routes/admin/events/entrance';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
 
@@ -28,6 +32,10 @@ const definitions: Record<
     checkpoints: {
         label: () => trans('Checkpoints'),
         href: (eventId) => checkpoints(eventId).url,
+    },
+    'door-checks': {
+        label: () => trans('Door checks'),
+        href: (eventId) => doorChecks(eventId).url,
     },
     devices: {
         label: () => trans('Devices'),
