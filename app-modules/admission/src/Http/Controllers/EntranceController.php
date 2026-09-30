@@ -7,6 +7,7 @@ namespace Konventix\Admission\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Konventix\Admission\Actions\SynchronizeCancellationBatch;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
 use Konventix\Admission\Data\EntranceDeviceContextData;
 use Konventix\Admission\Data\EventDoorCheckData;
@@ -200,6 +201,31 @@ final class EntranceController
         $scans = $validated['scans'];
 
         return response()->json($synchronize->handle($device, $checkpoint, $scans));
+    }
+
+    /**
+     * A buffered batch of undo requests (D-ENT-06). Idempotent per
+     * `client_cancel_id`; answers every item, in order, `cancelled` or
+     * `refused` with a reason, so the device can surface a refusal.
+     */
+    public function cancellations(Request $request, SynchronizeCancellationBatch $synchronize): JsonResponse
+    {
+        $device = $this->device($request);
+
+        $validated = $request->validate([
+            'cancellations' => ['required', 'array', 'max:500'],
+            'cancellations.*.client_cancel_id' => ['required', 'string', 'max:64'],
+            'cancellations.*.client_scan_id' => ['required', 'string', 'max:64'],
+            'cancellations.*.requested_at' => ['required', 'date'],
+            // The name tag of whoever tapped Undo: a crew member or free text (D-ENT-02).
+            'cancellations.*.operator_user_id' => ['nullable', 'ulid'],
+            'cancellations.*.operator_label' => ['nullable', 'string', 'max:'.OperatorAttribution::LABEL_MAX],
+        ]);
+
+        /** @var list<array{client_cancel_id: string, client_scan_id: string, requested_at: string, operator_user_id?: ?string, operator_label?: ?string}> $items */
+        $items = $validated['cancellations'];
+
+        return response()->json($synchronize->handle($device, $items));
     }
 
     private function device(Request $request): EntranceDevice

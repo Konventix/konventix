@@ -25,6 +25,7 @@ Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
         Route::get('signing-keys', [EntranceController::class, 'signingKeys'])->name('signing-keys');
         Route::get('delta', [EntranceController::class, 'delta'])->name('delta');
         Route::post('scans', [EntranceController::class, 'scans'])->name('scans');
+        Route::post('cancellations', [EntranceController::class, 'cancellations'])->name('cancellations');
 
         // Names leave the server here and nowhere else on this API (ADR-0033,
         // amended 2026-09-30): rate-limited per device token.
