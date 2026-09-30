@@ -74,10 +74,12 @@ function add(): void {
 }
 
 function remove(index: number): void {
+    form.clearErrors();
     form.checks.splice(index, 1);
 }
 
 function move(index: number, by: -1 | 1): void {
+    form.clearErrors();
     const target = index + by;
 
     if (target < 0 || target >= form.checks.length) {
@@ -94,6 +96,27 @@ function fieldFor(index: number, name: string) {
 
 function errorOf(index: number, name: string): string | undefined {
     return (form.errors as Record<string, string>)[`checks.${index}.${name}`];
+}
+
+/**
+ * The label input's wiring: a row-level `key` refusal (stale editor) has no
+ * field of its own, so the label input carries it too — invalid, and
+ * described by both messages.
+ */
+function labelAttrs(index: number) {
+    const label = fieldFor(index, 'label');
+    const attrs = label.inputAttrs(
+        errorOf(index, 'label') ?? errorOf(index, 'key'),
+    );
+    const ids = [
+        errorOf(index, 'label') ? label.errorId : null,
+        errorOf(index, 'key') ? fieldFor(index, 'key').errorId : null,
+    ].filter((id): id is string => id !== null);
+
+    return {
+        ...attrs,
+        'aria-describedby': ids.length > 0 ? ids.join(' ') : undefined,
+    };
 }
 
 function submit(): void {
@@ -157,11 +180,7 @@ function submit(): void {
                                     :placeholder="
                                         $t('e.g. Wristband handed out')
                                     "
-                                    v-bind="
-                                        fieldFor(index, 'label').inputAttrs(
-                                            errorOf(index, 'label'),
-                                        )
-                                    "
+                                    v-bind="labelAttrs(index)"
                                 />
                                 <InputError
                                     :id="fieldFor(index, 'label').errorId"
@@ -197,7 +216,10 @@ function submit(): void {
                                 />
                             </div>
                         </div>
-                        <InputError :message="errorOf(index, 'key')" />
+                        <InputError
+                            :id="fieldFor(index, 'key').errorId"
+                            :message="errorOf(index, 'key')"
+                        />
                         <div class="flex gap-2">
                             <Button
                                 type="button"
