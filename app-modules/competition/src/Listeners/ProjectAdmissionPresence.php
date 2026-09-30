@@ -6,6 +6,7 @@ namespace Konventix\Competition\Listeners;
 
 use Carbon\CarbonImmutable;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionCheckInCancelled;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
@@ -158,6 +159,24 @@ final class ProjectAdmissionPresence
             // writes the digits in whatever zone the instant carries.
             'checked_in_at' => $row->checked_in_at ?? CarbonImmutable::parse($event->scannedAt)->utc(),
         ])->save();
+    }
+
+    /**
+     * A door check-in was undone (D-ENT-06). When the admission has no other
+     * standing `in` row (`remainsCheckedIn` false) the door has not seen it
+     * after all, so the timestamp goes back to null. The row stays and no row
+     * is created: a cancel for an admission never projected is a no-op.
+     */
+    public function handleCheckInCancelled(AdmissionCheckInCancelled $event): void
+    {
+        if ($event->remainsCheckedIn || ! $this->gateIsOpen($event->brandId)) {
+            return;
+        }
+
+        AdmissionPresence::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->whereKey($event->admissionId)
+            ->update(['checked_in_at' => null]);
     }
 
     /**
