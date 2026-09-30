@@ -68,7 +68,17 @@ final class HubPage
 
             try {
                 if ($item instanceof HubCard) {
-                    $cardData[] = new HubCardData($item->key, __($item->label), $item->component, ($item->payload)($event, $user));
+                    $payload = ($item->payload)($event, $user);
+
+                    // A payload that answers null withdraws its own card
+                    // (`HubCard`), the way a link's URL closure withdraws a
+                    // link below: the module looked at this event and found
+                    // nothing to show, and an empty titled frame is noise.
+                    if ($payload === null) {
+                        continue;
+                    }
+
+                    $cardData[] = new HubCardData($item->key, __($item->label), $item->component, $payload);
 
                     continue;
                 }
