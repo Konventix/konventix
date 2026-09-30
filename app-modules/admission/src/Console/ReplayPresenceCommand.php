@@ -72,7 +72,8 @@ final class ReplayPresenceCommand extends Command
      * Every accepted scan of the event, oldest first, back through the
      * projection. Order is what makes this right: the same holder's `in`
      * then `out` has to land in that order, or the row ends up saying they
-     * are on site when they left. Cancelled scans are not presence. Rejected scans and scans that never
+     * are on site when they left. Cancelled scans are not presence.
+     * Rejected scans and scans that never
      * resolved to an admission are not presence and are skipped, as they
      * were live.
      */

@@ -19,8 +19,8 @@ use Konventix\Admission\Models\EntranceDevice;
 /**
  * Undo of a door check-in (entrance PWA design §5.4, D-ENT-06). The row stays,
  * marked; everything that reads "in" goes through `CheckIn::standing()` and
- * stops seeing it; presence is recomputed by a listener of
- * `AdmissionCheckInCancelled` (`ProjectPresenceOnAdmissionCheckInCancelled`).
+ * stops seeing it; presence follows the remaining rows through a listener of
+ * `AdmissionCheckInCancelled` (Task 5.2).
  *
  * The five minutes are `requested_at - scanned_at`, both device timestamps:
  * a tablet that was offline for an hour still gets its undo through, and a
@@ -66,14 +66,22 @@ final class CancelCheckIn
                 ->lockForUpdate()
                 ->first();
 
+            // A concurrent retry of the same cancel id waited on the lock above
+            // and now finds the first one's work: that is the original answer.
+            if ($checkIn?->client_cancel_id === $cancelId) {
+                return $this->answer($cancelId, null);
+            }
+
             $refusal = $this->refusal($device, $checkIn, $requestedAt);
 
             if ($refusal !== null || $checkIn === null) {
                 return $this->answer($cancelId, $refusal ?? CancelRefusalReason::NotFound);
             }
 
+            $now = now();
+
             $checkIn->forceFill([
-                'cancelled_at' => now(),
+                'cancelled_at' => $now,
                 'cancelled_by_device_id' => $device->id,
                 'cancelled_by_operator_user_id' => $item['operator_user_id'] ?? null,
                 'cancelled_by_operator_label' => $item['operator_label'] ?? null,
@@ -111,7 +119,7 @@ final class CancelCheckIn
                 operatorUserId: $item['operator_user_id'] ?? null,
                 remainsCheckedIn: $remains,
                 scannedAt: $checkIn->scanned_at->toIso8601String(),
-                cancelledAt: now()->toIso8601String(),
+                cancelledAt: $now->toIso8601String(),
             ));
 
             return $this->answer($cancelId, null);

@@ -44,6 +44,10 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Rolling back drops `cancelled_at`, so every undone check-in counts as
+     * standing again (presence, re-entry and the refund block revive with it).
+     */
     public function down(): void
     {
         DB::table('entrance_delta_entries')->where('kind', 'check_in_cancelled')->delete();
