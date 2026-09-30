@@ -8,7 +8,10 @@ import type { Verdict } from '../lib/verdict';
  * metres. No name anywhere (ADR-0033): the only identity is the reference.
  *
  * Green closes itself after three seconds, yellow waits until every owed
- * check is answered and then for "Continue", red closes on a tap only.
+ * check is answered and then for "Continue", red closes on a tap only. The
+ * section is the click target for green and red (a tap anywhere, padding
+ * included); the red button's own click bubbles up to it, so `close` fires
+ * once.
  */
 const props = defineProps<{
     verdict: Verdict;
@@ -69,14 +72,13 @@ onBeforeUnmount(() => {
         :aria-live="verdict.kind === 'red' ? 'assertive' : 'polite'"
         :aria-label="verdict.word"
         tabindex="-1"
-        @click="verdict.kind === 'green' ? emit('close') : undefined"
+        @click="verdict.kind === 'yellow' ? undefined : emit('close')"
         @keydown.esc="verdict.kind === 'yellow' ? undefined : emit('close')"
     >
         <component
             :is="verdict.kind === 'red' ? 'button' : 'div'"
             :type="verdict.kind === 'red' ? 'button' : undefined"
             :class="['body', { 'tap-close': verdict.kind === 'red' }]"
-            @click="verdict.kind === 'red' ? emit('close') : undefined"
         >
             <svg
                 class="icon"
