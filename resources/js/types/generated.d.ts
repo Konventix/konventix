@@ -70,6 +70,12 @@ declare namespace Konventix {
                 readonly label: string;
                 readonly documentHint: string | null;
             };
+            export type EntranceTabsData = {
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly tabs: string[];
+                readonly current: string;
+            };
             export type InviteData = {
                 readonly email: string | null;
             };

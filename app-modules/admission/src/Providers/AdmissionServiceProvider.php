@@ -206,6 +206,8 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 'admission.entrance-desk',
                 'Einlass',
                 Permission::CheckInAttendees,
+                Permission::ManageCheckpoints,
+                Permission::ViewCheckInLog,
             ),
         ];
     }

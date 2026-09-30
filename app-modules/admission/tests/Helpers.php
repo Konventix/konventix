@@ -360,3 +360,33 @@ function attendeeTicketUrl(Operator $operator, string $admissionId, ?string $act
 
     return $action === null ? $url : "{$url}/{$action}";
 }
+
+/**
+ * A console account for the Einlass page (entrance PWA design §4): holds the
+ * given capabilities on an operator-scoped role, on the host
+ * `admin.entrance.test` unless another is passed. A thin wrapper over
+ * `attendeeConsoleOperator()` with the slice's usual capability set.
+ *
+ * @param  list<string>  $capabilities
+ * @return array{0: Operator, 1: User}
+ */
+function entranceConsole(
+    Brand $brand,
+    array $capabilities = ['platform.access-admin', 'admission.manage-checkpoints'],
+    ?Operator $operator = null,
+    string $host = 'admin.entrance.test',
+): array {
+    return attendeeConsoleOperator($brand, $capabilities, $operator, $host);
+}
+
+/**
+ * A URL of the Einlass page on the operator's admin host: the page itself, or
+ * with `$tab` one of its tab slugs (`devices`, `checkpoints`, …) or a path
+ * below one. The host goes in the URL (.ai/rules/tests.md).
+ */
+function entranceConsoleUrl(Operator $operator, string $eventId, string $tab = ''): string
+{
+    $url = "http://{$operator->admin_host}/admin/events/{$eventId}/entrance";
+
+    return $tab === '' ? $url : "{$url}/{$tab}";
+}

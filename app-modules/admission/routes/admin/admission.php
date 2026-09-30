@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
+use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
 use Konventix\Admission\Http\Controllers\BadgeController;
 
@@ -41,3 +42,8 @@ Route::post('/tickets/{admission}/check-in', [ConsoleCheckInController::class, '
 Route::post('/tickets/{admission}/check-out', [ConsoleCheckInController::class, 'checkOut'])
     ->middleware('throttle:admission-console-check-in')
     ->name('admin.tickets.check-out');
+
+// The Einlass page (entrance PWA design §4, #328): the index sends the user to
+// the first tab they may see; every tab is its own route below it.
+Route::get('/events/{event}/entrance', [EntranceConsoleController::class, 'index'])
+    ->name('admin.events.entrance.index');
