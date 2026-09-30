@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Competition\Board\Broadcasting\BoardChannel;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 
 /*
  * Channel registration is host-level, because this is the file
@@ -35,14 +37,21 @@ Broadcast::channel('Konventix.Identity.Models.User.{id}', function (User $user, 
 Broadcast::channel(RoomChannel::PATTERN, RoomChannel::class);
 
 /*
- * The competition board's per-event channel (board design §6).
+ * The competition board's per-event channel (board design §6, #374).
  * `BoardChannel::join()` is the gate: `ViewCompetitions`, the event's brand
  * inside the console scope, and `competition` on for it.
  *
- * Dormant since ruling P6 (dated 2026-09-29, final review I1): nothing
- * publishes on it (`RefreshBoard` no longer dispatches
- * `CompetitionBoardChanged`) and the admin host has no `/broadcasting/auth`
- * route to join it through regardless. Left registered for the follow-up
- * issue that adds the console's own operator-level Reverb application.
+ * Registered on the operator console's own connection only (ADR-0025
+ * amendment): the console joins it through `POST /admin/broadcasting/auth`
+ * (`ConsoleBroadcastAuthController`), and `CompetitionBoardChanged` is
+ * broadcast on the same connection. A brand host's `/broadcasting/auth`
+ * therefore refuses it, as it always did. No APP_KEY, no operator
+ * connection, nothing to register (`OperatorReverbApp`).
  */
-Broadcast::channel(BoardChannel::PATTERN, BoardChannel::class);
+if (config()->has('broadcasting.connections.'.OperatorReverbApp::CONNECTION)) {
+    $operatorBroadcaster = Broadcast::connection(OperatorReverbApp::CONNECTION);
+
+    if ($operatorBroadcaster instanceof Broadcaster) {
+        $operatorBroadcaster->channel(BoardChannel::PATTERN, BoardChannel::class);
+    }
+}
