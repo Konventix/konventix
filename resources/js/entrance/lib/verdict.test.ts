@@ -55,7 +55,7 @@ describe('buildVerdict', () => {
 
     it('is yellow PRÜFEN when an entry owes document checks', () => {
         const checks = [
-            { key: 'k1', label: 'Student ID', document_hint: null },
+            { key: 'k1', label: 'Student ID', hint: null, source: 'type' as const },
         ];
 
         expect(
@@ -70,7 +70,7 @@ describe('buildVerdict', () => {
 
     it('owes no document checks on the way out', () => {
         const checks = [
-            { key: 'k1', label: 'Student ID', document_hint: null },
+            { key: 'k1', label: 'Student ID', hint: null, source: 'type' as const },
         ];
 
         expect(

@@ -1,8 +1,11 @@
 import { computed, ref } from 'vue';
 import { createDeduper } from './camera';
+import { hasKnownEntry, outcomesFor, owedChecks } from './checks';
+import type { OwedCheck } from './checks';
 import { codeAction, isOversizedCode } from './codeAction';
 import { checkedInKey, evaluateScan } from './evaluate';
 import { playFeedback, setSoundEnabled, getSoundEnabled } from './feedback';
+import { operatorFields } from './nameTag';
 import {
     dropUnsyncedScan,
     enqueue,
@@ -10,18 +13,16 @@ import {
     releaseOrphanedAwaiting,
 } from './queue';
 import {
+    allHistory,
     allRejected,
     markAllRejectedSeen,
     pendingScans,
     putHistory,
     resolveConditions,
 } from './store';
-import type {
-    ConditionOutcome,
-    DoorCondition,
-    RejectedAfterSync,
-} from './store';
+import type { RejectedAfterSync } from './store';
 import { ticketReference } from './token';
+import type { DoorLists } from './useDoorLists';
 import type { DoorSession } from './useDoorSession';
 import { buildVerdict, oversizedVerdict, unrecordedVerdict } from './verdict';
 import type { Verdict } from './verdict';
@@ -34,7 +35,11 @@ export type CameraHandle = { resume(): void };
  * row and an upload request. Decides locally, records locally, uploads later;
  * the decision shown to door staff is never delayed on the network.
  */
-export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
+export function useScanPipeline(
+    session: DoorSession,
+    camera: CameraHandle,
+    lists: DoorLists,
+) {
     /** What the door shows for the scan in front of it, and the sheets over the scanner. */
     const scanDirection = ref<'in' | 'out'>('in');
     const verdict = ref<Verdict | null>(null);
@@ -55,15 +60,20 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
      * Nothing is ever lost — the row is in IndexedDB from the moment it is
      * scanned; only its upload waits.
      */
-    const pendingChecks = ref<DoorCondition[]>([]);
+    const pendingChecks = ref<OwedCheck[]>([]);
     const pendingScanId = ref<string | null>(null);
     const answers = ref<Record<string, 'confirmed' | 'refused'>>({});
 
     const rejectedUnseen = computed(
         () => rejected.value.filter((entry) => !entry.seen).length,
     );
+    // The name tag sheet counts: it must be up before focus moves into it, so
+    // the wedge input does not pull focus back (camera keeps running under it).
     const overlayOpen = computed(
-        () => verdict.value !== null || rejectedOpen.value,
+        () =>
+            verdict.value !== null ||
+            rejectedOpen.value ||
+            lists.nameTagOpen.value,
     );
 
     /** What is on screen for one scan and nothing of the device's stored data. */
@@ -115,7 +125,7 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
     async function onCode(raw: string): Promise<void> {
         const code = raw.trim();
         const action =
-            code === ''
+            code === '' || lists.nameTagOpen.value
                 ? 'ignore'
                 : codeAction(verdict.value?.kind ?? null, handling);
 
@@ -188,6 +198,8 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
         }
 
         const at = new Date();
+        // The name tag as it is at the moment of the scan (spec §6.2).
+        const operator = operatorFields(lists.nameTag.value);
         const decision = evaluateScan(
             code,
             session.localState(),
@@ -195,12 +207,23 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
             direction,
         );
 
-        // ADR-0066 checks are entry conditions: none owed on the way out.
-        const checks =
+        // Entry checks are owed on the way in only: the ticket's ADR-0066
+        // checks plus the event-wide list, `first_entry` ones dropped when an
+        // earlier entry is known (feed or this device's own history; this
+        // scan's own row is written after `enqueue`, so it never counts).
+        const owed: OwedCheck[] =
             decision.accepted && direction === 'in'
-                ? (session.conditionsByAdmission.value.get(
-                      decision.admissionId,
-                  ) ?? [])
+                ? owedChecks(
+                      session.conditionsByAdmission.value.get(
+                          decision.admissionId,
+                      ) ?? [],
+                      lists.eventChecks.value,
+                      hasKnownEntry(
+                          decision.admissionId,
+                          lists.feedEntered.value,
+                          await allHistory().catch(() => []),
+                      ),
+                  )
                 : [];
         const clientScanId = crypto.randomUUID();
 
@@ -213,12 +236,13 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
                     scanned_at: at.toISOString(),
                     direction,
                     conditions_checked: [],
+                    ...operator,
                 },
                 idbPort,
                 {
                     result: decision.accepted ? 'accepted' : 'rejected',
                     reason: decision.accepted ? null : decision.reason,
-                    awaiting: checks.length > 0,
+                    awaiting: owed.length > 0,
                 },
             );
         } catch (error) {
@@ -278,14 +302,14 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
             return;
         }
 
-        pendingChecks.value = checks;
-        pendingScanId.value = checks.length > 0 ? clientScanId : null;
+        pendingChecks.value = owed;
+        pendingScanId.value = owed.length > 0 ? clientScanId : null;
         answers.value = {};
 
         verdict.value = buildVerdict({
             decision,
             direction,
-            checks,
+            checks: owed,
             ticketType: null,
             clientScanId,
         });
@@ -313,6 +337,7 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
      */
     async function releasePendingScan(): Promise<void> {
         const clientScanId = pendingScanId.value;
+        const owed = pendingChecks.value;
 
         pendingScanId.value = null;
         pendingChecks.value = [];
@@ -321,9 +346,7 @@ export function useScanPipeline(session: DoorSession, camera: CameraHandle) {
             return;
         }
 
-        const outcomes: ConditionOutcome[] = Object.entries(answers.value).map(
-            ([key, outcome]) => ({ key, outcome }),
-        );
+        const outcomes = outcomesFor(owed, answers.value);
 
         answers.value = {};
 

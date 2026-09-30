@@ -82,6 +82,15 @@ export default defineConfig({
                     // Vite's dynamic-import helper: the entry gains this
                     // import as soon as it lazy-loads anything.
                     'build/assets/preload-helper-*.js',
+                    // `lib/camera.ts` is imported by the entry and by the
+                    // console's Check-in tab, so Rollup makes it a shared
+                    // chunk of its own instead of inlining it (found in
+                    // Task 3.13's build check): without it a power-cycled
+                    // scanner cannot even start the entry.
+                    'build/assets/camera-*.js',
+                    // The bundler's own runtime helper chunk, which that
+                    // shared chunk imports.
+                    'build/assets/rolldown-runtime-*.js',
                     // The lazily loaded QR fallback (lib/fallbackDecoder.ts)
                     // and its wasm. Lazy for the download, precached for the
                     // outage: a tablet that pairs online must still decode

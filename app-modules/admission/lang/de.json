@@ -298,5 +298,15 @@
     "The camera is not available. Use a scanner, or type the ticket reference.": "Die Kamera ist nicht verfügbar. Nutze einen Scanner oder tippe die Ticketnummer ein.",
     "Camera access was denied. Allow it in the browser, use a scanner, or type the ticket reference.": "Der Kamerazugriff wurde verweigert. Erlaube ihn im Browser, nutze einen Scanner oder tippe die Ticketnummer ein.",
     "Scan with the camera": "Mit der Kamera scannen",
-    "Hold the ticket QR code in front of the camera.": "Halte den QR-Code des Tickets vor die Kamera."
+    "Hold the ticket QR code in front of the camera.": "Halte den QR-Code des Tickets vor die Kamera.",
+    "Name tag": "Namensschild",
+    "Who is at the door?": "Wer steht am Einlass?",
+    "Now: :name": "Aktuell: :name",
+    "Your name goes on every scan and search you make from this device. It is not a login.": "Dein Name wird bei jedem Scan und jeder Suche von diesem Gerät mitgespeichert. Es ist keine Anmeldung.",
+    "Filter crew": "Crew filtern",
+    "Nobody on the crew list matches.": "Niemand auf der Crew-Liste passt.",
+    "Someone else": "Jemand anderes",
+    "Type a name": "Name eintippen",
+    "Name tag: :name": "Namensschild: :name",
+    "Event check — :label": "Veranstaltungs-Prüfung — :label"
 }

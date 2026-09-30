@@ -29,7 +29,7 @@ export function freeTextTag(input: string): NameTag | null {
 function normalise(text: string): string {
     return text
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
 }
 
@@ -62,8 +62,14 @@ export function filterCrew(
  */
 export function isStale(
     tag: NameTag | null,
-    crew: readonly CrewMember[],
+    crew: readonly CrewMember[] | null,
 ): boolean {
+    // `null`: the list is unknown (never synced, or an older server without
+    // `crew`). Nothing can be said about the tag then, so it is not flagged.
+    if (crew === null) {
+        return false;
+    }
+
     return (
         tag !== null &&
         tag.user_id !== null &&
@@ -101,10 +107,15 @@ export function isValidTag(value: unknown): value is NameTag {
 
     const { user_id: userId, label } = value as Record<string, unknown>;
 
-    return (
-        (userId === null || typeof userId === 'string') &&
-        typeof label === 'string' &&
-        label.trim() !== '' &&
-        Array.from(label).length <= LABEL_MAX
-    );
+    if (typeof label !== 'string' || label.trim() === '') {
+        return false;
+    }
+
+    if (userId === null) {
+        // Free text only is capped; a crew tag keeps the display name it was
+        // picked with, however long, and is never dropped on reload.
+        return Array.from(label).length <= LABEL_MAX;
+    }
+
+    return typeof userId === 'string' && userId !== '';
 }

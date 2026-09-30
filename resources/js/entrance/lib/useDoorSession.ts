@@ -134,6 +134,9 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
     const deltaEntryHooks: Array<
         (entry: DeltaEntry, superseded: () => boolean) => Promise<void>
     > = [];
+    const deltaHooks: Array<
+        (delta: DeltaResponse, superseded: () => boolean) => Promise<void>
+    > = [];
     const flushedHooks: Array<(outcome: FlushOutcome) => void> = [];
 
     /**
@@ -163,6 +166,18 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         fn: (entry: DeltaEntry, superseded: () => boolean) => Promise<void>,
     ): void {
         deltaEntryHooks.push(fn);
+    }
+
+    /**
+     * Runs once per successful delta fetch, after its entries and the core
+     * fields are applied and persisted, for state the delta carries beside its
+     * entries (`crew`, `door_checks`). Persist only while `superseded()` is
+     * false.
+     */
+    function onDelta(
+        fn: (delta: DeltaResponse, superseded: () => boolean) => Promise<void>,
+    ): void {
+        deltaHooks.push(fn);
     }
 
     /**
@@ -513,6 +528,14 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
 
                 await putState(key, value);
             }
+
+            for (const hook of deltaHooks) {
+                if (superseded()) {
+                    return;
+                }
+
+                await runHook(() => hook(delta, superseded));
+            }
         } catch (error) {
             if (error instanceof DeviceRejectedError) {
                 throw error;
@@ -734,6 +757,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         onReset,
         onHydrate,
         onDeltaEntry,
+        onDelta,
         onFlushed,
     };
 }

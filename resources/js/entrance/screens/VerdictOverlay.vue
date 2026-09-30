@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { OwedCheck } from '../lib/checks';
+import { t } from '../lib/i18n';
 import type { Verdict } from '../lib/verdict';
 import { createOverlayKeyBuffer } from '../lib/wedge';
 
@@ -45,6 +47,13 @@ const allAnswered = computed(() =>
         (check) => props.answers[check.key] !== undefined,
     ),
 );
+
+/** An event-wide check reads differently from the ticket's own document check. */
+function checkHeadline(check: OwedCheck): string {
+    return check.source === 'event'
+        ? t('Event check — :label', { label: check.label })
+        : t('Document check — :label', { label: check.label });
+}
 
 function arm(): void {
     window.clearTimeout(timer);
@@ -148,15 +157,13 @@ onBeforeUnmount(() => {
                 :key="check.key"
                 class="check"
                 role="group"
-                :aria-label="
-                    $t('Document check — :label', { label: check.label })
-                "
+                :aria-label="checkHeadline(check)"
             >
                 <p class="check-label">
-                    {{ $t('Document check — :label', { label: check.label }) }}
+                    {{ checkHeadline(check) }}
                 </p>
-                <p v-if="check.document_hint" class="check-hint">
-                    {{ check.document_hint }}
+                <p v-if="check.hint" class="check-hint">
+                    {{ check.hint }}
                 </p>
                 <div class="answer-row">
                     <button

@@ -26,6 +26,13 @@ describe('filterCrew', () => {
         expect(filterCrew(crew, 'aal adam')).toEqual([adam]);
     });
 
+    it('finds a German name with and without the umlaut', () => {
+        const mueller: CrewMember = { user_id: '01j000000000000000mueller1', display_name: 'Müller' };
+
+        expect(filterCrew([mueller, kim], 'mul')).toEqual([mueller]);
+        expect(filterCrew([mueller, kim], 'mül')).toEqual([mueller]);
+    });
+
     it('returns nobody for a stranger', () => {
         expect(filterCrew(crew, 'xyz')).toEqual([]);
     });
@@ -82,6 +89,17 @@ describe('isValidTag', () => {
         expect(isValidTag({ user_id: 7, label: 'Kim' })).toBe(false);
         expect(isValidTag({ user_id: null, label: 'x'.repeat(LABEL_MAX + 1) })).toBe(false);
     });
+
+    it('rejects an empty user id (it would upload as a crew member nobody is)', () => {
+        expect(isValidTag({ user_id: '', label: 'Kim' })).toBe(false);
+    });
+
+    it('caps free text only: a crew tag keeps a display name longer than 60', () => {
+        const long = 'K'.repeat(LABEL_MAX + 20);
+
+        expect(isValidTag({ user_id: kim.user_id, label: long })).toBe(true);
+        expect(isValidTag({ user_id: null, label: long })).toBe(false);
+    });
 });
 
 describe('isStale', () => {
@@ -93,6 +111,11 @@ describe('isStale', () => {
 
     it('is true once the crew member left the list (kept, not replaced)', () => {
         expect(isStale(crewTag(kim), [adam, zoe])).toBe(true);
+    });
+
+    it('is not evaluated while the crew list is unknown', () => {
+        // null = never synced, or an older server that omits `crew`.
+        expect(isStale(crewTag(kim), null)).toBe(false);
     });
 });
 

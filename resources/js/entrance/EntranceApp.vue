@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { unlockAudio } from './lib/feedback';
+import { useDoorLists } from './lib/useDoorLists';
 import { useDoorSession } from './lib/useDoorSession';
 import { useScanPipeline } from './lib/useScanPipeline';
+import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
 import ScanScreen from './screens/ScanScreen.vue';
@@ -23,9 +25,13 @@ import VerdictOverlay from './screens/VerdictOverlay.vue';
 const scanScreen = ref<InstanceType<typeof ScanScreen> | null>(null);
 
 const session = useDoorSession();
-const pipeline = useScanPipeline(session, {
-    resume: () => scanScreen.value?.resume(),
-});
+const lists = useDoorLists(session);
+const pipeline = useScanPipeline(
+    session,
+    { resume: () => scanScreen.value?.resume() },
+    lists,
+);
+const { crew, nameTag, nameTagOpen } = lists;
 
 const {
     ready,
@@ -59,9 +65,15 @@ const {
     toggleSound,
 } = pipeline;
 
-const screen = computed<'pairing' | 'scan'>(() =>
-    ready.value && context.value !== null ? 'scan' : 'pairing',
-);
+const screen = computed<'pairing' | 'name' | 'scan'>(() => {
+    // `ready` is true once hydrate() has read IndexedDB, so the sheet never
+    // flashes for a device whose tag is still being loaded.
+    if (!ready.value || context.value === null) {
+        return 'pairing';
+    }
+
+    return nameTag.value === null ? 'name' : 'scan';
+});
 
 /** The operator's own pairing (camera or paste field): a real tap, so audio may start. */
 function onPairRequested(token: string): void {
@@ -103,6 +115,7 @@ onUnmounted(() => {
         />
         <template v-else-if="ready">
             <ScanScreen
+                v-if="screen === 'scan'"
                 ref="scanScreen"
                 v-model:direction="scanDirection"
                 :event-name="eventName"
@@ -118,11 +131,35 @@ onUnmounted(() => {
                 @code="onCode"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"
+            >
+                <template #name-tag>
+                    <button
+                        type="button"
+                        class="tag-btn"
+                        data-test="name-tag-button"
+                        :aria-label="
+                            $t('Name tag: :name', {
+                                name: nameTag?.label ?? '',
+                            })
+                        "
+                        @click="lists.openNameTag"
+                    >
+                        {{ nameTag?.label ?? $t('Name tag') }}
+                    </button>
+                </template>
+            </ScanScreen>
+            <NameTagSheet
+                v-if="screen === 'name' || nameTagOpen"
+                :crew="crew"
+                :current="nameTag"
+                :required="screen === 'name'"
+                @confirm="lists.confirmNameTag"
+                @close="lists.closeNameTag"
             />
             <!-- The click reaches the overlay's own handler too (fallthrough):
                  the first tap on any verdict unlocks the audio context. -->
             <VerdictOverlay
-                v-if="verdict"
+                v-if="verdict && screen === 'scan'"
                 :key="verdict.clientScanId"
                 :verdict="verdict"
                 :answers="answers"
@@ -133,7 +170,7 @@ onUnmounted(() => {
                 @code="onOverlayCode"
             />
             <RejectedList
-                v-if="rejectedOpen"
+                v-if="rejectedOpen && screen === 'scan'"
                 :items="rejected"
                 @close="closeRejected"
             />
@@ -151,5 +188,18 @@ onUnmounted(() => {
     background: var(--surface);
     color: var(--text);
     font-family: var(--font-sans);
+}
+
+.tag-btn {
+    min-height: 2.5rem;
+    padding: 0 0.9rem;
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
 }
 </style>

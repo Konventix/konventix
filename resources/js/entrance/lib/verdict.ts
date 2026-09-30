@@ -1,7 +1,7 @@
+import type { OwedCheck } from './checks';
 import { REJECTION } from './evaluate';
 import type { Decision } from './evaluate';
 import { t } from './i18n';
-import type { DoorCondition } from './store';
 import { ticketReference } from './token';
 
 /**
@@ -16,7 +16,7 @@ export type Verdict = {
     reason: string | null;
     reference: string | null;
     ticketType: string | null;
-    checks: DoorCondition[];
+    checks: OwedCheck[];
     clientScanId: string;
 };
 
@@ -69,7 +69,7 @@ export function reasonSentence(
 export function buildVerdict(input: {
     decision: Decision;
     direction: 'in' | 'out';
-    checks: DoorCondition[];
+    checks: OwedCheck[];
     ticketType: string | null;
     clientScanId: string;
 }): Verdict {
