@@ -177,6 +177,16 @@ reading either.
   outcomes are the guest's data, so the holder's GDPR export lists every
   check-in on their own tickets with them; the rows stay on erasure as the
   attendance record (#329 final review M3).
+  The door adds two more columns (#328 slice 3): `operator_user_id`, which
+  crew member worked the device (the id alone, no name; kept only for a user
+  who holds or held a crew admission for the event, `Support\OperatorAttribution`
+  drops any other id and its label), and `operator_label`, free text of at
+  most 60 code points for a door helper who is not on the crew list. The
+  holder's GDPR export lists them as `operated_check_ins` (ids and facts, not
+  the guest); erasure nulls both operator columns and leaves the row. An event-wide
+  answer in `conditions_checked` carries `source: event` (a ticket-type answer
+  is `type`, the default), because a type key and an event key live in
+  different namespaces.
 - **The console desk** (#329, attendee-list design §4) — the attendee list
   of an event (`/admin/events/{event}/attendees`), the ticket detail page
   (`/admin/tickets/{admission}`, `TicketDetailController`,
@@ -254,6 +264,23 @@ reading either.
   invalidation.
 - **The entrance API** — the endpoints the door client uses to download the
   validity manifest, submit scans, and reconcile after reconnecting.
+  Since #328 slice 3 the delta also carries `door_checks` (the event-wide
+  check list) and `crew` (the name-tag roster: user id and display name of the
+  non-revoked crew holders). The crew list is the one place a device receives
+  personal data, and only a device of the same event and brand gets it
+  (ADR-0033 amendment). A scan may carry `operator_user_id` or
+  `operator_label`; the server resolves them through `OperatorAttribution`.
+- **Event-wide door checks** (#328 slice 3, D-ENT-05) — checks an operator
+  declares for a whole event, edited on the Einlass page and saved as one list
+  by `Actions\SaveEventDoorChecks` (stable ULID keys, so a rename keeps
+  earlier answers attributable). Scope `first_entry` (asked until the
+  admission has a standing entry) or `every_entry`. `Support\OwedEventChecks`
+  works out what is owed, `Support\OwedChecks` merges it with the ticket's
+  ADR-0066 checks, each tagged with its `source`. The door asks them on its
+  own; the console Check-in tab is the fallback for a desk without the tablet:
+  a scan field for a USB scanner or the camera, `Actions\ResolveScannedAdmission`
+  to turn the code into an admission, then the same dialog and
+  `CheckInFromConsole` as the attendee list (`Support\BuildAttendeePage`).
 - **The offline-capable entrance client.** Runtime separation in Konventix is
   reserved for genuine offline requirements, and this is the one named case
   (ADR-0002, `docs/architecture/overview.md`): the door must keep working when

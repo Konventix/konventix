@@ -12,8 +12,29 @@
       `manage-checkpoints` and `view-check-in-log` (run `permissions:sync`).
 - [ ] Entrance PWA slice 2 (#328): camera scanning, verdict overlay, IN/OUT,
       "rejected afterwards" list, scan queue reading `results[]`.
-- [ ] Entrance PWA slice 3 (#328): crew list and name tag, event door checks
-      and their tab, operator fields on scans, console Check-in tab.
+- [x] Entrance PWA slice 3 (#328): name tag, event-wide door checks and the
+      console Check-in tab. `Support\{OwedEventChecks,OwedChecks,EventCrew,
+      OperatorAttribution,BuildAttendeePage}`, `Actions\{SaveEventDoorChecks,
+      ResolveScannedAdmission}`. Door checks (`first_entry` / `every_entry`) are
+      edited on the Einlass page, travel in the delta as `door_checks`, and the
+      door asks them at the scan; an event answer is stored on
+      `conditions_checked` with `source: event` (ticket-type answers stay
+      `type`). The crew list (`crew` in the delta, same event and brand only)
+      feeds the name tag: a crew member or free text of at most 60 code
+      points, sent as `operator_user_id` / `operator_label` and resolved by
+      `OperatorAttribution`, which drops an id that is not crew of the event
+      (label included). The GDPR handler exports `operated_check_ins` and
+      erasure nulls both operator columns. The console Check-in tab is the
+      fallback desk (USB scanner or camera, event checks in the dialog).
+      The door precache guard (`npm run entrance:precache-check`, run in the
+      MR pipeline's test job after `build:ssr`, patterns in
+      `resources/js/entrance/precache.json` which `vite.config.ts` hands to
+      workbox) fails when a chunk Rollup splits off is not precached: the
+      offline cold start would break silently otherwise.
+      Deferred: undo (Slice 5), search (Slice 4), Log tab (Slice 5); event
+      door checks are not audited (only the list changes; add an
+      `EventDoorChecksChanged` auditable event if the operator wants a trail);
+      the ticket-type label on the verdict is still `null`.
 - [ ] Entrance PWA slice 4 (#328): search endpoint, `CheckInFromDevice`,
       search sheet online and offline, ADR-0033 amendment.
 - [ ] Entrance PWA slice 5 (#328): cancellation endpoint, `check_in_cancelled`
