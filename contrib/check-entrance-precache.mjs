@@ -2,7 +2,7 @@
 // entrance client needs to boot. Run after `npm run build` (the MR pipeline
 // does, in test:php): walks the `entrance-client` entry's static-import
 // closure in public/build/manifest.json and matches every file against
-// contrib/entrance-precache.json, the list vite.config.ts hands to workbox.
+// resources/js/entrance/precache.json, the list vite.config.ts hands to workbox.
 // Dynamic imports are left out except the lazy QR fallback and what it needs.
 import { readFileSync } from 'node:fs';
 
@@ -82,7 +82,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
 
     const { globPatterns } = JSON.parse(
-        readFileSync('contrib/entrance-precache.json', 'utf8'),
+        readFileSync('resources/js/entrance/precache.json', 'utf8'),
     );
     const missing = uncovered(manifest, globPatterns);
 
@@ -90,7 +90,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         console.error(
             'entrance precache check FAILED: the door service worker does not precache\n  ' +
                 missing.join('\n  ') +
-                '\nAdd a pattern to contrib/entrance-precache.json.',
+                '\nAdd a pattern to resources/js/entrance/precache.json.',
         );
         process.exit(1);
     }

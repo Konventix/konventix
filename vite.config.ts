@@ -6,7 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import entrancePrecache from './contrib/entrance-precache.json' with { type: 'json' };
+import entrancePrecache from './resources/js/entrance/precache.json' with { type: 'json' };
 
 export default defineConfig({
     plugins: [
@@ -70,7 +70,7 @@ export default defineConfig({
                 // bundler's `rolldown-runtime-*`, found in Task 3.13), plus
                 // the lazily loaded QR fallback (`fallbackDecoder-*`) and its
                 // wasm, which are precached for the outage although they load
-                // lazily. The patterns live in `contrib/entrance-precache.json`
+                // lazily. The patterns live in `resources/js/entrance/precache.json`
                 // so `contrib/check-entrance-precache.mjs` can hold this list
                 // to the built manifest: the MR pipeline runs it after
                 // `npm run build:ssr` and fails when a chunk of the entry is
