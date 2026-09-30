@@ -127,20 +127,30 @@ export class EntranceApi {
         path: string,
         body?: unknown,
     ): Promise<Response> {
-        const response = await fetch(`${this.baseUrl}${path}`, {
-            method,
-            headers: {
-                Authorization: `Bearer ${this.deviceToken}`,
-                Accept: 'application/json',
-                ...(body === undefined
-                    ? {}
-                    : { 'Content-Type': 'application/json' }),
-            },
-            body: body === undefined ? undefined : JSON.stringify(body),
-            // WLAN up, no uplink: a hung request would hold the serialised
-            // flush (and the "Synced" pill) until the browser gives up.
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
+        // AbortSignal.timeout() does not exist before Safari/iOS 16, and the
+        // door tablets are not all new. WLAN up, no uplink: a hung request
+        // would hold the serialised flush (and the "Synced" pill) until the
+        // browser gives up.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        let response: Response;
+
+        try {
+            response = await fetch(`${this.baseUrl}${path}`, {
+                method,
+                headers: {
+                    Authorization: `Bearer ${this.deviceToken}`,
+                    Accept: 'application/json',
+                    ...(body === undefined
+                        ? {}
+                        : { 'Content-Type': 'application/json' }),
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+                signal: controller.signal,
+            });
+        } finally {
+            clearTimeout(timer);
+        }
 
         if (response.status === 401) {
             throw new DeviceRejectedError(this.deviceToken);
