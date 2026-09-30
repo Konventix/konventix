@@ -1,0 +1,363 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { unlockAudio } from '../lib/feedback';
+import type { Verdict } from '../lib/verdict';
+import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
+import CameraView from './CameraView.vue';
+
+/**
+ * The door's main screen (entrance PWA design §6.3): camera viewport between a
+ * status bar and the IN/OUT switch. It only emits; the parent decides what a
+ * code means. A hidden wedge input takes USB/Bluetooth scanners, which type
+ * the code and press Enter.
+ */
+const props = defineProps<{
+    eventName: string;
+    checkpointName: string;
+    syncState: 'synced' | 'signature_only' | 'offline';
+    queued: number;
+    rejectedUnseen: number;
+    direction: 'in' | 'out';
+    verdict: Verdict | null;
+    soundOn: boolean;
+    overlayOpen: boolean;
+}>();
+
+const emit = defineEmits<{
+    code: [code: string];
+    'update:direction': [direction: 'in' | 'out'];
+    'open-rejected': [];
+    'toggle-sound': [];
+}>();
+
+const camera = ref<InstanceType<typeof CameraView> | null>(null);
+const wedge = ref<HTMLInputElement | null>(null);
+const hasTorch = ref(false);
+const torchOn = ref(false);
+const cameraError = ref<'denied' | 'unavailable' | null>(null);
+// Bumped to remount the camera after the guest is asked to allow it again.
+const cameraKey = ref(0);
+let stopAwake: (() => void) | null = null;
+
+function focusWedge(): void {
+    wedge.value?.focus({ preventScroll: true });
+}
+
+function onWedgeBlur(event: FocusEvent): void {
+    const target = event.relatedTarget;
+
+    if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLButtonElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+    ) {
+        return;
+    }
+
+    // After the blur has settled, or the browser hands focus straight back.
+    window.setTimeout(focusWedge, 0);
+}
+
+function submitWedge(): void {
+    const value = (wedge.value?.value ?? '').trim();
+
+    if (wedge.value !== null) {
+        wedge.value.value = '';
+    }
+
+    if (value !== '') {
+        emit('code', value);
+    }
+}
+
+function choose(direction: 'in' | 'out'): void {
+    unlockAudio();
+    emit('update:direction', direction);
+}
+
+async function toggleTorch(): Promise<void> {
+    const next = !torchOn.value;
+
+    await camera.value?.setTorch(next);
+    torchOn.value = next;
+}
+
+function onCameraReady(torch: boolean): void {
+    cameraError.value = null;
+    hasTorch.value = torch;
+    torchOn.value = false;
+}
+
+function onCameraError(kind: 'denied' | 'unavailable'): void {
+    cameraError.value = kind;
+    hasTorch.value = false;
+}
+
+function retryCamera(): void {
+    cameraError.value = null;
+    cameraKey.value += 1;
+}
+
+onMounted(() => {
+    stopAwake = keepAwakeWhileVisible(keepAwake());
+    focusWedge();
+});
+onBeforeUnmount(() => stopAwake?.());
+
+watch(
+    () => props.verdict,
+    (now, before) => {
+        if (before !== null && now === null) {
+            camera.value?.resume();
+        }
+    },
+);
+watch(
+    () => props.overlayOpen,
+    (open) => {
+        if (!open) {
+            void nextTick(focusWedge);
+        }
+    },
+);
+</script>
+
+<template>
+    <section class="scan">
+        <header class="top">
+            <div class="where">
+                <strong class="event">{{ eventName }}</strong>
+                <span class="checkpoint">{{ checkpointName }}</span>
+            </div>
+            <span :class="['pill', syncState]">
+                {{
+                    syncState === 'synced'
+                        ? $t('Synced')
+                        : syncState === 'signature_only'
+                          ? $t('Signature only')
+                          : $t('Offline')
+                }}
+            </span>
+            <span v-if="queued > 0" class="queued">{{
+                $t(':count queued', { count: String(queued) })
+            }}</span>
+            <slot name="name-tag" />
+            <button
+                v-if="rejectedUnseen > 0"
+                type="button"
+                class="chip rejected"
+                @click="emit('open-rejected')"
+            >
+                {{
+                    $t(':count rejected afterwards', {
+                        count: String(rejectedUnseen),
+                    })
+                }}
+            </button>
+            <button
+                type="button"
+                class="chip"
+                :aria-pressed="soundOn"
+                @click="emit('toggle-sound')"
+            >
+                {{ soundOn ? $t('Sound on') : $t('Sound off') }}
+            </button>
+        </header>
+
+        <div class="viewport">
+            <CameraView
+                :key="cameraKey"
+                ref="camera"
+                :active="true"
+                @code="emit('code', $event)"
+                @ready="onCameraReady"
+                @error="onCameraError"
+            />
+            <button
+                v-if="hasTorch"
+                type="button"
+                class="chip torch"
+                :aria-pressed="torchOn"
+                @click="toggleTorch"
+            >
+                {{ $t('Torch') }}
+            </button>
+            <div v-if="cameraError !== null" class="banner" role="alert">
+                <p>
+                    {{
+                        $t(
+                            'The camera is not available. You can still scan with a hardware scanner.',
+                        )
+                    }}
+                </p>
+                <button
+                    v-if="cameraError === 'denied'"
+                    type="button"
+                    class="chip"
+                    @click="retryCamera"
+                >
+                    {{ $t('Allow camera access to scan') }}
+                </button>
+            </div>
+        </div>
+
+        <footer class="bottom">
+            <div class="direction" role="group" :aria-label="$t('Direction')">
+                <button
+                    type="button"
+                    class="dir"
+                    :aria-pressed="direction === 'in'"
+                    @click="choose('in')"
+                >
+                    {{ $t('In') }}
+                </button>
+                <button
+                    type="button"
+                    class="dir"
+                    :aria-pressed="direction === 'out'"
+                    @click="choose('out')"
+                >
+                    {{ $t('Out') }}
+                </button>
+            </div>
+            <slot name="search" />
+        </footer>
+
+        <input
+            ref="wedge"
+            class="wedge"
+            inputmode="none"
+            autocomplete="off"
+            :aria-label="$t('Scanner input')"
+            @keyup.enter="submitWedge"
+            @blur="onWedgeBlur"
+        />
+    </section>
+</template>
+
+<style scoped>
+/* Semantic tokens only (ADR-0008). */
+.scan {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    background: var(--surface);
+    color: var(--text);
+}
+.top,
+.bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+}
+.where {
+    display: grid;
+    margin-right: auto;
+}
+.checkpoint,
+.queued {
+    color: var(--text-muted);
+}
+.pill {
+    padding: 0.2rem 0.6rem;
+    border: 2px solid currentColor;
+    border-radius: 999px;
+    font-weight: 700;
+}
+.pill.synced {
+    color: var(--success);
+}
+.pill.signature_only {
+    color: var(--warning);
+}
+.pill.offline {
+    color: var(--danger);
+}
+.chip {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.9rem;
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.chip[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+.rejected {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--danger-contrast);
+}
+.viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+.torch {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+}
+.banner {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    text-align: center;
+    background: var(--surface-inverted);
+    color: var(--surface);
+}
+.banner p {
+    margin: 0;
+    max-width: 30rem;
+    font-size: 1.2rem;
+}
+.direction {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    flex: 1;
+}
+.dir {
+    min-height: 64px;
+    border: 3px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.dir[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+}
+button:focus-visible {
+    outline: 4px solid var(--text);
+    outline-offset: 2px;
+}
+/* Off-screen, not display:none: a hidden input cannot hold focus. */
+.wedge {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+</style>
