@@ -177,6 +177,22 @@ python3 verify-users.py "$WORK/work/users.ndjson" "$WORK/kx-users.tsv"
 Erwartet: `verglichen: 253 Konten, Abweichungen: 0`. Jede Abweichung ist zu
 erklären, sonst gilt C12 (Abbruch).
 
+### 1.4a Read-Models der Konten nachziehen
+
+`apply-users.php` feuert nur `UserRegistered`. Community-Profile („Mitglied
+seit"), Competitions verknüpfte Konten und weitere Read-Models kennen die
+Konten erst nach den Backfills aus `docs/operations.md` (beide idempotent):
+
+```bash
+kx exec $POD -c web -- php artisan identity:replay-profiles
+kx exec $POD -c web -- php artisan identity:announce-social-identities
+psq -c "select count(*), min(member_since) from community_members;"
+```
+
+Erwartet: `Replayed 254 account profile(s)`, `Announced 143 linked
+identity(ies)`, `community_members` = 254 mit `min` = 2021-12-14 (Eventulas
+ältestes Konto — `member_since` kommt aus `first_seen_at`).
+
 ### 1.5 Zustimmungen
 
 Die importierten Konten sind nie durch ein Registrierungsformular gegangen
@@ -384,6 +400,23 @@ Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
 `concluded` und nicht `archived`: die Teilnehmer sollen ihre Historie weiter
 sehen.
 
+### 2.4a Read-Models der Events nachziehen
+
+`apply-events.php` legt die Events per `Event::create` an, ohne die
+Ereigniskette. Die Read-Models anderer Module bleiben dann leer — sichtbar
+zuerst in der Konsole: die Registrierungsarten zeigen unter „Angeboten bei"
+die ULID statt des Eventnamens (`registration_event_summaries` leer). Der
+Backfill aus `docs/operations.md` baut sie aus dem aktuellen Stand, samt Ort
+und Lebenszyklus:
+
+```bash
+kx exec $POD -c web -- php artisan event:replay-details --with-state
+psq -c "select name, slug from registration_event_summaries order by name;"
+```
+
+Erwartet: `Re-emitted the lifecycle state of 6 event(s)` und sechs Zeilen
+SX26–SX31.
+
 ### 2.5 SX31 von Hand richtigstellen
 
 Der Import bringt SX31 auf denselben Weg wie die Historie — bewusst
@@ -447,6 +480,11 @@ mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
 
 Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
 aufzubewahren.
+
+Nach Schritt 3 die Backfills der Anmeldungen und Tickets (`docs/operations.md`):
+`registration:announce-ownership`, `registration:announce-standing`,
+`admission:announce-ownership`, danach `event:replay-details --with-state`
+noch einmal.
 
 ## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
 
