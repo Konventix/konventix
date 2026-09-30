@@ -146,7 +146,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
 
                 if ($existing !== null) {
                     $counts['types_existing']++;
-                    printf("type\t%d\t%s\t%s\texisting\n", $type['legacy_id'], $existing->id, $type['name']);
+                    printf("type\t%s\t%s\t%s\texisting\n", $type['legacy_id'], $existing->id, $type['name']);
 
                     continue;
                 }
@@ -187,7 +187,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
                 ]);
 
                 $counts['types']++;
-                printf("type\t%d\t%s\t%s\tcreated\n", $type['legacy_id'], $registrationType->id, $type['name']);
+                printf("type\t%s\t%s\t%s\tcreated\n", $type['legacy_id'], $registrationType->id, $type['name']);
             }
         });
     }

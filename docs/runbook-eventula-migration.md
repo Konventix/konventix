@@ -303,7 +303,7 @@ Finanzamt, keine Eigenschaft der Brand (ADR-0030).
 python3 extract-events.py > "$WORK/work/events.ndjson"
 ```
 
-Erwartet: `6 Events, 57 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 1 Ort(e)`.
+Erwartet: `6 Events, 64 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 7 Crew/Freiticket angelegt, 1 Ort(e)`.
 
 Zwei Sonderfälle, beide Entscheidungen vom 30.09.2026 und im Skript als
 Eventula-Ids festgehalten:
@@ -318,6 +318,14 @@ Eventula-Ids festgehalten:
   Stuhl am zweiten bleibt leer; mit dem üblichen Admission-Grant entstünde je Kauf ein
   zweiter Teilnehmer (65 Käufe über alle Events). Die Art bekommt eine leere
   Grant-Liste; den Platz-Grant setzt 2.5.
+- **„Crew" und „Freiticket" entstehen neu** (`SYNTHETIC_TYPES`). Eventula führt
+  Crew- und Freitickets ohne Ticketart und ohne Kauf (`staff`/`free` am
+  Ticket, 35 Stück, 32 nicht widerrufen). Je Event mit solchen Tickets legt der
+  Auszug eine Art zu 0 Euro mit Einlass an: Crew in SX26 (14) und SX30 (9),
+  Freiticket in SX26 (2), SX27 (3), SX28 (1), SX29 (1), SX30 (2). Ihre
+  Zuordnung in `map/events.tsv` heißt `staff:<Event-Id>` bzw.
+  `free:<Event-Id>`; der Verkaufsschritt legt für diese Tickets eine Anmeldung,
+  aber keine Bestellung an.
 
 Migriert werden die Events 2, 3, 4, 6, 7 (SX26–SX30) und 9 (SX31). **Nicht**
 dabei: 1 (`INTERNAL TESTING - NO BUY!!!`), 5 (`Attendee-Mülltonne`) und
@@ -351,7 +359,7 @@ cat "$WORK/map/events.err"
 ```
 
 Erwartet auf einer leeren Instanz:
-`6 Events angelegt (0 vorhanden), 57 Ticketarten angelegt (0 vorhanden),
+`6 Events angelegt (0 vorhanden), 64 Ticketarten angelegt (0 vorhanden),
 1 Orte angelegt (0 vorhanden), 6 Ortszuweisungen`. Ein zweiter Lauf meldet
 `0 Orte angelegt (1 vorhanden), 0 Ortszuweisungen`.
 
@@ -390,7 +398,7 @@ select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement,
 python3 verify-events.py "$WORK/work/events.ndjson" "$WORK/kx-events.tsv" "$WORK/kx-types.tsv"
 ```
 
-Erwartet: `verglichen: 6 Events, 57 Ticketarten, Abweichungen: 0` — der
+Erwartet: `verglichen: 6 Events, 64 Ticketarten, Abweichungen: 0` — der
 Vergleich prüft auch, dass jedes Event `mensa-hochschule-stralsund` als
 primären Ort hat und nur „+1 Tisch" ohne Admission-Grant ist. Der Ort selbst:
 
@@ -405,11 +413,11 @@ Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
 
 | Event | Zustand | Ticketarten |
 |---|---|---|
-| sxlan-26 (11/2022) | concluded | 7 |
-| sx27 (04/2023) | concluded | 5 |
-| sx28 (11/2023) | concluded | 8 |
-| sx29 (11/2024) | concluded | 14 |
-| sx30 (10/2025) | concluded | 14 |
+| sxlan-26 (11/2022) | concluded | 9 |
+| sx27 (04/2023) | concluded | 6 |
+| sx28 (11/2023) | concluded | 9 |
+| sx29 (11/2024) | concluded | 15 |
+| sx30 (10/2025) | concluded | 16 |
 | sx31 (11/2026) | published | 9 |
 
 `concluded` und nicht `archived`: die Teilnehmer sollen ihre Historie weiter
