@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
@@ -112,9 +113,49 @@ it('keeps answering brand apps by their own credentials beside the operator app'
 });
 
 it('has no operator app when there is no APP_KEY to derive it from', function (): void {
-    $operatorKey = (string) OperatorReverbApp::fromConfig(config())?->key;
+    $operatorApp = OperatorReverbApp::fromConfig(config());
 
     config(['app.key' => '', 'reverb.operator' => ['app_id' => null, 'key' => null, 'secret' => null]]);
+    $provider = new BrandApplicationProvider;
 
-    new BrandApplicationProvider()->findByKey($operatorKey);
-})->throws(InvalidApplication::class);
+    // Only the localhost brand from TestCase::setUp() remains.
+    expect($provider->all()->map->id()->all())->toBe(Brand::query()->pluck('id')->all());
+
+    expect(fn () => $provider->findByKey((string) $operatorApp?->key))->toThrow(InvalidApplication::class)
+        ->and(fn () => $provider->findById((string) $operatorApp?->id))->toThrow(InvalidApplication::class);
+});
+
+it('serves an override-only operator app when APP_KEY is empty', function (): void {
+    Operator::query()->firstOrFail()->forceFill(['admin_host' => 'admin.override.test'])->save();
+    config(['app.key' => '', 'reverb.operator' => ['app_id' => 'pinned-id', 'key' => 'pinned-key', 'secret' => 'pinned-secret']]);
+
+    $application = new BrandApplicationProvider()->findByKey('pinned-key');
+
+    expect($application->id())->toBe('pinned-id')
+        ->and($application->secret())->toBe('pinned-secret')
+        ->and($application->allowedOrigins())->toBe(['admin.override.test']);
+});
+
+it('leaves an operator without an admin host out of the allowed origins, and normalises the others', function (): void {
+    Operator::query()->firstOrFail()->forceFill(['admin_host' => 'Admin.Mixed.test:8443'])->save();
+    Operator::factory()->create(['admin_host' => null]);
+    $operatorApp = OperatorReverbApp::fromConfig(config());
+
+    // Reverb compares the Origin's bare host: lowercase, no port; the null row is dropped.
+    expect(new BrandApplicationProvider()->findByKey((string) $operatorApp?->key)->allowedOrigins())
+        ->toBe(['admin.mixed.test']);
+});
+
+it('runs no operators query for a brand lookup', function (): void {
+    $brand = Brand::factory()->withDomain('noquery.test')->create();
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    new BrandApplicationProvider()->findByKey((string) $brand->reverb_app_key);
+    new BrandApplicationProvider()->findById($brand->getKey());
+
+    expect(collect($queries)->filter(fn (string $sql): bool => str_contains($sql, '"operators"') || str_contains($sql, '`operators`')))->toBeEmpty()
+        ->and($queries)->not->toBeEmpty();
+});

@@ -24,7 +24,7 @@ use Laravel\Reverb\Exceptions\InvalidApplication;
  *
  * The operator console's application is derived from APP_KEY
  * (`OperatorReverbApp`) and allowed only from the operators' admin hosts.
- * It is looked up first and compared in constant time; without an APP_KEY
+ * It is matched first, on credentials only (no query), compared in constant time; without an APP_KEY
  * there is none, and every brand application answers as before.
  *
  * Lookups are per-connection queries on purpose: the reverb role is a
@@ -47,9 +47,9 @@ class BrandApplicationProvider implements ApplicationProvider
             ->map(fn (Brand $brand): Application => $this->toApplication($brand))
             ->toBase();
 
-        $operator = $this->operatorApplication();
+        $operatorApp = OperatorReverbApp::fromConfig(config());
 
-        return $operator === null ? $applications : $applications->push($operator);
+        return $operatorApp === null ? $applications : $applications->push($this->operatorApplication($operatorApp));
     }
 
     /**
@@ -59,10 +59,10 @@ class BrandApplicationProvider implements ApplicationProvider
      */
     public function findById(string $id): Application
     {
-        $operator = $this->operatorApplication();
+        $operatorApp = OperatorReverbApp::fromConfig(config());
 
-        if ($operator !== null && hash_equals($operator->id(), $id)) {
-            return $operator;
+        if ($operatorApp !== null && hash_equals($operatorApp->id, $id)) {
+            return $this->operatorApplication($operatorApp);
         }
 
         return $this->findBy('id', $id);
@@ -75,10 +75,10 @@ class BrandApplicationProvider implements ApplicationProvider
      */
     public function findByKey(string $key): Application
     {
-        $operator = $this->operatorApplication();
+        $operatorApp = OperatorReverbApp::fromConfig(config());
 
-        if ($operator !== null && hash_equals($operator->key(), $key)) {
-            return $operator;
+        if ($operatorApp !== null && hash_equals($operatorApp->key, $key)) {
+            return $this->operatorApplication($operatorApp);
         }
 
         return $this->findBy('reverb_app_key', $key);
@@ -112,14 +112,12 @@ class BrandApplicationProvider implements ApplicationProvider
         );
     }
 
-    private function operatorApplication(): ?Application
+    /**
+     * Built only once a lookup matched the operator's credentials, so a brand
+     * lookup costs no operators query.
+     */
+    private function operatorApplication(OperatorReverbApp $operatorApp): Application
     {
-        $operatorApp = OperatorReverbApp::fromConfig(config());
-
-        if ($operatorApp === null) {
-            return null;
-        }
-
         return $this->application(
             $operatorApp->id,
             $operatorApp->key,
@@ -171,10 +169,16 @@ class BrandApplicationProvider implements ApplicationProvider
      */
     private function operatorOrigins(): array
     {
+        // Nothing validates the column beyond "bare host" (ADR-0029), so
+        // normalise to what Reverb compares against parse_url(Origin, HOST):
+        // lowercase, no scheme, port or path.
         return Operator::query()
             ->whereNotNull('admin_host')
-            ->orderBy('admin_host')
             ->pluck('admin_host')
+            ->map(fn (string $host): string => strtolower((string) (parse_url(str_contains($host, '//') ? $host : '//'.$host, PHP_URL_HOST) ?: $host)))
+            ->unique()
+            ->sort()
+            ->values()
             ->all();
     }
 }
