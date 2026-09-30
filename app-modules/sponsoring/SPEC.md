@@ -1,99 +1,93 @@
 # Sponsoring — Specification
 
 > Stable document. Describes what this module *is*. Task tracking lives in
-> `TODO.md`.
-
-> **Post-release module.** Sponsoring is Phase 3 in `docs/ROADMAP.md` —
-> deliberately after release scope, and the module map explicitly says "port
-> late". Do not start building it earlier. This document is provisional and
-> intentionally thin.
+> `TODO.md`. Design: `docs/superpowers/specs/2026-09-30-event-sponsors-design.md`.
 
 ## Purpose
 
-Sponsoring records who sponsors a brand or one of its events, on what terms of
-visibility, and where that visibility appears. The LanCore domain it succeeds
-was thin, and this module starts equally small on purpose: a sponsor, a tier,
-a period, and a placement. Everything commercial about a sponsorship deal, and
-everything physical about an exhibitor's presence, belongs to other modules —
-keeping those out is most of this module's design.
+Sponsoring keeps the sponsors a brand presents and shows them where the
+brand's visitors and participants look: on an event's public page, on the
+live hub while an event runs, and in two page-builder blocks. It starts thin
+on purpose: a sponsor, an event's ordered pick of sponsors, and one
+visibility rule. Tiers, weights and placement rules are later work (#46).
 
 ## Owns
 
-- **Sponsor** — the sponsoring organization as this brand knows it: name, logo,
-  website, public description, contact details.
-- **Sponsorship** — the link between a sponsor and a brand or event, with its
-  tier/package, active period, and display weight.
-- **Placement** — where sponsors are shown. The rendering itself happens through
-  block types that Sponsoring registers with Platform's block-based CMS; the
-  blocks are Platform's machinery, the sponsor-specific block types are ours.
+- **Sponsor** (`sponsors`) — a brand's sponsor: name, website (http/https),
+  a light logo and an optional dark one (media-library ULIDs, landscape,
+  raster), a Markdown description in the brand's language, `active`.
+- **Event selection** (`event_sponsors`) — an event's ordered pick of its
+  brand's sponsors. `event_id` is Event's ULID as a scalar.
+- **Event read model** (`sponsoring_event_summaries`) — name, zone, start and
+  end of every event of the brand, projected from Event's contract events.
+- **The visibility rule** — a sponsor is shown for an event while it is
+  active or once that event has ended; a page block has no event and shows
+  active sponsors only (`Queries\VisibleSponsors`, D-SPO-04).
+- **Two block types** registered with Platform's block registry: `sponsors`
+  (a picked, ordered list; heading; small or large logos) and `sponsor-hero`
+  (one sponsor; optional headline and text, falling back to its name and
+  description).
+- **A live-hub card** (`sponsoring.sponsors`) and an **`event.landing.after`
+  contribution** (`sponsoring/EventSponsorsSection`), the slot region rendered
+  after the event's Days and Venues (not `event.landing`).
 
 ## Does not own
 
-- **The money** — quotes, orders, invoices, payment terms, dunning for a
-  sponsorship deal are Commerce's (ADR-0006). Sponsoring records that a
-  sponsorship exists and how it is displayed; Commerce is the source of truth
-  for what was billed and paid.
-- **Booth and exhibition space** — Resources. A booth is a resource type with a
-  time dimension, like any other bookable thing.
-- **The exhibitor's registration, crew badges, and voucher admissions** —
-  Registration and Admission (ADR-0005 uses exactly this example). A sponsorship
-  may accompany an exhibitor registration; it is not the same object.
-- **Brand static pages, the CMS, the block registry** — Platform. Sponsoring
-  only contributes block types.
-- **Articles and announcements about a sponsor** — Content.
-- **Sponsor mentions in mailings** — Newsletter, and transactional mail is
-  Messaging.
-- **The organization record as a billing party** — Commerce owns the invoice
-  recipient. A sponsor entry here is a public-facing profile, not a customer
-  record; whether the two are ever linked is an open question.
+- **Logo files** — Platform's media library (ADR-0035). Sponsoring stores
+  ULIDs, records a usage per logo so the library refuses to delete it, and
+  asks the library for URLs and dimensions.
+- **Pages, their storage and rendering** — Platform. Which pages still show a
+  sponsor is Platform's answer (`Blocks\BlockReferences`).
+- **The hub layout** — Platform and Event: the operator shows, hides and
+  orders the Sponsors card per event in the existing hub layout editor.
+- **The money** — quotes, invoices and payments for a sponsorship deal are
+  Commerce's (ADR-0006).
+- **Booth and exhibition space** — Resources. **Exhibitor registrations,
+  crew badges, voucher admissions** — Registration and Admission.
+- **Articles about a sponsor** — Content. **Sponsor mentions in mailings** —
+  Newsletter and Messaging.
 
 ## Public contract (events)
 
-Events are the only way other modules may react to this one (ADR-0004).
-Payloads carry ULIDs and scalars — never Eloquent models.
-
 | Event | Emitted when | Payload |
 |---|---|---|
-| None yet; see Open questions | | |
+| None | | |
 
-No other module has a known reason to react to a sponsorship. Nothing is
-invented here until one does.
+No other module has a reason to react to a sponsor yet.
 
 ## Consumes
 
-Events from other modules that this module listens to, and the read models it
-maintains from them.
-
 | Event | Owning module | Why |
 |---|---|---|
-| None yet; see Open questions | | |
+| `EventCreated`, `EventDetailsUpdated`, `EventRescheduled` | Event | `sponsoring_event_summaries`: the console page's header, the brand an event's selection must stay in, and the end D-SPO-04 decides on. Not gated; backfilled by `event:replay-details`. |
 
 ## Capabilities
 
-Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
-data, not code (ADR-0013).
+Declared in `src/Enums/Permission.php` (ADR-0013):
 
-Not yet defined. Expect a small administrative catalog around maintaining
-sponsors and their placements; the public sponsor listing needs no capability.
+- `sponsoring.manage-sponsors` — the console's Sponsors list and form.
+- `sponsoring.select-event-sponsors` — Event › Sponsors.
+
+Default roles (ADR-0045): **Sponsor Manager** (both) and **Event Sponsors**
+(`select-event-sponsors`). Brand Admin holds both through `everything`. The
+block editors' sponsor list also answers `platform.manage-static-pages`.
 
 ## Activation
 
-Pennant feature: **`sponsoring`**. Registration happens at boot regardless; the
-feature gates routes, navigation, UI slots, and listeners (ADR-0003).
-
-With the feature off, a brand has no sponsor administration and no sponsor
-block types available to its pages. Nothing else is affected — exhibitor
-registrations, booth bookings, and invoices all continue to work, because they
-never belonged to this module in the first place.
+Pennant feature `module:sponsoring`. With it off for a brand: the console's
+Sponsors list and Event › Sponsors answer 404 for that brand, the event
+dashboard shows no Sponsors button, the hub card, the landing section and
+both blocks do not render (existing slot, hub and block gates), and the
+editor does not offer the blocks. Stored sponsors, selections and block
+payloads stay; the event read model keeps projecting, so switching the
+module on later needs no backfill.
 
 ## Open questions
 
-- Where sponsor logos are stored: Platform media, Content, or module-local
-  storage. Unsettled across the whole codebase, not just here.
-- Whether a sponsor is ever linked to a Commerce customer/invoice recipient by
-  ULID, or stays a purely public-facing record.
-- Whether tiers/packages are free-form per brand or a fixed vocabulary.
-- Whether sponsorship applies at brand level, event level, or both — and how
-  inheritance would work if both.
-- Whether sponsors ever need self-service access (uploading their own logo and
-  copy), which would pull Identity and capabilities into scope.
+- Tiers and weights, and whether a tier changes where a sponsor appears
+  (#46).
+- Whether an event concluded early by hand should count as ended for
+  D-SPO-04 (today: only its scheduled end counts; the read model has no
+  state).
+- Whether a sponsor is ever linked to a Commerce customer/invoice recipient.
+- Sponsor self-service accounts (would pull Identity and capabilities in).

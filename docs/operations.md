@@ -309,6 +309,9 @@ Two commands, safe to re-run, neither one specific to a single event:
   created before that deploy. Competition's handler for the seven lifecycle
   events is an idempotent upsert of the state column and nothing else, which
   is what `--with-state` requires of every listener on them.
+  Since the event sponsors release (0.14.0) the run also fills Sponsoring's
+  `sponsoring_event_summaries` (name, zone, start and end — no state, so
+  `--with-state` changes nothing for it); see **Sponsors**.
 - `vendor/bin/sail artisan admission:announce-ownership` — re-emits the
   narrow `AdmissionOwnershipAnnounced` event for every admission (#292), so
   Resources' `resource_admissions` read model — who holds and who bought
@@ -897,6 +900,53 @@ member lists are cached for 60 seconds per event (`staffing.crew.{brand}.{event}
 and forgotten on every roster change and on a member's profile or avatar
 change, so an edit shows on the next reload; the "on duty" dot is computed
 per request and is exact.
+
+## Sponsors
+
+A brand's sponsors and each event's pick of them (`app-modules/sponsoring`,
+design `docs/superpowers/specs/2026-09-30-event-sponsors-design.md`). The
+module is gateable: a brand with `sponsoring` off has no Sponsors list, no
+Sponsors button on the event dashboard, no hub card, no section on the event
+page and no sponsor blocks.
+
+**Where things are.** The console's **Sponsors** entry keeps the brand's
+sponsors (name, website, a landscape logo and an optional dark one from the
+media library, a Markdown description, the active switch). The event
+dashboard's **Sponsors** button (`admin/events/{event}/sponsors`) picks and
+orders the event's sponsors. The live hub's Sponsors card is shown, hidden
+and placed per event in the hub layout editor like every other card. Page
+editors find the "Sponsors" and "Sponsor Hero" blocks in the page composer.
+
+**Page section.** The event page shows the Sponsors section after the event's
+Days and Venues.
+
+**Who sees what.** A sponsor is shown for an event while it is active, or
+once the event's scheduled end has passed — so deactivating a sponsor takes
+it off running and future events and leaves past ones as they were. Blocks
+have no event and show active sponsors only. A sponsor an event or a page
+block still uses cannot be deleted; deactivate it instead. The console's "Used on N pages" count includes draft
+pages on purpose: a draft blocks deletion too.
+
+**Roles.** Activating the module brings **Sponsor Manager** (sponsors and
+event selections) and **Event Sponsors** (event selections only); Brand
+Admin holds both. `permissions:sync` runs from the migrate hook on every
+deploy.
+
+**After the first rollout (0.14.0), once:**
+
+```
+vendor/bin/sail artisan event:replay-details
+```
+
+In the cluster: `kubectl --context rancher -n konventix exec <web pod> -- php artisan event:replay-details`.
+
+Sponsoring keeps its own copy of every event (`sponsoring_event_summaries`,
+ADR-0004), filled from Event's events. An event created before the deploy
+has emitted none of them, so until this has run its **Sponsors** page
+answers 404 and its sponsors are shown as for a running event (inactive ones
+hidden) even when it has ended. The run is idempotent and also refreshes the
+other modules' event summaries, which is harmless. Switching the module on
+later needs no second run: the projection is not gated.
 
 ## Shoutbox
 
