@@ -53,7 +53,7 @@ async function start(): Promise<void> {
         scanner = started;
         emit('ready', started.hasTorch);
     } catch (error) {
-        if (!unmounted) {
+        if (shouldRun()) {
             emit('error', cameraFailure(error));
         }
     } finally {

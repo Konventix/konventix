@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { unlockAudio } from '../lib/feedback';
 import type { Verdict } from '../lib/verdict';
 import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
+import { shouldRefocusWedge } from '../lib/wedge';
 import CameraView from './CameraView.vue';
 
 /**
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 }>();
 
 const camera = ref<InstanceType<typeof CameraView> | null>(null);
+const section = ref<HTMLElement | null>(null);
 const wedge = ref<HTMLInputElement | null>(null);
 const hasTorch = ref(false);
 const torchOn = ref(false);
@@ -44,19 +46,22 @@ function focusWedge(): void {
 }
 
 function onWedgeBlur(event: FocusEvent): void {
-    const target = event.relatedTarget;
+    const target = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+    const inside = target !== null && (section.value?.contains(target) ?? false);
 
-    if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLButtonElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
-    ) {
-        return;
+    if (shouldRefocusWedge(target, inside, props.overlayOpen)) {
+        // After the blur has settled, or the browser hands focus straight back.
+        window.setTimeout(focusWedge, 0);
     }
+}
 
-    // After the blur has settled, or the browser hands focus straight back.
-    window.setTimeout(focusWedge, 0);
+/** A tapped button keeps focus otherwise, and the scanner's Enter would click it. */
+function refocusAfterTap(): void {
+    void nextTick(() => {
+        if (!props.overlayOpen) {
+            focusWedge();
+        }
+    });
 }
 
 function submitWedge(): void {
@@ -74,13 +79,20 @@ function submitWedge(): void {
 function choose(direction: 'in' | 'out'): void {
     unlockAudio();
     emit('update:direction', direction);
+    refocusAfterTap();
 }
 
 async function toggleTorch(): Promise<void> {
     const next = !torchOn.value;
 
-    await camera.value?.setTorch(next);
-    torchOn.value = next;
+    try {
+        await camera.value?.setTorch(next);
+        torchOn.value = next;
+    } catch {
+        // The torch refused; the button keeps showing the real state.
+    }
+
+    refocusAfterTap();
 }
 
 function onCameraReady(torch: boolean): void {
@@ -124,7 +136,7 @@ watch(
 </script>
 
 <template>
-    <section class="scan">
+    <section ref="section" class="scan">
         <header class="top">
             <div class="where">
                 <strong class="event">{{ eventName }}</strong>
@@ -159,9 +171,12 @@ watch(
                 type="button"
                 class="chip"
                 :aria-pressed="soundOn"
-                @click="emit('toggle-sound')"
+                @click="
+                    emit('toggle-sound');
+                    refocusAfterTap();
+                "
             >
-                {{ soundOn ? $t('Sound on') : $t('Sound off') }}
+                {{ $t('Sound') }}
             </button>
         </header>
 
