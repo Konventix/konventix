@@ -30,6 +30,8 @@ use Konventix\Admission\Models\EntranceEventProfile;
  * and the list shows the latest state marked "last known" rather than an
  * empty "nobody".
  *
+ * Cancelled rows never count (they are read through `CheckIn::standing()`).
+ *
  * Plain query builders: `check_ins` is brand-owned, and on the admin host
  * `BrandScope` reads nothing (`.ai/rules/app-modules-src.md`), so the brand
  * is always an explicit condition here.

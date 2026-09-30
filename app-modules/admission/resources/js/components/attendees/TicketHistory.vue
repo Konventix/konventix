@@ -63,6 +63,19 @@ defineProps<{ history: HistoryRow[] }>();
                                 — {{ row.reason }}</template
                             >
                         </span>
+                        <span
+                            v-if="row.cancelledAt !== null"
+                            class="ml-2 text-xs text-text-muted"
+                            :title="
+                                formatDateTime(row.cancelledAt) +
+                                (row.cancelledByDeviceLabel
+                                    ? ' · ' + row.cancelledByDeviceLabel
+                                    : '')
+                            "
+                            data-test="history-cancelled"
+                        >
+                            {{ $t('Cancelled') }}
+                        </span>
                     </td>
                     <td class="py-2 pr-4">
                         {{ row.checkpointName ?? '—' }}

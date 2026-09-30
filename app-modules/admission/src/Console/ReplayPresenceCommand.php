@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Admission\Actions\ProjectEventPresence;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Admission\Models\Admission;
@@ -73,7 +72,7 @@ final class ReplayPresenceCommand extends Command
      * Every accepted scan of the event, oldest first, back through the
      * projection. Order is what makes this right: the same holder's `in`
      * then `out` has to land in that order, or the row ends up saying they
-     * are on site when they left. Rejected scans and scans that never
+     * are on site when they left. Cancelled scans are not presence. Rejected scans and scans that never
      * resolved to an admission are not presence and are skipped, as they
      * were live.
      */
@@ -82,7 +81,7 @@ final class ReplayPresenceCommand extends Command
         $seeded = 0;
 
         CheckIn::withoutBrandScope()
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->whereIn('admission_id', Admission::withoutBrandScope()->where('event_id', $eventId)->select('id'))
             ->orderBy('scanned_at')
             ->orderBy('id')

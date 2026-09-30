@@ -49,6 +49,11 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property list<array{key: string, outcome: string, source?: 'type'|'event'}>|null $conditions_checked
  * @property Carbon $scanned_at
  * @property Carbon|null $synced_at
+ * @property Carbon|null $cancelled_at
+ * @property string|null $cancelled_by_device_id
+ * @property string|null $cancelled_by_operator_user_id
+ * @property string|null $cancelled_by_operator_label
+ * @property string|null $client_cancel_id
  * @property string $client_scan_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -87,17 +92,24 @@ class CheckIn extends Model
     }
 
     /**
-     * The check-ins that count: accepted ones. The single definition every
-     * "is this person in / has this person entered" question goes through, so a
-     * later rule (Slice 5: a cancelled check-in stops counting) lands in one
-     * place.
+     * Accepted rows that still count. Everything that asks "is this ticket
+     * in", "was this ticket ever used" or "which answers did the door record"
+     * goes through here: a cancelled check-in (D-ENT-06) is kept for the audit
+     * trail and is otherwise as if it never happened.
      *
      * @param  Builder<CheckIn>  $query
      * @return Builder<CheckIn>
      */
     public function scopeStanding(Builder $query): Builder
     {
-        return $query->where($query->getModel()->qualifyColumn('result'), CheckInResult::Accepted);
+        return $query
+            ->where($query->getModel()->qualifyColumn('result'), CheckInResult::Accepted)
+            ->whereNull($query->getModel()->qualifyColumn('cancelled_at'));
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     /**
@@ -110,6 +122,7 @@ class CheckIn extends Model
             'conditions_checked' => 'array',
             'scanned_at' => 'datetime',
             'synced_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 

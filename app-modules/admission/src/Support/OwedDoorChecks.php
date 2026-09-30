@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Illuminate\Support\Collection;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 
@@ -132,7 +131,7 @@ final class OwedDoorChecks
             $rows = CheckIn::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->whereIn('admission_id', $ids)
-                ->where('result', CheckInResult::Accepted)
+                ->standing()
                 ->whereNotNull('conditions_checked')
                 ->when($dayId !== null, fn ($query) => $query->where('event_day_id', $dayId))
                 ->get(['id', 'admission_id', 'conditions_checked']);

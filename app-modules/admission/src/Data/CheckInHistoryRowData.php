@@ -14,7 +14,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * (the console sentence of the reason code), at which checkpoint, and who —
  * the door device for a scan, the acting admin for a console check-in.
  * `source` tells the two apart the way the attendee list does, off the
- * checkpoint's `kind`.
+ * checkpoint's `kind`. An undone door check-in (D-ENT-06) keeps its row and
+ * carries `cancelledAt` and the label of the device that undid it.
  */
 #[TypeScript]
 final class CheckInHistoryRowData extends Data
@@ -33,5 +34,7 @@ final class CheckInHistoryRowData extends Data
         public readonly ?string $deviceLabel,
         public readonly ?string $actorUserId,
         public readonly ?string $actorName,
+        public readonly ?string $cancelledAt,
+        public readonly ?string $cancelledByDeviceLabel,
     ) {}
 }

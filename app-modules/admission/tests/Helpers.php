@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -10,6 +11,7 @@ use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
@@ -423,4 +425,40 @@ function entranceSearchMoveToBrand(Admission $admission, Brand $brand): void
 function entranceSearchIds(array $results): array
 {
     return array_map(static fn ($result): string => $result->admissionId, $results);
+}
+
+/**
+ * A check-in row as a device would have written it, without going through the
+ * core (the tests below pin timing, so the instant is the caller's). The
+ * checkpoint and device come from an `entranceTestLane()`.
+ *
+ * @param  array{device: EntranceDevice, checkpoint: Checkpoint, token: string, eventId: string}  $lane
+ * @param  array<string, mixed>  $overrides
+ */
+function cancelTestCheckIn(array $lane, Admission $admission, string $at, string $direction = 'in', array $overrides = []): CheckIn
+{
+    return CheckIn::factory()->create(array_merge([
+        'admission_id' => $admission->id,
+        'registration_id' => $admission->registration_id,
+        'checkpoint_id' => $lane['checkpoint']->id,
+        'device_id' => $lane['device']->id,
+        'direction' => $direction,
+        'scanned_at' => CarbonImmutable::parse($at),
+        'client_scan_id' => (string) Str::uuid(),
+    ], $overrides));
+}
+
+/**
+ * One item of a cancellation batch for `$checkIn`.
+ *
+ * @param  array<string, mixed>  $extra
+ * @return array{client_cancel_id: string, client_scan_id: string, requested_at: string, operator_user_id?: ?string, operator_label?: ?string}
+ */
+function cancelTestItem(CheckIn $checkIn, string $requestedAt, array $extra = []): array
+{
+    return array_merge([
+        'client_cancel_id' => (string) Str::uuid(),
+        'client_scan_id' => $checkIn->client_scan_id,
+        'requested_at' => $requestedAt,
+    ], $extra);
 }

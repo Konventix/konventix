@@ -6,7 +6,6 @@ namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
@@ -136,7 +135,7 @@ final class RevokeAdmissionsForRegistration
         /** @var list<string> $ids */
         $ids = CheckIn::withoutBrandScope()
             ->whereIn('admission_id', $admissionIds)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->pluck('admission_id')
             ->all();
 

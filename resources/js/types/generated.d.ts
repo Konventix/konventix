@@ -47,6 +47,8 @@ declare namespace Konventix {
                 readonly deviceLabel: string | null;
                 readonly actorUserId: string | null;
                 readonly actorName: string | null;
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
             };
             export type CheckpointOptionData = {
                 readonly id: string;
@@ -250,6 +252,12 @@ declare namespace Konventix {
         namespace Enums {
             export type AdmissionState =
                 'issued' | 'assigned' | 'revoked' | 'expired';
+            export type CancelRefusalReason =
+                | 'not_found'
+                | 'other_device'
+                | 'too_late'
+                | 'not_accepted'
+                | 'already_cancelled';
             export type CheckInRejectionReason =
                 | 'unknown_admission'
                 | 'invalid_signature'

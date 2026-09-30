@@ -238,7 +238,7 @@ final class RecordCheckIn
         $ids = CheckIn::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('admission_id', $admissionId)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->where('direction', 'in')
             ->pluck('event_day_id')
             ->all();

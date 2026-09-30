@@ -59,7 +59,7 @@ final class TicketDetailQuery
 
         $devices = EntranceDevice::withoutBrandScope()
             ->where('brand_id', $brandId)
-            ->whereIn('id', $rows->pluck('device_id')->filter()->unique()->values())
+            ->whereIn('id', $rows->pluck('device_id')->merge($rows->pluck('cancelled_by_device_id'))->filter()->unique()->values())
             ->get()
             ->keyBy('id');
 
@@ -134,7 +134,7 @@ final class TicketDetailQuery
         $latest = [];
 
         foreach ($rows as $row) {
-            if ($row->result !== CheckInResult::Accepted) {
+            if ($row->result !== CheckInResult::Accepted || $row->isCancelled()) {
                 continue;
             }
 
@@ -168,6 +168,7 @@ final class TicketDetailQuery
     {
         $checkpoint = $row->checkpoint_id === null ? null : $checkpoints->get($row->checkpoint_id);
         $device = $row->device_id === null ? null : $devices->get($row->device_id);
+        $cancelledBy = $row->cancelled_by_device_id === null ? null : $devices->get($row->cancelled_by_device_id);
         $actor = $row->actor_user_id === null ? null : $people->get($row->actor_user_id);
         $rejected = $row->result === CheckInResult::Rejected;
         $direction = $row->direction === 'out' ? 'out' : 'in';
@@ -185,6 +186,8 @@ final class TicketDetailQuery
             deviceLabel: $device?->label,
             actorUserId: $row->actor_user_id,
             actorName: $actor?->display_name,
+            cancelledAt: $row->cancelled_at?->toIso8601String(),
+            cancelledByDeviceLabel: $cancelledBy?->label,
         );
     }
 }
