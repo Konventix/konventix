@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Sponsoring\Providers;
 
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Sponsoring\Enums\Permission;
 
@@ -43,5 +45,26 @@ class SponsoringServiceProvider extends ModuleServiceProvider
             DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', ...Permission::cases()),
             DefaultRole::of('sponsoring.event-sponsors', 'Event Sponsors', Permission::SelectEventSponsors),
         ];
+    }
+
+    /**
+     * The console entry (event sponsors design §4). Admin entries carry no
+     * brand gate — there is no brand on that host — so the capability is the
+     * only filter; with the module off for every brand in scope the list
+     * answers 404 (`ScopesToOperator::operatorBrandIds()`), Staffing's rule.
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'sponsoring',
+                label: 'Sponsors',
+                url: '/admin/sponsors',
+                icon: 'handshake',
+                order: 26,
+                permission: Permission::ManageSponsors->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 }
