@@ -8,6 +8,7 @@ vi.mock('./i18n', () => ({
         ),
 }));
 
+// Vite ?raw: the PHP enum source as text, so the test needs no node types.
 import enumSource from '../../../../app-modules/admission/src/Enums/CheckInRejectionReason.php?raw';
 import { REJECTION } from './evaluate';
 import { buildVerdict, reasonSentence } from './verdict';
@@ -111,6 +112,15 @@ describe('reasonSentence', () => {
         );
         expect(reasonSentence('something_new')).toBe('something_new');
         expect(reasonSentence(null)).toBe('');
+    });
+
+    it('words the outside-event-day refusal for the direction of the scan', () => {
+        expect(reasonSentence(REJECTION.OutsideEventDay, 'out')).toBe(
+            'There is no event day today, so nobody can be checked out right now.',
+        );
+        expect(reasonSentence(REJECTION.OutsideEventDay)).toBe(
+            'There is no event day today, so nobody can be checked in right now.',
+        );
     });
 
     it('has a sentence for every reason the door or the server can produce', () => {

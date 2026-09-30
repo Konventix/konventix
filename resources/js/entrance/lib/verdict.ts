@@ -26,7 +26,10 @@ export type Verdict = {
  * so the two surfaces share one translation. Server reason codes arrive as
  * plain strings; an unknown one is shown as the code itself.
  */
-export function reasonSentence(code: string | null): string {
+export function reasonSentence(
+    code: string | null,
+    direction: 'in' | 'out' = 'in',
+): string {
     if (code === null) {
         return '';
     }
@@ -43,9 +46,14 @@ export function reasonSentence(code: string | null): string {
         [REJECTION.AdmissionNotValid]: t(
             'This ticket is not valid: it has been revoked or is outside its validity period.',
         ),
-        [REJECTION.OutsideEventDay]: t(
-            'There is no event day today, so nobody can be checked in right now.',
-        ),
+        [REJECTION.OutsideEventDay]:
+            direction === 'out'
+                ? t(
+                      'There is no event day today, so nobody can be checked out right now.',
+                  )
+                : t(
+                      'There is no event day today, so nobody can be checked in right now.',
+                  ),
         [REJECTION.NotValidOnThisDay]: t(
             'This ticket is not valid on this event day.',
         ),
@@ -82,7 +90,7 @@ export function buildVerdict(input: {
             ...common,
             kind: 'red',
             word: t('NO ENTRY'),
-            reason: reasonSentence(decision.reason),
+            reason: reasonSentence(decision.reason, direction),
             checks: [],
         };
     }
