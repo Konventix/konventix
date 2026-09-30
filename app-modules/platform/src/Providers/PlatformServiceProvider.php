@@ -70,6 +70,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
+use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
@@ -123,8 +124,35 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerCaddyAskRoute();
         $this->registerMediaFileRoute();
         $this->registerMetrics();
+        $this->registerOperatorBroadcasting();
         $this->configureRateLimiting();
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * The operator console's Reverb application as its own broadcast
+     * connection (#374, D-RVB-01): the `reverb` connection's settings with
+     * the operator credentials. Set once at boot, before `routes/channels.php`
+     * (a `booted` callback) registers the board channel on it, and never
+     * changed afterwards: Octane hands every request a copy of this config,
+     * and the driver built from it is never swapped the way `BrandBroadcasting`
+     * swaps the brand one. No APP_KEY, no connection (OperatorReverbApp).
+     */
+    private function registerOperatorBroadcasting(): void
+    {
+        $config = $this->app->make('config');
+        $operatorApp = OperatorReverbApp::fromConfig($config);
+
+        if ($operatorApp === null) {
+            return;
+        }
+
+        $config->set('broadcasting.connections.'.OperatorReverbApp::CONNECTION, [
+            ...(array) $config->get('broadcasting.connections.reverb', []),
+            'key' => $operatorApp->key,
+            'secret' => $operatorApp->secret,
+            'app_id' => $operatorApp->id,
+        ]);
     }
 
     /**
