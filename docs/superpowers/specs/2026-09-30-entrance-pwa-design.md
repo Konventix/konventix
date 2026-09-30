@@ -227,7 +227,7 @@ Full-screen colour, always with icon and word:
   done; "continue" enables when all are answered, then the scan is recorded;
 - **red "KEIN EINLASS"** — reason in large text, dismissed by tap.
 
-Shows ticket type and ticket reference, never a name. Short beep or vibration on accept, double on refuse; sound
+Shows the ticket reference, never a name. After an offline scan the device knows no ticket type (token and delta carry ids only), so the type appears only on search results and search check-ins *(amended 2026-09-30 during planning)*. Short beep or vibration on accept, double on refuse; sound
 can be switched off (stored on the device). For 5 minutes after an accepted check-in a strip reads
 "Last: XXXX-XXXX checked in · Undo".
 
