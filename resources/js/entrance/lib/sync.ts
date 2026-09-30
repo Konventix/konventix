@@ -1,4 +1,7 @@
+import type { EventDoorCheck } from './checks';
 import type { EventDay, ReentryPolicy } from './evaluate';
+import type { CrewMember } from './nameTag';
+import type { CancelSubmission } from './queue';
 import type { ConditionOutcome, DoorCondition } from './store';
 import type { SigningKey } from './token';
 
@@ -12,7 +15,14 @@ import type { SigningKey } from './token';
  * surfaces as an error the operator has to dismiss.
  */
 
-export type DeltaResponse = {
+/** Where a freshly paired device finds out what it is (entrance PWA design §5.2). */
+export type DeviceContext = {
+    event: { id: string; name: string; timezone: string };
+    checkpoint: { id: string; name: string };
+    device: { label: string; expires_at: string | null };
+};
+
+export type DeltaResponse = DeviceContext & {
     since: number;
     next: number;
     entries: Array<{
@@ -32,6 +42,33 @@ export type DeltaResponse = {
     days: EventDay[];
     poll_seconds: number;
     stale_after_seconds: number;
+    /** Absent from a server older than 0.13; the app then keeps what it has stored. */
+    door_checks?: EventDoorCheck[];
+    crew?: CrewMember[];
+};
+
+export type CancelReason =
+    | 'not_found'
+    | 'other_device'
+    | 'too_late'
+    | 'not_accepted'
+    | 'already_cancelled';
+
+export type CancelResult = {
+    client_cancel_id: string;
+    result: 'cancelled' | 'refused';
+    reason: CancelReason | null;
+};
+
+export type CancelResponse = {
+    results: CancelResult[];
+    cancelled: number;
+    refused: number;
+};
+
+export type OperatorTag = {
+    operator_user_id?: string | null;
+    operator_label?: string | null;
 };
 
 export type ScanSubmission = {
@@ -41,6 +78,17 @@ export type ScanSubmission = {
     direction: 'in' | 'out';
     /** What the door answered to this scan's document checks (ADR-0066 §6.4). */
     conditions_checked: ConditionOutcome[];
+} & OperatorTag;
+
+export type AdmissionCheckInBody = OperatorTag & {
+    client_scan_id: string;
+    scanned_at: string;
+    /** `source: 'event'` only on event-wide answers; ticket-type answers omit it. */
+    conditions_checked: Array<{
+        key: string;
+        outcome: 'confirmed' | 'refused';
+        source?: 'event';
+    }>;
 };
 
 export type ScanResult = {
@@ -57,6 +105,43 @@ export type SyncResponse = {
     duplicates: number;
 };
 
+/**
+ * The server said 401: the token is unknown, revoked or expired (the API
+ * answers all three the same way). The app treats any 401 as "this device is
+ * no longer paired": it wipes everything and returns to the pairing screen
+ * (entrance PWA design §5.1).
+ */
+export class DeviceRejectedError extends Error {
+    /**
+     * @param token The token that was sent and rejected. Another window may
+     *              have paired a newer token since, so a wipe must compare it
+     *              with the stored one first (see `wipeIfRejectedIsCurrent`).
+     */
+    constructor(public readonly token: string) {
+        super('The entrance API rejected this device.');
+        this.name = 'DeviceRejectedError';
+    }
+}
+
+/**
+ * The API answered, but not with success or 401: 404 (foreign admission),
+ * 409 (a reused client_scan_id with a different answer), 422 (invalid
+ * answers), 429 (rate limit). The status lets the UI say "try again" or
+ * "not recorded".
+ */
+export class EntranceApiError extends Error {
+    constructor(
+        message: string,
+        readonly status: number,
+    ) {
+        super(message);
+        this.name = 'EntranceApiError';
+    }
+}
+
+/** A request that has not answered by then is a failed request (see `request`). */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export class EntranceApi {
     constructor(
         private readonly baseUrl: string,
@@ -64,60 +149,146 @@ export class EntranceApi {
     ) {}
 
     async signingKeys(): Promise<SigningKey[]> {
-        const response = await this.request(
+        const body = await this.request<{ keys: SigningKey[] }>(
             'GET',
             '/api/entrance/signing-keys',
         );
 
-        return ((await response.json()) as { keys: SigningKey[] }).keys;
+        return body.keys;
     }
 
     async delta(since: number): Promise<DeltaResponse> {
-        const response = await this.request(
+        return this.request<DeltaResponse>(
             'GET',
             `/api/entrance/delta?since=${since}`,
         );
-
-        return (await response.json()) as DeltaResponse;
     }
 
     /**
-     * Batches are capped to match the server's own `max:500` validation —
-     * a device that has been offline for a day must chunk rather than have
-     * its whole buffer rejected.
+     * Sends what it is given: callers chunk (queue.ts BATCH_SIZE, matching
+     * the server's own `max:500` validation). Truncating here silently lost
+     * the tail of a long outage.
      */
     async submitScans(scans: ScanSubmission[]): Promise<SyncResponse> {
-        const response = await this.request('POST', '/api/entrance/scans', {
-            scans: scans.slice(0, 500),
+        return this.request<SyncResponse>('POST', '/api/entrance/scans', {
+            scans,
         });
-
-        return (await response.json()) as SyncResponse;
     }
 
-    private async request(
+    /** Callers chunk (queue.ts BATCH_SIZE); the slice is a last guard against the server's `max:500`. */
+    async submitCancellations(
+        items: CancelSubmission[],
+    ): Promise<CancelResponse> {
+        return this.request<CancelResponse>(
+            'POST',
+            '/api/entrance/cancellations',
+            { cancellations: items.slice(0, 500) },
+        );
+    }
+
+    /**
+     * Online name search (spec §5.5). Uncached on the wire as well as by the
+     * server's `no-store`; the answer is for the screen and is never stored.
+     * The caller's signal cancels the request (typing fast).
+     */
+    async search(
+        query: string,
+        operator: OperatorTag,
+        signal?: AbortSignal,
+    ): Promise<Konventix.Admission.Data.EntranceSearchResultData[]> {
+        const params = new URLSearchParams({ q: query });
+
+        if (operator.operator_user_id) {
+            params.set('operator_user_id', operator.operator_user_id);
+        }
+
+        if (operator.operator_label) {
+            params.set('operator_label', operator.operator_label);
+        }
+
+        const body = await this.request<{
+            results: Konventix.Admission.Data.EntranceSearchResultData[];
+        }>('GET', `/api/entrance/search?${params.toString()}`, undefined, {
+            signal,
+            cache: 'no-store',
+        });
+
+        return body.results;
+    }
+
+    /** Check a guest in or out by admission id (spec §5.6); the answer is the verdict. */
+    async checkInAdmission(
+        admissionId: string,
+        direction: 'in' | 'out',
+        body: AdmissionCheckInBody,
+    ): Promise<Konventix.Admission.Data.EntranceVerdictData> {
+        return this.request<Konventix.Admission.Data.EntranceVerdictData>(
+            'POST',
+            `/api/entrance/admissions/${encodeURIComponent(admissionId)}/check-${direction}`,
+            body,
+        );
+    }
+
+    /**
+     * Sends the request and returns the parsed JSON body. The abort timer
+     * stays armed until the body has been read: a server that sends headers
+     * and then stalls must not hold the serialised flush either.
+     */
+    private async request<T>(
         method: string,
         path: string,
         body?: unknown,
-    ): Promise<Response> {
-        const response = await fetch(`${this.baseUrl}${path}`, {
-            method,
-            headers: {
-                Authorization: `Bearer ${this.deviceToken}`,
-                Accept: 'application/json',
-                ...(body === undefined
-                    ? {}
-                    : { 'Content-Type': 'application/json' }),
-            },
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
+        init: { signal?: AbortSignal; cache?: RequestCache } = {},
+    ): Promise<T> {
+        // AbortSignal.timeout() does not exist before Safari/iOS 16, and the
+        // door tablets are not all new. WLAN up, no uplink: a hung request
+        // would hold the serialised flush (and the "Synced" pill) until the
+        // browser gives up.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        // The caller's signal is chained into the request's own controller,
+        // never handed to fetch instead of it: the timeout must stay armed.
+        const onCallerAbort = (): void => controller.abort();
 
-        if (!response.ok) {
-            throw new Error(
-                `Entrance API ${method} ${path} failed with ${response.status}`,
-            );
+        if (init.signal?.aborted) {
+            controller.abort();
+        } else {
+            init.signal?.addEventListener('abort', onCallerAbort, {
+                once: true,
+            });
         }
 
-        return response;
+        try {
+            const response = await fetch(`${this.baseUrl}${path}`, {
+                method,
+                headers: {
+                    Authorization: `Bearer ${this.deviceToken}`,
+                    Accept: 'application/json',
+                    ...(body === undefined
+                        ? {}
+                        : { 'Content-Type': 'application/json' }),
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+                cache: init.cache,
+                signal: controller.signal,
+            });
+
+            if (response.status === 401) {
+                throw new DeviceRejectedError(this.deviceToken);
+            }
+
+            if (!response.ok) {
+                throw new EntranceApiError(
+                    `Entrance API ${method} ${path} failed with ${response.status}`,
+                    response.status,
+                );
+            }
+
+            return (await response.json()) as T;
+        } finally {
+            clearTimeout(timer);
+            init.signal?.removeEventListener('abort', onCallerAbort);
+        }
     }
 }
 

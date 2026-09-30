@@ -3,8 +3,8 @@
 
     python3 verify-events.py work/events.ndjson kx-events.tsv kx-types.tsv
 
-`kx-events.tsv`: slug, state, starts_at, ends_at
-`kx-types.tsv`:  slug, name, unitAmountNet, settlement
+`kx-events.tsv`: slug, state, starts_at, ends_at, Slug des primaeren Orts
+`kx-types.tsv`:  slug, name, unitAmountNet, settlement, Zahl der Admission-Grants
 
 Beendet sich mit 1, sobald etwas abweicht.
 """
@@ -23,13 +23,13 @@ def main() -> int:
     target_events = {}
     for line in open(events_path, encoding="utf-8"):
         fields = line.rstrip("\n").split("\t")
-        if len(fields) == 4:
+        if len(fields) == 5:
             target_events[fields[0]] = fields
 
     target_types: dict[tuple[str, str], list[str]] = {}
     for line in open(types_path, encoding="utf-8"):
         fields = line.rstrip("\n").split("\t")
-        if len(fields) == 4:
+        if len(fields) == 5:
             target_types[(fields[0], fields[1])] = fields
 
     problems: list[str] = []
@@ -49,6 +49,9 @@ def main() -> int:
             problems.append(f"{slug}: Beginn {found[2][:19]!r} statt {event['starts_at']!r}")
         if found[3][:19] != event["ends_at"]:
             problems.append(f"{slug}: Ende {found[3][:19]!r} statt {event['ends_at']!r}")
+        venue = (event.get("venue") or {}).get("slug", "")
+        if found[4] != venue:
+            problems.append(f"{slug}: primaerer Ort {found[4]!r} statt {venue!r}")
 
         for entry in event["types"]:
             expected_types += 1
@@ -67,6 +70,12 @@ def main() -> int:
                 # Rechnungsnummer fuer einen anderswo abgerechneten Umsatz.
                 problems.append(f"{slug} / {entry['name']}: Settlement "
                                 f"{found_type[3]!r} statt 'external'")
+            admissions = "1" if entry.get("admission", True) else "0"
+            if found_type[4] != admissions:
+                # "+1 Tisch" mit Einlass machte aus jedem Kauf eine zweite
+                # Person auf der Teilnehmerliste.
+                problems.append(f"{slug} / {entry['name']}: {found_type[4]} Admission-Grants "
+                                f"statt {admissions}")
 
     for slug, name in set(target_types) - {(e["slug"], t["name"]) for e in events for t in e["types"]}:
         problems.append(f"{slug} / {name}: in Konventix, aber nicht im Auszug")

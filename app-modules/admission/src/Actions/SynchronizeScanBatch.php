@@ -10,6 +10,7 @@ use Konventix\Admission\Events\CheckInBatchSynchronized;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Support\OperatorAttribution;
 
 /**
  * Takes the buffer a device delivers when its uplink returns (ADR-0033) and
@@ -39,7 +40,12 @@ final class SynchronizeScanBatch
      * check-in it already wrote, so no second `AdmissionCheckedIn` goes out
      * and no assertion is stamped twice.
      *
-     * @param  list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, conditions_checked?: list<array{key: string, outcome: string}>|null}>  $scans
+     * The operator (D-ENT-02) is resolved once per scan by
+     * `OperatorAttribution`; a replay is a no-op because `RecordScan` returns
+     * the existing row before anything is written, so a later claim never
+     * overwrites the first.
+     *
+     * @param  list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, operator_user_id?: string|null, operator_label?: string|null, conditions_checked?: list<array{key: string, outcome: string, source?: 'type'|'event'}>|null}>  $scans
      * @return array{results: list<array{client_scan_id: string, result: string, reason_code: string|null, duplicate: bool}>, accepted: int, rejected: int, duplicates: int}
      */
     public function handle(EntranceDevice $device, Checkpoint $checkpoint, array $scans): array
@@ -48,12 +54,20 @@ final class SynchronizeScanBatch
         $accepted = 0;
         $rejected = 0;
         $duplicates = 0;
+        $attribution = new OperatorAttribution;
 
         foreach ($scans as $scan) {
             $alreadyRecorded = CheckIn::withoutBrandScope()
                 ->where('brand_id', $device->brand_id)
                 ->where('client_scan_id', $scan['client_scan_id'])
                 ->exists();
+
+            $operator = $attribution->resolve(
+                $device->brand_id,
+                $checkpoint->event_id,
+                $scan['operator_user_id'] ?? null,
+                $scan['operator_label'] ?? null,
+            );
 
             $checkIn = $this->recordScan->handle(
                 token: $scan['token'],
@@ -69,6 +83,8 @@ final class SynchronizeScanBatch
                 device: $device,
                 direction: $scan['direction'] ?? 'in',
                 conditionsChecked: $scan['conditions_checked'] ?? [],
+                operatorUserId: $operator['user_id'],
+                operatorLabel: $operator['label'],
             );
 
             if ($alreadyRecorded) {

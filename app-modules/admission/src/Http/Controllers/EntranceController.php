@@ -7,7 +7,10 @@ namespace Konventix\Admission\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Konventix\Admission\Actions\SynchronizeCancellationBatch;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
+use Konventix\Admission\Data\EntranceDeviceContextData;
+use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Checkpoint;
@@ -15,15 +18,19 @@ use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Support\EventCrew;
+use Konventix\Admission\Support\OperatorAttribution;
 
 /**
  * The entrance API a scanner talks to (ADR-0033).
  *
- * Every response here is **PII-free by construction**. The delta carries
- * opaque admission IDs, the key set carries public keys, and the calendar
- * carries dates — none of it says anything about a person. That is not a
- * convention to remember, it is the property that lets a scanner sit
- * unattended on a folding table at a venue.
+ * No response here carries attendee data. The delta carries opaque admission
+ * IDs, the key set carries public keys, the calendar carries dates, and the
+ * delta also carries the event's crew display names (same event and brand,
+ * see the ADR-0033 amendment) so the door can offer a name tag. Nothing says
+ * anything about an attendee, which is what lets a scanner sit unattended on
+ * a folding table at a venue.
  *
  * The device supplies the brand; the request host does not. Everything scopes
  * explicitly to `$device->brand_id` through `withoutBrandScope()`, ADR-0010's
@@ -90,6 +97,13 @@ final class EntranceController
      * bought and never who bought it (spec §11) — and it is a separate kind
      * rather than a field on the revocation stream precisely so neither can
      * overwrite the other.
+     *
+     * `event`, `checkpoint` and `device` tell a freshly paired tablet where it is (§5.2).
+     *
+     * `door_checks` carries the event-wide checks asked of everyone (D-ENT-05),
+     * and `crew` the current name-tag roster — the only place a device holds
+     * personal data (ADR-0033 amendment). Both are filtered to the device's
+     * own event and brand.
      */
     public function delta(Request $request): JsonResponse
     {
@@ -115,7 +129,13 @@ final class EntranceController
             ->where('event_id', $checkpoint->event_id)
             ->first();
 
+        $summary = EventSummary::withoutBrandScope()
+            ->where('brand_id', $device->brand_id)
+            ->where('event_id', $checkpoint->event_id)
+            ->first();
+
         return response()->json([
+            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary)->toArray(),
             'since' => $since,
             'next' => $entries->max('sequence') ?? $since,
             'entries' => $entries->map(fn (EntranceDeltaEntry $entry): array => [
@@ -134,6 +154,14 @@ final class EntranceController
             'stale_after_seconds' => $profile === null
                 ? EntranceEventProfile::DEFAULT_STALE_AFTER_SECONDS
                 : $profile->staleAfterSeconds(),
+            // Slice 3: what the door asks of everybody (D-ENT-05) and who may put a
+            // name tag on (D-ENT-10). The crew list is the one place a device holds
+            // personal data — see the ADR-0033 amendment of 2026-09-30.
+            'door_checks' => array_map(
+                static fn (EventDoorCheckData $check): array => $check->toArray(),
+                EventDoorCheckData::ofProfile($profile),
+            ),
+            'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
         ]);
     }
 
@@ -160,12 +188,44 @@ final class EntranceController
             'scans.*.conditions_checked' => ['nullable', 'array', 'max:20'],
             'scans.*.conditions_checked.*.key' => ['required', 'string', 'max:64'],
             'scans.*.conditions_checked.*.outcome' => ['required', Rule::in(['confirmed', 'refused'])],
+            // Event-wide checks (D-ENT-05) are answered under their own key with
+            // `source: event`; an ADR-0066 answer sends no source.
+            'scans.*.conditions_checked.*.source' => ['nullable', Rule::in(['type', 'event'])],
+            // The name tag (D-ENT-02): a crew user id from the delta's crew list, or
+            // free text. The server keeps the id only for crew of this event.
+            'scans.*.operator_user_id' => ['nullable', 'ulid'],
+            'scans.*.operator_label' => ['nullable', 'string', 'max:'.OperatorAttribution::LABEL_MAX],
         ]);
 
-        /** @var list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, conditions_checked?: list<array{key: string, outcome: string}>|null}> $scans */
+        /** @var list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, operator_user_id?: string|null, operator_label?: string|null, conditions_checked?: list<array{key: string, outcome: string, source?: 'type'|'event'}>|null}> $scans */
         $scans = $validated['scans'];
 
         return response()->json($synchronize->handle($device, $checkpoint, $scans));
+    }
+
+    /**
+     * A buffered batch of undo requests (D-ENT-06). Idempotent per
+     * `client_cancel_id`; answers every item, in order, `cancelled` or
+     * `refused` with a reason, so the device can surface a refusal.
+     */
+    public function cancellations(Request $request, SynchronizeCancellationBatch $synchronize): JsonResponse
+    {
+        $device = $this->device($request);
+
+        $validated = $request->validate([
+            'cancellations' => ['required', 'array', 'max:500'],
+            'cancellations.*.client_cancel_id' => ['required', 'string', 'max:64'],
+            'cancellations.*.client_scan_id' => ['required', 'string', 'max:64'],
+            'cancellations.*.requested_at' => ['required', 'date'],
+            // The name tag of whoever tapped Undo: a crew member or free text (D-ENT-02).
+            'cancellations.*.operator_user_id' => ['nullable', 'ulid'],
+            'cancellations.*.operator_label' => ['nullable', 'string', 'max:'.OperatorAttribution::LABEL_MAX],
+        ]);
+
+        /** @var list<array{client_cancel_id: string, client_scan_id: string, requested_at: string, operator_user_id?: ?string, operator_label?: ?string}> $items */
+        $items = $validated['cancellations'];
+
+        return response()->json($synchronize->handle($device, $items));
     }
 
     private function device(Request $request): EntranceDevice

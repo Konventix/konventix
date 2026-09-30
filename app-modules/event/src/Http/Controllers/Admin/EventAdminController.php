@@ -143,9 +143,15 @@ class EventAdminController
             // so the button is not an offer of a 403. Event names another
             // module's capability as a string, never its enum (ADR-0004),
             // the way `modules` above names modules: Admission's attendee
-            // list needs `admission.check-in-attendees` (#329).
+            // list needs `admission.check-in-attendees` (#329);
+            // the Einlass page (#328) needs at least one capability of one of
+            // its tabs. It asks for `admission.manage-checkpoints` (Devices,
+            // Checkpoints) or `admission.check-in-attendees` (Check-in); the
+            // log tab (`view-check-in-log`) adds its own when it exists, so
+            // the button never leads to a 403.
             'can' => [
                 'attendees' => Gate::allows('admission.check-in-attendees'),
+                'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees', 'admission.view-check-in-log']),
             ],
             'slots' => $this->slots->for('event.admin.dashboard')
                 ->map(fn (array $entry): array => [

@@ -77,6 +77,11 @@ export function dayCovering(days: EventDay[], at: Date): EventDay | null {
     return days.find((day) => day.date === stamp) ?? null;
 }
 
+/** The event day a moment falls on, from the device clock; null outside every day. */
+export function dayIdAt(days: EventDay[], at: Date): string | null {
+    return dayCovering(days, at)?.day_id ?? null;
+}
+
 export function admitsAgain(
     policy: ReentryPolicy,
     alreadyCheckedIn: boolean,
@@ -92,6 +97,7 @@ export function evaluateScan(
     token: string,
     state: LocalState,
     at: Date,
+    direction: 'in' | 'out' = 'in',
 ): Decision {
     const payload = verifyToken(token, state.keys);
 
@@ -163,7 +169,12 @@ export function evaluateScan(
             ? `${payload.tid}:${dayId}`
             : payload.tid;
 
-    if (!admitsAgain(state.reentryPolicy, state.checkedIn.has(key))) {
+    // Re-entry is a rule about coming in. RecordCheckIn skips it for 'out'; the
+    // door must agree or a guest inside under once_only could not leave.
+    if (
+        direction === 'in' &&
+        !admitsAgain(state.reentryPolicy, state.checkedIn.has(key))
+    ) {
         return {
             accepted: false,
             admissionId: payload.tid,
@@ -187,4 +198,51 @@ export function checkedInKey(
     return policy === 'once_per_day' && dayId !== null
         ? `${admissionId}:${dayId}`
         : admissionId;
+}
+
+/**
+ * Applies one presence entry of the delta to the checked-in set. `checked_in`
+ * adds; `check_in_cancelled` (D-ENT-06) removes the admission's plain key and
+ * every day-scoped key (`id:day`). Entries are applied in `sequence` order, so
+ * a `checked_in` that follows a cancellation puts the admission back.
+ */
+export function applyPresenceEntry(
+    checkedIn: Set<string>,
+    entry: { admission_id: string; kind: string },
+): void {
+    if (entry.kind === 'checked_in') {
+        checkedIn.add(entry.admission_id);
+
+        return;
+    }
+
+    if (entry.kind === 'check_in_cancelled') {
+        for (const key of [...checkedIn]) {
+            if (
+                key === entry.admission_id ||
+                key.startsWith(`${entry.admission_id}:`)
+            ) {
+                checkedIn.delete(key);
+            }
+        }
+    }
+}
+
+export function rememberLocalAccept(
+    checkedIn: Set<string>,
+    admissionId: string,
+    policy: ReentryPolicy,
+    dayId: string | null,
+): void {
+    checkedIn.add(checkedInKey(admissionId, policy, dayId));
+}
+
+/** Undo of this device's own accept: forget exactly the key the accept remembered. */
+export function forgetLocalAccept(
+    checkedIn: Set<string>,
+    admissionId: string,
+    policy: ReentryPolicy,
+    dayId: string | null,
+): void {
+    checkedIn.delete(checkedInKey(admissionId, policy, dayId));
 }

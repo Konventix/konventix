@@ -77,6 +77,8 @@ export default dashboard({
             timeseries('Hub access endings per hour', [prom(`sum by (brand, outcome) (increase(konventix_admission_hub_access_total{${J}, outcome!="admitted"}[1h]))`, '{{brand}} {{outcome}}')], { w: 8 }),
             stat('Console check-ins', [prom(`sum(increase(konventix_admission_console_check_ins_total{${J}, outcome="in"}[$__range]))`)], { description: 'Guests checked in by name from the operator console (#329) instead of a door scan. A desk carrying the door is the shape of broken scanners or unreadable tickets.' }),
             timeseries('Console check-ins per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_admission_console_check_ins_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 12, description: 'in and out are written rows; refused is a row the shared core rejected with the door\'s reason (revoked, wrong day, no re-entry).' }),
+            stat('Check-ins cancelled', [prom(`sum(increase(konventix_admission_check_ins_cancelled_total{${J}}[$__range]))`)], { description: 'Door check-ins undone within five minutes (#328). A cluster at one gate is a scanner reading the wrong thing or staff scanning twice; not paged.' }),
+            timeseries('Cancelled check-ins per hour', [prom(`sum by (brand) (increase(konventix_admission_check_ins_cancelled_total{${J}}[1h]))`, '{{brand}}')], { w: 12 }),
         ]),
         row('Tickets and calendars', [
             stat('Tickets rendered', [prom(`sum(increase(konventix_admission_tickets_rendered_total{${J}}[$__range]))`)], { description: 'Ticket PDF pages served in the selected range.' }),

@@ -11,7 +11,6 @@ use Konventix\Admission\Data\ManagedAdmissionData;
 use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketSeatData;
 use Konventix\Admission\Enums\AdmissionState;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\AdmissionSeat;
@@ -68,7 +67,7 @@ final class BuildTicketManager
 
         $checkedIn = CheckIn::query()
             ->whereIn('admission_id', $ids)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->pluck('admission_id')
             ->flip();
 

@@ -6,6 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import entrancePrecache from './resources/js/entrance/precache.json' with { type: 'json' };
 
 export default defineConfig({
     plugins: [
@@ -61,23 +62,24 @@ export default defineConfig({
                 globDirectory: 'public',
                 // Only this client's own bundle. Its styles are scoped inside
                 // the SFC, so it needs none of the app's Tailwind CSS — and a
-                // door tablet should not be made to carry the admin UI. The
-                // entry itself imports three chunks Vite splits out rather
-                // than inlining (`public/build/manifest.json`'s
-                // `entrance-client` entry, checked after a build): the Vue
-                // runtime (`runtime-core.esm-bundler-*.js`,
-                // `runtime-dom.esm-bundler-*.js`) and `@vitejs/plugin-vue`'s
-                // small SFC default-export helper
-                // (`_plugin-vue_export-helper-*.js`) — without them a
-                // power-cycled scanner with no uplink has a shell but
-                // nothing to run it with (#338).
-                globPatterns: [
-                    'build/assets/entrance-client*.{js,css}',
-                    'build/assets/app-*.css',
-                    'build/assets/runtime-core.esm-bundler-*.js',
-                    'build/assets/runtime-dom.esm-bundler-*.js',
-                    'build/assets/_plugin-vue_export-helper-*.js',
-                ],
+                // door tablet should not be made to carry the admin UI. What
+                // the door must be able to boot offline is the entry's whole
+                // static-import closure: the Vue runtime chunks, the SFC
+                // export helper (#338), and any chunk Rollup splits off
+                // because the console shares it (`camera-*`, with the
+                // bundler's `rolldown-runtime-*`, found in Task 3.13), plus
+                // the lazily loaded QR fallback (`fallbackDecoder-*`) and its
+                // wasm, which are precached for the outage although they load
+                // lazily. The patterns live in `resources/js/entrance/precache.json`
+                // so `contrib/check-entrance-precache.mjs` can hold this list
+                // to the built manifest: the MR pipeline runs it after
+                // `npm run build:ssr` and fails when a chunk of the entry is
+                // not covered. A new shared chunk therefore breaks CI, not a
+                // scanner in a cellar.
+                globPatterns: entrancePrecache.globPatterns,
+                // The zxing wasm is about 1 MB; workbox's default ceiling is
+                // 2 MiB per file.
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
                 runtimeCaching: [
                     {
                         // The shell is a Laravel view, not a static file, so it
@@ -91,6 +93,16 @@ export default defineConfig({
                             cacheName: 'entrance-shell',
                             networkTimeoutSeconds: 3,
                         },
+                    },
+                    {
+                        // Safety net if a future Vite splits another chunk off
+                        // the entry: whatever the shell loads from
+                        // /build/assets/ is kept after the first online use,
+                        // so the second boot works offline.
+                        urlPattern: ({ url }: { url: URL }) =>
+                            url.pathname.startsWith('/build/assets/') && /\.(js|wasm)$/.test(url.pathname),
+                        handler: 'CacheFirst',
+                        options: { cacheName: 'entrance-assets' },
                     },
                 ],
                 // The API is deliberately never cached, at build time or at

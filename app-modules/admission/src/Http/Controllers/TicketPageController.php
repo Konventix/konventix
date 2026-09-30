@@ -12,7 +12,6 @@ use Konventix\Admission\Data\TicketPageData;
 use Konventix\Admission\Data\TicketSeatData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Enums\AdmissionState;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
@@ -60,7 +59,7 @@ final class TicketPageController
         $seat = AdmissionSeat::query()->where('admission_id', $admission->id)->first();
         $checkedIn = CheckIn::query()
             ->where('admission_id', $admission->id)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->exists();
 
         return Inertia::render('admission/tickets/Show', (new TicketPageData(

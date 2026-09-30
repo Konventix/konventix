@@ -16,9 +16,8 @@ use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
-use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Support\DoorCheckAnswers;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
-use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -39,10 +38,14 @@ use Konventix\Platform\Brands\BrandContext;
  *    is no door-shaped rejection to record: the refusal throws and writes no
  *    row. Outside every day of the event's calendar both are skipped, so the
  *    core's own `outside_event_day` rejection is what gets written and shown.
- * 3. The door checks the ticket owes today (`OwedDoorChecks`) must all be
- *    answered, `confirmed` or `refused`, and nothing else may be — refused
- *    likewise before any write. A `refused` answer still checks in, as at the
- *    door (ADR-0066 §5, T-8). A ticket the core will refuse for its day or
+ * 3. The door checks the ticket owes today (`OwedChecks`: its own ADR-0066
+ *    ones, `OwedDoorChecks`, and the event-wide ones, `OwedEventChecks`,
+ *    resolved here on the server) must all be answered, `confirmed` or
+ *    `refused`, and nothing else may be — refused likewise before any write.
+ *    Event-wide answers are stored with `source: event`. A type condition and
+ *    an event check sharing a key cannot be told apart in an answer, so that
+ *    is refused (`checksShareKey`). A `refused` answer still checks in, as at
+ *    the door (ADR-0066 §5, T-8). A ticket the core will refuse for its day or
  *    its validity owes nothing, so the core's door-equivalent rejection is
  *    what gets written.
  * 4. The event's console checkpoint is found or created (one per event, a
@@ -62,7 +65,7 @@ final class CheckInFromConsole
 
     public function __construct(
         private readonly RecordCheckIn $recordCheckIn,
-        private readonly EvaluateAdmissionValidity $evaluateValidity,
+        private readonly DoorCheckAnswers $doorAnswers,
     ) {}
 
     /**
@@ -118,7 +121,7 @@ final class CheckInFromConsole
                 }
             }
 
-            $answers = $this->answers($locked, $brandId, $eventId, $direction, $conditionsChecked, $at);
+            $answers = $this->doorAnswers->resolve($locked, $brandId, $eventId, $direction, $conditionsChecked, $at);
 
             $checkIn = $this->recordCheckIn->handle(
                 admission: $locked,
@@ -145,70 +148,6 @@ final class CheckInFromConsole
 
             return $checkIn;
         });
-    }
-
-    /**
-     * The answers, checked against what the ticket owes on the day the
-     * check-in lands on. A check-out owes nothing, so any answer to one is an
-     * unknown key.
-     *
-     * A ticket the core is about to refuse owes nothing either (Task 3 review
-     * M2): when no event day covers the moment, or the admission fails
-     * validity (revoked, outside its window), the answers are not asked for
-     * and not checked, and the core writes the door's own rejection —
-     * `outside_event_day` or `admission_not_valid` — rather than the console
-     * asking for a document it would then refuse anyway. A rejected row
-     * never carries answers, so nothing is lost by dropping them.
-     *
-     * @param  list<array{key: string, outcome: string}>  $conditionsChecked
-     * @return list<array{key: string, outcome: string}>
-     */
-    private function answers(Admission $admission, string $brandId, string $eventId, string $direction, array $conditionsChecked, CarbonInterface $at): array
-    {
-        $owed = [];
-
-        if ($direction === 'in') {
-            $profile = EntranceEventProfile::withoutBrandScope()
-                ->where('brand_id', $brandId)
-                ->where('event_id', $eventId)
-                ->first();
-
-            $dayId = $profile?->dayCovering($at)['day_id'] ?? null;
-            $outsideEveryDay = $profile !== null && ($profile->days ?? []) !== [] && $dayId === null;
-
-            if ($outsideEveryDay || ! $this->evaluateValidity->handle($admission, $at)) {
-                return [];
-            }
-
-            $owed = OwedDoorChecks::for($admission, $dayId);
-        }
-
-        $owedKeys = array_column($owed, 'key');
-        $answers = [];
-
-        foreach ($conditionsChecked as $answer) {
-            $key = $answer['key'];
-            $outcome = $answer['outcome'];
-
-            if (! in_array($key, $owedKeys, true)
-                || array_key_exists($key, $answers)
-                || ! in_array($outcome, OwedDoorChecks::OUTCOMES, true)) {
-                throw ConsoleCheckInRefusedException::checksInvalid();
-            }
-
-            $answers[$key] = ['key' => $key, 'outcome' => $outcome];
-        }
-
-        $unanswered = array_values(array_filter(
-            $owed,
-            static fn (array $check): bool => ! array_key_exists($check['key'], $answers),
-        ));
-
-        if ($unanswered !== []) {
-            throw ConsoleCheckInRefusedException::checksUnanswered(array_column($unanswered, 'label'));
-        }
-
-        return array_values($answers);
     }
 
     /**

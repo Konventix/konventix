@@ -64,6 +64,8 @@ it('routes every timestamp on screen through the shared helper', function (): vo
     $allowed = [
         'resources/js/lib/datetime.ts',
         'resources/js/lib/datetime.test.ts',
+        // The door shows the device's own clock; it cannot import the app helper.
+        'resources/js/entrance/lib/clock.ts',
     ];
 
     $offenders = [];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Data;
 
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
@@ -14,6 +15,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * the console) and the document hint. Never an assertion: the list carries
  * what the door would ask, not what Registration decided (ADR-0066,
  * Consequences).
+ *
+ * `source` says where the check comes from: the ticket's own ADR-0066
+ * declaration (`type`) or the event-wide list (`event`, D-ENT-05).
  */
 #[TypeScript]
 final class DoorCheckData extends Data
@@ -22,5 +26,7 @@ final class DoorCheckData extends Data
         public readonly string $key,
         public readonly string $label,
         public readonly ?string $documentHint,
+        #[LiteralTypeScriptType("'type' | 'event'")]
+        public readonly string $source = 'type',
     ) {}
 }

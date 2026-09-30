@@ -6,7 +6,6 @@ namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Exceptions\NotEnoughFreeAdmissionsException;
 use Konventix\Admission\Models\Admission;
@@ -180,7 +179,7 @@ final class RevokeUnitsForRegistration
 
         $attended = CheckIn::withoutBrandScope()
             ->whereIn('admission_id', $ids)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->pluck('admission_id')
             ->all();
 

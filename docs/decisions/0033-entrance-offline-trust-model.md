@@ -16,6 +16,14 @@
 > checkpoint (`checkpoints.kind = console`, one per event) is never offered to
 > a device. Everything below stands unchanged.
 
+> **Amended 2026-09-30 by the entrance PWA design** (`docs/superpowers/specs/2026-09-30-entrance-pwa-design.md`,
+> #328). Door staff may see attendee names **on screen**, through an **online** search only; the device stores no
+> attendee data and search results are never cached. Scanning stays PII-free: the delta feed, the token and the
+> scan history carry opaque ids and ticket references only. The one personal datum a device stores is the display
+> name of the event's crew, for the operator name tag; it is wiped on revocation, expiry and any 401. Every search
+> is audited (device, name tag, result count). Offline search covers only ticket references from the device's own
+> scan history. Option B — a full attendee list on the device — stays rejected for the reasons below.
+
 ## Context
 
 D-COM-06 is the last decision the inventory log carried as explicitly open,

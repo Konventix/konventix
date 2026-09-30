@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `actor_user_id` is the admin who checked the holder in from the console, null
  * for a door scan; `conditions_checked` is the `[{key, outcome}]` list answered
  * on an accepted check-in (attendee-list design §3.1, ADR-0066 §6.4).
+ * `operator_user_id` / `operator_label` are the name tag of the device operator
+ * (entrance PWA D-ENT-02): a crew user id, or typed text. `actor_user_id` stays
+ * the console admin.
  *
  * @property string $id
  * @property string $brand_id
@@ -36,13 +40,20 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $checkpoint_id
  * @property string|null $device_id
  * @property string|null $actor_user_id
+ * @property string|null $operator_user_id
+ * @property string|null $operator_label
  * @property string|null $event_day_id
  * @property string $direction
  * @property CheckInResult $result
  * @property string|null $reason_code
- * @property list<array{key: string, outcome: string}>|null $conditions_checked
+ * @property list<array{key: string, outcome: string, source?: 'type'|'event'}>|null $conditions_checked
  * @property Carbon $scanned_at
  * @property Carbon|null $synced_at
+ * @property Carbon|null $cancelled_at
+ * @property string|null $cancelled_by_device_id
+ * @property string|null $cancelled_by_operator_user_id
+ * @property string|null $cancelled_by_operator_label
+ * @property string|null $client_cancel_id
  * @property string $client_scan_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -67,6 +78,8 @@ class CheckIn extends Model
         'synced_at',
         'client_scan_id',
         'actor_user_id',
+        'operator_user_id',
+        'operator_label',
         'conditions_checked',
     ];
 
@@ -79,6 +92,27 @@ class CheckIn extends Model
     }
 
     /**
+     * Accepted rows that still count. Everything that asks "is this ticket
+     * in", "was this ticket ever used" or "which answers did the door record"
+     * goes through here: a cancelled check-in (D-ENT-06) is kept for the audit
+     * trail and is otherwise as if it never happened.
+     *
+     * @param  Builder<CheckIn>  $query
+     * @return Builder<CheckIn>
+     */
+    public function scopeStanding(Builder $query): Builder
+    {
+        return $query
+            ->where($query->getModel()->qualifyColumn('result'), CheckInResult::Accepted)
+            ->whereNull($query->getModel()->qualifyColumn('cancelled_at'));
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -88,6 +122,7 @@ class CheckIn extends Model
             'conditions_checked' => 'array',
             'scanned_at' => 'datetime',
             'synced_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 

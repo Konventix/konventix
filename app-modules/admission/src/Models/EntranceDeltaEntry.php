@@ -45,6 +45,14 @@ class EntranceDeltaEntry extends Model
     public const string KIND_TOKEN_SUPERSEDED = 'token_superseded';
 
     /**
+     * A check-in was undone at the door and the admission has no other
+     * standing entry (D-ENT-06): the device drops it from its checked-in set,
+     * unless a later `checked_in` entry follows. Payload null, PII-free like
+     * the rest.
+     */
+    public const string KIND_CHECK_IN_CANCELLED = 'check_in_cancelled';
+
+    /**
      * What this admission's holder will be asked to show at the door
      * (ADR-0066 §6.4, D-ADM-06). `payload = ['conditions' => [{key, label,
      * document_hint}]]`, written once at issuance rather than on a change,

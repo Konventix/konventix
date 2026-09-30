@@ -52,6 +52,14 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * record — and then point at Identity's tombstone only; Registration's
  * `EntryConditionAssertion` holds the same outcome and anonymises it there.
  *
+ * The name tag is the fourth (#328, spec §8): `check_ins.operator_user_id`
+ * says which crew member worked the door device, and `operator_label` the
+ * name that tag showed. Exported with the crew member's data (ids and facts,
+ * not the guest), and both columns are nulled on deletion in both modes; the
+ * rows stay. A free-text label with no user id names nobody this module can
+ * identify, so it is kept. The crew member who undid a check-in (#328,
+ * `cancelled_by_operator_*`) is exported and forgotten the same way.
+ *
  * Both methods are idempotent.
  */
 final class AdmissionGdprHandler implements GdprHandler
@@ -157,20 +165,29 @@ final class AdmissionGdprHandler implements GdprHandler
                     'reason_code' => $checkIn->reason_code,
                     'scanned_at' => $checkIn->scanned_at->toIso8601String(),
                     'conditions_checked' => $checkIn->conditions_checked,
+                    // An undone check-in must not read as an admission. The
+                    // cancelling device and operator are other people's data.
+                    'cancelled_at' => $checkIn->cancelled_at?->toIso8601String(),
                 ])
                 ->all(),
             // Check-ins this person wrote as an operator (#329 §6): ids and
             // facts only — the guest on the other end is not this subject.
-            'console_check_ins' => CheckIn::withoutBrandScope()
-                ->where('actor_user_id', $subjectId)
-                ->orderBy('scanned_at')
+            'console_check_ins' => $this->checkInFacts('actor_user_id', $subjectId),
+            // The name tag (#328, spec §8): check-ins where this person was
+            // the operator at a door device. Ids and facts only — the guest
+            // is not this subject.
+            'operated_check_ins' => $this->checkInFacts('operator_user_id', $subjectId),
+            // Check-ins this person undid at a door device (#328, D-ENT-06).
+            // Ids and facts only.
+            'cancelled_check_ins' => CheckIn::withoutBrandScope()
+                ->where('cancelled_by_operator_user_id', $subjectId)
+                ->orderBy('cancelled_at')
+                ->orderBy('id')
                 ->get()
                 ->map(fn (CheckIn $checkIn): array => [
                     'id' => $checkIn->getKey(),
                     'admission_id' => $checkIn->admission_id,
-                    'direction' => $checkIn->direction,
-                    'result' => $checkIn->result->value,
-                    'scanned_at' => $checkIn->scanned_at->toIso8601String(),
+                    'cancelled_at' => $checkIn->cancelled_at?->toIso8601String(),
                 ])
                 ->all(),
         ];
@@ -218,5 +235,41 @@ final class AdmissionGdprHandler implements GdprHandler
         CheckIn::withoutBrandScope()
             ->where('actor_user_id', $subjectId)
             ->update(['actor_user_id' => null]);
+
+        // Both modes (#328 §8): the operator id and the label it may carry go;
+        // the check-in stays. A free-text label without a user id is kept —
+        // there is no reliable way to attribute it to this person.
+        CheckIn::withoutBrandScope()
+            ->where('operator_user_id', $subjectId)
+            ->update(['operator_user_id' => null, 'operator_label' => null]);
+
+        // Both modes (#328, D-ENT-06): the same for the crew member who undid
+        // a check-in; the row stays cancelled, it only forgets who.
+        CheckIn::withoutBrandScope()
+            ->where('cancelled_by_operator_user_id', $subjectId)
+            ->update(['cancelled_by_operator_user_id' => null, 'cancelled_by_operator_label' => null]);
+    }
+
+    /**
+     * The check-ins a person is named on through one of the operator columns,
+     * as ids and facts only — the guest on the other end is not the subject.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function checkInFacts(string $column, string $subjectId): array
+    {
+        return CheckIn::withoutBrandScope()
+            ->where($column, $subjectId)
+            ->orderBy('scanned_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (CheckIn $checkIn): array => [
+                'id' => $checkIn->getKey(),
+                'admission_id' => $checkIn->admission_id,
+                'direction' => $checkIn->direction,
+                'result' => $checkIn->result->value,
+                'scanned_at' => $checkIn->scanned_at->toIso8601String(),
+            ])
+            ->all();
     }
 }

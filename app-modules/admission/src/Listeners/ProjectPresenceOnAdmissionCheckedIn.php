@@ -43,6 +43,7 @@ final class ProjectPresenceOnAdmissionCheckedIn implements ShouldQueue
             admissionId: $event->admissionId,
             direction: $event->direction,
             scannedAt: CarbonImmutable::parse($event->scannedAt),
+            checkInId: $event->checkInId,
         );
     }
 }

@@ -422,7 +422,7 @@ it('carries the ids the page links to, the reference, the type and the registrat
             // Derivation: of the two conditions only `student` is checked at
             // the door, and nothing answered it today, so one owed check.
             ->where('attendees.data.0.owedDoorChecks', [
-                ['key' => 'student', 'label' => 'Student ticket', 'documentHint' => 'Bring a valid student ID'],
+                ['key' => 'student', 'label' => 'Student ticket', 'documentHint' => 'Bring a valid student ID', 'source' => 'type'],
             ]));
 
     $this->app->forgetScopedInstances();

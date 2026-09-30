@@ -21,6 +21,7 @@ use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
+use Konventix\Admission\Support\OwedChecks;
 use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Admission\Support\TicketReference;
 
@@ -35,7 +36,7 @@ use Konventix\Admission\Support\TicketReference;
  *
  * Whether the ticket can be checked in or out is the attendee list's rule,
  * not a copy of it: `LatestAcceptedCheckIn` on the event day that covers
- * `$now`, `AttendeeRowData::admits()`, and `OwedDoorChecks` for that day.
+ * `$now`, `AttendeeRowData::admits()`, and `OwedChecks` for that day.
  */
 final class TicketDetailQuery
 {
@@ -58,7 +59,7 @@ final class TicketDetailQuery
 
         $devices = EntranceDevice::withoutBrandScope()
             ->where('brand_id', $brandId)
-            ->whereIn('id', $rows->pluck('device_id')->filter()->unique()->values())
+            ->whereIn('id', $rows->pluck('device_id')->merge($rows->pluck('cancelled_by_device_id'))->filter()->unique()->values())
             ->get()
             ->keyBy('id');
 
@@ -85,7 +86,7 @@ final class TicketDetailQuery
         $direction = LatestAcceptedCheckIn::direction($brandId, $admission->id, $day->dayId);
         // The list's own rule (`AttendeeRowData::actions()`), so the page and
         // the list cannot disagree about what the console offers.
-        $actions = AttendeeRowData::actions($admission->state, $direction, $day->outsideEveryDay, OwedDoorChecks::for($admission, $day->dayId));
+        $actions = AttendeeRowData::actions($admission->state, $direction, $day->outsideEveryDay, OwedChecks::for($admission, $day->dayId));
 
         $holder = $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id);
         $buyer = $admission->buyer_user_id === null ? null : $people->get($admission->buyer_user_id);
@@ -133,12 +134,14 @@ final class TicketDetailQuery
         $latest = [];
 
         foreach ($rows as $row) {
-            if ($row->result !== CheckInResult::Accepted) {
+            if ($row->result !== CheckInResult::Accepted || $row->isCancelled()) {
                 continue;
             }
 
             foreach ($row->conditions_checked ?? [] as $answer) {
-                if (in_array($answer['outcome'], OwedDoorChecks::OUTCOMES, true)) {
+                // Only ticket-type answers speak for a ticket condition; an
+                // event-wide answer with the same key is another check.
+                if (($answer['source'] ?? 'type') === 'type' && in_array($answer['outcome'], OwedDoorChecks::OUTCOMES, true)) {
                     $latest[$answer['key']] = $answer['outcome'];
                 }
             }
@@ -165,6 +168,7 @@ final class TicketDetailQuery
     {
         $checkpoint = $row->checkpoint_id === null ? null : $checkpoints->get($row->checkpoint_id);
         $device = $row->device_id === null ? null : $devices->get($row->device_id);
+        $cancelledBy = $row->cancelled_by_device_id === null ? null : $devices->get($row->cancelled_by_device_id);
         $actor = $row->actor_user_id === null ? null : $people->get($row->actor_user_id);
         $rejected = $row->result === CheckInResult::Rejected;
         $direction = $row->direction === 'out' ? 'out' : 'in';
@@ -182,6 +186,8 @@ final class TicketDetailQuery
             deviceLabel: $device?->label,
             actorUserId: $row->actor_user_id,
             actorName: $actor?->display_name,
+            cancelledAt: $row->cancelled_at?->toIso8601String(),
+            cancelledByDeviceLabel: $cancelledBy?->label,
         );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Database\Factories;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 use Konventix\Admission\Models\Checkpoint;
@@ -40,6 +41,8 @@ class EntranceDeviceFactory extends Factory
             'token_hash' => EntranceDevice::hashToken($plain),
             'last_seen_at' => null,
             'revoked_at' => null,
+            'expires_at' => null,
+            'created_by_user_id' => null,
         ];
     }
 
@@ -55,5 +58,17 @@ class EntranceDeviceFactory extends Factory
         return $this->state(fn (array $attributes): array => [
             'revoked_at' => now(),
         ]);
+    }
+
+    public function expiresAt(CarbonInterface $at): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'expires_at' => $at,
+        ]);
+    }
+
+    public function expired(): static
+    {
+        return $this->expiresAt(now()->subMinute());
     }
 }

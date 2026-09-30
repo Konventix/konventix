@@ -281,7 +281,7 @@ it('gives one english sentence one german across modules', function (): void {
 | needs any more comes off the list.
 */
 const CATALOG_TEST_GERMAN_AS_IS = [
-    'agenda', 'avatar', 'badge', 'banner', 'bic', 'brand', 'brands', 'browser', 'bucket', 'check-in', 'code', 'community',
+    'agenda', 'avatar', 'badge', 'banner', 'bic', 'brand', 'brands', 'browser', 'bucket', 'check-in', 'check-ins', 'code', 'community',
     'compliance', 'countdown', 'desk', 'details', 'e-mail', 'favicon', 'feedback', 'host', 'iban', 'linear', 'link', 'live',
     'maps', 'markdown', 'mm', 'name', 'news', 'newsletter', 'normal', 'offline', 'online', 'optional', 'passkeys',
     'payload', 'person', 'port', 'quiz', 'radius', 'region', 'reserve', 'shop', 'shoutbox', 'sku', 'slug', 'sponsoring', 'stage', 'stages', 'status',

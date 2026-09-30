@@ -34,6 +34,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $event_id
  * @property ReentryPolicy $reentry_policy
  * @property list<array{day_id: string, date: string, sequence: int, label: string|null, day_ends_at?: string|null}>|null $days
+ * @property mixed $door_checks
  * @property int|null $poll_seconds
  * @property int|null $stale_after_seconds
  * @property Carbon|null $created_at
@@ -57,10 +58,14 @@ class EntranceEventProfile extends Model
 
     public const int DEFAULT_STALE_AFTER_SECONDS = 900;
 
+    /** The most event-wide checks one event may carry (spec §4.4). */
+    public const int MAX_DOOR_CHECKS = 10;
+
     protected $fillable = [
         'event_id',
         'reentry_policy',
         'days',
+        'door_checks',
         'poll_seconds',
         'stale_after_seconds',
     ];
@@ -127,6 +132,43 @@ class EntranceEventProfile extends Model
     }
 
     /**
+     * The event-wide checks (D-ENT-05) as the door and the console read them.
+     * A malformed stored entry is skipped rather than trusted, and an unknown
+     * scope reads as `every_entry` — asking too often is the safe mistake at a
+     * door.
+     *
+     * @return list<array{key: string, label: string, scope: 'first_entry'|'every_entry'}>
+     */
+    public function eventDoorChecks(): array
+    {
+        $raw = $this->door_checks;
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $checks = [];
+
+        foreach ($raw as $check) {
+            if (
+                ! is_array($check)
+                || ! is_string($check['key'] ?? null) || $check['key'] === ''
+                || ! is_string($check['label'] ?? null) || $check['label'] === ''
+            ) {
+                continue;
+            }
+
+            $checks[] = [
+                'key' => $check['key'],
+                'label' => $check['label'],
+                'scope' => ($check['scope'] ?? null) === 'first_entry' ? 'first_entry' : 'every_entry',
+            ];
+        }
+
+        return $checks;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -134,6 +176,7 @@ class EntranceEventProfile extends Model
         return [
             'reentry_policy' => ReentryPolicy::class,
             'days' => 'array',
+            'door_checks' => 'array',
         ];
     }
 

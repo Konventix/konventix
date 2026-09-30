@@ -177,6 +177,16 @@ reading either.
   outcomes are the guest's data, so the holder's GDPR export lists every
   check-in on their own tickets with them; the rows stay on erasure as the
   attendance record (#329 final review M3).
+  The door adds two more columns (#328 slice 3): `operator_user_id`, which
+  crew member worked the device (the id alone, no name; kept only for a user
+  who holds or held a crew admission for the event, `Support\OperatorAttribution`
+  drops any other id and its label), and `operator_label`, free text of at
+  most 60 code points for a door helper who is not on the crew list. The
+  holder's GDPR export lists them as `operated_check_ins` (ids and facts, not
+  the guest); erasure nulls both operator columns and leaves the row. An event-wide
+  answer in `conditions_checked` carries `source: event` (a ticket-type answer
+  is `type`, the default), because a type key and an event key live in
+  different namespaces.
 - **The console desk** (#329, attendee-list design §4) — the attendee list
   of an event (`/admin/events/{event}/attendees`), the ticket detail page
   (`/admin/tickets/{admission}`, `TicketDetailController`,
@@ -200,6 +210,18 @@ reading either.
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the
   venue. Devices hold **no attendee data at all**.
+- **Undo of a check-in** (entrance PWA design §5.4, D-ENT-06). A door check-in
+  can be taken back by the device that made it, within five minutes (both
+  device timestamps, so a late sync still counts). `Actions\CancelCheckIn`
+  marks the row (`cancelled_at`, the cancelling device and operator) and never
+  deletes it; every reader of "in" goes through `CheckIn::standing()`
+  (accepted and not cancelled), so the log keeps the history and presence,
+  owed checks and the re-entry rule see the scan as gone. The delta gets a
+  `check_in_cancelled` entry only when no standing `in` row is left for the
+  admission. `AdmissionCheckInCancelled` (with `remainsCheckedIn`) is the
+  cross-module unwinding: Admission recomputes presence, Commerce lifts the
+  refund block and Competition the door presence, unless another check-in
+  remains. A check-out is never undone; the console corrects with a check-in.
 - **`EntranceSigningKey`** — Ed25519 keypairs signing KVX1 tokens. Retirement
   and expiry are distinct: a retired key stops *signing* at once but keeps
   *verifying* until every token it signed has expired, so rotation never
@@ -254,6 +276,23 @@ reading either.
   invalidation.
 - **The entrance API** — the endpoints the door client uses to download the
   validity manifest, submit scans, and reconcile after reconnecting.
+  Since #328 slice 3 the delta also carries `door_checks` (the event-wide
+  check list) and `crew` (the name-tag roster: user id and display name of the
+  non-revoked crew holders). The crew list is the one place a device receives
+  personal data, and only a device of the same event and brand gets it
+  (ADR-0033 amendment). A scan may carry `operator_user_id` or
+  `operator_label`; the server resolves them through `OperatorAttribution`.
+- **Event-wide door checks** (#328 slice 3, D-ENT-05) — checks an operator
+  declares for a whole event, edited on the Einlass page and saved as one list
+  by `Actions\SaveEventDoorChecks` (stable ULID keys, so a rename keeps
+  earlier answers attributable). Scope `first_entry` (asked until the
+  admission has a standing entry) or `every_entry`. `Support\OwedEventChecks`
+  works out what is owed, `Support\OwedChecks` merges it with the ticket's
+  ADR-0066 checks, each tagged with its `source`. The door asks them on its
+  own; the console Check-in tab is the fallback for a desk without the tablet:
+  a scan field for a USB scanner or the camera, `Actions\ResolveScannedAdmission`
+  to turn the code into an admission, then the same dialog and
+  `CheckInFromConsole` as the attendee list (`Support\BuildAttendeePage`).
 - **The offline-capable entrance client.** Runtime separation in Konventix is
   reserved for genuine offline requirements, and this is the one named case
   (ADR-0002, `docs/architecture/overview.md`): the door must keep working when
@@ -300,6 +339,7 @@ firm up while the first flow is built.
 | `TicketTokenIssued` (proposed) | A scannable token is minted or rotated | `admission_id`, `token_id`, `issued_at`, `supersedes_token_id` (nullable) |
 | `BadgeIssued` | A badge is produced or reprinted at the venue. `reprint` is derived from the issuance ledger, not supplied by the caller. Carries no holder name — a run of reprints is the shape of a lost badge and worth seeing, but the payload stays PII-free | `issuance_id`, `admission_id`, `event_id`, `brand_id`, `badge_template_id` (nullable), `issued_by_user_id` (nullable), `reprint`, `issued_at` | implemented |
 | `AdmissionCheckedIn` | A scan is accepted at a checkpoint. **`registration_id` is load-bearing beyond this module**: ADR-0037 blocks a refund on a checked-in admission, and D-COM-15 settles that Commerce answers that from its own read model fed by this event — never by reading Admission's tables. Slice 7's refunds were blocked until this shipped. `conditions_checked` is what door staff answered to this holder's document checks (ADR-0066 §6.4): `[{key, outcome}]` with `outcome ∈ confirmed\|refused`, empty for every scan that checks nothing. Registration stamps its own assertion from it and **a refusal revokes nothing** (T-8, ADR-0005) | `check_in_id`, `admission_id`, `registration_id` (nullable — a crew badge has none, D-STF-01; widened additively by #333, Commerce's refund block skips a null), `event_id`, `brand_id`, `event_day_id` (nullable), `checkpoint_id` (nullable — the console checkpoint's id for a console check-in, attendee-list design §3.1), `direction`, `scanned_at`, `conditions_checked` | implemented |
+| `AdmissionCheckInCancelled` | A door check-in was undone within five minutes on the device clock (entrance PWA design §5.4, D-ENT-06), raised by `Actions\CancelCheckIn` after commit. `remains_checked_in` says whether the admission still has a standing `in` row (another device's, or an earlier day's): Commerce's refund block and Competition's door presence undo their `AdmissionCheckedIn` projection only when it is false. **Auditable** (`admission.check-in-cancelled`) | `check_in_id`, `admission_id`, `registration_id` (nullable), `event_id`, `brand_id`, `device_id` (nullable), `operator_user_id` (nullable), `remains_checked_in`, `scanned_at`, `cancelled_at` | implemented |
 | `ConsoleCheckInRecorded` | An operator checked a ticket in or out from the console (#329, attendee-list design §3.1) and the shared core wrote a row, accepted or rejected. **Auditable** (`admission.console-check-in` / `admission.console-check-out`, subject the admission, context `result`, `reason_code`, `check_in_id`); dispatched after commit. A console attempt refused before anything was written (already in, not in, unanswered or unknown door checks, a ticket of another event) raises nothing | `check_in_id`, `admission_id`, `event_id`, `brand_id`, `actor_user_id`, `direction`, `result`, `reason_code` (nullable) | implemented |
 | `CheckInRejected` | A presented token is refused. A first-class event, not a swallowed error — the audit trail records why | `check_in_id`, `admission_id` (nullable — a bad signature never resolves to one), `event_id`, `brand_id`, `checkpoint_id` (nullable), `reason_code`, `scanned_at` | implemented |
 | `CheckInBatchSynchronized` | A device delivered its buffered scans. `duplicates` counts scans already recorded — the normal shape of a reconnection replay, not a fault | `device_id`, `event_id`, `brand_id`, `accepted`, `rejected`, `duplicates`, `synchronized_at` | implemented |

@@ -97,6 +97,7 @@ function dryRunSkippedRoutes(): array
         // token, not a session, and returns a delta feed rather than a page.
         'entrance.delta' => 'device-token API',
         'entrance.signing-keys' => 'device-token API',
+        'entrance.search' => 'device-token API',
 
         // Monitoring, not a screen: outside the `web` group so it answers on
         // any host, and gated on a shared secret rather than a session.
@@ -753,6 +754,20 @@ function dryRunConsoleRedirectAllowed(): array
 }
 
 /**
+ * Console routes that are a dispatcher, not a screen: they redirect to the
+ * first tab the user may open, so the walk asserts the redirect target
+ * instead of a 200. The tabs themselves are walked as ordinary screens.
+ * `EntranceConsoleController::index` (#328) sends the operator admin, who
+ * holds every capability, to the check-in tab.
+ *
+ * @return array<string, string> route name => route name redirected to
+ */
+function dryRunConsoleRedirectTargets(): array
+{
+    return ['admin.events.entrance.index' => 'admin.events.entrance.check-in'];
+}
+
+/**
  * Route-name prefixes gated behind a per-brand feature with no module gate
  * behind it (ADR-0047), and the feature name that gates them.
  *
@@ -839,6 +854,15 @@ it('serves every operator console screen on seeded data', function () {
         // getStatusCode(), not status(): the document and export routes
         // answer with a StreamedResponse, which TestResponse forwards to.
         $status = $this->actingAs($admin)->get($url)->getStatusCode();
+
+        $target = dryRunConsoleRedirectTargets()[(string) $route->getName()] ?? null;
+
+        if ($target !== null) {
+            $response = $this->actingAs($admin)->get($url);
+            $response->assertRedirect(dryRunUrl(app('router')->getRoutes()->getByName($target), $parameters, 'admin.localhost'));
+
+            continue;
+        }
 
         if (in_array((string) $route->getName(), dryRunConsoleRedirectAllowed(), true)) {
             expect($status)->toBeLessThan(400, "{$route->getName()} ({$url}) answered {$status}");

@@ -52,7 +52,11 @@ final class RecordScan
      * (T-8, ADR-0005) — which is also why it is read after every other
      * check rather than before any of them.
      *
-     * @param  list<array{key: string, outcome: string}>  $conditionsChecked
+     * Each answer may carry `source` (`type` by default, or `event` for an
+     * event-wide check); `$operatorUserId` / `$operatorLabel` are the resolved
+     * name tag and ride on rejected rows too.
+     *
+     * @param  list<array{key: string, outcome: string, source?: 'type'|'event'}>  $conditionsChecked
      */
     public function handle(
         string $token,
@@ -64,10 +68,12 @@ final class RecordScan
         ?EntranceDevice $device = null,
         string $direction = 'in',
         array $conditionsChecked = [],
+        ?string $operatorUserId = null,
+        ?string $operatorLabel = null,
     ): CheckIn {
         $scannedAt ??= now();
 
-        return DB::transaction(function () use ($token, $brandId, $eventId, $clientScanId, $scannedAt, $checkpoint, $device, $direction, $conditionsChecked): CheckIn {
+        return DB::transaction(function () use ($token, $brandId, $eventId, $clientScanId, $scannedAt, $checkpoint, $device, $direction, $conditionsChecked, $operatorUserId, $operatorLabel): CheckIn {
             $existing = CheckIn::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->where('client_scan_id', $clientScanId)
@@ -81,15 +87,15 @@ final class RecordScan
             $payload = $verification['payload'];
 
             if ($payload === null) {
-                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::InvalidSignature);
+                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::InvalidSignature, null, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             if ($verification['expired']) {
-                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::TokenExpired);
+                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::TokenExpired, null, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             if ($payload->eventId !== $eventId) {
-                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::WrongEvent);
+                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::WrongEvent, null, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             $admission = Admission::withoutBrandScope()
@@ -99,11 +105,11 @@ final class RecordScan
                 ->first();
 
             if ($admission === null) {
-                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::UnknownAdmission);
+                return $this->recordCheckIn->reject($brandId, $eventId, null, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::UnknownAdmission, null, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             if ($this->verifyToken->isSuperseded($payload, $admission)) {
-                return $this->recordCheckIn->reject($brandId, $eventId, $admission->id, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::NonceSuperseded);
+                return $this->recordCheckIn->reject($brandId, $eventId, $admission->id, null, $clientScanId, $scannedAt, $checkpoint, $device, $direction, CheckInRejectionReason::NonceSuperseded, null, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             // The admission is resolved and locked; every admission-level
@@ -119,6 +125,8 @@ final class RecordScan
                 direction: $direction,
                 conditionsChecked: $conditionsChecked,
                 admittedDayIds: $payload->dayIds,
+                operatorUserId: $operatorUserId,
+                operatorLabel: $operatorLabel,
             );
         });
     }

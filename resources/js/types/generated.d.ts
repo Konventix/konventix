@@ -47,6 +47,47 @@ declare namespace Konventix {
                 readonly deviceLabel: string | null;
                 readonly actorUserId: string | null;
                 readonly actorName: string | null;
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
+            };
+            export type CheckInLogAnswerData = {
+                readonly key: string;
+                readonly outcome: 'confirmed' | 'refused';
+                readonly source: 'type' | 'event';
+                readonly label: string | null;
+            };
+            export type CheckInLogCheckpointData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type CheckInLogRowData = {
+                readonly id: string;
+                readonly scannedAt: string;
+                readonly direction: 'in' | 'out';
+                readonly result: 'accepted' | 'rejected';
+                readonly reason: string | null;
+                readonly source: 'door' | 'console';
+                readonly checkpointName: string | null;
+                readonly deviceLabel: string | null;
+                readonly consoleUserName: string | null;
+                readonly nameTag: string | null;
+                readonly holderName: string | null;
+                readonly ticketReference: string | null;
+                readonly answers: Konventix.Admission.Data.CheckInLogAnswerData[];
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
+                readonly cancelledByNameTag: string | null;
+            };
+            export type CheckpointOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type CheckpointRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly deviceCount: number;
+                readonly checkInCount: number;
+                readonly deletable: boolean;
             };
             export type ClaimLandingData = {
                 readonly linkId: string;
@@ -65,10 +106,71 @@ declare namespace Konventix {
                     outcome: 'confirmed' | 'refused';
                 }>;
             };
+            export type CreateEntranceDeviceData = {
+                readonly label: string;
+                readonly checkpointId: string | null;
+                readonly expiresAt: string;
+            };
             export type DoorCheckData = {
                 readonly key: string;
                 readonly label: string;
                 readonly documentHint: string | null;
+                readonly source: 'type' | 'event';
+            };
+            export type DoorChecksData = {
+                readonly checks: Array<{
+                    key: string | null;
+                    label: string;
+                    scope: 'first_entry' | 'every_entry';
+                }>;
+            };
+            export type EntranceDeviceRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly checkpointName: string | null;
+                readonly status: 'active' | 'revoked' | 'expired';
+                readonly lastSeenAt: string | null;
+                readonly expiresAt: string | null;
+                readonly createdByName: string | null;
+                readonly createdAt: string;
+            };
+            export type EntranceOwedCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly hint: string | null;
+                readonly source: 'type' | 'event';
+            };
+            export type EntranceSearchResultData = {
+                readonly admissionId: string;
+                readonly displayName: string | null;
+                readonly handle: string | null;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly state: 'valid' | 'revoked';
+                readonly inside: boolean;
+                readonly owedChecks: Konventix.Admission.Data.EntranceOwedCheckData[];
+            };
+            export type EntranceTabsData = {
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly tabs: string[];
+                readonly current: string;
+            };
+            export type EntranceVerdictData = {
+                readonly clientScanId: string;
+                readonly result: 'accepted' | 'rejected';
+                readonly reasonCode: string | null;
+                readonly direction: 'in' | 'out';
+                readonly admissionId: string;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly dayId: string | null;
+                readonly duplicate: boolean;
+            };
+            export type EventDoorCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly scope: 'first_entry' | 'every_entry';
             };
             export type InviteData = {
                 readonly email: string | null;
@@ -77,6 +179,13 @@ declare namespace Konventix {
                 readonly intendedEmail: string | null;
                 readonly expiresAt: string;
                 readonly url: string;
+            };
+            export type IssuedDevicePairingData = {
+                readonly deviceId: string;
+                readonly label: string;
+                readonly token: string;
+                readonly pairUrl: string | null;
+                readonly qrSvg: string | null;
             };
             export type ManagedAdmissionData = {
                 readonly id: string;
@@ -97,6 +206,9 @@ declare namespace Konventix {
                 readonly role: string;
                 readonly state: string;
                 readonly holderUsername: string | null;
+            };
+            export type SaveCheckpointData = {
+                readonly name: string;
             };
             export type TicketDetailData = {
                 readonly admissionId: string;
@@ -168,6 +280,12 @@ declare namespace Konventix {
         namespace Enums {
             export type AdmissionState =
                 'issued' | 'assigned' | 'revoked' | 'expired';
+            export type CancelRefusalReason =
+                | 'not_found'
+                | 'other_device'
+                | 'too_late'
+                | 'not_accepted'
+                | 'already_cancelled';
             export type CheckInRejectionReason =
                 | 'unknown_admission'
                 | 'invalid_signature'

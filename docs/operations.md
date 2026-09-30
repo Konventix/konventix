@@ -236,6 +236,44 @@ desk carrying the whole door shows up there as a climb against a flat door
 scan rate, which is the sign the scanners are down. The writes are
 rate-limited at 60 a minute per account.
 
+Door check-ins undone from the tablet (within five minutes, by the device that
+made them) count in `admission_check_ins_cancelled_total` by `brand`; refusals
+are not counted. The Sale dashboard charts it as "Check-ins cancelled" and
+"Cancelled check-ins per hour". It is not paged: an undo is an operator's
+correction, and a cluster at one gate is read from the panel (a scanner reading
+the wrong thing, or staff scanning twice).
+
+**Pairing a door tablet:** Einlass page, Devices, Add device; scan the QR with
+the tablet's camera app (the QR is shown once). It opens the door app, which
+stores the token in IndexedDB and removes it from the address bar. Revoking a
+device wipes the tablet at its next request; a device also stops working at its
+`expires_at`, and legacy devices keep no expiry. Run `permissions:sync` after
+deploy so the Einlass role gains `manage-checkpoints` and `view-check-in-log`.
+
+### Door search and crew names on devices — the privacy paperwork
+
+Not code, and nothing deploys it for you. From the entrance PWA release (#328) a door device can search
+attendees by name, ticket reference or handle (`GET /api/entrance/search`,
+online only) and stores the display names of the event's crew for the
+operator name tag. Before the first event that uses it, **add both to the
+record of processing activities and to the privacy notice**: attendee names
+shown on a door device's screen (never stored there, every search audited with
+device, name tag and result count; the audit entry never holds the query), and crew display names
+held on paired devices until revocation, expiry or any 401 (ADR-0033, amended
+2026-09-30). Searches are limited to 30 a minute per device; a door reporting
+"too many searches" is a person typing the alphabet, not a fault. The audit
+entries are `admission.entrance-search` in the audit log.
+
+**Open operator decision: search terms in logs.** Search is
+`GET /api/entrance/search?q=`, so the partial names typed at the door travel in
+the URL. They land in the ingress access log and in the request URL of any
+Sentry event from a 500 on that route (the app's own `http.request` log line
+carries the route name only). Options: (a) accept it and name it in the record
+of processing activities together with the ingress log retention; (b) an
+ingress log filter for `/api/entrance/search` plus a Sentry `before_send`
+scrub of `q`; (c) switch the endpoint to POST (a spec change). The record of
+processing activities must reflect whichever option is chosen.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:

@@ -12,7 +12,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
+use Konventix\Admission\Http\Controllers\Admin\CheckInLogController;
+use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
+use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
+use Konventix\Admission\Http\Controllers\Admin\EntranceCheckInController;
+use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
+use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
 use Konventix\Admission\Http\Controllers\BadgeController;
 
@@ -41,3 +47,48 @@ Route::post('/tickets/{admission}/check-in', [ConsoleCheckInController::class, '
 Route::post('/tickets/{admission}/check-out', [ConsoleCheckInController::class, 'checkOut'])
     ->middleware('throttle:admission-console-check-in')
     ->name('admin.tickets.check-out');
+
+// The Einlass page (entrance PWA design §4, #328): the index sends the user to
+// the first tab they may see; every tab is its own route below it.
+Route::get('/events/{event}/entrance', [EntranceConsoleController::class, 'index'])
+    ->name('admin.events.entrance.index');
+
+// Einlass → Check-in (#328, spec §4.1): the desk fallback. The lookup spends
+// the same per-user budget as the writes it leads to.
+Route::get('/events/{event}/entrance/check-in', [EntranceCheckInController::class, 'show'])
+    ->name('admin.events.entrance.check-in');
+Route::post('/events/{event}/entrance/check-in/resolve', [EntranceCheckInController::class, 'resolve'])
+    ->middleware('throttle:admission-console-check-in')
+    ->name('admin.events.entrance.check-in.resolve');
+
+// Einlass → Devices (entrance PWA design §4.2): needs
+// `admission.manage-checkpoints`. The pairing token is shown once, through
+// the session, after `store`.
+Route::get('/events/{event}/entrance/devices', [EntranceDeviceController::class, 'index'])
+    ->name('admin.events.entrance.devices');
+Route::post('/events/{event}/entrance/devices', [EntranceDeviceController::class, 'store'])
+    ->name('admin.events.entrance.devices.store');
+Route::post('/events/{event}/entrance/devices/{device}/revoke', [EntranceDeviceController::class, 'revoke'])
+    ->name('admin.events.entrance.devices.revoke');
+
+// Einlass → Checkpoints (entrance PWA design §4.3): needs
+// `admission.manage-checkpoints`; doors only, never the console checkpoint.
+Route::get('/events/{event}/entrance/checkpoints', [CheckpointController::class, 'index'])
+    ->name('admin.events.entrance.checkpoints');
+Route::post('/events/{event}/entrance/checkpoints', [CheckpointController::class, 'store'])
+    ->name('admin.events.entrance.checkpoints.store');
+Route::put('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointController::class, 'update'])
+    ->name('admin.events.entrance.checkpoints.update');
+Route::delete('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointController::class, 'destroy'])
+    ->name('admin.events.entrance.checkpoints.destroy');
+
+// Einlass → Door checks (#328, spec §4.4): the event-wide check list.
+Route::get('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'edit'])
+    ->name('admin.events.entrance.door-checks');
+Route::put('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'update'])
+    ->name('admin.events.entrance.door-checks.update');
+
+// Einlass → Log (entrance PWA design §4.5): gated by
+// `admission.view-check-in-log`, then scoped to the host's operator.
+Route::get('/events/{event}/entrance/log', [CheckInLogController::class, 'index'])
+    ->name('admin.events.entrance.log');

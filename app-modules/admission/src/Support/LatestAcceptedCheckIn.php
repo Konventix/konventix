@@ -7,7 +7,7 @@ namespace Konventix\Admission\Support;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Konventix\Admission\Enums\CheckInResult;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceEventProfile;
 
 /**
@@ -29,6 +29,8 @@ use Konventix\Admission\Models\EntranceEventProfile;
  * console skips its own in/out refusals and lets the core's reason stand,
  * and the list shows the latest state marked "last known" rather than an
  * empty "nobody".
+ *
+ * Cancelled rows never count (they are read through `CheckIn::standing()`).
  *
  * Plain query builders: `check_ins` is brand-owned, and on the admin host
  * `BrandScope` reads nothing (`.ai/rules/app-modules-src.md`), so the brand
@@ -107,9 +109,10 @@ final class LatestAcceptedCheckIn
 
     private static function accepted(string $brandId, ?string $dayId): Builder
     {
-        return DB::table('check_ins')
+        return CheckIn::withoutBrandScope()
+            ->standing()
+            ->toBase()
             ->where('check_ins.brand_id', $brandId)
-            ->where('check_ins.result', CheckInResult::Accepted->value)
             ->when($dayId !== null, fn (Builder $query) => $query->where('check_ins.event_day_id', $dayId));
     }
 }

@@ -18,7 +18,7 @@ use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
-use Konventix\Admission\Support\OwedDoorChecks;
+use Konventix\Admission\Support\OwedChecks;
 use Konventix\Admission\Support\TicketReference;
 
 /**
@@ -35,6 +35,8 @@ use Konventix\Admission\Support\TicketReference;
  * door-equivalent rejection (a rejected `CheckIn`) both come back as one
  * sentence under `check_in`, which the dialog shows — never a 500.
  *
+ * The owed checks include the event-wide ones (`OwedChecks`).
+ *
  * The event is the ticket's own, from the admission the route names, never
  * from input (carried ruling 1).
  */
@@ -50,7 +52,7 @@ final class ConsoleCheckInController
 
         $data = ConsoleCheckInData::validateAndCreate($request->all());
         $data->ensureAnswersOwed(array_column(
-            OwedDoorChecks::for($model, LatestAcceptedCheckIn::dayFor($model->brand_id, $model->event_id, now())),
+            OwedChecks::for($model, LatestAcceptedCheckIn::dayFor($model->brand_id, $model->event_id, now())),
             'key',
         ));
 

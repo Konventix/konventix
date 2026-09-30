@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     CalendarClock,
+    DoorOpen,
     LayoutGrid,
     MessagesSquare,
     Pencil,
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
+import { index as entranceIndex } from '@/routes/admin/events/entrance';
 import { edit as editHubLayout } from '@/routes/admin/events/hub';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
@@ -65,7 +67,7 @@ const props = defineProps<{
      * Links out of this page that a capability opens: shown only to an
      * account that holds it, so the button never leads to a 403.
      */
-    can: { attendees: boolean };
+    can: { attendees: boolean; entrance: boolean };
     slots: SlotContribution[];
 }>();
 
@@ -236,6 +238,21 @@ function refresh(): void {
                     <Link :href="attendeesIndex(props.event.id).url">
                         <Users class="size-4" />
                         {{ $t('Attendees') }}
+                    </Link>
+                </Button>
+                <!-- Admission's Einlass page (#328): devices, checkpoints and
+                     the door tools. Core module, so no module flag; shown to
+                     an account holding one of its tab capabilities so the
+                     button never leads to a 403. -->
+                <Button
+                    v-if="props.can.entrance"
+                    as-child
+                    variant="secondary"
+                    size="sm"
+                >
+                    <Link :href="entranceIndex(props.event.id).url">
+                        <DoorOpen class="size-4" />
+                        {{ $t('Entrance') }}
                     </Link>
                 </Button>
                 <Button

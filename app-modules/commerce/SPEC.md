@@ -776,6 +776,7 @@ maintains from them.
 | `RegistrationCancelled` (proposed) | Registration | Cancel the open order, or issue a credit note if an invoice was already issued |
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | The registration bought fewer units, so the money for exactly those goes back — see the refund section above. Queued `afterCommit` so a refusal in Admission, whose listener runs synchronously inside Registration's transaction, drops this job before it is pushed. No order (a `free` or `external` registration, ADR-0026) and an order that is not `paid` are both no-ops: the reduction stands either way |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler, which must reconcile deletion with statutory invoice retention |
+| `AdmissionCheckedIn` / `AdmissionCheckInCancelled` | Admission | Maintain the checked-in read model that blocks a refund on a checked-in admission (ADR-0037, D-COM-15). A cancelled check-in lifts the block only when `remains_checked_in` is false |
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
 | `EventPublished` (proposed) | Event | Maintain the event read model used to group and report revenue |
 

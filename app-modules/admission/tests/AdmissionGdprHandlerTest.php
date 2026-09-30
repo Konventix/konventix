@@ -193,6 +193,8 @@ it('exports the check-ins on a holder\'s own tickets with the door-check outcome
         'actor_user_id' => $adminId,
         'conditions_checked' => [['key' => 'student', 'outcome' => 'refused']],
         'scanned_at' => now()->subHours(2),
+        'cancelled_at' => now()->subMinutes(90),
+        'cancelled_by_operator_user_id' => $adminId,
     ]);
     CheckIn::factory()->create(['admission_id' => $someoneElses->id]);
 
@@ -202,7 +204,8 @@ it('exports the check-ins on a holder\'s own tickets with the door-check outcome
     // Derivation: two rows on the holder's ticket, by scanned_at — the
     // console accept two hours ago with `student: refused`, then the door's
     // refusal an hour ago, which carries no outcomes. The other holder's row
-    // is not theirs, and no row names the admin.
+    // is not theirs, and no row names the admin. The console accept was undone, so
+    // it carries `cancelled_at` (and not who cancelled it); the refusal has none.
     expect($export['check_ins'])->toBe([
         [
             'id' => $accepted->id,
@@ -213,6 +216,7 @@ it('exports the check-ins on a holder\'s own tickets with the door-check outcome
             'reason_code' => null,
             'scanned_at' => $accepted->fresh()->scanned_at->toIso8601String(),
             'conditions_checked' => [['key' => 'student', 'outcome' => 'refused']],
+            'cancelled_at' => $accepted->fresh()->cancelled_at->toIso8601String(),
         ],
         [
             'id' => $refused->id,
@@ -223,6 +227,7 @@ it('exports the check-ins on a holder\'s own tickets with the door-check outcome
             'reason_code' => 'reentry_not_permitted',
             'scanned_at' => $refused->fresh()->scanned_at->toIso8601String(),
             'conditions_checked' => null,
+            'cancelled_at' => null,
         ],
     ]);
 

@@ -17,8 +17,10 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use Konventix\Admission\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -117,6 +119,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(
             before: AuthenticatesRequests::class,
             prepend: EnsureOperatorHost::class,
+        );
+
+        // The entrance device API marks every answer `no-store`, including
+        // the 429. `throttle` is in the priority list, so route ordering
+        // would run it ahead of the group's own middleware and its refusal
+        // would skip the header; NoStoreResponses goes before it.
+        $middleware->prependToPriorityList(
+            before: ThrottleRequests::class,
+            prepend: NoStoreResponses::class,
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

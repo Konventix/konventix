@@ -62,9 +62,14 @@ final class RecordCheckIn
      * conditions (ADR-0066 §6.4): `[{key, outcome}]`. It rides on an accepted
      * check-in and on `AdmissionCheckedIn`, never on a rejection, and it
      * changes nothing about the decision — which is why it is read after
-     * every other check rather than before any of them.
+     * every other check rather than before any of them. An answer may carry
+     * `source`: `type` (the default, ADR-0066) or `event` (an event-wide
+     * check, D-ENT-05); event answers stay on the row and out of the event.
      *
-     * @param  list<array{key: string, outcome: string}>  $conditionsChecked
+     * `$operatorUserId` / `$operatorLabel` are the name tag, already resolved
+     * by `OperatorAttribution`; a rejected row records them too.
+     *
+     * @param  list<array{key: string, outcome: string, source?: 'type'|'event'}>  $conditionsChecked
      * @param  list<string>  $admittedDayIds
      */
     public function handle(
@@ -78,10 +83,12 @@ final class RecordCheckIn
         array $conditionsChecked = [],
         ?string $actorUserId = null,
         array $admittedDayIds = [],
+        ?string $operatorUserId = null,
+        ?string $operatorLabel = null,
     ): CheckIn {
         $brandId = $admission->brand_id;
 
-        return DB::transaction(function () use ($admission, $brandId, $eventId, $clientScanId, $at, $checkpoint, $device, $direction, $conditionsChecked, $actorUserId, $admittedDayIds): CheckIn {
+        return DB::transaction(function () use ($admission, $brandId, $eventId, $clientScanId, $at, $checkpoint, $device, $direction, $conditionsChecked, $actorUserId, $admittedDayIds, $operatorUserId, $operatorLabel): CheckIn {
             // Idempotent per `client_scan_id` — a device replaying its buffer
             // after reconnecting is the normal case offline, not an edge case.
             $existing = CheckIn::withoutBrandScope()
@@ -106,15 +113,15 @@ final class RecordCheckIn
             // scan at 3am between days has no day to be valid on. An event
             // with no calendar at all is not day-scoped, so it passes.
             if ($profile !== null && ($profile->days ?? []) !== [] && $dayId === null) {
-                return $this->reject($brandId, $eventId, $admission->id, null, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::OutsideEventDay, $actorUserId);
+                return $this->reject($brandId, $eventId, $admission->id, null, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::OutsideEventDay, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             if (! $this->admitsOnDay($admittedDayIds, $dayId)) {
-                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::NotValidOnThisDay, $actorUserId);
+                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::NotValidOnThisDay, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             if (! $this->evaluateValidity->handle($admission, $at)) {
-                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::AdmissionNotValid, $actorUserId);
+                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::AdmissionNotValid, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
             // An event with no projected profile yet is not day-scoped and
@@ -123,10 +130,10 @@ final class RecordCheckIn
             $policy = $profile === null ? ReentryPolicy::Unlimited : $profile->reentry_policy;
 
             if ($direction === 'in' && ! $policy->admitsAgain($this->acceptedDayIds($brandId, $admission->id), $dayId)) {
-                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::ReentryNotPermitted, $actorUserId);
+                return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::ReentryNotPermitted, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 
-            return $this->accept($admission, $brandId, $eventId, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, $conditionsChecked, $actorUserId);
+            return $this->accept($admission, $brandId, $eventId, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, $conditionsChecked, $actorUserId, $operatorUserId, $operatorLabel);
         });
     }
 
@@ -149,6 +156,8 @@ final class RecordCheckIn
         string $direction,
         CheckInRejectionReason $reason,
         ?string $actorUserId = null,
+        ?string $operatorUserId = null,
+        ?string $operatorLabel = null,
     ): CheckIn {
         $checkIn = $this->record(
             brandId: $brandId,
@@ -163,6 +172,8 @@ final class RecordCheckIn
             result: CheckInResult::Rejected,
             reason: $reason,
             actorUserId: $actorUserId,
+            operatorUserId: $operatorUserId,
+            operatorLabel: $operatorLabel,
             conditionsChecked: null,
         );
 
@@ -177,6 +188,27 @@ final class RecordCheckIn
         ));
 
         return $checkIn;
+    }
+
+    /**
+     * `AdmissionCheckedIn` is the contract Registration reads: it carries the
+     * ADR-0066 answers in their original `{key, outcome}` shape. Event-wide
+     * answers (`source: event`) belong to the row alone.
+     *
+     * @param  list<array{key: string, outcome: string, source?: string}>  $conditionsChecked
+     * @return list<array{key: string, outcome: string}>
+     */
+    private function typeAnswers(array $conditionsChecked): array
+    {
+        $answers = [];
+
+        foreach ($conditionsChecked as $answer) {
+            if (($answer['source'] ?? 'type') === 'type') {
+                $answers[] = ['key' => $answer['key'], 'outcome' => $answer['outcome']];
+            }
+        }
+
+        return $answers;
     }
 
     /**
@@ -206,7 +238,7 @@ final class RecordCheckIn
         $ids = CheckIn::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('admission_id', $admissionId)
-            ->where('result', CheckInResult::Accepted)
+            ->standing()
             ->where('direction', 'in')
             ->pluck('event_day_id')
             ->all();
@@ -218,7 +250,7 @@ final class RecordCheckIn
     }
 
     /**
-     * @param  list<array{key: string, outcome: string}>  $conditionsChecked
+     * @param  list<array{key: string, outcome: string, source?: 'type'|'event'}>  $conditionsChecked
      */
     private function accept(
         Admission $admission,
@@ -232,6 +264,8 @@ final class RecordCheckIn
         string $direction,
         array $conditionsChecked,
         ?string $actorUserId,
+        ?string $operatorUserId,
+        ?string $operatorLabel,
     ): CheckIn {
         $checkIn = $this->record(
             brandId: $brandId,
@@ -246,6 +280,8 @@ final class RecordCheckIn
             result: CheckInResult::Accepted,
             reason: null,
             actorUserId: $actorUserId,
+            operatorUserId: $operatorUserId,
+            operatorLabel: $operatorLabel,
             conditionsChecked: $conditionsChecked === [] ? null : $conditionsChecked,
         );
 
@@ -272,14 +308,14 @@ final class RecordCheckIn
             checkpointId: $checkpoint?->id,
             direction: $direction,
             scannedAt: $scannedAt->toIso8601String(),
-            conditionsChecked: $conditionsChecked,
+            conditionsChecked: $this->typeAnswers($conditionsChecked),
         ));
 
         return $checkIn;
     }
 
     /**
-     * @param  list<array{key: string, outcome: string}>|null  $conditionsChecked
+     * @param  list<array{key: string, outcome: string, source?: 'type'|'event'}>|null  $conditionsChecked
      */
     private function record(
         string $brandId,
@@ -294,6 +330,8 @@ final class RecordCheckIn
         CheckInResult $result,
         ?CheckInRejectionReason $reason,
         ?string $actorUserId,
+        ?string $operatorUserId,
+        ?string $operatorLabel,
         ?array $conditionsChecked,
     ): CheckIn {
         $checkIn = new CheckIn([
@@ -309,6 +347,8 @@ final class RecordCheckIn
             'synced_at' => now(),
             'client_scan_id' => $clientScanId,
             'actor_user_id' => $actorUserId,
+            'operator_user_id' => $operatorUserId,
+            'operator_label' => $operatorLabel,
             'conditions_checked' => $conditionsChecked,
         ]);
         // brand_id from the payload, not ambient context (ADR-0010).

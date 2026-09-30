@@ -1,6 +1,15 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
-import { REJECTION, checkedInKey, dayCovering, evaluateScan } from './evaluate';
+import {
+    REJECTION,
+    applyPresenceEntry,
+    checkedInKey,
+    dayCovering,
+    dayIdAt,
+    evaluateScan,
+    forgetLocalAccept,
+    rememberLocalAccept,
+} from './evaluate';
 import type { LocalState } from './evaluate';
 import { kidOf, verifyToken } from './token';
 import type { AdmissionTokenPayload, SigningKey } from './token';
@@ -285,9 +294,211 @@ describe('helpers', () => {
         expect(dayCovering(days, new Date('2026-08-14T10:00:00'))).toBeNull();
     });
 
+    it('names the day a moment falls on, or null outside every day', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+            { day_id: 'd2', date: '2026-08-13', sequence: 2, label: null },
+        ];
+
+        expect(dayIdAt(days, NOW)).toBe('d1');
+        expect(dayIdAt(days, new Date('2026-08-14T10:00:00'))).toBeNull();
+    });
+
     it('keys checked-in state per day only under once_per_day', () => {
         expect(checkedInKey('a', 'once_per_day', 'd1')).toBe('a:d1');
         expect(checkedInKey('a', 'once_only', 'd1')).toBe('a');
         expect(checkedInKey('a', 'unlimited', null)).toBe('a');
+    });
+});
+
+describe('direction', () => {
+    it('lets an OUT scan through a once_only re-entry block, as RecordCheckIn does', () => {
+        const { token, key } = mintToken({});
+        const inside = state({
+            keys: [key],
+            reentryPolicy: 'once_only',
+            checkedIn: new Set(['01ADMISSION']),
+        });
+
+        expect(evaluateScan(token, inside, NOW, 'in')).toMatchObject({
+            accepted: false,
+            reason: REJECTION.ReentryNotPermitted,
+        });
+        expect(evaluateScan(token, inside, NOW, 'out')).toEqual({
+            accepted: true,
+            admissionId: '01ADMISSION',
+            dayId: null,
+        });
+    });
+
+    describe('every refusal that is not re-entry still applies on the way out', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+            { day_id: 'd2', date: '2026-08-13', sequence: 2, label: null },
+        ];
+
+        it('an expired token', () => {
+            const { token, key } = mintToken({ exp: 1_700_000_100 });
+
+            expect(
+                evaluateScan(token, state({ keys: [key] }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.TokenExpired,
+            });
+        });
+
+        it('a token of another event', () => {
+            const { token, key } = mintToken({ evt: '01ELSEWHERE' });
+
+            expect(
+                evaluateScan(token, state({ keys: [key] }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.WrongEvent,
+            });
+        });
+
+        it('a day-scoped token on a day it does not cover', () => {
+            const { token, key } = mintToken({ days: ['d2'] });
+
+            expect(
+                evaluateScan(token, state({ keys: [key], days }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.NotValidOnThisDay,
+            });
+        });
+
+        it('a moment outside every event day', () => {
+            const { token, key } = mintToken({});
+
+            expect(
+                evaluateScan(
+                    token,
+                    state({ keys: [key], days }),
+                    new Date('2026-08-20T12:00:00'),
+                    'out',
+                ),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.OutsideEventDay,
+            });
+        });
+
+        it('a forged token', () => {
+            const { key } = mintToken({});
+
+            expect(
+                evaluateScan(
+                    'KVX1.testkid.bogus.bogus',
+                    state({ keys: [key] }),
+                    NOW,
+                    'out',
+                ),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.InvalidSignature,
+            });
+        });
+    });
+
+    it('lets an OUT scan through a once_per_day block that refuses the same IN scan', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+        ];
+        const { token, key } = mintToken({});
+        const inside = state({
+            keys: [key],
+            days,
+            reentryPolicy: 'once_per_day',
+            checkedIn: new Set(['01ADMISSION:d1']),
+        });
+
+        expect(evaluateScan(token, inside, NOW, 'in')).toMatchObject({
+            accepted: false,
+            reason: REJECTION.ReentryNotPermitted,
+        });
+        expect(evaluateScan(token, inside, NOW, 'out')).toEqual({
+            accepted: true,
+            admissionId: '01ADMISSION',
+            dayId: 'd1',
+        });
+    });
+
+    it('still refuses a revoked admission on the way out', () => {
+        const { token, key } = mintToken({});
+
+        expect(
+            evaluateScan(
+                token,
+                state({ keys: [key], revoked: new Set(['01ADMISSION']) }),
+                NOW,
+                'out',
+            ),
+        ).toMatchObject({
+            accepted: false,
+            reason: REJECTION.AdmissionNotValid,
+        });
+    });
+});
+
+describe('presence entries from the delta', () => {
+    it('adds on checked_in and drops on check_in_cancelled', () => {
+        const set = new Set<string>();
+
+        applyPresenceEntry(set, { admission_id: 'A', kind: 'checked_in' });
+        expect(set.has('A')).toBe(true);
+
+        applyPresenceEntry(set, {
+            admission_id: 'A',
+            kind: 'check_in_cancelled',
+        });
+        expect(set.has('A')).toBe(false);
+    });
+
+    it('keeps the entry when a later checked_in follows in the same batch', () => {
+        const set = new Set<string>();
+
+        for (const kind of ['checked_in', 'check_in_cancelled', 'checked_in']) {
+            applyPresenceEntry(set, { admission_id: 'A', kind });
+        }
+
+        expect(set.has('A')).toBe(true);
+    });
+
+    it("drops the day-scoped keys of that admission and nobody else's", () => {
+        const set = new Set(['A', 'A:day1', 'A:day2', 'AB', 'B:day1']);
+
+        applyPresenceEntry(set, {
+            admission_id: 'A',
+            kind: 'check_in_cancelled',
+        });
+
+        // Derivation: `A`, `A:day1`, `A:day2` go; `AB` merely starts with the same letter, `B:day1` is another admission.
+        expect([...set].sort()).toEqual(['AB', 'B:day1']);
+    });
+
+    it('ignores kinds it does not own', () => {
+        const set = new Set(['A']);
+
+        applyPresenceEntry(set, { admission_id: 'A', kind: 'revoked' });
+
+        expect(set.has('A')).toBe(true);
+    });
+});
+
+describe('local accepts and undo', () => {
+    it('forgets and re-remembers the key the evaluation looks up', () => {
+        const set = new Set<string>();
+
+        rememberLocalAccept(set, 'A', 'once_per_day', 'day1');
+        expect([...set]).toEqual(['A:day1']);
+
+        forgetLocalAccept(set, 'A', 'once_per_day', 'day1');
+        expect(set.size).toBe(0);
+
+        rememberLocalAccept(set, 'A', 'once_only', 'day1');
+        expect([...set]).toEqual(['A']);
     });
 });

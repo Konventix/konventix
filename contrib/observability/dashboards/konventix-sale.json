@@ -2842,13 +2842,122 @@
       "id": 56
     },
     {
-      "id": 57,
+      "type": "stat",
+      "title": "Check-ins cancelled",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 144
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_check_ins_cancelled_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Door check-ins undone within five minutes (#328). A cluster at one gate is a scanner reading the wrong thing or staff scanning twice; not paged.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 57
+    },
+    {
+      "type": "timeseries",
+      "title": "Cancelled check-ins per hour",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 4,
+        "y": 144
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand) (increase(konventix_admission_check_ins_cancelled_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 58
+    },
+    {
+      "id": 59,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 144,
+        "y": 152,
         "w": 24,
         "h": 1
       },
@@ -2861,7 +2970,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 145
+        "y": 153
       },
       "targets": [
         {
@@ -2907,7 +3016,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 58
+      "id": 60
     },
     {
       "type": "stat",
@@ -2916,7 +3025,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 145
+        "y": 153
       },
       "targets": [
         {
@@ -2961,7 +3070,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 59
+      "id": 61
     },
     {
       "type": "stat",
@@ -2970,7 +3079,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 145
+        "y": 153
       },
       "targets": [
         {
@@ -3016,7 +3125,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 60
+      "id": 62
     },
     {
       "type": "timeseries",
@@ -3025,7 +3134,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 145
+        "y": 153
       },
       "targets": [
         {
@@ -3080,7 +3189,7 @@
           "sort": "desc"
         }
       },
-      "id": 61
+      "id": 63
     },
     {
       "type": "timeseries",
@@ -3089,7 +3198,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 153
+        "y": 161
       },
       "targets": [
         {
@@ -3134,7 +3243,7 @@
           "sort": "desc"
         }
       },
-      "id": 62
+      "id": 64
     }
   ]
 }

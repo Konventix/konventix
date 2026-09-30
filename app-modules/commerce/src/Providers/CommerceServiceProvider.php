@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionCheckInCancelled;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
@@ -55,6 +56,7 @@ use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
+use Konventix\Commerce\Listeners\UnprojectCheckInOnAdmissionCheckInCancelled;
 use Konventix\Commerce\Metrics\CommerceGauges;
 use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Cart;
@@ -280,6 +282,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // Admission's tables, so this projection is the *only* way the refund
         // guard can know a registration was used.
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
+        Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
 
         // ADR-0048: a paid order gets its Rechnung the moment it is paid —
         // card-paid registrations and every cart order got no document

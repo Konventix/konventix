@@ -6,6 +6,70 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
+      tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
+      IndexedDB, wipe on 401; `admission.entrance-desk` gained
+      `manage-checkpoints` and `view-check-in-log` (run `permissions:sync`).
+- [x] Entrance PWA slice 2 (#328): camera scanning, verdict overlay, IN/OUT,
+      "rejected afterwards" list, scan queue reading `results[]`.
+- [x] Entrance PWA slice 3 (#328): name tag, event-wide door checks and the
+      console Check-in tab. `Support\{OwedEventChecks,OwedChecks,EventCrew,
+      OperatorAttribution,BuildAttendeePage}`, `Actions\{SaveEventDoorChecks,
+      ResolveScannedAdmission}`. Door checks (`first_entry` / `every_entry`) are
+      edited on the Einlass page, travel in the delta as `door_checks`, and the
+      door asks them at the scan; an event answer is stored on
+      `conditions_checked` with `source: event` (ticket-type answers stay
+      `type`). The crew list (`crew` in the delta, same event and brand only)
+      feeds the name tag: a crew member or free text of at most 60 code
+      points, sent as `operator_user_id` / `operator_label` and resolved by
+      `OperatorAttribution`, which drops an id that is not crew of the event
+      (label included). The GDPR handler exports `operated_check_ins` and
+      erasure nulls both operator columns. The console Check-in tab is the
+      fallback desk (USB scanner or camera, event checks in the dialog).
+      The door precache guard (`npm run entrance:precache-check`, run in the
+      MR pipeline's test job after `build:ssr`, patterns in
+      `resources/js/entrance/precache.json` which `vite.config.ts` hands to
+      workbox) fails when a chunk Rollup splits off is not precached: the
+      offline cold start would break silently otherwise.
+      Deferred: undo (Slice 5), search (Slice 4), Log tab (Slice 5); event
+      door checks are not audited (only the list changes; add an
+      `EventDoorChecksChanged` auditable event if the operator wants a trail);
+      the ticket-type label on the verdict is still `null`.
+- [x] Entrance PWA slice 4 (#328): search endpoint, `CheckInFromDevice`,
+      search sheet online and offline, ADR-0033 amendment.
+- [x] Entrance PWA slice 5 (#328): undo and the Log tab. `Actions\CancelCheckIn`
+      (+ `SynchronizeCancellationBatch`, `POST /api/entrance/cancellations`,
+      max 500): same device only, five minutes judged on the two device
+      timestamps, idempotent per `client_cancel_id`, refusal reasons
+      `not_found`, `other_device`, `too_late`, `not_accepted`,
+      `already_cancelled`. The row stays, marked (`cancelled_at` and the
+      cancelling device and operator); `CheckIn::standing()` is what every
+      "in" reader uses. `check_in_cancelled` goes into the delta only when the
+      admission has no standing `in` row left. `AdmissionCheckInCancelled`
+      (`$remainsCheckedIn`) makes Admission recompute presence and Commerce and
+      Competition undo their projections. Door: undo strip (the newest check-in
+      of this device), an unsynced scan is dropped locally, a refused undo
+      lands in "rejected afterwards". Console: Einlass > Log with the
+      "All results / Rejected only / Cancelled only" filter, cancelled rows
+      marked, and a removed door check shown as "Removed check (key)". Runbook:
+      `docs/runbook-acceptance.md` section 5b.
+- [ ] Registration's `RecordDoorVerification` keeps a cancelled scan's document
+      answers (decision 2026-09-30, T-8: a refusal or confirmation revokes and
+      restores nothing).
+- [ ] `first_admitted_at` of a re-admitted person keeps the earlier instant
+      after an undo and a rescan.
+- [ ] Once-per-day policy: the delta's `check_in_cancelled` is event-wide, so
+      other devices keep a day-scoped local accept until their next full sync.
+- [ ] Commerce's `first_checked_in_at` keeps a cancelled earliest scan's time
+      when another scan of the admission remains (Task 5.4 review).
+- [ ] Search terms reach the ingress access logs (`GET /api/entrance/search?q=`):
+      operator decision pending, see `docs/operations.md`.
+- [ ] Record of processing activities and privacy notice: door search over
+      attendee names, and crew names stored on devices for the name tag.
+- [ ] Latent, entrance: the admission token nonce can rotate twice within one
+      second (same-second rotation); `SynchronizeScanBatch` has a `scanned_at`
+      offset quirk; a `once_only` guest is shown as valid in the door search.
+
 - [x] The attendee list (#329, Task 4). `GET /admin/events/{event}/attendees`
       (`admin.events.attendees.index`, `AttendeeListController`,
       `Queries\AttendeeListQuery`, page `admin/attendees/Index`): one row per
@@ -470,5 +534,11 @@
       chain: it fills `buyer_user_id` on admissions that predate that
       column and is (and must remain) the sole listener on
       `RegistrationOwnershipAnnounced`.
+- [ ] Door undo follow-up (#328): a cancel whose scan was sent but not yet
+      answered is held back. If the answer was lost, then the guest is undone
+      and rescanned before the next flush, the rescan can be refused under
+      `once_only` while the old row still stands and the guest ends up
+      recorded as never admitted. Needs either sending the cancel with the
+      retried scan or resolving the lost answer first.
 
 <!-- Move completed items here with the PR that finished them. -->

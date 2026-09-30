@@ -20,7 +20,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * The event is never part of the payload: it is the ticket's own, read from
  * the admission the route names. Which keys may be answered is the ticket's
- * to say, so `ensureAnswersOwed()` checks them against `OwedDoorChecks`
+ * to say, so `ensureAnswersOwed()` checks them against `OwedChecks`
+ * (the ticket's own door checks and the event-wide ones; the client never
+ * sends a source)
  * once the ticket is found and scoped; `CheckInFromConsole` then checks the
  * same thing again under its lock, and a check left unanswered is its
  * refusal.

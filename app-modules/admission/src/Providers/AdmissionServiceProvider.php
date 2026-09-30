@@ -18,6 +18,7 @@ use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionCheckInCancelled;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionRevoked;
@@ -37,6 +38,7 @@ use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
 use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
+use Konventix\Admission\Listeners\Metrics\RecordCheckInCancelledMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordConsoleCheckInMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
@@ -46,12 +48,14 @@ use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
+use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckInCancelled;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
+use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
@@ -171,11 +175,31 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      * Admission's own counter rather than the one every unnamed throttle
      * shares; keyed on the account, as Competition's `competition-participant`
      * is, because every route on it is `auth`.
+     *
+     * The door's name search (entrance PWA design §5.5) has its own budget:
+     * thirty a minute per device, a person typing rather than a script
+     * walking the alphabet. Both entrance limiters are keyed on the hash of
+     * the bearer token: `throttle` runs before EnsureEntranceDevice, so the
+     * device is not resolved yet. That is still exactly one bucket per paired
+     * device, an unauthenticated request hashes to a bucket of its own and
+     * cannot spend another device's budget, and the middleware refuses it
+     * afterwards.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for('admission-console-check-in', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('admission-console-check-in:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        RateLimiter::for('admission-entrance-search', fn (Request $request): Limit => Limit::perMinute(30)
+            ->by('admission-entrance-search:'.$this->entranceTokenKey($request)));
+
+        RateLimiter::for('admission-entrance-check-in', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by('admission-entrance-check-in:'.$this->entranceTokenKey($request)));
+    }
+
+    private function entranceTokenKey(Request $request): string
+    {
+        return 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
     }
 
     /**
@@ -206,6 +230,8 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 'admission.entrance-desk',
                 'Einlass',
                 Permission::CheckInAttendees,
+                Permission::ManageCheckpoints,
+                Permission::ViewCheckInLog,
             ),
         ];
     }
@@ -334,6 +360,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             ProjectPresenceOnAdmissionCheckedIn::class,
         );
 
+        Event::listen(
+            AdmissionCheckInCancelled::class,
+            ProjectPresenceOnAdmissionCheckInCancelled::class,
+        );
+
         // D-HUB-01, design §4.2: access ends with the event or with the
         // ticket. A closed event empties every row of it; a revoked
         // admission ends only its holder's — or hands the row to another
@@ -349,8 +380,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
         // ADR-0059, #329: check-ins written from the operator console, by
         // outcome. The audit entry off the same event is Compliance's own
-        // wildcard subscriber (ConsoleCheckInRecorded is an AuditableEvent).
+        // wildcard subscriber (ConsoleCheckInRecorded and, for the #328 undo,
+        // AdmissionCheckInCancelled are AuditableEvents).
         Event::listen(ConsoleCheckInRecorded::class, RecordConsoleCheckInMetrics::class);
+        Event::listen(AdmissionCheckInCancelled::class, RecordCheckInCancelledMetrics::class);
 
         // Admission's own metric (ADR-0059, design doc §9): the one
         // rejection reason among CheckInRejected's nine that answers

@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
+use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
@@ -359,4 +362,103 @@ function attendeeTicketUrl(Operator $operator, string $admissionId, ?string $act
     $url = "http://{$operator->admin_host}/admin/tickets/{$admissionId}";
 
     return $action === null ? $url : "{$url}/{$action}";
+}
+
+/**
+ * A console account for the Einlass page (entrance PWA design §4): holds the
+ * given capabilities on an operator-scoped role, on the host
+ * `admin.entrance.test` unless another is passed. A thin wrapper over
+ * `attendeeConsoleOperator()` with the slice's usual capability set.
+ *
+ * @param  list<string>  $capabilities
+ * @return array{0: Operator, 1: User}
+ */
+function entranceConsole(
+    Brand $brand,
+    array $capabilities = ['platform.access-admin', 'admission.manage-checkpoints'],
+    ?Operator $operator = null,
+    string $host = 'admin.entrance.test',
+): array {
+    return attendeeConsoleOperator($brand, $capabilities, $operator, $host);
+}
+
+/**
+ * A URL of the Einlass page on the operator's admin host: the page itself, or
+ * with `$tab` one of its tab slugs (`devices`, `checkpoints`, …) or a path
+ * below one. The host goes in the URL (.ai/rules/tests.md).
+ */
+function entranceConsoleUrl(Operator $operator, string $eventId, string $tab = ''): string
+{
+    $url = "http://{$operator->admin_host}/admin/events/{$eventId}/entrance";
+
+    return $tab === '' ? $url : "{$url}/{$tab}";
+}
+
+/**
+ * An assigned ticket for the door-search tests: a holder with the given
+ * display name (and handle) projected as `admission_people`, plus any
+ * admission overrides (`id` is honoured — factories are unguarded).
+ */
+function entranceSearchTicket(string $eventId, string $displayName, ?string $username = null, array $overrides = []): Admission
+{
+    $person = ticketPerson([
+        'display_name' => $displayName,
+        'username' => $username ?? Str::slug($displayName).'-'.strtolower(Str::random(4)),
+    ]);
+
+    return Admission::factory()->assigned($person->id)->create(array_merge(['event_id' => $eventId], $overrides));
+}
+
+/**
+ * Moves an admission to another brand without going through BelongsToBrand's
+ * creating hook (which stamps the ambient brand).
+ */
+function entranceSearchMoveToBrand(Admission $admission, Brand $brand): void
+{
+    DB::table('admissions')->where('id', $admission->id)->update(['brand_id' => $brand->id]);
+}
+
+/**
+ * @param  list<EntranceSearchResultData>  $results
+ * @return list<string>
+ */
+function entranceSearchIds(array $results): array
+{
+    return array_map(static fn ($result): string => $result->admissionId, $results);
+}
+
+/**
+ * A check-in row as a device would have written it, without going through the
+ * core (the tests below pin timing, so the instant is the caller's). The
+ * checkpoint and device come from an `entranceTestLane()`.
+ *
+ * @param  array{device: EntranceDevice, checkpoint: Checkpoint, token: string, eventId: string}  $lane
+ * @param  array<string, mixed>  $overrides
+ */
+function cancelTestCheckIn(array $lane, Admission $admission, string $at, string $direction = 'in', array $overrides = []): CheckIn
+{
+    return CheckIn::factory()->create(array_merge([
+        'admission_id' => $admission->id,
+        'registration_id' => $admission->registration_id,
+        'checkpoint_id' => $lane['checkpoint']->id,
+        'device_id' => $lane['device']->id,
+        'direction' => $direction,
+        'scanned_at' => CarbonImmutable::parse($at)->utc(),
+        'client_scan_id' => (string) Str::uuid(),
+    ], $overrides));
+}
+
+/**
+ * One item of a cancellation batch for `$checkIn`.
+ *
+ * @param  array<string, mixed>  $extra
+ * @return array{client_cancel_id: string, client_scan_id: string, requested_at: string, operator_user_id?: ?string, operator_label?: ?string}
+ */
+function cancelTestItem(CheckIn $checkIn, string $requestedAt, array $extra = []): array
+{
+    return array_merge([
+        'client_cancel_id' => (string) Str::uuid(),
+        'client_scan_id' => $checkIn->client_scan_id,
+        'requested_at' => $requestedAt,
+    ], $extra);
 }

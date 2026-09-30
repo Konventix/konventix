@@ -138,7 +138,9 @@ union all select 'brand memberships', count(*)::text from brand_memberships
 union all select 'brand admins',      count(*)::text from model_has_roles mr
            join roles r on r.id=mr.role_id where r.default_key='platform.brand-admin'
 union all select 'person projections', count(*)::text from admission_people
-union all select 'state != active',    count(*)::text from users where state <> 'active';"
+union all select 'state != active',    count(*)::text from users where state <> 'active'
+union all select 'steam linked != registered', count(*)::text from social_identities s
+           join users u on u.id=s.user_id where s.linked_at <> u.created_at;"
 ```
 
 | Prüfung | Sollwert | Warum |
@@ -152,6 +154,7 @@ union all select 'state != active',    count(*)::text from users where state <> 
 | brand admins | 17 | Login seit 30.10.2025 (SX30) |
 | person projections | 253 | `UserRegistered` ist bei jedem angekommen |
 | state != active | 0 | in Eventula ist niemand gesperrt |
+| steam linked != registered | 0 | Eventula kennt kein Verknüpfungsdatum; `linked_at` = Registrierung |
 
 Ein importiertes Konto ohne `brand_memberships`-Zeile für die Brand, in die
 es importiert wurde, bekommt keine Passwort-Reset-Mail — `AuthMailer` findet
@@ -173,6 +176,22 @@ python3 verify-users.py "$WORK/work/users.ndjson" "$WORK/kx-users.tsv"
 
 Erwartet: `verglichen: 253 Konten, Abweichungen: 0`. Jede Abweichung ist zu
 erklären, sonst gilt C12 (Abbruch).
+
+### 1.4a Read-Models der Konten nachziehen
+
+`apply-users.php` feuert nur `UserRegistered`. Community-Profile („Mitglied
+seit"), Competitions verknüpfte Konten und weitere Read-Models kennen die
+Konten erst nach den Backfills aus `docs/operations.md` (beide idempotent):
+
+```bash
+kx exec $POD -c web -- php artisan identity:replay-profiles
+kx exec $POD -c web -- php artisan identity:announce-social-identities
+psq -c "select count(*), min(member_since) from community_members;"
+```
+
+Erwartet: `Replayed 254 account profile(s)`, `Announced 143 linked
+identity(ies)`, `community_members` = 254 mit `min` = 2021-12-14 (Eventulas
+ältestes Konto — `member_since` kommt aus `first_seen_at`).
 
 ### 1.5 Zustimmungen
 
@@ -255,7 +274,7 @@ psq -c "select capture_context, count(*) from consents group by 1;"
   über einen Widerruf.** 1.5 schreibt nur, was die Brand heute verlangt, und
   wer einer Version schon zugestimmt oder sie widerrufen hat, bleibt unberührt.
 
-## Schritt 2 — Events und Registrierungsarten
+## Schritt 2 — Events, Registrierungsarten und Ort
 
 ### 2.1 §19-Schalter des Betreibers prüfen
 
@@ -284,7 +303,29 @@ Finanzamt, keine Eigenschaft der Brand (ADR-0030).
 python3 extract-events.py > "$WORK/work/events.ndjson"
 ```
 
-Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt`.
+Erwartet: `6 Events, 64 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 7 Crew/Freiticket angelegt, 1 Ort(e)`.
+
+Zwei Sonderfälle, beide Entscheidungen vom 30.09.2026 und im Skript als
+Eventula-Ids festgehalten:
+
+- **„10er Reihe" kommt nicht mit** (`SKIP_TYPES`: 55, 56 in SX30, 62, 67 in
+  SX31). Sie gab sechs Personen Einlass und zehn Plätze, vier davon für
+  Ausrüstung — das bildet Konventix noch nicht ab, und verkauft wurde keine
+  (0 Tickets). Hätte eine doch ein Ticket, bricht der Auszug ab.
+- **„+1 Tisch" kommt ohne Einlass** (`EXTRA_SEAT_TYPES`: 5, 15, 24, 37, 51,
+  68). Es ist ein Zusatzplatz („additional seat") aus derselben Kategorie wie
+  die Personenplätze — die Person mit eigenem Ticket belegt zwei Tische, der
+  Stuhl am zweiten bleibt leer; mit dem üblichen Admission-Grant entstünde je Kauf ein
+  zweiter Teilnehmer (65 Käufe über alle Events). Die Art bekommt eine leere
+  Grant-Liste; den Platz-Grant setzt 2.5.
+- **„Crew" und „Freiticket" entstehen neu** (`SYNTHETIC_TYPES`). Eventula führt
+  Crew- und Freitickets ohne Ticketart und ohne Kauf (`staff`/`free` am
+  Ticket, 35 Stück, 32 nicht widerrufen). Je Event mit solchen Tickets legt der
+  Auszug eine Art zu 0 Euro mit Einlass an: Crew in SX26 (14) und SX30 (9),
+  Freiticket in SX26 (2), SX27 (3), SX28 (1), SX29 (1), SX30 (2). Ihre
+  Zuordnung in `map/events.tsv` heißt `staff:<Event-Id>` bzw.
+  `free:<Event-Id>`; der Verkaufsschritt legt für diese Tickets eine Anmeldung,
+  aber keine Bestellung an.
 
 Migriert werden die Events 2, 3, 4, 6, 7 (SX26–SX30) und 9 (SX31). **Nicht**
 dabei: 1 (`INTERNAL TESTING - NO BUY!!!`), 5 (`Attendee-Mülltonne`) und
@@ -297,6 +338,14 @@ die erste, es entstünde eine Ticketart zu wenig, und im Verkaufsschritt hingen
 sechs Tickets am falschen Preis. Der erste Träger des Namens behält ihn, jeder
 weitere bekommt seinen Preis angehängt: `Standard (20.00 EUR)`.
 
+Zum Ort: Eventula hat genau einen (`event_venues` 1, „Mensa Hochschule
+Stralsund"), alle Events hängen daran, Bilder gibt es keine. Der Auszug hängt
+ihn jedem Event an. Eventulas Slug `venuenamehere-9` ist ein Rest der Vorlage;
+der Konventix-Slug `mensa-hochschule-stralsund` steht in `VENUE_SLUGS` und ist
+eine Entscheidung. `address_street` wird Adresszeile 1, `address_1`/`address_2`
+Zeile 2, das Land `Germany` wird `DE`. Ein Ort ohne Slug oder ein Land ohne
+ISO-Code bricht den Auszug ab.
+
 ### 2.3 Events anlegen
 
 ```bash
@@ -305,12 +354,19 @@ kx cp apply-events.php            $POD:/tmp/apply-events.php -c web
 kx exec $POD -c web -- php artisan tinker /tmp/apply-events.php \
   > "$WORK/map/events.raw" 2> "$WORK/map/events.err"
 
-grep -E '^(event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
+grep -E '^(venue|event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
 cat "$WORK/map/events.err"
 ```
 
 Erwartet auf einer leeren Instanz:
-`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden)`.
+`6 Events angelegt (0 vorhanden), 64 Ticketarten angelegt (0 vorhanden),
+1 Orte angelegt (0 vorhanden), 6 Ortszuweisungen`. Ein zweiter Lauf meldet
+`0 Orte angelegt (1 vorhanden), 0 Ortszuweisungen`.
+
+Den Ort legt `CreateVenue` an und weist ihn per `AssignVenue` als primären Ort
+zu — dieselben Actions wie die Konsole, also mit `VenueCreated` und
+`VenueAssigned`. Koordinaten, Zugang, Anfahrt, Parken und Bilder kennt Eventula
+nicht; sie werden nach dem Import in der Konsole ergänzt.
 
 `map/events.tsv` hält beide Zuordnungen — `event` und `type`, je mit
 Eventula-Id und ULID. **Die Typ-Zeilen sind die Eingabe des
@@ -327,29 +383,62 @@ sichtbar oder verkäuflich, bevor 2.5 gelaufen ist.
 ### 2.4 Gegenprüfung
 
 ```bash
-psq -At -F$'\t' -c "select slug, state, starts_at, ends_at from events order by slug;" \
-  > "$WORK/kx-events.tsv"
 psq -At -F$'\t' -c "
-select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
+select e.slug, e.state, e.starts_at, e.ends_at, coalesce(v.slug,'')
+  from events e
+  left join event_venues ev on ev.event_id=e.id and ev.is_primary
+  left join venues v on v.id=ev.venue_id
+ order by e.slug;" > "$WORK/kx-events.tsv"
+psq -At -F$'\t' -c "
+select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement,
+       (select count(*) from json_array_elements(rt.grants::json) g where g->>'kind'='admission')
   from registration_types rt join events e on e.id=rt.event_id
  order by e.slug, rt.name;" > "$WORK/kx-types.tsv"
 
 python3 verify-events.py "$WORK/work/events.ndjson" "$WORK/kx-events.tsv" "$WORK/kx-types.tsv"
 ```
 
-Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0`.
+Erwartet: `verglichen: 6 Events, 64 Ticketarten, Abweichungen: 0` — der
+Vergleich prüft auch, dass jedes Event `mensa-hochschule-stralsund` als
+primären Ort hat und nur „+1 Tisch" ohne Admission-Grant ist. Der Ort selbst:
+
+```bash
+psq -c "select slug, name, address_line1, address_line2, postal_code, city, country_code,
+               (select count(*) from event_venues ev where ev.venue_id=v.id and ev.is_primary) events
+          from venues v;"
+```
+
+Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
+`18435 Stralsund` / `DE`, `events` = 6.
 
 | Event | Zustand | Ticketarten |
 |---|---|---|
-| sxlan-26 (11/2022) | concluded | 7 |
-| sx27 (04/2023) | concluded | 5 |
-| sx28 (11/2023) | concluded | 8 |
-| sx29 (11/2024) | concluded | 14 |
+| sxlan-26 (11/2022) | concluded | 9 |
+| sx27 (04/2023) | concluded | 6 |
+| sx28 (11/2023) | concluded | 9 |
+| sx29 (11/2024) | concluded | 15 |
 | sx30 (10/2025) | concluded | 16 |
-| sx31 (11/2026) | published | 11 |
+| sx31 (11/2026) | published | 9 |
 
 `concluded` und nicht `archived`: die Teilnehmer sollen ihre Historie weiter
 sehen.
+
+### 2.4a Read-Models der Events nachziehen
+
+`apply-events.php` legt die Events per `Event::create` an, ohne die
+Ereigniskette. Die Read-Models anderer Module bleiben dann leer — sichtbar
+zuerst in der Konsole: die Registrierungsarten zeigen unter „Angeboten bei"
+die ULID statt des Eventnamens (`registration_event_summaries` leer). Der
+Backfill aus `docs/operations.md` baut sie aus dem aktuellen Stand, samt Ort
+und Lebenszyklus:
+
+```bash
+kx exec $POD -c web -- php artisan event:replay-details --with-state
+psq -c "select name, slug from registration_event_summaries order by name;"
+```
+
+Erwartet: `Re-emitted the lifecycle state of 6 event(s)` und sechs Zeilen
+SX26–SX31.
 
 ### 2.5 SX31 von Hand richtigstellen
 
@@ -359,29 +448,37 @@ Mensch in der Konsole. Bis diese Liste abgearbeitet ist, ist SX31 nicht
 verkaufsbereit:
 
 - [ ] **Sichtbarkeit** des Events von `unlisted` auf `public`.
-- [ ] **Settlement** der elf Ticketarten von `external` auf `instant` — erst
-      damit entsteht bei einem Kauf eine Konventix-Bestellung mit Rechnung.
-      Die fünf „SX30 Special"-Varianten sind Vorverkauf und ausverkauft; sie
+- [ ] **Settlement** der verkäuflichen Ticketarten von `external` auf
+      `instant` — erst damit entsteht bei einem Kauf eine Konventix-Bestellung
+      mit Rechnung. **Erst nach Schritt 3**, zusammen mit den beiden
+      Sichtbarkeiten: vorher zählten Kontingente ohne die 24 Eventula-Tickets.
+      Die vier „SX30 Special"-Varianten sind Vorverkauf und ausverkauft; sie
       müssen als Ziel existieren, aber nicht verkäuflich sein.
 - [ ] **Sichtbarkeit** der verkäuflichen Ticketarten von `link` auf `public`.
 - [ ] **Kontingente** setzen (Eventula: 160 Gesamtkapazität, `quantity` je
       Ticketart). Der Import legt keine an — ein Kontingent ist die Obergrenze
       und gehört gesetzt, nicht abgeleitet (#282).
 - [ ] **Seating-Grant** auf den Ticketarten, die einen Platz geben sollen, und
-      der Sitzplan. In Eventula hat SX31 einen Plan „Mensa" **ohne eine
+      der Sitzplan — auch auf „+1 Tisch": 1 Platz aus **derselben
+      Kategorie** wie die Personenplätze, kein Einlass. Es ist ein
+      „additional seat" (Zusatzplatz): derselbe Stuhl-und-Tisch-Platz, nur
+      nutzt die Person zwei Tische, der Stuhl am zweiten bleibt leer. Die
+      Person setzt ihn selbst, sinnvollerweise neben ihren eigenen. In Eventula hat SX31 einen Plan „Mensa" **ohne eine
       einzige Sitzzeile** — zu migrieren ist hier nichts, der Plan wird neu
       gebaut. Wichtig: der Grant muss stehen, **bevor** Anmeldungen bestätigt
       werden. Eine bereits bestätigte Anmeldung auf einer Ticketart, die den
       Grant erst danach bekommt, erhält keinen Platzanspruch, und es gibt
       keinen Nachzieh-Befehl (`docs/operations.md`, „Cutover hand-over").
 - [ ] **Verkaufsfenster** (`sales_start`/`sales_end`) gegen Eventula prüfen.
-- [ ] **Preise** gegen Eventula prüfen: 35 / 42 / 15 / 22 / 230 (SX30 Special)
-      und 45 / 52 / 20 / 27 / 290 / 15.
+- [ ] **Preise** gegen Eventula prüfen: 35 / 42 / 15 / 22 (SX30 Special)
+      und 45 / 52 / 20 / 27 / 15.
 
 ### Was Schritt 2 bewusst nicht tut
 
-- **Keine Venues.** Eventula führt `event_venues`; Konventix bekommt die
-  Events ohne Ort.
+- **Keine „10er Reihe".** Siehe 2.2; kommt eine solche Reihe wieder, braucht
+  sie eine eigene Sitzplan-Kategorie mit Selbstplatzierung.
+- **Keine Ortsdetails.** Der Ort kommt mit Name und Adresse; Koordinaten,
+  Zugang, Anfahrt, Parken und Bilder gibt es in Eventula nicht.
 - **Keine Kontingente.** Siehe 2.5.
 - **Kein Seating.** Die 394 belegten Plätze aus SX26–SX30 bleiben in Eventula;
   SX31 hat keine.
@@ -390,30 +487,132 @@ verkaufsbereit:
 
 ## Schritt 3 — Verkäufe
 
-Noch nicht gelaufen. Ab 0.10.4 trägt Konventix den Marker aus **#295**, und
-Schritt 3 schreibt jeden Eventula-Kauf in genau dieser Form:
+Erprobt am 30.09.2026 gegen Staging (Chart 0.12.1). Voraussetzung: Schritt 2
+samt 2.5 **vor** diesem Schritt — die Platz-Grants und Kontingente der SX31-Arten
+müssen stehen, denn eine bestätigte Anmeldung bekommt nachträglich keinen
+Platzanspruch, und ein Kontingent zählt nur, was nach seiner Verknüpfung
+gebucht wird.
 
-- `orders`: `legacy_source = 'eventula'`,
-  `legacy_reference = 'purchase:<Eventula-Purchase-Id>'`, `status = paid`,
-  `paid_at` = Kaufzeitpunkt in Eventula. Der Marker ist die Sperre: keine
-  Rechnungsnummer (weder über `OrderPaid` noch über `IssueInvoice`), keine
-  Erstattung, kein Eigen-Erstattungs-Eintrag, keine manuelle Zahlung — die
-  Konsole antwortet darauf mit 422 und zeigt die Herkunft an.
-- genau eine `payments`-Zeile: `status = succeeded`, `provider` aus
-  `paypal|stripe|cash`, `provider_transaction_id` = Eventula-Transaktions-Id,
-  `external_id` NULL (das hält den Pending-Lauf von `ReconcilePayments` und
-  die Mollie-/Unzer-Rückfragen fern; den Stripe-Settled-Lauf hält der Marker
-  an der Bestellung fern), `settlement_account_id` NULL,
-  `received_at` = Kaufzeitpunkt (die Konsole sortiert die Zahlungen einer
-  Bestellung danach, um den Anbieter zu zeigen).
-- Kein `OrderPaid`, nur `RegistrationConfirmed`.
+### 3.1 Was mitkommt — Entscheidungen vom 30.09.2026
 
-Die Stripe-Sandbox kennt die Produktionsvorgänge nicht, und PayPal wird nicht
-mehr direkt unterstützt. Importierte Zahlungen können nur `provider` und
-`provider_transaction_id` als Klartext tragen.
+Von 547 Tickets der sechs Events kommen **486**:
 
-Die Zuordnungen aus `map/users.tsv` und `map/events.tsv` sind dafür
-aufzubewahren.
+- **Nicht:** 60 widerrufene Tickets (58 davon hatten ein gültiges
+  Ersatzticket im selben Event), 1 unbezahlte Abendkasse (`onsite` +
+  `Pending`), Shop-Bestellungen, Einlass-Historie (`signed_in`).
+- **Mit Bestellung:** 449 bezahlte Käufe (393 PayPal, 42 Stripe, 14 Bar) mit
+  454 Tickets, 13.167,30 €. Ein Kauf mit mehreren Tickets wird eine Bestellung
+  mit einer Zeile und einer Anmeldung je Ticket.
+- **Ohne Bestellung:** 32 Crew- und Freitickets (Arten aus 2.2) und die
+  `system`-Käufe der SX30-Crew — Anmeldung mit Einlass, keine Zahlung.
+- **Person:** die Anmeldung gehört `tickets.user_id` (wem das Ticket
+  zugewiesen ist), die Bestellung `purchases.user_id` (wer bezahlt hat). In
+  Eventula ist `owner_id` der Käufer, nicht der Teilnehmer; bei zwei
+  SX30-Tickets (503, 535) fallen die beiden auseinander.
+- **Preis:** Eventula speichert keinen Kaufbetrag; bezahlt ist der Preis der
+  Art. **Zeitstempel sind UTC** (die ersten Check-ins liegen in UTC 1–2 h vor
+  Einlass) und gehen unverändert hinüber, wie `users.created_at` in Schritt 1.
+
+Jede Bestellung: `legacy_source = 'eventula'`, `legacy_reference =
+'purchase:<Eventula-Purchase-Id>'`, `status = paid`, `paid_at` = Kaufzeitpunkt,
+Steuer über den `TaxCalculator` mit dem §19-Schalter des Betreibers
+(`small_business`, 0,00 Steuer). Der Marker ist die Sperre: keine
+Rechnungsnummer, keine Erstattung, keine manuelle Zahlung — die Konsole
+antwortet darauf mit 422 und zeigt die Herkunft an. Genau eine `payments`-Zeile:
+`succeeded`, `provider` `paypal|stripe|cash`, `provider_transaction_id` =
+Eventula-Transaktions-Id (Bar: leer), `external_id` NULL (hält
+`ReconcilePayments` fern), `settlement_account_id` NULL, `received_at` =
+Kaufzeitpunkt. Die Zeilen verweisen per `settles_kind = registration` auf die
+Anmeldungen.
+
+Die Anmeldung schreibt `apply-sales.php` direkt (die Wächter von
+`SubmitRegistration` lehnen die Historie ab: Arten `link`, Verkaufsfenster
+vorbei, Pflichttexte), feuert `RegistrationSubmitted` von Hand und bestätigt
+über `ConfirmRegistration` — so entstehen Einlässe, Platzansprüche und die
+Projektionen, und für `external` keine Abrechnung. Alles wird per
+`Carbon::setTestNow` auf den Kaufzeitpunkt datiert. Kein `OrderPaid`, also
+keine Rechnung.
+
+**Keine Mail:** die beiden Mail-Listener (`MailOnRegistrationSubmitted`,
+`MailOnRegistrationConfirmed`) meldet das Skript in seinem eigenen Prozess ab;
+es bricht mit Exit 1 ab, wenn `messaging_messages` danach gewachsen ist. Vor
+einem Lauf gegen Produktion trotzdem zusätzlich die Vorbedingung oben (Queue
+`messaging` angehalten oder Mail-Driver `log`).
+
+### 3.2 Verkäufe ausziehen
+
+```bash
+MAP_DIR="$WORK/map" python3 extract-sales.py > "$WORK/work/sales.ndjson"
+```
+
+Erwartet: `449 Bestellungen mit 454 Tickets, 32 Tickets ohne Bestellung;
+ausgelassen: 1 Abendkasse unbezahlt, 60 widerrufen` und
+`je Event: 2=104, 3=53, 4=110, 6=114, 7=81, 9=24`.
+
+Der Auszug liest die ULIDs aus `map/users.tsv` und `map/events.tsv` und bricht
+ab, wenn ein Konto, eine Art oder eine Zahlungsart fehlt.
+
+### 3.3 Verkäufe anlegen
+
+Erst trocken — derselbe Lauf zweimal in einer Transaktion, die zurückgerollt
+wird (der zweite Durchgang prüft die Idempotenz). Ein Wrapper genügt:
+
+```php
+<?php // /tmp/dry-sales.php
+Illuminate\Support\Facades\DB::beginTransaction();
+try { require '/tmp/apply-sales.php'; require '/tmp/apply-sales.php'; }
+finally { Illuminate\Support\Facades\DB::rollBack(); }
+```
+
+```bash
+kx cp "$WORK/work/sales.ndjson" $POD:/tmp/sales.ndjson -c web
+kx cp apply-sales.php            $POD:/tmp/apply-sales.php -c web
+kx exec $POD -c web -- php artisan tinker /tmp/dry-sales.php   # trocken
+kx exec $POD -c web -- php artisan tinker /tmp/apply-sales.php \
+  > "$WORK/map/sales.raw" 2> "$WORK/map/sales.err"
+grep -P '^ticket\t' "$WORK/map/sales.raw" > "$WORK/map/sales.tsv"
+cat "$WORK/map/sales.err"
+```
+
+Erwartet: `449 Bestellungen angelegt (0 vorhanden), 486 Anmeldungen angelegt
+(0 vorhanden), 24 Kontingent-Einheiten, Nachrichten 0 -> 0`. Ein zweiter Lauf
+meldet `0 … angelegt (449 vorhanden)`, `(486 vorhanden)`.
+
+### 3.4 Gegenprüfung
+
+```bash
+psq -At -F$'\t' -c "select id, registration_type_id, registrant_user_id, status, payment_status
+  from registrations;" > "$WORK/kx-registrations.tsv"
+psq -At -F$'\t' -c "select o.legacy_reference, o.id, o.payer_user_id, o.status, o.total_gross,
+       coalesce(max(p.provider),''), count(p.id)
+  from orders o left join payments p on p.order_id=o.id
+ where o.legacy_source='eventula' group by o.id;" > "$WORK/kx-orders.tsv"
+
+python3 verify-sales.py "$WORK/work/sales.ndjson" "$WORK/map/sales.tsv" \
+  "$WORK/kx-registrations.tsv" "$WORK/kx-orders.tsv"
+psq -c "select name, capacity, consumed from quotas;" \
+    -c "select state, count(*) from resource_claims group by 1;" \
+    -c "select count(*) from invoices;"
+```
+
+Erwartet: `verglichen: 486 Tickets, 449 Bestellungen, Abweichungen: 0`,
+„Sitzplätze" 160/**24**, 24 `unplaced` Platzansprüche (SX31), 0 Rechnungen.
+Einlässe: 426 (486 minus 60 „+1 Tisch" ohne Einlass).
+
+### 3.5 Read-Models nachziehen
+
+```bash
+kx exec $POD -c web -- php artisan registration:announce-ownership   # 486
+kx exec $POD -c web -- php artisan registration:announce-standing    # 486
+kx exec $POD -c web -- php artisan admission:announce-ownership      # 426
+kx exec $POD -c web -- php artisan event:replay-details --with-state # 6
+```
+
+Danach SX31 freigeben (2.5, die Punkte „nach Schritt 3") und den Sitzplan
+veröffentlichen — erst dann können die 24 SX31-Teilnehmer ihre Plätze wählen.
+
+`map/*.tsv` bis zur Abnahme aufbewahren: `sales.tsv` ist die Zuordnung
+Eventula-Ticket → Anmeldung → Bestellung.
 
 ## Schritt 4 — Willkommens-Mail an alle Konten (#158, #354)
 

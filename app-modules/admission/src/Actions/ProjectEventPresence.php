@@ -16,6 +16,7 @@ use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Admission\Models\EventSummary;
@@ -49,8 +50,14 @@ final class ProjectEventPresence
 {
     public function __construct(private readonly PresenceWindow $window) {}
 
-    public function checkIn(string $brandId, string $eventId, string $admissionId, string $direction, CarbonImmutable $scannedAt): ?EventPresence
+    public function checkIn(string $brandId, string $eventId, string $admissionId, string $direction, CarbonImmutable $scannedAt, ?string $checkInId = null): ?EventPresence
     {
+        // The undo job can overtake a delayed projection of the very scan it undid;
+        // admitting from a cancelled row would override it for good.
+        if ($checkInId !== null && CheckIn::withoutBrandScope()->where('brand_id', $brandId)->whereKey($checkInId)->whereNotNull('cancelled_at')->exists()) {
+            return null;
+        }
+
         // An offline batch carries the device's own offset
         // (`SynchronizeScanBatch`), and the datetime cast writes a Carbon's
         // wall-clock digits without converting it — so anchor to UTC first
@@ -374,5 +381,88 @@ final class ProjectEventPresence
         }
 
         return $lost;
+    }
+
+    /**
+     * A door check-in was undone (D-ENT-06): put the person's standing back to
+     * what the rows that still count say. Idempotent; a redelivery finds the
+     * same rows and changes nothing.
+     *
+     * With no standing `in` left they were never let in: access ends through
+     * `endRow()` with `Cancelled` and the badge goes to `out`. Otherwise the row
+     * falls back to the newest standing state, with the window recomputed from
+     * the newest standing `in` — and if that window is already over, access
+     * ends `day_ended` at once, because the day that backs it is. A row whose
+     * access ended for another reason stays as it is.
+     */
+    public function recomputeAfterCancellation(string $brandId, string $eventId, string $admissionId, CarbonImmutable $at): ?EventPresence
+    {
+        $admission = Admission::withoutBrandScope()->where('brand_id', $brandId)->find($admissionId);
+
+        if ($admission === null || $admission->holder_user_id === null) {
+            return null;
+        }
+
+        $presence = $this->rowFor($brandId, $eventId, $admission->holder_user_id);
+
+        if ($presence === null) {
+            return null;
+        }
+
+        // A person can hold several admissions for one event; presence is theirs, not the admission's.
+        $holderAdmissions = Admission::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->where('holder_user_id', $admission->holder_user_id)
+            ->where('state', '!=', AdmissionState::Revoked)
+            ->select('id');
+
+        $standing = static fn () => CheckIn::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('admission_id', $holderAdmissions)
+            ->standing();
+
+        $latest = $standing()->orderByDesc('scanned_at')->orderByDesc('id')->first();
+        $latestIn = $standing()->where('direction', 'in')->orderByDesc('scanned_at')->orderByDesc('id')->first();
+        $firstIn = $standing()->where('direction', 'in')->orderBy('scanned_at')->orderBy('id')->first();
+
+        if ($latest === null || $latestIn === null || $firstIn === null) {
+            $this->endRow($presence, HubAccessEndReason::Cancelled, $at);
+
+            if ($presence->last_direction !== 'out') {
+                $presence->forceFill(['last_direction' => 'out', 'last_check_in_at' => $at])->save();
+            }
+
+            $this->announceDirection($presence, $eventId, $brandId, 'out', $at);
+
+            return $presence;
+        }
+
+        $profile = EntranceEventProfile::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->first();
+        $summary = EventSummary::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->first();
+        $window = $profile === null
+            ? ['ends_at' => null, 'day_label' => null]
+            : $this->window->for($profile, $summary?->timezone, CarbonImmutable::parse($latestIn->scanned_at)->utc());
+
+        $attributes = [
+            'admission_id' => (string) $latestIn->admission_id,
+            'first_admitted_at' => CarbonImmutable::parse($firstIn->scanned_at)->utc(),
+            'last_check_in_at' => CarbonImmutable::parse($latest->scanned_at)->utc(),
+            'last_direction' => $latest->direction === 'out' ? 'out' : 'in',
+        ];
+
+        if ($presence->hub_access) {
+            $attributes += ['window_ends_at' => $window['ends_at'], 'day_label' => $window['day_label']];
+        }
+
+        $presence->forceFill($attributes)->save();
+
+        if ($presence->hub_access && $window['ends_at'] !== null && $window['ends_at']->lessThanOrEqualTo($at)) {
+            $this->endRow($presence, HubAccessEndReason::DayEnded, $at);
+        }
+
+        $this->announceDirection($presence, $eventId, $brandId, $attributes['last_direction'], $at);
+
+        return $presence;
     }
 }

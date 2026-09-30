@@ -7,7 +7,6 @@ namespace Konventix\Admission\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Actions\Concerns\GuardsHolderActor;
 use Konventix\Admission\Enums\AdmissionState;
-use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
@@ -55,7 +54,7 @@ final class UnassignHolder
 
             $checkedIn = CheckIn::withoutBrandScope()
                 ->where('admission_id', $locked->id)
-                ->where('result', CheckInResult::Accepted)
+                ->standing()
                 ->exists();
 
             if ($checkedIn) {
