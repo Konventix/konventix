@@ -406,6 +406,7 @@ function submit(): void {
                     :kinds="props.options.grantKind"
                     :disabled="props.termsFrozen"
                     :error="form.errors.grants"
+                    :errors="form.errors"
                     :seating-slots="props.seatingSlots"
                 />
 
