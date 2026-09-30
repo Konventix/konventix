@@ -35,7 +35,10 @@ export function normalizeReference(input: string): string {
  * handle sigil and separators are gone.
  */
 export function isSearchable(query: string): boolean {
-    return normalizeReference(query.trim().replace(/^@+/, '')).length >= MIN_QUERY_LENGTH;
+    return (
+        normalizeReference(query.trim().replace(/^@+/, '')).length >=
+        MIN_QUERY_LENGTH
+    );
 }
 
 export type OfflineHit = {
@@ -69,13 +72,19 @@ export function matchHistory(
     const newest = new Map<string, ScanHistoryEntry>();
 
     for (const entry of history) {
-        if (entry.token === '' || !normalizeReference(entry.ticket_reference).includes(needle)) {
+        if (
+            entry.token === '' ||
+            !normalizeReference(entry.ticket_reference).includes(needle)
+        ) {
             continue;
         }
 
         const seen = newest.get(entry.admission_id);
 
-        if (seen === undefined || Date.parse(entry.scanned_at) > Date.parse(seen.scanned_at)) {
+        if (
+            seen === undefined ||
+            Date.parse(entry.scanned_at) > Date.parse(seen.scanned_at)
+        ) {
             newest.set(entry.admission_id, entry);
         }
     }
@@ -98,16 +107,23 @@ export function matchHistory(
  * overlay already renders for a scan. The reason code is the server core's
  * own, the same vocabulary `evaluateScan` produces offline.
  */
-export function verdictToDecision(verdict: Konventix.Admission.Data.EntranceVerdictData): Decision {
+export function verdictToDecision(
+    verdict: Konventix.Admission.Data.EntranceVerdictData,
+): Decision {
     if (verdict.result === 'accepted') {
-        return { accepted: true, admissionId: verdict.admissionId, dayId: verdict.dayId };
+        return {
+            accepted: true,
+            admissionId: verdict.admissionId,
+            dayId: verdict.dayId,
+        };
     }
 
     return {
         accepted: false,
         admissionId: verdict.admissionId,
         dayId: verdict.dayId,
-        reason: (verdict.reasonCode ?? 'admission_not_valid') as RejectionReason,
+        reason: (verdict.reasonCode ??
+            'admission_not_valid') as RejectionReason,
     };
 }
 
@@ -118,7 +134,9 @@ export function verdictToDecision(verdict: Konventix.Admission.Data.EntranceVerd
  * The overlay's reference comes from `ticketReference(admissionId)`, the same
  * as for a scan; the type label is the server's.
  */
-export function verdictInput(verdict: Konventix.Admission.Data.EntranceVerdictData): {
+export function verdictInput(
+    verdict: Konventix.Admission.Data.EntranceVerdictData,
+): {
     decision: Decision;
     direction: 'in' | 'out';
     checks: [];
