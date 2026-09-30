@@ -218,16 +218,20 @@ export function useScanPipeline(
                           decision.admissionId,
                       ) ?? [],
                       lists.eventChecks.value,
-                      hasKnownEntry(
-                          decision.admissionId,
-                          lists.feedEntered.value,
-                          await allHistory().catch((error) => {
-                              // Unreadable history: ask the first-entry checks again.
-                              console.error(error);
+                      // The history is only read when a first_entry check exists.
+                      lists.eventChecks.value.some(
+                          (c) => c.scope === 'first_entry',
+                      ) &&
+                          hasKnownEntry(
+                              decision.admissionId,
+                              lists.feedEntered.value,
+                              await allHistory().catch((error) => {
+                                  // Unreadable history: ask the first-entry checks again.
+                                  console.error(error);
 
-                              return [];
-                          }),
-                      ),
+                                  return [];
+                              }),
+                          ),
                   )
                 : [];
         const clientScanId = crypto.randomUUID();

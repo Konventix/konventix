@@ -4,7 +4,8 @@
 // closure in public/build/manifest.json and matches every file against
 // resources/js/entrance/precache.json, the list vite.config.ts hands to workbox.
 // Dynamic imports are left out except the lazy QR fallback and what it needs.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const ENTRY = 'resources/js/entrance/entrance-client.ts';
 const LAZY_BUT_PRECACHED = /(^|\/)fallbackDecoder\.ts$/;
@@ -73,8 +74,19 @@ export function uncovered(manifest, globPatterns) {
     );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-    const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'));
+const invokedAsScript =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+
+if (invokedAsScript) {
+    const manifestPath = process.env.PRECACHE_MANIFEST ?? 'public/build/manifest.json';
+
+    if (!existsSync(manifestPath)) {
+        console.error(`entrance precache check: ${manifestPath} is missing (run npm run build first)`);
+        process.exit(1);
+    }
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
     if (manifest[ENTRY] === undefined) {
         console.error(`entrance precache check: ${ENTRY} is not in the manifest`);

@@ -380,6 +380,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
     /** Pairs with a token from the `#pair=` fragment or the paste field. */
     async function pair(token: string): Promise<void> {
         generation.bump();
+        // A tablet that is already paired (and hydrated) keeps the old
+        // pairing's name tag, crew, checks and feed in memory otherwise: the
+        // disk wipe below does not reach them, and the required name-tag
+        // screen would be skipped.
+        resetToPairing(false);
         revokedNotice.value = false;
         unreachable.value = false;
         invalidLink.value = false;

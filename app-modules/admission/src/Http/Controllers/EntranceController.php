@@ -24,11 +24,12 @@ use Konventix\Admission\Support\OperatorAttribution;
 /**
  * The entrance API a scanner talks to (ADR-0033).
  *
- * Every response here is **PII-free by construction**. The delta carries
- * opaque admission IDs, the key set carries public keys, and the calendar
- * carries dates — none of it says anything about a person. That is not a
- * convention to remember, it is the property that lets a scanner sit
- * unattended on a folding table at a venue.
+ * No response here carries attendee data. The delta carries opaque admission
+ * IDs, the key set carries public keys, the calendar carries dates, and the
+ * delta also carries the event's crew display names (same event and brand,
+ * see the ADR-0033 amendment) so the door can offer a name tag. Nothing says
+ * anything about an attendee, which is what lets a scanner sit unattended on
+ * a folding table at a venue.
  *
  * The device supplies the brand; the request host does not. Everything scopes
  * explicitly to `$device->brand_id` through `withoutBrandScope()`, ADR-0010's
