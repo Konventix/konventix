@@ -17,6 +17,7 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Support\OperatorAttribution;
 
 /**
  * The entrance API a scanner talks to (ADR-0033).
@@ -170,9 +171,16 @@ final class EntranceController
             'scans.*.conditions_checked' => ['nullable', 'array', 'max:20'],
             'scans.*.conditions_checked.*.key' => ['required', 'string', 'max:64'],
             'scans.*.conditions_checked.*.outcome' => ['required', Rule::in(['confirmed', 'refused'])],
+            // Event-wide checks (D-ENT-05) are answered under their own key with
+            // `source: event`; an ADR-0066 answer sends no source.
+            'scans.*.conditions_checked.*.source' => ['nullable', Rule::in(['type', 'event'])],
+            // The name tag (D-ENT-02): a crew user id from the delta's crew list, or
+            // free text. The server keeps the id only for crew of this event.
+            'scans.*.operator_user_id' => ['nullable', 'ulid'],
+            'scans.*.operator_label' => ['nullable', 'string', 'max:'.OperatorAttribution::LABEL_MAX],
         ]);
 
-        /** @var list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, conditions_checked?: list<array{key: string, outcome: string}>|null}> $scans */
+        /** @var list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, operator_user_id?: string|null, operator_label?: string|null, conditions_checked?: list<array{key: string, outcome: string, source?: 'type'|'event'}>|null}> $scans */
         $scans = $validated['scans'];
 
         return response()->json($synchronize->handle($device, $checkpoint, $scans));
