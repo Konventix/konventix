@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    shouldCloseOnEscape,
     attemptFor,
     checkInFailure,
     conditionsFromAnswers,
@@ -258,5 +259,29 @@ describe('check-in by name decisions', () => {
             id: 'id2',
             direction: 'out',
         });
+    });
+});
+
+describe('shouldCloseOnEscape', () => {
+    const alone = {
+        key: 'Escape',
+        defaultPrevented: false,
+        covered: false,
+        insideOtherDialog: false,
+    };
+
+    it('closes when the sheet is open alone', () => {
+        expect(shouldCloseOnEscape(alone)).toBe(true);
+    });
+
+    it('ignores other keys, a covered sheet, a handled event and a target inside another dialog', () => {
+        expect(shouldCloseOnEscape({ ...alone, key: 'a' })).toBe(false);
+        expect(shouldCloseOnEscape({ ...alone, covered: true })).toBe(false);
+        expect(shouldCloseOnEscape({ ...alone, defaultPrevented: true })).toBe(
+            false,
+        );
+        expect(shouldCloseOnEscape({ ...alone, insideOtherDialog: true })).toBe(
+            false,
+        );
     });
 });

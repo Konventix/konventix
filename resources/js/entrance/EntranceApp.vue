@@ -177,6 +177,7 @@ onUnmounted(() => {
                 :online="syncState !== 'offline'"
                 :operator="search.operatorTag.value"
                 :history="search.searchHistory.value"
+                :covered="verdict !== null || nameTagOpen"
                 @close="search.closeSearch"
                 @verdict="search.onSearchVerdict"
                 @offline-scan="search.onOfflineScan"

@@ -249,3 +249,23 @@ export function attemptFor(
         ? current
         : { id: newId(), direction };
 }
+
+/**
+ * Whether an Escape keydown closes the search sheet. The overlays above it
+ * (verdict, name tag) handle Escape on their own section without stopping it,
+ * so the sheet reacts only when it is the topmost layer: not `covered`, the
+ * event not already handled, and its target not inside some other dialog.
+ */
+export function shouldCloseOnEscape(event: {
+    key: string;
+    defaultPrevented: boolean;
+    covered: boolean;
+    insideOtherDialog: boolean;
+}): boolean {
+    return (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.covered &&
+        !event.insideOtherDialog
+    );
+}

@@ -6,6 +6,7 @@ import {
     checkInFailure,
     conditionsFromAnswers,
     isSearchable,
+    shouldCloseOnEscape,
     latestWins,
     matchHistory,
 } from '../lib/search';
@@ -32,6 +33,8 @@ const props = defineProps<{
     online: boolean;
     operator: OperatorTag;
     history: ScanHistoryEntry[];
+    /** Something sits above the sheet (a verdict, the name tag sheet): Escape is not ours. */
+    covered: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +63,7 @@ const attempt = ref<CheckInAttempt | null>(null);
 /** The trimmed query the shown results answer; null while a search is pending or after a clear. */
 const completedFor = ref<string | null>(null);
 const field = ref<HTMLInputElement | null>(null);
+const root = ref<HTMLElement | null>(null);
 
 const guard = latestWins();
 let controller: AbortController | null = null;
@@ -283,7 +287,19 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** Document-level, so Escape closes the sheet wherever focus is inside it. */
 function onEscape(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
+    const dialog =
+        event.target instanceof Element
+            ? event.target.closest('[role="dialog"], [role="alertdialog"]')
+            : null;
+
+    if (
+        shouldCloseOnEscape({
+            key: event.key,
+            defaultPrevented: event.defaultPrevented,
+            covered: props.covered,
+            insideOtherDialog: dialog !== null && dialog !== root.value,
+        })
+    ) {
         emit('close');
     }
 }
@@ -328,6 +344,7 @@ onBeforeUnmount(() => {
 
 <template>
     <section
+        ref="root"
         class="sheet"
         role="dialog"
         aria-modal="true"
