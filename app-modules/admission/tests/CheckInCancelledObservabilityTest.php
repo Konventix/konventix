@@ -49,3 +49,15 @@ it('writes an audit entry naming the admission, the device and the crew member',
         ->and($entry->context['check_in_id'])->toBe($checkIn->id)
         ->and($entry->context['remains_checked_in'])->toBeFalse();
 });
+
+it('counts a replayed cancellation once', function (): void {
+    $slug = BrandSlugs::of($this->brand->id);
+    $checkIn = cancelTestCheckIn($this->lane, $this->admission, '2026-10-16T10:00:00+00:00');
+    $item = cancelTestItem($checkIn, '2026-10-16T10:01:00+00:00');
+
+    app(CancelCheckIn::class)->handle($this->lane['device'], $item);
+    app(CancelCheckIn::class)->handle($this->lane['device'], $item);
+
+    // Derivation: the second call replays the same client_cancel_id and returns the first answer without a new event => 1.
+    expect(cancelObservabilityRendered())->toContain('konventix_admission_check_ins_cancelled_total{brand="'.$slug.'"} 1');
+});

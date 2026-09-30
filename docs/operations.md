@@ -236,6 +236,13 @@ desk carrying the whole door shows up there as a climb against a flat door
 scan rate, which is the sign the scanners are down. The writes are
 rate-limited at 60 a minute per account.
 
+Door check-ins undone from the tablet (within five minutes, by the device that
+made them) count in `admission_check_ins_cancelled_total` by `brand`; refusals
+are not counted. The Sale dashboard charts it as "Check-ins cancelled" and
+"Cancelled check-ins per hour". It is not paged: an undo is an operator's
+correction, and a cluster at one gate is read from the panel (a scanner reading
+the wrong thing, or staff scanning twice).
+
 **Pairing a door tablet:** Einlass page, Devices, Add device; scan the QR with
 the tablet's camera app (the QR is shown once). It opens the door app, which
 stores the token in IndexedDB and removes it from the address bar. Revoking a
