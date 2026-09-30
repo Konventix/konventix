@@ -1,6 +1,8 @@
 # ADR-0073: A token API for automation, with tokens that hold roles like users
 
-**Status:** proposed (2026-09-30, decisions by the operator on 2026-09-30)
+**Status:** proposed (2026-09-30, decisions by the operator on 2026-09-30;
+corrected the same day by the design review, see
+`docs/superpowers/specs/2026-09-30-token-api-design.md`)
 
 ## Context
 
@@ -30,12 +32,17 @@ scripts.
 
 ## Decision
 
-### 1. A versioned JSON API under `/api/v1`, owned by Extensibility
+### 1. A versioned JSON API under `/v1` on its own host, owned by Extensibility
 
-- Extensibility owns the token model, the guard, the kill switch (point 5),
-  the route shell `/api/v1` on the **admin host** (ADR-0029: the console host
-  has no brand; the brand is a path segment, `/api/v1/brands/{brand}/…`) and
-  the API's documentation.
+- The API has **its own host per operator** (`operators.api_host`, set like
+  `admin_host`, not editable in the console): a host is a brand host, the
+  admin host or the API host, never two of them. The API host serves nothing
+  but `/v1`, with no session, cookies or web middleware; brand and admin
+  hosts never serve it. The brand is a path segment,
+  `https://<api_host>/v1/brands/{brand}/…`.
+- Extensibility owns the token model, the guard, the switch (point 5), the
+  middleware that resolves the API host to its operator and role scope on
+  every request, and the API's documentation.
 - **Each module contributes its own endpoints** in its own `routes/api/`
   file, calling its own Actions and returning its own Data classes (ADR-0004,
   ADR-0009). Extensibility never writes another module's tables. That is the
@@ -53,11 +60,15 @@ scripts.
 - A token is its own **principal**: an `ApiToken` model that is
   `Authenticatable` and carries roles through the same role system as users
   (ADR-0013: capability enums per module, roles as data; spatie teams per
-  brand/operator scope). Once a request is authenticated, the Gate, the
-  `ConsoleScope` resolution (#163) and every `Gate::authorize(Permission::…)`
-  in the controllers and Actions answer for the token exactly as they would
-  for a user holding the same roles. There is no second permission system
-  and no token "abilities" list beside the roles.
+  brand/operator scope). Once a request is authenticated, the `ConsoleScope`
+  resolution (#163) and every capability check answer for the token exactly
+  as they would for a user holding the same roles. There is no second
+  permission system and no token "abilities" list beside the roles.
+- **Authorization runs on the Actions.** ADR-0015's dispatcher does not
+  exist yet — the console authorizes in controllers. The API is where it is
+  built: every `/v1` controller dispatches Actions through it, the Actions
+  declare their capability, and the console migrates module by module
+  afterwards (ADR-0015 amendment).
 - **For now only operator admins issue tokens, and a token holds operator-scope
   roles.** It can be given only roles its issuer holds at the moment of
   issuing. Brand-scope tokens (a brand admin issuing a token for one brand)
@@ -88,9 +99,10 @@ scripts.
 ### 5. The API stays, and an operator setting switches it off
 
 - An operator setting **"API enabled"** (Platform's operator settings,
-  console) gates every token-authenticated route. Switched off, `/api/v1`
-  answers `503` with a stable error code and nothing else; tokens keep
-  existing and work again when it is switched back on. The door devices and
+  console) gates every token-authenticated route. Switched off, `/v1`
+  answers `403 api_disabled` to an authenticated caller (an unauthenticated
+  one gets `401`) — a refusal, not the "try again later" of a `503`; tokens
+  keep existing and work again when it is switched back on. The door devices and
   the payment webhooks are **not** behind this switch — they are not token
   API routes.
 - The setting defaults to **on**; an operator who does not use the API
@@ -132,14 +144,16 @@ so the API owns it once:
 
 - Throttled per token (Laravel rate limiter keyed on the token ULID); the
   limit is configuration, not code.
-- Stateless: no session, no cookies, no CSRF on `/api/v1` — safe under
+- Stateless: no session, no cookies, no CSRF on `/v1` — safe under
   Octane by construction (`.ai/rules`: scoped bindings for anything per
   request, including `ImportContext`).
-- Authentication through Laravel Sanctum's token guard with `ApiToken` as the
-  tokenable principal — **a new dependency, approved with this ADR**. If
-  Sanctum's model cannot carry roles cleanly, a hand-written guard of the
-  same shape is the fallback; the decision above does not depend on the
-  library.
+- Authentication through a **hand-written guard**: a hashed bearer secret
+  looked up in one indexed query, the pattern Admission's door devices
+  already use. Not Sanctum: its integer-keyed token table, its session-first
+  guard and its own token model fit a ULID principal that holds roles worse
+  than the few lines it would save.
+- Errors are RFC 9457 Problem Details; the OpenAPI description is generated
+  from the routes and Data classes (details in the design spec).
 
 ## Consequences
 
