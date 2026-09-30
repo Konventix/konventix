@@ -117,6 +117,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => stopAwake?.());
 
+defineExpose({
+    /** Lets the camera read again after a code that produced no verdict. */
+    resume: (): void => camera.value?.resume(),
+});
+
 watch(
     () => props.verdict,
     (now, before) => {

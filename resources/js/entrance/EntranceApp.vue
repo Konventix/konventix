@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { checkedInKey, evaluateScan } from './lib/evaluate';
-import type {
-    Decision,
-    EventDay,
-    LocalState,
-    ReentryPolicy,
-} from './lib/evaluate';
+import type { EventDay, LocalState, ReentryPolicy } from './lib/evaluate';
+import {
+    getSoundEnabled,
+    playFeedback,
+    setSoundEnabled,
+    unlockAudio,
+} from './lib/feedback';
 import { createGeneration } from './lib/generation';
 import {
     guardDevice,
@@ -15,42 +16,63 @@ import {
     wipeIfRejectedIsCurrent,
 } from './lib/pairing';
 import {
+    enqueue,
+    flush as queueFlush,
+    idbPort,
+    releaseOrphanedAwaiting,
+} from './lib/queue';
+import type { QueuePort } from './lib/queue';
+import {
     allConditions,
     allDeltaEntries,
-    bufferScan,
+    allRejected,
     getDeviceToken,
     getState,
-    markSynced,
+    markAllRejectedSeen,
     pendingScans,
     putConditions,
     putDeltaEntry,
+    putHistory,
     putState,
     resolveConditions,
     setDeviceToken,
     wipeAll,
 } from './lib/store';
-import type { ConditionOutcome, DoorCondition } from './lib/store';
+import type {
+    ConditionOutcome,
+    DoorCondition,
+    RejectedAfterSync,
+} from './lib/store';
 import { DeviceRejectedError, EntranceApi, isStale } from './lib/sync';
 import type { DeviceContext } from './lib/sync';
 import type { SigningKey } from './lib/token';
-import { reasonSentence } from './lib/verdict';
+import { ticketReference } from './lib/token';
+import { buildVerdict } from './lib/verdict';
+import type { Verdict } from './lib/verdict';
 import PairingScreen from './screens/PairingScreen.vue';
+import RejectedList from './screens/RejectedList.vue';
+import ScanScreen from './screens/ScanScreen.vue';
+import VerdictOverlay from './screens/VerdictOverlay.vue';
 
 /**
- * The door screen (ADR-0033).
+ * The door client's state machine (ADR-0033): owns the token, the cached feed,
+ * the sync timers and the scan pipeline, and hands everything visible to the
+ * screens.
  *
  * Three things it deliberately does NOT do:
  * - show a holder's name: the delta is PII-free by design, so the device has
- *   no name to show and must not acquire one. Since ADR-0066 it does show
- *   what this admission owes at the door — "Document check — Student ID" —
- *   which is a label beside an opaque id and still says nothing about a
- *   person (spec §11);
+ *   no name to show and must not acquire one; the verdict shows the ticket
+ *   reference, never a name. Since ADR-0066 it does show what this admission
+ *   owes at the door — "Document check — Student ID" — which is a label
+ *   beside an opaque id and still says nothing about a person (spec §11);
  * - take payment: ADR-0018 keeps door payment a Commerce point-of-sale
  *   operation that requires connectivity, on its own separately authorized
  *   screen;
  * - stop when the feed is stale: it degrades to signature-only and says so,
  *   because a closed door ruins an event.
  */
+
+type Screen = 'pairing' | 'scan';
 
 /**
  * Pairing state (entrance PWA design §6.1). The token lives in IndexedDB and
@@ -69,6 +91,12 @@ const pairFailed = ref(false);
 /** Bumped by every reset and pairing, so a pass in flight cannot write back. */
 const generation = createGeneration();
 
+const screen = computed<Screen>(() =>
+    ready.value && context.value !== null ? 'scan' : 'pairing',
+);
+const eventName = computed(() => context.value?.event.name ?? '');
+const checkpointName = computed(() => context.value?.checkpoint.name ?? '');
+
 const keys = ref<SigningKey[]>([]);
 const days = ref<EventDay[]>([]);
 const reentryPolicy = ref<ReentryPolicy>('unlimited');
@@ -79,9 +107,19 @@ const pollSeconds = ref(30);
 const staleAfterSeconds = ref(900);
 const lastSyncedAt = ref<Date | null>(null);
 const now = ref(new Date());
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
 const pendingCount = ref(0);
-const manualToken = ref('');
-const lastDecision = ref<Decision | null>(null);
+
+/** What the door shows for the scan in front of it, and the sheets over the scanner. */
+const scanDirection = ref<'in' | 'out'>('in');
+const verdict = ref<Verdict | null>(null);
+const soundOn = ref(true);
+const rejected = ref<RejectedAfterSync[]>([]);
+const rejectedOpen = ref(false);
+const syncFailed = ref(false);
+const scanScreen = ref<InstanceType<typeof ScanScreen> | null>(null);
+/** A scan is being decided and recorded: another code meanwhile is ignored. */
+let handling = false;
 
 /**
  * The document checks per admission, from the feed's `entry_conditions`
@@ -97,10 +135,23 @@ const lastDecision = ref<Decision | null>(null);
 const conditionsByAdmission = ref<Map<string, DoorCondition[]>>(new Map());
 const pendingChecks = ref<DoorCondition[]>([]);
 const pendingScanId = ref<string | null>(null);
-const pendingOutcomes = ref<Record<string, 'confirmed' | 'refused'>>({});
+const answers = ref<Record<string, 'confirmed' | 'refused'>>({});
 
 const stale = computed(() =>
     isStale(lastSyncedAt.value, staleAfterSeconds.value, now.value),
+);
+const syncState = computed<'synced' | 'signature_only' | 'offline'>(() =>
+    syncFailed.value || !online.value
+        ? 'offline'
+        : stale.value
+          ? 'signature_only'
+          : 'synced',
+);
+const rejectedUnseen = computed(
+    () => rejected.value.filter((entry) => !entry.seen).length,
+);
+const overlayOpen = computed(
+    () => verdict.value !== null || rejectedOpen.value,
 );
 
 let timer: number | undefined;
@@ -121,7 +172,22 @@ function localState(): LocalState {
     };
 }
 
+/** What is on screen for one scan and nothing of the device's stored data. */
+function resetTransient(): void {
+    verdict.value = null;
+    pendingChecks.value = [];
+    pendingScanId.value = null;
+    answers.value = {};
+    rejected.value = [];
+    rejectedOpen.value = false;
+    scanDirection.value = 'in';
+}
+
 async function hydrate(): Promise<void> {
+    // Also the path that follows another window's pairing: whatever this
+    // window had on screen belonged to the old pairing.
+    resetTransient();
+
     deviceToken.value = await getDeviceToken();
     context.value = (await getState<DeviceContext>('context')) ?? null;
     eventId.value = context.value?.event.id ?? '';
@@ -154,6 +220,10 @@ async function hydrate(): Promise<void> {
         ]),
     );
 
+    // A reload strands rows that waited for an answer that only lived in
+    // memory: let them go up as "nothing was checked".
+    await releaseOrphanedAwaiting();
+    rejected.value = await allRejected();
     pendingCount.value = (await pendingScans()).length;
 }
 
@@ -187,27 +257,25 @@ function resetToPairing(wasRevoked: boolean): void {
     cursor.value = 0;
     lastSyncedAt.value = null;
     pendingCount.value = 0;
-    lastDecision.value = null;
-    pendingChecks.value = [];
-    pendingScanId.value = null;
-    pendingOutcomes.value = {};
     unreachable.value = false;
-    manualToken.value = '';
     revokedNotice.value = wasRevoked;
+    // The in-memory half of what the wipe emptied: verdict, checks and
+    // answers, rejected list and sheet, direction (via resetTransient).
+    resetTransient();
+    syncFailed.value = false;
     // Later slices append the reset of each ref they add to the door app here
-    // (verdict, rejected list, name tag, crew, search sheet, scan history ...):
-    // nothing of the old device may survive a wipe.
+    // (name tag, crew, search sheet, scan history ...): nothing of the old
+    // device may survive a wipe.
 }
 
 /**
  * The wipe-and-show-pairing path for callers that see a rejection outside
- * `guarded()` (the flush in Task 2.11, the search sheet's `device-rejected`
- * event in Task 4.6). Pass the token the rejected request carried
- * (`DeviceRejectedError.token`). Only when it is still the stored token is
- * this device wiped, with the "revoked" notice. If another window has paired
- * a newer token since, nothing is wiped: this instance drops what it holds in
- * memory and follows the stored pairing. Later slices call this, they do not
- * duplicate it.
+ * `guarded()` (the search sheet's `device-rejected` event in Task 4.6). Pass
+ * the token the rejected request carried (`DeviceRejectedError.token`). Only
+ * when it is still the stored token is this device wiped, with the "revoked"
+ * notice. If another window has paired a newer token since, nothing is wiped:
+ * this instance drops what it holds in memory and follows the stored pairing.
+ * Later slices call this, they do not duplicate it.
  */
 const handleRevoked = async (rejectedToken: string): Promise<void> => {
     let wiped = true;
@@ -254,6 +322,12 @@ async function pair(token: string): Promise<void> {
     }
 
     await sync();
+}
+
+/** The operator's own pairing (camera or paste field): a real tap, so audio may start. */
+function onPairRequested(token: string): void {
+    unlockAudio();
+    void pair(token);
 }
 
 async function sync(): Promise<void> {
@@ -349,6 +423,7 @@ async function runSync(): Promise<void> {
         context.value = nextContext;
         eventId.value = nextContext.event.id;
         unreachable.value = false;
+        syncFailed.value = false;
 
         const persisted: Array<[string, unknown]> = [
             ['cursor', delta.next],
@@ -379,6 +454,7 @@ async function runSync(): Promise<void> {
         // Only worth saying while there is nothing else to show: a device
         // that already knows its event just carries on offline.
         unreachable.value = context.value === null;
+        syncFailed.value = true;
 
         return;
     }
@@ -390,63 +466,101 @@ async function runSync(): Promise<void> {
     await flush(client);
 }
 
-/** Uploads buffered scans. The server is authoritative; this only reports. */
+/**
+ * The queue's port, with every write that outlives a wipe switched off: a
+ * flush in flight when the device is reset must not put the old device's
+ * results back into the emptied stores.
+ */
+function livePort(gen: number): QueuePort {
+    const live = async <T,>(write: () => Promise<T>): Promise<T | undefined> =>
+        generation.isCurrent(gen) ? write() : undefined;
+
+    return {
+        ...idbPort,
+        markSynced: async (ids) =>
+            void (await live(() => idbPort.markSynced(ids))),
+        markHistorySynced: async (ids) =>
+            void (await live(() => idbPort.markHistorySynced(ids))),
+        putRejected: (entry) => live(() => idbPort.putRejected(entry)),
+    };
+}
+
+/**
+ * Uploads buffered scans. The server is authoritative; this only reports.
+ * A rejection (401) is rethrown for `guarded()`: it is a wipe, not "offline".
+ */
 async function flush(client: EntranceApi = api.value): Promise<void> {
     const gen = generation.current();
-    const buffered = await pendingScans();
-
-    if (buffered.length === 0) {
-        pendingCount.value = 0;
-
-        return;
-    }
 
     try {
-        const response = await client.submitScans(
-            buffered.map((scan) => ({
-                token: scan.token,
-                client_scan_id: scan.client_scan_id,
-                scanned_at: scan.scanned_at,
-                direction: scan.direction,
-                conditions_checked: scan.conditions_checked ?? [],
-            })),
-        );
+        const outcome = await queueFlush(client, livePort(gen));
 
         if (!generation.isCurrent(gen)) {
             return;
         }
 
-        await markSynced(
-            response.results.map((result) => result.client_scan_id),
-        );
-        pendingCount.value = (await pendingScans()).length;
+        syncFailed.value = outcome.failed;
+
+        if (outcome.rejectedAfterSync.length > 0) {
+            rejected.value = [...outcome.rejectedAfterSync, ...rejected.value];
+        }
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
             throw error;
         }
-        // Still buffered; the next pass tries again.
+
+        if (generation.isCurrent(gen)) {
+            syncFailed.value = true;
+        }
+    }
+
+    if (generation.isCurrent(gen)) {
+        pendingCount.value = (await pendingScans()).length;
     }
 }
 
 /**
  * Decides locally, records locally, uploads later. The decision shown to door
- * staff is never delayed on the network.
+ * staff is never delayed on the network. Every code either becomes a verdict
+ * or hands the camera back: a scanner that paused itself for a code we
+ * dropped would leave the door deaf.
  */
-async function scan(
-    token: string,
-    direction: 'in' | 'out' = 'in',
-): Promise<void> {
+async function onCode(raw: string): Promise<void> {
+    const code = raw.trim();
+
+    if (code === '' || handling || verdict.value !== null) {
+        // Nothing to decide, or a decision is already on screen / under way.
+        scanScreen.value?.resume();
+
+        return;
+    }
+
+    handling = true;
+
+    try {
+        await scan(code);
+    } catch (error) {
+        console.error(error);
+
+        if (verdict.value === null) {
+            scanScreen.value?.resume();
+        }
+    } finally {
+        handling = false;
+    }
+}
+
+async function scan(code: string): Promise<void> {
     // Whoever was on screen a moment ago is behind the person now at the
-    // door: release their scan with whatever was answered, so a check nobody
-    // got round to never holds a buffer back.
+    // door: release their scan with whatever was answered (ADR-0066), so a
+    // check nobody got round to never holds a buffer back.
     await releasePendingScan();
 
+    const direction = scanDirection.value;
     const at = new Date();
-    const decision = evaluateScan(token, localState(), at);
+    const decision = evaluateScan(code, localState(), at, direction);
 
-    lastDecision.value = decision;
-
-    if (decision.accepted) {
+    if (decision.accepted && direction === 'in') {
         // Remembered immediately so a second scan at THIS lane is caught even
         // before the delta has told the others.
         checkedIn.value.add(
@@ -458,53 +572,75 @@ async function scan(
         );
     }
 
-    const checks = decision.accepted
-        ? (conditionsByAdmission.value.get(decision.admissionId) ?? [])
-        : [];
+    // ADR-0066 checks are entry conditions: none owed on the way out.
+    const checks =
+        decision.accepted && direction === 'in'
+            ? (conditionsByAdmission.value.get(decision.admissionId) ?? [])
+            : [];
     const clientScanId = crypto.randomUUID();
 
-    await bufferScan({
-        client_scan_id: clientScanId,
-        token,
-        scanned_at: at.toISOString(),
-        direction,
-        local_result: decision.accepted ? 'accepted' : 'rejected',
-        local_reason: decision.accepted ? null : decision.reason,
-        conditions_checked: [],
-        awaiting_conditions: checks.length > 0 ? 1 : 0,
-        synced: 0,
-    });
+    await enqueue(
+        {
+            type: 'scan',
+            client_scan_id: clientScanId,
+            token: code,
+            scanned_at: at.toISOString(),
+            direction,
+            conditions_checked: [],
+        },
+        idbPort,
+        {
+            result: decision.accepted ? 'accepted' : 'rejected',
+            reason: decision.accepted ? null : decision.reason,
+            awaiting: checks.length > 0,
+        },
+    );
+
+    if (decision.admissionId !== null) {
+        await putHistory({
+            client_scan_id: clientScanId,
+            admission_id: decision.admissionId,
+            ticket_reference: ticketReference(decision.admissionId),
+            token: code,
+            direction,
+            scanned_at: at.toISOString(),
+            accepted: decision.accepted,
+            synced: false,
+        });
+    }
 
     pendingChecks.value = checks;
     pendingScanId.value = checks.length > 0 ? clientScanId : null;
-    pendingOutcomes.value = {};
+    answers.value = {};
+
+    verdict.value = buildVerdict({
+        decision,
+        direction,
+        checks,
+        ticketType: null,
+        clientScanId,
+    });
+    playFeedback(decision.accepted ? 'accept' : 'refuse', soundOn.value);
+
+    if (direction === 'out') {
+        scanDirection.value = 'in'; // OUT is a one-shot: never leave the lane switched
+    }
 
     pendingCount.value = (await pendingScans()).length;
-
-    void guarded(flush);
+    void guarded(() => flush());
 }
 
-/** Door staff answered one check. The last answer releases the scan. */
-async function answerCheck(
-    key: string,
-    outcome: 'confirmed' | 'refused',
-): Promise<void> {
-    pendingOutcomes.value = { ...pendingOutcomes.value, [key]: outcome };
-
-    if (
-        pendingChecks.value.every(
-            (check) => pendingOutcomes.value[check.key] !== undefined,
-        )
-    ) {
-        await releasePendingScan();
-    }
+/** Door staff answered one check. The scan is released on Continue/close. */
+function answerCheck(key: string, outcome: 'confirmed' | 'refused'): void {
+    answers.value = { ...answers.value, [key]: outcome };
 }
 
 /**
  * Hands the answers to the buffered scan and lets it upload. Called when the
- * checks are all answered and again when the next person is scanned — a
- * check left unanswered uploads as "nothing was checked", which is the
- * honest record of a door that moved on.
+ * verdict is closed and again when the next person is scanned — a check left
+ * unanswered uploads as "nothing was checked", which is the honest record of
+ * a door that moved on. Safe to call twice: the first call clears the id
+ * before it awaits anything.
  */
 async function releasePendingScan(): Promise<void> {
     const clientScanId = pendingScanId.value;
@@ -516,29 +652,84 @@ async function releasePendingScan(): Promise<void> {
         return;
     }
 
-    const outcomes: ConditionOutcome[] = Object.entries(
-        pendingOutcomes.value,
-    ).map(([key, outcome]) => ({ key, outcome }));
+    const outcomes: ConditionOutcome[] = Object.entries(answers.value).map(
+        ([key, outcome]) => ({ key, outcome }),
+    );
 
-    pendingOutcomes.value = {};
+    answers.value = {};
 
     await resolveConditions(clientScanId, outcomes);
 
     pendingCount.value = (await pendingScans()).length;
 
-    void guarded(flush);
+    void guarded(() => flush());
 }
 
-function submitManual(): void {
-    const token = manualToken.value.trim();
-
-    if (token !== '') {
-        void scan(token);
-        manualToken.value = '';
+/** Idempotent: the auto-close timer and a tap may both arrive. */
+async function closeVerdict(): Promise<void> {
+    if (verdict.value === null) {
+        return;
     }
+
+    // Answers are read by the release before it awaits; the verdict going
+    // null makes ScanScreen resume the camera.
+    const release = releasePendingScan();
+
+    verdict.value = null;
+    await release;
 }
+
+async function markRejectedSeen(): Promise<void> {
+    rejected.value = rejected.value.map((entry) => ({ ...entry, seen: true }));
+    await markAllRejectedSeen();
+}
+
+async function openRejected(): Promise<void> {
+    // Set before the sheet mounts and takes focus, so the wedge input does
+    // not pull it back.
+    rejectedOpen.value = true;
+    await markRejectedSeen();
+}
+
+async function closeRejected(): Promise<void> {
+    rejectedOpen.value = false;
+    // Anything that arrived while the sheet was open was seen there.
+    await markRejectedSeen();
+}
+
+async function toggleSound(): Promise<void> {
+    soundOn.value = !soundOn.value;
+    await setSoundEnabled(soundOn.value);
+}
+
+function startPolling(): void {
+    window.clearInterval(timer);
+    timer = window.setInterval(
+        () => void sync(),
+        Math.max(1, pollSeconds.value) * 1000,
+    );
+}
+
+function onOnline(): void {
+    online.value = true;
+    void sync();
+}
+
+function onOffline(): void {
+    online.value = false;
+}
+
+// The server sets the pace (it can slow the fleet down); follow it.
+watch(pollSeconds, () => {
+    if (timer !== undefined) {
+        startPolling();
+    }
+});
 
 onMounted(async () => {
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    soundOn.value = await getSoundEnabled();
     await hydrate();
     ready.value = true;
 
@@ -560,102 +751,64 @@ onMounted(async () => {
         void sync();
     }
 
-    timer = window.setInterval(() => void sync(), pollSeconds.value * 1000);
+    startPolling();
     clock = window.setInterval(() => (now.value = new Date()), 10_000);
 });
 
 onUnmounted(() => {
     window.clearInterval(timer);
     window.clearInterval(clock);
+    window.removeEventListener('online', onOnline);
+    window.removeEventListener('offline', onOffline);
 });
 </script>
 
 <template>
     <div class="door">
-        <header class="bar">
-            <span class="brand">{{ $t('Konventix Entrance') }}</span>
-            <span v-if="context" class="where">{{
-                `${context.event.name} · ${context.checkpoint.name} · ${context.device.label}`
-            }}</span>
-            <span v-if="context" :class="['pill', stale ? 'pill-warn' : 'pill-ok']">
-                {{ stale ? $t('Signature-only (feed stale)') : $t('Synced') }}
-            </span>
-            <span v-if="context && pendingCount > 0" class="pill pill-info">{{
-                $t(':count buffered', { count: String(pendingCount) })
-            }}</span>
-        </header>
-
         <PairingScreen
-            v-if="ready && context === null"
+            v-if="ready && screen === 'pairing'"
             :connecting="deviceToken !== null && !unreachable"
             :unreachable="unreachable"
             :revoked="revokedNotice"
             :invalid-link="invalidLink"
             :pair-failed="pairFailed"
-            @pair="pair"
+            @pair="onPairRequested"
             @retry="sync"
         />
-
-        <section v-else-if="ready" class="panel">
-            <div
-                v-if="lastDecision"
-                :class="['verdict', lastDecision.accepted ? 'ok' : 'no']"
-            >
-                <strong>{{
-                    lastDecision.accepted ? $t('ADMIT') : $t('REFUSE')
-                }}</strong>
-                <span v-if="!lastDecision.accepted" class="reason">{{
-                    reasonSentence(lastDecision.reason)
-                }}</span>
-                <!-- No name is shown, and none can be: ADR-0033 keeps the
-                     device PII-free, so the id is all the door has. -->
-                <span v-if="lastDecision.admissionId" class="ref">{{
-                    lastDecision.admissionId
-                }}</span>
-            </div>
-
-            <!-- ADR-0066 §6.4: what this holder still has to show. Only a
-                 `document_at_door` condition ever reaches a device, and a
-                 refusal records a fact — it never turns the ADMIT above
-                 into a REFUSE (T-8, ADR-0005). -->
-            <div v-for="check in pendingChecks" :key="check.key" class="check">
-                <strong>{{
-                    $t('Document check — :label', { label: check.label })
-                }}</strong>
-                <span v-if="check.document_hint" class="hint">{{
-                    check.document_hint
-                }}</span>
-                <div class="check-actions">
-                    <button
-                        class="btn btn-ok"
-                        :aria-pressed="
-                            pendingOutcomes[check.key] === 'confirmed'
-                        "
-                        @click="answerCheck(check.key, 'confirmed')"
-                    >
-                        {{ $t('Confirmed') }}
-                    </button>
-                    <button
-                        class="btn btn-no"
-                        :aria-pressed="pendingOutcomes[check.key] === 'refused'"
-                        @click="answerCheck(check.key, 'refused')"
-                    >
-                        {{ $t('Refused') }}
-                    </button>
-                </div>
-            </div>
-
-            <input
-                v-model="manualToken"
-                class="field"
-                :placeholder="$t('Scan or paste code')"
-                autocomplete="off"
-                @keyup.enter="submitManual"
+        <template v-else-if="ready">
+            <ScanScreen
+                ref="scanScreen"
+                v-model:direction="scanDirection"
+                :event-name="eventName"
+                :checkpoint-name="checkpointName"
+                :sync-state="syncState"
+                :queued="pendingCount"
+                :rejected-unseen="rejectedUnseen"
+                :verdict="verdict"
+                :sound-on="soundOn"
+                :overlay-open="overlayOpen"
+                @code="onCode"
+                @open-rejected="openRejected"
+                @toggle-sound="toggleSound"
             />
-            <button class="btn" @click="submitManual">
-                {{ $t('Check') }}
-            </button>
-        </section>
+            <!-- The click reaches the overlay's own handler too (fallthrough):
+                 the first tap on any verdict unlocks the audio context. -->
+            <VerdictOverlay
+                v-if="verdict"
+                :key="verdict.clientScanId"
+                :verdict="verdict"
+                :answers="answers"
+                @click="unlockAudio()"
+                @answer="answerCheck"
+                @continue="closeVerdict"
+                @close="closeVerdict"
+            />
+            <RejectedList
+                v-if="rejectedOpen"
+                :items="rejected"
+                @close="closeRejected"
+            />
+        </template>
     </div>
 </template>
 
@@ -669,130 +822,5 @@ onUnmounted(() => {
     background: var(--surface);
     color: var(--text);
     font-family: var(--font-sans);
-}
-.bar {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border);
-}
-.brand {
-    font-weight: 600;
-    margin-right: auto;
-}
-.where {
-    font-size: 0.8rem;
-    color: var(--text-muted);
-}
-.pill {
-    font-size: 0.75rem;
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-}
-.pill-ok {
-    background: var(--success);
-    color: var(--success-contrast);
-}
-.pill-warn {
-    background: var(--danger-surface);
-    color: var(--danger);
-}
-.pill-info {
-    background: var(--surface-muted);
-    color: var(--text);
-}
-.panel {
-    padding: 1.25rem;
-    max-width: 32rem;
-    margin: 0 auto;
-}
-.field {
-    display: block;
-    width: 100%;
-    margin: 0.5rem 0;
-    padding: 0.75rem;
-    font-size: 1rem;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    background: var(--surface-raised);
-    color: inherit;
-}
-.btn {
-    width: 100%;
-    padding: 0.85rem;
-    font-size: 1rem;
-    font-weight: 600;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--accent);
-    color: var(--on-accent);
-}
-/* Deliberately oversized: this is read at arm's length, at a door, by someone
-   holding a scanner in the other hand. */
-.verdict {
-    padding: 1.5rem;
-    border-radius: var(--radius-lg);
-    margin-bottom: 1rem;
-    text-align: center;
-}
-.verdict strong {
-    display: block;
-    font-size: 2rem;
-    letter-spacing: 0.05em;
-}
-.verdict.ok {
-    background: var(--success);
-    color: var(--success-contrast);
-}
-.verdict.no {
-    background: var(--danger);
-    color: var(--danger-contrast);
-}
-.reason {
-    display: block;
-    margin-top: 0.35rem;
-    font-size: 0.9rem;
-}
-.ref {
-    display: block;
-    margin-top: 0.5rem;
-    font-size: 0.7rem;
-    opacity: 0.7;
-}
-/* The document check, read at the same arm's length as the verdict. */
-.check {
-    padding: 1rem;
-    margin-bottom: 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface-raised);
-}
-.check strong {
-    display: block;
-    font-size: 1.1rem;
-}
-.check .hint {
-    display: block;
-    margin-top: 0.25rem;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-}
-.check-actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-}
-.check-actions .btn {
-    width: auto;
-    flex: 1;
-}
-.btn-ok {
-    background: var(--success);
-    color: var(--success-contrast);
-}
-.btn-no {
-    background: var(--danger);
-    color: var(--danger-contrast);
 }
 </style>
