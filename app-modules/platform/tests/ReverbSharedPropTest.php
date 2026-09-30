@@ -56,3 +56,20 @@ it('shares the brand\'s own app and the default auth route on a brand host', fun
             ->where('reverb.authEndpoint', null)
             ->where('reverb.app', 'brand'));
 });
+
+it('shares a null key, still marked as the operator app, on an admin host without an operator Reverb app', function (): void {
+    $admin = reverbShareConsoleAdmin();
+    // The encrypter is built from the real key first; only the derivation reads the emptied config.
+    app('encrypter');
+    config(['app.key' => '', 'reverb.operator' => ['app_id' => null, 'key' => null, 'secret' => null]]);
+
+    expect(OperatorReverbApp::fromConfig(config()))->toBeNull();
+
+    $this->actingAs($admin)
+        ->get('http://admin.reverbshare.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('reverb.key', null)
+            ->where('reverb.authEndpoint', '/admin/broadcasting/auth')
+            ->where('reverb.app', 'operator'));
+});

@@ -41,15 +41,32 @@ it('signs a board subscription with the operator app for a console user who may 
     $eventId = competitionPublicEvent($brand->getKey());
     [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
     $operatorKey = (string) OperatorReverbApp::fromConfig(config())?->key;
+    $operatorSecret = (string) OperatorReverbApp::fromConfig(config())?->secret;
+
+    $payload = boardChannelAuthPayload($eventId);
 
     $auth = $this->actingAs($viewer)
-        ->postJson(boardChannelAuthUrl(), boardChannelAuthPayload($eventId))
+        ->postJson(boardChannelAuthUrl(), $payload)
         ->assertOk()
         ->json('auth');
 
-    // Pusher's private-channel answer is "<app key>:<signature>".
+    // Pusher's private-channel answer is "<app key>:<HMAC-SHA256 of "<socket id>:<channel>" with the app secret>".
+    $signature = hash_hmac('sha256', $payload['socket_id'].':'.$payload['channel_name'], $operatorSecret);
+
     expect($operatorKey)->not->toBe('')
-        ->and($auth)->toStartWith($operatorKey.':');
+        ->and($auth)->toBe($operatorKey.':'.$signature);
+});
+
+it('refuses the brand-only channels (private user, shoutbox room) on the console route', function (): void {
+    $this->withBrand();
+    [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
+
+    $this->actingAs($viewer)
+        ->postJson(boardChannelAuthUrl(), ['channel_name' => 'private-Konventix.Identity.Models.User.'.$viewer->getKey(), 'socket_id' => '123.456'])
+        ->assertForbidden();
+    $this->actingAs($viewer)
+        ->postJson(boardChannelAuthUrl(), ['channel_name' => 'private-community.room.01ROOM', 'socket_id' => '123.456'])
+        ->assertForbidden();
 });
 
 it('refuses a console user without ViewCompetitions', function (): void {

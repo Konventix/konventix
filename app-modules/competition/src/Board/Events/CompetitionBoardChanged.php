@@ -39,7 +39,16 @@ final readonly class CompetitionBoardChanged implements ShouldBroadcast
      */
     public function broadcastConnections(): array
     {
-        return [OperatorReverbApp::broadcastConnection(config())];
+        $connection = OperatorReverbApp::broadcastConnection(config());
+
+        // Reverb is the broadcaster but there is no operator app (no APP_KEY):
+        // nobody can subscribe, and the default connection would be whichever
+        // brand app is ambient on the worker. Send nothing.
+        if ($connection === null && config('broadcasting.default') === 'reverb') {
+            return [];
+        }
+
+        return [$connection];
     }
 
     public function broadcastAs(): string

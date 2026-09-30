@@ -15,8 +15,8 @@ use Konventix\Competition\Board\Events\CompetitionBoardChanged;
  * `RefreshBoard` calls `touch()` for every board input change; a planned
  * round alone is 32 of them. The event is recorded after the surrounding
  * transaction commits (dropped with a rollback, at once outside one), and
- * the first record per event registers a named `defer()` callback that
- * queues one `CompetitionBoardChanged` when the request's response is out,
+ * every record per event registers the same named `defer()` callback (the
+ * framework keeps one per name), which queues one `CompetitionBoardChanged` when the request's response is out,
  * the queue job's attempt ends or the artisan command finishes — the
  * framework flushes its scoped `DeferredCallbackCollection` at each of
  * those. `always: true`: what was recorded has committed, so a later
@@ -36,12 +36,13 @@ final class BoardPingCoalescer
     public function touch(string $eventId): void
     {
         DB::afterCommit(function () use ($eventId): void {
-            if (isset($this->pending[$eventId])) {
-                return;
-            }
-
             $this->pending[$eventId] = true;
 
+            // No "already pending" guard: the framework can discard deferred
+            // callbacks without running them (`CommandFinished` fired by an
+            // `Artisan::call()` inside an HTTP request), which would leave
+            // such a guard set and swallow every later ping. The name makes
+            // the collection keep one callback per event.
             defer(fn () => $this->send($eventId), 'competition.board-ping.'.$eventId, always: true);
         });
     }

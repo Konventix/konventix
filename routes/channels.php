@@ -47,6 +47,10 @@ Broadcast::channel(RoomChannel::PATTERN, RoomChannel::class);
  * broadcast on the same connection. A brand host's `/broadcasting/auth`
  * therefore refuses it, as it always did. No APP_KEY, no operator
  * connection, nothing to register (`OperatorReverbApp`).
+ *
+ * Do not `Broadcast::purge('reverb-operator')` or `forgetDrivers()` after
+ * boot: the registration lives on the built driver and is lost with it (the
+ * #346 trap); nothing registers it again.
  */
 if (config()->has('broadcasting.connections.'.OperatorReverbApp::CONNECTION)) {
     $operatorBroadcaster = Broadcast::connection(OperatorReverbApp::CONNECTION);

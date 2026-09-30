@@ -7,8 +7,10 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -51,6 +53,62 @@ it('goes out on the operator connection when Reverb is the broadcaster, on the d
 
     config(['broadcasting.default' => 'reverb']);
     expect(new CompetitionBoardChanged('01EVENT', 1)->broadcastConnections())->toBe([OperatorReverbApp::CONNECTION]);
+});
+
+it('sends no ping when Reverb is the broadcaster but there is no operator connection', function (): void {
+    config(['broadcasting.default' => 'reverb']);
+    config(['broadcasting.connections' => Arr::except(config('broadcasting.connections'), [OperatorReverbApp::CONNECTION])]);
+
+    // Never the ambient brand app's default connection.
+    expect(new CompetitionBoardChanged('01EVENT', 1)->broadcastConnections())->toBe([]);
+});
+
+it('keeps the ping when an Artisan::call runs during the request', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    $competition = Competition::factory()->create();
+
+    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+
+    // CommandFinished flushes the deferred collection (even in HTTP), and a
+    // trigger after it must still get its ping.
+    Artisan::call('list');
+    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+    boardLivePingFlush();
+
+    expect(boardLivePingQueued()->unique()->all())->toBe([$competition->event_id])
+        ->and(app(BoardPingCoalescer::class)->pending())->toBe([]);
+});
+
+it('sends the ping of a failed job attempt too', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    $competition = Competition::factory()->create();
+    $job = Mockery::mock(Job::class);
+    $job->shouldReceive('hasFailed')->andReturn(true);
+
+    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+    event(new JobAttempted('redis', $job, new RuntimeException('the job blew up')));
+
+    // What was recorded has committed, so the failure must not swallow it (always: true).
+    expect(boardLivePingQueued()->all())->toBe([$competition->event_id]);
+});
+
+it('takes the version at flush time, not at trigger time', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    $competition = Competition::factory()->create();
+
+    $this->travelTo(now()->startOfSecond());
+    event(new BoardInputChanged($competition->brand_id, $competition->event_id));
+
+    $this->travelTo(now()->addSeconds(5));
+    $flushedAt = (int) now()->getTimestampMs();
+    boardLivePingFlush();
+
+    // Same unit as BoardProjection's version (ms), read after commit so it is never older than the data a refetch sees.
+    $versions = Queue::pushed(BroadcastEvent::class)->map(fn (BroadcastEvent $job): int => $job->event->version)->all();
+    expect($versions)->toBe([$flushedAt]);
 });
 
 it('coalesces every trigger of one request into one ping per event, sent when the request ends', function (): void {

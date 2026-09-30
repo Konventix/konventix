@@ -137,6 +137,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
      * changed afterwards: Octane hands every request a copy of this config,
      * and the driver built from it is never swapped the way `BrandBroadcasting`
      * swaps the brand one. No APP_KEY, no connection (OperatorReverbApp).
+     *
+     * Beware: `Broadcast::purge('reverb-operator')` or `forgetDrivers()` drops
+     * the board channel registration `routes/channels.php` put on the built
+     * driver (the #346 trap); the channels are not re-registered afterwards.
      */
     private function registerOperatorBroadcasting(): void
     {
@@ -149,6 +153,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         $config->set('broadcasting.connections.'.OperatorReverbApp::CONNECTION, [
             ...(array) $config->get('broadcasting.connections.reverb', []),
+            'driver' => 'reverb',
             'key' => $operatorApp->key,
             'secret' => $operatorApp->secret,
             'app_id' => $operatorApp->id,

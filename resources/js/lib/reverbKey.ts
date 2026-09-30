@@ -53,6 +53,26 @@ export function brandReverbKey(id = 'app'): string | undefined {
 }
 
 /**
+ * The key Echo is configured with. A brand host falls back to the build-time
+ * `fallback` (VITE_REVERB_APP_KEY) when the page carries none, as before
+ * (#340). The console (`app === 'operator'`) never does: that constant is a
+ * brand app's key, and a console without an operator app must have no
+ * websocket rather than one on the wrong app (#374).
+ */
+export function echoAppKey(
+    fallback: string | undefined,
+    id = 'app',
+): string | undefined {
+    const reverb = pageReverb(id);
+
+    if (reverb?.app === 'operator') {
+        return reverb.key ?? undefined;
+    }
+
+    return reverb?.key ?? fallback;
+}
+
+/**
  * Echo's `authEndpoint`, only when the page names one (the console's
  * `/admin/broadcasting/auth`). An empty object otherwise: laravel-echo
  * spreads these options over its defaults, so an `authEndpoint: undefined`

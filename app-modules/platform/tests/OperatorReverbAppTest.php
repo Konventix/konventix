@@ -82,6 +82,9 @@ it('registers the operator app as its own broadcast connection at boot', functio
             'secret' => $app?->secret,
             'app_id' => $app?->id,
         ])
+        // Host, port, scheme and path are the reverb connection's own.
+        ->and(config('broadcasting.connections.'.OperatorReverbApp::CONNECTION.'.options'))
+        ->toBe(config('broadcasting.connections.reverb.options'))
         // The brand-swapped connection keeps its own credentials.
         ->and(config('broadcasting.connections.reverb.key'))->not->toBe($app?->key);
 });
