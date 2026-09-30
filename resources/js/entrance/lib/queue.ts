@@ -202,15 +202,31 @@ export async function flush(
     const rejectedIds = new Set<string>();
 
     for (let from = 0; from < ready.length; from += BATCH_SIZE) {
-        const chunk = ready.slice(from, from + BATCH_SIZE);
+        const planned = ready.slice(from, from + BATCH_SIZE);
+        const chunk: BufferedScan[] = [];
+
+        // Re-read each row: an undo may have dropped it while an earlier chunk
+        // was on the network, and writing the snapshot back would resurrect it.
+        for (const scan of planned) {
+            const current = await port.getScan(scan.client_scan_id);
+
+            if (current === undefined) {
+                continue;
+            }
+
+            const marked: BufferedScan = { ...current, attempted: 1 };
+            await port.putScan(marked);
+            chunk.push(marked);
+        }
+
+        if (chunk.length === 0) {
+            continue;
+        }
+
         const byId = new Map(chunk.map((scan) => [scan.client_scan_id, scan]));
 
         // From here on the server may have written the chunk even if the
         // answer never arrives, so a local drop would risk a phantom entry.
-        for (const scan of chunk) {
-            await port.putScan({ ...scan, attempted: 1 });
-        }
-
         let response;
 
         try {
@@ -260,6 +276,17 @@ export async function flush(
         }
 
         await port.markSynced([...answered]);
+
+        for (const id of answered) {
+            if (rejectedIds.has(id)) {
+                const row = await port.getScan(id);
+
+                if (row !== undefined) {
+                    await port.putScan({ ...row, rejected_by_server: 1 });
+                }
+            }
+        }
+
         await port.markHistorySynced([...answered]);
         outcome.sent += answered.size;
     }
@@ -292,15 +319,25 @@ async function flushCancellations(
         return;
     }
 
+    const scans = await port.allScans();
     const pending = new Set(
-        (await port.allScans())
+        scans
             .filter((scan) => scan.synced === 0)
+            .map((scan) => scan.client_scan_id),
+    );
+    // Refused by the server in an earlier pass: nothing to undo either.
+    const refusedEarlier = new Set(
+        scans
+            .filter((scan) => scan.rejected_by_server === 1)
             .map((scan) => scan.client_scan_id),
     );
     const ready: CancelSubmission[] = [];
 
     for (const cancel of queued) {
-        if (rejectedIds.has(cancel.client_scan_id)) {
+        if (
+            rejectedIds.has(cancel.client_scan_id) ||
+            refusedEarlier.has(cancel.client_scan_id)
+        ) {
             await port.deleteCancel(cancel.client_cancel_id);
 
             continue;
@@ -339,6 +376,13 @@ async function flushCancellations(
             await port.deleteCancel(item.client_cancel_id);
 
             if (result.result === 'cancelled') {
+                outcome.cancelled += 1;
+
+                continue;
+            }
+
+            // The server already has it cancelled: the goal is reached.
+            if (result.reason === 'already_cancelled') {
                 outcome.cancelled += 1;
 
                 continue;

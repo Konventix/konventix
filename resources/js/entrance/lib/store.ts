@@ -71,6 +71,8 @@ export type BufferedScan = {
      * locally: its undo is a cancellation queued behind it.
      */
     attempted?: 1;
+    /** 1 once the server answered this scan `rejected`; an undo of it has nothing to cancel. */
+    rejected_by_server?: 1;
     synced: 0 | 1;
 };
 

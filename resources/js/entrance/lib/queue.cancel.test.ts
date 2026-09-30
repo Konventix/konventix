@@ -281,3 +281,114 @@ describe('cancellation queue', () => {
         expect(queued.size).toBe(0);
     });
 });
+
+describe('cancellation queue, review fixes', () => {
+    it('does not resurrect a scan that an undo dropped while an earlier chunk was in flight', async () => {
+        const ids = Array.from(
+            { length: 501 },
+            (_, i) => `s${String(i).padStart(4, '0')}`,
+        );
+        const { port, rows } = memoryPort(
+            ids.map((id, i) =>
+                scan(id, new Date(1_800_000_000_000 + i * 1000).toISOString()),
+            ),
+        );
+        const { api, submitScans } = fakeApi();
+        // The first chunk is on the network when the operator undoes the last scan.
+        submitScans.mockImplementationOnce(
+            async (sent: Array<{ client_scan_id: string }>) => {
+                rows.delete('s0500');
+
+                return {
+                    results: sent.map((s) => accepted(s.client_scan_id)),
+                    accepted: 0,
+                    rejected: 0,
+                    duplicates: 0,
+                };
+            },
+        );
+
+        await flush(api, port);
+
+        expect(rows.has('s0500')).toBe(false);
+        expect(submitScans).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats already_cancelled as success: no rejected row, nothing reported, history stays cancelled', async () => {
+        const { port, queued, rejected, hist } = memoryPort(
+            [scan('s1', undefined, { synced: 1 })],
+            [{ ...history('s1'), cancelled: true }],
+            [cancel('s1')],
+        );
+        const { api } = fakeApi({
+            cancels: (items) =>
+                items.map((c) => ({
+                    client_cancel_id: c.client_cancel_id,
+                    result: 'refused' as const,
+                    reason: 'already_cancelled' as const,
+                })),
+        });
+
+        const outcome = await flush(api, port);
+
+        expect(outcome.refusedCancellations).toEqual([]);
+        expect(outcome.rejectedAfterSync).toEqual([]);
+        expect(rejected).toEqual([]);
+        expect(queued.size).toBe(0);
+        expect(hist.get('s1')?.cancelled).toBe(true);
+    });
+
+    it('discards a cancellation whose scan the server rejected in an earlier pass', async () => {
+        const { port, queued } = memoryPort([scan('s1')]);
+        await flush(
+            fakeApi({
+                scans: (ids) =>
+                    ids.map((id) => rejectedBy(id, 'reentry_not_permitted')),
+            }).api,
+            port,
+        );
+        await enqueue({ type: 'cancel', ...cancel('s1') }, port);
+        const { api, submitCancellations } = fakeApi();
+
+        await flush(api, port);
+
+        expect(submitCancellations).not.toHaveBeenCalled();
+        expect(queued.size).toBe(0);
+    });
+
+    it('undoes a search check-in (history token empty) by client_scan_id', async () => {
+        const { port, queued } = memoryPort(
+            [scan('s1', undefined, { synced: 1, token: '' })],
+            [{ ...history('s1'), token: '' }],
+        );
+
+        expect(await requestUndo('s1', {}, port)).toBe('queued');
+        const { api, submitCancellations } = fakeApi();
+        await flush(api, port);
+
+        expect(submitCancellations.mock.calls[0][0]).toMatchObject([
+            { client_scan_id: 's1' },
+        ]);
+        expect(queued.size).toBe(0);
+    });
+
+    it('falls back to not_found when a refusal carries no reason', async () => {
+        const { port, rejected } = memoryPort(
+            [scan('s1', undefined, { synced: 1 })],
+            [{ ...history('s1'), cancelled: true }],
+            [cancel('s1')],
+        );
+        const { api } = fakeApi({
+            cancels: (items) =>
+                items.map((c) => ({
+                    client_cancel_id: c.client_cancel_id,
+                    result: 'refused' as const,
+                    reason: null,
+                })),
+        });
+
+        await flush(api, port);
+
+        expect(rejected[0].reason_code).toBe('cancel_not_found');
+    });
+});
