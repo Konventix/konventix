@@ -12,7 +12,14 @@ import type { SigningKey } from './token';
  * surfaces as an error the operator has to dismiss.
  */
 
-export type DeltaResponse = {
+/** Where a freshly paired device finds out what it is (entrance PWA design §5.2). */
+export type DeviceContext = {
+    event: { id: string; name: string; timezone: string };
+    checkpoint: { id: string; name: string };
+    device: { label: string; expires_at: string | null };
+};
+
+export type DeltaResponse = DeviceContext & {
     since: number;
     next: number;
     entries: Array<{

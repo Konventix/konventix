@@ -6,6 +6,19 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
+      tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
+      IndexedDB, wipe on 401; `admission.entrance-desk` gained
+      `manage-checkpoints` and `view-check-in-log` (run `permissions:sync`).
+- [ ] Entrance PWA slice 2 (#328): camera scanning, verdict overlay, IN/OUT,
+      "rejected afterwards" list, scan queue reading `results[]`.
+- [ ] Entrance PWA slice 3 (#328): crew list and name tag, event door checks
+      and their tab, operator fields on scans, console Check-in tab.
+- [ ] Entrance PWA slice 4 (#328): search endpoint, `CheckInFromDevice`,
+      search sheet online and offline, ADR-0033 amendment.
+- [ ] Entrance PWA slice 5 (#328): cancellation endpoint, `check_in_cancelled`
+      delta, undo strip, Log tab.
+
 - [x] The attendee list (#329, Task 4). `GET /admin/events/{event}/attendees`
       (`admin.events.attendees.index`, `AttendeeListController`,
       `Queries\AttendeeListQuery`, page `admin/attendees/Index`): one row per

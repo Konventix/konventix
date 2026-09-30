@@ -9,10 +9,12 @@ import type {
     RejectionReason,
 } from './lib/evaluate';
 import { t } from './lib/i18n';
+import { guardDevice, parsePairFragment, stripPairFragment } from './lib/pairing';
 import {
     allConditions,
     allDeltaEntries,
     bufferScan,
+    getDeviceToken,
     getState,
     markSynced,
     pendingScans,
@@ -20,10 +22,14 @@ import {
     putDeltaEntry,
     putState,
     resolveConditions,
+    setDeviceToken,
+    wipeAll,
 } from './lib/store';
 import type { ConditionOutcome, DoorCondition } from './lib/store';
-import { EntranceApi, isStale } from './lib/sync';
+import { DeviceRejectedError, EntranceApi, isStale } from './lib/sync';
+import type { DeviceContext } from './lib/sync';
 import type { SigningKey } from './lib/token';
+import PairingScreen from './screens/PairingScreen.vue';
 
 /**
  * The door screen (ADR-0033).
@@ -41,13 +47,18 @@ import type { SigningKey } from './lib/token';
  *   because a closed door ruins an event.
  */
 
-const deviceToken = ref(
-    (localStorage.getItem('entrance.device_token') ?? '').trim(),
-);
-const eventId = ref(localStorage.getItem('entrance.event_id') ?? '');
-const enrolling = computed(
-    () => deviceToken.value === '' || eventId.value === '',
-);
+/**
+ * Pairing state (entrance PWA design §6.1). The token lives in IndexedDB and
+ * is loaded by `hydrate()`; `context` (event, checkpoint, device label) comes
+ * from the delta, never from the operator. `ready` keeps the pairing screen
+ * from flashing while IndexedDB is still being read.
+ */
+const ready = ref(false);
+const deviceToken = ref<string | null>(null);
+const context = ref<DeviceContext | null>(null);
+const eventId = ref('');
+const revokedNotice = ref(false);
+const unreachable = ref(false);
 
 const keys = ref<SigningKey[]>([]);
 const days = ref<EventDay[]>([]);
@@ -120,7 +131,7 @@ let timer: number | undefined;
 let clock: number | undefined;
 
 const api = computed(
-    () => new EntranceApi(window.location.origin, deviceToken.value),
+    () => new EntranceApi(window.location.origin, deviceToken.value ?? ''),
 );
 
 function localState(): LocalState {
@@ -135,6 +146,9 @@ function localState(): LocalState {
 }
 
 async function hydrate(): Promise<void> {
+    deviceToken.value = await getDeviceToken();
+    context.value = (await getState<DeviceContext>('context')) ?? null;
+    eventId.value = context.value?.event.id ?? '';
     keys.value = (await getState<SigningKey[]>('keys')) ?? [];
     days.value = (await getState<EventDay[]>('days')) ?? [];
     reentryPolicy.value =
@@ -168,19 +182,88 @@ async function hydrate(): Promise<void> {
 }
 
 /**
- * One sync pass. Every step is allowed to fail — an unreachable server is the
- * condition this client exists for, not an error state.
+ * Runs network work for the paired device. A 401 from any endpoint wipes
+ * this device and returns it to the pairing screen with a "revoked" notice;
+ * unsynced scans are lost by design (the console log keeps what did sync).
  */
+async function guarded(work: () => Promise<void>): Promise<void> {
+    // guardDevice hands a rejection to `handleRevoked`: wipe, then reset.
+    await guardDevice(work, handleRevoked);
+}
+
+/** Forgets everything in memory too, so nothing of the old device is shown. */
+function resetToPairing(wasRevoked: boolean): void {
+    deviceToken.value = null;
+    context.value = null;
+    eventId.value = '';
+    keys.value = [];
+    days.value = [];
+    reentryPolicy.value = 'unlimited';
+    revoked.value = new Set();
+    checkedIn.value = new Set();
+    conditionsByAdmission.value = new Map();
+    cursor.value = 0;
+    lastSyncedAt.value = null;
+    pendingCount.value = 0;
+    lastDecision.value = null;
+    pendingChecks.value = [];
+    pendingScanId.value = null;
+    pendingOutcomes.value = {};
+    unreachable.value = false;
+    revokedNotice.value = wasRevoked;
+    // Later slices append the reset of each ref they add to the door app here
+    // (verdict, rejected list, name tag, crew, search sheet, scan history ...):
+    // nothing of the old device may survive a wipe.
+}
+
+/**
+ * The wipe-and-show-pairing path for callers that see a rejection outside
+ * `guarded()` (the flush in Task 2.11, the search sheet's `device-rejected`
+ * event in Task 4.6): wipe IndexedDB, then reset memory with the "revoked"
+ * notice. Later slices call this, they do not duplicate it.
+ */
+const handleRevoked = async (): Promise<void> => {
+    await wipeAll();
+    resetToPairing(true);
+};
+
+/** Pairs with a token from the `#pair=` fragment or the paste field. */
+async function pair(token: string): Promise<void> {
+    revokedNotice.value = false;
+    unreachable.value = false;
+
+    // A new pairing starts from nothing: whatever an earlier device left in
+    // IndexedDB is not this device's.
+    await wipeAll();
+    await setDeviceToken(token);
+    deviceToken.value = token;
+    stripPairFragment();
+
+    await sync();
+}
+
 async function sync(): Promise<void> {
-    if (enrolling.value) {
+    if (deviceToken.value === null) {
         return;
     }
 
+    await guarded(runSync);
+}
+
+/**
+ * One sync pass. Every step is allowed to fail — an unreachable server is the
+ * condition this client exists for, not an error state — except a rejection
+ * (401), which `guarded()` turns into a wipe.
+ */
+async function runSync(): Promise<void> {
     try {
         const fetched = await api.value.signingKeys();
         keys.value = fetched;
         await putState('keys', fetched);
-    } catch {
+    } catch (error) {
+        if (error instanceof DeviceRejectedError) {
+            throw error;
+        }
         // Keep the cached key set; it is what lets the door keep deciding.
     }
 
@@ -211,12 +294,21 @@ async function sync(): Promise<void> {
             }
         }
 
+        const nextContext: DeviceContext = {
+            event: delta.event,
+            checkpoint: delta.checkpoint,
+            device: delta.device,
+        };
+
         cursor.value = delta.next;
         days.value = delta.days;
         reentryPolicy.value = delta.reentry_policy;
         pollSeconds.value = delta.poll_seconds;
         staleAfterSeconds.value = delta.stale_after_seconds;
         lastSyncedAt.value = new Date();
+        context.value = nextContext;
+        eventId.value = nextContext.event.id;
+        unreachable.value = false;
 
         await putState('cursor', delta.next);
         await putState('days', delta.days);
@@ -224,7 +316,16 @@ async function sync(): Promise<void> {
         await putState('poll_seconds', delta.poll_seconds);
         await putState('stale_after_seconds', delta.stale_after_seconds);
         await putState('last_synced_at', lastSyncedAt.value.toISOString());
-    } catch {
+        await putState('context', nextContext);
+    } catch (error) {
+        if (error instanceof DeviceRejectedError) {
+            throw error;
+        }
+
+        // Only worth saying while there is nothing else to show: a device
+        // that already knows its event just carries on offline.
+        unreachable.value = context.value === null;
+
         return;
     }
 
@@ -256,7 +357,10 @@ async function flush(): Promise<void> {
             response.results.map((result) => result.client_scan_id),
         );
         pendingCount.value = (await pendingScans()).length;
-    } catch {
+    } catch (error) {
+        if (error instanceof DeviceRejectedError) {
+            throw error;
+        }
         // Still buffered; the next pass tries again.
     }
 }
@@ -314,7 +418,7 @@ async function scan(
 
     pendingCount.value = (await pendingScans()).length;
 
-    void flush();
+    void guarded(flush);
 }
 
 /** Door staff answered one check. The last answer releases the scan. */
@@ -359,7 +463,7 @@ async function releasePendingScan(): Promise<void> {
 
     pendingCount.value = (await pendingScans()).length;
 
-    void flush();
+    void guarded(flush);
 }
 
 function submitManual(): void {
@@ -371,15 +475,17 @@ function submitManual(): void {
     }
 }
 
-function enrol(): void {
-    localStorage.setItem('entrance.device_token', deviceToken.value.trim());
-    localStorage.setItem('entrance.event_id', eventId.value.trim());
-    void sync();
-}
-
 onMounted(async () => {
     await hydrate();
-    void sync();
+    ready.value = true;
+
+    const fromFragment = parsePairFragment(window.location.hash);
+
+    if (fromFragment !== null) {
+        await pair(fromFragment);
+    } else {
+        void sync();
+    }
 
     timer = window.setInterval(() => void sync(), pollSeconds.value * 1000);
     clock = window.setInterval(() => (now.value = new Date()), 10_000);
@@ -395,6 +501,9 @@ onUnmounted(() => {
     <div class="door">
         <header class="bar">
             <span class="brand">{{ $t('Konventix Entrance') }}</span>
+            <span v-if="context" class="where">{{
+                `${context.event.name} · ${context.checkpoint.name} · ${context.device.label}`
+            }}</span>
             <span :class="['pill', stale ? 'pill-warn' : 'pill-ok']">
                 {{ stale ? $t('Signature-only (feed stale)') : $t('Synced') }}
             </span>
@@ -403,31 +512,16 @@ onUnmounted(() => {
             }}</span>
         </header>
 
-        <section v-if="enrolling" class="panel">
-            <h1>{{ $t('Enrol this device') }}</h1>
-            <p>
-                {{
-                    $t(
-                        'Paste the device code issued when this scanner was registered, and the event it serves.',
-                    )
-                }}
-            </p>
-            <input
-                v-model="deviceToken"
-                class="field"
-                :placeholder="$t('Device code')"
-                autocomplete="off"
-            />
-            <input
-                v-model="eventId"
-                class="field"
-                :placeholder="$t('Event ID')"
-                autocomplete="off"
-            />
-            <button class="btn" @click="enrol">{{ $t('Enrol') }}</button>
-        </section>
+        <PairingScreen
+            v-if="ready && context === null"
+            :connecting="deviceToken !== null && !unreachable"
+            :unreachable="unreachable"
+            :revoked="revokedNotice"
+            @pair="pair"
+            @retry="sync"
+        />
 
-        <section v-else class="panel">
+        <section v-else-if="ready" class="panel">
             <div
                 v-if="lastDecision"
                 :class="['verdict', lastDecision.accepted ? 'ok' : 'no']"
@@ -511,6 +605,10 @@ onUnmounted(() => {
 .brand {
     font-weight: 600;
     margin-right: auto;
+}
+.where {
+    font-size: 0.8rem;
+    color: var(--text-muted);
 }
 .pill {
     font-size: 0.75rem;

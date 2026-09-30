@@ -236,6 +236,13 @@ desk carrying the whole door shows up there as a climb against a flat door
 scan rate, which is the sign the scanners are down. The writes are
 rate-limited at 60 a minute per account.
 
+**Pairing a door tablet:** Einlass page, Devices, Add device; scan the QR with
+the tablet's camera app (the QR is shown once). It opens the door app, which
+stores the token in IndexedDB and removes it from the address bar. Revoking a
+device wipes the tablet at its next request; a device also stops working at its
+`expires_at`, and legacy devices keep no expiry. Run `permissions:sync` after
+deploy so the Einlass role gains `manage-checkpoints` and `view-check-in-log`.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:
