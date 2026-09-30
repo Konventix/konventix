@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
+use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
@@ -389,4 +390,37 @@ function entranceConsoleUrl(Operator $operator, string $eventId, string $tab = '
     $url = "http://{$operator->admin_host}/admin/events/{$eventId}/entrance";
 
     return $tab === '' ? $url : "{$url}/{$tab}";
+}
+
+/**
+ * An assigned ticket for the door-search tests: a holder with the given
+ * display name (and handle) projected as `admission_people`, plus any
+ * admission overrides (`id` is honoured — factories are unguarded).
+ */
+function entranceSearchTicket(string $eventId, string $displayName, ?string $username = null, array $overrides = []): Admission
+{
+    $person = ticketPerson([
+        'display_name' => $displayName,
+        'username' => $username ?? Str::slug($displayName).'-'.strtolower(Str::random(4)),
+    ]);
+
+    return Admission::factory()->assigned($person->id)->create(array_merge(['event_id' => $eventId], $overrides));
+}
+
+/**
+ * Moves an admission to another brand without going through BelongsToBrand's
+ * creating hook (which stamps the ambient brand).
+ */
+function entranceSearchMoveToBrand(Admission $admission, Brand $brand): void
+{
+    DB::table('admissions')->where('id', $admission->id)->update(['brand_id' => $brand->id]);
+}
+
+/**
+ * @param  list<EntranceSearchResultData>  $results
+ * @return list<string>
+ */
+function entranceSearchIds(array $results): array
+{
+    return array_map(static fn ($result): string => $result->admissionId, $results);
 }

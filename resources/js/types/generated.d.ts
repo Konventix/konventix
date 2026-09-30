@@ -104,6 +104,22 @@ declare namespace Konventix {
                 readonly createdByName: string | null;
                 readonly createdAt: string;
             };
+            export type EntranceOwedCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly hint: string | null;
+                readonly source: 'type' | 'event';
+            };
+            export type EntranceSearchResultData = {
+                readonly admissionId: string;
+                readonly displayName: string | null;
+                readonly handle: string | null;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly state: 'valid' | 'revoked';
+                readonly inside: boolean;
+                readonly owedChecks: Konventix.Admission.Data.EntranceOwedCheckData[];
+            };
             export type EntranceTabsData = {
                 readonly eventId: string;
                 readonly eventName: string;
