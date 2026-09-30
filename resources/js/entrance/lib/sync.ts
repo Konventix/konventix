@@ -60,6 +60,17 @@ export type ScanSubmission = {
     conditions_checked: ConditionOutcome[];
 } & OperatorTag;
 
+export type AdmissionCheckInBody = OperatorTag & {
+    client_scan_id: string;
+    scanned_at: string;
+    /** `source: 'event'` only on event-wide answers; ticket-type answers omit it. */
+    conditions_checked: Array<{
+        key: string;
+        outcome: 'confirmed' | 'refused';
+        source?: 'event';
+    }>;
+};
+
 export type ScanResult = {
     client_scan_id: string;
     result: 'accepted' | 'rejected';
@@ -89,6 +100,22 @@ export class DeviceRejectedError extends Error {
     constructor(public readonly token: string) {
         super('The entrance API rejected this device.');
         this.name = 'DeviceRejectedError';
+    }
+}
+
+/**
+ * The API answered, but not with success or 401: 404 (foreign admission),
+ * 409 (a reused client_scan_id with a different answer), 422 (invalid
+ * answers), 429 (rate limit). The status lets the UI say "try again" or
+ * "not recorded".
+ */
+export class EntranceApiError extends Error {
+    constructor(
+        message: string,
+        readonly status: number,
+    ) {
+        super(message);
+        this.name = 'EntranceApiError';
     }
 }
 
@@ -129,6 +156,49 @@ export class EntranceApi {
     }
 
     /**
+     * Online name search (spec §5.5). Uncached on the wire as well as by the
+     * server's `no-store`; the answer is for the screen and is never stored.
+     * The caller's signal cancels the request (typing fast).
+     */
+    async search(
+        query: string,
+        operator: OperatorTag,
+        signal?: AbortSignal,
+    ): Promise<Konventix.Admission.Data.EntranceSearchResultData[]> {
+        const params = new URLSearchParams({ q: query });
+
+        if (operator.operator_user_id) {
+            params.set('operator_user_id', operator.operator_user_id);
+        }
+
+        if (operator.operator_label) {
+            params.set('operator_label', operator.operator_label);
+        }
+
+        const body = await this.request<{
+            results: Konventix.Admission.Data.EntranceSearchResultData[];
+        }>('GET', `/api/entrance/search?${params.toString()}`, undefined, {
+            signal,
+            cache: 'no-store',
+        });
+
+        return body.results;
+    }
+
+    /** Check a guest in or out by admission id (spec §5.6); the answer is the verdict. */
+    async checkInAdmission(
+        admissionId: string,
+        direction: 'in' | 'out',
+        body: AdmissionCheckInBody,
+    ): Promise<Konventix.Admission.Data.EntranceVerdictData> {
+        return this.request<Konventix.Admission.Data.EntranceVerdictData>(
+            'POST',
+            `/api/entrance/admissions/${encodeURIComponent(admissionId)}/check-${direction}`,
+            body,
+        );
+    }
+
+    /**
      * Sends the request and returns the parsed JSON body. The abort timer
      * stays armed until the body has been read: a server that sends headers
      * and then stalls must not hold the serialised flush either.
@@ -137,6 +207,7 @@ export class EntranceApi {
         method: string,
         path: string,
         body?: unknown,
+        init: { signal?: AbortSignal; cache?: RequestCache } = {},
     ): Promise<T> {
         // AbortSignal.timeout() does not exist before Safari/iOS 16, and the
         // door tablets are not all new. WLAN up, no uplink: a hung request
@@ -144,6 +215,17 @@ export class EntranceApi {
         // browser gives up.
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        // The caller's signal is chained into the request's own controller,
+        // never handed to fetch instead of it: the timeout must stay armed.
+        const onCallerAbort = (): void => controller.abort();
+
+        if (init.signal?.aborted) {
+            controller.abort();
+        } else {
+            init.signal?.addEventListener('abort', onCallerAbort, {
+                once: true,
+            });
+        }
 
         try {
             const response = await fetch(`${this.baseUrl}${path}`, {
@@ -156,6 +238,7 @@ export class EntranceApi {
                         : { 'Content-Type': 'application/json' }),
                 },
                 body: body === undefined ? undefined : JSON.stringify(body),
+                cache: init.cache,
                 signal: controller.signal,
             });
 
@@ -164,14 +247,16 @@ export class EntranceApi {
             }
 
             if (!response.ok) {
-                throw new Error(
+                throw new EntranceApiError(
                     `Entrance API ${method} ${path} failed with ${response.status}`,
+                    response.status,
                 );
             }
 
             return (await response.json()) as T;
         } finally {
             clearTimeout(timer);
+            init.signal?.removeEventListener('abort', onCallerAbort);
         }
     }
 }
