@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Konventix\Admission\Data\EventDoorCheckData;
@@ -82,4 +83,29 @@ it('turns profile checks into data objects in list order', function (): void {
 
     expect($data)->toHaveCount(1)
         ->and($data[0]->toArray())->toBe(['key' => '01j0000000000000000000abcd', 'label' => 'Wristband handed out', 'scope' => 'first_entry']);
+});
+
+it('reads a stored scalar as no checks instead of throwing', function (): void {
+    $this->withBrand();
+    $profile = EntranceEventProfile::factory()->create();
+
+    foreach (['abc', 5, true] as $scalar) {
+        DB::table('entrance_event_profiles')->where('id', $profile->id)->update(['door_checks' => json_encode($scalar)]);
+
+        expect($profile->fresh()->eventDoorChecks())->toBe([]);
+    }
+});
+
+it('skips checks whose key or label is empty', function (): void {
+    $this->withBrand();
+    $profile = EntranceEventProfile::factory()->withDoorChecks([
+        ['key' => '', 'label' => 'No key', 'scope' => 'first_entry'],
+        ['key' => '01j0000000000000000000abcd', 'label' => '', 'scope' => 'first_entry'],
+        ['key' => '01j0000000000000000000efgh', 'label' => 'Kept', 'scope' => 'first_entry'],
+    ])->create();
+
+    // Derivation: entries 1 and 2 have an empty key / label; only entry 3 stays.
+    expect($profile->fresh()->eventDoorChecks())->toBe([
+        ['key' => '01j0000000000000000000efgh', 'label' => 'Kept', 'scope' => 'first_entry'],
+    ]);
 });

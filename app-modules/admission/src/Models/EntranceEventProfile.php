@@ -34,7 +34,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $event_id
  * @property ReentryPolicy $reentry_policy
  * @property list<array{day_id: string, date: string, sequence: int, label: string|null, day_ends_at?: string|null}>|null $days
- * @property list<mixed>|null $door_checks
+ * @property mixed $door_checks
  * @property int|null $poll_seconds
  * @property int|null $stale_after_seconds
  * @property Carbon|null $created_at
@@ -141,10 +141,20 @@ class EntranceEventProfile extends Model
      */
     public function eventDoorChecks(): array
     {
+        $raw = $this->door_checks;
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
         $checks = [];
 
-        foreach ($this->door_checks ?? [] as $check) {
-            if (! is_array($check) || ! is_string($check['key'] ?? null) || ! is_string($check['label'] ?? null)) {
+        foreach ($raw as $check) {
+            if (
+                ! is_array($check)
+                || ! is_string($check['key'] ?? null) || $check['key'] === ''
+                || ! is_string($check['label'] ?? null) || $check['label'] === ''
+            ) {
                 continue;
             }
 
