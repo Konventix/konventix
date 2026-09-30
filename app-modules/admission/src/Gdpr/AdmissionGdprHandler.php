@@ -52,6 +52,13 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * record — and then point at Identity's tombstone only; Registration's
  * `EntryConditionAssertion` holds the same outcome and anonymises it there.
  *
+ * The name tag is the fourth (#328, spec §8): `check_ins.operator_user_id`
+ * says which crew member worked the door device, and `operator_label` the
+ * name that tag showed. Exported with the crew member's data (ids and facts,
+ * not the guest), and both columns are nulled on deletion in both modes; the
+ * rows stay. A free-text label with no user id names nobody this module can
+ * identify, so it is kept.
+ *
  * Both methods are idempotent.
  */
 final class AdmissionGdprHandler implements GdprHandler
@@ -173,6 +180,22 @@ final class AdmissionGdprHandler implements GdprHandler
                     'scanned_at' => $checkIn->scanned_at->toIso8601String(),
                 ])
                 ->all(),
+            // The name tag (#328, spec §8): check-ins where this person was
+            // the operator at a door device. Ids and facts only — the guest
+            // is not this subject.
+            'operated_check_ins' => CheckIn::withoutBrandScope()
+                ->where('operator_user_id', $subjectId)
+                ->orderBy('scanned_at')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (CheckIn $checkIn): array => [
+                    'id' => $checkIn->getKey(),
+                    'admission_id' => $checkIn->admission_id,
+                    'direction' => $checkIn->direction,
+                    'result' => $checkIn->result->value,
+                    'scanned_at' => $checkIn->scanned_at->toIso8601String(),
+                ])
+                ->all(),
         ];
     }
 
@@ -218,5 +241,12 @@ final class AdmissionGdprHandler implements GdprHandler
         CheckIn::withoutBrandScope()
             ->where('actor_user_id', $subjectId)
             ->update(['actor_user_id' => null]);
+
+        // Both modes (#328 §8): the operator id and the label it may carry go;
+        // the check-in stays. A free-text label without a user id is kept —
+        // there is no reliable way to attribute it to this person.
+        CheckIn::withoutBrandScope()
+            ->where('operator_user_id', $subjectId)
+            ->update(['operator_user_id' => null, 'operator_label' => null]);
     }
 }
