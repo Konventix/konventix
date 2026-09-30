@@ -313,8 +313,9 @@ Eventula-Ids festgehalten:
   Ausrüstung — das bildet Konventix noch nicht ab, und verkauft wurde keine
   (0 Tickets). Hätte eine doch ein Ticket, bricht der Auszug ab.
 - **„+1 Tisch" kommt ohne Einlass** (`EXTRA_SEAT_TYPES`: 5, 15, 24, 37, 51,
-  68). Es ist ein zusätzlicher Platz für die Ausrüstung einer Person, die ein
-  eigenes Ticket hat; mit dem üblichen Admission-Grant entstünde je Kauf ein
+  68). Es ist ein Zusatzplatz („additional seat") aus derselben Kategorie wie
+  die Personenplätze — die Person mit eigenem Ticket belegt zwei Tische, der
+  Stuhl am zweiten bleibt leer; mit dem üblichen Admission-Grant entstünde je Kauf ein
   zweiter Teilnehmer (65 Käufe über alle Events). Die Art bekommt eine leere
   Grant-Liste; den Platz-Grant setzt 2.5.
 
@@ -450,8 +451,11 @@ verkaufsbereit:
       Ticketart). Der Import legt keine an — ein Kontingent ist die Obergrenze
       und gehört gesetzt, nicht abgeleitet (#282).
 - [ ] **Seating-Grant** auf den Ticketarten, die einen Platz geben sollen, und
-      der Sitzplan — auch auf „+1 Tisch" (1 Platz, kein Einlass; die
-      Kategorie für Ausrüstungsplätze entscheidet der Betreiber). In Eventula hat SX31 einen Plan „Mensa" **ohne eine
+      der Sitzplan — auch auf „+1 Tisch": 1 Platz aus **derselben
+      Kategorie** wie die Personenplätze, kein Einlass. Es ist ein
+      „additional seat" (Zusatzplatz): derselbe Stuhl-und-Tisch-Platz, nur
+      nutzt die Person zwei Tische, der Stuhl am zweiten bleibt leer. Die
+      Person setzt ihn selbst, sinnvollerweise neben ihren eigenen. In Eventula hat SX31 einen Plan „Mensa" **ohne eine
       einzige Sitzzeile** — zu migrieren ist hier nichts, der Plan wird neu
       gebaut. Wichtig: der Grant muss stehen, **bevor** Anmeldungen bestätigt
       werden. Eine bereits bestätigte Anmeldung auf einer Ticketart, die den

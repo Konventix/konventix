@@ -35,8 +35,9 @@ LIVE_EVENT = 9
 # Entscheidung 30.09.2026.
 SKIP_TYPES = {55, 56, 62, 67}
 
-# "+1 Tisch" ist ein zusaetzlicher Platz fuer die Ausruestung einer Person,
-# die ein eigenes Ticket hat — kein Einlass. Diese Arten kommen ohne
+# "+1 Tisch" ist ein Zusatzplatz ("additional seat") fuer eine Person mit
+# eigenem Ticket: derselbe Platz wie ein Personenplatz, dieselbe Kategorie,
+# nur bleibt der Stuhl am zweiten Tisch leer — kein Einlass. Diese Arten kommen ohne
 # Admission-Grant; den Platz-Grant setzt die Konsole, sobald es den Sitzplan
 # gibt (Runbook 2.5). Entscheidung 30.09.2026.
 EXTRA_SEAT_TYPES = {5, 15, 24, 37, 51, 68}

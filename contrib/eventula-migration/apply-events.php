@@ -166,7 +166,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
                     // Rechnungsnummer fuer Umsaetze aus 2022-2026 (#295).
                     'settlement' => RegistrationSettlement::External,
                     'confirmation_gate' => ConfirmationGate::OnSubmit,
-                    // "+1 Tisch" ist ein Ausruestungsplatz, kein Einlass: ohne
+                    // "+1 Tisch" ist ein Zusatzplatz, kein Einlass: ohne
                     // Grant entstuende je Kauf ein zweiter Teilnehmer. Der
                     // Platz-Grant kommt in der Konsole (Runbook 2.5).
                     'grants' => new DataCollection(GrantData::class, $type['admission'] ? [
