@@ -125,7 +125,8 @@ class SponsoringServiceProvider extends ModuleServiceProvider
 
     /**
      * The Sponsors section on the public event page (event sponsors design
-     * §5 "Event page"), below the offers, the calendar link and the crew.
+     * §5 "Event page"), after the event's days and venues
+     * (`event.landing.after`).
      * Props are resolved by a closure at render time so the logos are in the
      * first paint; `SlotRegistry::for()` runs it only where `sponsoring` is
      * on (ADR-0003 point 3). An empty list renders nothing.

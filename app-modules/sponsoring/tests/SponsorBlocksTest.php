@@ -105,8 +105,8 @@ it('saves blocks naming this brand\'s sponsors, inactive ones included, and refu
         'blocks' => $blocks,
     ]));
 
-    // Review Focus 5: a deactivated sponsor still saves — the rule is "a
-    // sponsor of this brand" — and simply renders nothing.
+    // A deactivated sponsor still saves — the rule is "a sponsor of this
+    // brand" — and simply renders nothing.
     $save([
         ['type' => 'sponsors', 'data' => ['sponsorIds' => [$mine->id, $off->id], 'heading' => null, 'logoSize' => 'small']],
         ['type' => 'sponsor-hero', 'data' => ['sponsorId' => $off->id, 'headline' => null, 'text' => null]],

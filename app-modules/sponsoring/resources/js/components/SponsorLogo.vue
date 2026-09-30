@@ -31,7 +31,10 @@ const props = defineProps<Props>();
             :alt="props.sponsor.name"
             loading="lazy"
             class="w-auto object-contain"
-            :class="[props.sizeClass, { 'dark:hidden': props.sponsor.logoDarkUrl }]"
+            :class="[
+                props.sizeClass,
+                { 'dark:hidden': props.sponsor.logoDarkUrl },
+            ]"
         />
         <img
             v-if="props.sponsor.logoDarkUrl"

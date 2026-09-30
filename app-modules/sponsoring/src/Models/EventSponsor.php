@@ -7,7 +7,6 @@ namespace Konventix\Sponsoring\Models;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -42,13 +41,5 @@ class EventSponsor extends Model
     protected function casts(): array
     {
         return ['position' => 'integer'];
-    }
-
-    /**
-     * @return BelongsTo<Sponsor, $this>
-     */
-    public function sponsor(): BelongsTo
-    {
-        return $this->belongsTo(Sponsor::class);
     }
 }

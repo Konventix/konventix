@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { trans } from 'laravel-vue-i18n';
 import { computed, useId } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { BlockEditorProps } from '@/types/blocks';
+import { choiceLabel } from '../../../lib/choiceLabel';
 import { useSponsorChoices } from './useSponsorChoices';
 
 /**
@@ -44,12 +44,6 @@ const unknownStored = computed(
         current.value === null &&
         !loading.value,
 );
-
-function choiceLabel(choice: { name: string; active: boolean }): string {
-    return choice.active
-        ? choice.name
-        : `${choice.name} (${trans('Inactive')})`;
-}
 </script>
 
 <template>
@@ -65,7 +59,10 @@ function choiceLabel(choice: { name: string; active: boolean }): string {
                 "
             >
                 <option value="">{{ $t('Choose a sponsor') }}</option>
-                <option v-if="unknownStored" :value="props.modelValue.sponsorId">
+                <option
+                    v-if="unknownStored"
+                    :value="props.modelValue.sponsorId"
+                >
                     {{ $t('Unknown sponsor') }}
                 </option>
                 <option

@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * The Event › Sponsors save: the chosen ids in display order. `distinct`
  * answers a hand-built duplicate with a form error before it can reach the
- * unique index (Review Focus 2); that each id is a sponsor of the event's
+ * unique index; that each id is a sponsor of the event's
  * brand is `SyncEventSponsors`' check.
  */
 #[TypeScript]

@@ -945,7 +945,8 @@ ADR-0004), filled from Event's events. An event created before the deploy
 has emitted none of them, so until this has run its **Sponsors** page
 answers 404 and its sponsors are shown as for a running event (inactive ones
 hidden) even when it has ended. The run is idempotent and also refreshes the
-other modules' event summaries, which is harmless. Switching the module on
+other modules' event summaries, so do not run it during an event's doors
+(see the caution under *Backfilling the ticket's read models*). Switching the module on
 later needs no second run: the projection is not gated.
 
 ## Shoutbox

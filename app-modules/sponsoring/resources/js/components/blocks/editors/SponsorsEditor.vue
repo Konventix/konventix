@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { BlockEditorProps } from '@/types/blocks';
+import { choiceLabel } from '../../../lib/choiceLabel';
 import { moveDown, moveUp, withId, withoutId } from '../../../lib/order';
 import SponsorOptionRow from '../../SponsorOptionRow.vue';
 import { useSponsorChoices } from './useSponsorChoices';
@@ -64,12 +65,6 @@ function badgeOf(option: { active: boolean; unknown: boolean }): string | null {
     }
 
     return option.active ? null : trans('Inactive');
-}
-
-function choiceLabel(choice: Option): string {
-    return choice.active
-        ? choice.name
-        : `${choice.name} (${trans('Inactive')})`;
 }
 
 const addable = computed(() =>
