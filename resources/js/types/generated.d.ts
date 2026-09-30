@@ -3050,11 +3050,35 @@ declare namespace Konventix {
             export type SponsorsCardData = {
                 readonly sponsors: Konventix.Sponsoring.Data.PublicSponsorData[];
             };
+            namespace Blocks {
+                export type SponsorHeroBlockData = {
+                    readonly sponsorId: string;
+                    readonly headline: string | null;
+                    readonly text: string | null;
+                };
+                export type SponsorHeroResolvedData = {
+                    readonly found: boolean;
+                    readonly headline: string | null;
+                    readonly textHtml: string | null;
+                    readonly sponsor: Konventix.Sponsoring.Data.PublicSponsorData | null;
+                };
+                export type SponsorsBlockData = {
+                    readonly sponsorIds: string[];
+                    readonly heading: string | null;
+                    readonly logoSize: Konventix.Sponsoring.Enums.SponsorLogoSize;
+                };
+                export type SponsorsBlockResolvedData = {
+                    readonly heading: string | null;
+                    readonly logoSize: Konventix.Sponsoring.Enums.SponsorLogoSize;
+                    readonly sponsors: Konventix.Sponsoring.Data.PublicSponsorData[];
+                };
+            }
         }
         namespace Enums {
             export type Permission =
                 | 'sponsoring.manage-sponsors'
                 | 'sponsoring.select-event-sponsors';
+            export type SponsorLogoSize = 'small' | 'large';
         }
     }
     namespace Staffing {

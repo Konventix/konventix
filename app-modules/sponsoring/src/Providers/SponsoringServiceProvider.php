@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Event;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -17,6 +18,8 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Sponsoring\Blocks\SponsorHeroBlock;
+use Konventix\Sponsoring\Blocks\SponsorsBlock;
 use Konventix\Sponsoring\Data\PublicSponsorData;
 use Konventix\Sponsoring\Data\SponsorsCardData;
 use Konventix\Sponsoring\Enums\Permission;
@@ -141,5 +144,19 @@ class SponsoringServiceProvider extends ModuleServiceProvider
             ],
             order: 90,
         );
+    }
+
+    /**
+     * The two page blocks (event sponsors design §5), contributed to
+     * Platform's registry like Event's hero and Content's news block.
+     * Platform owns pages, storage and rendering; its gate hides both
+     * wherever `sponsoring` is off.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $blocks = $this->app->make(BlockRegistry::class);
+
+        $blocks->register(new SponsorsBlock);
+        $blocks->register(new SponsorHeroBlock);
     }
 }
