@@ -28,6 +28,35 @@ EVENTS = [2, 3, 4, 6, 7, 9]
 # wird danach von Hand richtiggestellt (Runbook, Schritt 2.4).
 LIVE_EVENT = 9
 
+# Die "10er Reihe" gab sechs Personen Einlass und zehn Plaetze (vier fuer
+# Ausruestung) — Konventix bildet das noch nicht ab, und verkauft wurde sie nie
+# (0 Tickets in allen vier Arten). Sie kommt deshalb nicht mit; hat eine davon
+# doch ein Ticket, bricht der Auszug ab, statt es still zu verlieren.
+# Entscheidung 30.09.2026.
+SKIP_TYPES = {55, 56, 62, 67}
+
+# "+1 Tisch" ist ein Zusatzplatz ("additional seat") fuer eine Person mit
+# eigenem Ticket: derselbe Platz wie ein Personenplatz, dieselbe Kategorie,
+# nur bleibt der Stuhl am zweiten Tisch leer — kein Einlass. Diese Arten kommen ohne
+# Admission-Grant; den Platz-Grant setzt die Konsole, sobald es den Sitzplan
+# gibt (Runbook 2.5). Entscheidung 30.09.2026.
+EXTRA_SEAT_TYPES = {5, 15, 24, 37, 51, 68}
+
+# Crew- und Freitickets haben in Eventula keine Ticketart und keinen Kauf
+# (`staff`/`free` am Ticket). Konventix braucht eine Art als Ziel: je Event,
+# das solche Tickets hat, eine "Crew" und/oder eine "Freiticket" zu 0 Euro,
+# mit Einlass, ohne Bestellung (Verkaufsschritt). Widerrufene zaehlen nicht.
+# Entscheidung 30.09.2026.
+SYNTHETIC_TYPES = {"staff": "Crew", "free": "Freiticket"}
+
+SYNTHETIC_QUERY = f"""
+select event_id, if(staff = 1, 'staff', 'free'), count(*)
+  from tickets
+ where event_id in ({','.join(map(str, EVENTS))})
+   and ticket_type_id is null and revoked = 0 and (staff = 1 or free = 1)
+ group by 1, 2 order by 1, 2
+"""
+
 # Eventulas Venue-Slugs sind Reste der Vorlage (`venuenamehere-9`); der
 # Konventix-Slug ist die oeffentliche Adresse des Orts und wird deshalb hier
 # entschieden. Ein Ort ohne Eintrag bricht den Auszug ab.
@@ -139,12 +168,23 @@ def venues() -> dict[str, dict]:
 def main() -> None:
     places = venues()
     types_by_event: dict[str, list[dict]] = {}
+    skipped = 0
+    synthetic = 0
 
     for (type_id, event_id, name, price, quantity, seatable,
          sale_start, sale_end, per_user, sold) in mysql(TYPE_QUERY):
+        if int(type_id) in SKIP_TYPES:
+            if int(sold):
+                raise SystemExit(f"Ticketart {type_id} ({name!r}) steht in SKIP_TYPES, "
+                                 f"hat aber {sold} Tickets")
+            skipped += 1
+            continue
+
         types_by_event.setdefault(event_id, []).append({
             "legacy_id": int(type_id),
             "name": name,
+            # Einlass fuer eine Person, ausser beim Ausruestungsplatz.
+            "admission": int(type_id) not in EXTRA_SEAT_TYPES,
             # Brutto == Netto: der Betreiber ist Kleinunternehmer nach
             # §19 UStG (Entscheidung 22.09.2026, ADR-0030), also traegt die
             # Rechnung keine Umsatzsteuerzeile und der Eventula-Preis geht
@@ -158,6 +198,23 @@ def main() -> None:
             "max_per_registration": int(per_user) or None,
             "sold": int(sold),
         })
+
+    for event_id, kind, count in mysql(SYNTHETIC_QUERY):
+        types_by_event.setdefault(event_id, []).append({
+            # Keine Eventula-Id: der Verkaufsschritt findet die Art ueber
+            # `<kind>:<event>` in map/events.tsv.
+            "legacy_id": f"{kind}:{event_id}",
+            "name": SYNTHETIC_TYPES[kind],
+            "admission": True,
+            "unit_amount_net": "0.00",
+            "quota": None,
+            "seatable": False,
+            "sales_start": None,
+            "sales_end": None,
+            "max_per_registration": None,
+            "sold": int(count),
+        })
+        synthetic += 1
 
     total_types = 0
     renamed = 0
@@ -190,7 +247,9 @@ def main() -> None:
         }, ensure_ascii=False))
 
     print(f"{len(mysql(EVENT_QUERY))} Events, {total_types} Ticketarten, "
-          f"{renamed} davon zur Unterscheidung umbenannt, {len(used_venues)} Ort(e)",
+          f"{renamed} davon zur Unterscheidung umbenannt, {skipped} ausgelassen, "
+          f"{synthetic} Crew/Freiticket angelegt, "
+          f"{len(used_venues)} Ort(e)",
           file=sys.stderr)
 
 
