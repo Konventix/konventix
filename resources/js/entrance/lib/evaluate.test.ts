@@ -2,10 +2,13 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
 import {
     REJECTION,
+    applyPresenceEntry,
     checkedInKey,
     dayCovering,
     dayIdAt,
     evaluateScan,
+    forgetLocalAccept,
+    rememberLocalAccept,
 } from './evaluate';
 import type { LocalState } from './evaluate';
 import { kidOf, verifyToken } from './token';
@@ -437,5 +440,65 @@ describe('direction', () => {
             accepted: false,
             reason: REJECTION.AdmissionNotValid,
         });
+    });
+});
+
+describe('presence entries from the delta', () => {
+    it('adds on checked_in and drops on check_in_cancelled', () => {
+        const set = new Set<string>();
+
+        applyPresenceEntry(set, { admission_id: 'A', kind: 'checked_in' });
+        expect(set.has('A')).toBe(true);
+
+        applyPresenceEntry(set, {
+            admission_id: 'A',
+            kind: 'check_in_cancelled',
+        });
+        expect(set.has('A')).toBe(false);
+    });
+
+    it('keeps the entry when a later checked_in follows in the same batch', () => {
+        const set = new Set<string>();
+
+        for (const kind of ['checked_in', 'check_in_cancelled', 'checked_in']) {
+            applyPresenceEntry(set, { admission_id: 'A', kind });
+        }
+
+        expect(set.has('A')).toBe(true);
+    });
+
+    it("drops the day-scoped keys of that admission and nobody else's", () => {
+        const set = new Set(['A', 'A:day1', 'A:day2', 'AB', 'B:day1']);
+
+        applyPresenceEntry(set, {
+            admission_id: 'A',
+            kind: 'check_in_cancelled',
+        });
+
+        // Derivation: `A`, `A:day1`, `A:day2` go; `AB` merely starts with the same letter, `B:day1` is another admission.
+        expect([...set].sort()).toEqual(['AB', 'B:day1']);
+    });
+
+    it('ignores kinds it does not own', () => {
+        const set = new Set(['A']);
+
+        applyPresenceEntry(set, { admission_id: 'A', kind: 'revoked' });
+
+        expect(set.has('A')).toBe(true);
+    });
+});
+
+describe('local accepts and undo', () => {
+    it('forgets and re-remembers the key the evaluation looks up', () => {
+        const set = new Set<string>();
+
+        rememberLocalAccept(set, 'A', 'once_per_day', 'day1');
+        expect([...set]).toEqual(['A:day1']);
+
+        forgetLocalAccept(set, 'A', 'once_per_day', 'day1');
+        expect(set.size).toBe(0);
+
+        rememberLocalAccept(set, 'A', 'once_only', 'day1');
+        expect([...set]).toEqual(['A']);
     });
 });

@@ -10,13 +10,13 @@ import {
     dropUnsyncedScan,
     enqueue,
     idbPort,
+    pendingItems,
     releaseOrphanedAwaiting,
 } from './queue';
 import {
     allHistory,
     allRejected,
     markAllRejectedSeen,
-    pendingScans,
     putHistory,
     resolveConditions,
 } from './store';
@@ -333,7 +333,7 @@ export function useScanPipeline(
             scanDirection.value = 'in'; // OUT is a one-shot: never leave the lane switched
         }
 
-        session.pendingCount.value = (await pendingScans()).length;
+        session.pendingCount.value = (await pendingItems()).length;
         void session.guarded(session.requestFlush);
     }
 
@@ -366,7 +366,7 @@ export function useScanPipeline(
 
         await resolveConditions(clientScanId, outcomes);
 
-        session.pendingCount.value = (await pendingScans()).length;
+        session.pendingCount.value = (await pendingItems()).length;
 
         void session.guarded(session.requestFlush);
     }

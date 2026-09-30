@@ -30,6 +30,8 @@ export type HistoryRow = {
     admission_id: string;
     direction: 'in' | 'out';
     accepted: boolean;
+    /** The undo of this check-in was sent or queued, so it no longer counts as an entry. */
+    cancelled?: true;
 };
 
 export function owedChecks(
@@ -82,7 +84,8 @@ export function hasKnownEntry(
             (row) =>
                 row.admission_id === admissionId &&
                 row.direction === 'in' &&
-                row.accepted,
+                row.accepted &&
+                row.cancelled !== true,
         )
     );
 }

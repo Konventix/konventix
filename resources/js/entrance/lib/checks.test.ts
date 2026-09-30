@@ -72,7 +72,13 @@ describe('hasKnownEntry', () => {
         admission_id: string,
         direction: 'in' | 'out',
         accepted: boolean,
-    ) => ({ admission_id, direction, accepted });
+        cancelled = false,
+    ) => ({
+        admission_id,
+        direction,
+        accepted,
+        ...(cancelled ? { cancelled: true as const } : {}),
+    });
 
     it('knows an entry from the delta feed', () => {
         expect(hasKnownEntry('a1', new Set(['a1']), [])).toBe(true);
@@ -91,6 +97,12 @@ describe('hasKnownEntry', () => {
                 row('a1', 'out', true),
                 row('a2', 'in', true),
             ]),
+        ).toBe(false);
+    });
+
+    it('does not count an undone check-in, so the first-entry check is owed again', () => {
+        expect(
+            hasKnownEntry('a1', new Set(), [row('a1', 'in', true, true)]),
         ).toBe(false);
     });
 });

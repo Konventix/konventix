@@ -1,6 +1,7 @@
 import type { EventDoorCheck } from './checks';
 import type { EventDay, ReentryPolicy } from './evaluate';
 import type { CrewMember } from './nameTag';
+import type { CancelSubmission } from './queue';
 import type { ConditionOutcome, DoorCondition } from './store';
 import type { SigningKey } from './token';
 
@@ -44,6 +45,25 @@ export type DeltaResponse = DeviceContext & {
     /** Absent from a server older than 0.13; the app then keeps what it has stored. */
     door_checks?: EventDoorCheck[];
     crew?: CrewMember[];
+};
+
+export type CancelReason =
+    | 'not_found'
+    | 'other_device'
+    | 'too_late'
+    | 'not_accepted'
+    | 'already_cancelled';
+
+export type CancelResult = {
+    client_cancel_id: string;
+    result: 'cancelled' | 'refused';
+    reason: CancelReason | null;
+};
+
+export type CancelResponse = {
+    results: CancelResult[];
+    cancelled: number;
+    refused: number;
 };
 
 export type OperatorTag = {
@@ -153,6 +173,17 @@ export class EntranceApi {
         return this.request<SyncResponse>('POST', '/api/entrance/scans', {
             scans,
         });
+    }
+
+    /** Callers chunk (queue.ts BATCH_SIZE); the slice is a last guard against the server's `max:500`. */
+    async submitCancellations(
+        items: CancelSubmission[],
+    ): Promise<CancelResponse> {
+        return this.request<CancelResponse>(
+            'POST',
+            '/api/entrance/cancellations',
+            { cancellations: items.slice(0, 500) },
+        );
     }
 
     /**

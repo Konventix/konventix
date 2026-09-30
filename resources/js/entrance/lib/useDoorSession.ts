@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue';
+import { applyPresenceEntry } from './evaluate';
 import type { EventDay, LocalState, ReentryPolicy } from './evaluate';
 import { createGeneration } from './generation';
 import {
@@ -9,15 +10,15 @@ import {
     stripPairFragment,
     wipeIfRejectedIsCurrent as realWipeIfRejectedIsCurrent,
 } from './pairing';
-import { flush as queueFlush, idbPort } from './queue';
+import { flush as queueFlush, idbPort, pendingItems } from './queue';
 import type { FlushOutcome, QueuePort } from './queue';
 import { createSerial, skipSuperseded } from './serial';
 import {
     allConditions,
     allDeltaEntries,
     getDeviceToken as realGetDeviceToken,
+    deleteDeltaEntryIfKind,
     getState,
-    pendingScans,
     putConditions,
     putDeltaEntry,
     putState,
@@ -264,7 +265,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
             await runHook(hook);
         }
 
-        pendingCount.value = (await pendingScans()).length;
+        pendingCount.value = (await pendingItems()).length;
     }
 
     /**
@@ -476,13 +477,22 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
                         entry.admission_id,
                         conditions,
                     );
+                } else if (entry.kind === 'check_in_cancelled') {
+                    // The delta store is keyed by admission id, so putting the
+                    // cancellation would overwrite the `checked_in` row; a
+                    // stored `revoked` is left alone.
+                    await deleteDeltaEntryIfKind(
+                        entry.admission_id,
+                        'checked_in',
+                    );
+                    applyPresenceEntry(checkedIn.value, entry);
                 } else {
                     await putDeltaEntry(entry);
 
                     if (entry.kind === 'revoked') {
                         revoked.value.add(entry.admission_id);
-                    } else if (entry.kind === 'checked_in') {
-                        checkedIn.value.add(entry.admission_id);
+                    } else {
+                        applyPresenceEntry(checkedIn.value, entry);
                     }
                 }
 
@@ -632,7 +642,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         }
 
         if (generation.isCurrent(gen)) {
-            pendingCount.value = (await pendingScans()).length;
+            pendingCount.value = (await pendingItems()).length;
         }
     }
 

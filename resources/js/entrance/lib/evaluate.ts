@@ -199,3 +199,50 @@ export function checkedInKey(
         ? `${admissionId}:${dayId}`
         : admissionId;
 }
+
+/**
+ * Applies one presence entry of the delta to the checked-in set. `checked_in`
+ * adds; `check_in_cancelled` (D-ENT-06) removes the admission's plain key and
+ * every day-scoped key (`id:day`). Entries are applied in `sequence` order, so
+ * a `checked_in` that follows a cancellation puts the admission back.
+ */
+export function applyPresenceEntry(
+    checkedIn: Set<string>,
+    entry: { admission_id: string; kind: string },
+): void {
+    if (entry.kind === 'checked_in') {
+        checkedIn.add(entry.admission_id);
+
+        return;
+    }
+
+    if (entry.kind === 'check_in_cancelled') {
+        for (const key of [...checkedIn]) {
+            if (
+                key === entry.admission_id ||
+                key.startsWith(`${entry.admission_id}:`)
+            ) {
+                checkedIn.delete(key);
+            }
+        }
+    }
+}
+
+export function rememberLocalAccept(
+    checkedIn: Set<string>,
+    admissionId: string,
+    policy: ReentryPolicy,
+    dayId: string | null,
+): void {
+    checkedIn.add(checkedInKey(admissionId, policy, dayId));
+}
+
+/** Undo of this device's own accept: forget exactly the key the accept remembered. */
+export function forgetLocalAccept(
+    checkedIn: Set<string>,
+    admissionId: string,
+    policy: ReentryPolicy,
+    dayId: string | null,
+): void {
+    checkedIn.delete(checkedInKey(admissionId, policy, dayId));
+}

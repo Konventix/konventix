@@ -9,7 +9,7 @@ import { DeviceRejectedError } from './sync';
 
 export const BATCH_SIZE = 500;
 
-/** Spec 5.4 body; slice 5 gives it behaviour. Declared now so the contract type is whole. */
+/** Spec 5.4 body of one undo request (POST /api/entrance/cancellations). */
 export type CancelSubmission = {
     client_cancel_id: string;
     client_scan_id: string;
@@ -26,6 +26,10 @@ export type FlushOutcome = {
     sent: number;
     rejectedAfterSync: RejectedAfterSync[];
     failed: boolean;
+    /** Cancellations the server accepted in this pass. */
+    cancelled: number;
+    /** `client_scan_id`s whose cancellation the server refused: the entry still counts. */
+    refusedCancellations: string[];
 };
 
 /** Storage seam: IndexedDB in the app, a Map in tests (Vitest runs in node, no IndexedDB). */
@@ -39,6 +43,10 @@ export interface QueuePort {
     markHistorySynced(ids: string[]): Promise<void>;
     deleteHistory(id: string): Promise<unknown>;
     putRejected(entry: RejectedAfterSync): Promise<unknown>;
+    allCancels(): Promise<CancelSubmission[]>;
+    putCancel(cancel: CancelSubmission): Promise<unknown>;
+    deleteCancel(id: string): Promise<unknown>;
+    markHistoryCancelled(id: string, cancelled: boolean): Promise<void>;
 }
 
 export const idbPort: QueuePort = {
@@ -51,6 +59,10 @@ export const idbPort: QueuePort = {
     markHistorySynced: store.markHistorySynced,
     deleteHistory: store.deleteHistory,
     putRejected: store.putRejected,
+    allCancels: store.allCancels,
+    putCancel: store.putCancel,
+    deleteCancel: store.deleteCancel,
+    markHistoryCancelled: store.markHistoryCancelled,
 };
 
 export async function enqueue(
@@ -63,7 +75,15 @@ export async function enqueue(
     } = {},
 ): Promise<void> {
     if (item.type === 'cancel') {
-        throw new Error('cancellations are queued from slice 5');
+        await port.putCancel({
+            client_cancel_id: item.client_cancel_id,
+            client_scan_id: item.client_scan_id,
+            requested_at: item.requested_at,
+            operator_user_id: item.operator_user_id,
+            operator_label: item.operator_label,
+        });
+
+        return;
     }
 
     const itemLabel = cappedLabel(item.operator_label);
@@ -95,7 +115,11 @@ export async function dropUnsyncedScan(
 ): Promise<boolean> {
     const existing = await port.getScan(clientScanId);
 
-    if (existing === undefined || existing.synced === 1) {
+    if (
+        existing === undefined ||
+        existing.synced === 1 ||
+        existing.attempted === 1
+    ) {
         return false;
     }
 
@@ -157,7 +181,7 @@ function submissionOf(scan: BufferedScan): ScanSubmission {
  * - DeviceRejectedError (401) is rethrown: it is not "offline", it is "wipe".
  */
 export async function flush(
-    api: Pick<EntranceApi, 'submitScans'>,
+    api: Pick<EntranceApi, 'submitScans' | 'submitCancellations'>,
     port: QueuePort = idbPort,
 ): Promise<FlushOutcome> {
     const ready = (await port.allScans())
@@ -172,11 +196,20 @@ export async function flush(
         sent: 0,
         rejectedAfterSync: [],
         failed: false,
+        cancelled: 0,
+        refusedCancellations: [],
     };
+    const rejectedIds = new Set<string>();
 
     for (let from = 0; from < ready.length; from += BATCH_SIZE) {
         const chunk = ready.slice(from, from + BATCH_SIZE);
         const byId = new Map(chunk.map((scan) => [scan.client_scan_id, scan]));
+
+        // From here on the server may have written the chunk even if the
+        // answer never arrives, so a local drop would risk a phantom entry.
+        for (const scan of chunk) {
+            await port.putScan({ ...scan, attempted: 1 });
+        }
 
         let response;
 
@@ -203,6 +236,10 @@ export async function flush(
 
             answered.add(result.client_scan_id);
 
+            if (result.result === 'rejected') {
+                rejectedIds.add(result.client_scan_id);
+            }
+
             if (
                 result.result === 'rejected' &&
                 scan.local_result === 'accepted'
@@ -227,7 +264,170 @@ export async function flush(
         outcome.sent += answered.size;
     }
 
+    if (!outcome.failed) {
+        await flushCancellations(api, port, outcome, rejectedIds);
+    }
+
     return outcome;
+}
+
+/**
+ * Cancellations go after the scans of the same pass, oldest request first, and
+ * only once their scan is answered: the server says `not_found` to a scan it
+ * has not seen. A cancellation whose scan was rejected has nothing to undo.
+ */
+async function flushCancellations(
+    api: Pick<EntranceApi, 'submitCancellations'>,
+    port: QueuePort,
+    outcome: FlushOutcome,
+    rejectedIds: Set<string>,
+): Promise<void> {
+    const queued = (await port.allCancels()).sort(
+        (a, b) =>
+            compare(a.requested_at, b.requested_at) ||
+            compare(a.client_cancel_id, b.client_cancel_id),
+    );
+
+    if (queued.length === 0) {
+        return;
+    }
+
+    const pending = new Set(
+        (await port.allScans())
+            .filter((scan) => scan.synced === 0)
+            .map((scan) => scan.client_scan_id),
+    );
+    const ready: CancelSubmission[] = [];
+
+    for (const cancel of queued) {
+        if (rejectedIds.has(cancel.client_scan_id)) {
+            await port.deleteCancel(cancel.client_cancel_id);
+
+            continue;
+        }
+
+        if (!pending.has(cancel.client_scan_id)) {
+            ready.push(cancel);
+        }
+    }
+
+    for (let from = 0; from < ready.length; from += BATCH_SIZE) {
+        const chunk = ready.slice(from, from + BATCH_SIZE);
+        let response;
+
+        try {
+            response = await api.submitCancellations(chunk);
+        } catch (error) {
+            if (error instanceof DeviceRejectedError) {
+                throw error;
+            }
+
+            outcome.failed = true;
+
+            return;
+        }
+
+        for (const result of response.results) {
+            const item = chunk.find(
+                (c) => c.client_cancel_id === result.client_cancel_id,
+            );
+
+            if (item === undefined) {
+                continue;
+            }
+
+            await port.deleteCancel(item.client_cancel_id);
+
+            if (result.result === 'cancelled') {
+                outcome.cancelled += 1;
+
+                continue;
+            }
+
+            // The server still counts the entry: report it, and let the app put the local accept back.
+            const entry: RejectedAfterSync = {
+                client_scan_id: item.client_scan_id,
+                ticket_reference:
+                    (await port.getHistory(item.client_scan_id))
+                        ?.ticket_reference ?? null,
+                reason_code: `cancel_${result.reason ?? 'not_found'}`,
+                at: new Date().toISOString(),
+                seen: false,
+            };
+
+            await port.putRejected(entry);
+            await port.markHistoryCancelled(item.client_scan_id, false);
+            outcome.rejectedAfterSync.push(entry);
+            outcome.refusedCancellations.push(item.client_scan_id);
+        }
+    }
+}
+
+export type UndoOutcome = 'dropped' | 'queued';
+
+/**
+ * Undo of a check-in by `client_scan_id` (search check-ins have an empty
+ * token, so the token is never the key). A scan that never started uploading
+ * is forgotten locally; anything else gets a cancellation queued behind it.
+ */
+export async function requestUndo(
+    clientScanId: string,
+    operator: {
+        operator_user_id?: string | null;
+        operator_label?: string | null;
+    },
+    port: QueuePort = idbPort,
+): Promise<UndoOutcome> {
+    if (await dropUnsyncedScan(clientScanId, port)) {
+        return 'dropped';
+    }
+
+    // Capped like a scan's label: the server 422s the whole batch otherwise.
+    const label = cappedLabel(operator.operator_label);
+
+    await enqueue(
+        {
+            type: 'cancel',
+            client_cancel_id: crypto.randomUUID(),
+            client_scan_id: clientScanId,
+            requested_at: new Date().toISOString(),
+            operator_user_id: operator.operator_user_id ?? null,
+            operator_label: label ?? null,
+        },
+        port,
+    );
+    await port.markHistoryCancelled(clientScanId, true);
+
+    return 'queued';
+}
+
+/**
+ * Everything still owed to the server, for the pending counter: scans that are
+ * ready to upload (oldest first), then queued cancellations.
+ */
+export async function pendingItems(
+    port: QueuePort = idbPort,
+): Promise<QueueItem[]> {
+    const scans = (await port.allScans())
+        .filter((scan) => scan.synced === 0 && scan.awaiting_conditions !== 1)
+        .sort(
+            (a, b) =>
+                compare(a.scanned_at, b.scanned_at) ||
+                compare(a.client_scan_id, b.client_scan_id),
+        );
+    const cancels = (await port.allCancels()).sort(
+        (a, b) =>
+            compare(a.requested_at, b.requested_at) ||
+            compare(a.client_cancel_id, b.client_cancel_id),
+    );
+
+    return [
+        ...scans.map((scan): QueueItem => ({
+            type: 'scan',
+            ...submissionOf(scan),
+        })),
+        ...cancels.map((cancel): QueueItem => ({ type: 'cancel', ...cancel })),
+    ];
 }
 
 /**

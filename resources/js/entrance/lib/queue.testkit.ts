@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { QueuePort } from './queue';
+import type { CancelSubmission, QueuePort } from './queue';
 import type {
     BufferedScan,
     RejectedAfterSync,
@@ -40,11 +40,13 @@ export function history(id: string, reference = 'AB12-CD34'): ScanHistoryEntry {
 }
 
 export function memoryPort(
-    scans: BufferedScan[],
+    scans: BufferedScan[] = [],
     entries: ScanHistoryEntry[] = [],
+    cancels: CancelSubmission[] = [],
 ) {
     const rows = new Map(scans.map((s) => [s.client_scan_id, s]));
     const hist = new Map(entries.map((h) => [h.client_scan_id, h]));
+    const queued = new Map(cancels.map((c) => [c.client_cancel_id, c]));
     const rejected: RejectedAfterSync[] = [];
 
     const port: QueuePort = {
@@ -54,26 +56,41 @@ export function memoryPort(
         deleteScan: async (id) => void rows.delete(id),
         markSynced: async (ids) =>
             ids.forEach((id) => {
-                const row = rows.get(id);
+                const r = rows.get(id);
 
-                if (row) {
-                    rows.set(id, { ...row, synced: 1 });
+                if (r) {
+                    rows.set(id, { ...r, synced: 1 });
                 }
             }),
         getHistory: async (id) => hist.get(id),
         markHistorySynced: async (ids) =>
             ids.forEach((id) => {
-                const row = hist.get(id);
+                const r = hist.get(id);
 
-                if (row) {
-                    hist.set(id, { ...row, synced: true });
+                if (r) {
+                    hist.set(id, { ...r, synced: true });
                 }
             }),
         deleteHistory: async (id) => void hist.delete(id),
         putRejected: async (r) => void rejected.push(r),
+        allCancels: async () => [...queued.values()],
+        putCancel: async (c) => void queued.set(c.client_cancel_id, c),
+        deleteCancel: async (id) => void queued.delete(id),
+        markHistoryCancelled: async (id, cancelled) => {
+            const r = hist.get(id);
+
+            if (r) {
+                hist.set(
+                    id,
+                    cancelled
+                        ? { ...r, cancelled: true }
+                        : { ...r, cancelled: undefined },
+                );
+            }
+        },
     };
 
-    return { port, rows, hist, rejected };
+    return { port, rows, hist, queued, rejected };
 }
 
 export function apiAnswering(results: (ids: string[]) => ScanResult[]) {

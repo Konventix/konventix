@@ -10,8 +10,10 @@
  * that is the whole reason ADR-0033 chose Option C over a manifest download.
  */
 
+import type { CancelSubmission } from './queue';
+
 const DB_NAME = 'konventix-entrance';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const STORE_STATE = 'state';
 export const STORE_DELTA = 'delta';
@@ -19,6 +21,7 @@ export const STORE_SCANS = 'scans';
 export const STORE_CONDITIONS = 'conditions';
 export const STORE_HISTORY = 'history';
 export const STORE_REJECTED = 'rejected';
+export const STORE_CANCELS = 'cancels';
 
 /**
  * One document check this admission owes at the door (ADR-0066 §6.4). The
@@ -62,6 +65,12 @@ export type BufferedScan = {
     /** The name tag at the moment of the scan (spec 6.2): a crew member's id, or a typed label. */
     operator_user_id?: string | null;
     operator_label?: string | null;
+    /**
+     * 1 once a flush started uploading this scan. The answer may have been
+     * lost after the server wrote it, so such a scan can no longer be dropped
+     * locally: its undo is a cancellation queued behind it.
+     */
+    attempted?: 1;
     synced: 0 | 1;
 };
 
@@ -75,6 +84,8 @@ export type ScanHistoryEntry = {
     scanned_at: string;
     accepted: boolean;
     synced: boolean;
+    /** The undo of this check-in was sent or queued; it no longer counts as an entry. */
+    cancelled?: true;
 };
 
 /** A scan the door admitted and the server refused (spec 5.3), shown until seen. */
@@ -142,6 +153,13 @@ function open(): Promise<IDBDatabase> {
             if (!db.objectStoreNames.contains(STORE_REJECTED)) {
                 db.createObjectStore(STORE_REJECTED, {
                     keyPath: 'client_scan_id',
+                });
+            }
+
+            // Undo requests waiting for their scan to be answered (D-ENT-06).
+            if (!db.objectStoreNames.contains(STORE_CANCELS)) {
+                db.createObjectStore(STORE_CANCELS, {
+                    keyPath: 'client_cancel_id',
                 });
             }
         };
@@ -390,6 +408,60 @@ export async function markAllRejectedSeen(): Promise<void> {
         if (!entry.seen) {
             await putRejected({ ...entry, seen: true });
         }
+    }
+}
+
+export const putCancel = (item: CancelSubmission) =>
+    tx(STORE_CANCELS, 'readwrite', (s) => s.put(item));
+export const allCancels = () =>
+    tx<CancelSubmission[]>(
+        STORE_CANCELS,
+        'readonly',
+        (s) => s.getAll() as IDBRequest<CancelSubmission[]>,
+    );
+export const deleteCancel = (id: string) =>
+    tx(STORE_CANCELS, 'readwrite', (s) => s.delete(id));
+
+export async function markHistoryCancelled(
+    clientScanId: string,
+    cancelled: boolean,
+): Promise<void> {
+    const existing = await getHistory(clientScanId);
+
+    if (existing !== undefined) {
+        const updated: ScanHistoryEntry = { ...existing };
+
+        if (cancelled) {
+            updated.cancelled = true;
+        } else {
+            delete updated.cancelled;
+        }
+
+        await putHistory(updated);
+    }
+}
+
+/**
+ * Removes the stored `checked_in` entry of an admission when a cancellation
+ * arrives, and only that kind: a stored `revoked` must survive.
+ */
+export async function deleteDeltaEntryIfKind(
+    admissionId: string,
+    kind: string,
+): Promise<void> {
+    const existing = await tx<
+        { admission_id: string; kind: string } | undefined
+    >(
+        STORE_DELTA,
+        'readonly',
+        (s) =>
+            s.get(admissionId) as IDBRequest<
+                { admission_id: string; kind: string } | undefined
+            >,
+    );
+
+    if (existing?.kind === kind) {
+        await tx(STORE_DELTA, 'readwrite', (s) => s.delete(admissionId));
     }
 }
 

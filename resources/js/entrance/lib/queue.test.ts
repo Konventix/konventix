@@ -296,7 +296,7 @@ describe('dropUnsyncedScan and enqueue', () => {
         expect(rows.has('a')).toBe(true);
     });
 
-    it('enqueue stores a scan and rejects a cancellation until slice 5', async () => {
+    it('enqueue stores a scan (a cancellation is covered in queue.cancel.test.ts)', async () => {
         const { port, rows } = memoryPort([]);
 
         await enqueue(
@@ -316,18 +316,6 @@ describe('dropUnsyncedScan and enqueue', () => {
             awaiting_conditions: 0,
             local_result: 'accepted',
         });
-
-        await expect(
-            enqueue(
-                {
-                    type: 'cancel',
-                    client_cancel_id: 'c',
-                    client_scan_id: 'x',
-                    requested_at: '2026-09-30T10:01:00Z',
-                },
-                port,
-            ),
-        ).rejects.toThrow(/slice 5/);
     });
 });
 

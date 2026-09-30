@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { EventDoorCheck } from './checks';
+import { applyPresenceEntry } from './evaluate';
 import { isValidTag } from './nameTag';
 import type { CrewMember, NameTag } from './nameTag';
 import { allDeltaEntries, deleteState, getState, putState } from './store';
@@ -52,9 +53,7 @@ export function useDoorLists(session: DoorSession) {
     });
 
     session.onDeltaEntry(async (entry) => {
-        if (entry.kind === 'checked_in') {
-            feedEntered.value.add(entry.admission_id);
-        }
+        applyPresenceEntry(feedEntered.value, entry);
     });
 
     /**
