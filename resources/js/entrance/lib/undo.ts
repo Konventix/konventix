@@ -52,3 +52,15 @@ export function undoCandidate(
           }
         : null;
 }
+
+/**
+ * The strip's `m:ss` countdown. The device clock in the strip ticks once a
+ * second, so a scan newer than the last tick would read more than the window:
+ * clamp, and round up so the last second still shows `0:01`.
+ */
+export function formatCountdown(remainingMs: number): string {
+    const clamped = Math.min(Math.max(remainingMs, 0), UNDO_WINDOW_MS);
+    const seconds = Math.ceil(clamped / 1000);
+
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}

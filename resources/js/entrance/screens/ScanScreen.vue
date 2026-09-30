@@ -10,7 +10,7 @@ import {
 import { createDeduper } from '../lib/camera';
 import { unlockAudio } from '../lib/feedback';
 import type { ScanHistoryEntry } from '../lib/store';
-import { undoCandidate } from '../lib/undo';
+import { formatCountdown, undoCandidate } from '../lib/undo';
 import type { Verdict } from '../lib/verdict';
 import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
 import { shouldRefocusWedge } from '../lib/wedge';
@@ -45,7 +45,8 @@ const emit = defineEmits<{
     'update:direction': [direction: 'in' | 'out'];
     'open-rejected': [];
     'toggle-sound': [];
-    undo: [clientScanId: string];
+    /** `settled(true)` once the undo is recorded; the strip confirms only then. */
+    undo: [clientScanId: string, settled: (ok: boolean) => void];
 }>();
 
 const camera = ref<InstanceType<typeof CameraView> | null>(null);
@@ -141,23 +142,37 @@ const undone = ref<string | null>(null);
 
 const candidate = computed(() => undoCandidate(props.history, now.value));
 
-const countdown = computed(() => {
-    const seconds = Math.ceil((candidate.value?.remaining_ms ?? 0) / 1000);
+const countdown = computed(() =>
+    formatCountdown(candidate.value?.remaining_ms ?? 0),
+);
 
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-});
+// A scan newer than the last tick must not read as older than it is.
+watch(
+    () => props.history,
+    () => {
+        now.value = new Date();
+    },
+);
+
+let undoing = false;
 
 function undo(): void {
     const current = candidate.value;
 
-    if (current === null) {
+    if (current === null || undoing) {
         return;
     }
 
-    emit('undo', current.client_scan_id);
-    undone.value = current.ticket_reference;
-    window.clearTimeout(undoneTimer);
-    undoneTimer = window.setTimeout(() => (undone.value = null), 3000);
+    undoing = true;
+    emit('undo', current.client_scan_id, (ok) => {
+        undoing = false;
+
+        if (ok) {
+            undone.value = current.ticket_reference;
+            window.clearTimeout(undoneTimer);
+            undoneTimer = window.setTimeout(() => (undone.value = null), 3000);
+        }
+    });
     // The scanner's Enter would otherwise click a button that kept focus.
     refocusAfterTap();
 }

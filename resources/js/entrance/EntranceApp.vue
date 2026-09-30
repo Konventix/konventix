@@ -137,7 +137,7 @@ onUnmounted(() => {
                 :sound-on="soundOn"
                 :overlay-open="overlayOpen"
                 :history="scanHistory"
-                @undo="onUndo"
+                @undo="(id, settled) => void onUndo(id).then(settled)"
                 @code="onCode"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"

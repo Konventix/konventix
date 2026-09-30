@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScanHistoryEntry } from './store';
-import { UNDO_WINDOW_MS, undoCandidate } from './undo';
+import { UNDO_WINDOW_MS, formatCountdown, undoCandidate } from './undo';
 
 function entry(overrides: Partial<ScanHistoryEntry>): ScanHistoryEntry {
     return {
@@ -103,5 +103,19 @@ describe('undoCandidate', () => {
 
     it('offers nothing for an empty history', () => {
         expect(undoCandidate([], at('2026-10-16T10:00:00.000Z'))).toBeNull();
+    });
+});
+
+describe('formatCountdown', () => {
+    it.each([
+        [UNDO_WINDOW_MS, '5:00'],
+        [UNDO_WINDOW_MS + 900, '5:00'], // stale tick: clamped, never 5:01
+        [4 * 60_000 + 1, '4:01'], // rounds up: 240.001 s -> 241 s
+        [61_000, '1:01'],
+        [1, '0:01'],
+        [0, '0:00'],
+        [-500, '0:00'],
+    ])('shows %i ms as %s', (ms, text) => {
+        expect(formatCountdown(ms)).toBe(text);
     });
 });
