@@ -7,7 +7,7 @@ namespace Konventix\Admission\Support;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Konventix\Admission\Enums\CheckInResult;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceEventProfile;
 
 /**
@@ -107,9 +107,10 @@ final class LatestAcceptedCheckIn
 
     private static function accepted(string $brandId, ?string $dayId): Builder
     {
-        return DB::table('check_ins')
+        return CheckIn::withoutBrandScope()
+            ->standing()
+            ->toBase()
             ->where('check_ins.brand_id', $brandId)
-            ->where('check_ins.result', CheckInResult::Accepted->value)
             ->when($dayId !== null, fn (Builder $query) => $query->where('check_ins.event_day_id', $dayId));
     }
 }

@@ -10,7 +10,6 @@ use Illuminate\Support\Collection;
 use Konventix\Admission\Data\EntranceOwedCheckData;
 use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Queries\AttendeeListQuery;
@@ -31,10 +30,13 @@ use Konventix\Admission\Support\TicketReference;
  * whitespace and the comparison is against the last eight characters of the
  * id — exactly what the printed reference is made of — so `ab12 cd34`,
  * `AB12-CD34` and `ab12cd34` find the same ticket and a name typed as a
- * query does not wander into random ids. `%`, `_` and `\` match themselves.
+ * query does not wander into random ids. The reference clause applies only
+ * to a fragment of at least `REFERENCE_MIN_LENGTH` (four) characters, so a
+ * three-letter name search does not return random tickets, and reference
+ * hits are listed before name hits. `%`, `_` and `\` match themselves.
  *
  * The query must be at least `MIN_LENGTH` characters once the handle sigil
- * is dropped, and at most `LIMIT` hits come back, ordered by name.
+ * is dropped, and at most `LIMIT` hits come back, ordered by name after the reference hits.
  *
  * "Inside" and the owed checks are read on the event day that covers now, as
  * the attendee list reads them. A ticket that is inside, that the core would
@@ -45,6 +47,8 @@ final class SearchEntranceAdmissions
     public const int MIN_LENGTH = 3;
 
     public const int LIMIT = 10;
+
+    public const int REFERENCE_MIN_LENGTH = 4;
 
     public function __construct(
         private readonly EvaluateAdmissionValidity $evaluateValidity,
@@ -77,7 +81,10 @@ final class SearchEntranceAdmissions
 
         $now = now();
         $day = LatestAcceptedCheckIn::day($brandId, $eventId, $now);
-        $directions = $this->directions($brandId, $admissions->pluck('id')->all(), $day->dayId);
+        $directions = LatestAcceptedCheckIn::perAdmission($brandId, $eventId, $day->dayId)
+            ->whereIn('check_ins.admission_id', $admissions->pluck('id')->all())
+            ->pluck('direction', 'admission_id')
+            ->all();
 
         $valid = $admissions->mapWithKeys(fn (Admission $admission): array => [
             $admission->id => $this->evaluateValidity->handle($admission, $now),
@@ -122,6 +129,10 @@ final class SearchEntranceAdmissions
     private function matching(string $brandId, string $eventId, string $needle, string $fragment): Collection
     {
         $pattern = '%'.AttendeeListQuery::escapeLike($needle).'%';
+        // A short fragment ("max") would hit random ids; the reference clause
+        // needs at least four characters.
+        $useReference = mb_strlen($fragment) >= self::REFERENCE_MIN_LENGTH;
+        $referencePattern = '%'.AttendeeListQuery::escapeLike($fragment).'%';
 
         return Admission::withoutBrandScope()
             ->where('admissions.brand_id', $brandId)
@@ -137,51 +148,25 @@ final class SearchEntranceAdmissions
                 'holder.username as holder_username',
                 'summary.type_name as type_name',
             ])
-            ->where(function (Builder $inner) use ($pattern, $fragment): void {
+            ->where(function (Builder $inner) use ($pattern, $useReference, $referencePattern): void {
                 $inner->where('holder.display_name', 'ilike', $pattern)
                     ->orWhere('holder.username', 'ilike', $pattern);
 
-                // A fragment of fewer than three characters would match a
-                // third of all tickets; the reference needs a real piece.
-                if (mb_strlen($fragment) >= self::MIN_LENGTH) {
+                if ($useReference) {
                     $inner->orWhereRaw(
                         'right(admissions.id, 8) ilike ?',
-                        ['%'.AttendeeListQuery::escapeLike($fragment).'%'],
+                        [$referencePattern],
                     );
                 }
             })
+            ->when($useReference, fn (Builder $query) => $query->orderByRaw(
+                '(right(admissions.id, 8) ilike ?) desc',
+                [$referencePattern],
+            ))
             ->orderByRaw('holder.display_name asc nulls last')
             ->orderBy('admissions.id')
             ->limit(self::LIMIT)
             ->get();
-    }
-
-    /**
-     * The latest standing direction per admission on the day (`CheckIn::standing()`,
-     * so a later change of what counts as standing lands here too).
-     *
-     * @param  array<int, string>  $admissionIds
-     * @return array<string, string>
-     */
-    private function directions(string $brandId, array $admissionIds, ?string $dayId): array
-    {
-        $directions = [];
-
-        $rows = CheckIn::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->whereIn('admission_id', $admissionIds)
-            ->standing()
-            ->when($dayId !== null, fn (Builder $query) => $query->where('event_day_id', $dayId))
-            ->orderBy('scanned_at')
-            ->orderBy('id')
-            ->get(['admission_id', 'direction']);
-
-        // Ascending, so the last row per admission wins.
-        foreach ($rows as $row) {
-            $directions[$row->admission_id] = (string) $row->direction;
-        }
-
-        return $directions;
     }
 
     private function nullableString(mixed $value): ?string

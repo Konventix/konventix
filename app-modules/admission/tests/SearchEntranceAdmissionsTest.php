@@ -197,3 +197,63 @@ it('asks nothing outside every event day, where the core refuses any check-in', 
     expect($results)->toHaveCount(1)
         ->and($results[0]->owedChecks)->toBe([]);
 });
+
+it('lists reference hits before name hits, even past the limit', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+
+    foreach (range(1, 12) as $n) {
+        entranceSearchTicket($lane['eventId'], sprintf('Zed Crowd %02d', $n));
+    }
+
+    // Derivation: the id ends in `zed0zed0`, so the reference ZED0-ZED0 matches
+    // the query `zed0`; the twelve "Zed Crowd" names do not contain "zed0".
+    // A name that does match sorts alphabetically first ("Aaron zed0"), yet
+    // the reference hit must still come first.
+    $target = entranceSearchTicket($lane['eventId'], 'Hit By Reference', overrides: ['id' => '01j8x3q4r5s6t7v8w9zed0zed0']);
+    foreach (range(1, 12) as $n) {
+        entranceSearchTicket($lane['eventId'], sprintf('Aaron zed0 %02d', $n));
+    }
+
+    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'zed0');
+
+    expect($results)->toHaveCount(10)
+        ->and($results[0]->admissionId)->toBe($target->id);
+});
+
+it('applies the reference only from four characters on', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $target = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau', overrides: ['id' => '01j8x3q4r5s6t7v8w9zzmaxzzz']);
+
+    // Derivation: the reference is ZZMA-XZZZ, which contains MAX; `max` (3 characters)
+    // is name/handle only and the name does not contain it, `maxz` (4) hits.
+    $search = app(SearchEntranceAdmissions::class);
+
+    expect($search->handle($lane['device'], 'max'))->toBe([])
+        ->and(entranceSearchIds($search->handle($lane['device'], 'maxz')))->toBe([$target->id]);
+});
+
+it('finds an unassigned ticket by its reference and shows no name', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $target = Admission::factory()->create([
+        'event_id' => $lane['eventId'],
+        'holder_user_id' => null,
+        'id' => '01j8x3q4r5s6t7v8w9ab12cd34',
+    ]);
+
+    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'ab12cd34');
+
+    expect(entranceSearchIds($results))->toBe([$target->id])
+        ->and($results[0]->displayName)->toBeNull()
+        ->and($results[0]->handle)->toBeNull();
+});
+
+it('does not find another event\'s ticket by its reference', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    entranceSearchTicket((string) Str::ulid(), 'Elsewhere', overrides: ['id' => '01j8x3q4r5s6t7v8w9ab12cd34']);
+
+    expect(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'ab12cd34'))->toBe([]);
+});
