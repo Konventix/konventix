@@ -15,6 +15,7 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\DoorCheckAnswers;
 use Konventix\Admission\Support\OperatorAttribution;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Checks a guest in or out from a door device by admission id, after the
@@ -34,8 +35,12 @@ use Konventix\Admission\Support\OperatorAttribution;
  * by the console's own `DoorCheckAnswers` (strict about `source`); a check-out
  * owes none, so any sent with one is refused. A replay of a known
  * `client_scan_id` skips that check, because what was owed at the first try
- * (a first-entry check) may no longer be, and the core answers the first row. The
- * name tag goes through `OperatorAttribution::resolve` (Task 3.3), exactly as
+ * (a first-entry check) may no longer be, and the core answers the first row.
+ * A `client_scan_id` already used for another admission or direction is a
+ * 409 (`ConflictHttpException`) with nothing written: the stored row must
+ * never be presented as the verdict of a different request. The caller reads
+ * `wasRecentlyCreated` on the result to tell a replay from a first write.
+ * The name tag goes through `OperatorAttribution::resolve` (Task 3.3), exactly as
  * on a scan: a user id that is not crew of this event is dropped with its
  * label.
  */
@@ -50,6 +55,7 @@ final class CheckInFromDevice
      * @param  list<array{key: string, outcome: string, source?: string|null}>  $conditionsChecked
      *
      * @throws ModelNotFoundException
+     * @throws ConflictHttpException when the scan id belongs to another admission or direction
      * @throws ConsoleCheckInRefusedException when the answers do not match what the ticket owes
      */
     public function handle(
@@ -104,12 +110,16 @@ final class CheckInFromDevice
      */
     private function answersFor(Admission $admission, string $eventId, string $direction, array $conditionsChecked, string $clientScanId, CarbonInterface $at): array
     {
-        $isReplay = CheckIn::withoutBrandScope()
+        $existing = CheckIn::withoutBrandScope()
             ->where('brand_id', $admission->brand_id)
             ->where('client_scan_id', $clientScanId)
-            ->exists();
+            ->first();
 
-        if ($isReplay) {
+        if ($existing !== null && ($existing->admission_id !== $admission->id || $existing->direction !== $direction)) {
+            throw new ConflictHttpException('This scan id was already used for another check-in.');
+        }
+
+        if ($existing !== null) {
             return [];
         }
 

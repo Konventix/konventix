@@ -198,6 +198,7 @@ it('validates the body', function (array $body): void {
     'scan id too long' => [['client_scan_id' => str_repeat('x', 65)]],
     'name tag too long' => [['client_scan_id' => 'a', 'operator_label' => str_repeat('x', 61)]],
     'unknown outcome' => [['client_scan_id' => 'a', 'conditions_checked' => [['key' => 'k', 'outcome' => 'maybe']]]],
+    'source type is not accepted' => [['client_scan_id' => 'a', 'conditions_checked' => [['key' => 'k', 'outcome' => 'confirmed', 'source' => 'type']]]],
     'unknown source' => [['client_scan_id' => 'a', 'conditions_checked' => [['key' => 'k', 'outcome' => 'confirmed', 'source' => 'elsewhere']]]],
 ]);
 
@@ -267,4 +268,74 @@ it('names the check-in route in the entrance group so no-store applies', functio
 
     expect(route('entrance.admissions.check-in', ['admission' => 'x']))->toContain('/api/entrance/admissions/x/check-in')
         ->and(route('entrance.admissions.check-out', ['admission' => 'x']))->toContain('/check-out');
+});
+
+it('refuses a scan id already used for another admission, and writes nothing', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $first = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau');
+    $other = entranceSearchTicket($lane['eventId'], 'Otto Normal');
+    $headers = entranceTestHeaders($lane['token']);
+
+    $this->postJson(deviceCheckInUrl($first->id), ['client_scan_id' => 'reused'], $headers)->assertOk();
+    // Derivation: 'reused' belongs to $first; showing its green row for $other would be a false admit.
+    $this->postJson(deviceCheckInUrl($other->id), ['client_scan_id' => 'reused'], $headers)->assertStatus(409);
+
+    expect(CheckIn::query()->where('client_scan_id', 'reused')->count())->toBe(1)
+        ->and(CheckIn::query()->where('admission_id', $other->id)->count())->toBe(0);
+});
+
+it('refuses a scan id already used for the other direction, and writes nothing', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $admission = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau');
+    $headers = entranceTestHeaders($lane['token']);
+
+    $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => 'reused-dir'], $headers)->assertOk();
+    $this->postJson(deviceCheckInUrl($admission->id, 'out'), ['client_scan_id' => 'reused-dir'], $headers)->assertStatus(409);
+
+    expect(CheckIn::query()->where('admission_id', $admission->id)->count())->toBe(1);
+});
+
+it('answers the original verdict for a true replay with different answers and writes nothing', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    deviceCheckInOwe($lane['eventId']);
+    $admission = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau');
+    $headers = entranceTestHeaders($lane['token']);
+
+    $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => 'true-replay', 'conditions_checked' => [['key' => DEVICE_WRISTBAND, 'outcome' => 'confirmed', 'source' => 'event']]], $headers)->assertOk();
+    $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => 'true-replay', 'conditions_checked' => [['key' => DEVICE_WRISTBAND, 'outcome' => 'refused', 'source' => 'event']]], $headers)
+        ->assertOk()->assertJsonPath('duplicate', true)->assertJsonPath('admissionId', $admission->id)->assertJsonPath('direction', 'in');
+
+    expect(CheckIn::query()->where('client_scan_id', 'true-replay')->sole()->conditions_checked)->toEqual([
+        ['key' => DEVICE_WRISTBAND, 'outcome' => 'confirmed', 'source' => 'event'],
+    ]);
+});
+
+it('stores the event answers of a check-in on the row', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    deviceCheckInOwe($lane['eventId']);
+    $admission = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau');
+
+    $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => 'event-answers', 'conditions_checked' => [['key' => DEVICE_WRISTBAND, 'outcome' => 'refused', 'source' => 'event']]], entranceTestHeaders($lane['token']))->assertOk();
+
+    // Derivation: a refusal still admits (T-8) and is stored with its source.
+    expect(CheckIn::query()->where('client_scan_id', 'event-answers')->sole()->conditions_checked)->toEqual([
+        ['key' => DEVICE_WRISTBAND, 'outcome' => 'refused', 'source' => 'event'],
+    ]);
+});
+
+it('throttles a device at 120 check-ins a minute', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $admission = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau');
+    $headers = entranceTestHeaders($lane['token']);
+
+    foreach (range(1, 120) as $i) {
+        $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => "burst-{$i}"], $headers)->assertOk();
+    }
+
+    $this->postJson(deviceCheckInUrl($admission->id), ['client_scan_id' => 'burst-121'], $headers)->assertStatus(429);
 });

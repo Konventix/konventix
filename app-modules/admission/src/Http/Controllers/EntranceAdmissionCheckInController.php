@@ -14,7 +14,6 @@ use Konventix\Admission\Data\EntranceVerdictData;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\RegistrationSummary;
 use Konventix\Admission\Support\OwedDoorChecks;
@@ -62,11 +61,6 @@ final class EntranceAdmissionCheckInController
 
         abort_if($admission === null, 404);
 
-        $alreadyRecorded = CheckIn::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->where('client_scan_id', $validated['client_scan_id'])
-            ->exists();
-
         try {
             $checkIn = $action->handle(
                 device: $device,
@@ -95,7 +89,7 @@ final class EntranceAdmissionCheckInController
             $checkIn,
             $admission,
             is_string($typeName) && $typeName !== '' ? $typeName : $admission->role,
-            $alreadyRecorded,
+            ! $checkIn->wasRecentlyCreated,
         )->toArray());
     }
 }
