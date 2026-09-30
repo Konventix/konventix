@@ -16,6 +16,7 @@ import {
 } from './queue.testkit';
 import { DeviceRejectedError } from './sync';
 import type { CancelResult, ScanResult } from './sync';
+import { undoCandidate } from './undo';
 
 function cancel(scanId: string, at = '2026-10-16T10:01:00Z'): CancelSubmission {
     return {
@@ -143,11 +144,34 @@ describe('cancellation queue', () => {
 
         expect(await requestUndo('s1', {}, port)).toBe('dropped');
         expect(rows.has('s1')).toBe(false);
-        expect(hist.has('s1')).toBe(false);
+        expect(hist.get('s1')).toMatchObject({ cancelled: true, synced: true });
 
         const { api, calls } = fakeApi();
         await flush(api, port);
         expect(calls).toEqual([]);
+    });
+
+    it('keeps the strip from falling back to the previous guest after a local drop', async () => {
+        const older = {
+            ...history('s0', 'OLD0-0000'),
+            scanned_at: '2026-10-16T10:00:00Z',
+        };
+        const newer = {
+            ...history('s1', 'NEW1-1111'),
+            scanned_at: '2026-10-16T10:01:00Z',
+        };
+        const { port, hist } = memoryPort(
+            [scan('s0', older.scanned_at, { synced: 1 }), scan('s1')],
+            [older, newer],
+        );
+        const now = new Date('2026-10-16T10:02:00Z');
+
+        expect(undoCandidate([...hist.values()], now)?.client_scan_id).toBe(
+            's1',
+        );
+        expect(await requestUndo('s1', {}, port)).toBe('dropped');
+        expect(undoCandidate([...hist.values()], now)).toBeNull();
+        expect(await pendingItems(port)).toEqual([]);
     });
 
     it('marks a scan attempted when its chunk is sent, so a lost answer cannot be dropped later', async () => {

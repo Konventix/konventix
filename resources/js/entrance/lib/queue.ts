@@ -106,8 +106,8 @@ export async function enqueue(
 }
 
 /**
- * Undo on a scan that never left the device (spec 6.6): forget it locally,
- * send nothing. A synced scan is not touched here — that is a cancellation.
+ * Undo on a scan that never left the device (spec 6.6): forget the scan
+ * locally, keep its history row marked cancelled, send nothing. A synced scan is not touched here — that is a cancellation.
  */
 export async function dropUnsyncedScan(
     clientScanId: string,
@@ -124,7 +124,10 @@ export async function dropUnsyncedScan(
     }
 
     await port.deleteScan(clientScanId);
-    await port.deleteHistory(clientScanId);
+    // Keep the history row as a tombstone: `undoCandidate` must not fall back
+    // to the previous guest. Synced, so nothing counts it as owed.
+    await port.markHistoryCancelled(clientScanId, true);
+    await port.markHistorySynced([clientScanId]);
 
     return true;
 }

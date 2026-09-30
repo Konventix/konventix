@@ -283,7 +283,7 @@ describe('dropUnsyncedScan and enqueue', () => {
 
         expect(await dropUnsyncedScan('a', port)).toBe(true);
         expect(rows.has('a')).toBe(false);
-        expect(hist.has('a')).toBe(false);
+        expect(hist.get('a')).toMatchObject({ cancelled: true });
     });
 
     it('refuses to drop a synced scan (that needs a cancellation, slice 5) or an unknown one', async () => {
