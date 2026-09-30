@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Http\Controllers;
 
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Admission\Actions\SearchEntranceAdmissions;
@@ -15,7 +16,7 @@ use Konventix\Admission\Support\OperatorAttribution;
 
 /**
  * The door's name search endpoint (entrance PWA design §5.5). The one entrance
- * response that carries names, so it says `no-store` and is rate-limited per
+ * response that carries names, so `NoStoreResponses` (route group) marks it `no-store` and it is rate-limited per
  * device (`admission-entrance-search`, registered in the service provider).
  * The query is validated and handed to the action; it is never logged,
  * audited or echoed back.
@@ -28,7 +29,11 @@ final class EntranceSearchController
         $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
 
         $validated = $request->validate([
-            'q' => ['required', 'string', 'min:'.SearchEntranceAdmissions::MIN_LENGTH, 'max:64'],
+            'q' => ['required', 'string', 'min:'.SearchEntranceAdmissions::MIN_LENGTH, 'max:64', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && mb_strlen(ltrim(trim($value), '@')) < SearchEntranceAdmissions::MIN_LENGTH) {
+                    $fail('The search needs at least '.SearchEntranceAdmissions::MIN_LENGTH.' characters.');
+                }
+            }],
             'operator_user_id' => ['nullable', 'string', 'max:26'],
             'operator_label' => ['nullable', 'string', 'max:60'],
         ]);
@@ -59,8 +64,6 @@ final class EntranceSearchController
             resultCount: count($results),
         ));
 
-        return response()
-            ->json(['results' => array_map(static fn ($result): array => $result->toArray(), $results)])
-            ->header('Cache-Control', 'no-store');
+        return response()->json(['results' => array_map(static fn ($result): array => $result->toArray(), $results)]);
     }
 }

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\EntranceController;
 use Konventix\Admission\Http\Controllers\EntranceSearchController;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
+use Konventix\Admission\Http\Middleware\NoStoreResponses;
 
 /*
  * The entrance API (ADR-0033). Stateless and device-authenticated: no
@@ -16,7 +17,7 @@ use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
  * ModuleServiceProvider; re-applying them here would double them up.
  */
 
-Route::middleware(EnsureEntranceDevice::class)
+Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
     ->prefix('entrance')
     ->name('entrance.')
     ->group(function (): void {

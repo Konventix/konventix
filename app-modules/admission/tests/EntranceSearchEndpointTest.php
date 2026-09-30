@@ -133,3 +133,32 @@ it('answers 401 to a revoked device before the search runs', function (): void {
 
     $this->getJson('/api/entrance/search?q=erika', entranceTestHeaders($plain))->assertUnauthorized();
 });
+
+it('refuses a query that is under three characters once the @ sigil is dropped, and audits nothing', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+
+    foreach (['@ab', '@@@', ' ab ', '  @a  '] as $query) {
+        $this->getJson('/api/entrance/search?q='.urlencode($query), entranceTestHeaders($lane['token']))->assertUnprocessable();
+    }
+
+    expect(AuditLogEntry::query()->where('action', 'admission.entrance-search')->count())->toBe(0);
+});
+
+it('marks every answer of the device API no-store: 200, 422, 429, 401 and another route', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $headers = entranceTestHeaders($lane['token']);
+
+    expect($this->getJson('/api/entrance/search?q=abcdef', $headers)->assertOk()->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($this->getJson('/api/entrance/search?q=ab', $headers)->assertUnprocessable()->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($this->getJson('/api/entrance/search?q=abcdef')->assertUnauthorized()->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($this->getJson('/api/entrance/delta', $headers)->assertOk()->headers->get('Cache-Control'))->toContain('no-store');
+
+    // The 200 and the 422 above both count against the budget (throttle runs before validation): 2 + 28 = 30; the next is refused.
+    foreach (range(1, 28) as $n) {
+        $this->getJson('/api/entrance/search?q=abcdef', $headers)->assertOk();
+    }
+
+    expect($this->getJson('/api/entrance/search?q=abcdef', $headers)->assertStatus(429)->headers->get('Cache-Control'))->toContain('no-store');
+});
