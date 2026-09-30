@@ -110,6 +110,43 @@ class MediaLibrary
     }
 
     /**
+     * The stored original's size in pixels, for a consumer that has a rule
+     * about shape — Sponsoring's landscape logo is the first (event sponsors
+     * design D-SPO-02). Measured from the bytes on the item's own disk,
+     * because the library keeps no dimension columns; the doorway is here so
+     * no consumer ever touches a disk (ADR-0035).
+     *
+     * Same graceful degradation as everything else here: an unknown ULID, a
+     * file missing on disk or bytes PHP cannot measure resolve to null.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    public function dimensionsOf(string $mediaId): ?array
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return null;
+        }
+
+        $disk = $this->disks->filesystem($item->disk);
+
+        if (! $disk->exists($item->path)) {
+            return null;
+        }
+
+        // `@`: getimagesizefromstring() raises a notice on bytes that are no
+        // image before it answers false, and false is the answer we want.
+        $size = @getimagesizefromstring((string) $disk->get($item->path));
+
+        if ($size === false || $size[0] < 1 || $size[1] < 1) {
+            return null;
+        }
+
+        return ['width' => $size[0], 'height' => $size[1]];
+    }
+
+    /**
      * Where a reader fetches this object from (ADR-0043).
      *
      * A disk marked `public_direct` is readable without the application —
