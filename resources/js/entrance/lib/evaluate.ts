@@ -92,6 +92,7 @@ export function evaluateScan(
     token: string,
     state: LocalState,
     at: Date,
+    direction: 'in' | 'out' = 'in',
 ): Decision {
     const payload = verifyToken(token, state.keys);
 
@@ -163,7 +164,12 @@ export function evaluateScan(
             ? `${payload.tid}:${dayId}`
             : payload.tid;
 
-    if (!admitsAgain(state.reentryPolicy, state.checkedIn.has(key))) {
+    // Re-entry is a rule about coming in. RecordCheckIn skips it for 'out'; the
+    // door must agree or a guest inside under once_only could not leave.
+    if (
+        direction === 'in' &&
+        !admitsAgain(state.reentryPolicy, state.checkedIn.has(key))
+    ) {
         return {
             accepted: false,
             admissionId: payload.tid,

@@ -3,6 +3,7 @@ import {
     guardDevice,
     parsePairFragment,
     parsePastedPairing,
+    pairingTokenFromScan,
     wipeIfRejectedIsCurrent,
 } from './pairing';
 import { DeviceRejectedError, EntranceApi } from './sync';
@@ -141,5 +142,17 @@ describe('wipeIfRejectedIsCurrent', () => {
         await guardDevice(() => new EntranceApi('https://sxlan.example', TOKEN).delta(0), seen);
 
         expect(seen).toHaveBeenCalledWith(TOKEN);
+    });
+});
+
+describe('pairingTokenFromScan', () => {
+    it('reads the token from the URL fragment of a pairing QR', () => {
+        expect(pairingTokenFromScan(`https://sxlan.example/entrance#pair=${TOKEN}`)).toBe(TOKEN);
+    });
+
+    it('refuses a ticket code, a URL without a fragment and plain text', () => {
+        expect(pairingTokenFromScan('KVX1.kid.body.sig')).toBeNull();
+        expect(pairingTokenFromScan('https://sxlan.example/entrance')).toBeNull();
+        expect(pairingTokenFromScan('')).toBeNull();
     });
 });

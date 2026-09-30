@@ -291,3 +291,32 @@ describe('helpers', () => {
         expect(checkedInKey('a', 'unlimited', null)).toBe('a');
     });
 });
+
+describe('direction', () => {
+    it('lets an OUT scan through a once_only re-entry block, as RecordCheckIn does', () => {
+        const { token, key } = mintToken({});
+        const inside = state({
+            keys: [key],
+            reentryPolicy: 'once_only',
+            checkedIn: new Set(['01ADMISSION']),
+        });
+
+        expect(evaluateScan(token, inside, NOW, 'in')).toMatchObject({
+            accepted: false,
+            reason: REJECTION.ReentryNotPermitted,
+        });
+        expect(evaluateScan(token, inside, NOW, 'out')).toEqual({
+            accepted: true,
+            admissionId: '01ADMISSION',
+            dayId: null,
+        });
+    });
+
+    it('still refuses a revoked admission on the way out', () => {
+        const { token, key } = mintToken({});
+
+        expect(
+            evaluateScan(token, state({ keys: [key], revoked: new Set(['01ADMISSION']) }), NOW, 'out'),
+        ).toMatchObject({ accepted: false, reason: REJECTION.AdmissionNotValid });
+    });
+});

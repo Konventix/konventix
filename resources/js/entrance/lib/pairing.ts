@@ -106,3 +106,12 @@ export async function guardDevice<T>(
         throw error;
     }
 }
+
+/** The token a pairing QR carries: `https://<host>/entrance#pair=<token>`. */
+export function pairingTokenFromScan(scanned: string): string | null {
+    try {
+        return parsePairFragment(new URL(scanned).hash);
+    } catch {
+        return null; // not a URL at all: a ticket code, or noise
+    }
+}

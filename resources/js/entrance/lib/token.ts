@@ -181,3 +181,15 @@ export function isExpired(
 ): boolean {
     return payload.exp <= nowSeconds;
 }
+
+/**
+ * The short reference a guest can read out (attendee-list design §3):
+ * last eight characters of the admission ULID, upper-cased, `XXXX-XXXX`.
+ * Mirrors `Konventix\Admission\Support\TicketReference::of` — the ticket PDF,
+ * the attendee list and now the door print the same string.
+ */
+export function ticketReference(admissionId: string): string {
+    const tail = admissionId.slice(-8).toUpperCase();
+
+    return `${tail.slice(0, 4)}-${tail.slice(4, 8)}`;
+}
