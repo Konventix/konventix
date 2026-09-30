@@ -534,5 +534,11 @@
       chain: it fills `buyer_user_id` on admissions that predate that
       column and is (and must remain) the sole listener on
       `RegistrationOwnershipAnnounced`.
+- [ ] Door undo follow-up (#328): a cancel whose scan was sent but not yet
+      answered is held back. If the answer was lost, then the guest is undone
+      and rescanned before the next flush, the rescan can be refused under
+      `once_only` while the old row still stands and the guest ends up
+      recorded as never admitted. Needs either sending the cancel with the
+      retried scan or resolving the lost answer first.
 
 <!-- Move completed items here with the PR that finished them. -->
