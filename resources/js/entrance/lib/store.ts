@@ -34,6 +34,8 @@ export type DoorCondition = {
 export type ConditionOutcome = {
     key: string;
     outcome: 'confirmed' | 'refused';
+    /** `'event'` for an event-wide check (D-ENT-05); absent for an ADR-0066 type check. */
+    source?: 'type' | 'event';
 };
 
 export type BufferedScan = {
@@ -57,6 +59,9 @@ export type BufferedScan = {
      * The next scan, or an answer, releases it.
      */
     awaiting_conditions: 0 | 1;
+    /** The name tag at the moment of the scan (spec 6.2): a crew member's id, or a typed label. */
+    operator_user_id?: string | null;
+    operator_label?: string | null;
     synced: 0 | 1;
 };
 

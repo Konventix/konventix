@@ -75,6 +75,12 @@ export async function enqueue(
         local_reason: local.reason ?? null,
         conditions_checked: item.conditions_checked,
         awaiting_conditions: local.awaiting === true ? 1 : 0,
+        ...(item.operator_user_id
+            ? { operator_user_id: item.operator_user_id }
+            : {}),
+        ...(cappedLabel(item.operator_label)
+            ? { operator_label: cappedLabel(item.operator_label) }
+            : {}),
         synced: 0,
     });
 }
@@ -104,6 +110,19 @@ function compare(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/**
+ * The server refuses a label over 60 characters and 422s the whole batch, so
+ * the door trims and caps it before it is stored (same poison-batch pattern
+ * as the code length refusal). Blank becomes absent.
+ */
+export const OPERATOR_LABEL_MAX = 60;
+
+function cappedLabel(label: string | null | undefined): string | undefined {
+    const capped = (label ?? '').trim().slice(0, OPERATOR_LABEL_MAX).trim();
+
+    return capped === '' ? undefined : capped;
+}
+
 function submissionOf(scan: BufferedScan): ScanSubmission {
     return {
         token: scan.token,
@@ -111,6 +130,12 @@ function submissionOf(scan: BufferedScan): ScanSubmission {
         scanned_at: scan.scanned_at,
         direction: scan.direction,
         conditions_checked: scan.conditions_checked ?? [],
+        ...(scan.operator_user_id
+            ? { operator_user_id: scan.operator_user_id }
+            : {}),
+        ...(cappedLabel(scan.operator_label)
+            ? { operator_label: cappedLabel(scan.operator_label) }
+            : {}),
     };
 }
 

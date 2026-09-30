@@ -1,3 +1,4 @@
+import type { EventDoorCheck } from './checks';
 import type { EventDay, ReentryPolicy } from './evaluate';
 import type { ConditionOutcome, DoorCondition } from './store';
 import type { SigningKey } from './token';
@@ -39,6 +40,14 @@ export type DeltaResponse = DeviceContext & {
     days: EventDay[];
     poll_seconds: number;
     stale_after_seconds: number;
+    /** Absent from a server older than 0.13; the app then keeps what it has stored. */
+    door_checks?: EventDoorCheck[];
+    crew?: Array<{ user_id: string; display_name: string }>;
+};
+
+export type OperatorTag = {
+    operator_user_id?: string | null;
+    operator_label?: string | null;
 };
 
 export type ScanSubmission = {
@@ -48,7 +57,7 @@ export type ScanSubmission = {
     direction: 'in' | 'out';
     /** What the door answered to this scan's document checks (ADR-0066 §6.4). */
     conditions_checked: ConditionOutcome[];
-};
+} & OperatorTag;
 
 export type ScanResult = {
     client_scan_id: string;
