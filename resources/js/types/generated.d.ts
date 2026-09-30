@@ -52,6 +52,13 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly name: string;
             };
+            export type CheckpointRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly deviceCount: number;
+                readonly checkInCount: number;
+                readonly deletable: boolean;
+            };
             export type ClaimLandingData = {
                 readonly linkId: string;
                 readonly eventName: string | null;
@@ -129,6 +136,9 @@ declare namespace Konventix {
                 readonly role: string;
                 readonly state: string;
                 readonly holderUsername: string | null;
+            };
+            export type SaveCheckpointData = {
+                readonly name: string;
             };
             export type TicketDetailData = {
                 readonly admissionId: string;

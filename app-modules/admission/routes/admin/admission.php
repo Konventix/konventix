@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
+use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
@@ -58,3 +59,14 @@ Route::post('/events/{event}/entrance/devices', [EntranceDeviceController::class
     ->name('admin.events.entrance.devices.store');
 Route::post('/events/{event}/entrance/devices/{device}/revoke', [EntranceDeviceController::class, 'revoke'])
     ->name('admin.events.entrance.devices.revoke');
+
+// Einlass → Checkpoints (entrance PWA design §4.3): needs
+// `admission.manage-checkpoints`; doors only, never the console checkpoint.
+Route::get('/events/{event}/entrance/checkpoints', [CheckpointController::class, 'index'])
+    ->name('admin.events.entrance.checkpoints');
+Route::post('/events/{event}/entrance/checkpoints', [CheckpointController::class, 'store'])
+    ->name('admin.events.entrance.checkpoints.store');
+Route::put('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointController::class, 'update'])
+    ->name('admin.events.entrance.checkpoints.update');
+Route::delete('/events/{event}/entrance/checkpoints/{checkpoint}', [CheckpointController::class, 'destroy'])
+    ->name('admin.events.entrance.checkpoints.destroy');
