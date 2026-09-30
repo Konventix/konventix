@@ -209,9 +209,13 @@ async function act(direction: 'in' | 'out'): Promise<void> {
         return;
     }
 
-    attempt.value = attemptFor(attempt.value, direction, () =>
+    // Held in a local: a reset or wipe mid-request nulls `attempt`, and the
+    // verdict must still be emitted with this attempt's own time and id.
+    const current = attemptFor(attempt.value, direction, () =>
         crypto.randomUUID(),
     );
+
+    attempt.value = current;
 
     busy.value = true;
     actionError.value = null;
@@ -222,8 +226,8 @@ async function act(direction: 'in' | 'out'): Promise<void> {
             direction,
             {
                 ...props.operator,
-                client_scan_id: attempt.value.id,
-                scanned_at: attempt.value.scannedAt.toISOString(),
+                client_scan_id: current.id,
+                scanned_at: current.scannedAt.toISOString(),
                 conditions_checked: conditionsFromAnswers(
                     target.owedChecks,
                     answers.value,
@@ -232,7 +236,7 @@ async function act(direction: 'in' | 'out'): Promise<void> {
             },
         );
 
-        emit('verdict', verdict, attempt.value.scannedAt);
+        emit('verdict', verdict, current.scannedAt);
         emit('close');
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
