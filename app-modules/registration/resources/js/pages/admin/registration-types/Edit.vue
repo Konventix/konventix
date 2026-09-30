@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { focusFirstInvalid } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import {
@@ -152,7 +153,10 @@ function submit(): void {
             (data.maxQuantityPerRegistration as unknown as string) === ''
                 ? null
                 : Number(data.maxQuantityPerRegistration),
-    })).put(updateType(props.type.id).url, { preserveScroll: true });
+    })).put(updateType(props.type.id).url, {
+        preserveScroll: true,
+        onError: () => focusFirstInvalid(),
+    });
 }
 </script>
 
@@ -183,7 +187,11 @@ function submit(): void {
             </Button>
         </AdminPageHeader>
 
-        <form class="grid gap-6 lg:grid-cols-3" @submit.prevent="submit">
+        <form
+            class="grid gap-6 lg:grid-cols-3"
+            novalidate
+            @submit.prevent="submit"
+        >
             <div class="flex flex-col gap-6 lg:col-span-2">
                 <Card>
                     <CardHeader>
