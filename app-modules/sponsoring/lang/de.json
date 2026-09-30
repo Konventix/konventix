@@ -76,11 +76,11 @@
     "Unknown": "Unbekannt",
     "Unknown sponsor": "Unbekannter Sponsor",
     "Unsaved changes": "Ungespeicherte Änderungen",
-    "Visit :name’s website": "Website von :name besuchen",
     "Visit website": "Website besuchen",
     "Website": "Website",
     "Without text, the sponsor’s own description is shown.": "Ohne Text wird die Beschreibung des Sponsors gezeigt.",
     "sponsors": "Sponsoren",
     "{1} Chosen for :count event|[0,*] Chosen for :count events": "{1} Bei :count Veranstaltung ausgewählt|[0,*] Bei :count Veranstaltungen ausgewählt",
-    "{1} Used on :count page|[0,*] Used on :count pages": "{1} Auf :count Seite verwendet|[0,*] Auf :count Seiten verwendet"
+    "{1} Used on :count page|[0,*] Used on :count pages": "{1} Auf :count Seite verwendet|[0,*] Auf :count Seiten verwendet",
+    "– :name (opens in a new tab)": "– :name (öffnet in einem neuen Tab)"
 }

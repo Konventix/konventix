@@ -46,15 +46,15 @@ const props = defineProps<{
                         :href="props.sponsor.url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        :aria-label="
-                            $t('Visit :name’s website', {
-                                name: props.sponsor.name,
-                            }) +
-                            ' ' +
-                            $t('(opens in a new tab)')
-                        "
                     >
-                        {{ $t('Visit website') }}
+                        {{ $t('Visit website')
+                        }}<span class="sr-only">
+                            {{
+                                $t('– :name (opens in a new tab)', {
+                                    name: props.sponsor.name,
+                                })
+                            }}</span
+                        >
                         <ExternalLink class="size-4" aria-hidden="true" />
                     </a>
                 </Button>
