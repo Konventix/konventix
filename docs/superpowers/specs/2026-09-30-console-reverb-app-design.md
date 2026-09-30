@@ -16,7 +16,7 @@ The Competition Board in the admin console updates live again: a board change re
 | D-RVB-04 | Channel authorisation on the admin host: a console route (`POST /broadcasting/auth` under the admin host's middleware stack: operator-host guard, `auth`, `ResolveConsoleScope`) calling the broadcaster's auth, so `ConsoleScope` is resolved when `BoardChannel::join()` runs. Brand-host `/broadcasting/auth` unchanged. |
 | D-RVB-05 | `CompetitionBoardChanged` becomes `ShouldBroadcast` (queued) and is coalesced: all triggers within one request (or one job) collapse to one broadcast per event, dispatched after commit. |
 | D-RVB-06 | `useBoardFeed` subscribes to `private-competition-board.{eventId}` again; on a ping it refetches like the poll does; the 60-s poll stays; the "Live" indicator shows on/off from the connection state. |
-| D-RVB-07 | No new metric: failed broadcasts already surface through the existing Reverb/broadcast alerting (`KonventixShoutboxBroadcastFailing` family). `docs/operations.md` gets a section: how the operator app is derived, the overrides, and what to check when "Live" stays off. |
+| D-RVB-07 | No new metric. Correction: board pings are NOT covered by `KonventixShoutboxBroadcastFailing` (that alert is fed by a shoutbox metric); a failed ping shows only as a failed Horizon job and a reported exception. Alerting on lost board pings is a follow-up in the Competition TODO (ADR-0059). `docs/operations.md` gets a section: how the operator app is derived, the overrides, and what to check when "Live" stays off. |
 
 ## 3. Components
 
@@ -26,7 +26,7 @@ The Competition Board in the admin console updates live again: a board change re
 
 ## 4. Error handling
 
-- Reverb down or unreachable: the queued broadcast fails in the worker (retries per queue config), the request is unaffected; the board keeps polling; the indicator reads "Live off".
+- Reverb down or unreachable: the queued broadcast fails in the worker (`tries` 1, so the failed job is not retried; see the ops section in `docs/operations.md`), the request is unaffected; the board keeps polling; the indicator reads "Live off".
 - Channel auth refused (foreign brand, missing permission, module off): 403 from the console auth route; the board keeps polling.
 - `APP_KEY` rotation: operator app credentials change with it; open consoles reconnect on reload.
 

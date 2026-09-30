@@ -5,6 +5,7 @@ import { boardData } from '@/routes/admin/competitions';
 import { pushState } from './boardPush';
 import type { PushState } from './boardPush';
 import { isNewer } from './boardVersion';
+import { createLatestWins } from './latestWins';
 
 type Board = Konventix.Competition.Data.BoardData;
 
@@ -36,8 +37,10 @@ export function useBoardFeed(
     let subscribed = false;
     let connection = 'disconnected';
     let stopWatchingConnection: (() => void) | null = null;
+    const requests = createLatestWins();
 
     async function refetch(): Promise<void> {
+        const ticket = requests.begin();
         const url = boardData.url({
             query: { event: board.value.eventId, box: String(box()) },
         });
@@ -51,8 +54,15 @@ export function useBoardFeed(
             credentials: 'same-origin',
         });
 
-        if (response.ok) {
-            board.value = (await response.json()) as Board;
+        if (!response.ok) {
+            return;
+        }
+
+        const next = (await response.json()) as Board;
+
+        // Overlapping refetches: only the newest request may apply.
+        if (requests.isLatest(ticket)) {
+            board.value = next;
         }
     }
 

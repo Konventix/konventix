@@ -1117,8 +1117,10 @@ never through the brand-swapped `reverb` one. `RefreshBoard` records every
 board input change in `BoardPingCoalescer`, which queues one
 `CompetitionBoardChanged` per event after the request (or queue job) that
 changed the board — on the default queue, through Horizon like every other
-job. Without an operator application (no `APP_KEY`, no overrides) or
-without `BROADCAST_CONNECTION=reverb` no ping is sent. The board polls
+job. Without `BROADCAST_CONNECTION=reverb` as the default broadcaster the
+ping goes to the default broadcaster and never reaches a console; with
+Reverb as default but without an operator application (no `APP_KEY`, no
+overrides) no ping is sent. The board polls
 every 60 seconds regardless.
 
 **After a deploy, restart the reverb role.** It loads the provider class
