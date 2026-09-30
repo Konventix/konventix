@@ -102,6 +102,11 @@ declare namespace Konventix {
                 readonly tabs: string[];
                 readonly current: string;
             };
+            export type EventDoorCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly scope: 'first_entry' | 'every_entry';
+            };
             export type InviteData = {
                 readonly email: string | null;
             };

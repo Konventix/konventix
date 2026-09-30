@@ -50,4 +50,14 @@ class EntranceEventProfileFactory extends Factory
             'days' => $days,
         ]);
     }
+
+    /**
+     * @param  list<mixed>  $checks  stored as given, so a test can plant a malformed entry
+     */
+    public function withDoorChecks(array $checks): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'door_checks' => $checks,
+        ]);
+    }
 }

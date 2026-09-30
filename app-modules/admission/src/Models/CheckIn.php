@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `actor_user_id` is the admin who checked the holder in from the console, null
  * for a door scan; `conditions_checked` is the `[{key, outcome}]` list answered
  * on an accepted check-in (attendee-list design §3.1, ADR-0066 §6.4).
+ * `operator_user_id` / `operator_label` are the name tag of the device operator
+ * (entrance PWA D-ENT-02): a crew user id, or typed text. `actor_user_id` stays
+ * the console admin.
  *
  * @property string $id
  * @property string $brand_id
@@ -36,6 +40,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $checkpoint_id
  * @property string|null $device_id
  * @property string|null $actor_user_id
+ * @property string|null $operator_user_id
+ * @property string|null $operator_label
  * @property string|null $event_day_id
  * @property string $direction
  * @property CheckInResult $result
@@ -67,6 +73,8 @@ class CheckIn extends Model
         'synced_at',
         'client_scan_id',
         'actor_user_id',
+        'operator_user_id',
+        'operator_label',
         'conditions_checked',
     ];
 
@@ -76,6 +84,20 @@ class CheckIn extends Model
     public function admission(): BelongsTo
     {
         return $this->belongsTo(Admission::class);
+    }
+
+    /**
+     * The check-ins that count: accepted ones. The single definition every
+     * "is this person in / has this person entered" question goes through, so a
+     * later rule (Slice 5: a cancelled check-in stops counting) lands in one
+     * place.
+     *
+     * @param  Builder<CheckIn>  $query
+     * @return Builder<CheckIn>
+     */
+    public function scopeStanding(Builder $query): Builder
+    {
+        return $query->where($query->getModel()->qualifyColumn('result'), CheckInResult::Accepted);
     }
 
     /**
