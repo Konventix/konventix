@@ -12,7 +12,9 @@ import { show as showVenue } from '@/routes/venue';
  * contribute it through the `event.landing` slot (ADR-0003 enforcement point
  * 3) and resolve by name through the registered-component convention, so
  * Event imports nothing from Registration. A contribution whose component is
- * not in this build renders nothing rather than erroring.
+ * not in this build renders nothing rather than erroring. The
+ * `event.landing.after` slot is the same contract for what belongs below the
+ * event details (days and venues).
  */
 type SlotContribution = {
     module: string;
@@ -45,6 +47,8 @@ type Props = {
         imageAlt: string | null;
     }[];
     slots: SlotContribution[];
+    /** Contributions that belong below the days and venues. */
+    slotsAfter: SlotContribution[];
 };
 
 const props = defineProps<Props>();
@@ -167,5 +171,13 @@ const props = defineProps<Props>();
                 </li>
             </ul>
         </section>
+
+        <template v-for="slot in props.slotsAfter" :key="slot.component">
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="resolveRegisteredComponent(slot.component)"
+                v-bind="slot.props"
+            />
+        </template>
     </div>
 </template>

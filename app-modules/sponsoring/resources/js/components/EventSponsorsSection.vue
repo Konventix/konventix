@@ -3,7 +3,7 @@ import { useId } from 'vue';
 import SponsorLogo from './SponsorLogo.vue';
 
 /**
- * Sponsoring's contribution to Event's `event.landing` slot (event
+ * Sponsoring's contribution to Event's `event.landing.after` slot (event
  * sponsors design §5 "Event page"): the event's visible sponsors in its
  * order, larger than on the hub, each with its name under the logo. The
  * name is `aria-hidden` because the logo link already carries it as alt

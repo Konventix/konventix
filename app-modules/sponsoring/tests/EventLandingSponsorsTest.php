@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Sponsoring\Actions\CreateSponsor;
 use Konventix\Sponsoring\Actions\SyncEventSponsors;
 use Konventix\Sponsoring\Models\EventSummary;
@@ -45,10 +47,16 @@ it('adds the event\'s visible sponsors to its public page', function (): void {
 
     $this->get("/events/{$event->slug}")
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('slots', fn ($slots) => collect($slots)->contains(
-            fn (array $slot): bool => $slot['component'] === 'sponsoring/EventSponsorsSection'
-                && array_column($slot['props']['sponsors'], 'name') === ['Hexatech'],
-        )));
+        ->assertInertia(fn ($page) => $page
+            // The section sits below the event details, in the second region.
+            ->where('slots', fn ($slots) => ! collect($slots)->contains(fn (array $slot): bool => $slot['module'] === 'sponsoring'))
+            ->where('slotsAfter', fn ($slots) => collect($slots)->contains(
+                fn (array $slot): bool => $slot['component'] === 'sponsoring/EventSponsorsSection'
+                    // Nothing beyond PublicSponsorData's five fields reaches a public page.
+                    && array_keys($slot['props']['sponsors'][0]) === ['id', 'name', 'url', 'logoUrl', 'logoDarkUrl']
+                    && $slot['props']['sponsors'][0]['logoUrl'] === app(MediaLibrary::class)->urlFor($hexatech->logo_media_id)
+                    && array_column($slot['props']['sponsors'], 'name') === ['Hexatech'],
+            )));
 });
 
 it('contributes nothing to the page of a brand with Sponsoring off', function (): void {
@@ -59,7 +67,25 @@ it('contributes nothing to the page of a brand with Sponsoring off', function ()
 
     $this->get("/events/{$event->slug}")
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('slots', fn ($slots) => ! collect($slots)->contains(
+        ->assertInertia(fn ($page) => $page->where('slotsAfter', fn ($slots) => ! collect($slots)->contains(
             fn (array $slot): bool => $slot['module'] === 'sponsoring',
         )));
+});
+
+it('keeps a sponsor whose logo file row is gone off the page', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $event = sponsoringLandingEvent('kon-fest-sponsors-gone');
+    sponsoringEvent($brand, $event->getKey());
+    Storage::fake('media');
+    $logo = sponsoringLogo($brand);
+    $sponsor = app(CreateSponsor::class)->handle((string) $brand->getKey(), sponsoringInput($logo, ['name' => 'Ghost']));
+    app(SyncEventSponsors::class)->handle(EventSummary::query()->where('event_id', $event->getKey())->firstOrFail(), [$sponsor->id]);
+    MediaItem::withoutBrandScope()->whereKey($logo)->delete();
+
+    $this->get("/events/{$event->slug}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('slotsAfter', fn ($slots) => collect($slots)
+            ->where('component', 'sponsoring/EventSponsorsSection')
+            ->every(fn (array $slot): bool => $slot['props']['sponsors'] === [])));
 });

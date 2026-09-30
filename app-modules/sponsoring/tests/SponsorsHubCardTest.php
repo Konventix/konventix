@@ -9,6 +9,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Sponsoring\Actions\CreateSponsor;
 use Konventix\Sponsoring\Actions\SyncEventSponsors;
 use Konventix\Sponsoring\Data\PublicSponsorData;
@@ -95,4 +96,34 @@ it('withdraws the card while the event shows no sponsor', function (): void {
     expect((sponsoringHubCard()->payload)(hubActiveEventFor($brand, $user, $eventId, (string) Str::ulid()), $user))->toBeNull()
         // An event with no selection at all.
         ->and((sponsoringHubCard()->payload)(hubActiveEventFor($brand, $user, (string) Str::ulid(), (string) Str::ulid()), $user))->toBeNull();
+});
+
+it('leaves out a sponsor whose light logo is gone, drops only the dark logo when it is gone, and withdraws the card when every logo is gone', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $eventId = sponsoringEvent($brand);
+    $lightGone = sponsoringLogo($brand);
+    $darkGone = sponsoringLogo($brand);
+    $create = app(CreateSponsor::class);
+    $noLight = $create->handle((string) $brand->getKey(), sponsoringInput($lightGone, ['name' => 'No light']));
+    $keeper = $create->handle((string) $brand->getKey(), sponsoringInput(sponsoringLogo($brand), ['name' => 'Keeper', 'logoDarkMediaId' => $darkGone]));
+    app(SyncEventSponsors::class)->handle(EventSummary::query()->where('event_id', $eventId)->firstOrFail(), [$noLight->id, $keeper->id]);
+    $user = User::factory()->create();
+    $payload = fn (): ?SponsorsCardData => (sponsoringHubCard()->payload)(hubActiveEventFor($brand, $user, $eventId, (string) Str::ulid()), $user);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-21 12:00:00', 'UTC'));
+
+    MediaItem::withoutBrandScope()->whereKey($lightGone)->delete();
+    $card = $payload();
+
+    expect(array_map(fn (PublicSponsorData $s): string => $s->name, $card->sponsors))->toBe(['Keeper'])
+        ->and($card->sponsors[0]->logoDarkUrl)->not->toBeNull();
+
+    MediaItem::withoutBrandScope()->whereKey($darkGone)->delete();
+
+    expect($payload()->sponsors[0]->logoDarkUrl)->toBeNull();
+
+    MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->delete();
+
+    expect($payload())->toBeNull();
 });

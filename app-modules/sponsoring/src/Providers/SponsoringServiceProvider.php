@@ -133,7 +133,7 @@ class SponsoringServiceProvider extends ModuleServiceProvider
     protected function registerSlots(): void
     {
         $this->app->make(SlotRegistry::class)->add(
-            slot: 'event.landing',
+            slot: 'event.landing.after',
             module: 'sponsoring',
             component: 'sponsoring/EventSponsorsSection',
             props: static fn (array $context): array => [
