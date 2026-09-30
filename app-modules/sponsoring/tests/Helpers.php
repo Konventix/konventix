@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Models\Brand;
@@ -92,4 +93,29 @@ function sponsoringConsoleOperator(Brand $brand, ?array $permissions = null, str
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * An event of `$brand` as Sponsoring learns it: `EventCreated`, the way
+ * Event announces one. Fri 20 Nov 2026 10:00 to Sun 22 Nov 18:00
+ * Europe/Berlin — 09:00Z to 17:00Z, because CET is UTC+1 in November.
+ * Pass `$eventId` to announce an Event row a test created with Event's
+ * factory (the landing page needs one). Returns the event's ULID.
+ */
+function sponsoringEvent(Brand $brand, ?string $eventId = null, string $name = 'Kon Fest'): string
+{
+    $eventId ??= (string) Str::ulid();
+
+    event(new EventCreated(
+        eventId: $eventId,
+        brandId: (string) $brand->getKey(),
+        slug: Str::slug($name).'-'.Str::lower(Str::random(4)),
+        name: $name,
+        startsAt: '2026-11-20 10:00:00',
+        endsAt: '2026-11-22 18:00:00',
+        timezone: 'Europe/Berlin',
+        predecessorEventId: null,
+    ));
+
+    return $eventId;
 }

@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Providers;
 
+use Illuminate\Support\Facades\Event;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventRescheduled;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Listeners\ProjectEventSummary;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -66,5 +71,18 @@ class SponsoringServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * The event read model (event sponsors design §3). Registered explicitly
+     * — modular event discovery is off (.ai/rules/listeners.md) — and not
+     * gated, like every projection of Event's facts; `event:replay-details`
+     * backfills it.
+     */
+    protected function registerListeners(): void
+    {
+        Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
+        Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
     }
 }
