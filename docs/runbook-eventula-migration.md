@@ -258,7 +258,7 @@ psq -c "select capture_context, count(*) from consents group by 1;"
   über einen Widerruf.** 1.5 schreibt nur, was die Brand heute verlangt, und
   wer einer Version schon zugestimmt oder sie widerrufen hat, bleibt unberührt.
 
-## Schritt 2 — Events und Registrierungsarten
+## Schritt 2 — Events, Registrierungsarten und Ort
 
 ### 2.1 §19-Schalter des Betreibers prüfen
 
@@ -287,7 +287,7 @@ Finanzamt, keine Eigenschaft der Brand (ADR-0030).
 python3 extract-events.py > "$WORK/work/events.ndjson"
 ```
 
-Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt`.
+Erwartet: `6 Events, 61 Ticketarten, 1 davon zur Unterscheidung umbenannt, 1 Ort(e)`.
 
 Migriert werden die Events 2, 3, 4, 6, 7 (SX26–SX30) und 9 (SX31). **Nicht**
 dabei: 1 (`INTERNAL TESTING - NO BUY!!!`), 5 (`Attendee-Mülltonne`) und
@@ -300,6 +300,14 @@ die erste, es entstünde eine Ticketart zu wenig, und im Verkaufsschritt hingen
 sechs Tickets am falschen Preis. Der erste Träger des Namens behält ihn, jeder
 weitere bekommt seinen Preis angehängt: `Standard (20.00 EUR)`.
 
+Zum Ort: Eventula hat genau einen (`event_venues` 1, „Mensa Hochschule
+Stralsund"), alle Events hängen daran, Bilder gibt es keine. Der Auszug hängt
+ihn jedem Event an. Eventulas Slug `venuenamehere-9` ist ein Rest der Vorlage;
+der Konventix-Slug `mensa-hochschule-stralsund` steht in `VENUE_SLUGS` und ist
+eine Entscheidung. `address_street` wird Adresszeile 1, `address_1`/`address_2`
+Zeile 2, das Land `Germany` wird `DE`. Ein Ort ohne Slug oder ein Land ohne
+ISO-Code bricht den Auszug ab.
+
 ### 2.3 Events anlegen
 
 ```bash
@@ -308,12 +316,19 @@ kx cp apply-events.php            $POD:/tmp/apply-events.php -c web
 kx exec $POD -c web -- php artisan tinker /tmp/apply-events.php \
   > "$WORK/map/events.raw" 2> "$WORK/map/events.err"
 
-grep -E '^(event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
+grep -E '^(venue|event|type)\s' "$WORK/map/events.raw" > "$WORK/map/events.tsv"
 cat "$WORK/map/events.err"
 ```
 
 Erwartet auf einer leeren Instanz:
-`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden)`.
+`6 Events angelegt (0 vorhanden), 61 Ticketarten angelegt (0 vorhanden),
+1 Orte angelegt (0 vorhanden), 6 Ortszuweisungen`. Ein zweiter Lauf meldet
+`0 Orte angelegt (1 vorhanden), 0 Ortszuweisungen`.
+
+Den Ort legt `CreateVenue` an und weist ihn per `AssignVenue` als primären Ort
+zu — dieselben Actions wie die Konsole, also mit `VenueCreated` und
+`VenueAssigned`. Koordinaten, Zugang, Anfahrt, Parken und Bilder kennt Eventula
+nicht; sie werden nach dem Import in der Konsole ergänzt.
 
 `map/events.tsv` hält beide Zuordnungen — `event` und `type`, je mit
 Eventula-Id und ULID. **Die Typ-Zeilen sind die Eingabe des
@@ -330,8 +345,12 @@ sichtbar oder verkäuflich, bevor 2.5 gelaufen ist.
 ### 2.4 Gegenprüfung
 
 ```bash
-psq -At -F$'\t' -c "select slug, state, starts_at, ends_at from events order by slug;" \
-  > "$WORK/kx-events.tsv"
+psq -At -F$'\t' -c "
+select e.slug, e.state, e.starts_at, e.ends_at, coalesce(v.slug,'')
+  from events e
+  left join event_venues ev on ev.event_id=e.id and ev.is_primary
+  left join venues v on v.id=ev.venue_id
+ order by e.slug;" > "$WORK/kx-events.tsv"
 psq -At -F$'\t' -c "
 select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
   from registration_types rt join events e on e.id=rt.event_id
@@ -340,7 +359,18 @@ select e.slug, rt.name, rt.price_declaration->>'unitAmountNet', rt.settlement
 python3 verify-events.py "$WORK/work/events.ndjson" "$WORK/kx-events.tsv" "$WORK/kx-types.tsv"
 ```
 
-Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0`.
+Erwartet: `verglichen: 6 Events, 61 Ticketarten, Abweichungen: 0` — der
+Vergleich prüft auch, dass jedes Event `mensa-hochschule-stralsund` als
+primären Ort hat. Der Ort selbst:
+
+```bash
+psq -c "select slug, name, address_line1, address_line2, postal_code, city, country_code,
+               (select count(*) from event_venues ev where ev.venue_id=v.id and ev.is_primary) events
+          from venues v;"
+```
+
+Erwartet: eine Zeile, `Zur Schwedenschanze 15` / `Hochschule Stralsund` /
+`18435 Stralsund` / `DE`, `events` = 6.
 
 | Event | Zustand | Ticketarten |
 |---|---|---|
@@ -383,8 +413,8 @@ verkaufsbereit:
 
 ### Was Schritt 2 bewusst nicht tut
 
-- **Keine Venues.** Eventula führt `event_venues`; Konventix bekommt die
-  Events ohne Ort.
+- **Keine Ortsdetails.** Der Ort kommt mit Name und Adresse; Koordinaten,
+  Zugang, Anfahrt, Parken und Bilder gibt es in Eventula nicht.
 - **Keine Kontingente.** Siehe 2.5.
 - **Kein Seating.** Die 394 belegten Plätze aus SX26–SX30 bleiben in Eventula;
   SX31 hat keine.

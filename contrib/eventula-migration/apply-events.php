@@ -3,20 +3,24 @@
 declare(strict_types=1);
 
 /**
- * Legt die Eventula-Events und ihre Ticketarten in Konventix an. Laeuft im
+ * Legt die Eventula-Events, ihre Ticketarten und ihren Ort in Konventix an. Laeuft im
  * Web-Pod:
  *
  *     kubectl exec <pod> -- php artisan tinker /tmp/apply-events.php > map/events.tsv
  *
- * Idempotent auf `brand + slug` (Event) und `event + name` (Ticketart). Nach
- * stdout gehen zwei Arten Zuordnung — `event <TAB> legacy_id <TAB> ULID` und
- * `type <TAB> legacy_id <TAB> ULID` —, alles andere nach stderr.
+ * Idempotent auf `brand + slug` (Event, Ort) und `event + name` (Ticketart).
+ * Nach stdout gehen drei Arten Zuordnung — `venue`, `event` und `type`, je
+ * `<TAB> legacy_id <TAB> ULID` —, alles andere nach stderr.
  */
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\AssignVenue;
+use Konventix\Event\Actions\CreateVenue;
+use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\EventVisibility;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Models\Venue;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Data\GrantData;
@@ -40,9 +44,49 @@ $timezone = getenv('TIMEZONE') ?: 'Europe/Berlin';
 
 $brand = Brand::query()->where('slug', $brandSlug)->firstOrFail();
 
-$counts = ['events' => 0, 'events_existing' => 0, 'types' => 0, 'types_existing' => 0];
+$counts = [
+    'events' => 0, 'events_existing' => 0, 'types' => 0, 'types_existing' => 0,
+    'venues' => 0, 'venues_existing' => 0, 'assigned' => 0,
+];
 
-app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone, &$counts): void {
+// Ein Ort wird von allen Events geteilt; einmal aufgeloest, danach aus dem
+// Zwischenspeicher, damit die Zuordnungszeile nur einmal erscheint.
+$venues = [];
+
+// Ueber die Actions der Konsole, nicht per Model::create: `VenueCreated` und
+// `VenueAssigned` sollen so entstehen, als haette jemand den Ort angelegt
+// und zugewiesen.
+$venueFor = function (array $data) use ($brand, &$venues, &$counts): Venue {
+    if (isset($venues[$data['slug']])) {
+        return $venues[$data['slug']];
+    }
+
+    $venue = Venue::query()->where('slug', $data['slug'])->first();
+
+    if ($venue === null) {
+        $venue = app(CreateVenue::class)->handle($brand->getKey(), new VenueData(
+            name: $data['name'],
+            addressLine1: $data['address_line1'],
+            addressLine2: $data['address_line2'],
+            postalCode: $data['postal_code'],
+            city: $data['city'],
+            countryCode: $data['country_code'],
+            latitude: null,
+            longitude: null,
+            accessNotes: null,
+            slug: $data['slug'],
+        ));
+        $counts['venues']++;
+        printf("venue\t%d\t%s\t%s\tcreated\n", $data['legacy_id'], $venue->id, $venue->slug);
+    } else {
+        $counts['venues_existing']++;
+        printf("venue\t%d\t%s\t%s\texisting\n", $data['legacy_id'], $venue->id, $venue->slug);
+    }
+
+    return $venues[$data['slug']] = $venue;
+};
+
+app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone, $venueFor, &$counts): void {
     $handle = fopen($payload, 'rb');
 
     while (($line = fgets($handle)) !== false) {
@@ -53,7 +97,7 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
         $row = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $concluded = $row['state'] === 'concluded';
 
-        DB::transaction(function () use ($row, $timezone, $concluded, &$counts): void {
+        DB::transaction(function () use ($row, $timezone, $concluded, $venueFor, &$counts): void {
             // Der Brand-Scope macht den Slug hier eindeutig; brand_id stempelt
             // der BelongsToBrand-Hook (ADR-0010).
             $event = Event::query()->where('slug', $row['slug'])->first();
@@ -80,6 +124,18 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
             } else {
                 $counts['events_existing']++;
                 printf("event\t%d\t%s\t%s\texisting\n", $row['legacy_id'], $event->id, $event->slug);
+            }
+
+            // Eventula kennt genau einen Ort je Event, also ist er der
+            // primaere. Schon zugewiesen heisst: nichts tun, auch keinen
+            // zweiten `VenueAssigned`.
+            if ($row['venue'] !== null) {
+                $venue = $venueFor($row['venue']);
+
+                if (! $event->venues()->whereKey($venue->getKey())->exists()) {
+                    app(AssignVenue::class)->handle($event, $venue, isPrimary: true);
+                    $counts['assigned']++;
+                }
             }
 
             foreach ($row['types'] as $type) {
@@ -137,6 +193,8 @@ app(BrandContext::class)->withBrand($brand, function () use ($payload, $timezone
 });
 
 fwrite(STDERR, sprintf(
-    "%d Events angelegt (%d vorhanden), %d Ticketarten angelegt (%d vorhanden)\n",
+    "%d Events angelegt (%d vorhanden), %d Ticketarten angelegt (%d vorhanden), "
+    ."%d Orte angelegt (%d vorhanden), %d Ortszuweisungen\n",
     $counts['events'], $counts['events_existing'], $counts['types'], $counts['types_existing'],
+    $counts['venues'], $counts['venues_existing'], $counts['assigned'],
 ));

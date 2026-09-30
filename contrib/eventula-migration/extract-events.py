@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Zieht die zu migrierenden Events samt Ticketarten als NDJSON.
+"""Zieht die zu migrierenden Events samt Ticketarten und Ort als NDJSON.
 
-Je Event eine Zeile, die Ticketarten haengen darin. Test- und Draft-Events
+Je Event eine Zeile, die Ticketarten und der Ort haengen darin. Test- und Draft-Events
 kommen nicht mit; welche das sind, steht in SKIP und ist eine Entscheidung,
 keine Heuristik.
 
@@ -28,8 +28,23 @@ EVENTS = [2, 3, 4, 6, 7, 9]
 # wird danach von Hand richtiggestellt (Runbook, Schritt 2.4).
 LIVE_EVENT = 9
 
+# Eventulas Venue-Slugs sind Reste der Vorlage (`venuenamehere-9`); der
+# Konventix-Slug ist die oeffentliche Adresse des Orts und wird deshalb hier
+# entschieden. Ein Ort ohne Eintrag bricht den Auszug ab.
+VENUE_SLUGS = {1: "mensa-hochschule-stralsund"}
+
+# Eventula speichert das Land als Freitext, Konventix als ISO-3166-Code.
+COUNTRIES = {"Germany": "DE", "Deutschland": "DE"}
+
+VENUE_QUERY = """
+select id, display_name, coalesce(address_1,''), coalesce(address_2,''),
+       coalesce(address_street,''), address_postcode, address_city, address_country
+  from event_venues order by id
+"""
+
 EVENT_QUERY = f"""
-select id, display_name, slug, start, end, capacity, coalesce(desc_short,'')
+select id, display_name, slug, start, end, capacity, coalesce(desc_short,''),
+       coalesce(event_venue_id,'')
   from events where id in ({','.join(map(str, EVENTS))}) order by id
 """
 
@@ -92,7 +107,37 @@ def disambiguate(types: list[dict]) -> int:
     return renamed
 
 
+def venues() -> dict[str, dict]:
+    """Eventula-Orte in Konventix-Form, nach Eventula-Id.
+
+    Eventula hat vier Adressfelder; `address_street` ist die Postanschrift und
+    wird Zeile 1, `address_1`/`address_2` (Gebaeude, Zusatz) werden Zeile 2.
+    """
+    result = {}
+
+    for venue_id, name, line_a, line_b, street, postcode, city, country in mysql(VENUE_QUERY):
+        if int(venue_id) not in VENUE_SLUGS:
+            continue
+        if country not in COUNTRIES:
+            raise SystemExit(f"Venue {venue_id}: Land {country!r} hat keinen ISO-Code in COUNTRIES")
+
+        extra = ", ".join(p for p in (line_a.strip(), line_b.strip()) if p and p != "NULL")
+        result[venue_id] = {
+            "legacy_id": int(venue_id),
+            "name": name,
+            "slug": VENUE_SLUGS[int(venue_id)],
+            "address_line1": street.strip(),
+            "address_line2": extra or None,
+            "postal_code": postcode.strip(),
+            "city": city.strip(),
+            "country_code": COUNTRIES[country],
+        }
+
+    return result
+
+
 def main() -> None:
+    places = venues()
     types_by_event: dict[str, list[dict]] = {}
 
     for (type_id, event_id, name, price, quantity, seatable,
@@ -117,8 +162,15 @@ def main() -> None:
     total_types = 0
     renamed = 0
 
-    for event_id, name, slug, start, end, capacity, description in mysql(EVENT_QUERY):
+    used_venues: set[str] = set()
+
+    for event_id, name, slug, start, end, capacity, description, venue_id in mysql(EVENT_QUERY):
         types = types_by_event.get(event_id, [])
+
+        if venue_id and venue_id not in places:
+            raise SystemExit(f"Event {event_id}: Venue {venue_id} hat keinen Slug in VENUE_SLUGS")
+        if venue_id:
+            used_venues.add(venue_id)
         renamed += disambiguate(types)
         total_types += len(types)
 
@@ -133,11 +185,13 @@ def main() -> None:
             # SX31 laeuft noch, alles andere ist vorbei. `concluded` und nicht
             # `archived`: die Teilnehmer sollen ihre Historie weiter sehen.
             "state": "published" if int(event_id) == LIVE_EVENT else "concluded",
+            "venue": places.get(venue_id),
             "types": types,
         }, ensure_ascii=False))
 
     print(f"{len(mysql(EVENT_QUERY))} Events, {total_types} Ticketarten, "
-          f"{renamed} davon zur Unterscheidung umbenannt", file=sys.stderr)
+          f"{renamed} davon zur Unterscheidung umbenannt, {len(used_venues)} Ort(e)",
+          file=sys.stderr)
 
 
 if __name__ == "__main__":
