@@ -168,34 +168,11 @@ final class AdmissionGdprHandler implements GdprHandler
                 ->all(),
             // Check-ins this person wrote as an operator (#329 §6): ids and
             // facts only — the guest on the other end is not this subject.
-            'console_check_ins' => CheckIn::withoutBrandScope()
-                ->where('actor_user_id', $subjectId)
-                ->orderBy('scanned_at')
-                ->get()
-                ->map(fn (CheckIn $checkIn): array => [
-                    'id' => $checkIn->getKey(),
-                    'admission_id' => $checkIn->admission_id,
-                    'direction' => $checkIn->direction,
-                    'result' => $checkIn->result->value,
-                    'scanned_at' => $checkIn->scanned_at->toIso8601String(),
-                ])
-                ->all(),
+            'console_check_ins' => $this->checkInFacts('actor_user_id', $subjectId),
             // The name tag (#328, spec §8): check-ins where this person was
             // the operator at a door device. Ids and facts only — the guest
             // is not this subject.
-            'operated_check_ins' => CheckIn::withoutBrandScope()
-                ->where('operator_user_id', $subjectId)
-                ->orderBy('scanned_at')
-                ->orderBy('id')
-                ->get()
-                ->map(fn (CheckIn $checkIn): array => [
-                    'id' => $checkIn->getKey(),
-                    'admission_id' => $checkIn->admission_id,
-                    'direction' => $checkIn->direction,
-                    'result' => $checkIn->result->value,
-                    'scanned_at' => $checkIn->scanned_at->toIso8601String(),
-                ])
-                ->all(),
+            'operated_check_ins' => $this->checkInFacts('operator_user_id', $subjectId),
         ];
     }
 
@@ -248,5 +225,28 @@ final class AdmissionGdprHandler implements GdprHandler
         CheckIn::withoutBrandScope()
             ->where('operator_user_id', $subjectId)
             ->update(['operator_user_id' => null, 'operator_label' => null]);
+    }
+
+    /**
+     * The check-ins a person is named on through one of the operator columns,
+     * as ids and facts only — the guest on the other end is not the subject.
+     *
+     * @return list<array{id: string, admission_id: string, direction: string, result: string, scanned_at: string}>
+     */
+    private function checkInFacts(string $column, string $subjectId): array
+    {
+        return CheckIn::withoutBrandScope()
+            ->where($column, $subjectId)
+            ->orderBy('scanned_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (CheckIn $checkIn): array => [
+                'id' => $checkIn->getKey(),
+                'admission_id' => $checkIn->admission_id,
+                'direction' => $checkIn->direction,
+                'result' => $checkIn->result->value,
+                'scanned_at' => $checkIn->scanned_at->toIso8601String(),
+            ])
+            ->all();
     }
 }
