@@ -210,6 +210,18 @@ reading either.
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the
   venue. Devices hold **no attendee data at all**.
+- **Undo of a check-in** (entrance PWA design §5.4, D-ENT-06). A door check-in
+  can be taken back by the device that made it, within five minutes (both
+  device timestamps, so a late sync still counts). `Actions\CancelCheckIn`
+  marks the row (`cancelled_at`, the cancelling device and operator) and never
+  deletes it; every reader of "in" goes through `CheckIn::standing()`
+  (accepted and not cancelled), so the log keeps the history and presence,
+  owed checks and the re-entry rule see the scan as gone. The delta gets a
+  `check_in_cancelled` entry only when no standing `in` row is left for the
+  admission. `AdmissionCheckInCancelled` (with `remainsCheckedIn`) is the
+  cross-module unwinding: Admission recomputes presence, Commerce lifts the
+  refund block and Competition the door presence, unless another check-in
+  remains. A check-out is never undone; the console corrects with a check-in.
 - **`EntranceSigningKey`** — Ed25519 keypairs signing KVX1 tokens. Retirement
   and expiry are distinct: a retired key stops *signing* at once but keeps
   *verifying* until every token it signed has expired, so rotation never

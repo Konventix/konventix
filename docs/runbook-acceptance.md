@@ -165,6 +165,23 @@ postal address (#4).
 30. Take the scanner offline, scan an admission it has never seen.
     **You should see** it accepted. Failing open offline is deliberate.
 
+## 5b. The door app (entrance PWA, #328)
+
+Needs one Android and one iOS device with the console open on a laptop. **Known gaps, do not raise them:** door payment (#360), a full offline attendee list (rejected, ADR-0033), undo in the console (check-out corrects there).
+
+D1. Console, Einlass > Devices: create a device for each phone. **You should see** the token once, as a QR with the device code as text below it. Reload the page: **you should not see** the token again.
+D2. Scan each QR with the phone's camera app or the door app ("Scan pairing code"). **You should see** the door app open, pair, and show the event name and checkpoint. Reload the app: **you should stay paired** (the token is in IndexedDB, not `localStorage`).
+D3. On the iPhone, scan a real ticket. **You should see** the camera decode it (the fallback decoder loads on iOS); on the Android phone the same ticket decodes with the native detector.
+D4. Switch both phones to airplane mode and scan the rush: valid tickets, one already used, one revoked in the console before going offline. **You should see** green, red "already in" and red "not valid" verdicts, each readable from two metres, with sound or vibration.
+D5. Turn WLAN back on. **You should see** the queue drain. In Einlass > Log, **you should see** every scan with time in the event timezone, the device label and the name tag; a scan the door admitted and the server refused shows under the result filter "Rejected only", and the phone lists it under "rejected afterwards".
+D6. Undo before sync: scan a ticket in airplane mode, tap Undo in the strip within five minutes (the strip offers only the newest check-in of this phone). **You should see** "Undone: <reference>", and after reconnecting **no row** for it in the Log.
+D7. Undo after sync: scan online, wait for the log row, tap Undo. **You should see** the row stay in the Log marked "Cancelled" with the time, the device and the name tag (filter "Cancelled only" lists it), the attendee list showing the guest as not checked in, and a second scan of the same ticket accepted again.
+D8. With both phones offline, scan the same ticket on phone A and on phone B, reconnect both, then undo on phone A while its strip still offers it. **You should see** the guest still checked in (B's check-in stands) and only A's row marked "Cancelled".
+D9. Wait more than five minutes after a scan. **You should see** no Undo strip. Then scan online and let it sync, go to airplane mode, tap Undo, and reconnect after more than five minutes: **you should see** the undo accepted, because the five minutes are judged on the phone's own timestamps. An undo the server refuses (for example the check-in was made on another device) **appears under "rejected afterwards"** on the phone and the guest stays checked in.
+D10. Search online for a guest by name and by ticket reference, check them in from the result. Go offline and search a ticket reference scanned earlier on this phone: **you should see** the "Offline: only ticket codes scanned on this device" banner and a hit that runs the normal offline verdict. **You should not see** any attendee name stored on the phone (browser dev tools > Application > IndexedDB).
+D11. Revoke a device that is scanning. **You should see** the phone show "This device was revoked, or its code is not valid." and return to pairing on its next sync, with token, keys and queue gone from IndexedDB.
+D12. Console, Einlass > Check-in, with a USB scanner: scan a ticket. **You should see** the check-in dialog open for that guest; a ticket of another event answers "This ticket belongs to a different event."
+
 ---
 
 ## 6. Money
