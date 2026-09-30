@@ -244,3 +244,82 @@ export async function markSynced(ids: string[]): Promise<void> {
         }
     }
 }
+
+const KEY_DEVICE_TOKEN = 'device_token';
+const LEGACY_TOKEN_KEY = 'entrance.device_token';
+const LEGACY_EVENT_KEY = 'entrance.event_id';
+
+/** `localStorage` can be absent or throw (private windows); the door then simply has no legacy token. */
+function legacyItem(key: string): string | null {
+    try {
+        return globalThis.localStorage?.getItem(key) ?? null;
+    } catch {
+        return null;
+    }
+}
+
+function removeLegacyItems(): void {
+    try {
+        globalThis.localStorage?.removeItem(LEGACY_TOKEN_KEY);
+        globalThis.localStorage?.removeItem(LEGACY_EVENT_KEY);
+    } catch {
+        // Nothing to remove where storage is unavailable.
+    }
+}
+
+/**
+ * The device's bearer token, or null when the device is not paired. It lives
+ * in IndexedDB next to the rest of the device's state so that one wipe removes
+ * everything (entrance PWA design §5.1). A device enrolled before pairing
+ * existed still has its token in `localStorage`: it is moved over once and
+ * the old keys are removed, so it keeps working without a re-pair.
+ */
+export async function getDeviceToken(): Promise<string | null> {
+    const stored = await getState<string>(KEY_DEVICE_TOKEN);
+
+    if (typeof stored === 'string' && stored !== '') {
+        return stored;
+    }
+
+    const legacy = (legacyItem(LEGACY_TOKEN_KEY) ?? '').trim();
+
+    if (legacy === '') {
+        return null;
+    }
+
+    await setDeviceToken(legacy);
+    removeLegacyItems();
+
+    return legacy;
+}
+
+export async function setDeviceToken(token: string): Promise<void> {
+    await putState(KEY_DEVICE_TOKEN, token);
+}
+
+/**
+ * Forgets everything this device knows: token, keys, cursor, delta, queue,
+ * conditions and — in later slices — crew list and scan history. Clears every
+ * object store the database has rather than a hand-kept list, so a store a
+ * later version adds is covered without touching this function.
+ */
+export async function wipeAll(): Promise<void> {
+    const db = await open();
+    const names = Array.from(db.objectStoreNames);
+
+    if (names.length > 0) {
+        await new Promise<void>((resolve, reject) => {
+            const transaction = db.transaction(names, 'readwrite');
+
+            for (const name of names) {
+                transaction.objectStore(name).clear();
+            }
+
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    removeLegacyItems();
+}

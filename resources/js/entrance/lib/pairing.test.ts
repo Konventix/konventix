@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+    guardDevice,
+    parsePairFragment,
+    parsePastedPairing,
+} from './pairing';
+import { DeviceRejectedError, EntranceApi } from './sync';
+
+/**
+ * Pairing (entrance PWA design §5.1, §6.1): the token arrives in a URL
+ * fragment or a paste, and any 401 — revoked, expired or never valid — wipes
+ * the device and tells the caller, so the tablet can say "revoked" instead
+ * of showing a blank pairing screen.
+ */
+const TOKEN = 'Abc123Def456Ghi789Jkl012Mno345Pqr678Stu901Vwx234';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe('parsePairFragment', () => {
+    it('reads the token out of a #pair= fragment', () => {
+        expect(parsePairFragment(`#pair=${TOKEN}`)).toBe(TOKEN);
+        expect(parsePairFragment(`pair=${TOKEN}`)).toBe(TOKEN);
+        expect(parsePairFragment(`#other=1&pair=${TOKEN}`)).toBe(TOKEN);
+    });
+
+    it('rejects an absent, empty, short or malformed token', () => {
+        expect(parsePairFragment('')).toBeNull();
+        expect(parsePairFragment('#')).toBeNull();
+        expect(parsePairFragment('#pair=')).toBeNull();
+        expect(parsePairFragment('#pair=short')).toBeNull();
+        expect(parsePairFragment(`#pair=${TOKEN}%20x`)).toBeNull();
+        expect(parsePairFragment(`#pair=<script>${TOKEN}`)).toBeNull();
+        expect(parsePairFragment(`#token=${TOKEN}`)).toBeNull();
+    });
+});
+
+describe('parsePastedPairing', () => {
+    it('accepts the whole pairing URL, its fragment, or the bare token', () => {
+        expect(parsePastedPairing(`https://sxlan.example/entrance#pair=${TOKEN}`)).toBe(TOKEN);
+        expect(parsePastedPairing(`  #pair=${TOKEN}\n`)).toBe(TOKEN);
+        expect(parsePastedPairing(` ${TOKEN} `)).toBe(TOKEN);
+    });
+
+    it('rejects anything else', () => {
+        expect(parsePastedPairing('')).toBeNull();
+        expect(parsePastedPairing('hello world')).toBeNull();
+        expect(parsePastedPairing('https://sxlan.example/entrance')).toBeNull();
+    });
+});
+
+describe('guardDevice', () => {
+    it('401 wipes and reports revoked', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('{"message":"Unknown or revoked entrance device."}', { status: 401 })),
+        );
+        const wipe = vi.fn(async () => undefined);
+        const api = new EntranceApi('https://sxlan.example', TOKEN);
+
+        // Derivation: unsynced scans in IndexedDB are lost by design when the
+        // device is revoked; what must hold is that the wipe runs exactly
+        // once and the caller is told, so the tablet shows "revoked".
+        const outcome = await guardDevice(() => api.delta(0), wipe);
+
+        expect(outcome).toEqual({ revoked: true });
+        expect(wipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats a 401 from any endpoint as a rejection', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+        const api = new EntranceApi('https://sxlan.example', TOKEN);
+
+        await expect(api.signingKeys()).rejects.toBeInstanceOf(DeviceRejectedError);
+        await expect(api.delta(0)).rejects.toBeInstanceOf(DeviceRejectedError);
+        await expect(api.submitScans([])).rejects.toBeInstanceOf(DeviceRejectedError);
+    });
+
+    it('does not wipe on a server error or a dead network, and rethrows', async () => {
+        const wipe = vi.fn(async () => undefined);
+        const api = new EntranceApi('https://sxlan.example', TOKEN);
+
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+        await expect(guardDevice(() => api.delta(0), wipe)).rejects.toThrow('failed with 500');
+
+        vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+        await expect(guardDevice(() => api.delta(0), wipe)).rejects.toThrow('Failed to fetch');
+
+        expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('returns the value when the work succeeds', async () => {
+        const wipe = vi.fn(async () => undefined);
+
+        expect(await guardDevice(async () => 42, wipe)).toEqual({ revoked: false, value: 42 });
+        expect(wipe).not.toHaveBeenCalled();
+    });
+
+    it('sends the token as a bearer header', async () => {
+        const fetcher = vi.fn(async () => new Response('{"keys":[]}', { status: 200 }));
+        vi.stubGlobal('fetch', fetcher);
+
+        await new EntranceApi('https://sxlan.example', TOKEN).signingKeys();
+
+        const init = (fetcher.mock.calls[0] as unknown as [string, RequestInit])[1];
+        expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+    });
+});

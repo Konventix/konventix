@@ -1,0 +1,81 @@
+import { wipeAll } from './store';
+import { DeviceRejectedError } from './sync';
+
+/**
+ * Pairing on the door client (entrance PWA design §5.1, §6.1, D-ENT-01).
+ *
+ * The console shows a QR that encodes `https://<brand host>/entrance#pair=<token>`.
+ * The fragment never reaches a server log; the app reads it on start, stores
+ * the token and removes the fragment from the address bar. The token is what
+ * the server generates: 48 random letters and digits.
+ */
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** The token in a `#pair=<token>` fragment, or null when it is absent or malformed. */
+export function parsePairFragment(hash: string): string | null {
+    const fragment = hash.startsWith('#') ? hash.slice(1) : hash;
+    const token = new URLSearchParams(fragment).get('pair');
+
+    return token !== null && TOKEN_PATTERN.test(token) ? token : null;
+}
+
+/**
+ * What a person pastes on the pairing screen: the whole pairing URL, just its
+ * fragment, or the bare token.
+ */
+export function parsePastedPairing(input: string): string | null {
+    const trimmed = input.trim();
+    const hashAt = trimmed.indexOf('#');
+
+    if (hashAt >= 0) {
+        return parsePairFragment(trimmed.slice(hashAt));
+    }
+
+    return TOKEN_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+/** Removes a `#pair=` fragment from the address bar without a navigation. */
+export function stripPairFragment(): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    if (!new URLSearchParams(window.location.hash.replace(/^#/, '')).has('pair')) {
+        return;
+    }
+
+    window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search,
+    );
+}
+
+export type Guarded<T> = { revoked: false; value: T } | { revoked: true };
+
+/**
+ * Runs network work for a paired device. A `DeviceRejectedError` (any 401)
+ * wipes everything through `wipe` and reports `{ revoked: true }`, so the
+ * caller can return to the pairing screen and say why. Any other failure —
+ * a dead network is the normal state of a door — is rethrown untouched and
+ * wipes nothing.
+ *
+ * Unsynced scans die with the wipe. That is by design (the device is no
+ * longer trusted); the console log still shows everything that did sync.
+ */
+export async function guardDevice<T>(
+    work: () => Promise<T>,
+    wipe: () => Promise<void> = wipeAll,
+): Promise<Guarded<T>> {
+    try {
+        return { revoked: false, value: await work() };
+    } catch (error) {
+        if (error instanceof DeviceRejectedError) {
+            await wipe();
+
+            return { revoked: true };
+        }
+
+        throw error;
+    }
+}

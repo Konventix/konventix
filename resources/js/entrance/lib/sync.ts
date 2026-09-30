@@ -57,6 +57,19 @@ export type SyncResponse = {
     duplicates: number;
 };
 
+/**
+ * The server said 401: the token is unknown, revoked or expired (the API
+ * answers all three the same way). The app treats any 401 as "this device is
+ * no longer paired": it wipes everything and returns to the pairing screen
+ * (entrance PWA design §5.1).
+ */
+export class DeviceRejectedError extends Error {
+    constructor() {
+        super('The entrance API rejected this device.');
+        this.name = 'DeviceRejectedError';
+    }
+}
+
 export class EntranceApi {
     constructor(
         private readonly baseUrl: string,
@@ -110,6 +123,10 @@ export class EntranceApi {
             },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
+
+        if (response.status === 401) {
+            throw new DeviceRejectedError();
+        }
 
         if (!response.ok) {
             throw new Error(
