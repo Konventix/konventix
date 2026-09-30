@@ -3,6 +3,7 @@ import {
     DEDUPE_MS,
     POLL_MS,
     createDeduper,
+    cameraFailure,
     createDetector,
     decoderKind,
     startScanner,
@@ -45,9 +46,11 @@ describe('createDetector', () => {
     it('uses the native class and never loads the fallback', async () => {
         const load = vi.fn();
 
-        const detector = await createDetector(nativeScope(['qr_code']), load);
+        const scope = nativeScope(['qr_code']);
 
-        expect(detector).toBeDefined();
+        const detector = await createDetector(scope, load);
+
+        expect(detector).toBeInstanceOf(scope.BarcodeDetector);
         expect(load).not.toHaveBeenCalled();
     });
 
@@ -102,6 +105,24 @@ describe('createDeduper', () => {
         deduper.touch('A'); // same code: refreshed to 2000
         clock = 4500; // 2500 after the refresh
         expect(deduper.accept('A')).toBe(false);
+    });
+});
+
+describe('cameraFailure', () => {
+    const named = (name: string) => Object.assign(new Error(name), { name });
+
+    it('maps a refusal to denied', () => {
+        expect(cameraFailure(named('NotAllowedError'))).toBe('denied');
+        expect(cameraFailure(named('SecurityError'))).toBe('denied');
+    });
+
+    it('maps everything else to unavailable', () => {
+        for (const name of ['NotFoundError', 'NotReadableError', 'OverconstrainedError', 'TypeError']) {
+            expect(cameraFailure(named(name))).toBe('unavailable');
+        }
+
+        expect(cameraFailure('weird')).toBe('unavailable');
+        expect(cameraFailure(undefined)).toBe('unavailable');
     });
 });
 
@@ -217,5 +238,60 @@ describe('startScanner', () => {
         expect(h.track.stop).toHaveBeenCalled();
         expect(h.video.srcObject).toBeNull();
         expect(h.detector.detect.mock.calls.length).toBe(calls);
+    });
+
+    it('does not open the camera when the detector cannot be created', async () => {
+        const h = harness([null]);
+        const createDetector = vi.fn(async () => {
+            throw new Error('wasm failed');
+        });
+
+        await expect(
+            startScanner(h.video as never, vi.fn(), { mediaDevices: h.mediaDevices, createDetector } as never),
+        ).rejects.toThrow('wasm failed');
+        expect(h.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    });
+
+    it('releases the camera when play() rejects', async () => {
+        const h = harness([null]);
+        h.video.play.mockRejectedValueOnce(new Error('autoplay'));
+
+        await expect(startScanner(h.video as never, vi.fn(), h.deps as never)).rejects.toThrow('autoplay');
+        expect(h.track.stop).toHaveBeenCalled();
+        expect(h.video.srcObject).toBeNull();
+    });
+
+    it('rejects clearly when there is no mediaDevices', async () => {
+        const h = harness([null]);
+
+        await expect(
+            startScanner(h.video as never, vi.fn(), { detector: h.detector, mediaDevices: undefined } as never),
+        ).rejects.toThrow(/not available/);
+    });
+
+    it('does not touch the track for a torch it does not have', async () => {
+        const h = harness(['A'], false);
+        const scanner = await startScanner(h.video as never, vi.fn(), h.deps as never);
+
+        await scanner.setTorch(true);
+
+        expect(h.track.applyConstraints).not.toHaveBeenCalled();
+    });
+
+    it('runs one detect at a time, and ignores a result that lands after stop()', async () => {
+        const h = harness([null]);
+        let resolve!: (v: Array<{ rawValue: string }>) => void;
+        h.detector.detect.mockImplementation(() => new Promise((r) => (resolve = r)));
+        const onCode = vi.fn();
+        const scanner = await startScanner(h.video as never, onCode, h.deps as never);
+
+        await tick(4);
+        expect(h.detector.detect).toHaveBeenCalledTimes(1);
+
+        scanner.stop();
+        resolve([{ rawValue: 'A' }]);
+        await tick(2);
+
+        expect(onCode).not.toHaveBeenCalled();
     });
 });

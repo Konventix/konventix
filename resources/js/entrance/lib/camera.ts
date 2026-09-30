@@ -99,63 +99,97 @@ export function createDeduper(
 
 type ScannerDeps = {
     detector: Detector;
-    mediaDevices: Pick<MediaDevices, 'getUserMedia'>;
+    createDetector: () => Promise<Detector>;
+    mediaDevices: Pick<MediaDevices, 'getUserMedia'> | undefined;
     now: () => number;
 };
+
+/** Why the camera did not start: the guest said no, or there is nothing to use. */
+export function cameraFailure(error: unknown): 'denied' | 'unavailable' {
+    const name = error instanceof Error ? error.name : '';
+
+    return name === 'NotAllowedError' || name === 'SecurityError'
+        ? 'denied'
+        : 'unavailable';
+}
 
 export async function startScanner(
     video: HTMLVideoElement,
     onCode: (code: string) => void,
     deps: Partial<ScannerDeps> = {},
 ): Promise<Scanner> {
-    const mediaDevices = deps.mediaDevices ?? navigator.mediaDevices;
+    const mediaDevices =
+        'mediaDevices' in deps
+            ? deps.mediaDevices
+            : (globalThis.navigator?.mediaDevices as MediaDevices | undefined);
+
+    if (mediaDevices === undefined) {
+        throw new Error('Camera access is not available in this browser.');
+    }
+
+    // The slow part (the lazy fallback and its wasm) happens with the camera off.
+    const detector = deps.detector ?? (await (deps.createDetector ?? createDetector)());
 
     const stream = await mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
         audio: false,
     });
 
-    video.srcObject = stream;
-    await video.play();
+    const release = () => {
+        stream.getTracks().forEach((each) => each.stop());
+        video.srcObject = null;
+    };
 
-    const detector = deps.detector ?? (await createDetector());
+    try {
+        video.srcObject = stream;
+        await video.play();
+    } catch (error) {
+        release();
+
+        throw error;
+    }
+
     const deduper = createDeduper(DEDUPE_MS, deps.now ?? Date.now);
     const track = stream.getVideoTracks()[0];
     const capabilities = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
+    const hasTorch = capabilities.torch === true;
 
     let paused = false;
     let busy = false;
     let stopped = false;
 
-    const timer = setInterval(() => {
+    const timer = setInterval(async () => {
         if (busy || stopped || video.readyState < 2) {
             return;
         }
 
         busy = true;
 
-        detector
-            .detect(video)
-            .then((found) => {
-                const code = found[0]?.rawValue;
+        try {
+            let found: Detected[];
 
-                if (code === undefined || code === '' || stopped) {
-                    return;
-                }
-
-                if (paused) {
-                    deduper.touch(code);
-                } else if (deduper.accept(code)) {
-                    paused = true;
-                    onCode(code);
-                }
-            })
-            .catch(() => {
+            try {
+                found = await detector.detect(video);
+            } catch {
                 // A frame that cannot be decoded is not an error; try the next.
-            })
-            .finally(() => {
-                busy = false;
-            });
+                return;
+            }
+
+            const code = found[0]?.rawValue;
+
+            if (code === undefined || code === '' || stopped) {
+                return;
+            }
+
+            if (paused) {
+                deduper.touch(code);
+            } else if (deduper.accept(code)) {
+                paused = true;
+                onCode(code);
+            }
+        } finally {
+            busy = false;
+        }
     }, POLL_MS);
 
     return {
@@ -168,11 +202,14 @@ export async function startScanner(
         stop: () => {
             stopped = true;
             clearInterval(timer);
-            stream.getTracks().forEach((each) => each.stop());
-            video.srcObject = null;
+            release();
         },
-        hasTorch: capabilities.torch === true,
+        hasTorch,
         setTorch: async (on: boolean) => {
+            if (!hasTorch || stopped) {
+                return;
+            }
+
             await track?.applyConstraints({
                 advanced: [{ torch: on } as MediaTrackConstraintSet],
             });
