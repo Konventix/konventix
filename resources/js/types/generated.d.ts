@@ -126,6 +126,17 @@ declare namespace Konventix {
                 readonly tabs: string[];
                 readonly current: string;
             };
+            export type EntranceVerdictData = {
+                readonly clientScanId: string;
+                readonly result: 'accepted' | 'rejected';
+                readonly reasonCode: string | null;
+                readonly direction: 'in' | 'out';
+                readonly admissionId: string;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly dayId: string | null;
+                readonly duplicate: boolean;
+            };
             export type EventDoorCheckData = {
                 readonly key: string;
                 readonly label: string;

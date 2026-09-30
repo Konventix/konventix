@@ -196,6 +196,15 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
             return Limit::perMinute(30)->by('admission-entrance-search:'.$key);
         });
+
+        RateLimiter::for('admission-entrance-check-in', function (Request $request): Limit {
+            $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
+            $key = $device instanceof EntranceDevice
+                ? $device->id
+                : 'token:'.EntranceDevice::hashToken((string) $request->bearerToken());
+
+            return Limit::perMinute(120)->by('admission-entrance-check-in:'.$key);
+        });
     }
 
     /**

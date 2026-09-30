@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Admission\Http\Controllers\EntranceAdmissionCheckInController;
 use Konventix\Admission\Http\Controllers\EntranceController;
 use Konventix\Admission\Http\Controllers\EntranceSearchController;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
@@ -30,4 +31,14 @@ Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
         Route::get('search', EntranceSearchController::class)
             ->middleware('throttle:admission-entrance-search')
             ->name('search');
+
+        // Check in or out a guest the door found by name (spec §5.6). Throttled
+        // per device like the search that precedes it, but roomier: each call
+        // is one guest let in, and a queue at the door must never hit it.
+        Route::post('admissions/{admission}/check-in', [EntranceAdmissionCheckInController::class, 'checkIn'])
+            ->middleware('throttle:admission-entrance-check-in')
+            ->name('admissions.check-in');
+        Route::post('admissions/{admission}/check-out', [EntranceAdmissionCheckInController::class, 'checkOut'])
+            ->middleware('throttle:admission-entrance-check-in')
+            ->name('admissions.check-out');
     });
