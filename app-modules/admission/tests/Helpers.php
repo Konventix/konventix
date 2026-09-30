@@ -443,7 +443,7 @@ function cancelTestCheckIn(array $lane, Admission $admission, string $at, string
         'checkpoint_id' => $lane['checkpoint']->id,
         'device_id' => $lane['device']->id,
         'direction' => $direction,
-        'scanned_at' => CarbonImmutable::parse($at),
+        'scanned_at' => CarbonImmutable::parse($at)->utc(),
         'client_scan_id' => (string) Str::uuid(),
     ], $overrides));
 }

@@ -20,7 +20,7 @@ use Konventix\Admission\Models\EntranceDevice;
  * Undo of a door check-in (entrance PWA design §5.4, D-ENT-06). The row stays,
  * marked; everything that reads "in" goes through `CheckIn::standing()` and
  * stops seeing it; presence follows the remaining rows through a listener of
- * `AdmissionCheckInCancelled` (Task 5.2).
+ * `AdmissionCheckInCancelled` (`ProjectPresenceOnAdmissionCheckInCancelled`).
  *
  * The five minutes are `requested_at - scanned_at`, both device timestamps:
  * a tablet that was offline for an hour still gets its undo through, and a

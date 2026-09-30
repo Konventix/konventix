@@ -18,6 +18,7 @@ use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionCheckInCancelled;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionRevoked;
@@ -46,6 +47,7 @@ use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
+use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckInCancelled;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
@@ -355,6 +357,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(
             AdmissionCheckedIn::class,
             ProjectPresenceOnAdmissionCheckedIn::class,
+        );
+
+        Event::listen(
+            AdmissionCheckInCancelled::class,
+            ProjectPresenceOnAdmissionCheckInCancelled::class,
         );
 
         // D-HUB-01, design §4.2: access ends with the event or with the
