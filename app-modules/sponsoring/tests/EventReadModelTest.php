@@ -62,6 +62,27 @@ it('counts an event as ended from its end instant on, inclusive', function (): v
     expect($unscheduled->hasEndedAt(CarbonImmutable::parse('2099-01-01 00:00:00', 'UTC')))->toBeFalse();
 });
 
+it('counts an event as ended by its wall-clock end on both sides of the daylight-saving switch', function (): void {
+    $brand = $this->withBrand();
+    $ended = function (string $endsAt) use ($brand): EventSummary {
+        $eventId = sponsoringEvent($brand);
+        event(new EventRescheduled(eventId: $eventId, startsAt: '2026-01-01 10:00:00', endsAt: $endsAt, timezone: 'Europe/Berlin', brandId: $brand->getKey()));
+
+        return EventSummary::query()->where('event_id', $eventId)->firstOrFail();
+    };
+
+    // Derivation: 18:00 Europe/Berlin on 5 Jul is CEST (UTC+2), so 16:00Z.
+    $summer = $ended('2026-07-05 18:00:00');
+    expect($summer->hasEndedAt(CarbonImmutable::parse('2026-07-05 15:59:59', 'UTC')))->toBeFalse()
+        ->and($summer->hasEndedAt(CarbonImmutable::parse('2026-07-05 16:00:00', 'UTC')))->toBeTrue();
+
+    // Derivation: clocks go back at 03:00 CEST on 25 Oct; 12:00 that day is
+    // CET (UTC+1), so 11:00Z, where the same wall time a week earlier would be 10:00Z.
+    $switchDay = $ended('2026-10-25 12:00:00');
+    expect($switchDay->hasEndedAt(CarbonImmutable::parse('2026-10-25 10:59:59', 'UTC')))->toBeFalse()
+        ->and($switchDay->hasEndedAt(CarbonImmutable::parse('2026-10-25 11:00:00', 'UTC')))->toBeTrue();
+});
+
 it('fills a summary for an event that predates the table through event:replay-details', function (): void {
     $brand = $this->withBrand();
 

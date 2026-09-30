@@ -32,9 +32,10 @@ use Throwable;
  * request too (`.ai/rules/providers.md`).
  *
  * Every payload and URL closure runs behind a guard — see `drop()`. One
- * module's failure costs its own card, never the page. A URL closure that
- * answers null is not a failure: the link withdraws itself and the rest of
- * the row renders (`HubLink`).
+ * module's failure costs its own card, never the page. A payload closure that
+ * answers null withdraws its card, and a URL closure that answers null
+ * withdraws its link (`HubLink`): neither is a failure, and the rest of the
+ * page renders.
  */
 final class HubPage
 {
