@@ -46,6 +46,8 @@ export function useScanPipeline(
     const soundOn = ref(true);
     const rejected = ref<RejectedAfterSync[]>([]);
     const rejectedOpen = ref(false);
+    /** The door search sheet is up (`useDoorSearch` opens and closes it). */
+    const searchOpen = ref(false);
     /** A scan is being decided and recorded: another code meanwhile is ignored. */
     let handling = false;
 
@@ -67,13 +69,15 @@ export function useScanPipeline(
     const rejectedUnseen = computed(
         () => rejected.value.filter((entry) => !entry.seen).length,
     );
-    // The name tag sheet counts: it must be up before focus moves into it, so
-    // the wedge input does not pull focus back (camera keeps running under it).
+    // The name tag and search sheets count: each must be up before focus moves
+    // into it, so the wedge input does not pull focus back (camera keeps
+    // running under them; `onCode` ignores what it reads).
     const overlayOpen = computed(
         () =>
             verdict.value !== null ||
             rejectedOpen.value ||
-            lists.nameTagOpen.value,
+            lists.nameTagOpen.value ||
+            searchOpen.value,
     );
 
     /** What is on screen for one scan and nothing of the device's stored data. */
@@ -84,6 +88,7 @@ export function useScanPipeline(
         answers.value = {};
         rejected.value = [];
         rejectedOpen.value = false;
+        searchOpen.value = false;
         scanDirection.value = 'in';
     }
 
@@ -125,7 +130,7 @@ export function useScanPipeline(
     async function onCode(raw: string): Promise<void> {
         const code = raw.trim();
         const action =
-            code === '' || lists.nameTagOpen.value
+            code === '' || lists.nameTagOpen.value || searchOpen.value
                 ? 'ignore'
                 : codeAction(verdict.value?.kind ?? null, handling);
 
@@ -415,6 +420,7 @@ export function useScanPipeline(
         soundOn,
         rejected,
         rejectedOpen,
+        searchOpen,
         rejectedUnseen,
         overlayOpen,
         loadSound,

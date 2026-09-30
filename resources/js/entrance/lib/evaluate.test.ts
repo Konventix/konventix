@@ -1,6 +1,12 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
-import { REJECTION, checkedInKey, dayCovering, evaluateScan } from './evaluate';
+import {
+    REJECTION,
+    checkedInKey,
+    dayCovering,
+    dayIdAt,
+    evaluateScan,
+} from './evaluate';
 import type { LocalState } from './evaluate';
 import { kidOf, verifyToken } from './token';
 import type { AdmissionTokenPayload, SigningKey } from './token';
@@ -283,6 +289,16 @@ describe('helpers', () => {
 
         expect(dayCovering(days, NOW)?.day_id).toBe('d1');
         expect(dayCovering(days, new Date('2026-08-14T10:00:00'))).toBeNull();
+    });
+
+    it('names the day a moment falls on, or null outside every day', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+            { day_id: 'd2', date: '2026-08-13', sequence: 2, label: null },
+        ];
+
+        expect(dayIdAt(days, NOW)).toBe('d1');
+        expect(dayIdAt(days, new Date('2026-08-14T10:00:00'))).toBeNull();
     });
 
     it('keys checked-in state per day only under once_per_day', () => {

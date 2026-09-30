@@ -735,6 +735,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         staleAfterSeconds,
         cursor,
         generation,
+        api,
         eventName,
         checkpointName,
         stale,

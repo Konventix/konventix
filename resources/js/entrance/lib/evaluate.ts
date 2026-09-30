@@ -77,6 +77,11 @@ export function dayCovering(days: EventDay[], at: Date): EventDay | null {
     return days.find((day) => day.date === stamp) ?? null;
 }
 
+/** The event day a moment falls on, from the device clock; null outside every day. */
+export function dayIdAt(days: EventDay[], at: Date): string | null {
+    return dayCovering(days, at)?.day_id ?? null;
+}
+
 export function admitsAgain(
     policy: ReentryPolicy,
     alreadyCheckedIn: boolean,

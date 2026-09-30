@@ -2,12 +2,14 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { unlockAudio } from './lib/feedback';
 import { useDoorLists } from './lib/useDoorLists';
+import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
 import { useScanPipeline } from './lib/useScanPipeline';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
 import ScanScreen from './screens/ScanScreen.vue';
+import SearchSheet from './screens/SearchSheet.vue';
 import VerdictOverlay from './screens/VerdictOverlay.vue';
 
 /**
@@ -31,12 +33,14 @@ const pipeline = useScanPipeline(
     { resume: () => scanScreen.value?.resume() },
     lists,
 );
+const search = useDoorSearch(session, pipeline, lists);
 const { crew, nameTag, nameTagOpen } = lists;
 
 const {
     ready,
     deviceToken,
     context,
+    api,
     unreachable,
     revokedNotice,
     invalidLink,
@@ -54,6 +58,7 @@ const {
     soundOn,
     rejected,
     rejectedOpen,
+    searchOpen,
     rejectedUnseen,
     overlayOpen,
     onCode,
@@ -147,6 +152,16 @@ onUnmounted(() => {
                         {{ nameTag?.label ?? $t('Name tag') }}
                     </button>
                 </template>
+                <template #search>
+                    <button
+                        type="button"
+                        class="search-btn"
+                        data-test="search-button"
+                        @click="search.openSearch"
+                    >
+                        {{ $t('Search') }}
+                    </button>
+                </template>
             </ScanScreen>
             <NameTagSheet
                 v-if="screen === 'name' || nameTagOpen"
@@ -155,6 +170,17 @@ onUnmounted(() => {
                 :required="screen === 'name'"
                 @confirm="lists.confirmNameTag"
                 @close="lists.closeNameTag"
+            />
+            <SearchSheet
+                v-if="searchOpen && screen === 'scan'"
+                :api="api"
+                :online="syncState !== 'offline'"
+                :operator="search.operatorTag.value"
+                :history="search.searchHistory.value"
+                @close="search.closeSearch"
+                @verdict="search.onSearchVerdict"
+                @offline-scan="search.onOfflineScan"
+                @device-rejected="session.handleRevoked"
             />
             <!-- The click reaches the overlay's own handler too (fallthrough):
                  the first tap on any verdict unlocks the audio context. -->
@@ -201,5 +227,16 @@ onUnmounted(() => {
     background: var(--surface-muted);
     border: 1px solid var(--border);
     border-radius: 999px;
+}
+
+.search-btn {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0 1rem;
+    font-size: 1.05rem;
+    color: var(--text);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
 }
 </style>
