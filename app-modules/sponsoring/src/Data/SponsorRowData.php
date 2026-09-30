@@ -35,7 +35,7 @@ final class SponsorRowData extends Data
             url: $sponsor->url,
             brandName: $brandName,
             active: $sponsor->active,
-            logoUrl: $library->urlFor($sponsor->logo_media_id, 'thumb') ?? $library->urlFor($sponsor->logo_media_id),
+            logoUrl: SponsorOptionData::thumbUrl($library, $sponsor->logo_media_id),
             eventCount: $eventCount,
         );
     }

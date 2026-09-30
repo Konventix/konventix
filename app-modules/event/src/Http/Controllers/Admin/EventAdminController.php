@@ -138,6 +138,9 @@ class EventAdminController
                 'community' => $this->modules->isActiveForBrand('community', (string) $model->brand_id),
                 // Staffing's roster (#130), same terms as the two above.
                 'staffing' => $this->modules->isActiveForBrand('staffing', (string) $model->brand_id),
+                // Sponsoring's event selection (event sponsors design §4),
+                // same terms as the three above.
+                'sponsoring' => $this->modules->isActiveForBrand('sponsoring', (string) $model->brand_id),
             ],
             // Links out of this page that a capability opens, asked by name
             // so the button is not an offer of a 403. Event names another
@@ -152,6 +155,8 @@ class EventAdminController
             'can' => [
                 'attendees' => Gate::allows('admission.check-in-attendees'),
                 'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees', 'admission.view-check-in-log']),
+                // Event › Sponsors (event sponsors design §4).
+                'sponsors' => Gate::allows('sponsoring.select-event-sponsors'),
             ],
             'slots' => $this->slots->for('event.admin.dashboard')
                 ->map(fn (array $entry): array => [

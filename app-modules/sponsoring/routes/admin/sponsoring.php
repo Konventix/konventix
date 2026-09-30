@@ -18,6 +18,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Sponsoring\Http\Controllers\Admin\EventSponsorsController;
 use Konventix\Sponsoring\Http\Controllers\Admin\SponsorAdminController;
 
 Route::get('/sponsors', [SponsorAdminController::class, 'index'])->name('admin.sponsors.index');
@@ -26,3 +27,8 @@ Route::post('/sponsors', [SponsorAdminController::class, 'store'])->name('admin.
 Route::get('/sponsors/{sponsor}/edit', [SponsorAdminController::class, 'edit'])->name('admin.sponsors.edit');
 Route::put('/sponsors/{sponsor}', [SponsorAdminController::class, 'update'])->name('admin.sponsors.update');
 Route::delete('/sponsors/{sponsor}', [SponsorAdminController::class, 'destroy'])->name('admin.sponsors.destroy');
+
+// Event › Sponsors (design §4): `sponsoring.select-event-sponsors`, then the
+// operator scope through Sponsoring's own event summary.
+Route::get('/events/{event}/sponsors', [EventSponsorsController::class, 'edit'])->name('admin.events.sponsors.edit');
+Route::put('/events/{event}/sponsors', [EventSponsorsController::class, 'update'])->name('admin.events.sponsors.update');

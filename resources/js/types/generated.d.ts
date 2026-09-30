@@ -2995,6 +2995,17 @@ declare namespace Konventix {
     }
     namespace Sponsoring {
         namespace Data {
+            export type EventSponsorSelectionInput = {
+                readonly sponsorIds: string[];
+            };
+            export type EventSponsorsPageData = {
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly brandName: string;
+                readonly hasEnded: boolean;
+                readonly selected: Konventix.Sponsoring.Data.SponsorOptionData[];
+                readonly available: Konventix.Sponsoring.Data.SponsorOptionData[];
+            };
             export type SponsorEditData = {
                 readonly id: string;
                 readonly name: string;
@@ -3013,6 +3024,12 @@ declare namespace Konventix {
                 readonly logoDarkMediaId: string | null;
                 readonly description: string | null;
                 readonly active: boolean;
+            };
+            export type SponsorOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly active: boolean;
+                readonly logoUrl: string | null;
             };
             export type SponsorRowData = {
                 readonly id: string;

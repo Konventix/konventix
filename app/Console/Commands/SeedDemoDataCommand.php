@@ -377,6 +377,7 @@ class SeedDemoDataCommand extends Command
         // way tournaments are seeded only for a LAN.
         if (in_array('sponsoring', $archetype->activeModules(), true)) {
             $this->inBrand($brand, fn () => $this->sponsoring->handle($brand, $media));
+            $this->inBrand($brand, fn () => $this->sponsoring->selectFor($firstEvent));
         }
     }
 

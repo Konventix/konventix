@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     CalendarClock,
     DoorOpen,
+    Handshake,
     LayoutGrid,
     MessagesSquare,
     Pencil,
@@ -19,6 +20,7 @@ import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { index as entranceIndex } from '@/routes/admin/events/entrance';
 import { edit as editHubLayout } from '@/routes/admin/events/hub';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
+import { edit as editEventSponsors } from '@/routes/admin/events/sponsors';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
 import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
 
@@ -67,7 +69,7 @@ const props = defineProps<{
      * Links out of this page that a capability opens: shown only to an
      * account that holds it, so the button never leads to a 403.
      */
-    can: { attendees: boolean; entrance: boolean };
+    can: { attendees: boolean; entrance: boolean; sponsors: boolean };
     slots: SlotContribution[];
 }>();
 
@@ -209,6 +211,21 @@ function refresh(): void {
                     <Link :href="staffingIndex(props.event.id).url">
                         <UsersRound class="size-4" />
                         {{ $t('Staffing') }}
+                    </Link>
+                </Button>
+                <!-- Sponsoring's event selection (event sponsors design §4),
+                     on the Staffing button's terms: hidden when the brand
+                     has Sponsoring off, and from an account that may not
+                     pick an event's sponsors. -->
+                <Button
+                    v-if="props.modules.sponsoring && props.can.sponsors"
+                    as-child
+                    variant="secondary"
+                    size="sm"
+                >
+                    <Link :href="editEventSponsors(props.event.id).url">
+                        <Handshake class="size-4" />
+                        {{ $t('Sponsors') }}
                     </Link>
                 </Button>
                 <!-- Community's shoutbox desk, on the same terms as the

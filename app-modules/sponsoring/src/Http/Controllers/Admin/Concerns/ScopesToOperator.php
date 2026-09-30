@@ -6,6 +6,7 @@ namespace Konventix\Sponsoring\Http\Controllers\Admin\Concerns;
 
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
 
@@ -25,6 +26,23 @@ use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
  */
 trait ScopesToOperator
 {
+    /**
+     * The event as Sponsoring knows it, if its brand is in the console scope
+     * and runs Sponsoring; 404 otherwise, and 404 for an event this module
+     * has no summary of (never announced, not yet backfilled).
+     */
+    private function findEventSummary(string $event): EventSummary
+    {
+        /** @var EventSummary|null $summary */
+        $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->first();
+
+        abort_if($summary === null, 404);
+
+        $this->ensureOperatorOwns($summary->brand_id);
+
+        return $summary;
+    }
+
     private function findSponsor(string $sponsor): Sponsor
     {
         /** @var Sponsor|null $model */
