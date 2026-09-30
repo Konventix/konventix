@@ -11,6 +11,7 @@ import type { ScanPipeline } from './useScanPipeline';
 vi.mock('./store', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     allHistory: vi.fn(),
+    getHistory: vi.fn(),
     putHistory: vi.fn(),
 }));
 vi.mock('./feedback', async (importOriginal) => ({
@@ -76,6 +77,7 @@ beforeEach(() => {
     vi.setSystemTime(new Date('2026-08-12T10:00:00'));
     vi.mocked(store.putHistory).mockResolvedValue('k');
     vi.mocked(store.allHistory).mockResolvedValue([]);
+    vi.mocked(store.getHistory).mockResolvedValue(undefined);
 });
 
 describe('useDoorSearch', () => {
@@ -119,12 +121,39 @@ describe('useDoorSearch', () => {
         expect(feedback.playFeedback).toHaveBeenCalledWith('refuse', true);
     });
 
-    it('leaves the first answer’s history row standing for a replayed answer', async () => {
-        const { search, pipeline } = setup();
+    it('writes the row for a replayed answer when the first response was lost, and only once', async () => {
+        const { search } = setup();
+        const rows = new Map<string, unknown>();
+        vi.mocked(store.getHistory).mockImplementation(
+            async (id: string) => rows.get(id) as never,
+        );
+        vi.mocked(store.putHistory).mockImplementation(async (row) => {
+            rows.set(row.client_scan_id, row);
+
+            return 'k';
+        });
+
+        // The first response never arrived; the retry is the first time the device sees the verdict.
+        await search.onSearchVerdict(served({ duplicate: true }));
+        // A further replay finds the row and leaves it alone.
+        await search.onSearchVerdict(served({ duplicate: true }));
+
+        expect(store.putHistory).toHaveBeenCalledTimes(1);
+        expect(rows.get('scan-1')).toMatchObject({
+            token: '',
+            synced: true,
+            direction: 'in',
+        });
+    });
+
+    it('keeps the row of a first answer when the same id is answered again', async () => {
+        const { search } = setup();
+        vi.mocked(store.getHistory).mockResolvedValue({
+            client_scan_id: 'scan-1',
+        } as never);
 
         await search.onSearchVerdict(served({ duplicate: true }));
 
-        expect(pipeline.verdict.value).not.toBeNull();
         expect(store.putHistory).not.toHaveBeenCalled();
     });
 

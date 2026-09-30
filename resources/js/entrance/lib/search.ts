@@ -1,4 +1,5 @@
 import type { Decision, RejectionReason } from './evaluate';
+import { t } from './i18n';
 import type { ScanHistoryEntry } from './store';
 
 /**
@@ -168,4 +169,83 @@ export function latestWins(): { begin(): () => boolean } {
             return () => mine === latest;
         },
     };
+}
+
+type OwedCheckRef = { key: string; source: 'type' | 'event' };
+
+/**
+ * The `conditions_checked` body of a check-in by name. Only IN carries
+ * answers; only event answers carry `source: 'event'`, ticket-type answers
+ * keep the ADR-0066 shape without it.
+ */
+export function conditionsFromAnswers(
+    owed: readonly OwedCheckRef[],
+    answers: Record<string, 'confirmed' | 'refused'>,
+    direction: 'in' | 'out',
+): Array<{
+    key: string;
+    outcome: 'confirmed' | 'refused';
+    source?: 'event';
+}> {
+    if (direction === 'out') {
+        return [];
+    }
+
+    return owed.map((check) => ({
+        key: check.key,
+        outcome: answers[check.key],
+        ...(check.source === 'event' ? { source: 'event' as const } : {}),
+    }));
+}
+
+/**
+ * What a failed check-in by name tells the operator. A 409 (id already used
+ * with another answer) and a 422 (answers refused) mean the id is spent, so a
+ * retry needs a fresh one; anything else (timeout, 5xx, 429) keeps it, so the
+ * retry stays idempotent. 401 never gets here: it goes up as `deviceRejected`.
+ */
+export function checkInFailure(status: number | null): {
+    message: string;
+    keepAttempt: boolean;
+} {
+    switch (status) {
+        case 409:
+            return {
+                message: t('Scan id already used. Try again.'),
+                keepAttempt: false,
+            };
+        case 422:
+            return {
+                message: t('Not recorded. Check the answers and try again.'),
+                keepAttempt: false,
+            };
+        case 429:
+            return {
+                message: t('Wait a moment and try again.'),
+                keepAttempt: true,
+            };
+        default:
+            return {
+                message: t(
+                    'That did not work. Check the connection and try again.',
+                ),
+                keepAttempt: true,
+            };
+    }
+}
+
+export type CheckInAttempt = { id: string; direction: 'in' | 'out' };
+
+/**
+ * One id per (guest, direction) until the server has answered, so a retry
+ * after a dropped response is idempotent instead of a second check-in.
+ */
+export function attemptFor(
+    current: CheckInAttempt | null,
+    direction: 'in' | 'out',
+    newId: () => string,
+): CheckInAttempt {
+    return current !== null && current.direction === direction
+        ? current
+        : { id: newId(), direction };
 }

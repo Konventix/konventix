@@ -3,7 +3,7 @@ import { checkedInKey, dayIdAt } from './evaluate';
 import { playFeedback } from './feedback';
 import { operatorFields } from './nameTag';
 import { verdictInput } from './search';
-import { allHistory, putHistory } from './store';
+import { allHistory, getHistory, putHistory } from './store';
 import type { ScanHistoryEntry } from './store';
 import type { DoorLists } from './useDoorLists';
 import type { DoorSession } from './useDoorSession';
@@ -107,12 +107,19 @@ export function useDoorSearch(
             );
         }
 
-        // A replayed answer: the history entry from the first answer stands.
-        if (served.duplicate) {
-            return;
-        }
-
         try {
+            // A replayed answer after a lost first response is the first time
+            // this device sees the verdict, so `duplicate` says nothing about
+            // whether a row exists: keep an existing row, write it otherwise.
+            if ((await getHistory(served.clientScanId)) !== undefined) {
+                return;
+            }
+
+            // A wipe meanwhile: the store belongs to the next pairing.
+            if (!session.generation.isCurrent(gen)) {
+                return;
+            }
+
             await putHistory({
                 client_scan_id: served.clientScanId,
                 admission_id: served.admissionId,

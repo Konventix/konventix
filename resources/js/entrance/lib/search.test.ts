@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+    attemptFor,
+    checkInFailure,
+    conditionsFromAnswers,
     isSearchable,
     latestWins,
     matchHistory,
@@ -208,5 +211,52 @@ describe('latestWins', () => {
         const second = guard.begin();
         expect(first()).toBe(false);
         expect(second()).toBe(true);
+    });
+});
+
+describe('check-in by name decisions', () => {
+    it('maps answers to conditions_checked: event answers carry a source, type answers do not, OUT sends none', () => {
+        const owed = [
+            { key: 'student', source: 'type' as const },
+            { key: 'wb', source: 'event' as const },
+        ];
+        const answers = { student: 'confirmed', wb: 'refused' } as const;
+
+        expect(conditionsFromAnswers(owed, answers, 'in')).toEqual([
+            { key: 'student', outcome: 'confirmed' },
+            { key: 'wb', outcome: 'refused', source: 'event' },
+        ]);
+        expect(conditionsFromAnswers(owed, answers, 'out')).toEqual([]);
+    });
+
+    it('spends the attempt id on 409 and 422 only; 429 gets the neutral wait message', () => {
+        expect(checkInFailure(409).keepAttempt).toBe(false);
+        expect(checkInFailure(422).keepAttempt).toBe(false);
+        expect(checkInFailure(429)).toEqual({
+            message: 'Wait a moment and try again.',
+            keepAttempt: true,
+        });
+        expect(checkInFailure(null).keepAttempt).toBe(true);
+        expect(checkInFailure(500).message).toBe(
+            'That did not work. Check the connection and try again.',
+        );
+        expect(checkInFailure(409).message).toBe(
+            'Scan id already used. Try again.',
+        );
+        expect(checkInFailure(422).message).toBe(
+            'Not recorded. Check the answers and try again.',
+        );
+    });
+
+    it('reuses the id for the same direction and mints a new one for the other', () => {
+        let n = 0;
+        const mint = () => `id${++n}`;
+        const first = attemptFor(null, 'in', mint);
+
+        expect(attemptFor(first, 'in', mint)).toBe(first);
+        expect(attemptFor(first, 'out', mint)).toEqual({
+            id: 'id2',
+            direction: 'out',
+        });
     });
 });

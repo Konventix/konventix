@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { clockOf } from '../lib/clock';
-import { t } from '../lib/i18n';
-import { isSearchable, latestWins, matchHistory } from '../lib/search';
-import type { OfflineHit } from '../lib/search';
+import {
+    attemptFor,
+    checkInFailure,
+    conditionsFromAnswers,
+    isSearchable,
+    latestWins,
+    matchHistory,
+} from '../lib/search';
+import type { CheckInAttempt, OfflineHit } from '../lib/search';
 import type { ScanHistoryEntry } from '../lib/store';
 import { DeviceRejectedError, EntranceApiError } from '../lib/sync';
 import type { EntranceApi, OperatorTag } from '../lib/sync';
@@ -50,7 +56,9 @@ const selectedHit = ref<OfflineHit | null>(null);
 const answers = ref<Record<string, 'confirmed' | 'refused'>>({});
 const busy = ref(false);
 const actionError = ref<string | null>(null);
-const attempt = ref<{ id: string; direction: 'in' | 'out' } | null>(null);
+const attempt = ref<CheckInAttempt | null>(null);
+/** The trimmed query the shown results answer; null while a search is pending or after a clear. */
+const completedFor = ref<string | null>(null);
 const field = ref<HTMLInputElement | null>(null);
 
 const guard = latestWins();
@@ -86,6 +94,7 @@ const needsAnswers = computed(
 );
 
 function clearNames(): void {
+    completedFor.value = null;
     results.value = [];
     offlineHits.value = [];
     selected.value = null;
@@ -133,6 +142,7 @@ async function runSearch(): Promise<void> {
         }
 
         results.value = found;
+        completedFor.value = typed;
         status.value = 'idle';
     } catch (error) {
         // Superseded (the user kept typing) or stale: not a failure, say nothing.
@@ -192,11 +202,9 @@ async function act(direction: 'in' | 'out'): Promise<void> {
         return;
     }
 
-    // One id per (guest, direction) until the server has answered, so a retry
-    // after a dropped response is idempotent instead of a second check-in.
-    if (attempt.value === null || attempt.value.direction !== direction) {
-        attempt.value = { id: crypto.randomUUID(), direction };
-    }
+    attempt.value = attemptFor(attempt.value, direction, () =>
+        crypto.randomUUID(),
+    );
 
     busy.value = true;
     actionError.value = null;
@@ -209,17 +217,11 @@ async function act(direction: 'in' | 'out'): Promise<void> {
                 ...props.operator,
                 client_scan_id: attempt.value.id,
                 scanned_at: new Date().toISOString(),
-                conditions_checked:
-                    direction === 'in'
-                        ? target.owedChecks.map((check) => ({
-                              key: check.key,
-                              outcome: answers.value[check.key],
-                              // Only event answers carry a source; ticket answers keep the ADR-0066 shape.
-                              ...(check.source === 'event'
-                                  ? { source: 'event' as const }
-                                  : {}),
-                          }))
-                        : [],
+                conditions_checked: conditionsFromAnswers(
+                    target.owedChecks,
+                    answers.value,
+                    direction,
+                ),
             },
         );
 
@@ -228,24 +230,16 @@ async function act(direction: 'in' | 'out'): Promise<void> {
     } catch (error) {
         if (error instanceof DeviceRejectedError) {
             emit('deviceRejected', error.token);
-        } else if (
-            error instanceof EntranceApiError &&
-            (error.status === 409 || error.status === 422)
-        ) {
-            // The server knows this id or refused the answers: a retry needs a fresh id.
-            attempt.value = null;
-            actionError.value =
-                error.status === 409
-                    ? t('Scan id already used. Try again.')
-                    : t('Not recorded. Check the answers and try again.');
-        } else if (error instanceof EntranceApiError && error.status === 429) {
-            actionError.value = t(
-                'Too many searches. Wait a moment and try again.',
-            );
         } else {
-            actionError.value = t(
-                'That did not work. Check the connection and try again.',
+            const failure = checkInFailure(
+                error instanceof EntranceApiError ? error.status : null,
             );
+
+            if (!failure.keepAttempt) {
+                attempt.value = null;
+            }
+
+            actionError.value = failure.message;
         }
     } finally {
         busy.value = false;
@@ -287,6 +281,13 @@ function onKeydown(event: KeyboardEvent): void {
     }
 }
 
+/** Document-level, so Escape closes the sheet wherever focus is inside it. */
+function onEscape(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+        emit('close');
+    }
+}
+
 function onVisibility(): void {
     if (document.visibilityState === 'hidden') {
         clearNames();
@@ -297,6 +298,7 @@ function onVisibility(): void {
 onMounted(() => {
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('keydown', onKeydown, true);
+    document.addEventListener('keydown', onEscape);
     previouslyFocused =
         document.activeElement instanceof HTMLElement
             ? document.activeElement
@@ -307,6 +309,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('keydown', onKeydown, true);
+    document.removeEventListener('keydown', onEscape);
     controller?.abort();
 
     if (timer !== null) {
@@ -329,7 +332,6 @@ onBeforeUnmount(() => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="search-title"
-        @keydown.esc="emit('close')"
     >
         <header class="head">
             <h1 id="search-title">{{ $t('Search') }}</h1>
@@ -367,7 +369,13 @@ onBeforeUnmount(() => {
         <p v-else-if="status === 'rate_limited'" class="notice" role="status">
             {{ $t('Too many searches. Wait a moment and try again.') }}
         </p>
-        <p v-else-if="!offline" class="muted" role="status">
+        <p
+            v-else-if="
+                !offline && selected === null && completedFor === query.trim()
+            "
+            class="muted"
+            role="status"
+        >
             {{
                 results.length === 0
                     ? $t('No matching ticket')
