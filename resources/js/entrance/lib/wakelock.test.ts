@@ -48,21 +48,57 @@ describe('keepAwake', () => {
         expect(request).toHaveBeenCalledTimes(2);
     });
 
+    it('shares one request between concurrent acquires', async () => {
+        const { nav, request } = fakeNavigator();
+        const lock = keepAwake(nav);
+
+        expect(await Promise.all([lock.acquire(), lock.acquire()])).toEqual([
+            true,
+            true,
+        ]);
+        expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a lock that arrives after release() was called', async () => {
+        const sentinel = { release: vi.fn(async () => undefined) };
+        let resolve!: (s: typeof sentinel) => void;
+        const request = vi.fn(
+            () => new Promise<typeof sentinel>((r) => (resolve = r)),
+        );
+        const lock = keepAwake({ wakeLock: { request } } as never);
+
+        const acquiring = lock.acquire();
+        await lock.release();
+        resolve(sentinel);
+
+        expect(await acquiring).toBe(false);
+        expect(sentinel.release).toHaveBeenCalledTimes(1);
+    });
+
     it('reports false, without throwing, when the API is missing or refuses', async () => {
         expect(await keepAwake({} as never).acquire()).toBe(false);
 
-        const refusing = { wakeLock: { request: vi.fn(async () => {
- throw new Error('battery'); 
-}) } };
+        const refusing = {
+            wakeLock: {
+                request: vi.fn(async () => {
+                    throw new Error('battery');
+                }),
+            },
+        };
         expect(await keepAwake(refusing as never).acquire()).toBe(false);
     });
 });
 
 describe('keepAwakeWhileVisible', () => {
     it('acquires now and again when the page becomes visible; stops on cleanup', async () => {
-        const doc = new EventTarget() as EventTarget & { visibilityState: string };
+        const doc = new EventTarget() as EventTarget & {
+            visibilityState: string;
+        };
         doc.visibilityState = 'visible';
-        const lock = { acquire: vi.fn(async () => true), release: vi.fn(async () => undefined) };
+        const lock = {
+            acquire: vi.fn(async () => true),
+            release: vi.fn(async () => undefined),
+        };
 
         const stop = keepAwakeWhileVisible(lock, doc as never);
         expect(lock.acquire).toHaveBeenCalledTimes(1);

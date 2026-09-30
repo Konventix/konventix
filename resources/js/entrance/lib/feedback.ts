@@ -13,6 +13,7 @@ export function feedbackPlan(
 
 type AudioLike = {
     currentTime: number;
+    state?: string;
     destination: unknown;
     createOscillator(): {
         connect(to: unknown): void;
@@ -33,7 +34,9 @@ let sharedAudio: AudioLike | null | undefined;
 
 function defaultEnv(): Env {
     if (sharedAudio === undefined) {
-        const Ctor = (globalThis as unknown as { AudioContext?: new () => AudioLike }).AudioContext;
+        const Ctor = (
+            globalThis as unknown as { AudioContext?: new () => AudioLike }
+        ).AudioContext;
 
         try {
             sharedAudio = Ctor === undefined ? null : new Ctor();
@@ -67,7 +70,7 @@ export function playFeedback(
 
     const audio = env.audio;
 
-    if (audio === null) {
+    if (audio === null || audio.state === 'suspended') {
         return;
     }
 
@@ -91,9 +94,9 @@ export function playFeedback(
 }
 
 /** Resume a suspended AudioContext; call from a user tap (autoplay policy). */
-export function unlockAudio(): void {
+export function unlockAudio(audio: unknown = defaultEnv().audio): void {
     try {
-        void (defaultEnv().audio as { resume?: () => Promise<void> } | null)?.resume?.();
+        void (audio as { resume?: () => Promise<void> } | null)?.resume?.();
     } catch {
         // No audio.
     }

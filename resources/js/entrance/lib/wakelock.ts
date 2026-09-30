@@ -18,33 +18,55 @@ export type ScreenLock = {
  * a fresh one); `keepAwakeWhileVisible` re-acquires on `visibilitychange`.
  * Never throws: a device without the API still scans, it just dims.
  */
-export function keepAwake(nav: WakeLockNavigator = navigator as WakeLockNavigator): ScreenLock {
+export function keepAwake(
+    nav: WakeLockNavigator = navigator as WakeLockNavigator,
+): ScreenLock {
     let sentinel: WakeLockSentinelLike | null = null;
+    let pending: Promise<boolean> | null = null;
+    let wanted = false;
+
+    async function request(): Promise<boolean> {
+        try {
+            const acquired = (await nav.wakeLock?.request('screen')) ?? null;
+
+            if (acquired !== null && !wanted) {
+                // Released while the request was pending: do not keep the lock.
+                await acquired.release().catch(() => undefined);
+
+                return false;
+            }
+
+            acquired?.addEventListener?.('release', () => {
+                if (sentinel === acquired) {
+                    sentinel = null;
+                }
+            });
+            sentinel = acquired;
+        } catch {
+            sentinel = null;
+        }
+
+        return sentinel !== null;
+    }
 
     return {
-        async acquire(): Promise<boolean> {
+        acquire(): Promise<boolean> {
+            wanted = true;
+
             if (sentinel !== null) {
-                return true;
+                return Promise.resolve(true);
             }
 
-            try {
-                const acquired = (await nav.wakeLock?.request('screen')) ?? null;
+            pending ??= request().finally(() => {
+                pending = null;
+            });
 
-                acquired?.addEventListener?.('release', () => {
-                    if (sentinel === acquired) {
-                        sentinel = null;
-                    }
-                });
-                sentinel = acquired;
-            } catch {
-                sentinel = null;
-            }
-
-            return sentinel !== null;
+            return pending;
         },
         async release(): Promise<void> {
             const held = sentinel;
 
+            wanted = false;
             sentinel = null;
 
             try {
@@ -56,7 +78,10 @@ export function keepAwake(nav: WakeLockNavigator = navigator as WakeLockNavigato
     };
 }
 
-type VisibilityTarget = Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
+type VisibilityTarget = Pick<
+    Document,
+    'addEventListener' | 'removeEventListener' | 'visibilityState'
+>;
 
 /**
  * Holds the lock while the scan screen is mounted: acquires now and again
