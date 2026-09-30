@@ -312,11 +312,114 @@ describe('direction', () => {
         });
     });
 
+    describe('every refusal that is not re-entry still applies on the way out', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+            { day_id: 'd2', date: '2026-08-13', sequence: 2, label: null },
+        ];
+
+        it('an expired token', () => {
+            const { token, key } = mintToken({ exp: 1_700_000_100 });
+
+            expect(
+                evaluateScan(token, state({ keys: [key] }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.TokenExpired,
+            });
+        });
+
+        it('a token of another event', () => {
+            const { token, key } = mintToken({ evt: '01ELSEWHERE' });
+
+            expect(
+                evaluateScan(token, state({ keys: [key] }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.WrongEvent,
+            });
+        });
+
+        it('a day-scoped token on a day it does not cover', () => {
+            const { token, key } = mintToken({ days: ['d2'] });
+
+            expect(
+                evaluateScan(token, state({ keys: [key], days }), NOW, 'out'),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.NotValidOnThisDay,
+            });
+        });
+
+        it('a moment outside every event day', () => {
+            const { token, key } = mintToken({});
+
+            expect(
+                evaluateScan(
+                    token,
+                    state({ keys: [key], days }),
+                    new Date('2026-08-20T12:00:00'),
+                    'out',
+                ),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.OutsideEventDay,
+            });
+        });
+
+        it('a forged token', () => {
+            const { key } = mintToken({});
+
+            expect(
+                evaluateScan(
+                    'KVX1.testkid.bogus.bogus',
+                    state({ keys: [key] }),
+                    NOW,
+                    'out',
+                ),
+            ).toMatchObject({
+                accepted: false,
+                reason: REJECTION.InvalidSignature,
+            });
+        });
+    });
+
+    it('lets an OUT scan through a once_per_day block that refuses the same IN scan', () => {
+        const days = [
+            { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+        ];
+        const { token, key } = mintToken({});
+        const inside = state({
+            keys: [key],
+            days,
+            reentryPolicy: 'once_per_day',
+            checkedIn: new Set(['01ADMISSION:d1']),
+        });
+
+        expect(evaluateScan(token, inside, NOW, 'in')).toMatchObject({
+            accepted: false,
+            reason: REJECTION.ReentryNotPermitted,
+        });
+        expect(evaluateScan(token, inside, NOW, 'out')).toEqual({
+            accepted: true,
+            admissionId: '01ADMISSION',
+            dayId: 'd1',
+        });
+    });
+
     it('still refuses a revoked admission on the way out', () => {
         const { token, key } = mintToken({});
 
         expect(
-            evaluateScan(token, state({ keys: [key], revoked: new Set(['01ADMISSION']) }), NOW, 'out'),
-        ).toMatchObject({ accepted: false, reason: REJECTION.AdmissionNotValid });
+            evaluateScan(
+                token,
+                state({ keys: [key], revoked: new Set(['01ADMISSION']) }),
+                NOW,
+                'out',
+            ),
+        ).toMatchObject({
+            accepted: false,
+            reason: REJECTION.AdmissionNotValid,
+        });
     });
 });

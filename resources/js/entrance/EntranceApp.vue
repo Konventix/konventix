@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { codeAction } from './lib/codeAction';
+import { createDeduper } from './lib/camera';
+import { codeAction, isOversizedCode } from './lib/codeAction';
 import { checkedInKey, evaluateScan } from './lib/evaluate';
 import type { EventDay, LocalState, ReentryPolicy } from './lib/evaluate';
 import {
@@ -11,8 +12,10 @@ import {
 } from './lib/feedback';
 import { createGeneration } from './lib/generation';
 import {
+    afterUnwiped,
     guardDevice,
     parsePairFragment,
+    revocationAction,
     stripPairFragment,
     wipeIfRejectedIsCurrent,
 } from './lib/pairing';
@@ -50,7 +53,11 @@ import { DeviceRejectedError, EntranceApi, isStale } from './lib/sync';
 import type { DeviceContext } from './lib/sync';
 import type { SigningKey } from './lib/token';
 import { ticketReference } from './lib/token';
-import { buildVerdict, unrecordedVerdict } from './lib/verdict';
+import {
+    buildVerdict,
+    oversizedVerdict,
+    unrecordedVerdict,
+} from './lib/verdict';
 import type { Verdict } from './lib/verdict';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
@@ -280,7 +287,35 @@ function resetToPairing(wasRevoked: boolean): void {
  * this instance drops what it holds in memory and follows the stored pairing.
  * Later slices call this, they do not duplicate it.
  */
-const handleRevoked = async (rejectedToken: string): Promise<void> => {
+let revoking: Promise<void> | null = null;
+
+const handleRevoked = (rejectedToken: string): Promise<void> => {
+    // Several requests are in flight at the door, so one revocation produces
+    // several 401s. Only the first may wipe; a rejection of a token this
+    // window has already moved off is old news and must not turn the
+    // "revoked" notice into a blank pairing screen.
+    const action = revocationAction(
+        rejectedToken,
+        deviceToken.value,
+        revoking !== null,
+    );
+
+    if (action === 'ignore') {
+        return Promise.resolve();
+    }
+
+    if (action === 'join' && revoking !== null) {
+        return revoking;
+    }
+
+    revoking = revoke(rejectedToken).finally(() => {
+        revoking = null;
+    });
+
+    return revoking;
+};
+
+async function revoke(rejectedToken: string): Promise<void> {
     // Before anything awaits: a pass or scan in flight must stop writing now,
     // not after the wipe has finished.
     generation.bump();
@@ -297,10 +332,18 @@ const handleRevoked = async (rejectedToken: string): Promise<void> => {
     }
 
     if (!wiped) {
+        // Nothing stored means the wipe already happened elsewhere: keep the
+        // notice. A newer stored token is another window's pairing: follow it.
+        if (afterUnwiped(await getDeviceToken()) === 'keep-notice') {
+            resetToPairing(true);
+
+            return;
+        }
+
         resetToPairing(false);
         await hydrate();
     }
-};
+}
 
 /** Pairs with a token from the `#pair=` fragment or the paste field. */
 async function pair(token: string): Promise<void> {
@@ -493,14 +536,16 @@ function livePort(gen: number): QueuePort {
 }
 
 /**
- * Uploads buffered scans. The server is authoritative; this only reports.
- * A rejection (401) is rethrown for `guarded()`: it is a wipe, not "offline".
+ * Uploads buffered scans, one flush at a time; a request meanwhile becomes a
+ * single rerun (poll, scan, release and online all ask). The server is
+ * authoritative; this only reports. A rejection (401) is rethrown for
+ * `guarded()`: it is a wipe, not "offline".
  */
-/** One at a time; a request meanwhile becomes a single rerun (poll, scan, release and online all ask). */
 const flush = createSerial(
     skipSuperseded(
         (gen) => generation.isCurrent(gen),
-        (job: { client: EntranceApi; gen: number }) => runFlush(job.client, job.gen),
+        (job: { client: EntranceApi; gen: number }) =>
+            runFlush(job.client, job.gen),
     ),
 );
 
@@ -509,7 +554,6 @@ const requestFlush = (): Promise<void> =>
     flush({ client: api.value, gen: generation.current() });
 
 async function runFlush(client: EntranceApi, gen: number): Promise<void> {
-
     try {
         const outcome = await queueFlush(client, livePort(gen));
 
@@ -553,7 +597,9 @@ async function runFlush(client: EntranceApi, gen: number): Promise<void> {
 async function onCode(raw: string): Promise<void> {
     const code = raw.trim();
     const action =
-        code === '' ? 'ignore' : codeAction(verdict.value?.kind ?? null, handling);
+        code === ''
+            ? 'ignore'
+            : codeAction(verdict.value?.kind ?? null, handling);
 
     if (action === 'ignore') {
         // With a verdict open the scanner is resumed when it closes; without
@@ -586,6 +632,15 @@ async function onCode(raw: string): Promise<void> {
     }
 }
 
+/** A scanner's code that arrived while a verdict was up (the overlay collects it). */
+const overlayDeduper = createDeduper();
+
+function onOverlayCode(code: string): void {
+    if (overlayDeduper.accept(code)) {
+        void onCode(code);
+    }
+}
+
 async function scan(code: string): Promise<void> {
     const gen = generation.current();
     const superseded = (): boolean => !generation.isCurrent(gen);
@@ -596,6 +651,24 @@ async function scan(code: string): Promise<void> {
     await releasePendingScan();
 
     const direction = scanDirection.value;
+
+    // Not a ticket, and not storable: the server refuses a whole batch that
+    // carries a token this long, which would block everything queued behind
+    // it. Answered here, never enqueued.
+    if (isOversizedCode(code)) {
+        verdict.value = oversizedVerdict(direction, crypto.randomUUID());
+        pendingChecks.value = [];
+        pendingScanId.value = null;
+        answers.value = {};
+        playFeedback('refuse', soundOn.value);
+
+        if (direction === 'out') {
+            scanDirection.value = 'in';
+        }
+
+        return;
+    }
+
     const at = new Date();
     const decision = evaluateScan(code, localState(), at, direction);
 
@@ -797,7 +870,16 @@ watch(pollSeconds, () => {
     }
 });
 
+// A device reopened from the home screen has not been tapped yet, and would
+// stay silent through every auto-closing green: the first touch unlocks audio.
+function unlockOnFirstTouch(): void {
+    unlockAudio();
+}
+
 onMounted(async () => {
+    document.addEventListener('pointerdown', unlockOnFirstTouch, {
+        once: true,
+    });
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     soundOn.value = await getSoundEnabled();
@@ -827,6 +909,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    document.removeEventListener('pointerdown', unlockOnFirstTouch);
     window.clearInterval(timer);
     window.clearInterval(clock);
     window.removeEventListener('online', onOnline);
@@ -855,6 +938,8 @@ onUnmounted(() => {
                 :sync-state="syncState"
                 :queued="pendingCount"
                 :rejected-unseen="rejectedUnseen"
+                :rejected-total="rejected.length"
+                :sheet-open="rejectedOpen"
                 :verdict="verdict"
                 :sound-on="soundOn"
                 :overlay-open="overlayOpen"
@@ -873,6 +958,7 @@ onUnmounted(() => {
                 @answer="answerCheck"
                 @continue="closeVerdict"
                 @close="closeVerdict"
+                @code="onOverlayCode"
             />
             <RejectedList
                 v-if="rejectedOpen"

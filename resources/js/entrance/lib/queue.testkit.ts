@@ -1,9 +1,17 @@
 import { vi } from 'vitest';
 import type { QueuePort } from './queue';
-import type { BufferedScan, RejectedAfterSync, ScanHistoryEntry } from './store';
+import type {
+    BufferedScan,
+    RejectedAfterSync,
+    ScanHistoryEntry,
+} from './store';
 import type { ScanResult, SyncResponse } from './sync';
 
-export function scan(id: string, at = '2026-09-30T10:00:00Z', overrides: Partial<BufferedScan> = {}): BufferedScan {
+export function scan(
+    id: string,
+    at = '2026-09-30T10:00:00Z',
+    overrides: Partial<BufferedScan> = {},
+): BufferedScan {
     return {
         client_scan_id: id,
         token: `KVX1.k.${id}.sig`,
@@ -31,7 +39,10 @@ export function history(id: string, reference = 'AB12-CD34'): ScanHistoryEntry {
     };
 }
 
-export function memoryPort(scans: BufferedScan[], entries: ScanHistoryEntry[] = []) {
+export function memoryPort(
+    scans: BufferedScan[],
+    entries: ScanHistoryEntry[] = [],
+) {
     const rows = new Map(scans.map((s) => [s.client_scan_id, s]));
     const hist = new Map(entries.map((h) => [h.client_scan_id, h]));
     const rejected: RejectedAfterSync[] = [];
@@ -46,8 +57,8 @@ export function memoryPort(scans: BufferedScan[], entries: ScanHistoryEntry[] = 
                 const row = rows.get(id);
 
                 if (row) {
-rows.set(id, { ...row, synced: 1 });
-}
+                    rows.set(id, { ...row, synced: 1 });
+                }
             }),
         getHistory: async (id) => hist.get(id),
         markHistorySynced: async (ids) =>
@@ -55,8 +66,8 @@ rows.set(id, { ...row, synced: 1 });
                 const row = hist.get(id);
 
                 if (row) {
-hist.set(id, { ...row, synced: true });
-}
+                    hist.set(id, { ...row, synced: true });
+                }
             }),
         deleteHistory: async (id) => void hist.delete(id),
         putRejected: async (r) => void rejected.push(r),
@@ -66,14 +77,28 @@ hist.set(id, { ...row, synced: true });
 }
 
 export function apiAnswering(results: (ids: string[]) => ScanResult[]) {
-    const submitScans = vi.fn(async (sent: Array<{ client_scan_id: string }>): Promise<SyncResponse> => {
-        const list = results(sent.map((s) => s.client_scan_id));
+    const submitScans = vi.fn(
+        async (
+            sent: Array<{ client_scan_id: string }>,
+        ): Promise<SyncResponse> => {
+            const list = results(sent.map((s) => s.client_scan_id));
 
-        return { results: list, accepted: 0, rejected: 0, duplicates: 0 };
-    });
+            return { results: list, accepted: 0, rejected: 0, duplicates: 0 };
+        },
+    );
 
     return { api: { submitScans } as never, submitScans };
 }
 
-export const accepted = (id: string): ScanResult => ({ client_scan_id: id, result: 'accepted', reason_code: null, duplicate: false });
-export const rejectedBy = (id: string, reason: string): ScanResult => ({ client_scan_id: id, result: 'rejected', reason_code: reason, duplicate: false });
+export const accepted = (id: string): ScanResult => ({
+    client_scan_id: id,
+    result: 'accepted',
+    reason_code: null,
+    duplicate: false,
+});
+export const rejectedBy = (id: string, reason: string): ScanResult => ({
+    client_scan_id: id,
+    result: 'rejected',
+    reason_code: reason,
+    duplicate: false,
+});

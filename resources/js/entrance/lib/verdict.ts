@@ -135,3 +135,23 @@ export function unrecordedVerdict(
         clientScanId,
     };
 }
+
+/**
+ * The red answer for a code too long to be a ticket (see `MAX_CODE_LENGTH`).
+ * It is never enqueued; the reason is the ordinary invalid-signature one.
+ */
+export function oversizedVerdict(
+    direction: 'in' | 'out',
+    clientScanId: string,
+): Verdict {
+    return {
+        kind: 'red',
+        direction,
+        word: t('NO ENTRY'),
+        reason: reasonSentence(REJECTION.InvalidSignature, direction),
+        reference: null,
+        ticketType: null,
+        checks: [],
+        clientScanId,
+    };
+}

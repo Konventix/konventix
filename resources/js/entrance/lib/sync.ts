@@ -82,6 +82,9 @@ export class DeviceRejectedError extends Error {
     }
 }
 
+/** A request that has not answered by then is a failed request (see `request`). */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export class EntranceApi {
     constructor(
         private readonly baseUrl: string,
@@ -134,6 +137,9 @@ export class EntranceApi {
                     : { 'Content-Type': 'application/json' }),
             },
             body: body === undefined ? undefined : JSON.stringify(body),
+            // WLAN up, no uplink: a hung request would hold the serialised
+            // flush (and the "Synced" pill) until the browser gives up.
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
 
         if (response.status === 401) {

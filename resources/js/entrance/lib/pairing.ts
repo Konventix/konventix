@@ -40,7 +40,9 @@ export function stripPairFragment(): void {
         return;
     }
 
-    if (!new URLSearchParams(window.location.hash.replace(/^#/, '')).has('pair')) {
+    if (
+        !new URLSearchParams(window.location.hash.replace(/^#/, '')).has('pair')
+    ) {
         return;
     }
 
@@ -114,4 +116,36 @@ export function pairingTokenFromScan(scanned: string): string | null {
     } catch {
         return null; // not a URL at all: a ticket code, or noise
     }
+}
+
+/**
+ * What to do with a rejection (401) of `rejectedToken`, given the token this
+ * window holds in memory and whether a revocation is already running.
+ * Several requests are in flight at the door, so one revoked device produces
+ * several 401s: only the first may wipe and show the notice. Once this window
+ * has moved off the token (in memory it is `null` after the reset), a late
+ * rejection of it is old news and must not replace the notice with a blank
+ * pairing screen.
+ */
+export function revocationAction(
+    rejectedToken: string,
+    inMemoryToken: string | null,
+    revoking: boolean,
+): 'handle' | 'join' | 'ignore' {
+    if (rejectedToken !== inMemoryToken) {
+        return 'ignore';
+    }
+
+    return revoking ? 'join' : 'handle';
+}
+
+/**
+ * After a rejection that wiped nothing because the stored token is not the
+ * rejected one: with nothing stored at all the wipe already happened (keep
+ * the notice); with a newer token stored another window paired (follow it).
+ */
+export function afterUnwiped(
+    storedToken: string | null,
+): 'keep-notice' | 'follow-stored' {
+    return storedToken === null ? 'keep-notice' : 'follow-stored';
 }

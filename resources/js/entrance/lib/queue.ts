@@ -1,5 +1,9 @@
 import * as store from './store';
-import type { BufferedScan, RejectedAfterSync, ScanHistoryEntry } from './store';
+import type {
+    BufferedScan,
+    RejectedAfterSync,
+    ScanHistoryEntry,
+} from './store';
 import type { EntranceApi, ScanSubmission } from './sync';
 import { DeviceRejectedError } from './sync';
 
@@ -52,7 +56,11 @@ export const idbPort: QueuePort = {
 export async function enqueue(
     item: QueueItem,
     port: QueuePort = idbPort,
-    local: { result?: 'accepted' | 'rejected'; reason?: string | null; awaiting?: boolean } = {},
+    local: {
+        result?: 'accepted' | 'rejected';
+        reason?: string | null;
+        awaiting?: boolean;
+    } = {},
 ): Promise<void> {
     if (item.type === 'cancel') {
         throw new Error('cancellations are queued from slice 5');
@@ -91,6 +99,11 @@ export async function dropUnsyncedScan(
     return true;
 }
 
+/** Locale-independent order: ISO timestamps and ULIDs sort correctly as plain strings. */
+function compare(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function submissionOf(scan: BufferedScan): ScanSubmission {
     return {
         token: scan.token,
@@ -121,11 +134,15 @@ export async function flush(
         .filter((scan) => scan.synced === 0 && scan.awaiting_conditions !== 1)
         .sort(
             (a, b) =>
-                a.scanned_at.localeCompare(b.scanned_at) ||
-                a.client_scan_id.localeCompare(b.client_scan_id),
+                compare(a.scanned_at, b.scanned_at) ||
+                compare(a.client_scan_id, b.client_scan_id),
         );
 
-    const outcome: FlushOutcome = { sent: 0, rejectedAfterSync: [], failed: false };
+    const outcome: FlushOutcome = {
+        sent: 0,
+        rejectedAfterSync: [],
+        failed: false,
+    };
 
     for (let from = 0; from < ready.length; from += BATCH_SIZE) {
         const chunk = ready.slice(from, from + BATCH_SIZE);
@@ -145,22 +162,26 @@ export async function flush(
             return outcome;
         }
 
-        const answered: string[] = [];
+        const answered = new Set<string>();
 
         for (const result of response.results) {
             const scan = byId.get(result.client_scan_id);
 
-            if (scan === undefined) {
+            if (scan === undefined || answered.has(result.client_scan_id)) {
                 continue;
             }
 
-            answered.push(result.client_scan_id);
+            answered.add(result.client_scan_id);
 
-            if (result.result === 'rejected' && scan.local_result === 'accepted') {
+            if (
+                result.result === 'rejected' &&
+                scan.local_result === 'accepted'
+            ) {
                 const entry: RejectedAfterSync = {
                     client_scan_id: result.client_scan_id,
                     ticket_reference:
-                        (await port.getHistory(result.client_scan_id))?.ticket_reference ?? null,
+                        (await port.getHistory(result.client_scan_id))
+                            ?.ticket_reference ?? null,
                     reason_code: result.reason_code,
                     at: new Date().toISOString(),
                     seen: false,
@@ -171,9 +192,9 @@ export async function flush(
             }
         }
 
-        await port.markSynced(answered);
-        await port.markHistorySynced(answered);
-        outcome.sent += answered.length;
+        await port.markSynced([...answered]);
+        await port.markHistorySynced([...answered]);
+        outcome.sent += answered.size;
     }
 
     return outcome;

@@ -20,3 +20,15 @@ export function codeAction(
 
     return verdictKind === 'green' ? 'close-and-process' : 'ignore';
 }
+
+/**
+ * The server validates each scan's token as `max:2048` and refuses the whole
+ * batch with a 422 when one is longer (EntranceController). A code beyond it
+ * is never a ticket, and queued it would block every scan behind it for good,
+ * so it is answered locally and never enqueued.
+ */
+export const MAX_CODE_LENGTH = 2048;
+
+export function isOversizedCode(code: string): boolean {
+    return code.length > MAX_CODE_LENGTH;
+}

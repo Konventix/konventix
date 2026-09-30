@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { createDeduper } from '../lib/camera';
 import { unlockAudio } from '../lib/feedback';
 import type { Verdict } from '../lib/verdict';
 import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
@@ -18,6 +19,10 @@ const props = defineProps<{
     syncState: 'synced' | 'signature_only' | 'offline';
     queued: number;
     rejectedUnseen: number;
+    /** Everything listed as "rejected afterwards", seen or not: the chip stays reachable. */
+    rejectedTotal: number;
+    /** A sheet (the rejected list) covers the scanner: the camera rests meanwhile. */
+    sheetOpen: boolean;
     direction: 'in' | 'out';
     verdict: Verdict | null;
     soundOn: boolean;
@@ -40,14 +45,18 @@ const cameraError = ref<'denied' | 'unavailable' | null>(null);
 // Bumped to remount the camera after the guest is asked to allow it again.
 const cameraKey = ref(0);
 let stopAwake: (() => void) | null = null;
+// A scanner that double-triggers must not write two rows (the camera dedupes its own).
+const wedgeDeduper = createDeduper();
 
 function focusWedge(): void {
     wedge.value?.focus({ preventScroll: true });
 }
 
 function onWedgeBlur(event: FocusEvent): void {
-    const target = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
-    const inside = target !== null && (section.value?.contains(target) ?? false);
+    const target =
+        event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+    const inside =
+        target !== null && (section.value?.contains(target) ?? false);
 
     if (shouldRefocusWedge(target, inside, props.overlayOpen)) {
         // After the blur has settled, or the browser hands focus straight back.
@@ -71,7 +80,7 @@ function submitWedge(): void {
         wedge.value.value = '';
     }
 
-    if (value !== '') {
+    if (value !== '' && wedgeDeduper.accept(value)) {
         emit('code', value);
     }
 }
@@ -125,7 +134,11 @@ defineExpose({
 watch(
     () => props.verdict,
     (now, before) => {
-        if (before !== null && now === null) {
+        // Set -> null: the answer is gone, the door is open for the next code.
+        // Green resumes at once (it closes on the next code, amending "the
+        // camera pauses until the verdict closes"); yellow and red keep the
+        // camera paused until they are answered or dismissed.
+        if ((before !== null && now === null) || now?.kind === 'green') {
             camera.value?.resume();
         }
     },
@@ -160,15 +173,19 @@ watch(
                 $t(':count queued', { count: String(queued) })
             }}</span>
             <slot name="name-tag" />
+            <!-- The only record of who to deal with in person: reachable for
+                 as long as the list has entries, loud only while unseen. -->
             <button
-                v-if="rejectedUnseen > 0"
+                v-if="rejectedTotal > 0"
                 type="button"
-                class="chip rejected"
+                :class="['chip', { rejected: rejectedUnseen > 0 }]"
                 @click="emit('open-rejected')"
             >
                 {{
                     $t(':count rejected afterwards', {
-                        count: String(rejectedUnseen),
+                        count: String(
+                            rejectedUnseen > 0 ? rejectedUnseen : rejectedTotal,
+                        ),
                     })
                 }}
             </button>
@@ -189,7 +206,7 @@ watch(
             <CameraView
                 :key="cameraKey"
                 ref="camera"
-                :active="true"
+                :active="!sheetOpen"
                 @code="emit('code', $event)"
                 @ready="onCameraReady"
                 @error="onCameraError"

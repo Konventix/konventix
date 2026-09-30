@@ -11,7 +11,12 @@ vi.mock('./i18n', () => ({
 // Vite ?raw: the PHP enum source as text, so the test needs no node types.
 import enumSource from '../../../../app-modules/admission/src/Enums/CheckInRejectionReason.php?raw';
 import { REJECTION } from './evaluate';
-import { buildVerdict, reasonSentence, unrecordedVerdict } from './verdict';
+import {
+    buildVerdict,
+    oversizedVerdict,
+    reasonSentence,
+    unrecordedVerdict,
+} from './verdict';
 
 const admitted = {
     accepted: true as const,
@@ -49,19 +54,32 @@ describe('buildVerdict', () => {
     });
 
     it('is yellow PRÜFEN when an entry owes document checks', () => {
-        const checks = [{ key: 'k1', label: 'Student ID', document_hint: null }];
+        const checks = [
+            { key: 'k1', label: 'Student ID', document_hint: null },
+        ];
 
         expect(
-            buildVerdict({ ...base, decision: admitted, direction: 'in', checks }),
+            buildVerdict({
+                ...base,
+                decision: admitted,
+                direction: 'in',
+                checks,
+            }),
         ).toMatchObject({ kind: 'yellow', word: 'CHECK', checks });
     });
 
     it('owes no document checks on the way out', () => {
-        const checks = [{ key: 'k1', label: 'Student ID', document_hint: null }];
+        const checks = [
+            { key: 'k1', label: 'Student ID', document_hint: null },
+        ];
 
         expect(
-            buildVerdict({ ...base, decision: admitted, direction: 'out', checks })
-                .kind,
+            buildVerdict({
+                ...base,
+                decision: admitted,
+                direction: 'out',
+                checks,
+            }).kind,
         ).toBe('green');
     });
 
@@ -126,9 +144,9 @@ describe('reasonSentence', () => {
     it('has a sentence for every reason the door or the server can produce', () => {
         // The server's reasons are the backing values of the PHP enum; read
         // them from the source so a new case cannot reach staff as a raw code.
-        const serverCodes = [...enumSource.matchAll(/case \w+ = '(\w+)';/g)].map(
-            (match) => match[1],
-        );
+        const serverCodes = [
+            ...enumSource.matchAll(/case \w+ = '(\w+)';/g),
+        ].map((match) => match[1]);
 
         expect(serverCodes.length).toBeGreaterThanOrEqual(9);
 
@@ -145,6 +163,19 @@ describe('unrecordedVerdict', () => {
             reason: 'Scan not recorded — scan again',
             reference: null,
             clientScanId: 'scan-1',
+        });
+    });
+});
+
+describe('oversizedVerdict', () => {
+    it('is a red verdict with the existing invalid-code reason and no reference', () => {
+        expect(oversizedVerdict('in', 'scan-2')).toMatchObject({
+            kind: 'red',
+            direction: 'in',
+            reason: 'The ticket code could not be verified.',
+            reference: null,
+            checks: [],
+            clientScanId: 'scan-2',
         });
     });
 });

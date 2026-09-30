@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Verdict } from '../lib/verdict';
+import { createOverlayKeyBuffer } from '../lib/wedge';
 
 /**
  * The full-screen answer for one scan (entrance PWA design §6.3). Icon and
@@ -12,6 +13,14 @@ import type { Verdict } from '../lib/verdict';
  * section is the click target for green and red (a tap anywhere, padding
  * included); the red button's own click bubbles up to it, so `close` fires
  * once.
+ *
+ * A hardware scanner keeps working while the overlay is up: its keystrokes
+ * are collected here (`createOverlayKeyBuffer`) and the finished code goes
+ * up as `code`, the app decides what it means (green closes and processes it,
+ * yellow and red ignore it). The scanner's Enter is swallowed so it can never
+ * click a focused button; focus therefore sits on the section, not a button.
+ * An operator without a scanner tabs to the buttons and uses Space or Enter
+ * as usual: their keys are too slow and too few to form a code.
  */
 const props = defineProps<{
     verdict: Verdict;
@@ -22,12 +31,14 @@ const emit = defineEmits<{
     answer: [key: string, outcome: 'confirmed' | 'refused'];
     continue: [];
     close: [];
+    code: [code: string];
 }>();
 
 const AUTO_CLOSE_MS = 3000;
 const root = ref<HTMLElement | null>(null);
 let timer: number | undefined;
 let previouslyFocused: HTMLElement | null = null;
+const keys = createOverlayKeyBuffer();
 
 const allAnswered = computed(() =>
     props.verdict.checks.every(
@@ -43,21 +54,39 @@ function arm(): void {
     }
 }
 
+/** Capture phase on the document: it sees the scanner wherever focus is, before a button can act on Enter. */
+function onKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+
+    const { consumed, code } = keys.push(event.key, event.timeStamp);
+
+    if (consumed) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    if (code !== null) {
+        emit('code', code);
+    }
+}
+
 onMounted(() => {
+    document.addEventListener('keydown', onKeydown, true);
     previouslyFocused =
         document.activeElement instanceof HTMLElement
             ? document.activeElement
             : null;
     arm();
-    // The first button (red's dismiss, yellow's first answer); green has none,
-    // so the section itself takes focus and the screen reader reads it.
-    (
-        root.value?.querySelector<HTMLElement>('button') ?? root.value
-    )?.focus();
+    // The section, never a button: a scanner's Enter must not click one. The
+    // screen reader reads the alertdialog; keyboard users Tab to the buttons.
+    root.value?.focus();
 });
 // A new scan replaces the verdict object; restart the clock for it.
 watch(() => props.verdict, arm);
 onBeforeUnmount(() => {
+    document.removeEventListener('keydown', onKeydown, true);
     window.clearTimeout(timer);
     previouslyFocused?.focus();
 });
