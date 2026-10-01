@@ -157,3 +157,52 @@ describe('findRawShapeUtilities on brand pages', () => {
         expect(BRAND_SHAPE_OPTIONS).toEqual({ circles: true, sides: true });
     });
 });
+
+describe('findRawShapeUtilities masking leaves real classes visible', () => {
+    const hits = (text: string) =>
+        findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS).map(
+            (hit) => hit.match,
+        );
+
+    it('still reports beside a URL attribute', () => {
+        expect(
+            hits('<a href="https://example.com//path" class="rounded-md">'),
+        ).toEqual(['rounded-md']);
+    });
+
+    it('still reports on the same line as a translator call', () => {
+        expect(hits('{{ $t(\'Save\') }} <b class="shadow-sm">')).toEqual([
+            'shadow-sm',
+        ]);
+        expect(hits('{{ $tChoice(\'Items\', 2) }} <b class="border">')).toEqual(
+            ['border'],
+        );
+        expect(hits('{{ wTrans(\'Save\') }} <b class="rounded-lg">')).toEqual([
+            'rounded-lg',
+        ]);
+    });
+
+    it('still reports in a :class binding', () => {
+        expect(
+            hits(`<div :class="{ 'rounded-md': active, 'p-2': !active }">`),
+        ).toEqual(['rounded-md']);
+    });
+
+    it('still reports in a cva variants string', () => {
+        expect(
+            hits(`const v = cva('inline-flex rounded-md', { variants: {} });`),
+        ).toEqual(['rounded-md']);
+    });
+
+    it('does not let a text node starting with // swallow the markup after it', () => {
+        expect(hits('<p>//text</p><div class="rounded-md">')).toEqual([
+            'rounded-md',
+        ]);
+    });
+
+    it('still masks a // comment on its own line', () => {
+        expect(hits('  // rounded-md is raw\n<div class="shadow-sm">')).toEqual(
+            ['shadow-sm'],
+        );
+    });
+});
