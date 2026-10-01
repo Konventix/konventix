@@ -151,7 +151,7 @@ class DiskResolver
             ? null
             : [
                 'driver' => 's3',
-                'http' => ['connect_timeout' => 5, 'timeout' => 30],
+                'http' => ['connect_timeout' => 5],
                 'key' => $settings->credentials['key'] ?? '',
                 'secret' => $settings->credentials['secret'] ?? '',
                 'region' => $settings->region,
