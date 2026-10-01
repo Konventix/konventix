@@ -356,3 +356,76 @@ it('keeps a domain module’s models out of the host’s request path', function
 
     expect($offenders)->toBe([]);
 });
+
+/**
+ * Every class implementing Platform's AuthorizingAction, by fully-qualified
+ * name. Resolved from source text, not reflection, so the test needs no
+ * booted application.
+ *
+ * @return list<string>
+ */
+function authorizingActionClasses(): array
+{
+    $classes = [];
+
+    foreach (phpSources('app-modules') as $source) {
+        if (! str_contains($source, 'AuthorizingAction') || ! preg_match('/^namespace\s+([^;]+);/m', $source, $ns)) {
+            continue;
+        }
+
+        if (preg_match('/^(?:final\s+|readonly\s+)*class\s+(\w+)[^{]*implements[^{]*\bAuthorizingAction\b/m', $source, $class)) {
+            $classes[] = $ns[1].'\\'.$class[1];
+        }
+    }
+
+    return $classes;
+}
+
+it('calls an authorizing action only through the dispatcher or from another action', function (): void {
+    $violations = [];
+
+    // A file outside src/Actions/ that imports an authorizing action must go
+    // through the dispatcher: it may name the class (for dispatch/can), but
+    // must never resolve and call it itself.
+    foreach (authorizingActionClasses() as $fqcn) {
+        $name = substr($fqcn, strrpos($fqcn, '\\') + 1);
+
+        foreach (phpSources('app-modules', 'app') as $path => $source) {
+            if (str_contains($path, '/tests/') || str_contains($path, '/src/Actions/') || str_ends_with($path, 'ActionDispatcher.php')) {
+                continue;
+            }
+
+            if (! str_contains($source, 'use '.$fqcn.';')) {
+                continue;
+            }
+
+            if (preg_match('/app\(\s*'.$name.'::class\s*\)|new\s+'.$name.'\b|'.$name.'\s+\$\w+\s*[,)]/', $source)) {
+                $violations[] = "{$path} resolves {$name} itself instead of dispatching it";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], implode("\n", ['Dispatch authorizing actions through ActionDispatcher (ADR-0015).', ...$violations]));
+});
+
+it('keeps /v1 controllers on the dispatcher', function (): void {
+    $violations = [];
+
+    foreach (glob(projectPath('app-modules/*/src/Http/Controllers/Api/*.php')) ?: [] as $path) {
+        // Payment-provider webhooks live in the same directory but are not
+        // actor-authorized endpoints: they verify a provider signature.
+        if (str_ends_with($path, 'WebhookController.php')) {
+            continue;
+        }
+
+        $source = (string) file_get_contents($path);
+
+        foreach (['Gate::authorize', '->authorize(', '->handle('] as $needle) {
+            if (str_contains($source, $needle)) {
+                $violations[] = "{$path} uses {$needle}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
