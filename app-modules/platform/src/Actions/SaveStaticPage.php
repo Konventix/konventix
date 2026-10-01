@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
@@ -29,9 +32,14 @@ use Konventix\Platform\Models\StaticPage;
  * sure it has none, `null` leaves the menu alone. Both are idempotent, so
  * saving twice never doubles an entry.
  */
-final class SaveStaticPage
+final class SaveStaticPage implements AuthorizingAction
 {
     use ValidatesBlockComposition;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageStaticPages;
+    }
 
     public function __construct(
         private readonly BlockRegistry $registry,

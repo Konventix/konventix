@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\UpdateFooterColumns;
 use Konventix\Platform\Actions\UpdateFooterLinks;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\Blocks\BlockTypeOptionData;
 use Konventix\Platform\Data\FooterColumnData;
@@ -108,14 +109,14 @@ class FooterLinksAdminController
 
     public function update(
         FooterLinksData $data,
-        UpdateFooterLinks $updateFooterLinks,
+        ActionDispatcher $dispatcher,
         OperatorContext $context,
         ConsoleScope $scope,
     ): RedirectResponse {
         Gate::authorize(Permission::ManageFooterLinks->value);
         $this->ensureOperatorWideAllowed($data->brandId, $scope);
 
-        $updateFooterLinks->handle($context->current() ?? abort(404), $data);
+        $dispatcher->dispatch(UpdateFooterLinks::class, $context->current() ?? abort(404), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Footer saved.')]);
 
@@ -126,14 +127,14 @@ class FooterLinksAdminController
 
     public function updateColumns(
         FooterColumnsData $data,
-        UpdateFooterColumns $updateFooterColumns,
+        ActionDispatcher $dispatcher,
         OperatorContext $context,
         ConsoleScope $scope,
     ): RedirectResponse {
         Gate::authorize(Permission::ManageFooterLinks->value);
         $this->ensureOperatorWideAllowed($data->brandId, $scope);
 
-        $updateFooterColumns->handle($context->current() ?? abort(404), $data);
+        $dispatcher->dispatch(UpdateFooterColumns::class, $context->current() ?? abort(404), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Footer columns saved.')]);
 

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\FooterLinkData;
 use Konventix\Platform\Data\FooterLinksData;
 use Konventix\Platform\Enums\FooterLinkKind;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
@@ -20,8 +23,13 @@ use Konventix\Platform\Models\Operator;
  * as editing a label — there is no separate reorder endpoint to fall out of
  * sync with this one.
  */
-final class UpdateFooterLinks
+final class UpdateFooterLinks implements AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageFooterLinks;
+    }
+
     /**
      * @return array<int, FooterLink>
      */

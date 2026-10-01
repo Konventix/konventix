@@ -77,11 +77,14 @@ final class ActionDispatcher
     }
 
     /**
-     * @return Builder<Model>
+     * @template TModel of Model
+     *
+     * @param  class-string<Query<TModel>>  $query
+     * @return Builder<TModel>
      */
     public function query(string $query, mixed ...$arguments): Builder
     {
-        if (! is_subclass_of($query, Query::class)) {
+        if (! in_array(Query::class, class_implements($query) ?: [], true)) {
             throw new InvalidArgumentException("{$query} is not a Query.");
         }
 
