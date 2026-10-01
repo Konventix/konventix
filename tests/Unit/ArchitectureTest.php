@@ -149,6 +149,7 @@ it('never imports another module Eloquent model, not even from Platform kernel c
                         'Konventix\Platform\Models\Brand',
                         'Konventix\Platform\Models\Role',
                         'Konventix\Platform\Models\Permission',
+                        'Konventix\Platform\Models\Operator',
                     ], true)
                     || str_starts_with($import, 'Konventix\Platform\Models\Concerns\\')
                     || str_starts_with($import, 'Konventix\Platform\Models\Scopes\\')

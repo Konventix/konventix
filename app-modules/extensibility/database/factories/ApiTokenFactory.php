@@ -5,30 +5,21 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Platform\Models\Operator;
 
 /** @extends Factory<ApiToken> */
 class ApiTokenFactory extends Factory
 {
     protected $model = ApiToken::class;
 
-    /**
-     * Foreign models are named as strings: a factory is test support, and the
-     * module-boundary architecture test scans `use` lines in every file.
-     */
-    private const string OPERATOR = 'Konventix\\Platform\\Models\\Operator';
-
-    private const string USER = 'Konventix\\Identity\\Models\\User';
-
     public function definition(): array
     {
-        $operator = self::OPERATOR;
-        $user = self::USER;
-
         return [
-            'operator_id' => fn () => $operator::query()->orderBy('created_at')->value('id') ?? $operator::factory(),
+            'operator_id' => fn () => Operator::query()->orderBy('created_at')->value('id') ?? Operator::factory(),
             'name' => 'token-'.$this->faker->unique()->word(),
-            'issued_by_user_id' => fn () => $user::factory()->create()->getKey(),
+            'issued_by_user_id' => fn () => (string) Str::ulid(),
             'expires_at' => now()->addDays(30),
         ];
     }
