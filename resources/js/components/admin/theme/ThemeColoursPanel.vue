@@ -14,8 +14,12 @@ defineProps<{
 }>();
 
 const scheme = defineModel<'light' | 'dark'>('scheme', { required: true });
-const tokens = defineModel<Record<string, string>>('tokens', { required: true });
-const darkTokens = defineModel<Record<string, string>>('darkTokens', { required: true });
+const tokens = defineModel<Record<string, string>>('tokens', {
+    required: true,
+});
+const darkTokens = defineModel<Record<string, string>>('darkTokens', {
+    required: true,
+});
 
 const overrides = computed<Record<string, string>>(() =>
     scheme.value === 'dark' ? darkTokens.value : tokens.value,

@@ -38,10 +38,16 @@ function fakeDocument(selectionJson?: string) {
         },
         getElementById(id: string): FakeLink | { textContent: string } | null {
             if (id === THEME_SELECTION_ID) {
-                return selectionJson === undefined ? null : { textContent: selectionJson };
+                return selectionJson === undefined
+                    ? null
+                    : { textContent: selectionJson };
             }
 
-            return appended.find((element) => element.id === id && !element.removed) ?? null;
+            return (
+                appended.find(
+                    (element) => element.id === id && !element.removed,
+                ) ?? null
+            );
         },
         createElement(): FakeLink {
             return {
@@ -63,13 +69,20 @@ function fakeDocument(selectionJson?: string) {
         },
     };
 
-    const live = (): FakeLink[] => appended.filter((element) => !element.removed);
+    const live = (): FakeLink[] =>
+        appended.filter((element) => !element.removed);
 
     return { doc, live };
 }
 
-const brandTheme = { id: 'theme-brand', url: '/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css' };
-const retro = { id: 'theme-retro', url: '/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css' };
+const brandTheme = {
+    id: 'theme-brand',
+    url: '/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css',
+};
+const retro = {
+    id: 'theme-retro',
+    url: '/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css',
+};
 
 function selection(overrides: Record<string, unknown> = {}) {
     return {
@@ -92,7 +105,13 @@ describe('pickThemeStylesheet', () => {
     });
 
     it('picks a stored choice that is offered and from this generation', () => {
-        expect(pickThemeStylesheet(selection({ choice: { themeId: 'theme-retro', generation: 2 } }))).toEqual({
+        expect(
+            pickThemeStylesheet(
+                selection({
+                    choice: { themeId: 'theme-retro', generation: 2 },
+                }),
+            ),
+        ).toEqual({
             themeId: 'theme-retro',
             url: retro.url,
             fallbackUrl: brandTheme.url,
@@ -100,21 +119,42 @@ describe('pickThemeStylesheet', () => {
     });
 
     it('falls back to the default for a choice the brand no longer offers', () => {
-        expect(pickThemeStylesheet(selection({ choice: { themeId: 'theme-gone', generation: 2 } })).themeId).toBe('theme-brand');
+        expect(
+            pickThemeStylesheet(
+                selection({ choice: { themeId: 'theme-gone', generation: 2 } }),
+            ).themeId,
+        ).toBe('theme-brand');
     });
 
     it('falls back to the default for a choice made before the last reset', () => {
-        expect(pickThemeStylesheet(selection({ choice: { themeId: 'theme-retro', generation: 1 } })).themeId).toBe('theme-brand');
+        expect(
+            pickThemeStylesheet(
+                selection({
+                    choice: { themeId: 'theme-retro', generation: 1 },
+                }),
+            ).themeId,
+        ).toBe('theme-brand');
     });
 
     it('skips an option without a file and picks nothing when the default has none', () => {
-        const noFiles = selection({ options: [{ id: 'theme-brand', url: null }, retro], choice: null });
+        const noFiles = selection({
+            options: [{ id: 'theme-brand', url: null }, retro],
+            choice: null,
+        });
 
-        expect(pickThemeStylesheet(noFiles)).toEqual({ themeId: null, url: null, fallbackUrl: null });
+        expect(pickThemeStylesheet(noFiles)).toEqual({
+            themeId: null,
+            url: null,
+            fallbackUrl: null,
+        });
     });
 
     it('picks nothing for a selection without options', () => {
-        expect(pickThemeStylesheet(selection({ options: [] }))).toEqual({ themeId: null, url: null, fallbackUrl: null });
+        expect(pickThemeStylesheet(selection({ options: [] }))).toEqual({
+            themeId: null,
+            url: null,
+            fallbackUrl: null,
+        });
     });
 });
 
@@ -123,7 +163,14 @@ describe('applyThemeStylesheet', () => {
         const { doc, live } = fakeDocument();
 
         applyThemeStylesheet(doc, pickThemeStylesheet(selection()));
-        applyThemeStylesheet(doc, pickThemeStylesheet(selection({ choice: { themeId: 'theme-retro', generation: 2 } })));
+        applyThemeStylesheet(
+            doc,
+            pickThemeStylesheet(
+                selection({
+                    choice: { themeId: 'theme-retro', generation: 2 },
+                }),
+            ),
+        );
 
         expect(live()).toHaveLength(1);
         expect(live()[0].id).toBe(THEME_LINK_ID);
@@ -135,7 +182,14 @@ describe('applyThemeStylesheet', () => {
     it('falls back to the default on a load error, then to the platform look', () => {
         const { doc, live } = fakeDocument();
 
-        applyThemeStylesheet(doc, pickThemeStylesheet(selection({ choice: { themeId: 'theme-retro', generation: 2 } })));
+        applyThemeStylesheet(
+            doc,
+            pickThemeStylesheet(
+                selection({
+                    choice: { themeId: 'theme-retro', generation: 2 },
+                }),
+            ),
+        );
         live()[0].onerror?.();
 
         expect(live()[0].getAttribute('href')).toBe(brandTheme.url);
@@ -158,7 +212,11 @@ describe('applyThemeStylesheet', () => {
         const { doc, live } = fakeDocument();
 
         applyThemeStylesheet(doc, pickThemeStylesheet(selection()));
-        applyThemeStylesheet(doc, { themeId: null, url: null, fallbackUrl: null });
+        applyThemeStylesheet(doc, {
+            themeId: null,
+            url: null,
+            fallbackUrl: null,
+        });
 
         expect(live()).toHaveLength(0);
     });

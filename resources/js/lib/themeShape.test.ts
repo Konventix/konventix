@@ -8,9 +8,33 @@ import { cloneShape, shapeVariables } from './themeShape';
 type Shape = Konventix.Platform.Data.ThemeShapeData;
 
 const defaults: Shape = {
-    controls: { radius: 6, borderWidth: 1, borderStyle: 'solid', shadow: 'soft', shadowX: 2, shadowY: 2, shadowColor: 'text' },
-    surfaces: { radius: 12, borderWidth: 1, borderStyle: 'solid', shadow: 'soft', shadowX: 3, shadowY: 3, shadowColor: 'text' },
-    overlays: { radius: 8, borderWidth: 1, borderStyle: 'solid', shadow: 'soft', shadowX: 4, shadowY: 4, shadowColor: 'text' },
+    controls: {
+        radius: 6,
+        borderWidth: 1,
+        borderStyle: 'solid',
+        shadow: 'soft',
+        shadowX: 2,
+        shadowY: 2,
+        shadowColor: 'text',
+    },
+    surfaces: {
+        radius: 12,
+        borderWidth: 1,
+        borderStyle: 'solid',
+        shadow: 'soft',
+        shadowX: 3,
+        shadowY: 3,
+        shadowColor: 'text',
+    },
+    overlays: {
+        radius: 8,
+        borderWidth: 1,
+        borderStyle: 'solid',
+        shadow: 'soft',
+        shadowX: 4,
+        shadowY: 4,
+        shadowColor: 'text',
+    },
 };
 
 describe('shapeVariables', () => {
@@ -20,8 +44,19 @@ describe('shapeVariables', () => {
 
     it('declares only the changed fields, both overlay shadows at once', () => {
         const shape = cloneShape(defaults);
-        shape.controls = { ...shape.controls, radius: 0, borderWidth: 2, shadow: 'none' };
-        shape.overlays = { ...shape.overlays, shadow: 'hard', shadowX: 4, shadowY: 4, shadowColor: 'text' };
+        shape.controls = {
+            ...shape.controls,
+            radius: 0,
+            borderWidth: 2,
+            shadow: 'none',
+        };
+        shape.overlays = {
+            ...shape.overlays,
+            shadow: 'hard',
+            shadowX: 4,
+            shadowY: 4,
+            shadowColor: 'text',
+        };
 
         // Derivation: the same declarations ThemeStylesheetTest expects.
         expect(shapeVariables(shape, defaults)).toEqual({
@@ -37,7 +72,9 @@ describe('shapeVariables', () => {
         const shape = cloneShape(defaults);
         shape.surfaces = { ...shape.surfaces, borderStyle: 'dashed' };
 
-        expect(shapeVariables(shape, defaults)).toEqual({ '--surfaces-border-style': 'dashed' });
+        expect(shapeVariables(shape, defaults)).toEqual({
+            '--surfaces-border-style': 'dashed',
+        });
     });
 });
 

@@ -20,11 +20,14 @@ export function followThemeSelection(): void {
             return;
         }
 
-        const selection = props.themeSelection as Konventix.Platform.Data.ThemeSelectionData | null;
+        const selection =
+            props.themeSelection as Konventix.Platform.Data.ThemeSelectionData | null;
 
         applyThemeStylesheet(
             document,
-            selection === null ? { themeId: null, url: null, fallbackUrl: null } : pickThemeStylesheet(selection),
+            selection === null
+                ? { themeId: null, url: null, fallbackUrl: null }
+                : pickThemeStylesheet(selection),
         );
     });
 }

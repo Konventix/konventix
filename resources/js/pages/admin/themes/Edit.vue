@@ -28,7 +28,9 @@ const props = defineProps<{
     catalog: Konventix.Platform.Data.ThemeCatalogData;
 }>();
 
-function fieldsOf(document: Konventix.Platform.Data.ThemeDocumentData): ThemeFormFields {
+function fieldsOf(
+    document: Konventix.Platform.Data.ThemeDocumentData,
+): ThemeFormFields {
     return {
         tokens: { ...document.tokens },
         darkTokens: { ...document.darkTokens },
@@ -193,7 +195,9 @@ function submitImport(): void {
                         <Button
                             type="button"
                             variant="outline"
-                            :disabled="importForm.processing || !importForm.file"
+                            :disabled="
+                                importForm.processing || !importForm.file
+                            "
                             @click="submitImport"
                         >
                             {{

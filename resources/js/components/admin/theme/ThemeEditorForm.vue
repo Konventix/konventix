@@ -20,9 +20,15 @@ const props = defineProps<{
     errors: Partial<Record<string, string>>;
 }>();
 
-const tokens = defineModel<Record<string, string>>('tokens', { required: true });
-const darkTokens = defineModel<Record<string, string>>('darkTokens', { required: true });
-const shape = defineModel<Konventix.Platform.Data.ThemeShapeData>('shape', { required: true });
+const tokens = defineModel<Record<string, string>>('tokens', {
+    required: true,
+});
+const darkTokens = defineModel<Record<string, string>>('darkTokens', {
+    required: true,
+});
+const shape = defineModel<Konventix.Platform.Data.ThemeShapeData>('shape', {
+    required: true,
+});
 
 type Tab = 'colours' | 'shape';
 
@@ -70,7 +76,9 @@ const tokenError = computed<string | undefined>(
 );
 
 const shapeErrorCount = computed<number>(
-    () => Object.keys(props.errors).filter((key) => key.startsWith('shape.')).length,
+    () =>
+        Object.keys(props.errors).filter((key) => key.startsWith('shape.'))
+            .length,
 );
 </script>
 
@@ -99,7 +107,10 @@ const shapeErrorCount = computed<number>(
                     @click="tab = option.value"
                 >
                     {{ option.label }}
-                    <span v-if="option.value === 'shape' && shapeErrorCount > 0" class="ml-1 text-danger">
+                    <span
+                        v-if="option.value === 'shape' && shapeErrorCount > 0"
+                        class="ml-1 text-danger"
+                    >
                         ({{ shapeErrorCount }})
                     </span>
                 </button>
@@ -127,7 +138,11 @@ const shapeErrorCount = computed<number>(
                 role="tabpanel"
                 aria-labelledby="theme-tab-shape"
             >
-                <ThemeShapePanel v-model="shape" :catalog="catalog" :errors="errors" />
+                <ThemeShapePanel
+                    v-model="shape"
+                    :catalog="catalog"
+                    :errors="errors"
+                />
             </div>
 
             <slot name="actions" />

@@ -64,7 +64,9 @@ const panes = computed(() => [
                 ]"
                 :style="pane.style"
             >
-                <div class="flex flex-col gap-4 bg-surface p-4 font-sans text-text">
+                <div
+                    class="flex flex-col gap-4 bg-surface p-4 font-sans text-text"
+                >
                     <div class="text-xs text-text-muted">
                         {{ pane.scheme === 'dark' ? $t('Dark') : $t('Light') }}
                     </div>

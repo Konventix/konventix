@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { findRawShapeUtilities, konventixPlugin } from '../../../contrib/eslint/konventix-plugin.js';
+import {
+    findRawShapeUtilities,
+    konventixPlugin,
+} from '../../../contrib/eslint/konventix-plugin.js';
 
 /**
  * D-THM-11: the themed primitives draw shape only through their group
@@ -14,7 +17,8 @@ const guarded = import.meta.glob<string>(
 
 describe('findRawShapeUtilities', () => {
     it('flags raw radius, border width and style, and shadow utilities, variants included', () => {
-        const text = "'rounded-md border shadow-xs sm:rounded-lg border-b border-2 border-dashed rounded-[4px] shadow'";
+        const text =
+            "'rounded-md border shadow-xs sm:rounded-lg border-b border-2 border-dashed rounded-[4px] shadow'";
 
         expect(findRawShapeUtilities(text).map((hit) => hit.match)).toEqual([
             'rounded-md',
@@ -45,6 +49,9 @@ describe('findRawShapeUtilities', () => {
     });
 
     it('registers the rule beside the palette rule', () => {
-        expect(Object.keys(konventixPlugin.rules)).toEqual(['no-palette-colors', 'no-raw-shape-utilities']);
+        expect(Object.keys(konventixPlugin.rules)).toEqual([
+            'no-palette-colors',
+            'no-raw-shape-utilities',
+        ]);
     });
 });

@@ -13,7 +13,9 @@ defineProps<{
     errors: Partial<Record<string, string>>;
 }>();
 
-const shape = defineModel<Konventix.Platform.Data.ThemeShapeData>({ required: true });
+const shape = defineModel<Konventix.Platform.Data.ThemeShapeData>({
+    required: true,
+});
 
 const groups = computed<{ key: ShapeGroupName; legend: string }[]>(() => [
     { key: 'controls', legend: trans('Controls — buttons, inputs, badges') },
@@ -21,7 +23,10 @@ const groups = computed<{ key: ShapeGroupName; legend: string }[]>(() => [
     { key: 'overlays', legend: trans('Overlays — dialogs, menus, tooltips') },
 ]);
 
-function setGroup(key: ShapeGroupName, value: Konventix.Platform.Data.ThemeShapeGroupData): void {
+function setGroup(
+    key: ShapeGroupName,
+    value: Konventix.Platform.Data.ThemeShapeGroupData,
+): void {
     const next: Konventix.Platform.Data.ThemeShapeData = { ...shape.value };
 
     next[key] = value;
@@ -39,7 +44,10 @@ function setGroup(key: ShapeGroupName, value: Konventix.Platform.Data.ThemeShape
             :catalog="catalog"
             :errors="errors"
             :model-value="shape[group.key]"
-            @update:model-value="(value: Konventix.Platform.Data.ThemeShapeGroupData) => setGroup(group.key, value)"
+            @update:model-value="
+                (value: Konventix.Platform.Data.ThemeShapeGroupData) =>
+                    setGroup(group.key, value)
+            "
         />
     </div>
 </template>

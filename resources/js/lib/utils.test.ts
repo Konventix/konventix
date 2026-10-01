@@ -8,12 +8,20 @@ import { cn } from './utils';
 describe('cn', () => {
     it('lets a caller replace a group radius, shadow or border width', () => {
         expect(cn('rounded-controls', 'rounded-full')).toBe('rounded-full');
-        expect(cn('h-9 shadow-controls', 'shadow-none')).toBe('h-9 shadow-none');
-        expect(cn('edge-controls border-input', 'border-0')).toBe('border-input border-0');
-        expect(cn('sm:rounded-overlays', 'sm:rounded-none')).toBe('sm:rounded-none');
+        expect(cn('h-9 shadow-controls', 'shadow-none')).toBe(
+            'h-9 shadow-none',
+        );
+        expect(cn('edge-controls border-input', 'border-0')).toBe(
+            'border-input border-0',
+        );
+        expect(cn('sm:rounded-overlays', 'sm:rounded-none')).toBe(
+            'sm:rounded-none',
+        );
     });
 
     it('keeps a group token beside a border colour', () => {
-        expect(cn('rounded-controls edge-overlays', 'border-border')).toBe('rounded-controls edge-overlays border-border');
+        expect(cn('rounded-controls edge-overlays', 'border-border')).toBe(
+            'rounded-controls edge-overlays border-border',
+        );
     });
 });

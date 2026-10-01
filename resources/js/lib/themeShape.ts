@@ -9,7 +9,11 @@ export type ShapeGroupName = 'controls' | 'surfaces' | 'overlays';
 
 type Shape = Konventix.Platform.Data.ThemeShapeData;
 
-export const SHAPE_GROUPS: readonly ShapeGroupName[] = ['controls', 'surfaces', 'overlays'];
+export const SHAPE_GROUPS: readonly ShapeGroupName[] = [
+    'controls',
+    'surfaces',
+    'overlays',
+];
 
 /** Overlays carry two shadows today — dialogs large, menus medium — and a theme sets both. */
 const SHADOW_VARIABLES: Record<ShapeGroupName, readonly string[]> = {
@@ -21,7 +25,10 @@ const SHADOW_VARIABLES: Record<ShapeGroupName, readonly string[]> = {
 /** Tailwind's own transparent shadow; a bare `none` would break the composed box-shadow list. */
 const NO_SHADOW = '0 0 #0000';
 
-export function shapeVariables(shape: Shape, defaults: Shape): Record<string, string> {
+export function shapeVariables(
+    shape: Shape,
+    defaults: Shape,
+): Record<string, string> {
     const variables: Record<string, string> = {};
 
     for (const group of SHAPE_GROUPS) {

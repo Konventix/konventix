@@ -27,7 +27,9 @@ const props = defineProps<{
 const model = defineModel<ShapeGroup>({ required: true });
 
 const colourNames = computed<string[]>(() =>
-    props.catalog.groups.flatMap((group) => group.tokens.map((token) => token.name)),
+    props.catalog.groups.flatMap((group) =>
+        group.tokens.map((token) => token.name),
+    ),
 );
 
 const borderStyleLabels = computed<Record<string, string>>(() => ({
@@ -76,7 +78,9 @@ function setChoice(field: ChoiceField, event: Event): void {
 
         <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1.5">
-                <Label :for="fieldId('radius')">{{ $t('Corner radius (px)') }}</Label>
+                <Label :for="fieldId('radius')">{{
+                    $t('Corner radius (px)')
+                }}</Label>
                 <Input
                     :id="fieldId('radius')"
                     type="number"
@@ -84,13 +88,18 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :max="catalog.maxRadius"
                     :model-value="model.radius"
                     :aria-invalid="errorFor('radius') ? 'true' : undefined"
-                    @update:model-value="(value: string | number | null) => setNumber('radius', value)"
+                    @update:model-value="
+                        (value: string | number | null) =>
+                            setNumber('radius', value)
+                    "
                 />
                 <InputError :message="errorFor('radius')" />
             </div>
 
             <div class="grid gap-1.5">
-                <Label :for="fieldId('borderWidth')">{{ $t('Border width (px)') }}</Label>
+                <Label :for="fieldId('borderWidth')">{{
+                    $t('Border width (px)')
+                }}</Label>
                 <Input
                     :id="fieldId('borderWidth')"
                     type="number"
@@ -98,13 +107,18 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :max="catalog.maxBorderWidth"
                     :model-value="model.borderWidth"
                     :aria-invalid="errorFor('borderWidth') ? 'true' : undefined"
-                    @update:model-value="(value: string | number | null) => setNumber('borderWidth', value)"
+                    @update:model-value="
+                        (value: string | number | null) =>
+                            setNumber('borderWidth', value)
+                    "
                 />
                 <InputError :message="errorFor('borderWidth')" />
             </div>
 
             <div class="grid gap-1.5">
-                <Label :for="fieldId('borderStyle')">{{ $t('Border style') }}</Label>
+                <Label :for="fieldId('borderStyle')">{{
+                    $t('Border style')
+                }}</Label>
                 <select
                     :id="fieldId('borderStyle')"
                     :class="selectClass"
@@ -112,7 +126,11 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :aria-invalid="errorFor('borderStyle') ? 'true' : undefined"
                     @change="setChoice('borderStyle', $event)"
                 >
-                    <option v-for="style in catalog.borderStyles" :key="style" :value="style">
+                    <option
+                        v-for="style in catalog.borderStyles"
+                        :key="style"
+                        :value="style"
+                    >
                         {{ borderStyleLabels[style] ?? style }}
                     </option>
                 </select>
@@ -128,7 +146,11 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :aria-invalid="errorFor('shadow') ? 'true' : undefined"
                     @change="setChoice('shadow', $event)"
                 >
-                    <option v-for="shadow in catalog.shadows" :key="shadow" :value="shadow">
+                    <option
+                        v-for="shadow in catalog.shadows"
+                        :key="shadow"
+                        :value="shadow"
+                    >
                         {{ shadowLabels[shadow] ?? shadow }}
                     </option>
                 </select>
@@ -138,7 +160,9 @@ function setChoice(field: ChoiceField, event: Event): void {
 
         <div v-if="model.shadow === 'hard'" class="grid gap-3 sm:grid-cols-3">
             <div class="grid gap-1.5">
-                <Label :for="fieldId('shadowX')">{{ $t('Shadow offset right (px)') }}</Label>
+                <Label :for="fieldId('shadowX')">{{
+                    $t('Shadow offset right (px)')
+                }}</Label>
                 <Input
                     :id="fieldId('shadowX')"
                     type="number"
@@ -146,13 +170,18 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :max="catalog.maxShadowOffset"
                     :model-value="model.shadowX"
                     :aria-invalid="errorFor('shadowX') ? 'true' : undefined"
-                    @update:model-value="(value: string | number | null) => setNumber('shadowX', value)"
+                    @update:model-value="
+                        (value: string | number | null) =>
+                            setNumber('shadowX', value)
+                    "
                 />
                 <InputError :message="errorFor('shadowX')" />
             </div>
 
             <div class="grid gap-1.5">
-                <Label :for="fieldId('shadowY')">{{ $t('Shadow offset down (px)') }}</Label>
+                <Label :for="fieldId('shadowY')">{{
+                    $t('Shadow offset down (px)')
+                }}</Label>
                 <Input
                     :id="fieldId('shadowY')"
                     type="number"
@@ -160,13 +189,18 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :max="catalog.maxShadowOffset"
                     :model-value="model.shadowY"
                     :aria-invalid="errorFor('shadowY') ? 'true' : undefined"
-                    @update:model-value="(value: string | number | null) => setNumber('shadowY', value)"
+                    @update:model-value="
+                        (value: string | number | null) =>
+                            setNumber('shadowY', value)
+                    "
                 />
                 <InputError :message="errorFor('shadowY')" />
             </div>
 
             <div class="grid gap-1.5">
-                <Label :for="fieldId('shadowColor')">{{ $t('Shadow colour') }}</Label>
+                <Label :for="fieldId('shadowColor')">{{
+                    $t('Shadow colour')
+                }}</Label>
                 <select
                     :id="fieldId('shadowColor')"
                     :class="selectClass"
@@ -174,7 +208,11 @@ function setChoice(field: ChoiceField, event: Event): void {
                     :aria-invalid="errorFor('shadowColor') ? 'true' : undefined"
                     @change="setChoice('shadowColor', $event)"
                 >
-                    <option v-for="name in colourNames" :key="name" :value="name">
+                    <option
+                        v-for="name in colourNames"
+                        :key="name"
+                        :value="name"
+                    >
                         {{ name }}
                     </option>
                 </select>

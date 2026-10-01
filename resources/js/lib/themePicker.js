@@ -31,16 +31,26 @@ export const THEME_SELECTION_ID = 'konventix-theme-selection';
 export function pickThemeStylesheet(selection) {
     /** @type {Map<string, string>} */
     const urls = new Map();
-    const options = selection && Array.isArray(selection.options) ? selection.options : [];
+    const options =
+        selection && Array.isArray(selection.options) ? selection.options : [];
 
     for (const option of options) {
-        if (option && typeof option.id === 'string' && typeof option.url === 'string' && option.url !== '') {
+        if (
+            option &&
+            typeof option.id === 'string' &&
+            typeof option.url === 'string' &&
+            option.url !== ''
+        ) {
             urls.set(option.id, option.url);
         }
     }
 
-    const defaultId = selection && typeof selection.defaultThemeId === 'string' ? selection.defaultThemeId : null;
-    const fallbackUrl = defaultId !== null ? urls.get(defaultId) ?? null : null;
+    const defaultId =
+        selection && typeof selection.defaultThemeId === 'string'
+            ? selection.defaultThemeId
+            : null;
+    const fallbackUrl =
+        defaultId !== null ? (urls.get(defaultId) ?? null) : null;
     const choice = selection ? selection.choice : null;
 
     if (
@@ -49,10 +59,18 @@ export function pickThemeStylesheet(selection) {
         choice.generation === selection.generation &&
         urls.has(choice.themeId)
     ) {
-        return { themeId: choice.themeId, url: urls.get(choice.themeId) ?? null, fallbackUrl };
+        return {
+            themeId: choice.themeId,
+            url: urls.get(choice.themeId) ?? null,
+            fallbackUrl,
+        };
     }
 
-    return { themeId: fallbackUrl === null ? null : defaultId, url: fallbackUrl, fallbackUrl };
+    return {
+        themeId: fallbackUrl === null ? null : defaultId,
+        url: fallbackUrl,
+        fallbackUrl,
+    };
 }
 
 /**
@@ -87,7 +105,10 @@ export function applyThemeStylesheet(doc, pick) {
     const element = link;
 
     element.onerror = function () {
-        if (pick.fallbackUrl !== null && element.getAttribute('href') !== pick.fallbackUrl) {
+        if (
+            pick.fallbackUrl !== null &&
+            element.getAttribute('href') !== pick.fallbackUrl
+        ) {
             element.setAttribute('href', pick.fallbackUrl);
 
             return;
