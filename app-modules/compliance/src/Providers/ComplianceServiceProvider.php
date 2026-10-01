@@ -30,6 +30,7 @@ use Konventix\Compliance\Gdpr\ComplianceGdprHandler;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Http\Middleware\EnsurePoliciesAccepted;
+use Konventix\Compliance\Imports\ComplianceImportSummary;
 use Konventix\Compliance\Legal\PolicyPublicLegalTexts;
 use Konventix\Compliance\Legal\PolicySignupLegalTexts;
 use Konventix\Compliance\Listeners\DispatchSubjectRequestFanOut;
@@ -96,6 +97,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        $this->app->tag([ComplianceImportSummary::class], 'konventix.import-summary');
         $this->app->singleton(GdprHandlerRegistry::class);
         $this->app->singleton(PolicyMarkdown::class);
 

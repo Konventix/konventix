@@ -7,12 +7,9 @@ namespace Konventix\Compliance\Console;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Console\Command;
-use Konventix\Compliance\Actions\GrantConsent;
-use Konventix\Compliance\Models\Consent;
-use Konventix\Compliance\Models\PolicyVersion;
-use Konventix\Compliance\Support\OutstandingConsents;
-use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Brands\BrandMemberLookup;
+use Konventix\Compliance\Actions\Imports\GrantImportedConsents;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -54,7 +51,8 @@ use Konventix\Platform\Models\Brand;
  * texts' `effective_at`, while the cut-off stays at the import, so nobody
  * who joined in between is taken for an imported account.
  *
- * Every read and write runs inside `BrandContext::withBrand()`: `Consent` is
+ * The work lives in `GrantImportedConsents`, which the import API shares. Every
+ * read and write runs inside `BrandContext::withBrand()`: `Consent` is
  * brand-scoped, so both the "already on record" query and the `brand_id`
  * stamp come from the brand set there. `GrantConsent` runs once per row,
  * outside any wrapping transaction, so a failure halfway keeps the rows
@@ -118,10 +116,7 @@ final class GrantImportedConsentsCommand extends Command
 
         $dryRun = (bool) $this->option('dry-run');
 
-        return app(BrandContext::class)->withBrand(
-            $brand,
-            fn (): int => $this->grant($brand, $grantedAt, $joinedBy, $capture, $dryRun),
-        );
+        return $this->grant($brand, $grantedAt, $joinedBy, $capture, $dryRun);
     }
 
     /**
@@ -157,80 +152,36 @@ final class GrantImportedConsentsCommand extends Command
 
     private function grant(Brand $brand, CarbonImmutable $grantedAt, CarbonImmutable $joinedBy, string $capture, bool $dryRun): int
     {
-        $versions = app(OutstandingConsents::class)->requiredForSignup();
+        $result = app(ActionDispatcher::class)
+            ->as(Actor::system('compliance:grant-imported-consents'))
+            ->dispatch(GrantImportedConsents::class, $brand, $grantedAt, $joinedBy, $dryRun, $capture);
 
-        if ($versions->isEmpty()) {
+        if ($result['versions'] === []) {
             $this->components->info("No required published policy version on {$brand->slug}; nothing to grant.");
 
             return self::SUCCESS;
         }
 
-        $members = app(BrandMemberLookup::class)->userIdsOf($brand->getKey(), joinedBy: $joinedBy);
-        $grantConsent = app(GrantConsent::class);
-        $total = 0;
-
-        foreach ($versions as $version) {
-            $onRecord = $this->onRecord($version, $members);
-            $granted = 0;
-
-            foreach ($members as $subjectId) {
-                if (isset($onRecord[$subjectId])) {
-                    continue;
-                }
-
-                if (! $dryRun) {
-                    $grantConsent($subjectId, $version, $capture, $grantedAt);
-                }
-
-                $granted++;
-            }
-
-            $total += $granted;
-            $label = "{$version->policy->slug} ({$version->version})";
-
+        foreach ($result['versions'] as $version) {
             $this->components->twoColumnDetail(
-                $label,
-                sprintf('%d %s, %d already on record', $granted, $dryRun ? 'would grant' : 'granted', count($onRecord)),
+                $version['label'],
+                sprintf('%d %s, %d already on record', $version['granted'], $dryRun ? 'would grant' : 'granted', $version['onRecord']),
             );
 
-            if ($version->effective_at !== null && $version->effective_at->greaterThan($grantedAt)) {
-                $this->components->warn("{$label} took effect after --granted-at; the consent row will predate the text.");
+            if ($version['predates']) {
+                $this->components->warn("{$version['label']} took effect after --granted-at; the consent row will predate the text.");
             }
         }
 
         $this->components->info(sprintf(
             '%s %d consent(s) to members of %s (%d member(s), %d required version(s)).',
             $dryRun ? 'Would grant' : 'Granted',
-            $total,
+            $result['granted'],
             $brand->slug,
-            count($members),
-            $versions->count(),
+            $result['members'],
+            count($result['versions']),
         ));
 
         return self::SUCCESS;
-    }
-
-    /**
-     * The members holding any row for this version, withdrawn ones included
-     * (see the class docblock).
-     *
-     * @param  list<string>  $members
-     * @return array<string, true>
-     */
-    private function onRecord(PolicyVersion $version, array $members): array
-    {
-        $onRecord = [];
-
-        foreach (array_chunk($members, 1000) as $chunk) {
-            Consent::query()
-                ->where('policy_version_id', $version->getKey())
-                ->whereIn('subject_id', $chunk)
-                ->pluck('subject_id')
-                ->each(function (mixed $subjectId) use (&$onRecord): void {
-                    $onRecord[(string) $subjectId] = true;
-                });
-        }
-
-        return $onRecord;
     }
 }

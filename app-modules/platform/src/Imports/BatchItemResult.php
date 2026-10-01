@@ -8,6 +8,7 @@ final readonly class BatchItemResult
 {
     /**
      * @param  array{status: int, code: string, detail: string}|null  $problem
+     * @param  array<string, mixed>  $meta  per-item counts an endpoint reports beside the status
      */
     private function __construct(
         public int $index,
@@ -15,11 +16,15 @@ final readonly class BatchItemResult
         public ?string $id,
         public ?string $reference,
         public ?array $problem,
+        public array $meta = [],
     ) {}
 
-    public static function created(int $index, string $id, ?string $reference): self
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public static function created(int $index, string $id, ?string $reference, array $meta = []): self
     {
-        return new self($index, 'created', $id, $reference, null);
+        return new self($index, 'created', $id, $reference, null, $meta);
     }
 
     public static function existing(int $index, string $id, ?string $reference): self
@@ -43,6 +48,7 @@ final readonly class BatchItemResult
             'id' => $this->id,
             'reference' => $this->reference,
             'problem' => $this->problem,
+            'meta' => $this->meta === [] ? null : $this->meta,
         ], fn ($value) => $value !== null);
     }
 }
