@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Platform\Authorization;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Authorization\Exceptions\MissingActor;
+use Konventix\Platform\Events\ActionAuthorizationDenied;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
+
+/**
+ * The only route into an AuthorizingAction (ADR-0015, amended 2026-09-30):
+ * resolve the actor, guard the brand, check the capability, run the row
+ * check, audit a denial, then call the Action inside the actor's context.
+ * Transactions stay inside the Action.
+ */
+final class ActionDispatcher
+{
+    private ?Actor $actor = null;
+
+    public function as(Actor $actor): self
+    {
+        $clone = clone $this;
+        $clone->actor = $actor;
+
+        return $clone;
+    }
+
+    public function dispatch(string $action, mixed ...$arguments): mixed
+    {
+        $this->assertAuthorizing($action);
+        $actor = $this->resolveActor();
+        $instance = app($action);
+
+        $this->guardBrand($arguments);
+
+        if (! $this->allowed($actor, $action, $instance, $arguments)) {
+            $subject = $this->firstModel($arguments);
+
+            event(new ActionAuthorizationDenied(
+                actionClass: $action,
+                capability: (string) $action::capability()->value,
+                actorType: $actor->type->value,
+                actorId: $actor->id,
+                subjectId: $subject?->getKey() === null ? null : (string) $subject->getKey(),
+                brandId: $subject === null ? null : $this->brandIdOf($subject),
+            ));
+
+            throw new AuthorizationDenied('This action is not allowed.');
+        }
+
+        /** @var callable $entry */
+        $entry = method_exists($instance, 'handle') ? [$instance, 'handle'] : $instance;
+
+        return app(ActorContext::class)->runAs($actor, fn () => $entry(...$arguments));
+    }
+
+    public function can(string $action, mixed ...$arguments): bool
+    {
+        $this->assertAuthorizing($action);
+
+        try {
+            $actor = $this->resolveActor();
+            $this->guardBrand($arguments);
+        } catch (MissingActor|ModelNotFoundException) {
+            return false;
+        }
+
+        return $this->allowed($actor, $action, app($action), $arguments);
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    public function query(string $query, mixed ...$arguments): Builder
+    {
+        if (! is_subclass_of($query, Query::class)) {
+            throw new InvalidArgumentException("{$query} is not a Query.");
+        }
+
+        $actor = $this->resolveActor();
+
+        if (! $actor->can($query::capability())) {
+            throw new AuthorizationDenied('This read is not allowed.');
+        }
+
+        return app($query)->for($actor, ...$arguments);
+    }
+
+    private function assertAuthorizing(string $action): void
+    {
+        if (! is_subclass_of($action, AuthorizingAction::class)) {
+            throw new InvalidArgumentException("{$action} is not an AuthorizingAction.");
+        }
+    }
+
+    private function resolveActor(): Actor
+    {
+        if ($this->actor !== null) {
+            return $this->actor;
+        }
+
+        $principal = Auth::user();
+
+        if ($principal === null) {
+            throw new MissingActor('No actor: authenticate, or dispatch as(Actor::system(...)).');
+        }
+
+        return Actor::fromPrincipal($principal);
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $arguments
+     */
+    private function allowed(Actor $actor, string $action, object $instance, array $arguments): bool
+    {
+        if (! $actor->can($action::capability())) {
+            return false;
+        }
+
+        return ! $instance instanceof AuthorizesRows || $instance->authorize($actor, ...$arguments);
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $arguments
+     */
+    private function guardBrand(array $arguments): void
+    {
+        $scope = app(ConsoleScope::class);
+        $model = $this->firstModel($arguments);
+        $brandId = $model === null ? null : $this->brandIdOf($model);
+
+        if ($brandId === null || ! $scope->isResolved() || $scope->allows($brandId)) {
+            return;
+        }
+
+        throw (new ModelNotFoundException)->setModel($model::class, [$model->getKey()]);
+    }
+
+    /** A Brand is its own brand; every other model carries `brand_id`. */
+    private function brandIdOf(Model $model): ?string
+    {
+        $brandId = $model instanceof Brand ? $model->getKey() : $model->getAttribute('brand_id');
+
+        return $brandId === null ? null : (string) $brandId;
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $arguments
+     */
+    private function firstModel(array $arguments): ?Model
+    {
+        foreach ($arguments as $argument) {
+            if ($argument instanceof Model) {
+                return $argument;
+            }
+        }
+
+        return null;
+    }
+}
