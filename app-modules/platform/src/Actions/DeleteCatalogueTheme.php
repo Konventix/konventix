@@ -7,7 +7,6 @@ namespace Konventix\Platform\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Theming\ThemeUsage;
 use LogicException;
 
@@ -23,10 +22,7 @@ use LogicException;
  */
 final class DeleteCatalogueTheme
 {
-    public function __construct(
-        private readonly DiskResolver $disks,
-        private readonly ThemeUsage $usage,
-    ) {}
+    public function __construct(private readonly ThemeUsage $usage) {}
 
     public function handle(Theme $theme): void
     {
@@ -44,14 +40,8 @@ final class DeleteCatalogueTheme
                 ]);
             }
 
-            $disk = $locked->css_disk;
-            $path = $locked->css_path;
-
+            // The stylesheet lives on the row (ADR-0074) and goes with it.
             $locked->delete();
-
-            if ($disk !== null && $path !== null) {
-                DB::afterCommit(fn () => rescue(fn () => $this->disks->filesystem($disk)->delete($path), report: false));
-            }
         });
     }
 }

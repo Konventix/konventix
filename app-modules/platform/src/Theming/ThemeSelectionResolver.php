@@ -73,6 +73,7 @@ final class ThemeSelectionResolver
         $offered = $brand->offeredThemeIds();
 
         $rows = Theme::query()
+            ->withoutStylesheet()
             ->whereNotNull('css_hash')
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $own) => $own->brandThemeOf((string) $brand->getKey()))

@@ -2,17 +2,11 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Theme;
-
-// Every run of konventix:migrate now writes theme stylesheets (ADR-0074).
-beforeEach(function (): void {
-    Storage::fake('media');
-});
 
 it('runs pending migrations when auto migration is enabled', function () {
     config(['database.auto_migrate' => true]);

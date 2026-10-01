@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
@@ -23,10 +22,6 @@ use Konventix\Platform\Theming\ThemeUsage;
  * a brand theme, duplicated freely, and never deleted from under a brand
  * that offers it or wears it by default (Review Focus 5).
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 function catalogueThemeInput(string $name = 'Retro 90s', array $tokens = ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)']): CatalogueThemeData
 {
     return CatalogueThemeData::validateAndCreate(['name' => $name, 'tokens' => $tokens, 'darkTokens' => []]);
@@ -39,9 +34,8 @@ it('creates a catalogue theme, validated and compiled', function (): void {
         ->and($theme->brand_id)->toBeNull()
         ->and($theme->name)->toBe('Retro 90s')
         ->and($theme->created_by_user_id)->toBe('user-ulid-0000000000000000')
-        ->and($theme->document->tokens)->toBe(['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)']);
-
-    Storage::disk('media')->assertExists((string) $theme->css_path);
+        ->and($theme->document->tokens)->toBe(['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'])
+        ->and($theme->refresh()->css)->toContain('--accent:hsl(240 100% 25%)');
 });
 
 it('refuses a catalogue theme the contrast rule refuses, and stores nothing', function (): void {
@@ -53,12 +47,13 @@ it('refuses a catalogue theme the contrast rule refuses, and stores nothing', fu
 
 it('updates a catalogue theme and refuses to treat a brand theme as one', function (): void {
     $theme = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput(), null);
-    $before = $theme->css_path;
+    $before = $theme->css_hash;
 
     $updated = app(UpdateCatalogueTheme::class)->handle($theme, catalogueThemeInput('Retro 95', ['accent' => 'hsl(240 100% 30%)', 'on-accent' => 'hsl(0 0% 100%)']));
 
     expect($updated->name)->toBe('Retro 95')
-        ->and($updated->css_path)->not->toBe($before);
+        ->and($updated->css_hash)->not->toBe($before)
+        ->and($updated->refresh()->css)->toContain('--accent:hsl(240 100% 30%)');
 
     $brandTheme = app(EnsureBrandTheme::class)->handle(Brand::factory()->create());
 
@@ -73,12 +68,11 @@ it('duplicates any theme into the catalogue', function (): void {
 
     expect($copy->scope)->toBe(Theme::SCOPE_CATALOGUE)
         ->and($copy->name)->toBe('Copy of SXLan')
-        ->and($copy->document->toArray())->toEqual($brandTheme->document->toArray());
-
-    Storage::disk('media')->assertExists((string) $copy->css_path);
+        ->and($copy->document->toArray())->toEqual($brandTheme->document->toArray())
+        ->and($copy->refresh()->css)->toBe($brandTheme->refresh()->css);
 });
 
-it('refuses to delete a theme a brand offers or defaults to, and deletes an unused one with its file', function (): void {
+it('refuses to delete a theme a brand offers or defaults to, and deletes an unused one with its stylesheet', function (): void {
     $offered = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput('Offered'), null);
     $default = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput('Default'), null);
     $unused = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput('Unused'), null);
@@ -95,8 +89,8 @@ it('refuses to delete a theme a brand offers or defaults to, and deletes an unus
 
     app(DeleteCatalogueTheme::class)->handle($unused);
 
-    expect(Theme::query()->catalogue()->pluck('name')->sort()->values()->all())->toBe(['Default', 'Offered']);
-    Storage::disk('media')->assertMissing((string) $unused->css_path);
+    expect(Theme::query()->catalogue()->pluck('name')->sort()->values()->all())->toBe(['Default', 'Offered'])
+        ->and(Theme::query()->whereKey($unused->getKey())->exists())->toBeFalse();
 });
 
 it('exports a catalogue theme as v3 with its name', function (): void {

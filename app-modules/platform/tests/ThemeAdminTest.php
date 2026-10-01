@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Data\ThemeShapeData;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
@@ -12,10 +11,6 @@ use Konventix\Platform\Models\ThemeFont;
  * host). `operatorWithThemeAdmin()` lives in tests/Helpers.php since
  * ThemeImportExportTest calls it too (.ai/rules/tests.md).
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 it('shows the theme editor with the token catalog and the brand current tokens', function (): void {
     [, $admin, $brand] = operatorWithThemeAdmin();
     $brand->update(['theme_tokens' => ['accent' => 'hsl(210 90% 45%)']]);
@@ -55,7 +50,7 @@ it('saves valid tokens and they render on the brand host', function (): void {
     $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
 
     // Derivation: the two overrides in TokenCatalog order, nothing else.
-    expect((string) Storage::disk('media')->get((string) $theme->css_path))
+    expect((string) $theme->css)
         ->toContain("html:root{--accent:hsl(210 90% 45%);--on-accent:#ffffff}\n");
 
     $this->get('http://theme-brand.test/')
@@ -163,7 +158,7 @@ it('saves a shape from the editor and compiles it into the theme file', function
     // Derivation: radius 0 ≠ 6, and a hard shadow with the controls'
     // default offsets 2/2 in the `text` token, which also reaches flat
     // controls (plan "Resolved" 22); nothing else differs.
-    expect((string) Storage::disk('media')->get((string) $theme->css_path))
+    expect((string) $theme->css)
         ->toContain("html:root{--controls-radius:0px;--controls-shadow:2px 2px 0 0 var(--text);--controls-flat-shadow:2px 2px 0 0 var(--text)}\n");
 });
 
@@ -212,7 +207,7 @@ it('saves a heading font and writes its faces into the theme file', function ():
         ->assertSessionHasNoErrors();
 
     $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
-    $css = (string) Storage::disk('media')->get((string) $theme->css_path);
+    $css = (string) $theme->css;
 
     // Derivation: one file, weight 400, style normal (ThemeFontFactory);
     // the heading font falls back to the body font.

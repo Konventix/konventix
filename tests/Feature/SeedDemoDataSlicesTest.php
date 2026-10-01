@@ -419,8 +419,6 @@ it('seeds a Retro 90s whose effective palettes pass every contrast pair', functi
 });
 
 it('seeds the theme catalogue idempotently, repairs a stale Retro and keeps the default', function () {
-    Storage::fake('media');
-
     $brand = Brand::factory()->create(['slug' => 'sxlan']);
     $own = app(CreateCatalogueTheme::class)->handle(CatalogueThemeData::validateAndCreate([
         'name' => 'Pixelart',

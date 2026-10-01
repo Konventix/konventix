@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Platform\Events\BrandThemeChoicesReset;
 use Konventix\Platform\Models\Brand;
@@ -16,10 +15,6 @@ use Konventix\Platform\Theming\ThemeSelectionResolver;
  * the reset that sends every member back to the default — audit-logged,
  * own brand only (Review Focus 4).
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 it('offers catalogue themes and makes one the default', function (): void {
     [, $admin, $brand] = operatorWithThemeAdmin();
     $retro = themeCompiledCatalogue('Retro 90s');

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandThemeData;
@@ -64,10 +63,6 @@ function themeIoExportOf(Brand $brand): array
 
     return $document;
 }
-
-beforeEach(function (): void {
-    Storage::fake('media');
-});
 
 it('exports the theme as a canonical JSON download', function (): void {
     [, $admin, $brand] = operatorWithThemeAdmin();

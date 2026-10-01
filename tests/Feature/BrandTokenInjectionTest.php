@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 
 /*
@@ -13,10 +12,6 @@ use Konventix\Platform\Actions\EnsureBrandTheme;
  * load error. The pre-v3 inline token block (`konventix-brand-tokens`,
  * ADR-0008) is gone.
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 test('a brand without a theme renders neither a theme loader nor a token block', function () {
     $this->withBrand();
 

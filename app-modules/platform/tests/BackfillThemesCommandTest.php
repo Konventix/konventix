@@ -2,22 +2,25 @@
 
 declare(strict_types=1);
 
-use Illuminate\Contracts\Filesystem\Filesystem;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**
  * The deploy step of the theme catalogue (spec §3 "Migration", plan
  * "Resolved" 7): a brand themed before v3 keeps exactly its look, because
- * its file declares exactly what the old inline block declared.
+ * its stylesheet declares exactly what the old inline block declared.
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
+
+/**
+ * A theme row whose document no longer reads as a v3 document: every
+ * compile of it throws, whatever stores the result.
+ */
+function corruptThemeDocument(Theme $theme): void
+{
+    DB::table('themes')->where('id', $theme->getKey())->update(['document' => json_encode(['format' => 'broken'])]);
+}
 
 it('gives every brand its brand theme, compiled to exactly the declarations the old block injected', function (): void {
     $themed = Brand::factory()->create([
@@ -32,7 +35,7 @@ it('gives every brand its brand theme, compiled to exactly the declarations the 
         ->assertSuccessful();
 
     $theme = Theme::query()->brandThemeOf((string) $themed->getKey())->firstOrFail();
-    $css = (string) Storage::disk('media')->get((string) $theme->css_path);
+    $css = (string) $theme->css;
 
     // Derivation: the old `<style id="konventix-brand-tokens">` declared
     // `--accent: hsl(210 90% 45%)` and `--on-accent: #ffffff` on `:root` and
@@ -44,82 +47,69 @@ it('gives every brand its brand theme, compiled to exactly the declarations the 
     $plainTheme = Theme::query()->brandThemeOf((string) $plain->getKey())->firstOrFail();
 
     // An untouched brand declares nothing: the platform look, as before.
-    expect(Storage::disk('media')->get((string) $plainTheme->css_path))->toBe("/* konventix.brand-theme/v3 */\n");
+    expect($plainTheme->css)->toBe("/* konventix.brand-theme/v3 */\n");
 });
 
 it('changes nothing on a second run', function (): void {
     $brand = Brand::factory()->create(['theme_tokens' => ['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff']]);
 
     $this->artisan('themes:backfill')->assertSuccessful();
-    $path = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail()->css_path;
+    $before = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
 
     $this->artisan('themes:backfill')
         ->expectsOutputToContain('Themes: 0 brand theme(s) created')
         ->assertSuccessful();
 
     expect(Theme::query()->brandThemeOf((string) $brand->getKey())->count())->toBe(1)
-        ->and(Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail()->css_path)->toBe($path);
+        ->and(Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail()->only(['css', 'css_hash', 'updated_at']))
+        ->toEqual($before->only(['css', 'css_hash', 'updated_at']));
 });
 
-it('writes a stylesheet again that went missing from the disk', function (): void {
+it('compiles every theme whose stylesheet is not stored yet or whose hash is stale', function (): void {
     $brand = Brand::factory()->create();
+    $this->artisan('themes:backfill')->assertSuccessful();
+    $missing = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+    $hash = (string) $missing->css_hash;
+    $stale = Theme::factory()->create();
+
+    // A row from before the stylesheet moved into the database, and a row
+    // whose hash an older compiler wrote (e.g. before a new declaration).
+    DB::table('themes')->where('id', $missing->getKey())->update(['css' => null]);
+    DB::table('themes')->where('id', $stale->getKey())->update(['css' => '/* old */', 'css_hash' => '0000000000000000']);
 
     $this->artisan('themes:backfill')->assertSuccessful();
-    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
-    Storage::disk('media')->delete((string) $theme->css_path);
 
-    $this->artisan('themes:backfill')->assertSuccessful();
+    $stale->refresh();
 
-    Storage::disk('media')->assertExists((string) $theme->refresh()->css_path);
+    expect($missing->refresh()->css)->toBe(ThemeStylesheet::compile($missing->document, []))
+        ->and($missing->css_hash)->toBe($hash)
+        ->and($stale->css)->toBe(ThemeStylesheet::compile($stale->document, []))
+        ->and($stale->css_hash)->toBe(substr(hash('sha256', (string) $stale->css), 0, 16));
 });
 
 // Ruling C10: the backfill runs inside konventix:migrate, which gates every
-// role, so one broken brand disk must not abort the deploy.
-it('reports a brand whose disk fails, exits 0 and still gives the others their theme', function (): void {
-    $broken = Brand::factory()->create(['slug' => 'backfill-broken']);
-    $fine = Brand::factory()->create(['slug' => 'backfill-fine']);
-    BrandStorageSetting::factory()->create(['brand_id' => $broken->getKey()]);
-
-    $failing = Mockery::mock(Filesystem::class);
-    $failing->shouldReceive('exists', 'put')->andThrow(new RuntimeException('disk does not resolve'));
-    app(DiskResolver::class)->use('media:'.$broken->getKey(), $failing);
-
-    $this->artisan('themes:backfill')
-        ->expectsOutputToContain('disk does not resolve')
-        ->expectsOutputToContain('failed')
-        ->assertSuccessful();
-
-    $fineTheme = Theme::query()->brandThemeOf((string) $fine->getKey())->firstOrFail();
-    Storage::disk('media')->assertExists((string) $fineTheme->css_path);
-});
-
-it('reports a theme whose stylesheet cannot be rewritten, exits 0 and still compiles the others', function (): void {
+// role, so one broken theme must not abort the deploy.
+it('reports a theme that cannot be compiled, exits 0 and still compiles the others', function (): void {
     $broken = Brand::factory()->create(['slug' => 'backfill-broken-theme']);
     $fine = Brand::factory()->create(['slug' => 'backfill-fine-theme']);
-    BrandStorageSetting::factory()->create(['brand_id' => $broken->getKey()]);
-    $diskName = 'media:'.$broken->getKey();
 
-    // First run: the brand's disk works, so its theme row and file exist.
-    app(DiskResolver::class)->use($diskName, Storage::fake('backfill-broken-disk'));
     $this->artisan('themes:backfill')->assertSuccessful();
 
     $brokenTheme = Theme::query()->brandThemeOf((string) $broken->getKey())->firstOrFail();
     $fineTheme = Theme::query()->brandThemeOf((string) $fine->getKey())->firstOrFail();
-    Storage::disk('media')->delete((string) $fineTheme->css_path);
+    corruptThemeDocument($brokenTheme);
+    DB::table('themes')->where('id', $fineTheme->getKey())->update(['css' => null]);
 
-    // Then the bucket breaks: the row exists, so the Theme pass must fail.
-    $failing = Mockery::mock(Filesystem::class);
-    $failing->shouldReceive('exists', 'put')->andThrow(new RuntimeException('bucket unreachable'));
-    app(DiskResolver::class)->use($diskName, $failing);
-
-    // Derivation: the broken brand fails once in the Brand pass (EnsureBrandTheme
-    // re-checks its file) and once in the Theme pass, so `failed` is 2; the
-    // fine brand's theme and the TestCase's own brand theme (`testBrand`,
-    // created by the first run) are checked, so `checked` is 2.
+    // Derivation: the broken brand fails once in the Brand pass
+    // (EnsureBrandTheme compiles its theme) and once in the Theme pass, so
+    // `failed` is 2; the fine brand's theme and the TestCase's own brand
+    // theme (`testBrand`, created by the first run) are checked, so
+    // `checked` is 2.
     $this->artisan('themes:backfill')
-        ->expectsOutputToContain("Theme {$brokenTheme->getKey()}: bucket unreachable")
+        ->expectsOutputToContain("Brand {$broken->getKey()}:")
+        ->expectsOutputToContain("Theme {$brokenTheme->getKey()}:")
         ->expectsOutputToContain('0 brand theme(s) created, 2 stylesheet(s) checked, 2 failed')
         ->assertSuccessful();
 
-    Storage::disk('media')->assertExists((string) $fineTheme->refresh()->css_path);
+    expect($fineTheme->refresh()->css)->not->toBeNull();
 });

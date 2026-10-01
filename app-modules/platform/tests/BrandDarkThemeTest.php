@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -67,12 +66,8 @@ function brandThemeFileOf(Brand $brand): string
 {
     $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
 
-    return (string) Storage::disk('media')->get((string) $theme->css_path);
+    return (string) $theme->css;
 }
-
-beforeEach(function (): void {
-    Storage::fake('media');
-});
 
 it('saves a dark map alongside the light one and compiles both', function (): void {
     [$admin, $brand] = operatorWithDarkThemeAdmin();

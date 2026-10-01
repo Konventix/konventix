@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\BrandThemeExportData;
@@ -15,10 +14,6 @@ use Konventix\Platform\Models\Theme;
  * brand theme can never be reached through it (Review Focus 4).
  */
 const THEME_CATALOGUE_ADMIN_CAPABILITIES = ['platform.access-admin', 'platform.manage-theme-catalogue'];
-
-beforeEach(function (): void {
-    Storage::fake('media');
-});
 
 function catalogueAdminTheme(string $name): Theme
 {

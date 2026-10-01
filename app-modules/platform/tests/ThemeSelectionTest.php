@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
@@ -14,10 +13,6 @@ use Konventix\Platform\Theming\ThemeSelectionResolver;
  * theme first, then the catalogue themes it offers in its order — the
  * default and the generation, identical for every visitor of the brand.
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 it('offers the brand theme first, then the offered catalogue themes in the brand order', function (): void {
     $brand = Brand::factory()->create();
     $own = app(EnsureBrandTheme::class)->handle($brand);
@@ -33,6 +28,19 @@ it('offers the brand theme first, then the offered catalogue themes in the brand
         ->and($selection->defaultThemeId)->toBe($own->getKey())
         ->and($selection->generation)->toBe(3)
         ->and($selection->choice)->toBeNull();
+});
+
+it('reads the selectable themes without their stylesheet bytes', function (): void {
+    $brand = Brand::factory()->create();
+    app(EnsureBrandTheme::class)->handle($brand);
+
+    // Every brand page runs this query; the bytes reach a browser through
+    // the stylesheet URL, never through the page (ADR-0074).
+    $themes = app(ThemeSelectionResolver::class)->selectableThemes($brand);
+
+    expect($themes)->toHaveCount(1)
+        ->and(array_key_exists('css', $themes->first()->getAttributes()))->toBeFalse()
+        ->and($themes->first()->stylesheetUrl())->not->toBeNull();
 });
 
 it('falls back to the brand theme when the stored default is not selectable', function (): void {

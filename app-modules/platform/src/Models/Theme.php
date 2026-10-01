@@ -26,8 +26,7 @@ use Konventix\Platform\Database\Factories\ThemeFactory;
  * @property string|null $brand_id
  * @property string $name
  * @property ThemeDocumentData $document
- * @property string|null $css_disk
- * @property string|null $css_path
+ * @property string|null $css The compiled stylesheet, served by the app (ADR-0074).
  * @property string|null $css_hash
  * @property string|null $created_by_user_id
  * @property Carbon|null $created_at
@@ -42,8 +41,11 @@ class Theme extends Model
 
     public const string SCOPE_BRAND = 'brand';
 
-    /** `scope`, `brand_id` and the `css_*` columns are set by the Actions, never mass-assigned. */
+    /** `scope`, `brand_id`, `css` and `css_hash` are set by the Actions, never mass-assigned. */
     protected $fillable = ['name', 'document'];
+
+    /** The stylesheet reaches a browser through its own URL, never inside a serialised row. */
+    protected $hidden = ['css'];
 
     /**
      * @param  Builder<static>  $query
@@ -63,6 +65,22 @@ class Theme extends Model
         return $query->where('scope', self::SCOPE_BRAND)->where('brand_id', $brandId);
     }
 
+    /**
+     * Every column but the stylesheet bytes, for the lists every page reads
+     * (the theme selection): the bytes reach a browser only through
+     * `stylesheetUrl()` (ADR-0074).
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeWithoutStylesheet(Builder $query): Builder
+    {
+        return $query->select(array_map(
+            fn (string $column): string => $this->qualifyColumn($column),
+            ['id', 'scope', 'brand_id', 'name', 'document', 'css_hash', 'created_by_user_id', 'created_at', 'updated_at'],
+        ));
+    }
+
     public function isCatalogue(): bool
     {
         return $this->scope === self::SCOPE_CATALOGUE;
@@ -70,7 +88,7 @@ class Theme extends Model
 
     /**
      * Root-relative, so the same URL works on every brand host and on the
-     * admin host (plan "Resolved" 2). Null until the file was written.
+     * admin host (plan "Resolved" 2). Null until the stylesheet was compiled.
      */
     public function stylesheetUrl(): ?string
     {

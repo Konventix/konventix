@@ -14,15 +14,16 @@ use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**
- * Where a theme file lives and how it is named (ADR-0074, D-THM-05): on the
- * media disk, under a name that is its content hash, rewritten only when
- * the content changes.
+ * Where a theme's stylesheet lives and how it is named (ADR-0074, D-THM-05):
+ * on the theme's own row, under a hash of its content, rewritten only when
+ * the content changes — never as a file on a media disk. The fake media
+ * disk is here only to prove that nothing is written to it.
  */
 beforeEach(function (): void {
     Storage::fake('media');
 });
 
-it('writes a brand theme under the brand on the brand media disk, named by its content', function (): void {
+it('stores a brand theme\'s stylesheet on its row, named by its content, and writes no file', function (): void {
     $brand = Brand::factory()->create();
     $theme = Theme::factory()->forBrand($brand)
         ->withDocument(ThemeDocumentData::ofParts(['accent' => 'hsl(210 90% 45%)'], [], null, null))
@@ -32,39 +33,37 @@ it('writes a brand theme under the brand on the brand media disk, named by its c
 
     $css = ThemeStylesheet::compile($compiled->document, []);
     // Derivation: the name is the first 16 hex digits of the SHA-256 of the
-    // file's own bytes; a brand without its own bucket writes to `media`.
+    // stylesheet's own bytes.
     $hash = substr(hash('sha256', $css), 0, 16);
 
-    expect($compiled->css_disk)->toBe('media')
+    expect($compiled->css)->toBe($css)
         ->and($compiled->css_hash)->toBe($hash)
-        ->and($compiled->css_path)->toBe("{$brand->getKey()}/themes/{$theme->getKey()}/{$hash}.css")
-        ->and(Storage::disk('media')->get($compiled->css_path))->toBe($css);
+        ->and($compiled->refresh()->css)->toBe($css)
+        ->and(Storage::disk('media')->allFiles())->toBe([]);
 });
 
-it('writes a catalogue theme under themes/ on the operator media disk', function (): void {
+it('stores a catalogue theme\'s stylesheet on its row as well', function (): void {
     $theme = app(CompileThemeStylesheet::class)->handle(Theme::factory()->create());
 
-    expect($theme->css_disk)->toBe('media')
-        ->and($theme->css_path)->toBe("themes/{$theme->getKey()}/{$theme->css_hash}.css");
-
-    Storage::disk('media')->assertExists($theme->css_path);
+    expect($theme->refresh()->css)->toBe(ThemeStylesheet::compile($theme->document, []))
+        ->and($theme->css_hash)->toBe(substr(hash('sha256', (string) $theme->css), 0, 16))
+        ->and(Storage::disk('media')->allFiles())->toBe([]);
 });
 
-it('keeps the name for unchanged content and writes a new file, removing the old one, after a change', function (): void {
+it('keeps the hash for unchanged content and stores new bytes under a new hash after a change', function (): void {
     $compile = app(CompileThemeStylesheet::class);
     $theme = $compile->handle(Theme::factory()->create());
-    $first = $theme->css_path;
+    $first = $theme->css_hash;
 
-    expect($compile->handle($theme->refresh())->css_path)->toBe($first);
+    expect($compile->handle($theme->refresh())->css_hash)->toBe($first);
 
     $theme->document = ThemeDocumentData::ofParts(['accent' => 'hsl(210 90% 40%)'], [], null, null);
     $theme->save();
 
-    $second = $compile->handle($theme)->css_path;
+    $second = $compile->handle($theme)->refresh();
 
-    expect($second)->not->toBe($first);
-    Storage::disk('media')->assertExists($second);
-    Storage::disk('media')->assertMissing($first);
+    expect($second->css_hash)->not->toBe($first)
+        ->and($second->css)->toContain('--accent:hsl(210 90% 40%)');
 });
 
 it('gives a brand its brand theme once, from its pre-v3 columns, and makes it the default', function (): void {
@@ -82,9 +81,8 @@ it('gives a brand its brand theme once, from its pre-v3 columns, and makes it th
         ->and($theme->name)->toBe($brand->name)
         ->and($theme->document->tokens)->toBe(['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff'])
         ->and($theme->document->darkTokens)->toBe(['accent' => 'hsl(210 90% 70%)'])
-        ->and($brand->default_theme_id)->toBe($theme->getKey());
-
-    Storage::disk('media')->assertExists($theme->css_path);
+        ->and($brand->default_theme_id)->toBe($theme->getKey())
+        ->and($theme->css)->not->toBeNull();
 });
 
 it('truncates a long brand name to the 80 characters a theme name holds', function (): void {
@@ -119,7 +117,7 @@ it('refuses a catalogue theme that names a brand', function (): void {
     expect(fn () => Theme::factory()->create(['brand_id' => $brand->getKey()]))->toThrow(QueryException::class);
 });
 
-it('hands the theme file disk to the purge when the brand is deleted', function (): void {
+it('queues no media purge for a brand whose only stored thing is its theme', function (): void {
     Queue::fake([PurgeBrandMedia::class]);
 
     $brand = Brand::factory()->create();
@@ -127,9 +125,9 @@ it('hands the theme file disk to the purge when the brand is deleted', function 
 
     $brand->delete();
 
-    // Derivation: the brand has no media items, so the theme file is the
-    // only reason `media` is in the list.
-    Queue::assertPushed(PurgeBrandMedia::class, fn (PurgeBrandMedia $job): bool => $job->disks === ['media']);
+    // The stylesheet went with the row (the foreign key cascades): there is
+    // no file on any disk left to purge.
+    Queue::assertNotPushed(PurgeBrandMedia::class);
 });
 
 it('reads only non-empty strings from the offered theme list', function (): void {

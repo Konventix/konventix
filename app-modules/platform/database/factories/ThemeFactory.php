@@ -10,9 +10,8 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 
 /**
- * A catalogue theme with the platform defaults and no file yet. Tests that
- * need the file call `CompileThemeStylesheet` themselves, with the media
- * disk faked.
+ * A catalogue theme with the platform defaults and no stylesheet yet. Tests
+ * that need it call `CompileThemeStylesheet` themselves.
  *
  * @extends Factory<Theme>
  */

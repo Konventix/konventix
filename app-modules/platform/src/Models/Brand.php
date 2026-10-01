@@ -93,20 +93,12 @@ class Brand extends Model
                 ->pluck('disk')
                 ->all();
 
-            // The brand theme's file lives under the brand's directory
-            // too (ADR-0074), on the brand's media disk — which a brand
-            // that never uploaded anything names on no media row.
-            $themeDisks = Theme::query()
-                ->where('brand_id', $brand->getKey())
-                ->whereNotNull('css_disk')
-                ->distinct()
-                ->pluck('css_disk')
-                ->all();
-
-            $brand->mediaDisksInUse = array_values(array_unique(array_map(
+            // The brand theme's stylesheet lives on its row (ADR-0074) and
+            // cascades with the brand: no disk to purge for it.
+            $brand->mediaDisksInUse = array_values(array_map(
                 static fn (mixed $disk): string => (string) $disk,
-                [...$mediaDisks, ...$themeDisks],
-            )));
+                $mediaDisks,
+            ));
         });
 
         static::deleted(function (Brand $brand): void {

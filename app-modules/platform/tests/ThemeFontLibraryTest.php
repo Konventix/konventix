@@ -79,18 +79,18 @@ it('refuses a family that could break out of a stylesheet', function (): void {
         });
 });
 
-it('writes a new face into the file of every theme that names the family', function (): void {
+it('writes a new face into the stylesheet of every theme that names the family', function (): void {
     app(StoreThemeFont::class)->handle(themeFontUpload(), null);
     $theme = themeFontThemeUsing('VT323');
-    $before = $theme->css_path;
+    $before = $theme->css_hash;
 
     app(StoreThemeFont::class)->handle(themeFontUpload(bytes: "wOF2\x00\x02bold", weights: ['700'], styles: ['italic']), null);
 
-    $css = (string) Storage::disk('media')->get((string) $theme->refresh()->css_path);
+    $css = (string) $theme->refresh()->css;
 
-    // Derivation: two files of the family → two @font-face rules, so a new
-    // content hash and a new file name.
-    expect($theme->css_path)->not->toBe($before)
+    // Derivation: two files of the family → two @font-face rules, so new
+    // stylesheet bytes under a new content hash.
+    expect($theme->css_hash)->not->toBe($before)
         ->and(substr_count($css, '@font-face{font-family:"VT323"'))->toBe(2);
 });
 

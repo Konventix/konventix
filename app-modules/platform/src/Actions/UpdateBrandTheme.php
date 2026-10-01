@@ -13,8 +13,8 @@ use Konventix\Platform\Theming\ThemeDocumentValidator;
 /**
  * Saves a brand's own theme (ADR-0008, ADR-0074): validates the v3 document
  * — refused, not warned about, by `ThemeDocumentValidator` — stores it on
- * the brand's brand theme and compiles the stylesheet in the same
- * transaction, so a file that cannot be written rolls the save back
+ * the brand's brand theme and compiles the stylesheet onto the same row in
+ * the same transaction, so a compile that fails rolls the save back
  * (spec §7).
  *
  * The colour maps are also mirrored into the pre-v3 columns: a rollback of

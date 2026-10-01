@@ -14,7 +14,7 @@ use Konventix\Platform\Theming\ThemeUsage;
  * Changes a font's metadata (D-THM-03). Renaming the family of a font a
  * theme names is refused — that theme would silently lose the face; the
  * weights and styles may change, and the themes using the family get their
- * files written again.
+ * stylesheets compiled again.
  *
  * Capability: platform.manage-theme-catalogue (checked at the controller).
  */

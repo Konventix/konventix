@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Models\User;
@@ -18,10 +17,6 @@ use Konventix\Platform\Models\UserThemeChoice;
  * generation it was made in and handed to the page head as stored — the
  * picker decides whether it still counts (Review Focus 2, 5).
  */
-beforeEach(function (): void {
-    Storage::fake('media');
-});
-
 it('stores a member choice for this brand with the brand generation, and hands it to the page', function (): void {
     $brand = $this->withBrand();
     [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');

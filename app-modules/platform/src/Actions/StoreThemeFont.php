@@ -16,8 +16,8 @@ use RuntimeException;
  * Adds a WOFF2 file to the operator's font list (D-THM-03). The file is
  * checked by its signature, stored under its content hash on the operator
  * media disk (plan "Resolved" 1), and served only by Konventix. A family a
- * theme already names gains a face, so those themes' files are written
- * again in the same transaction.
+ * theme already names gains a face, so those themes' stylesheets are
+ * compiled again in the same transaction.
  *
  * Capability: platform.manage-theme-catalogue (checked at the controller).
  */

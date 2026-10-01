@@ -12,7 +12,7 @@ use LogicException;
 
 /**
  * Saves a catalogue theme (D-THM-04). Every brand that offers it, and every
- * member who chose it, gets the new file on their next page.
+ * member who chose it, gets the new stylesheet on their next page.
  *
  * Capability: platform.manage-theme-catalogue (checked at the controller).
  */
