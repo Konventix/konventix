@@ -901,6 +901,83 @@ and forgotten on every roster change and on a member's profile or avatar
 change, so an edit shows on the next reload; the "on duty" dot is computed
 per request and is exact.
 
+## Themes
+
+A brand's look is a theme (ADR-0074, design
+`docs/superpowers/specs/2026-10-01-theme-catalogue-design.md`): colours,
+shape — corners, borders and shadows for controls, surfaces and overlays —
+and fonts. Every brand has its own brand theme (console: Brands › the
+brand › Theme). The operator keeps a catalogue under **Themes** and a font
+list under **Fonts**. A brand's **Theme settings** (on its theme page)
+choose its default and the catalogue themes it offers; signed-in members
+choose among those under Settings › Appearance. Guests, mails and PDFs see
+the default; the console never wears a theme.
+
+**Every deploy runs `themes:backfill`**, from `konventix:migrate` after the
+migrations: every brand gets its brand theme — its pre-v3 `theme_tokens` /
+`theme_tokens_dark` become a v3 document, declaring exactly what the old
+inline block did — and every theme stylesheet missing from its disk is
+written again. It is idempotent and quick on a second run. With
+`AUTO_MIGRATE=false`, run both by hand before the new web pods serve:
+
+```
+vendor/bin/sail artisan migrate --force
+vendor/bin/sail artisan themes:backfill
+```
+
+Until it has run, a brand page carries no theme and shows the platform
+look: a brand with its own colours loses them for that window.
+
+**Files.** A stylesheet is stored under its content hash on the media
+disk — `{brandId}/themes/{themeId}/{hash}.css` on the brand's media disk
+for a brand theme, `themes/{themeId}/{hash}.css` on `MEDIA_DISK` for a
+catalogue theme — and fonts under `theme-fonts/{fontId}/{hash}.woff2` on
+`MEDIA_DISK`. The application serves both itself
+(`/theme-assets/css/…`, `/theme-assets/fonts/…`) with
+`Cache-Control: public, max-age=31536000, immutable`, even when the disk
+is a public bucket: a font has to be same-origin with the page. A missing
+file answers 404, pages fall back to the brand default, and the next
+`themes:backfill` writes it again. `storage:migrate` does not move theme
+files; each row records its own disk. A deleted brand's theme file goes
+with `PurgeBrandMedia`.
+
+**CSP.** Every response carries `style-src 'self' 'unsafe-inline';
+font-src 'self'` (plus the Vite dev server's origin locally) — except
+Pulse, Horizon and Telescope, which load Figtree from fonts.bunny.net. No
+external origin may become a style or font source; an ingress that adds a
+CSP of its own must not contradict this one.
+
+**Fonts and licences.** The font list accepts WOFF2 files only. Whether a
+font may be served from your brands' domains is a question of its licence,
+and checking it is yours; Konventix never fetches fonts from a font
+service. A font whose family a theme names cannot be deleted.
+
+**Resetting members' choices.** "Reset members' theme choices" in a
+brand's theme settings deletes every stored choice for that brand and
+increments its generation, so every member sees the default until they
+choose again. It is in the audit log as `platform.theme-choices.reset`.
+
+**Self-healing and edge cases.**
+
+- Theme stylesheets heal themselves: a request for a theme's current file
+  that is missing on its disk recompiles it (deterministic, same hash). That
+  covers a lost file and a brand bucket that changed or was cleared; a stale
+  hash still answers 404.
+- Helm local-disk mode (`storage.local.enabled`): the migrate Job has no
+  app-storage mount, so `themes:backfill` cannot write files there. Brand
+  themes then show the platform look until a theme is saved in the console
+  (or the chart mounts storage into the Job — follow-up). On the prod-local
+  rig the web role heals the files on the first request.
+- Edits saved through the old release during the deploy window (or after a
+  rollback to 0.15.x) only update the legacy token columns; the existing v3
+  brand theme row wins on the way forward. Re-save the theme, or delete the
+  brand theme row and re-run `themes:backfill`.
+- Fonts: a lost font file falls back silently to the platform font stack
+  (re-upload the font). `storage:migrate` and `storage:doctor` do not know
+  theme fonts — theme files and fonts stay on the disk recorded in their row.
+- S3 disks now carry a 5 s connect timeout, so a blackholed bucket endpoint
+  fails fast instead of hanging the migrate Job.
+
 ## Sponsors
 
 A brand's sponsors and each event's pick of them (`app-modules/sponsoring`,
