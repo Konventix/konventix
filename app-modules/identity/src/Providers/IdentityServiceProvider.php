@@ -44,6 +44,7 @@ use Konventix\Identity\Http\Responses\ConsentAwareLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
 use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
+use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
@@ -180,6 +181,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        $this->app->tag([IdentityImportSummary::class], 'konventix.import-summary');
+
         $this->app->singleton(SocialProviderRegistry::class, function ($app): SocialProviderRegistry {
             $registry = new SocialProviderRegistry;
 
