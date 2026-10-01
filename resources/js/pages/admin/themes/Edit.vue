@@ -26,6 +26,7 @@ const props = defineProps<{
     brand: Konventix.Platform.Data.BrandSummaryData;
     document: Konventix.Platform.Data.ThemeDocumentData;
     catalog: Konventix.Platform.Data.ThemeCatalogData;
+    fonts: Konventix.Platform.Data.ThemeFontData[];
 }>();
 
 function fieldsOf(
@@ -132,7 +133,9 @@ function submitImport(): void {
                 v-model:tokens="form.tokens"
                 v-model:dark-tokens="form.darkTokens"
                 v-model:shape="form.shape"
+                v-model:fonts="form.fonts"
                 :catalog="catalog"
+                :font-library="fonts"
                 :errors="form.errors"
             >
                 <template #actions>

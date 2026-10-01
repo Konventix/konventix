@@ -18,11 +18,13 @@ use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeCatalogData;
 use Konventix\Platform\Data\ThemeDocumentData;
+use Konventix\Platform\Data\ThemeFontData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\ThemeCanonicalJson;
+use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -34,7 +36,7 @@ class ThemeAdminController
 {
     use EnsuresBrandVisible;
 
-    public function edit(Brand $brand): Response
+    public function edit(Brand $brand, ThemeUsage $usage): Response
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
         $this->ensureBrandVisible($brand);
@@ -44,6 +46,7 @@ class ThemeAdminController
             'document' => Theme::query()->brandThemeOf((string) $brand->getKey())->first()->document
                 ?? ThemeDocumentData::ofLegacyColumns($brand->themeTokens(), $brand->darkThemeTokens()),
             'catalog' => ThemeCatalogData::fromCatalog(),
+            'fonts' => ThemeFontData::library($usage),
         ]);
     }
 

@@ -372,5 +372,10 @@
     "No fonts yet.": "Noch keine Schriften.",
     "Used by a theme": "Von einem Design genutzt",
     "Edit font": "Schrift bearbeiten",
-    "Delete the font :name?": "Die Schrift :name löschen?"
+    "Delete the font :name?": "Die Schrift :name löschen?",
+    "Heading font": "Überschriftenschrift",
+    "Body font": "Textschrift",
+    "Platform font": "Plattform-Schrift",
+    "The font list is empty. Fonts are uploaded under Fonts in the console.": "Die Schriftliste ist leer. Schriften werden in der Konsole unter Schriften hochgeladen.",
+    "A font that cannot be loaded falls back to the platform font.": "Eine Schrift, die nicht geladen werden kann, fällt auf die Plattform-Schrift zurück."
 }

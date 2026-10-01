@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Data\ThemeShapeData;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\ThemeFont;
 
 /**
  * ADR-0008 (BFSG contrast validation, refuse not warn) + ADR-0029 (admin
@@ -182,4 +183,38 @@ it('refuses an out-of-range shape from the editor under its field', function ():
         ->assertSessionHasErrors('shape.overlays.borderWidth');
 
     expect(Theme::query()->brandThemeOf((string) $brand->getKey())->exists())->toBeFalse();
+});
+
+it('hands the editor the font list', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+    $font = ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $this->actingAs($admin)
+        ->get("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('fonts.0.family', 'VT323')
+            ->where('fonts.0.url', $font->fileUrl()));
+});
+
+it('saves a heading font and writes its faces into the theme file', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+    $font = ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => ThemeShapeData::defaults()->toArray(),
+            'fonts' => ['heading' => 'VT323', 'body' => null],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+    $css = (string) Storage::disk('media')->get((string) $theme->css_path);
+
+    // Derivation: one file, weight 400, style normal (ThemeFontFactory);
+    // the heading font falls back to the body font.
+    expect($css)->toContain('@font-face{font-family:"VT323";font-style:normal;font-weight:400;font-display:swap;src:url("'.$font->fileUrl().'") format("woff2")}')
+        ->toContain('--heading-font:"VT323", var(--body-font)');
 });
