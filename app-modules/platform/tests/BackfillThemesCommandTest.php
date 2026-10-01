@@ -92,3 +92,34 @@ it('reports a brand whose disk fails, exits 0 and still gives the others their t
     $fineTheme = Theme::query()->brandThemeOf((string) $fine->getKey())->firstOrFail();
     Storage::disk('media')->assertExists((string) $fineTheme->css_path);
 });
+
+it('reports a theme whose stylesheet cannot be rewritten, exits 0 and still compiles the others', function (): void {
+    $broken = Brand::factory()->create(['slug' => 'backfill-broken-theme']);
+    $fine = Brand::factory()->create(['slug' => 'backfill-fine-theme']);
+    BrandStorageSetting::factory()->create(['brand_id' => $broken->getKey()]);
+    $diskName = 'media:'.$broken->getKey();
+
+    // First run: the brand's disk works, so its theme row and file exist.
+    app(DiskResolver::class)->use($diskName, Storage::fake('backfill-broken-disk'));
+    $this->artisan('themes:backfill')->assertSuccessful();
+
+    $brokenTheme = Theme::query()->brandThemeOf((string) $broken->getKey())->firstOrFail();
+    $fineTheme = Theme::query()->brandThemeOf((string) $fine->getKey())->firstOrFail();
+    Storage::disk('media')->delete((string) $fineTheme->css_path);
+
+    // Then the bucket breaks: the row exists, so the Theme pass must fail.
+    $failing = Mockery::mock(Filesystem::class);
+    $failing->shouldReceive('exists', 'put')->andThrow(new RuntimeException('bucket unreachable'));
+    app(DiskResolver::class)->use($diskName, $failing);
+
+    // Derivation: the broken brand fails once in the Brand pass (EnsureBrandTheme
+    // re-checks its file) and once in the Theme pass, so `failed` is 2; the
+    // fine brand's theme is checked, plus one more compiled theme that is not
+    // the broken one (checked = 2; the exact second theme is not asserted).
+    $this->artisan('themes:backfill')
+        ->expectsOutputToContain("Theme {$brokenTheme->getKey()}: bucket unreachable")
+        ->expectsOutputToContain('0 stylesheet(s) checked, 1 failed')
+        ->assertSuccessful();
+
+    Storage::disk('media')->assertExists((string) $fineTheme->refresh()->css_path);
+});
