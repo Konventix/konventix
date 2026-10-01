@@ -20,6 +20,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
 use Konventix\Platform\Blocks\Types\HeroBlock;
@@ -237,6 +238,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Scoped, not singleton: these hold request-derived state, and under
         // Octane a singleton would leak one request's context into the next
         // request served by the same long-lived worker.
+        $this->app->scoped(ActorContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
         $this->app->scoped(ConsoleScope::class);
