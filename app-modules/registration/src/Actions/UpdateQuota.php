@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Registration\Data\QuotaData;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\Quota;
 
 /**
@@ -20,8 +23,13 @@ use Konventix\Registration\Models\Quota;
  * fires on release, so the waitlist is drained by
  * `PromoteFromWaitlist` on the next release rather than by this edit.
  */
-final class UpdateQuota
+final class UpdateQuota implements AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageQuotas;
+    }
+
     public function handle(Quota $quota, QuotaData $data): Quota
     {
         return DB::transaction(function () use ($quota, $data): Quota {

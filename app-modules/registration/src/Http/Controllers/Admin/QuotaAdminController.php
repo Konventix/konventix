@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
@@ -91,27 +92,27 @@ class QuotaAdminController
         ]);
     }
 
-    public function store(Request $request, CreateQuota $createQuota): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageQuotas->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
-        $createQuota->handle($brandId, QuotaData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(CreateQuota::class, $brandId, QuotaData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Quota created.')]);
 
         return back();
     }
 
-    public function update(Request $request, string $quota, UpdateQuota $updateQuota): RedirectResponse
+    public function update(Request $request, string $quota, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageQuotas->value);
 
         /** @var Quota $model */
         $model = Quota::withoutBrandScope()->findOrFail($quota);
 
-        $updateQuota->handle($model, QuotaData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateQuota::class, $model, QuotaData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Quota saved.')]);
 
