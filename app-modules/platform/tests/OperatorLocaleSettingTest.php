@@ -55,6 +55,7 @@ function operatorLocalePayload(array $overrides = []): array
         'countryCode' => 'DE',
         'smallBusinessScheme' => false,
         'signupsOpen' => true,
+        'apiEnabled' => true,
         'dateFormat' => 'DD.MM.YYYY',
         'timeFormat' => '24h',
         'locale' => 'de',

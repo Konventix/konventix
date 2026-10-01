@@ -103,7 +103,7 @@ final class OperatorSettingsData extends Data
             // it may not be empty, and only a locale the instance ships.
             'locale' => ['required', Rule::in(app(Locales::class)->supported())],
             // ADR-0073 point 5: off, every token API request is refused.
-            'apiEnabled' => ['boolean'],
+            'apiEnabled' => ['required', 'boolean'],
         ];
     }
 }

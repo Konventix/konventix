@@ -13,6 +13,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UsernameGenerator;
 use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -99,8 +100,8 @@ class InstallCommand extends Command
 
         $apiHost = trim((string) $this->option('api-host'));
 
-        if ($apiHost !== '' && in_array($apiHost, [$adminHost, (string) $this->option('brand-domain')], true)) {
-            $this->error('--api-host must differ from --admin-host and every brand domain.');
+        if ($apiHost !== '' && $this->apiHostCollides($apiHost, $adminHost, $operatorName)) {
+            $this->error('--api-host must differ from --admin-host, every operator admin host, every other operator\'s API host and every brand domain.');
 
             return self::FAILURE;
         }
@@ -281,6 +282,19 @@ class InstallCommand extends Command
         $this->info('Install complete.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The API host is its own routing key (ADR-0073): equal to any other
+     * host the instance answers on, one of the two would shadow the other.
+     * The operator being installed may repeat its own stored API host.
+     */
+    private function apiHostCollides(string $apiHost, string $adminHost, string $operatorName): bool
+    {
+        return $apiHost === $adminHost
+            || Operator::query()->where('admin_host', $apiHost)->exists()
+            || Operator::query()->where('api_host', $apiHost)->where('name', '!=', $operatorName)->exists()
+            || BrandDomain::query()->where('host', $apiHost)->exists();
     }
 
     private function passwordFromEnvironment(): ?string
