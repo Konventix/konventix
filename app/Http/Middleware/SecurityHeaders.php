@@ -47,12 +47,16 @@ final class SecurityHeaders
     private const CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
     /**
-     * Every powerful feature this application never asks for. `payment=()` is
-     * safe because the settlement flow leaves the origin entirely: the PSP's
-     * hosted page is reached with `Inertia::location()` — a full navigation,
-     * not an embedded frame (`CartController::checkout()`).
+     * Every powerful feature this application never asks for, plus the one it
+     * does: the camera, for the door scanner (`/entrance`) and the console's
+     * camera check-in. `camera=(self)` lets the application's own pages ask
+     * for it and keeps it from any embedded frame; `camera=()` blocked the
+     * scanner outright ("camera is not allowed in this document").
+     * `payment=()` is safe because the settlement flow leaves the origin
+     * entirely: the PSP's hosted page is reached with `Inertia::location()` —
+     * a full navigation, not an embedded frame (`CartController::checkout()`).
      */
-    private const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()';
+    private const PERMISSIONS_POLICY = 'camera=(self), microphone=(), geolocation=(), payment=()';
 
     /**
      * One year, subdomains included, no `preload` — preloading is a decision
