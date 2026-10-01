@@ -46,6 +46,9 @@ class NavigationItem
      *                                        closure must resolve its own scoped bindings when it runs
      *                                        (`.ai/rules/providers.md`) — the registry that holds it is a
      *                                        singleton that outlives every request under Octane.
+     * @param  string|null  $group  the console sidebar group the entry sits in, when it is not the owning
+     *                              module's own ("Roles" under Identity, "Themes" under Theming); visibility
+     *                              still follows `$module`
      */
     public function __construct(
         public readonly string $module,
@@ -58,6 +61,7 @@ class NavigationItem
         public readonly ?string $feature = null,
         public readonly bool $external = false,
         public readonly ?Closure $badge = null,
+        public readonly ?string $group = null,
     ) {}
 
     /**
@@ -79,12 +83,13 @@ class NavigationItem
      * registers it in English at boot, into a singleton, and only the
      * request knows its locale (ADR-0068).
      *
-     * @return array{module: string, label: string, url: string, icon: string|null, order: int, external: bool, badge: int|null}
+     * @return array{module: string, group: string, label: string, url: string, icon: string|null, order: int, external: bool, badge: int|null}
      */
     public function toArray(): array
     {
         return [
             'module' => $this->module,
+            'group' => $this->group ?? $this->module,
             'label' => __($this->label),
             'url' => $this->url,
             'icon' => $this->icon,

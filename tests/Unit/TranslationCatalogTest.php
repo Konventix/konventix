@@ -210,6 +210,15 @@ function catalogTestSourceLiterals(): array
         $literals[ucwords(str_replace('-', ' ', basename($module)))] = true;
     }
 
+    // ... and the same for a console entry's own sidebar group (`group: 'theming'`).
+    foreach (glob(catalogTestRoot('app-modules/*/src/Providers/*.php')) ?: [] as $provider) {
+        preg_match_all("/\\bgroup:\\s*'([a-z-]+)'/", (string) file_get_contents($provider), $groups);
+
+        foreach ($groups[1] as $group) {
+            $literals[ucwords(str_replace('-', ' ', $group))] = true;
+        }
+    }
+
     return $cache = $literals;
 }
 
@@ -285,7 +294,7 @@ const CATALOG_TEST_GERMAN_AS_IS = [
     'compliance', 'countdown', 'desk', 'details', 'e-mail', 'favicon', 'feedback', 'host', 'iban', 'linear', 'link', 'live', 'logo',
     'maps', 'markdown', 'mm', 'name', 'news', 'newsletter', 'normal', 'offline', 'online', 'optional', 'passkeys',
     'payload', 'person', 'port', 'quiz', 'radius', 'region', 'reserve', 'shop', 'shoutbox', 'sku', 'slug', 'sponsoring', 'stage', 'stages', 'status',
-    'support', 'symbol', 'system', 'tabletop', 'team', 'teams', 'text', 'ticket', 'tickets', 'token', 'track',
+    'support', 'symbol', 'system', 'tabletop', 'team', 'teams', 'text', 'theming', 'ticket', 'tickets', 'token', 'track',
     'tracks', 'url', 'version', 'viewport', 'website', 'x', 'y', 'zone',
 ];
 

@@ -476,6 +476,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 11,
                 permission: Permission::ViewStaticPages->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -485,6 +486,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 11,
                 permission: Permission::ManageBrandMenu->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -521,6 +523,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 16,
                 permission: Permission::ManageFooterLinks->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -530,6 +533,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 17,
                 permission: Permission::ManageThemeCatalogue->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'theming',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -539,6 +543,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 18,
                 permission: Permission::ManageThemeCatalogue->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'theming',
             ),
             // The brand shell's own navigation. Registered here so the
             // topbar has a source rather than a hardcoded array; other
@@ -593,6 +598,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 14,
                 permission: Permission::ManageRoles->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'identity',
             ),
         );
     }
