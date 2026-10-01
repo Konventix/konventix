@@ -35,6 +35,22 @@ final class ShapeCatalog
 
     public const int MAX_SHADOW_OFFSET = 8;
 
+    /**
+     * Groups whose changed border also reaches the elements that carry none
+     * by default — filled buttons, badges, chips (plan "Resolved" 22).
+     *
+     * @var list<string>
+     */
+    public const array FLAT_BORDER_GROUPS = ['controls'];
+
+    /**
+     * Groups whose hard shadow also reaches the elements that carry none by
+     * default — those controls, and the panels pages draw by hand.
+     *
+     * @var list<string>
+     */
+    public const array FLAT_SHADOW_GROUPS = ['controls', 'surfaces'];
+
     private function __construct() {}
 
     /**
@@ -54,16 +70,18 @@ final class ShapeCatalog
 
     /**
      * The custom properties (without `--`) a group's shadow is written to.
-     * Overlays carry two because today they carry two: dialogs and sheets
-     * the large shadow, menus, selects and comboboxes the medium one. A
-     * theme sets both at once.
+     * Overlays carry four because today they carry four: dialogs and
+     * sheets the large shadow, menus, selects and comboboxes the medium
+     * one, the brand bar's navigation flyout the small one and toasts
+     * vue-sonner's own (plan "Resolved" 24). A theme sets all of them at
+     * once.
      *
      * @return list<string>
      */
     public static function shadowVariables(string $group): array
     {
         return $group === 'overlays'
-            ? ['overlays-shadow', 'overlays-shadow-menu']
+            ? ['overlays-shadow', 'overlays-shadow-menu', 'overlays-shadow-flyout', 'overlays-shadow-toast']
             : [$group.'-shadow'];
     }
 }

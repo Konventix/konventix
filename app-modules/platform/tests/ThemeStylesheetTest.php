@@ -40,7 +40,7 @@ it('writes nothing but the header for the platform defaults', function (): void 
     expect(ThemeStylesheet::compile(ThemeDocumentData::defaults(), []))->toBe(THEME_FILE_HEADER);
 });
 
-it('declares only the shape fields a theme changes, both overlay shadows at once', function (): void {
+it('declares only the shape fields a theme changes, every overlay shadow at once', function (): void {
     $shape = ThemeShapeData::defaults();
     $shape->controls = new ThemeShapeGroupData(radius: 0, borderWidth: 2, borderStyle: 'solid', shadow: 'none', shadowX: 2, shadowY: 2, shadowColor: 'text');
     $shape->overlays = new ThemeShapeGroupData(radius: 8, borderWidth: 1, borderStyle: 'solid', shadow: 'hard', shadowX: 4, shadowY: 4, shadowColor: 'text');
@@ -50,11 +50,55 @@ it('declares only the shape fields a theme changes, both overlay shadows at once
     // Derivation: controls radius 0 ≠ 6 and width 2 ≠ 1 are declared, style
     // solid = default is not; "none" is the transparent shadow Tailwind's
     // own shadow-none uses (a bare `none` would break the composed
-    // box-shadow list); overlays keep radius 8 and width 1 (defaults) and
-    // their hard shadow lands on both overlay shadow variables.
+    // box-shadow list); the changed control border also reaches filled
+    // controls (width 2, the border token — "Resolved" 22), "none" needs no
+    // flat shadow; overlays keep radius 8 and width 1 (defaults) and their
+    // hard shadow lands on all four overlay shadow variables ("Resolved" 24),
+    // overlays have no flat half.
     expect(ThemeStylesheet::compile($document, []))->toBe(THEME_FILE_HEADER
         .'html:root{--controls-radius:0px;--controls-border-width:2px;--controls-shadow:0 0 #0000;'
-        ."--overlays-shadow:4px 4px 0 0 var(--text);--overlays-shadow-menu:4px 4px 0 0 var(--text)}\n");
+        .'--controls-flat-border-width:2px;--controls-flat-border-color:var(--border);'
+        .'--overlays-shadow:4px 4px 0 0 var(--text);--overlays-shadow-menu:4px 4px 0 0 var(--text);'
+        ."--overlays-shadow-flyout:4px 4px 0 0 var(--text);--overlays-shadow-toast:4px 4px 0 0 var(--text)}\n");
+});
+
+it('carries a changed control border and a hard shadow onto flat controls and surfaces', function (): void {
+    $shape = ThemeShapeData::defaults();
+    $shape->controls = new ThemeShapeGroupData(radius: 0, borderWidth: 2, borderStyle: 'solid', shadow: 'hard', shadowX: 2, shadowY: 2, shadowColor: 'text');
+    $shape->surfaces = new ThemeShapeGroupData(radius: 0, borderWidth: 3, borderStyle: 'solid', shadow: 'hard', shadowX: 3, shadowY: 3, shadowColor: 'text');
+
+    // Derivation (Retro 90s' controls and surfaces): controls declare radius
+    // 0, width 2 and the hard 2/2 shadow, then the flat border (width 2, the
+    // border token) and the flat shadow (= the hard shadow); surfaces declare
+    // radius 0, width 3 and the hard 3/3 shadow, then the flat shadow only —
+    // a flat border exists for controls alone. Overlays are untouched.
+    expect(ThemeStylesheet::compile(ThemeDocumentData::ofParts([], [], $shape, null), []))->toBe(THEME_FILE_HEADER
+        .'html:root{--controls-radius:0px;--controls-border-width:2px;--controls-shadow:2px 2px 0 0 var(--text);'
+        .'--controls-flat-border-width:2px;--controls-flat-border-color:var(--border);--controls-flat-shadow:2px 2px 0 0 var(--text);'
+        ."--surfaces-radius:0px;--surfaces-border-width:3px;--surfaces-shadow:3px 3px 0 0 var(--text);--surfaces-flat-shadow:3px 3px 0 0 var(--text)}\n");
+});
+
+it('leaves flat elements flat for a soft or no shadow and for a removed border', function (): void {
+    $shape = ThemeShapeData::defaults();
+    $shape->controls = new ThemeShapeGroupData(radius: 6, borderWidth: 0, borderStyle: 'solid', shadow: 'none', shadowX: 2, shadowY: 2, shadowColor: 'text');
+    $shape->surfaces = new ThemeShapeGroupData(radius: 12, borderWidth: 1, borderStyle: 'dashed', shadow: 'soft', shadowX: 3, shadowY: 3, shadowColor: 'text');
+
+    // Derivation: width 0 removes every control border, so filled controls
+    // get none either; "none" is already their look; the dashed style
+    // changes only the surfaces' own edge (no flat border for surfaces) and
+    // "soft" is the default.
+    expect(ThemeStylesheet::compile(ThemeDocumentData::ofParts([], [], $shape, null), []))->toBe(THEME_FILE_HEADER
+        ."html:root{--controls-border-width:0px;--controls-shadow:0 0 #0000;--surfaces-border-style:dashed}\n");
+});
+
+it('gives filled controls a border when a theme only restyles the control border', function (): void {
+    $shape = ThemeShapeData::defaults();
+    $shape->controls = new ThemeShapeGroupData(radius: 6, borderWidth: 1, borderStyle: 'dashed', shadow: 'soft', shadowX: 2, shadowY: 2, shadowColor: 'text');
+
+    // Derivation: width 1 = default, style dashed ≠ solid → the style alone,
+    // then the flat border at the theme's 1px in the border token.
+    expect(ThemeStylesheet::compile(ThemeDocumentData::ofParts([], [], $shape, null), []))->toBe(THEME_FILE_HEADER
+        ."html:root{--controls-border-style:dashed;--controls-flat-border-width:1px;--controls-flat-border-color:var(--border)}\n");
 });
 
 it('is the same file for the same theme and a different one after a change', function (): void {

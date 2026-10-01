@@ -161,9 +161,10 @@ it('saves a shape from the editor and compiles it into the theme file', function
     $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
 
     // Derivation: radius 0 ≠ 6, and a hard shadow with the controls'
-    // default offsets 2/2 in the `text` token; nothing else differs.
+    // default offsets 2/2 in the `text` token, which also reaches flat
+    // controls (plan "Resolved" 22); nothing else differs.
     expect((string) Storage::disk('media')->get((string) $theme->css_path))
-        ->toContain("html:root{--controls-radius:0px;--controls-shadow:2px 2px 0 0 var(--text)}\n");
+        ->toContain("html:root{--controls-radius:0px;--controls-shadow:2px 2px 0 0 var(--text);--controls-flat-shadow:2px 2px 0 0 var(--text)}\n");
 });
 
 it('refuses an out-of-range shape from the editor under its field', function (): void {

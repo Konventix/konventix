@@ -15,12 +15,26 @@ export const SHAPE_GROUPS: readonly ShapeGroupName[] = [
     'overlays',
 ];
 
-/** Overlays carry two shadows today — dialogs large, menus medium — and a theme sets both. */
+/** Overlays carry four shadows today — dialogs, menus, the brand bar's flyout, toasts — and a theme sets them all. */
 const SHADOW_VARIABLES: Record<ShapeGroupName, readonly string[]> = {
     controls: ['controls-shadow'],
     surfaces: ['surfaces-shadow'],
-    overlays: ['overlays-shadow', 'overlays-shadow-menu'],
+    overlays: [
+        'overlays-shadow',
+        'overlays-shadow-menu',
+        'overlays-shadow-flyout',
+        'overlays-shadow-toast',
+    ],
 };
+
+/** `ShapeCatalog::FLAT_BORDER_GROUPS`: a changed border here reaches filled controls (plan "Resolved" 22). */
+export const FLAT_BORDER_GROUPS: readonly ShapeGroupName[] = ['controls'];
+
+/** `ShapeCatalog::FLAT_SHADOW_GROUPS`: a hard shadow here reaches flat elements. */
+export const FLAT_SHADOW_GROUPS: readonly ShapeGroupName[] = [
+    'controls',
+    'surfaces',
+];
 
 /** Tailwind's own transparent shadow; a bare `none` would break the composed box-shadow list. */
 const NO_SHADOW = '0 0 #0000';
@@ -58,6 +72,31 @@ export function shapeVariables(
             for (const name of SHADOW_VARIABLES[group]) {
                 variables[`--${name}`] = shadow;
             }
+        }
+
+        // As ThemeStylesheet::flatDeclarations() (plan "Resolved" 22).
+        const bordersChanged =
+            value.borderWidth !== base.borderWidth ||
+            value.borderStyle !== base.borderStyle;
+        const bordersShown =
+            value.borderWidth > 0 && value.borderStyle !== 'none';
+
+        if (
+            FLAT_BORDER_GROUPS.includes(group) &&
+            bordersChanged &&
+            bordersShown
+        ) {
+            variables[`--${group}-flat-border-width`] =
+                `${value.borderWidth}px`;
+            variables[`--${group}-flat-border-color`] = 'var(--border)';
+        }
+
+        if (
+            FLAT_SHADOW_GROUPS.includes(group) &&
+            value.shadow === 'hard' &&
+            shadow !== null
+        ) {
+            variables[`--${group}-flat-shadow`] = shadow;
         }
     }
 

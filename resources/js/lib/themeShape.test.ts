@@ -42,7 +42,7 @@ describe('shapeVariables', () => {
         expect(shapeVariables(cloneShape(defaults), defaults)).toEqual({});
     });
 
-    it('declares only the changed fields, both overlay shadows at once', () => {
+    it('declares only the changed fields, every overlay shadow at once', () => {
         const shape = cloneShape(defaults);
         shape.controls = {
             ...shape.controls,
@@ -63,8 +63,54 @@ describe('shapeVariables', () => {
             '--controls-radius': '0px',
             '--controls-border-width': '2px',
             '--controls-shadow': '0 0 #0000',
+            '--controls-flat-border-width': '2px',
+            '--controls-flat-border-color': 'var(--border)',
             '--overlays-shadow': '4px 4px 0 0 var(--text)',
             '--overlays-shadow-menu': '4px 4px 0 0 var(--text)',
+            '--overlays-shadow-flyout': '4px 4px 0 0 var(--text)',
+            '--overlays-shadow-toast': '4px 4px 0 0 var(--text)',
+        });
+    });
+
+    it('carries a changed control border and a hard shadow onto flat controls and surfaces', () => {
+        const shape = cloneShape(defaults);
+        shape.controls = {
+            ...shape.controls,
+            radius: 0,
+            borderWidth: 2,
+            shadow: 'hard',
+        };
+        shape.surfaces = {
+            ...shape.surfaces,
+            radius: 0,
+            borderWidth: 3,
+            shadow: 'hard',
+        };
+
+        // Derivation: ThemeStylesheetTest's Retro 90s fixture.
+        expect(shapeVariables(shape, defaults)).toEqual({
+            '--controls-radius': '0px',
+            '--controls-border-width': '2px',
+            '--controls-shadow': '2px 2px 0 0 var(--text)',
+            '--controls-flat-border-width': '2px',
+            '--controls-flat-border-color': 'var(--border)',
+            '--controls-flat-shadow': '2px 2px 0 0 var(--text)',
+            '--surfaces-radius': '0px',
+            '--surfaces-border-width': '3px',
+            '--surfaces-shadow': '3px 3px 0 0 var(--text)',
+            '--surfaces-flat-shadow': '3px 3px 0 0 var(--text)',
+        });
+    });
+
+    it('leaves flat elements flat for a soft or no shadow and for a removed border', () => {
+        const shape = cloneShape(defaults);
+        shape.controls = { ...shape.controls, borderWidth: 0, shadow: 'none' };
+        shape.surfaces = { ...shape.surfaces, borderStyle: 'dashed' };
+
+        expect(shapeVariables(shape, defaults)).toEqual({
+            '--controls-border-width': '0px',
+            '--controls-shadow': '0 0 #0000',
+            '--surfaces-border-style': 'dashed',
         });
     });
 

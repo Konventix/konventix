@@ -150,6 +150,46 @@ final class ThemeStylesheet
                     $declarations[] = "--{$variable}:{$shadow}";
                 }
             }
+
+            array_push($declarations, ...self::flatDeclarations($group, $value, $default));
+        }
+
+        return $declarations;
+    }
+
+    /**
+     * What reaches the elements that carry no border or shadow by default
+     * (plan "Resolved" 22). app.css leaves these variables undeclared, and
+     * undeclared they are exactly today's look, so they are declared only
+     * where a theme departs from the defaults: a changed control border
+     * (width or style, unless it is removed) lands on filled controls in
+     * the border token's colour, a hard shadow on flat controls and
+     * surfaces. "None" needs nothing — they are flat already — and "soft"
+     * is the default.
+     *
+     * @param  array{radius: int, borderWidth: int, borderStyle: string, shadow: string, shadowX: int, shadowY: int, shadowColor: string}  $default
+     * @return list<string>
+     */
+    private static function flatDeclarations(string $group, ThemeShapeGroupData $value, array $default): array
+    {
+        $declarations = [];
+
+        $bordersChanged = $value->borderWidth !== $default['borderWidth'] || $value->borderStyle !== $default['borderStyle'];
+        $bordersShown = $value->borderWidth > 0
+            && $value->borderStyle !== 'none'
+            && in_array($value->borderStyle, ShapeCatalog::BORDER_STYLES, true);
+
+        if (in_array($group, ShapeCatalog::FLAT_BORDER_GROUPS, true) && $bordersChanged && $bordersShown) {
+            $declarations[] = "--{$group}-flat-border-width:".self::pixels($value->borderWidth, 0, ShapeCatalog::MAX_BORDER_WIDTH);
+            $declarations[] = "--{$group}-flat-border-color:var(--border)";
+        }
+
+        if (in_array($group, ShapeCatalog::FLAT_SHADOW_GROUPS, true) && $value->shadow === 'hard') {
+            $shadow = self::shadowValue($value);
+
+            if ($shadow !== null) {
+                $declarations[] = "--{$group}-flat-shadow:{$shadow}";
+            }
         }
 
         return $declarations;
