@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Resources\Data\PlanDocumentData;
 use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Data\PlanSaveResultData;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Models\Plan;
 
@@ -22,8 +25,13 @@ use Konventix\Resources\Models\Plan;
  * written against another event's categories or the committed example's
  * placeholder (`PlanImportCommand::PLACEHOLDER_CATEGORY`).
  */
-final class ImportPlan
+final class ImportPlan implements AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
     public function __construct(
         private readonly SavePlan $save,
     ) {}

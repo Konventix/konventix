@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Rules\VisibleBrand;
@@ -97,12 +98,12 @@ class ResourceTypeAdminController
         ]);
     }
 
-    public function store(Request $request, CreateResourceType $createResourceType): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageResourceTypes->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
-        $type = $createResourceType->handle($brandId, ResourceTypeData::validateAndCreate($request->all()));
+        $type = $dispatcher->dispatch(CreateResourceType::class, $brandId, ResourceTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Category created.')]);
 
@@ -135,13 +136,13 @@ class ResourceTypeAdminController
         ]);
     }
 
-    public function update(Request $request, string $resourceType, UpdateResourceType $updateResourceType): RedirectResponse
+    public function update(Request $request, string $resourceType, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageResourceTypes->value);
 
         $type = $this->find($resourceType);
 
-        $updateResourceType->handle($type, ResourceTypeData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateResourceType::class, $type, ResourceTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Category saved.')]);
 

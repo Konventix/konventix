@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use JsonException;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\ImportPlan;
@@ -58,7 +60,7 @@ final class PlanImportCommand extends Command
 
     protected $description = 'Create a plan from a JSON document and project its places';
 
-    public function handle(ImportPlan $import, PublishPlan $publish): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $path = (string) $this->argument('file');
         $path = str_starts_with($path, '/') ? $path : base_path($path);
@@ -117,13 +119,14 @@ final class PlanImportCommand extends Command
         $name = (string) ($this->option('name') ?: pathinfo($path, PATHINFO_FILENAME));
 
         try {
-            $result = app(BrandContext::class)->withBrand($brand, function () use ($import, $publish, $document, $categoryMap, $brand, $window, $name): array {
-                return DB::transaction(function () use ($import, $publish, $document, $categoryMap, $brand, $window, $name): array {
+            $result = app(BrandContext::class)->withBrand($brand, function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name): array {
+                return DB::transaction(function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name): array {
                     $plan = $this->createPlan($brand->id, $window->event_id, $name, $document);
-                    $saved = $import->handle($plan, $document, null, $categoryMap);
+                    $system = $dispatcher->as(Actor::system('resources:plan-import'));
+                    $saved = $system->dispatch(ImportPlan::class, $plan, $document, null, $categoryMap);
 
                     if ((bool) $this->option('publish')) {
-                        $publish->handle($plan);
+                        $system->dispatch(PublishPlan::class, $plan);
                     }
 
                     return ['plan' => $plan, 'places' => count($saved->changedPlaceIds), 'version' => $saved->version];

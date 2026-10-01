@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\GuardsResourceTypeIdentity;
 use Konventix\Resources\Data\ResourceTypeData;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceType;
 
@@ -25,9 +29,14 @@ use Konventix\Resources\Models\ResourceType;
  * *bookable*-only number for sizing a quota; the two counts answer
  * different questions on purpose).
  */
-final class UpdateResourceType
+final class UpdateResourceType implements AuthorizingAction, DryRunSafe
 {
     use GuardsResourceTypeIdentity;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageResourceTypes;
+    }
 
     public function handle(ResourceType $type, ResourceTypeData $data): ResourceType
     {

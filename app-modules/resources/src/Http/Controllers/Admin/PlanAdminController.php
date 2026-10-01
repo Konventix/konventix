@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Resources\Actions\CreatePlan;
@@ -114,13 +115,14 @@ class PlanAdminController
         ]);
     }
 
-    public function store(Request $request, CreatePlan $createPlan): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePlans->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
-        $createPlan->handle(
+        $dispatcher->dispatch(
+            CreatePlan::class,
             $brandId,
             PlanData::validateAndCreate($request->all()),
             $request->user()?->getKey(),
@@ -229,11 +231,11 @@ class PlanAdminController
         }
     }
 
-    public function publish(string $plan, PublishPlan $publishPlan): RedirectResponse
+    public function publish(string $plan, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePlans->value);
 
-        $publishPlan->handle($this->find($plan));
+        $dispatcher->dispatch(PublishPlan::class, $this->find($plan));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan published — its places are now bookable.')]);
 
@@ -278,7 +280,7 @@ class PlanAdminController
      * `ImportPlan`'s to validate through `SavePlan`, whose validation
      * errors reach the dialog like any other 422.
      */
-    public function import(Request $request, CreatePlan $createPlan, ImportPlan $importPlan): RedirectResponse
+    public function import(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePlans->value);
 
@@ -305,7 +307,8 @@ class PlanAdminController
         // with a placeholder canvas that the import's own projection then
         // grows past — `width_mm`/`height_mm` are re-derived from the
         // document bounds below, exactly as `PlanImportCommand` does.
-        $plan = $createPlan->handle(
+        $plan = $dispatcher->dispatch(
+            CreatePlan::class,
             $validated['brand_id'],
             PlanData::validateAndCreate([
                 'eventId' => $validated['eventId'],
@@ -317,7 +320,7 @@ class PlanAdminController
             $request->user()?->getKey(),
         );
 
-        $importPlan->handle($plan, $document, $request->user()?->getKey());
+        $dispatcher->dispatch(ImportPlan::class, $plan, $document, $request->user()?->getKey());
 
         $bounds = (new PlanGeometry($plan->refresh()->document))->bounds();
 
