@@ -42,9 +42,8 @@ final class ConsentImportController
     {
         $data = $request->validate([
             'grantedAt' => ['required', 'date', 'before_or_equal:now'],
-            'joinedBy' => ['nullable', 'date'],
+            'joinedBy' => ['nullable', 'date', 'before_or_equal:now'],
             'dryRun' => ['nullable', 'boolean'],
-            'source' => ['nullable', 'string', 'max:64'],
         ]);
 
         $grantedAt = CarbonImmutable::parse($data['grantedAt'])->utc();

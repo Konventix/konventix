@@ -86,6 +86,12 @@ final class ImportConsents implements AuthorizingAction, DryRunSafe
                 $id === null ? $unknown[] = $ref : $users[$id] = $ref;
             }
 
+            // Serialises every grant to this version (imports, retries, the
+            // grant-imported action): there is no unique index, because a
+            // withdrawn row and a later re-grant legitimately coexist, so the
+            // read-then-write below is only safe under this lock.
+            PolicyVersion::withoutBrandScope()->whereKey($version->getKey())->lockForUpdate()->first();
+
             $onRecord = $users === [] ? [] : array_flip(array_map(strval(...), Consent::query()
                 ->where('policy_version_id', $version->getKey())
                 ->whereIn('subject_id', array_keys($users))
@@ -103,11 +109,12 @@ final class ImportConsents implements AuthorizingAction, DryRunSafe
                 $granted++;
             }
 
-            return BatchItemResult::created($index, (string) $version->getKey(), $reference, [
-                'granted' => $granted,
-                'skipped' => count($refs) - $granted,
-                'unknown' => $unknown,
-            ]);
+            $meta = ['granted' => $granted, 'skipped' => count($refs) - $granted, 'unknown' => $unknown];
+
+            // A repeat that changed nothing is `existing`, like every other import.
+            return $granted === 0 && $unknown === []
+                ? BatchItemResult::existing($index, (string) $version->getKey(), $reference, $meta)
+                : BatchItemResult::created($index, (string) $version->getKey(), $reference, $meta);
         });
     }
 

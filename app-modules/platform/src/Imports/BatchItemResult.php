@@ -27,9 +27,12 @@ final readonly class BatchItemResult
         return new self($index, 'created', $id, $reference, null, $meta);
     }
 
-    public static function existing(int $index, string $id, ?string $reference): self
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public static function existing(int $index, string $id, ?string $reference, array $meta = []): self
     {
-        return new self($index, 'existing', $id, $reference, null);
+        return new self($index, 'existing', $id, $reference, null, $meta);
     }
 
     public static function failed(int $index, ?string $reference, int $status, string $code, string $detail): self

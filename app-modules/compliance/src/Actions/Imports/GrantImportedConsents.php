@@ -6,6 +6,7 @@ namespace Konventix\Compliance\Actions\Imports;
 
 use BackedEnum;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -37,8 +38,9 @@ use Konventix\Platform\Models\Brand;
  *
  * DryRunSafe: it writes only consent rows, and `ConsentGranted` goes out
  * after commit, which a dry run's rollback discards. It deliberately runs
- * without a wrapping transaction (a failure halfway keeps the rows written,
- * a rerun picks up the rest); the API's own dry run wraps it in one.
+ * without one transaction around everything — each version is granted in its
+ * own transaction under the version's lock, so a failure keeps the versions
+ * already done and a rerun picks up the rest; the API's own dry run wraps it.
  *
  * Every read and write runs inside `BrandContext::withBrand()`: `Consent` is
  * brand-scoped, so both the "already on record" query and the `brand_id`
@@ -70,20 +72,29 @@ final class GrantImportedConsents implements AuthorizingAction, DryRunSafe
         $report = ['members' => count($members), 'granted' => 0, 'skipped' => 0, 'versions' => []];
 
         foreach ($versions as $version) {
-            $onRecord = $this->onRecord($version, $members);
-            $granted = 0;
+            // One transaction per version, holding the version's row lock:
+            // the same lock ImportConsents takes, so the "on record" read and
+            // the writes cannot interleave with another grant.
+            [$onRecord, $granted] = DB::transaction(function () use ($version, $members, $dryRun, $grantConsent, $grantedAt, $capture): array {
+                PolicyVersion::withoutBrandScope()->whereKey($version->getKey())->lockForUpdate()->first();
 
-            foreach ($members as $subjectId) {
-                if (isset($onRecord[$subjectId])) {
-                    continue;
+                $onRecord = $this->onRecord($version, $members);
+                $granted = 0;
+
+                foreach ($members as $subjectId) {
+                    if (isset($onRecord[$subjectId])) {
+                        continue;
+                    }
+
+                    if (! $dryRun) {
+                        $grantConsent($subjectId, $version, $capture, $grantedAt);
+                    }
+
+                    $granted++;
                 }
 
-                if (! $dryRun) {
-                    $grantConsent($subjectId, $version, $capture, $grantedAt);
-                }
-
-                $granted++;
-            }
+                return [$onRecord, $granted];
+            });
 
             $report['granted'] += $granted;
             $report['skipped'] += count($onRecord);

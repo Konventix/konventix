@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Testing\TestResponse;
 use Konventix\Compliance\Actions\DraftReferencedPolicyVersion;
+use Konventix\Compliance\Actions\Imports\ImportConsents;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsentCounts;
+use Konventix\Identity\Actions\Imports\ImportAccount;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
@@ -73,6 +75,45 @@ it('judges the current version at the real import time, not at the consent date'
 
     $row = Consent::withoutGlobalScopes()->sole();
     expect($row->granted_at->year)->toBe(2001)->and($row->created_at->year)->toBe((int) now()->year);
+});
+
+it('takes the version row lock before reading what is on record', function (): void {
+    [, $secret] = consentImportFixture();
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = strtolower($query->sql);
+    });
+
+    importConsents($this, $secret, [consentItem(['accounts' => ['user:1']])])->assertOk();
+
+    $lock = collect($queries)->search(fn (string $sql): bool => str_contains($sql, 'from "policy_versions"') && str_contains($sql, 'for update'));
+    $read = collect($queries)->search(fn (string $sql): bool => str_contains($sql, 'from "consents"') && str_contains($sql, 'policy_version_id'));
+    expect($lock)->not->toBeFalse()->and($read)->not->toBeFalse()->and($lock)->toBeLessThan($read);
+});
+
+it('locks the version in grant-imported too', function (): void {
+    [, $secret] = consentImportFixture();
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = strtolower($query->sql);
+    });
+
+    $this->postJson(apiUrl('brands/sxlan/consents:grant-imported'), ['grantedAt' => '2026-09-22T18:00:00Z'], apiHeaders($secret))->assertOk();
+
+    expect(collect($queries)->contains(fn (string $sql): bool => str_contains($sql, 'from "policy_versions"') && str_contains($sql, 'for update')))->toBeTrue();
+});
+
+it('refuses a future joinedBy and reports a fully repeated item as existing', function (): void {
+    [, $secret] = consentImportFixture();
+    $this->postJson(apiUrl('brands/sxlan/consents:grant-imported'), ['grantedAt' => '2026-09-22T18:00:00Z', 'joinedBy' => now()->addDay()->toIso8601String()], apiHeaders($secret))->assertStatus(422);
+
+    importConsents($this, $secret, [consentItem(['accounts' => ['user:1']])])->assertJsonPath('data.0.status', 'created');
+    importConsents($this, $secret, [consentItem(['accounts' => ['user:1']])])
+        ->assertJsonPath('data.0.status', 'existing')->assertJsonPath('data.0.meta.skipped', 1);
+});
+
+it('keeps the account entity type in step with Identity', function (): void {
+    expect(ImportConsents::ACCOUNT_ENTITY)->toBe(ImportAccount::ENTITY);
 });
 
 it('a repeat and a duplicate account in one batch grant nothing twice', function (): void {
