@@ -47,10 +47,9 @@
 */
 
 @theme inline {
-    --font-sans:
-        Instrument Sans, ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+    /* Fonts by role (ADR-0074): a theme sets --body-font / --heading-font. */
+    --font-sans: var(--body-font);
+    --font-heading: var(--heading-font);
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -225,6 +224,16 @@
         0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
     --overlays-shadow-menu:
         0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+
+    /*
+      Fonts (ADR-0074). The body stack is ThemeStylesheet::DEFAULT_FONT_STACK;
+      headings follow the body until a theme names a heading font.
+    */
+    --body-font:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --heading-font: var(--body-font);
 }
 
 .dark {
@@ -324,22 +333,17 @@
     }
 }
 
-@layer utilities {
-    body,
-    html {
-        --font-sans:
-            'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
-            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-            'Noto Color Emoji';
-    }
-}
-
 @layer base {
     * {
         @apply border-border outline-ring/50;
     }
     body {
         @apply bg-surface text-text;
+    }
+
+    /* Headings wear the theme's heading font (ADR-0074) — by default the body font. */
+    :where(h1, h2, h3, h4, h5, h6) {
+        font-family: var(--heading-font);
     }
 }
 

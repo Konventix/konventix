@@ -42,6 +42,7 @@ import {
     Ticket,
     Timer,
     Trophy,
+    Type,
     Users,
     UsersRound,
 } from '@lucide/vue';
@@ -104,6 +105,7 @@ const iconMap: Record<string, Component> = {
     ticket: Ticket,
     timer: Timer,
     trophy: Trophy,
+    type: Type,
     users: Users,
     'users-round': UsersRound,
 };

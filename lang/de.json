@@ -359,5 +359,18 @@
     "Body text sample: the quick brown fox jumps over the lazy dog.": "Beispieltext: Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.",
     "Input field": "Eingabefeld",
     "Dialog sample": "Beispieldialog",
-    "Dialogs, menus and tooltips use the overlay shape.": "Dialoge, Menüs und Tooltips nutzen die Overlay-Form."
+    "Dialogs, menus and tooltips use the overlay shape.": "Dialoge, Menüs und Tooltips nutzen die Overlay-Form.",
+    "WOFF2 files a theme can name as its heading or body font. Konventix serves them itself; whether a font may be used here is a question of its licence.": "WOFF2-Dateien, die ein Design als Überschriften- oder Textschrift nennen kann. Konventix liefert sie selbst aus; ob eine Schrift hier verwendet werden darf, ist eine Frage ihrer Lizenz.",
+    "Upload a font": "Schrift hochladen",
+    "Font file (WOFF2)": "Schriftdatei (WOFF2)",
+    "Font family": "Schriftfamilie",
+    "The name themes use. Several files of one family — regular, bold, italic — share it.": "Der Name, den Designs verwenden. Mehrere Dateien einer Familie — normal, fett, kursiv — teilen ihn.",
+    "Weights": "Schriftstärken",
+    "Styles": "Schnitte",
+    "Italic": "Kursiv",
+    "Uploading…": "Wird hochgeladen…",
+    "No fonts yet.": "Noch keine Schriften.",
+    "Used by a theme": "Von einem Design genutzt",
+    "Edit font": "Schrift bearbeiten",
+    "Delete the font :name?": "Die Schrift :name löschen?"
 }

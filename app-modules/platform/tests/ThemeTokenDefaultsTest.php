@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Konventix\Platform\Theming\ShapeCatalog;
+use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**
  * resources/css/app.css states the shape defaults as CSS (ADR-0074), and
@@ -80,4 +81,17 @@ it('keeps the preview light pane a dark-variant island', function (): void {
     $vue = (string) file_get_contents(resource_path('js/components/admin/theme/ThemePreview.vue'));
 
     expect($vue)->toContain("pane.scheme === 'dark' ? 'dark' : 'scheme-light'");
+});
+
+it('gives headings and body their own font tokens, the platform font by default', function (): void {
+    $css = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(resource_path('css/app.css')));
+
+    // Derivation: the body stack is the one `font-sans` resolved to before,
+    // and headings follow the body until a theme names a heading font.
+    expect($css)->toContain('--font-sans: var(--body-font);')
+        ->toContain('--font-heading: var(--heading-font);')
+        ->toContain('--body-font: '.ThemeStylesheet::DEFAULT_FONT_STACK.';')
+        ->toContain('--heading-font: var(--body-font);')
+        ->toContain(':where(h1, h2, h3, h4, h5, h6) { font-family: var(--heading-font); }')
+        ->not->toContain('--font-sans: Instrument Sans');
 });

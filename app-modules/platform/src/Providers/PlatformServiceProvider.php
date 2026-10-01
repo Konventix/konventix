@@ -522,6 +522,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 permission: Permission::ManageFooterLinks->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
+            new NavigationItem(
+                module: 'platform',
+                label: 'Fonts',
+                url: '/admin/theme-fonts',
+                icon: 'type',
+                order: 18,
+                permission: Permission::ManageThemeCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
             // The brand shell's own navigation. Registered here so the
             // topbar has a source rather than a hardcoded array; other
             // modules add their brand-facing entries the same way.
