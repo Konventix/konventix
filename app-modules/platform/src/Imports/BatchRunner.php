@@ -27,7 +27,7 @@ final class BatchRunner
      * clock) wrap each item's transaction, so the item's after-commit work
      * still runs inside them.
      *
-     * @param  list<array<string, mixed>>  $items
+     * @param  array<int|string, mixed>  $items  a JSON object arrives string-keyed, and an item may not be an object
      * @param  callable(array<string, mixed>, int): BatchItemResult  $handle
      * @param  (callable(array<string, mixed>): ?CarbonInterface)|null  $occurredAt
      * @return list<BatchItemResult>
