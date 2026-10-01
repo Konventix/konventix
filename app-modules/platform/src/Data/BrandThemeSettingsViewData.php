@@ -14,10 +14,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * What the brand theme settings dialog shows (D-THM-06): the current
  * default and offered themes, the catalogue to offer from (compiled themes
- * only), and how many stored member choices a reset would remove. Read
- * with `withoutBrandScope()` because the console runs on the admin host,
- * where BrandScope reads nothing (ADR-0029); a brand user's console scope
- * still narrows it to their brand.
+ * only), and how many stored member choices a reset would remove. Choices
+ * are read with `withoutBrandScope()` because the console runs on the admin
+ * host, where BrandScope reads nothing (ADR-0029), and then narrowed
+ * explicitly with `forBrand()` to the brand being edited — the explicit
+ * filter is what makes the count this brand's, not the console scope.
  */
 #[TypeScript]
 final class BrandThemeSettingsViewData extends Data

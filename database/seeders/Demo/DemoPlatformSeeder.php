@@ -92,9 +92,15 @@ final class DemoPlatformSeeder
             return;
         }
 
+        // Keep the brand's current default (an operator may have set one);
+        // the action reads a null as the brand theme.
+        $offered = [...$lan->offeredThemeIds(), (string) $retro->getKey()];
+        $default = $lan->default_theme_id;
+        $brandThemeId = Theme::query()->brandThemeOf((string) $lan->getKey())->value('id');
+
         $this->updateThemeSettings->handle($lan, new BrandThemeSettingsData(
-            defaultThemeId: null,
-            offeredThemeIds: [...$lan->offeredThemeIds(), (string) $retro->getKey()],
+            defaultThemeId: $default === $brandThemeId || ! in_array($default, $offered, true) ? null : $default,
+            offeredThemeIds: $offered,
         ));
     }
 

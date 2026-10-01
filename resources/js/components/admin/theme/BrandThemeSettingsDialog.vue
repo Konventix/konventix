@@ -34,11 +34,26 @@ const BRAND_THEME = '';
 
 const open = ref(false);
 
+/**
+ * The stored default as the form holds it: the brand theme is `null`, and so
+ * is any id the picker cannot show (no longer offered), so the form is not
+ * dirty at the start and never submits a stale id.
+ */
+function formDefault(): string | null {
+    const id = props.settings.defaultThemeId;
+
+    return id !== null &&
+        id !== props.settings.brandThemeId &&
+        props.settings.offeredThemeIds.includes(id)
+        ? id
+        : null;
+}
+
 const form = useForm<{
     defaultThemeId: string | null;
     offeredThemeIds: string[];
 }>({
-    defaultThemeId: props.settings.defaultThemeId,
+    defaultThemeId: formDefault(),
     offeredThemeIds: [...props.settings.offeredThemeIds],
 });
 
@@ -90,7 +105,7 @@ function submit(): void {
         preserveScroll: true,
         onSuccess: () => {
             form.defaults({
-                defaultThemeId: props.settings.defaultThemeId,
+                defaultThemeId: formDefault(),
                 offeredThemeIds: [...props.settings.offeredThemeIds],
             });
             form.reset();

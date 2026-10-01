@@ -46,15 +46,22 @@ it('offers catalogue themes and makes one the default', function (): void {
 
 it('makes the brand theme the default when none is named', function (): void {
     [, $admin, $brand] = operatorWithThemeAdmin();
+    $retro = themeCompiledCatalogue('Retro 90s');
+    $brand->forceFill(['default_theme_id' => $retro->getKey(), 'offered_theme_ids' => [$retro->getKey()]])->save();
 
     $this->actingAs($admin)
         ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/settings", [
             'defaultThemeId' => null,
             'offeredThemeIds' => [],
         ])
-        ->assertSessionHasNoErrors();
+        ->assertSessionHasNoErrors()
+        ->assertRedirect("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme");
 
-    expect($brand->refresh()->default_theme_id)->toBe(Theme::query()->brandThemeOf((string) $brand->getKey())->value('id'));
+    $brandThemeId = Theme::query()->brandThemeOf((string) $brand->getKey())->value('id');
+
+    expect($brandThemeId)->not->toBeNull()
+        ->and($brand->refresh()->default_theme_id)->toBe($brandThemeId)
+        ->and($brand->offeredThemeIds())->toBe([]);
 });
 
 it('refuses a default that is neither the brand theme nor offered', function (): void {
@@ -134,6 +141,8 @@ it('hands the editor the settings with the number of stored choices', function (
 });
 
 it('answers 404 to a brand console user for another brand, and serves their own', function (): void {
+    Event::fake([BrandThemeChoicesReset::class]);
+
     [, , $brand] = operatorWithThemeAdmin();
     $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'theme-settings-other']);
     $user = brandConsoleUser($brand, ['platform.access-admin', 'platform.manage-brand-theme']);
@@ -150,4 +159,17 @@ it('answers 404 to a brand console user for another brand, and serves their own'
         ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/settings", ['defaultThemeId' => null, 'offeredThemeIds' => []])
         ->assertSessionHasNoErrors()
         ->assertRedirect();
+
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    themeChoiceFor($brand, (string) Str::ulid(), $retro);
+
+    $this->actingAs($user)
+        ->post("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/reset-choices")
+        ->assertRedirect("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme");
+
+    expect(UserThemeChoice::withoutBrandScope()->forBrand((string) $brand->getKey())->count())->toBe(0)
+        ->and($brand->refresh()->theme_generation)->toBe(2);
+
+    Event::assertDispatched(BrandThemeChoicesReset::class, fn (BrandThemeChoicesReset $event): bool => $event->removedChoices === 1
+        && $event->actorUserId === (string) $user->getKey());
 });
