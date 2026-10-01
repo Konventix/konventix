@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Data\PolicyData;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Creates a policy — the stable slug and name that versions publish under.
@@ -26,8 +30,13 @@ use Konventix\Compliance\Models\Policy;
  * creating an empty draft as a side effect would put a blank legal document
  * one publish-click away.
  */
-final class CreatePolicy
+final class CreatePolicy implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicies;
+    }
+
     public function __invoke(?string $brandId, PolicyData $data): Policy
     {
         return DB::transaction(function () use ($brandId, $data): Policy {

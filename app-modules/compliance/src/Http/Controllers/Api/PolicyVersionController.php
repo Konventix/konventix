@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Compliance\Http\Controllers\Api;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use Konventix\Compliance\Actions\DraftPolicyVersion;
+use Konventix\Compliance\Actions\DraftReferencedPolicyVersion;
+use Konventix\Compliance\Actions\PublishPolicyVersion;
+use Konventix\Compliance\Data\PolicyVersionData;
+use Konventix\Compliance\Enums\PolicyVersionState;
+use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
+use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
+use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\ActionDispatcher;
+
+final class PolicyVersionController
+{
+    use LocatesPolicies;
+
+    /**
+     * Drafts a Markdown version (never published here). With a `reference` a
+     * repeat answers the version already registered under it: 201 when new,
+     * 200 on a repeat. A label the policy already has is a 422 on `version`.
+     */
+    public function store(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->policy($request, $policy);
+
+        $request->validate([
+            'contentMarkdown' => ['required', 'string', 'max:100000'],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'source' => ['nullable', 'string', 'max:64'],
+        ]);
+        $data = PolicyVersionData::validateAndCreate([...$request->all(), 'content' => $request->input('contentMarkdown')]);
+        $reference = $request->input('reference');
+
+        try {
+            [$version, $created] = $reference === null || $reference === ''
+                ? [$dispatcher->dispatch(DraftPolicyVersion::class, $model, $data), true]
+                : $dispatcher->dispatch(DraftReferencedPolicyVersion::class, $model, $data, (string) ($request->input('source') ?: 'api'), (string) $reference);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['version' => $e->getMessage()]);
+        } catch (UniqueConstraintViolationException) {
+            abort(409, 'A version with this label was created concurrently; retry.');
+        }
+
+        return response()->json(['data' => self::map($version)], $created ? 201 : 200);
+    }
+
+    /**
+     * Publishes a draft: supersedes the policy's previous published version.
+     * Repeating it on an already published version answers 200 untouched;
+     * a superseded one cannot come back this way (409).
+     */
+    public function publish(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->policy($request, $policy);
+        $row = PolicyVersion::withoutBrandScope()->where('policy_id', $model->getKey())->whereKey($version)->firstOrFail();
+
+        $validated = $request->validate(['effectiveAt' => [$row->effective_at === null ? 'required' : 'nullable', 'date']]);
+
+        if ($row->state !== PolicyVersionState::Draft) {
+            if (! $dispatcher->can(PublishPolicyVersion::class, $row)) {
+                throw new AuthorizationException;
+            }
+
+            abort_if($row->state === PolicyVersionState::Superseded, 409, 'A superseded version cannot be published again; draft a new one.');
+
+            return response()->json(['data' => self::map($row)]);
+        }
+
+        $effectiveAt = $validated['effectiveAt'] ?? null;
+
+        try {
+            $published = $dispatcher->dispatch(PublishPolicyVersion::class, $row, $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc());
+        } catch (PolicyVersionNeedsEffectiveDateException $e) {
+            throw ValidationException::withMessages(['effectiveAt' => $e->getMessage()]);
+        }
+
+        return response()->json(['data' => self::map($published)]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function map(PolicyVersion $version): array
+    {
+        return [
+            'id' => (string) $version->getKey(),
+            'policyId' => (string) $version->policy_id,
+            'version' => $version->version,
+            'state' => $version->state->value,
+            'requiresConsent' => $version->requires_consent,
+            'lawfulBasis' => $version->lawful_basis->value,
+            'effectiveAt' => $version->effective_at?->toIso8601String(),
+            'publishedAt' => $version->published_at?->toIso8601String(),
+        ];
+    }
+}

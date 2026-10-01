@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Compliance\Data\PolicyData;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Renames a policy, or moves it to another slug.
@@ -21,8 +25,13 @@ use Konventix\Compliance\Models\PolicyVersion;
  * stay reachable. The display name stays editable — a typo in a heading is
  * not a broken reference.
  */
-final class UpdatePolicy
+final class UpdatePolicy implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicies;
+    }
+
     public function __invoke(Policy $policy, PolicyData $data): Policy
     {
         return DB::transaction(function () use ($policy, $data): Policy {

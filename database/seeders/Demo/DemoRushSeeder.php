@@ -24,6 +24,8 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\UpdateBrandFeatures;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Enums\ConfirmationGate;
@@ -76,9 +78,7 @@ final class DemoRushSeeder
     public function __construct(
         private readonly UpdateBrandFeatures $updateFeatures,
         private readonly SaveProduct $saveProduct,
-        private readonly CreatePolicy $createPolicy,
-        private readonly DraftPolicyVersion $draftVersion,
-        private readonly PublishPolicyVersion $publishVersion,
+        private readonly ActionDispatcher $dispatcher,
         private readonly GrantConsent $grantConsent,
     ) {}
 
@@ -238,7 +238,7 @@ final class DemoRushSeeder
         if ($policy === null) {
             /** @var Brand $brand */
             $brand = Brand::query()->where('slug', self::BRAND_SLUG)->firstOrFail();
-            $policy = ($this->createPolicy)($brand->getKey(), new PolicyData(name: 'Rush Terms', slug: 'rush-terms'));
+            $policy = $this->system()->dispatch(CreatePolicy::class, $brand->getKey(), new PolicyData(name: 'Rush Terms', slug: 'rush-terms'));
         }
 
         $version = PolicyVersion::query()
@@ -250,14 +250,14 @@ final class DemoRushSeeder
             return $version;
         }
 
-        $version = ($this->draftVersion)($policy, new PolicyVersionData(
+        $version = $this->system()->dispatch(DraftPolicyVersion::class, $policy, new PolicyVersionData(
             version: 'v1.0',
             content: "Rush Terms\n\nArrive, queue, buy a ticket. That's it.",
             requiresConsent: true,
             lawfulBasis: 'consent',
         ));
 
-        return ($this->publishVersion)($version, now()->subDay());
+        return $this->system()->dispatch(PublishPolicyVersion::class, $version, now()->subDay());
     }
 
     /**
@@ -305,5 +305,10 @@ final class DemoRushSeeder
 
             ($this->grantConsent)($user->getKey(), $policyVersion, 'registration_form');
         }
+    }
+
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('seed:demo-rush'));
     }
 }

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Events\PolicyPublished;
 use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Publishes a PolicyVersion and supersedes whichever version of the same
@@ -30,8 +34,13 @@ use Konventix\Compliance\Models\PolicyVersion;
  * published versions of the same policy standing, and a scoped relation load
  * would read a null policy (.ai/rules).
  */
-final class PublishPolicyVersion
+final class PublishPolicyVersion implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishPolicy;
+    }
+
     public function __invoke(PolicyVersion $version, ?CarbonInterface $effectiveAt = null): PolicyVersion
     {
         // Normalised to UTC because `policy_versions.effective_at` is a

@@ -27,6 +27,8 @@ use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Models\RetentionRule;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Models\Registration;
 
@@ -56,9 +58,7 @@ use Konventix\Registration\Models\Registration;
 final class DemoComplianceSeeder
 {
     public function __construct(
-        private readonly CreatePolicy $createPolicy,
-        private readonly DraftPolicyVersion $draftVersion,
-        private readonly PublishPolicyVersion $publishVersion,
+        private readonly ActionDispatcher $dispatcher,
         private readonly GrantConsent $grantConsent,
         private readonly OpenSubjectRequest $openRequest,
         private readonly RefuseSubjectRequest $refuseRequest,
@@ -88,7 +88,7 @@ final class DemoComplianceSeeder
     private function seedPolicy(Brand $brand, string $slug, string $name, bool $requiresConsent): Policy
     {
         $policy = Policy::query()->firstWhere('slug', $slug)
-            ?? ($this->createPolicy)($brand->getKey(), new PolicyData(name: $name, slug: $slug));
+            ?? $this->system()->dispatch(CreatePolicy::class, $brand->getKey(), new PolicyData(name: $name, slug: $slug));
 
         $hasVersion = PolicyVersion::query()->where('policy_id', $policy->getKey())->exists();
 
@@ -96,14 +96,14 @@ final class DemoComplianceSeeder
             return $policy;
         }
 
-        $version = ($this->draftVersion)($policy, new PolicyVersionData(
+        $version = $this->system()->dispatch(DraftPolicyVersion::class, $policy, new PolicyVersionData(
             version: 'v1.0',
             content: $this->body($name),
             requiresConsent: $requiresConsent,
             lawfulBasis: 'consent',
         ));
 
-        ($this->publishVersion)($version, now()->subMonths(6));
+        $this->system()->dispatch(PublishPolicyVersion::class, $version, now()->subMonths(6));
 
         return $policy;
     }
@@ -122,14 +122,14 @@ final class DemoComplianceSeeder
             return $existing;
         }
 
-        $version = ($this->draftVersion)($terms, new PolicyVersionData(
+        $version = $this->system()->dispatch(DraftPolicyVersion::class, $terms, new PolicyVersionData(
             version: 'v2.0',
             content: $this->body($terms->name).PHP_EOL.PHP_EOL.'Section 7 (house rules) was clarified in this revision.',
             requiresConsent: true,
             lawfulBasis: 'consent',
         ));
 
-        return ($this->publishVersion)($version, now()->subMonth());
+        return $this->system()->dispatch(PublishPolicyVersion::class, $version, now()->subMonth());
     }
 
     /**
@@ -284,5 +284,10 @@ final class DemoComplianceSeeder
     private function body(string $name): string
     {
         return $name."\n\n".fake()->text(600);
+    }
+
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('seed:demo-compliance'));
     }
 }
