@@ -377,5 +377,7 @@
     "Body font": "Textschrift",
     "Platform font": "Plattform-Schrift",
     "The font list is empty. Fonts are uploaded under Fonts in the console.": "Die Schriftliste ist leer. Schriften werden in der Konsole unter Schriften hochgeladen.",
-    "A font that cannot be loaded falls back to the platform font.": "Eine Schrift, die nicht geladen werden kann, fällt auf die Plattform-Schrift zurück."
+    "A font that cannot be loaded falls back to the platform font.": "Eine Schrift, die nicht geladen werden kann, fällt auf die Plattform-Schrift zurück.",
+    "Tick only what this file contains. A static file holds one weight; a variable font may hold a range.": "Hake nur an, was diese Datei enthält. Eine statische Datei enthält eine Schriftstärke, eine variable Schrift kann einen Bereich enthalten.",
+    "Tick italic only for an italic file; otherwise browsers stop slanting the text themselves.": "Hake Kursiv nur bei einer kursiven Datei an, sonst neigen Browser den Text nicht mehr selbst."
 }

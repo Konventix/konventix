@@ -94,4 +94,8 @@ it('gives headings and body their own font tokens, the platform font by default'
         ->toContain('--heading-font: var(--body-font);')
         ->toContain(':where(h1, h2, h3, h4, h5, h6) { font-family: var(--heading-font); }')
         ->not->toContain('--font-sans: Instrument Sans');
+
+    // The browser mirror (themeFonts.ts) carries the same stack.
+    expect((string) file_get_contents(resource_path('js/lib/themeFonts.ts')))
+        ->toContain('"'.ThemeStylesheet::DEFAULT_FONT_STACK.'"');
 });

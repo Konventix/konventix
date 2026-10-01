@@ -78,6 +78,13 @@ function errorFor(field: string): string | undefined {
 
         <fieldset class="grid gap-2">
             <legend class="text-sm font-medium">{{ $t('Weights') }}</legend>
+            <p class="text-xs text-text-muted">
+                {{
+                    $t(
+                        'Tick only what this file contains. A static file holds one weight; a variable font may hold a range.',
+                    )
+                }}
+            </p>
             <div class="flex flex-wrap gap-3">
                 <label
                     v-for="weight in weightOptions"
@@ -103,6 +110,13 @@ function errorFor(field: string): string | undefined {
 
         <fieldset class="grid gap-2">
             <legend class="text-sm font-medium">{{ $t('Styles') }}</legend>
+            <p class="text-xs text-text-muted">
+                {{
+                    $t(
+                        'Tick italic only for an italic file; otherwise browsers stop slanting the text themselves.',
+                    )
+                }}
+            </p>
             <div class="flex flex-wrap gap-3">
                 <label
                     v-for="style in styleOptions"
