@@ -148,16 +148,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -246,16 +236,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -526,16 +506,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -909,16 +879,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -1060,16 +1020,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -1436,16 +1386,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -1599,16 +1539,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -2278,16 +2208,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -3473,16 +3393,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -3814,16 +3724,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -4083,16 +3983,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -4179,14 +4069,11 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success."
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
+                        "description": "Success.",
                         "content": {
-                            "application/problem+json": {
+                            "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Problem"
+                                    "type": "object"
                                 }
                             }
                         }
@@ -4492,16 +4379,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -5615,16 +5492,6 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Problem: `invalid_token`.",
                         "content": {
@@ -5672,14 +5539,11 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success."
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
+                        "description": "Success.",
                         "content": {
-                            "application/problem+json": {
+                            "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Problem"
+                                    "type": "object"
                                 }
                             }
                         }
@@ -5761,16 +5625,6 @@
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Problem: `dry_run_unsupported`.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
                                 }
                             }
                         }
@@ -6534,27 +6388,35 @@
                                 "type": "integer"
                             },
                             "code": {
-                                "type": "string",
-                                "enum": [
-                                    "api_disabled",
-                                    "dry_run_unsupported",
-                                    "external_reference_conflict",
-                                    "forbidden",
-                                    "gross_mismatch",
-                                    "http_409",
-                                    "http_422",
-                                    "idempotency_key_in_flight",
-                                    "idempotency_key_reused",
-                                    "in_use",
-                                    "internal_error",
-                                    "invalid_token",
-                                    "not_acceptable",
-                                    "not_found",
-                                    "quota_exhausted",
-                                    "rate_limited",
-                                    "registration_already_settled",
-                                    "registration_not_imported",
-                                    "validation_failed"
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "api_disabled",
+                                            "dry_run_unsupported",
+                                            "external_reference_conflict",
+                                            "forbidden",
+                                            "gross_mismatch",
+                                            "http_409",
+                                            "http_422",
+                                            "idempotency_key_in_flight",
+                                            "idempotency_key_reused",
+                                            "in_use",
+                                            "internal_error",
+                                            "invalid_token",
+                                            "not_acceptable",
+                                            "not_found",
+                                            "quota_exhausted",
+                                            "rate_limited",
+                                            "registration_already_settled",
+                                            "registration_not_imported",
+                                            "validation_failed"
+                                        ]
+                                    },
+                                    {
+                                        "type": "string",
+                                        "pattern": "^http_\\d{3}$"
+                                    }
                                 ]
                             },
                             "detail": {
@@ -7073,27 +6935,35 @@
                         "type": "string"
                     },
                     "code": {
-                        "type": "string",
-                        "enum": [
-                            "api_disabled",
-                            "dry_run_unsupported",
-                            "external_reference_conflict",
-                            "forbidden",
-                            "gross_mismatch",
-                            "http_409",
-                            "http_422",
-                            "idempotency_key_in_flight",
-                            "idempotency_key_reused",
-                            "in_use",
-                            "internal_error",
-                            "invalid_token",
-                            "not_acceptable",
-                            "not_found",
-                            "quota_exhausted",
-                            "rate_limited",
-                            "registration_already_settled",
-                            "registration_not_imported",
-                            "validation_failed"
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "api_disabled",
+                                    "dry_run_unsupported",
+                                    "external_reference_conflict",
+                                    "forbidden",
+                                    "gross_mismatch",
+                                    "http_409",
+                                    "http_422",
+                                    "idempotency_key_in_flight",
+                                    "idempotency_key_reused",
+                                    "in_use",
+                                    "internal_error",
+                                    "invalid_token",
+                                    "not_acceptable",
+                                    "not_found",
+                                    "quota_exhausted",
+                                    "rate_limited",
+                                    "registration_already_settled",
+                                    "registration_not_imported",
+                                    "validation_failed"
+                                ]
+                            },
+                            {
+                                "type": "string",
+                                "pattern": "^http_\\d{3}$"
+                            }
                         ]
                     },
                     "errors": {

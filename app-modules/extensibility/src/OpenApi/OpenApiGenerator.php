@@ -247,7 +247,8 @@ final class OpenApiGenerator
         if ($endpoint->noContent) {
             $responses['204'] = ['description' => 'No content.'];
         } elseif ($returns === null) {
-            $responses['200'] = ['description' => 'Success.'];
+            // JSON the controller does not build as an envelope (a stored document, the description itself).
+            $responses['200'] = ['description' => 'Success.', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]];
         } else {
             $responses[(string) $returns->status] = [
                 'description' => $returns->status === 201 ? 'Created.' : 'Success.',
@@ -261,7 +262,7 @@ final class OpenApiGenerator
             array_push($codes, 'idempotency_key_in_flight', 'idempotency_key_reused');
         }
 
-        if (! $dryRunSafe) {
+        if (! $dryRunSafe && $method !== 'get') {
             $codes[] = 'dry_run_unsupported';
         }
 
@@ -407,7 +408,7 @@ final class OpenApiGenerator
                     'required' => ['status', 'code', 'detail'],
                     'properties' => [
                         'status' => ['type' => 'integer'],
-                        'code' => ['type' => 'string', 'enum' => array_keys(self::PROBLEMS)],
+                        'code' => $this->codeSchema(),
                         'detail' => ['type' => 'string'],
                     ],
                 ],
@@ -417,13 +418,24 @@ final class OpenApiGenerator
     }
 
     /**
+     * The known codes, but open: a masked or framework error carries
+     * `http_<status>` for any status, and new codes must not break clients.
+     *
      * @return array<string, mixed>
      */
-    private function problem(): array
+    private function codeSchema(): array
     {
         $codes = array_keys(self::PROBLEMS);
         sort($codes, SORT_STRING);
 
+        return ['anyOf' => [['type' => 'string', 'enum' => $codes], ['type' => 'string', 'pattern' => '^http_\\d{3}$']]];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function problem(): array
+    {
         return [
             'type' => 'object',
             'description' => 'RFC 9457 problem details with a machine-readable `code`.',
@@ -433,7 +445,7 @@ final class OpenApiGenerator
                 'title' => ['type' => 'string'],
                 'status' => ['type' => 'integer'],
                 'detail' => ['type' => 'string'],
-                'code' => ['type' => 'string', 'enum' => $codes],
+                'code' => $this->codeSchema(),
                 'errors' => ['type' => 'object', 'description' => 'Validation messages by field.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
             ],
         ];

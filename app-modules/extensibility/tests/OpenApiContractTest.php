@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Data\Imports\ImportOrderData;
 use Konventix\Extensibility\OpenApi\DataSchemaBuilder;
@@ -38,10 +39,22 @@ it('matches the committed openapi.json', function (): void {
     $this->artisan('api:openapi', ['--check' => true])->assertSuccessful();
 });
 
-it('is byte-stable across runs', function (): void {
-    $generator = app(OpenApiGenerator::class);
+it('is byte-stable whatever order the routes were registered in', function (): void {
+    $original = Route::getRoutes();
+    $json = app(OpenApiGenerator::class)->toJson();
 
-    expect(json_encode($generator->generate()))->toBe(json_encode(app(OpenApiGenerator::class)->generate()));
+    $reversed = new RouteCollection;
+    foreach (array_reverse($original->getRoutes()) as $route) {
+        $reversed->add($route);
+    }
+
+    Route::setRoutes($reversed);
+
+    try {
+        expect(app(OpenApiGenerator::class)->toJson())->toBe($json);
+    } finally {
+        Route::setRoutes($original);
+    }
 });
 
 it('describes a Data payload with nullable, enum and nested types', function (): void {
@@ -103,4 +116,20 @@ it('serves the committed document behind the token stack', function (): void {
     $response = $this->getJson(apiUrl('openapi.json'), apiHeaders($secret))->assertOk();
 
     expect($response->getContent())->toBe(file_get_contents(base_path('docs/api/openapi.json')));
+});
+
+it('keeps problem codes open and offers no dry run on a GET', function (): void {
+    $document = app(OpenApiGenerator::class)->generate();
+
+    expect($document['components']['schemas']['Problem']['properties']['code']['anyOf'])->toHaveCount(2)
+        ->and($document['components']['schemas']['BatchItemResult']['properties']['problem']['properties']['code']['anyOf'][1]['pattern'])->toBe('^http_\d{3}$')
+        ->and($document['paths']['/brands']['get']['responses']['400'] ?? null)->toBeNull()
+        ->and($document['paths']['/me']['get']['responses'])->not->toHaveKey('400')
+        ->and($document['paths']['/brands/{brand}/plans/{plan}/document']['get']['responses']['200']['content'])->toHaveKey('application/json');
+});
+
+it('checks a real answer against its declared shape', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+
+    expectMatchesOpenApi($this->getJson(apiUrl('me'), apiHeaders($secret))->assertOk(), 'GET', '/me');
 });
