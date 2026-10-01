@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Http\Middleware;
+namespace Konventix\Platform\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;

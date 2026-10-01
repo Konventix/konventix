@@ -7,7 +7,7 @@ use Konventix\Admission\Http\Controllers\EntranceAdmissionCheckInController;
 use Konventix\Admission\Http\Controllers\EntranceController;
 use Konventix\Admission\Http\Controllers\EntranceSearchController;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
-use Konventix\Admission\Http\Middleware\NoStoreResponses;
+use Konventix\Platform\Http\Middleware\NoStoreResponses;
 
 /*
  * The entrance API (ADR-0033). Stateless and device-authenticated: no

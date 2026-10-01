@@ -411,6 +411,7 @@ it('calls an authorizing action only through the dispatcher or from another acti
 
 it('keeps /v1 controllers on the dispatcher', function (): void {
     $violations = [];
+    $inspected = 0;
 
     // The controllers mounted under /v1 are exactly those the v1 route files
     // import: resolve each `use ...\Http\Controllers\...;` to its source file.
@@ -422,6 +423,7 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
 
             foreach (glob(projectPath("app-modules/*/src/{$relative}")) ?: [] as $path) {
                 $source = (string) file_get_contents($path);
+                $inspected++;
 
                 foreach (['Gate::authorize', '->authorize(', '->handle('] as $needle) {
                     if (str_contains($source, $needle)) {
@@ -432,5 +434,7 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
         }
     }
 
-    expect($violations)->toBe([]);
+    // A style change to the route files must not turn this rule into a no-op.
+    expect($inspected)->toBeGreaterThan(0)
+        ->and($violations)->toBe([]);
 });

@@ -183,6 +183,12 @@ abstract class ModuleServiceProvider extends ServiceProvider
         // applies its own authentication, since there is no one scheme every
         // machine caller shares.
         $this->registerRouteDirectory('routes/api', ['api'], prefix: 'api');
+
+        // ADR-0073: the token API. Mounted under /v1 with the `api-v1` group,
+        // which Extensibility defines (host → operator → team, token, switch,
+        // scope, JSON). Platform names the group only; it never imports
+        // Extensibility. `routes/api/*.php` above does not glob into v1/.
+        $this->registerRouteDirectory('routes/api/v1', ['api-v1'], prefix: 'v1');
     }
 
     /**
