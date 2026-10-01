@@ -47,7 +47,12 @@ export default defineConfig({
         // scoped to /entrance: the rest of the app is online-only by design,
         // and precaching it would ship megabytes of admin UI to a door tablet.
         VitePWA({
-            registerType: 'autoUpdate',
+            // Prompt mode (patch 0.15.1): a new worker waits instead of
+            // taking over silently, and the door shows "New version
+            // available" (lib/useAppUpdate.ts). The generated worker then
+            // listens for `{type: 'SKIP_WAITING'}` and has no skipWaiting on
+            // install; cleanupOutdatedCaches stays on.
+            registerType: 'prompt',
             injectRegister: null,
             filename: 'entrance-sw.js',
             manifestFilename: 'entrance.webmanifest',
