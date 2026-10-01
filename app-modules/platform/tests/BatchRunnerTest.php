@@ -120,3 +120,28 @@ it('covers an item\'s after-commit work with the import context and the frozen t
         ->and(app(ImportContext::class)->active())->toBeFalse()
         ->and(Carbon::hasTestNow())->toBeFalse();
 });
+
+it('accepts string-keyed items and fails non-array ones without calling the handler', function (): void {
+    $called = [];
+
+    $results = app(BatchRunner::class)->run(
+        ['first' => ['reference' => 'a'], 'second' => 'oops', 'third' => ['reference' => 'c']],
+        function (array $item, int $index) use (&$called): BatchItemResult {
+            $called[] = $index;
+
+            return BatchItemResult::created($index, 'id', $item['reference']);
+        },
+    );
+
+    expect(array_map(fn (BatchItemResult $r) => $r->status, $results))->toBe(['created', 'failed', 'created'])
+        ->and($results[1]->problem['code'])->toBe('validation_failed')
+        ->and($results[1]->reference)->toBeNull()
+        ->and($called)->toBe([0, 2]);
+});
+
+it('masks the detail of a server-side HTTP exception unless debugging', function (): void {
+    config(['app.debug' => false]);
+    $results = app(BatchRunner::class)->run([[]], fn () => throw new HttpException(503, 'db host 10.0.0.5 down'));
+
+    expect($results[0]->problem)->toBe(['status' => 503, 'code' => 'http_503', 'detail' => 'Something went wrong.']);
+});

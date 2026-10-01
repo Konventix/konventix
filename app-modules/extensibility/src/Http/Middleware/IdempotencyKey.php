@@ -22,7 +22,8 @@ final class IdempotencyKey
     {
         $key = $request->header('Idempotency-Key');
 
-        if (! $request->isMethod('POST') || $key === null || $key === '') {
+        // A dry run's response is cached beyond the rollback, so it never takes part.
+        if (! $request->isMethod('POST') || $key === null || $key === '' || $request->boolean('dryRun')) {
             return $next($request);
         }
 

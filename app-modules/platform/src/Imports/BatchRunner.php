@@ -40,7 +40,13 @@ final class BatchRunner
 
         $results = [];
 
-        foreach ($items as $index => $item) {
+        foreach (array_values($items) as $index => $item) {
+            if (! is_array($item)) {
+                $results[] = BatchItemResult::failed($index, null, 422, 'validation_failed', 'Each item must be an object.');
+
+                continue;
+            }
+
             try {
                 $time = $occurredAt === null ? null : $occurredAt($item);
                 $transaction = fn (): BatchItemResult => DB::transaction(fn () => $handle($item, $index));
@@ -84,7 +90,7 @@ final class BatchRunner
             $e instanceof AuthorizationException => BatchItemResult::failed($index, $reference, 403, 'forbidden', 'Not allowed.'),
             $e instanceof ModelNotFoundException => BatchItemResult::failed($index, $reference, 404, 'not_found', 'A referenced entity does not exist.'),
             $e instanceof ExternalReferenceConflict => BatchItemResult::failed($index, $reference, 409, 'external_reference_conflict', $e->getMessage()),
-            $e instanceof HttpExceptionInterface => BatchItemResult::failed($index, $reference, $e->getStatusCode(), $this->problemCodeOf($e), $e->getMessage()),
+            $e instanceof HttpExceptionInterface => BatchItemResult::failed($index, $reference, $e->getStatusCode(), $this->problemCodeOf($e), $e->getStatusCode() >= 500 && ! config('app.debug') ? 'Something went wrong.' : $e->getMessage()),
             default => BatchItemResult::failed($index, $reference, 500, 'internal_error', config('app.debug') ? $e->getMessage() : 'Something went wrong.'),
         };
     }

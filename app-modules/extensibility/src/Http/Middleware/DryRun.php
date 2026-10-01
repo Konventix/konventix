@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * `?dryRun=true` runs a route that opted in (`->defaults('dryRunSafe', true)`)
@@ -31,6 +33,10 @@ final class DryRun
 
         try {
             $response = $next($request);
+        } catch (Throwable $e) {
+            // Rendered here so the error answer carries the header too.
+            report($e);
+            $response = app(ExceptionHandler::class)->render($request, $e);
         } finally {
             DB::rollBack();
         }

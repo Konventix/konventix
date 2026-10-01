@@ -14,7 +14,8 @@ final class ImportSummaryController
 {
     public function __invoke(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $since = CarbonImmutable::parse((string) $request->query('since', now()->subDay()->toIso8601String()))->utc();
+        $validated = $request->validate(['since' => ['sometimes', 'string', 'date']]);
+        $since = CarbonImmutable::parse($validated['since'] ?? now()->subDay()->toIso8601String())->utc();
 
         return response()->json(['data' => $dispatcher->dispatch(ReadImportSummary::class, $request->attributes->get('brand'), $since)]);
     }

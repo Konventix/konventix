@@ -64,3 +64,26 @@ it('leaves no rows and no external references after a dry-run batch', function (
     expect(Brand::query()->where('name', 'batch-dry')->exists())->toBeFalse()
         ->and(ExternalReference::query()->where('source', 'dry-source')->exists())->toBeFalse();
 });
+
+it('does not let a dry run answer the real run with the same idempotency key', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    Route::middleware('api-v1')->prefix('v1')->post('probe-idem', function () {
+        Brand::factory()->create(['name' => 'idem-real']);
+
+        return response()->json(['ok' => true], 201);
+    })->defaults('dryRunSafe', true);
+    $headers = [...apiHeaders($secret), 'Idempotency-Key' => 'dry-then-real'];
+
+    $this->postJson(apiUrl('probe-idem?dryRun=true'), [], $headers)->assertStatus(201);
+    $this->postJson(apiUrl('probe-idem'), [], $headers)->assertStatus(201)->assertHeaderMissing('Idempotent-Replayed');
+
+    expect(Brand::query()->where('name', 'idem-real')->exists())->toBeTrue();
+});
+
+it('marks an error answer of a dry run too', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    Route::middleware('api-v1')->prefix('v1')->post('probe-dry-fail', fn () => abort(409, 'no'))->defaults('dryRunSafe', true);
+
+    $this->postJson(apiUrl('probe-dry-fail?dryRun=true'), [], apiHeaders($secret))
+        ->assertStatus(409)->assertHeader('Konventix-Dry-Run', 'true');
+});
