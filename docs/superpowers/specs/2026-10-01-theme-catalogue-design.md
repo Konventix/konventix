@@ -27,7 +27,7 @@ A brand can look different per event without code changes (#313: "Retro-90s buil
 
 - `themes`: `id` ULID, `scope` (`catalogue` | `brand`), `brand_id` (null for catalogue), `name`, `document` (JSON v3), `css_path` + `css_hash` (generated file), `created_by`, timestamps. Exactly one `brand` theme per brand.
 - `theme_fonts`: `id` ULID, `display_name`, `family`, `media_id` (WOFF2 in the media library, usage recorded), `weights` (list), `styles` (list), timestamps.
-- `brand_theme_settings` (or columns on `brands`): `default_theme_id`, `offered_theme_ids` (ordered list), `theme_generation` (int, default 1).
+- Columns on `brands` (Platform owns both): `default_theme_id`, `offered_theme_ids` (ordered list), `theme_generation` (int, default 1).
 - `user_theme_choices`: `user_id`, `brand_id`, `theme_id`, `generation`, timestamps; unique (user, brand).
 - Migration: each brand's current `theme_tokens`/`theme_tokens_dark` become its v3 brand theme (defaults for new tokens); `default_theme_id` = that theme; offered list empty. A backfill command generates all CSS files; it runs in the deploy (ops note). Old columns stay until a later cleanup.
 
