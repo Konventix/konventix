@@ -55,6 +55,8 @@ KEEP_MYSQL=0
 CONVERT_TEXTS=0
 PYTHON=${PYTHON:-python3}
 CLEANUP_DONE=0
+BASELINE_FILE=
+ACCEPT_NO_BASELINE=0
 
 usage() {
     cat <<'EOF'
@@ -76,6 +78,8 @@ Usage: run-migration.sh [options] <dump.sql>
   --setup-plan EVENT=ULID   seat plan to export from the source (repeatable)
   --skip-setup              leave the event setup to the console (runbook 2.5)
   --keep-mysql              do not remove the throwaway MySQL at the end
+  --baseline-file FILE      the import summary taken before the first write (when this work directory has none)
+  --accept-no-baseline      no baseline exists: compare brand-wide figures absolutely (only on a target that was empty)
 
 Environment: KONVENTIX_API_URL, KONVENTIX_API_TOKEN (target); for step 6 also
 KONVENTIX_SOURCE_API_URL, KONVENTIX_SOURCE_API_TOKEN; KONVENTIX_BRAND (default sxlan);
@@ -157,6 +161,32 @@ pending_list() {
         [[ -e $f ]] && printf '%s ' "${f##*/consent-pending-}"
     done
     return 0
+}
+
+# delta N: "+N" against the baseline, plain N when the run was accepted without one.
+delta() { if [[ -s $WORK/state/baseline.json ]]; then printf '+%s' "$1"; else printf '%s' "$1"; fi; }
+
+# ensure_baseline: the import summary as it stands BEFORE the first write of the first real run.
+# Brand-wide figures (registrations, admissions, claims, quota use) include whatever the target held
+# already; the checks of step 8 compare against this snapshot plus the expected delta. Taking it late
+# would swallow the run's own writes, so a work directory that has written without one stops.
+ensure_baseline() {
+    [[ -s $WORK/state/baseline.json ]] && return 0
+    if [[ -n $BASELINE_FILE ]]; then
+        [[ -s $BASELINE_FILE ]] || die "baseline file '$BASELINE_FILE' is missing or empty"
+        cp "$BASELINE_FILE" "$WORK/state/baseline.json"
+        return 0
+    fi
+    if ((ACCEPT_NO_BASELINE)); then
+        say "  note: --accept-no-baseline: brand-wide figures are compared absolutely"
+        return 0
+    fi
+    if [[ -f $WORK/state/run-start ]]; then
+        die "$WORK has the record of an earlier real run but no state/baseline.json, and a baseline taken now would include that run's writes. Supply the pre-run summary with --baseline-file FILE, or --accept-no-baseline if the target was empty before the first run."
+    fi
+    api get "$BRAND_PATH/imports/summary" -q "since=$(now_utc)" >"$WORK/state/baseline.json.tmp"
+    mv "$WORK/state/baseline.json.tmp" "$WORK/state/baseline.json"
+    say "  baseline taken: state/baseline.json"
 }
 
 # run_import STEP PATH FILE: dry run first, then (unless --dry-run) for real.
@@ -424,15 +454,38 @@ draft_text() {
     say "  ok   $slug: version $TEXTS_VERSION drafted ($id)"
 }
 
-# publish_text SLUG: publishes the drafted version as of the effective date.
+# publish_text SLUG: publishes the drafted version as of the effective date. Returns the api status
+# (1 or 4: the server refused, nothing went live; 5: no answer, unknown). A version published by an
+# earlier run is not published again.
 publish_text() {
-    local slug=$1 id at body
+    local slug=$1 id at body status=0
+    if [[ -f $WORK/state/published-$slug ]]; then
+        say "  ok   $slug: already published by an earlier run"
+        return 0
+    fi
     id=$(state_get "version-$slug")
     [[ -n $id ]] || die "no drafted version of '$slug' in $WORK/state; run step 7 first"
     at=$(effective_at)
     body=$(printf '{"effectiveAt": "%s"}' "$at")
-    api post "policies/slug:$slug/versions/$id:publish" -q "$(policy_brand_query)" --body "$body" --require-in 'data.state=published' >/dev/null
+    api post "policies/slug:$slug/versions/$id:publish" -q "$(policy_brand_query)" --body "$body" --require-in 'data.state=published' >/dev/null || status=$?
+    ((status == 0)) || return "$status"
+    printf '%s\n' "$(now_utc)" >"$WORK/state/published-$slug"
     say "  ok   $slug: published, effective $at"
+}
+
+# publish_consent_text SLUG: marks the text pending BEFORE the publish; a refusal (nothing live) clears it.
+publish_consent_text() {
+    local slug=$1 status=0
+    pending_set "$slug"
+    publish_text "$slug" || status=$?
+    if ((status == 0)); then
+        return 0
+    fi
+    if ((status != 5)); then
+        pending_clear "$slug"
+        die "publishing '$slug' was refused (see above); nothing went live"
+    fi
+    die "no answer while publishing '$slug': it may be live; the pending mark stays, check the console before rerunning"
 }
 
 step_7() {
@@ -458,7 +511,7 @@ step_7() {
     # consents are written. Only the informational texts go out here.
     for slug in "${TEXT_SLUGS[@]}"; do
         if [[ $(text_requires "$slug") == false ]]; then
-            publish_text "$slug"
+            publish_text "$slug" || die "publishing '$slug' failed (see above)"
         else
             say "  --   $slug stays a draft until step 10 (it requires consent)"
         fi
@@ -516,13 +569,17 @@ step_8() {
         return 0
     fi
     check "registrations imported" "$EXPECT_REGISTRATIONS" "$(count_of "$BRAND_PATH/imports/registrations" -q source=eventula)"
-    api_check "sales summary" "$BRAND_PATH/imports/summary" -q "since=$(state_get run-start)" \
-        "data.registrations.byStatus.confirmed=$EXPECT_REGISTRATIONS" \
-        "data.registrations.byPaymentStatus.paid=$EXPECT_PAID" "data.registrations.byPaymentStatus.none=$EXPECT_NONE" \
+    # Brand-wide figures: baseline (summary before the first write) plus the expected delta. The order
+    # figures count legacy-marked orders only, `queuedSince` counts from run start: both stay absolute.
+    local -a baseline=()
+    [[ -s $WORK/state/baseline.json ]] && baseline=(--baseline "$WORK/state/baseline.json")
+    api_check "sales summary" ${baseline[@]+"${baseline[@]}"} "$BRAND_PATH/imports/summary" -q "since=$(state_get run-start)" \
+        "data.registrations.byStatus.confirmed=$(delta "$EXPECT_REGISTRATIONS")" \
+        "data.registrations.byPaymentStatus.paid=$(delta "$EXPECT_PAID")" "data.registrations.byPaymentStatus.none=$(delta "$EXPECT_NONE")" \
         "data.orders.count=$EXPECT_ORDERS" "data.orders.gross=$EXPECT_GROSS" "data.orders.invoices=0" \
         "data.messages.queuedSince=0" \
-        "data.registrations.quotas[name=$SEAT_QUOTA].consumed=$EXPECT_QUOTA_CONSUMED" \
-        "data.admissions.issued=$EXPECT_ADMISSIONS" "data.resources.claims.unplaced=$EXPECT_UNPLACED"
+        "data.registrations.quotas[name=$SEAT_QUOTA].consumed=$(delta "$EXPECT_QUOTA_CONSUMED")" \
+        "data.admissions.issued=$(delta "$EXPECT_ADMISSIONS")" "data.resources.claims.unplaced=$(delta "$EXPECT_UNPLACED")"
 }
 
 step_9() {
@@ -571,8 +628,7 @@ step_10() {
         skipped "publishing registration-terms and granting it (they need a kept draft and kept accounts)"
     else
         # Marked BEFORE the publish: from the moment it is effective every account is gated until granted.
-        pending_set registration-terms
-        publish_text registration-terms
+        publish_consent_text registration-terms
     fi
 
     # grant-imported grants EVERY requires-consent version in force and answers members/granted/skipped
@@ -611,8 +667,7 @@ step_10() {
     # A second required version now would be granted to everybody by a rerun of grant-imported; the
     # check above (one version only) is what stops that, so `terms` is published after it.
     to_api consents terms "$granted_at" "$WORK/payload/buyers.json" >"$WORK/payload/consents-terms.json"
-    pending_set terms
-    publish_text terms
+    publish_consent_text terms
     run_import consents-terms "$BRAND_PATH/imports/consents" "$WORK/payload/consents-terms.json"
     pending_clear terms
     # Rows are per policy, version and capture context (the import's source is "eventula").
@@ -674,6 +729,8 @@ parse_args() {
             --setup-plan) SETUP_PLANS+=("${2:?--setup-plan needs EVENT=ULID}"); shift ;;
             --skip-setup) SKIP_SETUP=1 ;;
             --keep-mysql) KEEP_MYSQL=1 ;;
+            --baseline-file) BASELINE_FILE=${2:?--baseline-file needs a file}; shift ;;
+            --accept-no-baseline) ACCEPT_NO_BASELINE=1 ;;
             -h | --help) usage; exit 0 ;;
             -*) usage >&2; die "unknown option $1" ;;
             *) [[ -z $DUMP ]] || die "only one dump file"; DUMP=$1 ;;
@@ -720,7 +777,10 @@ main() {
     fi
     if dry; then
         say "DRY RUN: every supported call runs with dryRun=true; nothing persists. Read 'Was ein Trockenlauf beweist' in the runbook."
-    else
+    elif ((TO >= 2)); then
+        # Run start and baseline belong together: the first real run that can write. A later run on the
+        # same work directory keeps both (documented in the runbook).
+        ensure_baseline
         state_once run-start "$(now_utc)"
     fi
 

@@ -5,7 +5,7 @@ Der Token kommt aus KONVENTIX_API_TOKEN, die Basis-URL aus KONVENTIX_API_URL
 (mit oder ohne `/v1`). Der Token steht nie in einer Ausgabe oder Fehlermeldung.
 Klartext-HTTP gibt es nur nach loopback; alles andere muss https sein.
 
-Harte Stopps, jeweils Exit 1 (Exit 4 bei HTTP 404, Exit 2 bei falscher Bedienung):
+Harte Stopps, jeweils Exit 1 (Exit 4 bei HTTP 404, Exit 5 ohne Antwort, Exit 2 bei falscher Bedienung):
   * jede Antwort ausserhalb 2xx,
   * jeder Eintrag eines Batches mit Status `failed` (der naechste Batch wird nicht mehr gesendet),
   * eine Batch-Antwort mit anderer Laenge als die Anfrage,
@@ -249,6 +249,8 @@ class Client:
                 got = len(results) if isinstance(results, list) else "no"
                 raise BatchFailed(f"{step} batch {index}: the answer has {got} results for {len(batch)} items")
 
+            if not all(isinstance(r, dict) for r in results):
+                raise BatchFailed(f"{step} batch {index}: the answer holds an item that is not an object")
             unknown = [r for r in results if r.get("status") not in ("created", "existing", "failed")]
             if unknown:
                 raise BatchFailed(f"{step} batch {index}: unexpected item status {unknown[0].get('status')!r} (item {unknown[0].get('index')})")
@@ -389,6 +391,8 @@ def main(argv: list[str]) -> int:
     except (ApiError, BatchFailed) as error:
         print(f"FEHLER {error}", file=sys.stderr)
         # 4 = HTTP 404: run-migration.sh unterscheidet "gibt es noch nicht" (im Trockenlauf erwartet) von echten Fehlern.
+        if isinstance(error, ApiError) and error.status == 0:
+            return 5  # no answer at all: whether the call took effect is unknown
         return 4 if isinstance(error, ApiError) and error.status == 404 else 1
     except ValueError as error:
         print(f"FEHLER {error}", file=sys.stderr)

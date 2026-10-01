@@ -193,3 +193,9 @@ def test_check_compares_with_baseline_plus_delta(stub, tmp_path, monkeypatch, ca
     args = ["check", "--baseline", str(baseline), "brands/sxlan/imports/summary"]
     assert main([*args, "data.registrations.byStatus.confirmed=+486", "data.registrations.quotas[name=Sitzplätze].consumed=+24"]) == 0
     assert main([*args, "data.registrations.byStatus.confirmed=+485"]) == 1
+
+
+def test_a_non_object_item_is_a_clean_stop(stub):
+    stub.route("POST", "p", (200, {"data": ["created"]}))
+    with pytest.raises(BatchFailed, match="not an object"):
+        client(stub).import_batches("p", [{"reference": "a"}], step="s")

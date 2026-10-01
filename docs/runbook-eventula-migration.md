@@ -1009,11 +1009,25 @@ so:
   erwarteter Zuwachs**. Der Stand steht in `state/baseline.json`.
 - Zahlen, die nur Importiertes zählen (Konten, Bestellungen, Summen): exakt.
 
-`state/run-start` und `state/baseline.json` gehören zum **ersten echten Lauf**
-auf diesem `--work`. Nach einem Abbruch behält die Wiederholung beide, damit
-`messages.queuedSince` und die Zuwächse alles abdecken, was der abgebrochene
-Lauf schon getan hat. Wer neu beginnen will (anderes Ziel, geleerte Instanz),
-nimmt ein neues `--work`.
+`state/run-start` und `state/baseline.json` entstehen **zusammen, einmal**: beim
+ersten echten Lauf auf diesem `--work`, der Schritt 2 oder später umfasst, vor
+dem ersten schreibenden Aufruf. Die Baseline ist die Antwort von
+`GET imports/summary` zu diesem Zeitpunkt. Ein Trockenlauf legt weder Baseline
+noch `run-start` an. Spätere Läufe behalten beide, damit `messages.queuedSince`
+und die Zuwächse alles abdecken, was ein abgebrochener Lauf schon getan hat.
+
+Gibt es auf dem `--work` schon einen `run-start`, aber keine Baseline (etwa
+ein Lauf aus einer Zeit davor), **hält der Wrapper an**: eine jetzt gezogene
+Baseline enthielte die Schreibzugriffe des früheren Laufs. Dann
+`--baseline-file FILE` (die Summary von vor dem ersten Lauf) oder, wenn das Ziel
+vorher leer war, `--accept-no-baseline` (die Zahlen der ganzen Brand werden dann
+absolut verglichen). Wer neu beginnen will, nimmt ein neues `--work`.
+
+Veröffentlichte Texte merkt sich der Wrapper in `state/published-<slug>`; ein
+Wiederholungslauf veröffentlicht sie nicht noch einmal. Lehnt der Server das
+Veröffentlichen ab (HTTP-Fehler), ist nichts in Kraft getreten: der Wrapper
+löscht die Marke `consent-pending-<slug>` und hält an. Kommt gar keine Antwort,
+bleibt die Marke stehen (der Text könnte gelten), und die laute Warnung folgt.
 
 ### Event-Setup (Schritt 6)
 

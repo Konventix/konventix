@@ -137,7 +137,7 @@ def test_a_failed_item_on_the_real_import_stops_before_the_checks_and_backfills(
     result = run(stub, work, "--from", "2", "--to", "4")
     assert result.returncode != 0
     assert "user:2" in result.stderr and "username taken" in result.stderr
-    assert stub.calls("GET", "brands/sxlan/imports/summary") == []
+    assert len(stub.calls("GET", "brands/sxlan/imports/summary")) == 1  # the baseline only, no check
     assert stub.calls("POST", "brands/sxlan/backfills/identity:replay-profiles") == []
 
 
@@ -226,7 +226,7 @@ def no_glab_env(tmp_path):
     """A PATH with bash and python but without glab, so the gate cannot be read from GitLab."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("bash", "python3", "cat", "grep", "date", "sed", "mkdir", "dirname", "basename", "printf", "rm", "mktemp", "env", "head"):
+    for tool in ("bash", "python3", "cat", "grep", "date", "sed", "mkdir", "dirname", "basename", "printf", "rm", "mktemp", "env", "head", "mv", "cp"):
         found = shutil.which(tool)
         if found:
             (bin_dir / tool).symlink_to(found)
@@ -369,6 +369,7 @@ def test_a_dry_step_8_on_an_empty_target_skips_instead_of_failing(stub, work):
 
 def test_a_real_step_8_without_its_prerequisites_is_a_hard_stop(stub, work):
     (work / "work" / "events.ndjson").write_text("")
+    stub.route("GET", "brands/sxlan/imports/summary", summary())
     stub.route("GET", "brands/sxlan/imports/accounts", paged(account_rows()[:10]))
     result = run(stub, work, "--from", "8", "--to", "8")
     assert result.returncode != 0
@@ -405,3 +406,104 @@ def test_a_stop_after_the_publish_leaves_a_persistent_pending_mark_and_warns(stu
     # a later run of another step still warns while the mark stands
     again = run(stub, work, "--from", "2", "--to", "2")
     assert "registration-terms" in again.stderr and "A REQUIRED TEXT IS PUBLISHED" in again.stderr
+
+
+# -- the run-start baseline ------------------------------------------------------------------------
+
+def sales_summary(confirmed, paid, none, admissions, unplaced, consumed, orders=449):
+    return 200, {"data": {
+        "registrations": {"byStatus": {"confirmed": confirmed}, "byPaymentStatus": {"paid": paid, "none": none},
+                          "quotas": [{"name": "Sitzplätze", "consumed": consumed}]},
+        "orders": {"count": orders, "gross": "13167.30", "invoices": 0}, "messages": {"queuedSince": 0},
+        "admissions": {"issued": admissions}, "resources": {"claims": {"unplaced": unplaced}}}}
+
+
+FAKE_EXTRACT = """#!/usr/bin/env python3
+import json, os, sys
+users = {}
+for line in open(os.path.join(os.environ["MAP_DIR"], "users.tsv")):
+    f = line.rstrip("\\n").split("\\t")
+    users[f[0]] = f[1]
+ticket = {"ticket_id": 1, "event": "E1", "holder": users["1"], "type": "T", "type_key": "1", "unit_amount": "45.00"}
+print(json.dumps({"kind": "order", "purchase_id": 1, "buyer": users["2"], "at": "2025-10-31 09:12:00", "provider": "paypal",
+                  "transaction_id": "X", "tickets": [ticket]}))
+print("449 Bestellungen mit 454 Tickets, 32 Tickets ohne Bestellung; ausgelassen: 1 Abendkasse unbezahlt, 60 widerrufen", file=sys.stderr)
+print("je Event: 2=104, 3=53, 4=110, 6=114, 7=81, 9=24", file=sys.stderr)
+"""
+
+
+def step_8_setup(stub, work, tmp_path, after):
+    """Step 8 end to end against the stub: a docker stand-in, a fake sales extract, a target already holding 10 of everything."""
+    home = tmp_path / "home"
+    shutil.copytree(SCRIPT.parent, home, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    (home / "extract-sales.py").write_text(FAKE_EXTRACT)
+    bin_dir = tmp_path / "fakebin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text("#!/usr/bin/env bash\necho true\n")
+    docker.chmod(0o755)
+
+    event = {"legacy_id": 9, "slug": "sx31", "types": [{"legacy_id": i, "name": f"T{i}"} for i in range(1, 65)]}
+    (work / "work" / "events.ndjson").write_text(json.dumps(event) + "\n")
+    (work / "payload").mkdir(exist_ok=True)
+    (work / "payload" / "event-slugs.tsv").write_text("9\tsx31\n")
+    (work / "mysql-root-pw").write_text("pw")
+
+    stub.route("GET", "brands/sxlan/imports/accounts", paged(account_rows()))
+    stub.route("GET", "brands/sxlan/events", paged([{"id": "E1", "slug": "sx31"}]))
+    stub.route("GET", "brands/sxlan/events/E1/registration-types",
+               paged([{"id": f"TY{i}", "reference": f"type:{i}", "name": f"T{i}"} for i in range(1, 65)]))
+    stub.route("GET", "brands/sxlan/imports/registrations", paged([{"reference": f"ticket:{i}"} for i in range(486)]))
+    stub.route("POST", "brands/sxlan/imports/registrations", ok_batch)
+    stub.route("POST", "brands/sxlan/imports/orders", ok_batch)
+    answers = iter([sales_summary(10, 10, 10, 10, 10, 10)])  # the baseline: the target already holds 10 of each
+
+    def summary_route(request):
+        return next(answers, None) or after
+
+    stub.route("GET", "brands/sxlan/imports/summary", summary_route)
+    return {"PATH": f"{bin_dir}:{os.environ['PATH']}"}, home
+
+
+def run_home(stub, work, home, env, *args):
+    environment = {**os.environ, "KONVENTIX_API_URL": stub.url, "KONVENTIX_API_TOKEN": TOKEN, "PYTHON": sys.executable, **env}
+    return subprocess.run(["bash", str(home / "run-migration.sh"), "--work", str(work), *args], capture_output=True, text=True,
+                          env=environment, timeout=120)
+
+
+def test_step_8_passes_on_a_target_that_already_holds_registrations_and_admissions(stub, work, tmp_path):
+    env, home = step_8_setup(stub, work, tmp_path, sales_summary(496, 464, 42, 436, 34, 34))
+    result = run_home(stub, work, home, env, "--from", "8", "--to", "8")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   data.registrations.byStatus.confirmed (baseline 10): '496'" in result.stdout
+    assert "data.admissions.issued (baseline 10): '436'" in result.stdout
+
+
+def test_step_8_with_a_wrong_delta_stops(stub, work, tmp_path):
+    env, home = step_8_setup(stub, work, tmp_path, sales_summary(495, 464, 42, 436, 34, 34))
+    result = run_home(stub, work, home, env, "--from", "8", "--to", "8")
+    assert result.returncode != 0
+    assert "FAIL data.registrations.byStatus.confirmed (baseline 10)" in result.stdout
+    assert "check 'sales summary' failed" in result.stderr
+
+
+def test_a_rerun_of_step_10_does_not_publish_an_already_published_text_again(stub, work, tmp_path):
+    consent_work(work)
+    (work / "state" / "published-registration-terms").write_text("2026-10-01T10:00:00Z")
+    consent_routes(stub)
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "registration-terms: already published by an earlier run" in result.stdout
+    assert stub.calls("POST", "policies/slug:registration-terms/versions/VREG:publish") == []
+
+
+def test_a_refused_publish_clears_the_pending_mark_because_nothing_went_live(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    stub.route("POST", "policies/slug:registration-terms/versions/VREG:publish",
+               (409, {"type": "t", "title": "Conflict", "status": 409, "code": "http_409", "detail": "superseded"}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert "was refused" in result.stderr
+    assert not list((work / "state").glob("consent-pending-*"))
+    assert "A REQUIRED TEXT IS PUBLISHED" not in result.stderr
