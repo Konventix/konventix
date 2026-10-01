@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Platform\Console\Commands;
+
+use Illuminate\Console\Command;
+use Konventix\Platform\Actions\CompileThemeStylesheet;
+use Konventix\Platform\Actions\EnsureBrandTheme;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Theme;
+use Throwable;
+
+/**
+ * The theme catalogue's deploy step (ADR-0074; spec §3 "Migration"; plan
+ * "Resolved" 7). Every brand gets its v3 brand theme, built from the
+ * pre-v3 `theme_tokens`/`theme_tokens_dark` columns, and every theme whose
+ * stylesheet is missing from its disk — a first deploy, a file lost on a
+ * bucket — is written again.
+ *
+ * Idempotent and cheap on a second run: `EnsureBrandTheme` finds the row,
+ * `CompileThemeStylesheet` finds the file. `konventix:migrate` runs it
+ * after the migrations, before the web role serves the root template that
+ * loads themes as files; with AUTO_MIGRATE=false the operator runs it by
+ * hand (docs/operations.md, "Themes").
+ *
+ * It gates every role, so one brand or theme that fails (an unreachable
+ * bucket, deleted storage settings) is reported and counted, never allowed
+ * to abort the deploy: the command still exits 0 and the next run retries.
+ */
+final class BackfillThemesCommand extends Command
+{
+    protected $signature = 'themes:backfill';
+
+    protected $description = 'Give every brand its v3 brand theme from the pre-v3 token columns and write every missing theme stylesheet';
+
+    public function handle(EnsureBrandTheme $ensureBrandTheme, CompileThemeStylesheet $compile): int
+    {
+        $created = 0;
+        $failed = 0;
+
+        Brand::query()->orderBy('id')->each(function (Brand $brand) use ($ensureBrandTheme, &$created, &$failed): void {
+            try {
+                $existed = Theme::query()->brandThemeOf((string) $brand->getKey())->exists();
+
+                $ensureBrandTheme->handle($brand);
+
+                if (! $existed) {
+                    $created++;
+                }
+            } catch (Throwable $e) {
+                report($e);
+                $this->error(sprintf('Brand %s: %s', $brand->getKey(), $e->getMessage()));
+                $failed++;
+            }
+        });
+
+        $checked = 0;
+
+        Theme::query()->orderBy('id')->each(function (Theme $theme) use ($compile, &$checked, &$failed): void {
+            try {
+                $compile->handle($theme);
+                $checked++;
+            } catch (Throwable $e) {
+                report($e);
+                $this->error(sprintf('Theme %s: %s', $theme->getKey(), $e->getMessage()));
+                $failed++;
+            }
+        });
+
+        $this->info(sprintf('Themes: %d brand theme(s) created, %d stylesheet(s) checked, %d failed.', $created, $checked, $failed));
+
+        return self::SUCCESS;
+    }
+}

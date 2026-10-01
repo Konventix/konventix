@@ -15,8 +15,9 @@ use Illuminate\Console\Command;
  *
  * Everything this runs after the migration is derived state that must be
  * true on every release and is safe to assert twice: permission rows and
- * default roles (ADR-0013, ADR-0045), and every brand's entrance signing
- * key (ADR-0033, #287). A new deploy step was deliberately not added for
+ * default roles (ADR-0013, ADR-0045), every brand's entrance signing
+ * key (ADR-0033, #287), and every brand's theme files (ADR-0074,
+ * `themes:backfill`). A new deploy step was deliberately not added for
  * the latter — it belongs behind the same gate, in the same Job, as the
  * thing it is a sibling of.
  */
@@ -24,7 +25,7 @@ class MigrateOnStartCommand extends Command
 {
     protected $signature = 'konventix:migrate';
 
-    protected $description = 'Run pending migrations, sync permissions and mint missing entrance signing keys unless AUTO_MIGRATE=false';
+    protected $description = 'Run pending migrations, sync permissions and mint missing entrance signing keys and backfill themes unless AUTO_MIGRATE=false';
 
     public function handle(): int
     {
@@ -56,6 +57,16 @@ class MigrateOnStartCommand extends Command
         // built by `konventix:install` or a seeder, get one here. `--all`
         // only fills gaps — it never rotates a key that still signs — so it
         // is safe on every release.
-        return $this->call('admission:rotate-signing-key', ['--all' => true]);
+        $keys = $this->call('admission:rotate-signing-key', ['--all' => true]);
+
+        if ($keys !== self::SUCCESS) {
+            return $keys;
+        }
+
+        // ADR-0074: the root template loads a brand's theme as a file and no
+        // longer injects tokens, so every brand theme and every stylesheet
+        // has to exist before the web role serves. Fills gaps only; a failing
+        // theme is reported by the command, never fails the deploy.
+        return $this->call('themes:backfill');
     }
 }
