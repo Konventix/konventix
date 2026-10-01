@@ -36,11 +36,11 @@ final class ThemeStylesheet
     public const string DEFAULT_FONT_STACK = "'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'";
 
     /** Letters, digits, space, underscore, hyphen; starts with a letter or digit; at most 64. */
-    public const string FAMILY_PATTERN = '/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}$/u';
+    public const string FAMILY_PATTERN = '/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}\z/u';
 
-    private const string SAFE_VALUE = '/^[#a-zA-Z0-9 ,.%()\/-]{1,64}$/';
+    private const string SAFE_VALUE = '/^[#a-zA-Z0-9 ,.%()\/-]{1,64}\z/';
 
-    private const string SAFE_URL = '/^\/[A-Za-z0-9\/._-]{1,240}$/';
+    private const string SAFE_URL = '/^\/[A-Za-z0-9\/._-]{1,240}\z/';
 
     private function __construct() {}
 

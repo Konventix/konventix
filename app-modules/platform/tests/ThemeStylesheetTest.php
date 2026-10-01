@@ -103,3 +103,29 @@ it('drops whatever it cannot write safely', function (): void {
     // root-relative path — nothing is left to declare.
     expect(ThemeStylesheet::compile($document, $faces))->toBe(THEME_FILE_HEADER);
 });
+
+it('writes no font face for a URL that is not a plain root-relative path', function (): void {
+    $document = ThemeDocumentData::ofParts([], [], null, new ThemeFontsData(heading: null, body: 'VT323'));
+
+    // Derivation: the family is valid and referenced, so only SAFE_URL can
+    // drop these: absolute URL, quote and parenthesis breaking out of url(),
+    // and a trailing newline.
+    $faces = [
+        new ThemeFontFace('VT323', 'https://evil.example/f.woff2', [400], ['normal']),
+        new ThemeFontFace('VT323', '/x.woff2")}body{display:none', [400], ['normal']),
+        new ThemeFontFace('VT323', '/x).woff2', [400], ['normal']),
+        new ThemeFontFace('VT323', "/theme-assets/fonts/a.woff2\n", [400], ['normal']),
+    ];
+
+    expect(ThemeStylesheet::compile($document, $faces))->not->toContain('@font-face')
+        ->and(ThemeStylesheet::declarationsIn(ThemeStylesheet::compile($document, $faces), 'html:root'))->toHaveKey('body-font');
+});
+
+it('does not let a trailing newline pass the family and value patterns', function (): void {
+    // Derivation: `$` matches before a final "\n", `\z` does not.
+    $document = ThemeDocumentData::ofParts(['accent' => "hsl(210 90% 45%)\n"], [], null, new ThemeFontsData(heading: "Foo\n", body: null));
+
+    expect(ThemeStylesheet::isFamily("Foo\n"))->toBeFalse()
+        ->and(ThemeStylesheet::isFamily('Foo'))->toBeTrue()
+        ->and(ThemeStylesheet::compile($document, []))->toBe(THEME_FILE_HEADER);
+});
