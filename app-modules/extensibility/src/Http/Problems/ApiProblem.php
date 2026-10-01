@@ -14,7 +14,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 final class ApiProblem extends HttpException
 {
     /**
-     * @param  array<string, mixed>  $errors
+     * @param  array<string, list<string>>  $errors
      * @param  array<string, string>  $headers
      */
     public function __construct(

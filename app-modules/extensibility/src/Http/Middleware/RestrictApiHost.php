@@ -40,14 +40,23 @@ final class RestrictApiHost
         self::$loader = $loader;
     }
 
+    /**
+     * Whether $host is an operator's API host, from the same memo; false when
+     * the set cannot be loaded (fail open, like the middleware itself).
+     */
+    public static function isApiHost(string $host): bool
+    {
+        $hosts = (new self)->apiHosts();
+
+        return $hosts !== null && in_array($host, $hosts, true);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $path = $request->path();
 
         if ($path !== 'v1' && ! str_starts_with($path, 'v1/')) {
-            $hosts = $this->apiHosts();
-
-            abort_if($hosts !== null && in_array($request->getHost(), $hosts, true), 404);
+            abort_if(self::isApiHost($request->getHost()), 404);
         }
 
         return $next($request);

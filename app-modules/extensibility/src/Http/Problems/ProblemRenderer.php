@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Extensibility\Http\Problems;
+
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
+use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
+
+/**
+ * RFC 9457 for everything the API host answers — including a route that
+ * never matched, which fails before any `/v1` middleware ran, hence the
+ * host lookup as the fallback test (RestrictApiHost's memo, which fails
+ * open when the database is down).
+ */
+final class ProblemRenderer
+{
+    public static function isApiRequest(Request $request): bool
+    {
+        return $request->attributes->get(ResolveApiHost::ATTRIBUTE) === true
+            || RestrictApiHost::isApiHost($request->getHost());
+    }
+
+    public static function render(Throwable $e, Request $request): ?JsonResponse
+    {
+        if (! self::isApiRequest($request)) {
+            return null;
+        }
+
+        [$status, $code, $detail, $errors, $headers] = match (true) {
+            $e instanceof ApiProblem => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), $e->errors, $e->getHeaders()],
+            $e instanceof AuthenticationException => [401, 'invalid_token', 'Missing, unknown, expired or revoked token.', [], ['WWW-Authenticate' => 'Bearer error="invalid_token"']],
+            $e instanceof AuthorizationException => [403, 'forbidden', 'This token may not do that.', [], []],
+            $e instanceof ModelNotFoundException, $e instanceof NotFoundHttpException => [404, 'not_found', 'Not found.', [], []],
+            $e instanceof ValidationException => [422, 'validation_failed', 'The request is invalid.', $e->errors(), []],
+            $e instanceof ThrottleRequestsException => [429, 'rate_limited', 'Too many requests.', [], $e->getHeaders()],
+            // Includes ResolveConsoleScope's 'no-role' marker, which is not copy.
+            $e instanceof HttpExceptionInterface && $e->getStatusCode() === 403 => [403, 'forbidden', 'This token may not do that.', [], $e->getHeaders()],
+            $e instanceof HttpExceptionInterface => [$e->getStatusCode(), 'http_'.$e->getStatusCode(), $e->getMessage(), [], $e->getHeaders()],
+            default => [500, 'internal_error', config('app.debug') ? $e->getMessage() : 'Something went wrong.', [], []],
+        };
+
+        foreach (['Limit', 'Remaining'] as $part) {
+            if (isset($headers['X-RateLimit-'.$part])) {
+                $headers['RateLimit-'.$part] = $headers['X-RateLimit-'.$part];
+            }
+        }
+
+        if ($status === 429) {
+            $headers['RateLimit-Reset'] = (string) ($headers['Retry-After'] ?? 60);
+        }
+
+        $body = array_filter([
+            'type' => 'https://konventix.de/problems/'.$code,
+            'title' => Response::$statusTexts[$status] ?? 'Error',
+            'status' => $status,
+            'detail' => $detail,
+            'code' => $code,
+            'errors' => $errors === [] ? null : $errors,
+        ], fn ($value) => $value !== null);
+
+        return new JsonResponse($body, $status, [...$headers, 'Content-Type' => 'application/problem+json']);
+    }
+}

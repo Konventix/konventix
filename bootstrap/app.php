@@ -21,6 +21,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Extensibility\Http\Problems\ProblemRenderer;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -142,8 +143,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // development and CI send nothing anywhere.
         Integration::handles($exceptions);
 
+        // ADR-0073: the token API answers RFC 9457, before any renderer that
+        // would turn a 403 on an operator context into an Inertia page.
+        $exceptions->render(fn (Throwable $e, Request $request) => ProblemRenderer::render($e, $request));
+
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson() || ProblemRenderer::isApiRequest($request),
         );
 
         // An unknown route 404s in the router before ResolveBrand — and

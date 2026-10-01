@@ -24,7 +24,8 @@ it('refuses unknown, expired and revoked tokens with the same 401', function ():
     foreach (['kvx_'.str_repeat('a', 48), $expired, $revoked] as $secret) {
         $this->getJson(apiUrl('me'), apiHeaders($secret))
             ->assertStatus(401)
-            ->assertHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+            ->assertHeader('WWW-Authenticate', 'Bearer error="invalid_token"')
+            ->assertJsonPath('code', 'invalid_token');
     }
 });
 
@@ -67,7 +68,7 @@ it('refuses with 403 when the operator switched the API off', function (): void 
     [$operator, , $secret] = apiTokenFor(['platform.view-brands']);
     $operator->forceFill(['api_enabled' => false])->save();
 
-    $this->getJson(apiUrl('me'), apiHeaders($secret))->assertStatus(403);
+    $this->getJson(apiUrl('me'), apiHeaders($secret))->assertStatus(403)->assertJsonPath('code', 'api_disabled');
 });
 
 it('answers 406 when the client refuses JSON', function (): void {

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Extensibility\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
+use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
 use Konventix\Extensibility\Http\Middleware\EnsureApiEnabled;
 use Konventix\Extensibility\Http\Middleware\EnsureJson;
@@ -46,9 +50,15 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             EnsureApiEnabled::class,
             ResolveConsoleScope::class,
             ResolveApiBrand::class,
-            'throttle:60,1', // Task 9 replaces this with throttle:api-token.
+            AddRateLimitHeaders::class,
+            'throttle:api-token',
             SubstituteBindings::class,
         ]);
+
+        RateLimiter::for('api-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.per_minute'))
+            ->by('api-token:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('api-import', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.import_per_minute'))
+            ->by('api-import:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
 
         parent::boot();
 
