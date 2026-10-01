@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { cameraFailure, startScanner } from '../lib/camera';
 import type { Scanner } from '../lib/camera';
+import { createChain } from '../lib/chain';
 
 /**
  * The one place the door's camera lives (scan and pairing screens share it).
@@ -9,40 +10,51 @@ import type { Scanner } from '../lib/camera';
  * camera and coming back restarts it. A code pauses the scanner until the
  * parent calls `resume()`.
  */
-const props = defineProps<{ active: boolean }>();
+const props = defineProps<{
+    active: boolean;
+    /** The camera the operator chose this session (kept even if storage fails). */
+    cameraId?: string | null;
+}>();
 const emit = defineEmits<{
     code: [code: string];
     error: [kind: 'denied' | 'unavailable'];
-    ready: [hasTorch: boolean];
+    ready: [hasTorch: boolean, deviceId: string | null];
 }>();
 
 const video = ref<HTMLVideoElement | null>(null);
 let scanner: Scanner | null = null;
-let starting = false;
+// Starts and restarts queue here: there is never a second stream.
+const queue = createChain();
 let unmounted = false;
 
 function shouldRun(): boolean {
     return !unmounted && props.active && document.visibilityState !== 'hidden';
 }
 
-async function start(): Promise<void> {
-    if (scanner !== null || starting || video.value === null || !shouldRun()) {
+function start(): Promise<void> {
+    return queue(run);
+}
+
+async function run(): Promise<void> {
+    if (scanner !== null || video.value === null || !shouldRun()) {
         return;
     }
 
-    starting = true;
-
     try {
-        const started = await startScanner(video.value, (code) => {
-            try {
-                emit('code', code);
-            } catch (error) {
-                // A throwing listener must not leave the door deaf: the scanner
-                // paused itself before calling us, so let go of it again.
-                started.resume();
-                console.error(error);
-            }
-        });
+        const started = await startScanner(
+            video.value,
+            (code) => {
+                try {
+                    emit('code', code);
+                } catch (error) {
+                    // A throwing listener must not leave the door deaf: the scanner
+                    // paused itself before calling us, so let go of it again.
+                    started.resume();
+                    console.error(error);
+                }
+            },
+            { deviceId: props.cameraId ?? null },
+        );
 
         if (!shouldRun()) {
             started.stop();
@@ -51,13 +63,11 @@ async function start(): Promise<void> {
         }
 
         scanner = started;
-        emit('ready', started.hasTorch);
+        emit('ready', started.hasTorch, started.deviceId);
     } catch (error) {
         if (shouldRun()) {
             emit('error', cameraFailure(error));
         }
-    } finally {
-        starting = false;
     }
 }
 
@@ -73,6 +83,26 @@ function onVisibility(): void {
         void start();
     }
 }
+
+// A new choice restarts a running camera on it (once the queue is quiet);
+// a resting camera simply uses it when it next starts.
+watch(
+    () => props.cameraId,
+    (id) => {
+        void queue(async () => {
+            if (
+                scanner === null ||
+                id === undefined ||
+                id === scanner.deviceId
+            ) {
+                return;
+            }
+
+            stop();
+            await run();
+        });
+    },
+);
 
 watch(
     () => props.active,

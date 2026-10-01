@@ -13,6 +13,8 @@ export type Scanner = {
     resume(): void;
     stop(): void;
     hasTorch: boolean;
+    /** The camera actually in use (the track's own id), when the browser says. */
+    deviceId: string | null;
     setTorch(on: boolean): Promise<void>;
 };
 
@@ -100,12 +102,150 @@ export function createDeduper(
     };
 }
 
+/**
+ * The chosen camera is a hardware preference of this tablet, not pairing data,
+ * so it lives in localStorage and deliberately NOT in IndexedDB: lib/store.ts
+ * `wipeAll()` (Reset device) leaves it alone, and the next pairing on the same
+ * tablet keeps its camera.
+ */
+export const CAMERA_STORAGE_KEY = 'konventix-entrance-camera';
+
+export type CameraStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export type CameraOption = { deviceId: string; label: string };
+
+const defaultStorage = (): CameraStorage | undefined => {
+    try {
+        return globalThis.localStorage;
+    } catch {
+        // Access itself can throw (blocked site data).
+        return undefined;
+    }
+};
+
+export function rememberedCamera(
+    storage: CameraStorage | undefined = defaultStorage(),
+): string | null {
+    try {
+        const id = storage?.getItem(CAMERA_STORAGE_KEY);
+
+        return id === null || id === undefined || id === '' ? null : id;
+    } catch {
+        return null;
+    }
+}
+
+export function rememberCamera(
+    deviceId: string,
+    storage: CameraStorage | undefined = defaultStorage(),
+): void {
+    try {
+        storage?.setItem(CAMERA_STORAGE_KEY, deviceId);
+    } catch {
+        // Private mode: the choice just does not outlive this session.
+    }
+}
+
+export function forgetCamera(
+    storage: CameraStorage | undefined = defaultStorage(),
+): void {
+    try {
+        storage?.removeItem(CAMERA_STORAGE_KEY);
+    } catch {
+        // Nothing to forget where nothing can be stored.
+    }
+}
+
+/** The video inputs, labelled "Camera 1/2/…" where the browser gives no label. */
+export async function listCameras(
+    mediaDevices:
+        Pick<MediaDevices, 'enumerateDevices'> | undefined = globalThis
+        .navigator?.mediaDevices,
+    fallbackLabel: (position: number) => string = (position) =>
+        `Camera ${position}`,
+): Promise<CameraOption[]> {
+    try {
+        const devices = (await mediaDevices?.enumerateDevices()) ?? [];
+
+        return (
+            devices
+                // Before permission the ids are empty: nothing to key or pick yet.
+                .filter(
+                    (each) =>
+                        each.kind === 'videoinput' && each.deviceId !== '',
+                )
+                .map((each, index) => ({
+                    deviceId: each.deviceId,
+                    label:
+                        each.label !== ''
+                            ? each.label
+                            : fallbackLabel(index + 1),
+                }))
+        );
+    } catch {
+        return [];
+    }
+}
+
 type ScannerDeps = {
     detector: Detector;
     createDetector: () => Promise<Detector>;
     mediaDevices: Pick<MediaDevices, 'getUserMedia'> | undefined;
     now: () => number;
+    storage: CameraStorage | undefined;
+    /** Start on this camera instead of the remembered one. */
+    deviceId: string | null;
 };
+
+const REAR_CAMERA: MediaStreamConstraints = {
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+    audio: false,
+};
+
+/**
+ * Why a chosen camera cannot be used: unplugged or ids rotated, or busy
+ * (a USB camera another app holds). Permission errors are not in the list:
+ * those keep the 'denied' flow.
+ */
+export function isStalePreference(error: unknown): boolean {
+    const name = error instanceof Error ? error.name : '';
+
+    return [
+        'OverconstrainedError',
+        'NotFoundError',
+        'NotReadableError',
+        'AbortError',
+        'TrackStartError',
+    ].includes(name);
+}
+
+async function openStream(
+    mediaDevices: Pick<MediaDevices, 'getUserMedia'>,
+    deps: Partial<ScannerDeps>,
+): Promise<MediaStream> {
+    const storage = 'storage' in deps ? deps.storage : defaultStorage();
+    const wanted = deps.deviceId ?? rememberedCamera(storage);
+
+    if (wanted === null) {
+        return mediaDevices.getUserMedia(REAR_CAMERA);
+    }
+
+    try {
+        return await mediaDevices.getUserMedia({
+            video: { deviceId: { exact: wanted }, width: { ideal: 1280 } },
+            audio: false,
+        });
+    } catch (error) {
+        if (!isStalePreference(error)) {
+            throw error;
+        }
+
+        // Never leave the door without a camera because of a stale preference.
+        forgetCamera(storage);
+
+        return mediaDevices.getUserMedia(REAR_CAMERA);
+    }
+}
 
 /** Why the camera did not start: the guest said no, or there is nothing to use. */
 export function cameraFailure(error: unknown): 'denied' | 'unavailable' {
@@ -134,10 +274,7 @@ export async function startScanner(
     const detector =
         deps.detector ?? (await (deps.createDetector ?? createDetector)());
 
-    const stream = await mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
-        audio: false,
-    });
+    const stream = await openStream(mediaDevices, deps);
 
     const release = () => {
         stream.getTracks().forEach((each) => each.stop());
@@ -159,6 +296,7 @@ export async function startScanner(
         torch?: boolean;
     };
     const hasTorch = capabilities.torch === true;
+    const deviceId = track?.getSettings?.().deviceId ?? null;
 
     let paused = false;
     let busy = false;
@@ -211,6 +349,7 @@ export async function startScanner(
             release();
         },
         hasTorch,
+        deviceId,
         setTorch: async (on: boolean) => {
             if (!hasTorch || stopped) {
                 return;
