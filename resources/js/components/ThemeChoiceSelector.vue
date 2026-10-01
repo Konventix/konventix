@@ -148,12 +148,12 @@ function headingStyle(preview: Preview): Record<string, string> {
         : { fontFamily: `"${preview.headingFamily}", ${DEFAULT_FONT_STACK}` };
 }
 
-function shadowLabel(shadow: string): string {
-    if (shadow === 'none') {
+function shadowLabel(kind: string): string {
+    if (kind === 'none') {
         return trans('No shadow');
     }
 
-    return shadow === 'hard' ? trans('Hard shadow') : trans('Soft shadow');
+    return kind === 'hard' ? trans('Hard shadow') : trans('Soft shadow');
 }
 
 onMounted(() => {
@@ -201,7 +201,7 @@ onMounted(() => {
         >
             <label
                 :class="[
-                    'flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3',
+                    'flex cursor-pointer items-start gap-3 rounded-surfaces-panel edge-surfaces border-border p-3',
                     shown === null ? 'ring-2 ring-ring' : '',
                 ]"
             >
@@ -227,7 +227,7 @@ onMounted(() => {
                 v-for="option in options"
                 :key="option.id"
                 :class="[
-                    'flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3',
+                    'flex cursor-pointer items-start gap-3 rounded-surfaces-panel edge-surfaces border-border p-3',
                     shown === option.id ? 'ring-2 ring-ring' : '',
                 ]"
             >
@@ -243,6 +243,8 @@ onMounted(() => {
                     <span class="block text-sm font-medium">{{
                         option.name
                     }}</span>
+                    <!-- Previews another theme, so its frame stays 1px (plan "Resolved" 25). -->
+                    <!-- eslint-disable konventix/no-raw-shape-utilities -->
                     <span
                         class="mt-2 flex items-center gap-2 border p-2"
                         :style="swatchStyle(option.preview)"
@@ -265,6 +267,7 @@ onMounted(() => {
                             {{ $t('Heading sample') }}
                         </span>
                     </span>
+                    <!-- eslint-enable konventix/no-raw-shape-utilities -->
                     <span class="mt-1 block text-xs text-text-muted">
                         {{ shadowLabel(option.preview.shadow) }}
                     </span>

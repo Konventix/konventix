@@ -26,7 +26,7 @@ defineProps<{
             }}
         </p>
 
-        <ul class="divide-y rounded-lg border">
+        <ul class="divide-y rounded-surfaces-panel edge-surfaces">
             <li
                 v-for="session in sessions"
                 :key="session.id"

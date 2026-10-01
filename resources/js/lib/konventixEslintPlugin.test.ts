@@ -12,7 +12,7 @@ import {
  * fails here as well as in `npm run lint`.
  */
 const guarded = import.meta.glob<string>(
-    '/resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,select,sheet,textarea,tooltip}/*.{vue,ts}',
+    '/resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/*.{vue,ts}',
     { query: '?raw', import: 'default', eager: true },
 );
 

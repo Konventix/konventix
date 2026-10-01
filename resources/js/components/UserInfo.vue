@@ -19,13 +19,13 @@ const showAvatar = computed(
 </script>
 
 <template>
-    <Avatar class="h-8 w-8 overflow-hidden rounded-lg">
+    <Avatar class="h-8 w-8 overflow-hidden rounded-surfaces-panel">
         <AvatarImage
             v-if="showAvatar"
             :src="user.avatarUrl!"
             :alt="user.name"
         />
-        <AvatarFallback class="rounded-lg text-text">
+        <AvatarFallback class="rounded-surfaces-panel text-text">
             {{ getInitials(user.name) }}
         </AvatarFallback>
     </Avatar>

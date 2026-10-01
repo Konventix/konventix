@@ -423,7 +423,7 @@ function submitBanner(event: Event): void {
                     v-bind="fields.timezone.inputAttrs(errors.timezone)"
                     v-model="timezone"
                     name="timezone"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat"
                 >
                     <option value="">
                         {{ $t('Browser (:zone)', { zone: browserZone }) }}
@@ -452,7 +452,7 @@ function submitBanner(event: Event): void {
                     v-bind="fields.locale.inputAttrs(errors.locale)"
                     v-model="locale"
                     name="locale"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat"
                 >
                     <option value="">
                         {{ $t('Default (:name)', { name: siteLanguage }) }}
@@ -714,7 +714,7 @@ function submitBanner(event: Event): void {
                 <Label :for="imageFields.avatar.id">{{ $t('Avatar') }}</Label>
                 <div class="flex items-center gap-4">
                     <div
-                        class="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-border bg-surface-muted"
+                        class="h-16 w-16 shrink-0 overflow-hidden rounded-full edge-surfaces border-border bg-surface-muted"
                         aria-hidden="true"
                     >
                         <img
@@ -784,7 +784,7 @@ function submitBanner(event: Event): void {
                 <Label :for="imageFields.banner.id">{{ $t('Banner') }}</Label>
                 <div class="flex flex-col gap-2">
                     <div
-                        class="h-24 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-surface-muted"
+                        class="h-24 w-full max-w-sm overflow-hidden rounded-surfaces-panel edge-surfaces border-border bg-surface-muted"
                         aria-hidden="true"
                     >
                         <img

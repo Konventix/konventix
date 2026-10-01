@@ -58,7 +58,7 @@ function formatDeadline(value: string): string {
         <div
             v-if="props.opened"
             role="status"
-            class="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+            class="flex flex-col gap-2 rounded-surfaces-panel edge-surfaces border-border bg-surface p-4"
         >
             <p class="font-medium">{{ $t('Your request is open.') }}</p>
             <p class="text-sm text-text-muted">
@@ -74,7 +74,7 @@ function formatDeadline(value: string): string {
         <div
             v-else-if="props.status === 'verification-sent'"
             role="status"
-            class="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+            class="flex flex-col gap-2 rounded-surfaces-panel edge-surfaces border-border bg-surface p-4"
         >
             <p class="font-medium">{{ $t('Check your mail.') }}</p>
             <p class="text-sm text-text-muted">

@@ -150,7 +150,7 @@ onMounted(() => {
                     <CollapsibleTrigger as-child>
                         <button
                             type="button"
-                            class="inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition hover:bg-surface-muted hover:text-text"
+                            class="inline-flex size-9 items-center justify-center rounded-controls-pill edge-controls border-border bg-surface text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text"
                             :aria-label="
                                 mobileMenuOpen
                                     ? $t('Close menu')
@@ -173,7 +173,7 @@ onMounted(() => {
                         v-if="livePill"
                         :href="livePill.href"
                         data-test="live-pill"
-                        class="rounded-lg px-3 py-2 text-sm font-medium text-text"
+                        class="rounded-controls-lg px-3 py-2 text-sm font-medium text-text"
                         @click="closeMobileMenuFromTap"
                     >
                         <span
@@ -195,7 +195,7 @@ onMounted(() => {
                             isCurrentUrl(item.url) ? 'page' : undefined
                         "
                         :aria-label="navItemAriaLabel(item)"
-                        class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
+                        class="rounded-controls-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
                         @click="closeMobileMenuFromTap"
                     >
                         {{ item.label }}
@@ -225,14 +225,14 @@ onMounted(() => {
                     <template v-else>
                         <Link
                             :href="login()"
-                            class="rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
+                            class="rounded-controls-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text"
                             @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Log in') }}
                         </Link>
                         <Link
                             :href="register()"
-                            class="rounded-lg bg-accent px-4 py-2.5 text-center text-sm font-medium text-on-accent hover:bg-accent/90"
+                            class="rounded-controls-lg edge-controls-flat bg-accent px-4 py-2.5 text-center text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
                             @click="closeMobileMenuFromTap"
                         >
                             {{ $t('Sign up') }}
@@ -262,7 +262,7 @@ onMounted(() => {
                             isCurrentUrl(item.url) ? 'page' : undefined
                         "
                         :aria-label="navItemAriaLabel(item)"
-                        class="rounded-md px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
+                        class="rounded-controls px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
                     >
                         {{ item.label }}
                         <span
@@ -285,7 +285,7 @@ onMounted(() => {
                     v-if="livePill"
                     :href="livePill.href"
                     data-test="live-pill"
-                    class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
+                    class="inline-flex items-center gap-2 rounded-controls-pill edge-controls border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text shadow-controls-flat hover:bg-accent/20"
                 >
                     <span
                         class="size-2 rounded-full"
@@ -303,14 +303,14 @@ onMounted(() => {
                     <DropdownMenuTrigger as-child>
                         <button
                             type="button"
-                            class="flex items-center gap-2 rounded-full border border-border py-1 pr-3 pl-1 text-left transition hover:bg-surface-muted"
+                            class="flex items-center gap-2 rounded-controls-pill edge-controls border-border py-1 pr-3 pl-1 text-left shadow-controls-flat transition hover:bg-surface-muted"
                             data-test="account-menu-button"
                         >
                             <UserInfo :user="user" />
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
-                        class="min-w-56 rounded-lg"
+                        class="min-w-56 rounded-overlays"
                         align="end"
                         :side-offset="4"
                     >
@@ -321,13 +321,13 @@ onMounted(() => {
                 <template v-else>
                     <Link
                         :href="login()"
-                        class="rounded-md px-3 py-2 text-sm whitespace-nowrap text-text-muted hover:text-text"
+                        class="rounded-controls px-3 py-2 text-sm whitespace-nowrap text-text-muted hover:text-text"
                     >
                         {{ $t('Log in') }}
                     </Link>
                     <Link
                         :href="register()"
-                        class="rounded-md bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-on-accent hover:bg-accent/90"
+                        class="rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-on-accent shadow-controls-flat hover:bg-accent/90"
                     >
                         {{ $t('Sign up') }}
                     </Link>

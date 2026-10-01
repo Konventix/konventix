@@ -40,7 +40,7 @@ const passwordField = useFormField('password', { scope: 'delete-account' });
             :description="$t('Delete your account and all of its resources')"
         />
         <div
-            class="space-y-4 rounded-lg border border-danger/20 bg-danger-surface p-4"
+            class="space-y-4 rounded-surfaces-panel edge-surfaces border-danger/20 bg-danger-surface p-4"
         >
             <div class="relative space-y-0.5 text-danger">
                 <p class="font-medium">{{ $t('Warning') }}</p>

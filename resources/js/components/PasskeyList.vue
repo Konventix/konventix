@@ -110,7 +110,7 @@ async function addPasskey(): Promise<void> {
 
         <ul
             v-if="props.passkeys.length > 0"
-            class="divide-y rounded-lg border"
+            class="divide-y rounded-surfaces-panel edge-surfaces"
             data-test="passkey-list"
         >
             <li

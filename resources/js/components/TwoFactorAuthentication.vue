@@ -112,7 +112,7 @@ watch(
         <div v-else-if="confirming" class="space-y-4">
             <div
                 v-if="qrCodeSvg"
-                class="w-fit rounded-lg border border-border p-4"
+                class="w-fit rounded-surfaces-panel edge-surfaces border-border p-4"
                 v-html="qrCodeSvg"
             />
             <p v-else class="text-sm text-text-muted">

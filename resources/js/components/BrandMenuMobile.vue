@@ -28,7 +28,7 @@ const emit = defineEmits<{ close: [] }>();
 const { isCurrentUrl } = useCurrentUrl();
 
 const rowClass =
-    'rounded-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text';
+    'rounded-controls-lg px-3 py-2 text-sm text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text';
 </script>
 
 <template>

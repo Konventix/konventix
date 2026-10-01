@@ -160,12 +160,12 @@ export default defineConfigWithVueTs(
     {
         /*
           ADR-0074: the themed primitives take radius, border and shadow from
-          their element group. Only the migrated folders: navigation-menu,
-          sidebar, avatar and skeleton are chrome and circles, and page-level
-          panels are a follow-up to #313.
+          their element group. Only the migrated folders: sidebar and
+          skeleton are console chrome, avatar draws circles. Brand pages get
+          their own block (plan slice 5b).
         */
         files: [
-            'resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,select,sheet,textarea,tooltip}/**',
+            'resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/**',
         ],
         plugins: {
             konventix: konventixPlugin,

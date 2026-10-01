@@ -20,15 +20,15 @@ const tabs = computed(
 
 <template>
     <div>
-        <div class="inline-flex gap-1 rounded-lg bg-surface-muted p-1">
+        <div class="inline-flex gap-1 rounded-controls-lg bg-surface-muted p-1">
             <button
                 v-for="{ value, Icon, label } in tabs"
                 :key="value"
                 @click="updateAppearance(value)"
                 :class="[
-                    'flex items-center rounded-md px-3.5 py-1.5 transition-colors',
+                    'flex items-center rounded-controls px-3.5 py-1.5 transition-colors',
                     appearance === value
-                        ? 'bg-surface text-text shadow-xs'
+                        ? 'bg-surface text-text shadow-controls'
                         : 'text-text-muted hover:bg-surface/60 hover:text-text',
                 ]"
             >

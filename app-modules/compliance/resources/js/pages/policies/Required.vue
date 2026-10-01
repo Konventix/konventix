@@ -103,7 +103,7 @@ function submit(): void {
             <section
                 v-for="version in props.versions"
                 :key="version.id"
-                class="flex flex-col gap-3 rounded-lg border border-border p-4"
+                class="flex flex-col gap-3 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div class="flex items-baseline justify-between gap-4">
                     <h2 class="text-lg font-medium">{{ version.name }}</h2>
@@ -118,7 +118,7 @@ function submit(): void {
 
                 <!-- eslint-disable-next-line vue/no-v-html -->
                 <article
-                    class="policy-prose max-h-72 overflow-y-auto rounded-md bg-surface-muted p-3 text-sm"
+                    class="policy-prose max-h-72 overflow-y-auto rounded-surfaces-inset bg-surface-muted p-3 text-sm"
                     :lang="
                         $page.props.contentLocale !== $page.props.locale
                             ? $page.props.contentLocale

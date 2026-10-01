@@ -78,13 +78,15 @@ function accountName(
         <div
             v-if="providerError"
             role="alert"
-            class="rounded-lg border border-danger/20 bg-danger-surface p-4"
+            class="rounded-surfaces-panel edge-surfaces border-danger/20 bg-danger-surface p-4"
             data-test="provider-error"
         >
             <InputError :id="providerField.errorId" :message="providerError" />
         </div>
 
-        <ul class="divide-y divide-border rounded-lg border border-border">
+        <ul
+            class="divide-y divide-border rounded-surfaces-panel edge-surfaces border-border"
+        >
             <li
                 v-for="account in props.accounts"
                 :key="account.provider"

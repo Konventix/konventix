@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+    BRAND_SHAPE_OPTIONS,
+    findRawShapeUtilities,
+    maskUnscanned,
+} from '../../../contrib/eslint/konventix-plugin.js';
+
+/**
+ * Plan slice 5b: every brand-facing page follows the theme's radius,
+ * border and shadow (operator decision 2026-10-01). Each block pins one
+ * module area as it is migrated and names the file that regresses; Task
+ * 5b.8 turns the same check into the ESLint guard for every brand-facing
+ * Vue file. The brand options let circles (avatars, dots, counters) and
+ * one-sided borders (dividers, accent rules) through ("Resolved" 25).
+ */
+type Sources = Record<string, string>;
+
+function expectOnGroupTokens(sources: Sources, count: number): void {
+    expect(Object.keys(sources)).toHaveLength(count);
+
+    for (const [file, source] of Object.entries(sources)) {
+        expect(
+            findRawShapeUtilities(source, BRAND_SHAPE_OPTIONS),
+            file,
+        ).toEqual([]);
+    }
+}
+
+/**
+ * Class strings that paint a filled accent control — `text-on-accent` on
+ * the element itself, a controls radius — but miss the flat edge or
+ * shadow, so a theme's border and hard shadow would not reach them
+ * ("Resolved" 22).
+ */
+function unthemedFilledControls(source: string): string[] {
+    return [...maskUnscanned(source).matchAll(/\bclass="([^"]*)"|'([^'\n]*)'/g)]
+        .map((match) => match[1] ?? match[2])
+        .filter(
+            (classes) =>
+                /(?<![\w:/-])text-on-accent(?![\w-])/.test(classes) &&
+                /(?<![\w:-])rounded-controls(?:-lg)?(?![\w-])/.test(classes),
+        )
+        .filter(
+            (classes) =>
+                !/(?<![\w:-])edge-controls-flat(?![\w-])/.test(classes) ||
+                !/(?<![\w:-])shadow-controls-flat(?![\w-])/.test(classes),
+        );
+}
+
+function expectFilledControlsThemed(sources: Sources): void {
+    for (const [file, source] of Object.entries(sources)) {
+        expect(unthemedFilledControls(source), file).toEqual([]);
+    }
+}
+
+describe('the brand shell and the account area (Task 5b.3)', () => {
+    const sources = import.meta.glob<string>(
+        [
+            '/app-modules/compliance/resources/js/pages/policies/Required.vue',
+            '/app-modules/compliance/resources/js/pages/privacy/RequestData.vue',
+            '/app-modules/compliance/resources/js/pages/settings/Privacy.vue',
+            '/app-modules/content/resources/js/components/AnnouncementBanner.vue',
+            '/app-modules/identity/resources/js/pages/settings/LinkedAccounts.vue',
+            '/app-modules/messaging/resources/js/components/NotificationBell.vue',
+            '/app-modules/messaging/resources/js/pages/notifications/Index.vue',
+            '/app-modules/messaging/resources/js/pages/settings/Notifications.vue',
+            '/app-modules/platform/resources/js/components/dialogs/cookie-settings.vue',
+            '/resources/js/components/AppearanceTabs.vue',
+            '/resources/js/components/AppTopbar.vue',
+            '/resources/js/components/BrandMenuDesktop.vue',
+            '/resources/js/components/BrandMenuMobile.vue',
+            '/resources/js/components/DeleteUser.vue',
+            '/resources/js/components/EnvironmentRibbon.vue',
+            '/resources/js/components/PasskeyList.vue',
+            '/resources/js/components/PasswordInput.vue',
+            '/resources/js/components/RecoveryCodesDialog.vue',
+            '/resources/js/components/SessionList.vue',
+            '/resources/js/components/SkipToContent.vue',
+            '/resources/js/components/ThemeChoiceSelector.vue',
+            '/resources/js/components/TwoFactorAuthentication.vue',
+            '/resources/js/components/UserInfo.vue',
+            '/resources/js/components/UserMenuContent.vue',
+            '/resources/js/pages/settings/Profile.vue',
+        ],
+        { query: '?raw', import: 'default', eager: true },
+    );
+
+    it('draws every corner, border and shadow from a group token', () => {
+        expectOnGroupTokens(sources, 25);
+    });
+
+    it('lets a theme reach every filled accent control', () => {
+        expectFilledControlsThemed(sources);
+    });
+});
