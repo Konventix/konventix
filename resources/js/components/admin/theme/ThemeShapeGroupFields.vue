@@ -57,11 +57,19 @@ function errorFor(field: string): string | undefined {
 }
 
 function setNumber(field: NumberField, raw: string | number | null): void {
-    const value = Number(raw);
-    const next: ShapeGroup = { ...model.value };
+    // A cleared field is a draft, not a 0: keep the previous value in the
+    // model until the user types a number (the server validates the range).
+    if (raw === null || raw === '') {
+        return;
+    }
 
-    next[field] = Number.isFinite(value) ? Math.trunc(value) : 0;
-    model.value = next;
+    const value = Number(raw);
+
+    if (!Number.isFinite(value)) {
+        return;
+    }
+
+    model.value = { ...model.value, [field]: Math.trunc(value) };
 }
 
 function setChoice(field: ChoiceField, event: Event): void {
