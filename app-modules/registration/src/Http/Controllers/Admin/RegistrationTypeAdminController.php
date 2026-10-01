@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -125,12 +126,12 @@ class RegistrationTypeAdminController
         ]);
     }
 
-    public function store(Request $request, CreateRegistrationType $createRegistrationType): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageRegistrationTypes->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
-        $type = $createRegistrationType->handle($brandId, RegistrationTypeData::validateAndCreate($request->all()));
+        $type = $dispatcher->dispatch(CreateRegistrationType::class, $brandId, RegistrationTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration type created.')]);
 
@@ -205,13 +206,13 @@ class RegistrationTypeAdminController
         ]);
     }
 
-    public function update(Request $request, string $registrationType, UpdateRegistrationType $updateRegistrationType): RedirectResponse
+    public function update(Request $request, string $registrationType, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageRegistrationTypes->value);
 
         $type = $this->find($registrationType);
 
-        $updateRegistrationType->handle($type, RegistrationTypeData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateRegistrationType::class, $type, RegistrationTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration type saved.')]);
 

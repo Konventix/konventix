@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 beforeEach(fn () => RestrictApiHost::flush());
 afterEach(fn () => RestrictApiHost::flush());
@@ -86,4 +87,15 @@ it('renders an external-reference conflict as 409', function (): void {
         ->assertStatus(409)
         ->assertHeader('Content-Type', 'application/problem+json')
         ->assertJson(['status' => 409, 'code' => 'external_reference_conflict', 'title' => 'Conflict']);
+});
+
+it('renders the in_use marker conflict as 409 in_use and any other conflict generically', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    Route::middleware('api-v1')->prefix('v1')->get('probe-in-use', fn () => throw new ConflictHttpException('in_use'));
+    Route::middleware('api-v1')->prefix('v1')->get('probe-other-conflict', fn () => throw new ConflictHttpException('stale'));
+
+    $this->getJson(apiUrl('probe-in-use'), apiHeaders($secret))
+        ->assertStatus(409)->assertJson(['status' => 409, 'code' => 'in_use']);
+    $this->getJson(apiUrl('probe-other-conflict'), apiHeaders($secret))
+        ->assertStatus(409)->assertJson(['code' => 'http_409', 'detail' => 'stale']);
 });

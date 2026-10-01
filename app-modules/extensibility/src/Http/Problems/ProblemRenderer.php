@@ -15,6 +15,7 @@ use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
@@ -45,6 +46,8 @@ final class ProblemRenderer
             $e instanceof AuthorizationException => [403, 'forbidden', 'This token may not do that.', [], []],
             $e instanceof ModelNotFoundException, $e instanceof NotFoundHttpException => [404, 'not_found', 'Not found.', [], []],
             $e instanceof ExternalReferenceConflict => [409, 'external_reference_conflict', $e->getMessage(), [], []],
+            // Registration's guarded delete: it may not name ApiProblem, so it throws a plain 409 with this marker message.
+            $e instanceof ConflictHttpException && $e->getMessage() === 'in_use' => [409, 'in_use', 'The resource is referenced and cannot be deleted.', [], []],
             $e instanceof ValidationException => [422, 'validation_failed', 'The request is invalid.', $e->errors(), []],
             $e instanceof ThrottleRequestsException => [429, 'rate_limited', 'Too many requests.', [], $e->getHeaders()],
             // Includes ResolveConsoleScope's 'no-role' marker, which is not copy.

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Registration\Actions\Concerns\GuardsTypeConfiguration;
 use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Data\RegistrationTypeData;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\RegistrationType;
 
 /**
@@ -19,11 +22,16 @@ use Konventix\Registration\Models\RegistrationType;
  * `brand_id` is passed in and force-filled: the operator console creates
  * types for a brand it is not resolved into (ADR-0029).
  */
-final class CreateRegistrationType
+final class CreateRegistrationType implements AuthorizingAction
 {
     use GuardsTypeConfiguration;
     use SyncsTypeEntryConditions;
     use SyncsTypeQuotas;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageRegistrationTypes;
+    }
 
     public function handle(string $brandId, RegistrationTypeData $data): RegistrationType
     {
