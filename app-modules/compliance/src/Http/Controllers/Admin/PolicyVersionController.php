@@ -9,9 +9,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Konventix\Compliance\Actions\DraftPolicyVersion;
 use Konventix\Compliance\Actions\PublishPolicyVersion;
+use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Actions\UpdatePolicyVersion;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\Permission;
@@ -89,11 +91,15 @@ class PolicyVersionController
         ]);
         $effectiveAt = $validated['effectiveAt'] ?? null;
 
-        $dispatcher->dispatch(
-            PublishPolicyVersion::class,
-            $model,
-            $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc(),
-        );
+        try {
+            $dispatcher->dispatch(
+                PublishPolicyVersion::class,
+                $model,
+                $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc(),
+            );
+        } catch (PolicyVersionSupersededException) {
+            throw ValidationException::withMessages(['version' => __('A superseded version cannot be published again; draft a new one.')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Version published.')]);
 
