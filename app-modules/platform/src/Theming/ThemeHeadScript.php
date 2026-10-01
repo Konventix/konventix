@@ -17,6 +17,9 @@ final class ThemeHeadScript
 {
     private const string SOURCE = 'js/lib/themePicker.js';
 
+    /** Code, not request state: safe to keep across requests under Octane. */
+    private static ?string $source = null;
+
     private function __construct() {}
 
     /**
@@ -51,10 +54,14 @@ final class ThemeHeadScript
 
     public static function source(): string
     {
+        if (self::$source !== null) {
+            return self::$source;
+        }
+
         $module = (string) file_get_contents(resource_path(self::SOURCE));
         $script = (string) preg_replace('/^export\s+/m', '', $module);
 
-        return "(function () {\n".$script."\nbootThemeFromHead(document);\n})();";
+        return self::$source = "(function () {\n".$script."\nbootThemeFromHead(document);\n})();";
     }
 
     /**
