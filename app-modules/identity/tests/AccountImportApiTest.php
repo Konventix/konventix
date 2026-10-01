@@ -288,3 +288,13 @@ it('stores offset timestamps as UTC (verification, first contact, Steam link)', 
         ->and(DB::table('brand_memberships')->where('user_id', $user->getKey())->value('first_seen_at'))->toBe('2020-01-02 03:04:05')
         ->and(DB::table('social_identities')->where('user_id', $user->getKey())->value('linked_at'))->toBe('2021-12-15 10:00:00');
 });
+
+it('never freezes the import clock in the future for an account dated ahead', function (): void {
+    [, $secret] = accountImportFixture();
+
+    importAccounts($this, $secret, [accountItem(['createdAt' => '2099-01-01T00:00:00Z', 'firstSeenAt' => null, 'roles' => []])])
+        ->assertJsonPath('data.0.status', 'created');
+
+    $user = User::query()->where('username', 'mawiguko')->sole();
+    expect($user->created_at->lessThanOrEqualTo(now()))->toBeTrue();
+});

@@ -39,7 +39,12 @@ final class IdempotencyKey
 
         $tokenId = (string) $user->getAuthIdentifier();
         $cacheKey = 'api-idem:'.$tokenId.':'.hash('sha256', $key);
-        $bodyHash = hash('sha256', $request->method().' '.$request->path()."\n".$request->getContent());
+        // The same key and body on another query (`?source=a` vs `?source=b`) is another request;
+        // `dryRun` is excluded because a dry run never takes part.
+        $query = $request->query();
+        unset($query['dryRun']);
+        ksort($query);
+        $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent());
 
         $stored = Cache::get($cacheKey);
 

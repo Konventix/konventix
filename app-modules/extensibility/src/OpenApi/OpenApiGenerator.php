@@ -208,7 +208,7 @@ final class OpenApiGenerator
         }
 
         if ($dryRunSafe) {
-            $parameters[] = ['name' => 'dryRun', 'in' => 'query', 'required' => false, 'description' => 'Run the request in a transaction that is rolled back; the answer carries `Konventix-Dry-Run: true`.', 'schema' => ['type' => 'boolean']];
+            $parameters[] = ['name' => 'dryRun', 'in' => 'query', 'required' => false, 'description' => 'Run the request in a transaction that is rolled back; the answer carries `Konventix-Dry-Run: true`. May also be sent as `dryRun` in the JSON body.', 'schema' => ['type' => 'boolean']];
         }
 
         if ($method === 'post') {

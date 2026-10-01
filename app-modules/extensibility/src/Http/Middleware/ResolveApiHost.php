@@ -25,10 +25,13 @@ final class ResolveApiHost
 
     public function handle(Request $request, Closure $next): Response
     {
-        $request->attributes->set(self::ATTRIBUTE, true);
         $operator = $this->hosts->operatorForApiHost($request->getHost());
 
+        // Marked as an API request only once the host is the operator's API host: a brand or admin
+        // host asking for /v1/* gets that host's normal 404, not a problem document.
         abort_if($operator === null, 404);
+
+        $request->attributes->set(self::ATTRIBUTE, true);
 
         app(OperatorContext::class)->set($operator);
         app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());

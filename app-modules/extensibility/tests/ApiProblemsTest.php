@@ -120,3 +120,20 @@ it('renders any HttpException carrying a problemCode with that code, on a non-ba
         ->assertHeader('Content-Type', 'application/problem+json')
         ->assertJson(['status' => 422, 'code' => 'gross_mismatch', 'detail' => 'refused by a module']);
 });
+
+it('answers a 5xx HttpException with fixed text outside debug and keeps a 4xx message', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    Route::middleware('api-v1')->prefix('v1')->get('probe-503', fn () => throw new HttpException(503, 'db host 10.0.0.7 down'));
+    Route::middleware('api-v1')->prefix('v1')->get('probe-418', fn () => throw new HttpException(418, 'short and stout'));
+
+    config(['app.debug' => false]);
+    $this->getJson(apiUrl('probe-503'), apiHeaders($secret))
+        ->assertStatus(503)->assertJson(['code' => 'http_503', 'detail' => 'Something went wrong.']);
+    $this->getJson(apiUrl('probe-418'), apiHeaders($secret))
+        ->assertStatus(418)->assertJson(['code' => 'http_418', 'detail' => 'short and stout']);
+    // 405 keeps the framework's message
+    $this->postJson(apiUrl('me'), [], apiHeaders($secret))->assertStatus(405)->assertJsonPath('code', 'http_405')->assertJsonPath('detail', fn (string $detail): bool => str_contains($detail, 'not supported'));
+
+    config(['app.debug' => true]);
+    $this->getJson(apiUrl('probe-503'), apiHeaders($secret))->assertStatus(503)->assertJsonPath('detail', 'db host 10.0.0.7 down');
+});

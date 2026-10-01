@@ -6,6 +6,7 @@ namespace Konventix\Extensibility\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Extensibility\Actions\Concerns\GrantsOnlyHeldRoles;
 use Konventix\Extensibility\Data\IssueApiTokenData;
 use Konventix\Extensibility\Data\IssuedApiToken;
@@ -40,6 +41,11 @@ final class IssueApiToken implements AuthorizesRows, AuthorizingAction
     public function handle(string $operatorId, IssueApiTokenData $data): IssuedApiToken
     {
         return DB::transaction(function () use ($operatorId, $data): IssuedApiToken {
+            // Revoked tokens free their name: only live ones must stay tellable apart.
+            if (ApiToken::query()->where('operator_id', $operatorId)->whereNull('revoked_at')->where('name', $data->name)->exists()) {
+                throw ValidationException::withMessages(['name' => 'A token with this name already exists.']);
+            }
+
             $actor = app(ActorContext::class)->current();
             $secret = ApiToken::newSecret();
 

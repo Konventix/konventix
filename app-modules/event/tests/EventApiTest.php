@@ -171,3 +171,24 @@ it('announces an imported event so other modules know it, and not again when it 
 
     expect(DB::table('registration_event_summaries')->where('event_id', $eventId)->count())->toBe(0);
 });
+
+it('never freezes the import clock in the future for an unpublished upcoming event', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+    $item = eventApiItem(['reference' => 'up', 'slug' => 'up', 'startsAt' => '2099-11-20T18:00:00', 'endsAt' => '2099-11-21T18:00:00', 'publishedAt' => null]);
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula'), ['items' => [$item]], apiHeaders($secret))->assertJsonPath('data.0.status', 'created');
+
+    $event = Event::withoutGlobalScopes()->where('slug', 'up')->sole();
+    expect($event->created_at->lessThanOrEqualTo(now()))->toBeTrue();
+});
+
+it('freezes the clock at an offset-less start read in the event timezone', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+    $item = eventApiItem(['reference' => 'old', 'slug' => 'old', 'startsAt' => '2020-06-01T20:00:00', 'endsAt' => '2020-06-02T20:00:00', 'publishedAt' => null, 'state' => 'concluded']);
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula'), ['items' => [$item]], apiHeaders($secret))->assertJsonPath('data.0.status', 'created');
+
+    $event = Event::withoutGlobalScopes()->where('slug', 'old')->sole();
+    expect($event->created_at->toIso8601ZuluString())->toBe('2020-06-01T18:00:00Z')
+        ->and($event->published_at->toIso8601ZuluString())->toBe('2020-06-01T18:00:00Z');
+});

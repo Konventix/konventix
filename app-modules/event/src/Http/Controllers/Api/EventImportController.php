@@ -35,7 +35,7 @@ final class EventImportController
                 try {
                     $at = $item['publishedAt'] ?? $item['startsAt'] ?? null;
 
-                    return $at === null ? null : CarbonImmutable::parse((string) $at);
+                    return $at === null ? null : ImportEvent::clockFor((string) $at, (string) ($item['timezone'] ?? 'UTC'));
                 } catch (Throwable) {
                     return null;
                 }

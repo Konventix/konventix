@@ -126,3 +126,15 @@ it('picks up a newly set api_host once the memo is flushed or expires', function
     $this->travelTo(now()->addSeconds(11));
     $this->get('https://later.api.test/up')->assertNotFound();
 });
+
+it('gives a brand host asking for /v1 its own plain 404, not an API problem document', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    $brand = Brand::factory()->create();
+    $brand->domains()->create(['host' => 'brand.api.test']);
+    RestrictApiHost::flush();
+
+    $response = $this->getJson('https://brand.api.test/v1/me', apiHeaders($secret))->assertNotFound();
+
+    expect($response->headers->get('Content-Type'))->not->toContain('problem+json')
+        ->and($response->json('code'))->toBeNull();
+});

@@ -72,7 +72,9 @@ final class ApiTokenAdminController
     {
         $this->ownedBy($token, $scope);
 
-        $dispatcher->dispatch(ChangeApiTokenRoles::class, $token, array_values(array_map('strval', (array) $request->input('roleIds', []))));
+        $roleIds = $request->validate(['roleIds' => ['array'], 'roleIds.*' => ['string']])['roleIds'] ?? [];
+
+        $dispatcher->dispatch(ChangeApiTokenRoles::class, $token, array_values($roleIds));
 
         return back();
     }

@@ -83,6 +83,17 @@ final class ImportEvent implements AuthorizingAction, DryRunSafe
      * Without an offset the time is wall clock in the event's zone; with an
      * offset or Z it is converted into that zone.
      */
+    /**
+     * The moment the import clock is frozen at for an item: its publication
+     * (else start) instant, read in the event's zone exactly as `handle()`
+     * stores it, but never later than now — an unpublished upcoming event
+     * must not freeze the clock in the future.
+     */
+    public static function clockFor(string $value, string $timezone): CarbonImmutable
+    {
+        return min(self::instant($value, $timezone), CarbonImmutable::now());
+    }
+
     private static function instant(string $value, string $timezone): CarbonImmutable
     {
         return self::parse($value, $timezone)->utc();

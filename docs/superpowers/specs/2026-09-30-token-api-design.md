@@ -114,7 +114,7 @@ never read.
 | Rate limits | `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` on every response; `429 rate_limited` with `Retry-After` |
 | Idempotency | creating `POST`s accept `Idempotency-Key` (any string ≤ 255); the same key and token within 24 h returns the stored response; the same key with a different body → `409 idempotency_key_reused`. Import endpoints are idempotent through external references instead (§4.2) |
 | Batches | `{ "items": [...] }`, ≤ 500; `200` with one result per item (`created` / `existing` / `failed` + Problem Details) |
-| Dry run | `?dryRun=true` on write endpoints that support it (§4.5); header `Konventix-Dry-Run: true` on the response |
+| Dry run | `?dryRun=true` (or `dryRun` in the JSON body) on write endpoints that support it (§4.5); header `Konventix-Dry-Run: true` on the response |
 | Documentation | OpenAPI 3.1 at `GET /v1/openapi.json` (§7) |
 
 ## 2. Tokens as principal, console, audit

@@ -131,3 +131,28 @@ it('keeps a role the viewer does not hold but refuses to add one', function (): 
     $registrar->setPermissionsTeamId(null);
     $this->actingAs($admin)->put('https://admin.tokens.test/admin/settings/api-tokens/'.$other->id.'/roles', ['roleIds' => [$unheld->getKey()]])->assertForbidden();
 });
+
+it('refuses a name already used by a live token but frees it after revocation', function (): void {
+    [$operator, $admin, $role] = tokenConsoleAdmin();
+    $url = 'https://admin.tokens.test/admin/settings/api-tokens';
+    $body = ['name' => 'eventula', 'roleIds' => [$role->getKey()], 'expiresAt' => null];
+
+    $this->actingAs($admin)->post($url, $body)->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post($url, $body)->assertSessionHasErrors('name');
+    expect(ApiToken::query()->count())->toBe(1);
+
+    ApiToken::query()->update(['revoked_at' => now()]);
+    $this->actingAs($admin)->post($url, $body)->assertSessionHasNoErrors();
+    expect(ApiToken::query()->count())->toBe(2);
+});
+
+it('answers 422, not 500, for nested or non-string role ids', function (): void {
+    [$operator, $admin, $role] = tokenConsoleAdmin();
+    $token = ApiToken::factory()->create(['operator_id' => $operator->getKey()]);
+
+    $this->actingAs($admin)->postJson('https://admin.tokens.test/admin/settings/api-tokens', ['name' => 'x', 'roleIds' => [[$role->getKey()]], 'expiresAt' => null])
+        ->assertStatus(422)->assertJsonValidationErrors('roleIds.0');
+    $this->actingAs($admin)->putJson('https://admin.tokens.test/admin/settings/api-tokens/'.$token->id.'/roles', ['roleIds' => [['a']]])
+        ->assertStatus(422)->assertJsonValidationErrors('roleIds.0');
+    expect(ApiToken::query()->count())->toBe(1);
+});

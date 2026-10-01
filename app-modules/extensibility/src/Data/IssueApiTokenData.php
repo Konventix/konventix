@@ -25,4 +25,17 @@ final class IssueApiTokenData extends Data
         public readonly ?CarbonImmutable $expiresAt,
         public readonly bool $neverExpires = false,
     ) {}
+
+    /**
+     * Nested or non-string entries are a 422, never a 500 further down.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rules(): array
+    {
+        return [
+            'roleIds' => ['array'],
+            'roleIds.*' => ['string'],
+        ];
+    }
 }

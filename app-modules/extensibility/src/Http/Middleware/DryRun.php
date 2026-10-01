@@ -16,6 +16,10 @@ use Throwable;
  * `?dryRun=true` runs a route that opted in (`->defaults('dryRunSafe', true)`)
  * inside a transaction that is always rolled back (spec §4.5). The rollback
  * also discards every afterCommit dispatch and external reference.
+ *
+ * The flag is read from the request input, so `dryRun` may be sent in the
+ * query string or in the JSON body (the migration wrapper's grant-imported
+ * sends it in the body); the OpenAPI description says so.
  */
 final class DryRun
 {

@@ -40,7 +40,7 @@ final class AccountImportController
             // An unparseable time is the item's own validation failure, not a crash.
             function (array $item): ?CarbonImmutable {
                 try {
-                    return isset($item['createdAt']) ? CarbonImmutable::parse((string) $item['createdAt']) : null;
+                    return isset($item['createdAt']) ? min(CarbonImmutable::parse((string) $item['createdAt']), CarbonImmutable::now()) : null;
                 } catch (Throwable) {
                     return null;
                 }

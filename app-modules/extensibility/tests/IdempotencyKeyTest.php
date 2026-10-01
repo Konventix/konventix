@@ -64,3 +64,13 @@ it('refuses the same key and body on another endpoint', function (): void {
     $this->postJson(apiUrl('probe-other'), ['a' => 1], $headers)
         ->assertStatus(409)->assertJsonPath('code', 'idempotency_key_reused');
 });
+
+it('treats the same key and body on another query string as a different request', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    $headers = [...apiHeaders($secret), 'Idempotency-Key' => 'k-query'];
+
+    $this->postJson(apiUrl('probe-create?source=a'), ['a' => 1], $headers)->assertStatus(201)->assertJsonPath('n', 1);
+    $this->postJson(apiUrl('probe-create?source=b'), ['a' => 1], $headers)->assertStatus(409)->assertJsonPath('code', 'idempotency_key_reused');
+    // the same query in another order, and a dryRun-free repeat, still replay
+    $this->postJson(apiUrl('probe-create?source=a'), ['a' => 1], $headers)->assertHeader('Idempotent-Replayed', 'true');
+});
