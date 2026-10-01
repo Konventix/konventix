@@ -12,6 +12,7 @@ use Konventix\Compliance\Actions\ReplacePolicyBindings;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
+use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -338,4 +339,26 @@ it('decides publication on the locked state: a version superseded meanwhile cann
 
     expect(fn () => (new PublishPolicyVersion)($stale))->toThrow(PolicyVersionSupersededException::class)
         ->and(PolicyVersion::withoutGlobalScopes()->where('state', 'published')->count())->toBe(1);
+});
+
+it('audits token-driven binding changes as the token, on behalf of its issuer', function (): void {
+    [, $token, $secret] = apiTokenFor(['compliance.manage-policies', 'compliance.manage-policy-bindings']);
+    $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret));
+    $before = AuditLogEntry::query()->count();
+
+    $this->putJson(apiUrl('policies/slug:terms/bindings'), ['bindings' => [
+        ['kind' => 'settlement_provider', 'targetKey' => 'stripe'],
+    ]], apiHeaders($secret))->assertOk();
+    $this->putJson(apiUrl('policies/slug:terms/bindings'), ['bindings' => []], apiHeaders($secret))->assertOk();
+
+    $rows = AuditLogEntry::query()->whereIn('action', ['compliance.policy.bound', 'compliance.policy.unbound'])->get();
+    expect($rows)->not->toBeEmpty()
+        ->and(AuditLogEntry::query()->count())->toBeGreaterThan($before);
+
+    foreach ($rows as $row) {
+        expect($row->actor_type)->toBe('api_token')
+            ->and($row->actor_id)->toBe((string) $token->getKey())
+            ->and($row->actor_user_id)->toBeNull()
+            ->and($row->on_behalf_of_user_id)->toBe($token->issued_by_user_id);
+    }
 });

@@ -473,7 +473,7 @@ publish_text() {
     say "  ok   $slug: published, effective $at"
 }
 
-# publish_consent_text SLUG: marks the text pending BEFORE the publish; a refusal (nothing live) clears it.
+# publish_consent_text SLUG: marks the text pending BEFORE the publish; only a definite refusal (4xx: nothing live) clears it.
 publish_consent_text() {
     local slug=$1 status=0
     pending_set "$slug"
@@ -481,11 +481,13 @@ publish_consent_text() {
     if ((status == 0)); then
         return 0
     fi
-    if ((status != 5)); then
+    # Only a definite refusal (api.py exit 1 = HTTP 4xx, 4 = 404) proves nothing went live. Everything else
+    # (5 = no definite answer: no response, timeout, 5xx; any other code) keeps the mark.
+    if ((status == 1 || status == 4)); then
         pending_clear "$slug"
         die "publishing '$slug' was refused (see above); nothing went live"
     fi
-    die "no answer while publishing '$slug': it may be live; the pending mark stays, check the console before rerunning"
+    die "no definite answer while publishing '$slug' (exit $status): it may be live; the pending mark stays, check the console before rerunning"
 }
 
 step_7() {

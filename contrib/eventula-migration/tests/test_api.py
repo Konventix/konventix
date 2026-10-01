@@ -199,3 +199,56 @@ def test_a_non_object_item_is_a_clean_stop(stub):
     stub.route("POST", "p", (200, {"data": ["created"]}))
     with pytest.raises(BatchFailed, match="not an object"):
         client(stub).import_batches("p", [{"reference": "a"}], step="s")
+
+
+def run_main(stub, monkeypatch, *argv):
+    import api
+
+    monkeypatch.setenv("KONVENTIX_API_URL", stub.url)
+    monkeypatch.setenv("KONVENTIX_API_TOKEN", "kvx_" + "s" * 48)
+    return api.main(list(argv))
+
+
+def test_a_5xx_is_exit_5_no_definite_answer(stub, monkeypatch, capsys):
+    stub.route("POST", "policies/p/publish", (503, {"type": "t", "title": "Unavailable", "status": 503, "code": "http_503", "detail": "later"}))
+    assert run_main(stub, monkeypatch, "post", "policies/p/publish") == 5
+    assert "kvx_" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [TimeoutError("timed out"), ConnectionResetError("reset"), OSError("boom"),
+                                   __import__("http.client").client.IncompleteRead(b"x"), __import__("http.client").client.RemoteDisconnected("gone")])
+def test_a_timeout_or_dropped_connection_is_exit_5_without_a_traceback(stub, monkeypatch, capsys, error):
+    def explode(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr("urllib.request.urlopen", explode)
+    assert run_main(stub, monkeypatch, "post", "policies/p/publish") == 5
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "kvx_" not in err and "FEHLER" in err
+
+
+def test_a_timeout_while_reading_the_answer_is_exit_5(stub, monkeypatch, capsys):
+    import urllib.request
+
+    class Broken:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: Broken())
+    assert run_main(stub, monkeypatch, "post", "policies/p/publish") == 5
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_a_4xx_stays_exit_1_and_a_404_exit_4(stub, monkeypatch):
+    stub.route("POST", "a", (409, {"status": 409, "code": "http_409", "detail": "superseded"}))
+    assert run_main(stub, monkeypatch, "post", "a") == 1
+    assert run_main(stub, monkeypatch, "post", "missing") == 4

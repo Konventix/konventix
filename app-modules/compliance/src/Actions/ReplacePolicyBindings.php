@@ -11,6 +11,7 @@ use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -50,7 +51,10 @@ final class ReplacePolicyBindings implements AuthorizingAction, DryRunSafe
         return DB::transaction(function () use ($policy, $bindings): array {
             Policy::withoutBrandScope()->whereKey($policy->getKey())->lockForUpdate()->firstOrFail();
 
-            $changedBy = app(ActorContext::class)->current()?->onBehalfOfUserId();
+            // Only a user is "the user who changed it"; a token's issuer is the
+            // on-behalf-of, which AuditRecorder resolves from ActorContext.
+            $actor = app(ActorContext::class)->current();
+            $changedBy = $actor?->type === ActorType::User ? $actor->id : null;
             $wanted = [];
 
             foreach ($bindings as $binding) {

@@ -5,7 +5,7 @@ Der Token kommt aus KONVENTIX_API_TOKEN, die Basis-URL aus KONVENTIX_API_URL
 (mit oder ohne `/v1`). Der Token steht nie in einer Ausgabe oder Fehlermeldung.
 Klartext-HTTP gibt es nur nach loopback; alles andere muss https sein.
 
-Harte Stopps, jeweils Exit 1 (Exit 4 bei HTTP 404, Exit 5 ohne Antwort, Exit 2 bei falscher Bedienung):
+Harte Stopps, jeweils Exit 1 (Exit 4 bei HTTP 404, Exit 5 ohne endgueltige Antwort (keine Antwort, Timeout, HTTP 5xx), Exit 2 bei falscher Bedienung):
   * jede Antwort ausserhalb 2xx,
   * jeder Eintrag eines Batches mit Status `failed` (der naechste Batch wird nicht mehr gesendet),
   * eine Batch-Antwort mit anderer Laenge als die Anfrage,
@@ -30,6 +30,7 @@ import argparse
 import datetime
 import email.utils
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -170,6 +171,9 @@ class Client:
                 status, response_headers, raw = error.code, dict(error.headers), error.read()
             except urllib.error.URLError as error:
                 raise ApiError(f"{method} {path}: keine Verbindung ({error.reason})") from None
+            except (TimeoutError, OSError, http.client.HTTPException) as error:
+                # Timeout / reset while sending or reading the answer: the call may or may not have taken effect.
+                raise ApiError(f"{method} {path}: keine vollstaendige Antwort ({type(error).__name__})") from None
 
             lowered = {k.lower(): v for k, v in response_headers.items()}
             if status == 429 and attempt < 5:
@@ -363,7 +367,7 @@ def main(argv: list[str]) -> int:
                 haystack = text(pick(document, where))
                 if needle not in haystack:
                     print(f"FEHLER {args.path}: {where} enthaelt nicht {needle!r}: {haystack!r}", file=sys.stderr)
-                    return 1
+                    return 5  # the server answered 2xx: the call may have taken effect, so this is not a refusal
             _emit(pick(document, args.pick) if args.pick else document)
         elif args.command == "import":
             items = json.load(open(args.items, encoding="utf-8"))
@@ -391,12 +395,15 @@ def main(argv: list[str]) -> int:
     except (ApiError, BatchFailed) as error:
         print(f"FEHLER {error}", file=sys.stderr)
         # 4 = HTTP 404: run-migration.sh unterscheidet "gibt es noch nicht" (im Trockenlauf erwartet) von echten Fehlern.
-        if isinstance(error, ApiError) and error.status == 0:
-            return 5  # no answer at all: whether the call took effect is unknown
+        if isinstance(error, ApiError) and (error.status == 0 or error.status >= 500):
+            return 5  # no definite answer (no response, or a server-side 5xx): whether the call took effect is unknown
         return 4 if isinstance(error, ApiError) and error.status == 404 else 1
     except ValueError as error:
         print(f"FEHLER {error}", file=sys.stderr)
         return 2
+    except Exception as error:  # noqa: BLE001 - never a traceback, never an exit code that reads as a refusal
+        print(f"FEHLER unerwartet ({type(error).__name__}); ob der Aufruf wirkte, ist unbekannt", file=sys.stderr)
+        return 5
 
     return 0
 

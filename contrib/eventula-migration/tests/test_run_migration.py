@@ -507,3 +507,66 @@ def test_a_refused_publish_clears_the_pending_mark_because_nothing_went_live(stu
     assert "was refused" in result.stderr
     assert not list((work / "state").glob("consent-pending-*"))
     assert "A REQUIRED TEXT IS PUBLISHED" not in result.stderr
+
+
+def test_a_5xx_while_publishing_keeps_the_pending_mark(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    stub.route("POST", "policies/slug:registration-terms/versions/VREG:publish",
+               (503, {"type": "t", "title": "Unavailable", "status": 503, "code": "http_503", "detail": "later"}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert "no definite answer" in result.stderr
+    assert (work / "state" / "consent-pending-registration-terms").exists()
+
+
+def test_a_publish_whose_answer_never_arrives_keeps_the_pending_mark(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    # 200 but not the published state: the call may have taken effect, so it is not a refusal.
+    stub.route("POST", "policies/slug:registration-terms/versions/VREG:publish", (200, {"data": {"state": "draft"}}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert (work / "state" / "consent-pending-registration-terms").exists()
+
+
+# -- baseline lifecycle (wrapper level) ---------------------------------------------------------------
+
+def test_a_dry_pass_writes_neither_baseline_nor_run_start(stub, work):
+    happy_routes(stub)
+    result = run(stub, work, "--dry-run", "--from", "2", "--to", "4")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (work / "state" / "baseline.json").exists()
+    assert not (work / "state" / "run-start").exists()
+
+
+def test_from_8_with_a_run_start_but_no_baseline_stops(stub, work):
+    happy_routes(stub)
+    (work / "state").mkdir(exist_ok=True)
+    (work / "state" / "run-start").write_text("2026-09-22T10:00:00Z\n")
+    result = run(stub, work, "--from", "8", "--to", "8")
+    assert result.returncode != 0
+    assert "no state/baseline.json" in result.stderr
+    assert stub.requests == []
+
+
+def test_a_baseline_file_is_used_and_copied(stub, work, tmp_path):
+    happy_routes(stub)
+    given = tmp_path / "pre-run.json"
+    given.write_text(json.dumps(summary(0)[1]))
+    (work / "state").mkdir(exist_ok=True)
+    (work / "state" / "run-start").write_text("2026-09-22T10:00:00Z\n")
+    result = run(stub, work, "--from", "2", "--to", "2", "--baseline-file", str(given))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads((work / "state" / "baseline.json").read_text()) == summary(0)[1]
+    assert stub.calls("GET", "brands/sxlan/imports/summary") == []  # not taken from the server
+
+
+def test_accept_no_baseline_runs_without_one(stub, work):
+    happy_routes(stub)
+    (work / "state").mkdir(exist_ok=True)
+    (work / "state" / "run-start").write_text("2026-09-22T10:00:00Z\n")
+    result = run(stub, work, "--from", "2", "--to", "2", "--accept-no-baseline")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--accept-no-baseline" in result.stdout
+    assert not (work / "state" / "baseline.json").exists()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions\Imports;
 
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -79,7 +80,7 @@ final class LinkImportedSocialIdentity implements AuthorizingAction
         }
 
         if ($link->wasRecentlyCreated) {
-            $link->forceFill(['linked_at' => $steam['linkedAt'] ?? $fallbackLinkedAt])->save();
+            $link->forceFill(['linked_at' => isset($steam['linkedAt']) ? CarbonImmutable::parse($steam['linkedAt'])->utc() : $fallbackLinkedAt->utc()])->save();
         }
 
         return $link;

@@ -25,7 +25,8 @@ use Konventix\Platform\Models\Brand;
  * brand, UserRegistered for the projections. Dates come from the ambient
  * ImportClock the controller sets per item (`created_at`, verification,
  * membership, Steam link); only an explicit `firstSeenAt` / `linkedAt`
- * differs. Runs in the api-import group, so no mail is queued.
+ * differs. A non-empty `roles` needs `platform.manage-roles` on top of
+ * `platform.import-data`. Runs in the api-import group, so no mail is queued.
  *
  * DryRunSafe: LinkSocialIdentity and AssignRoleToUser only write rows and
  * fire synchronous events whose listeners are read-model projections.
@@ -42,6 +43,7 @@ final class ImportAccount implements AuthorizingAction, DryRunSafe
     public function handle(Brand $brand, string $source, ImportAccountData $data, int $index): BatchItemResult
     {
         $this->guardHashCost($data->passwordHash);
+        app(AssignImportedAccountRoles::class)->guard($data->roles);
 
         $claim = app(ExternalReferences::class)->claim(
             $source, self::ENTITY, $data->reference, (string) $brand->getKey(),
@@ -75,13 +77,13 @@ final class ImportAccount implements AuthorizingAction, DryRunSafe
             'password' => $data->passwordHash,
             'locale' => null,
         ]);
-        $user->forceFill(['email_verified_at' => $isPlaceholder ? null : $data->createdAt])->saveQuietly();
+        $user->forceFill(['email_verified_at' => $isPlaceholder ? null : $data->createdAt->utc()])->saveQuietly();
 
         // Without this row RecordBrandMembership would stamp now() at the
         // first login and announce a first contact that never happened (ADR-0054).
         BrandMembership::query()->firstOrCreate(
             ['user_id' => $user->getKey()],
-            ['first_seen_at' => $data->firstSeenAt ?? $data->createdAt],
+            ['first_seen_at' => ($data->firstSeenAt ?? $data->createdAt)->utc()],
         );
 
         if ($data->steam !== null) {

@@ -13,9 +13,9 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Imports\ImportSummaryContributor;
 use Konventix\Platform\Models\Brand;
 
-function accountImportFixture(): array
+function accountImportFixture(array $permissions = ['platform.import-data', 'platform.manage-roles']): array
 {
-    [$operator, , $secret] = apiTokenFor(['platform.import-data']);
+    [$operator, , $secret] = apiTokenFor($permissions);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
     Artisan::call('permissions:sync');
 
@@ -246,4 +246,45 @@ it('never lists a password or hash', function (): void {
 
     $response->assertJsonMissingPath('data.0.password')->assertJsonMissingPath('data.0.passwordHash');
     expect($response->getContent())->not->toContain('$2y$');
+});
+
+it('refuses roles to an import-only token, per item and on PUT roles, and grants nothing', function (): void {
+    [, $secret] = accountImportFixture(['platform.import-data']);
+    $assigned = DB::table('model_has_roles')->count(); // the token's own role
+
+    importAccounts($this, $secret, [accountItem(['roles' => ['platform.brand-admin']]), accountItem(['reference' => 'user:974', 'username' => 'plain', 'email' => 'p@example.test', 'steam' => null, 'roles' => []])])
+        ->assertOk()
+        ->assertJsonPath('data.0.status', 'failed')
+        ->assertJsonPath('data.0.problem.code', 'forbidden')
+        ->assertJsonPath('data.1.status', 'created');
+
+    expect(User::query()->where('username', 'mawiguko')->exists())->toBeFalse()
+        ->and(DB::table('model_has_roles')->count())->toBe($assigned);
+
+    $this->putJson(apiUrl('brands/sxlan/imports/accounts/user:974/roles?source=eventula'), ['roles' => ['platform.brand-admin']], apiHeaders($secret))
+        ->assertForbidden();
+    expect(DB::table('model_has_roles')->count())->toBe($assigned);
+});
+
+it('lets a token with manage-roles import accounts with roles', function (): void {
+    [, $secret] = accountImportFixture(['platform.import-data', 'platform.manage-roles']);
+
+    importAccounts($this, $secret, [accountItem()])->assertJsonPath('data.0.status', 'created');
+    expect(importedRoleKeys(User::query()->where('username', 'mawiguko')->sole()))->toBe(['platform.brand-admin']);
+});
+
+it('stores offset timestamps as UTC (verification, first contact, Steam link)', function (): void {
+    [, $secret] = accountImportFixture();
+
+    importAccounts($this, $secret, [accountItem([
+        'createdAt' => '2021-12-14T23:57:56+02:00',
+        'firstSeenAt' => '2020-01-02T05:04:05+02:00',
+        'steam' => ['providerUserId' => '76561197960287930', 'nickname' => null, 'avatarUrl' => null, 'linkedAt' => '2021-12-15T12:00:00+02:00'],
+        'roles' => [],
+    ])])->assertJsonPath('data.0.status', 'created');
+
+    $user = User::query()->where('username', 'mawiguko')->sole();
+    expect(DB::table('users')->where('id', $user->getKey())->value('email_verified_at'))->toBe('2021-12-14 21:57:56')
+        ->and(DB::table('brand_memberships')->where('user_id', $user->getKey())->value('first_seen_at'))->toBe('2020-01-02 03:04:05')
+        ->and(DB::table('social_identities')->where('user_id', $user->getKey())->value('linked_at'))->toBe('2021-12-15 10:00:00');
 });

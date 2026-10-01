@@ -48,6 +48,27 @@ it('runs an allowlisted backfill and refuses anything else', function (): void {
         ->assertNotFound();
 });
 
+it('answers 500 backfill_failed with the output tail when the command exits non-zero', function (): void {
+    [$operator, , $secret] = apiTokenFor(['platform.import-data']);
+    Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    Artisan::shouldReceive('call')->once()->with('identity:replay-profiles', [])->andReturn(1);
+    Artisan::shouldReceive('output')->andReturn(str_repeat('x', 800).'boom at the end');
+
+    $response = $this->postJson(apiUrl('brands/sxlan/backfills/identity:replay-profiles'), [], apiHeaders($secret))
+        ->assertStatus(500)->assertJsonPath('code', 'backfill_failed');
+    expect($response->json('detail'))->toEndWith('boom at the end')->and(strlen($response->json('detail')))->toBeLessThan(700);
+});
+
+it('answers 500 role_sync_failed when permissions:sync exits non-zero', function (): void {
+    [$operator, , $secret] = apiTokenFor(['platform.manage-roles']);
+    Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    Artisan::shouldReceive('call')->once()->with('permissions:sync', ['--no-interaction' => true])->andReturn(2);
+    Artisan::shouldReceive('output')->andReturn('sync exploded');
+
+    $this->postJson(apiUrl('brands/sxlan/roles:sync'), [], apiHeaders($secret))
+        ->assertStatus(500)->assertJsonPath('code', 'role_sync_failed')->assertJsonPath('detail', 'permissions:sync failed (exit 2): sync exploded');
+});
+
 it('replaces a brand footer list and upserts a static page by slug', function (): void {
     [$operator, , $secret] = apiTokenFor(['platform.manage-footer-links', 'platform.manage-static-pages']);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);

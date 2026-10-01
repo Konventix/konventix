@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Exceptions\CommandFailedException;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
 
@@ -29,7 +30,11 @@ final class SyncBrandRoles implements AuthorizingAction
      */
     public function handle(Brand $brand): Collection
     {
-        Artisan::call('permissions:sync', ['--no-interaction' => true]);
+        $exit = Artisan::call('permissions:sync', ['--no-interaction' => true]);
+
+        if ($exit !== 0) {
+            throw CommandFailedException::roleSync($exit, Artisan::output());
+        }
 
         return Role::query()->where('brand_id', $brand->getKey())->orderBy('name')->get(['id', 'name', 'default_key']);
     }

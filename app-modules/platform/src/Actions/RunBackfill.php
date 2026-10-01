@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\Artisan;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Exceptions\CommandFailedException;
 use Konventix\Platform\Models\Brand;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -41,8 +42,13 @@ final class RunBackfill implements AuthorizingAction
         }
 
         $options = $name === 'event:replay-details' && $withState ? ['--with-state' => true] : [];
-        Artisan::call($name, $options);
+        $exit = Artisan::call($name, $options);
+        $output = trim(Artisan::output());
 
-        return ['name' => $name, 'output' => trim(Artisan::output())];
+        if ($exit !== 0) {
+            throw CommandFailedException::backfill($name, $exit, $output);
+        }
+
+        return ['name' => $name, 'output' => $output];
     }
 }
