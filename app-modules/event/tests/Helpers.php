@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -64,9 +65,10 @@ function eventsAdminOperator(array $permissions = ['platform.access-admin', 'eve
  */
 function eventsAdminEditable(): array
 {
-    [, $admin] = eventsAdminOperator(['platform.access-admin', 'event.update-event']);
+    [$operator, $admin] = eventsAdminOperator(['platform.access-admin', 'event.update-event']);
 
-    test()->withBrand();
+    // The operator's own brand: the dispatcher refuses rows outside the console scope.
+    test()->withBrand(Brand::factory()->for($operator)->create());
     $event = Event::factory()->create([
         'starts_at' => '2027-06-15 10:00:00',
         'ends_at' => '2027-06-16 18:00:00',

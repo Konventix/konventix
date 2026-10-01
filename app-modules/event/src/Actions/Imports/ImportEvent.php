@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Event\Actions\Imports;
+
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
+use Konventix\Event\Data\Imports\ImportEventData;
+use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\ExternalReferences\ExternalReferences;
+use Konventix\Platform\Imports\BatchItemResult;
+use Konventix\Platform\Models\Brand;
+
+/**
+ * One external event, created straight into its final lifecycle state
+ * (`published` or `concluded`) without the transitions in between, so no
+ * lifecycle events fire. Timestamps default to the event's own dates;
+ * registration types are a separate import.
+ *
+ * DryRunSafe: only a row is written.
+ */
+final class ImportEvent implements AuthorizingAction, DryRunSafe
+{
+    public const string ENTITY = 'event.event';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ImportData;
+    }
+
+    public function handle(Brand $brand, string $source, ImportEventData $data, int $index): BatchItemResult
+    {
+        $claim = app(ExternalReferences::class)->claim(
+            $source, self::ENTITY, $data->reference, (string) $brand->getKey(),
+            fn (): string => $this->create($data),
+        );
+
+        return $claim->created
+            ? BatchItemResult::created($index, $claim->id, $data->reference)
+            : BatchItemResult::existing($index, $claim->id, $data->reference);
+    }
+
+    private function create(ImportEventData $data): string
+    {
+        if (Event::query()->where('slug', $data->slug)->exists()) {
+            throw ValidationException::withMessages(['slug' => "The slug {$data->slug} is taken by an event without this reference."]);
+        }
+
+        $startsAt = $this->wallClock($data->startsAt);
+        $endsAt = $this->wallClock($data->endsAt);
+        $concluded = $data->state === EventLifecycleState::Concluded;
+
+        $event = Event::create([
+            'name' => $data->name,
+            'slug' => $data->slug,
+            'description' => $data->description,
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'timezone' => $data->timezone,
+            'state' => $data->state,
+            'visibility' => $data->visibility,
+            'published_at' => $data->publishedAt ?? CarbonImmutable::parse($startsAt, $data->timezone),
+            'concluded_at' => $concluded ? ($data->concludedAt ?? CarbonImmutable::parse($endsAt, $data->timezone)) : null,
+        ]);
+
+        return (string) $event->getKey();
+    }
+
+    /** The written clock time, whatever offset suffix it carries. */
+    private function wallClock(string $value): string
+    {
+        return CarbonImmutable::parse($value)->format('Y-m-d H:i:s');
+    }
+}

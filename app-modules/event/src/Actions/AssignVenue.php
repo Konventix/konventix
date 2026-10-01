@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Attaches a venue to an event (D-EVT-15: many venues, one primary).
@@ -15,8 +19,13 @@ use Konventix\Event\Models\Venue;
  * primary exists whenever any assignment is primary; zero venues stays a
  * legal state (online-only).
  */
-final class AssignVenue
+final class AssignVenue implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::UpdateEvent;
+    }
+
     public function handle(Event $event, Venue $venue, bool $isPrimary = false): Event
     {
         return DB::transaction(function () use ($event, $venue, $isPrimary): Event {

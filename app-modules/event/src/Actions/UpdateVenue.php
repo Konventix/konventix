@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Event\Actions\Concerns\SavesVenueDetails;
 use Konventix\Event\Data\VenueData;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -17,9 +21,14 @@ use Konventix\Platform\Media\MediaLibrary;
  * the media library's usage rows are settled in
  * `Concerns\SavesVenueDetails`, shared with `CreateVenue`.
  */
-final class UpdateVenue
+final class UpdateVenue implements AuthorizingAction, DryRunSafe
 {
     use SavesVenueDetails;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageVenues;
+    }
 
     public function __construct(private readonly MediaLibrary $media) {}
 

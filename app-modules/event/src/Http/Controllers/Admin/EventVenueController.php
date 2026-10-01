@@ -14,6 +14,7 @@ use Konventix\Event\Actions\UnassignVenue;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * Operator console: attach/detach venues on an event (D-EVT-15). The
@@ -23,7 +24,7 @@ use Konventix\Event\Models\Venue;
  */
 class EventVenueController
 {
-    public function store(Request $request, string $event, AssignVenue $assignVenue): RedirectResponse
+    public function store(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::UpdateEvent->value);
 
@@ -34,7 +35,7 @@ class EventVenueController
 
         [$eventModel, $venueModel] = $this->resolvePair($event, $validated['venue_id']);
 
-        $assignVenue->handle($eventModel, $venueModel, (bool) ($validated['is_primary'] ?? false));
+        $dispatcher->dispatch(AssignVenue::class, $eventModel, $venueModel, (bool) ($validated['is_primary'] ?? false));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Venue assigned.')]);
 
