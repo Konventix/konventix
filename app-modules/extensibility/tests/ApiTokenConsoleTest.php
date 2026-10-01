@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -87,4 +88,46 @@ it('is closed to an admin without the token capability', function (): void {
     app(PermissionRegistrar::class)->setPermissionsTeamId(null);
 
     $this->actingAs($user)->get('https://admin.tokens.test/admin/settings/api-tokens')->assertForbidden();
+});
+
+it('stores a date expiry a few days out as chosen', function (): void {
+    [, $admin, $role] = tokenConsoleAdmin();
+    $at = now()->addDays(3)->startOfSecond();
+
+    $this->actingAs($admin)
+        ->post('https://admin.tokens.test/admin/settings/api-tokens', ['name' => 'short', 'roleIds' => [$role->getKey()], 'expiresAt' => $at->toIso8601String()])
+        ->assertRedirect();
+
+    expect(ApiToken::query()->firstOrFail()->expires_at->equalTo($at))->toBeTrue();
+});
+
+it('answers 404 for a token of another operator', function (): void {
+    [, $admin] = tokenConsoleAdmin();
+    $other = ApiToken::factory()->create(['operator_id' => Operator::factory()->create()->getKey()]);
+
+    $this->actingAs($admin)->delete('https://admin.tokens.test/admin/settings/api-tokens/'.$other->id)->assertNotFound();
+    $this->actingAs($admin)->put('https://admin.tokens.test/admin/settings/api-tokens/'.$other->id.'/roles', ['roleIds' => []])->assertNotFound();
+
+    expect($other->fresh()->revoked_at)->toBeNull();
+});
+
+it('keeps a role the viewer does not hold but refuses to add one', function (): void {
+    [$operator, $admin, $role] = tokenConsoleAdmin();
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $unheld = Role::query()->create(['name' => 'Unheld', 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $token = ApiToken::factory()->create(['operator_id' => $operator->getKey()]);
+    $token->assignRole($unheld);
+    $registrar->setPermissionsTeamId(null);
+    $url = 'https://admin.tokens.test/admin/settings/api-tokens/'.$token->id.'/roles';
+
+    // Keeping the unheld role while adding a held one works.
+    $this->actingAs($admin)->put($url, ['roleIds' => [$unheld->getKey(), $role->getKey()]])->assertRedirect();
+    $registrar->setPermissionsTeamId($operator->getKey());
+    expect($token->fresh()->roles()->pluck('id')->sort()->values()->all())->toBe(collect([$unheld->getKey(), $role->getKey()])->sort()->values()->all());
+
+    // Adding an unheld role to another token is refused.
+    $other = ApiToken::factory()->create(['operator_id' => $operator->getKey()]);
+    $registrar->setPermissionsTeamId(null);
+    $this->actingAs($admin)->put('https://admin.tokens.test/admin/settings/api-tokens/'.$other->id.'/roles', ['roleIds' => [$unheld->getKey()]])->assertForbidden();
 });

@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Attributes\Validation\After;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 #[TypeScript]
@@ -20,7 +21,7 @@ final class IssueApiTokenData extends Data
         #[Max(120)]
         public readonly string $name,
         public readonly array $roleIds,
-        #[After('now')]
+        #[After('now'), LiteralTypeScriptType('string | null')]
         public readonly ?CarbonImmutable $expiresAt,
         public readonly bool $neverExpires = false,
     ) {}

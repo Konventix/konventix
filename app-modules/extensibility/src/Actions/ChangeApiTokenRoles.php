@@ -27,7 +27,13 @@ final class ChangeApiTokenRoles implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->onlyHeldRoles($actor, (string) $arguments[0]->operator_id, $arguments[1]);
+        /** @var ApiToken $token */
+        $token = $arguments[0];
+        $current = $this->currentRoleIds($token);
+
+        // Only roles being added must be held by the actor; keeping or
+        // removing a role the actor does not hold is not a grant.
+        return $this->onlyHeldRoles($actor, $token->operator_id, array_values(array_diff($arguments[1], $current)));
     }
 
     /**
@@ -36,7 +42,7 @@ final class ChangeApiTokenRoles implements AuthorizesRows, AuthorizingAction
     public function handle(ApiToken $token, array $roleIds): ApiToken
     {
         return DB::transaction(function () use ($token, $roleIds): ApiToken {
-            $before = array_values($this->inOperatorTeam($token->operator_id, fn (): array => $token->roles()->pluck('id')->map(fn ($id): string => (string) $id)->all()));
+            $before = $this->currentRoleIds($token);
 
             $this->inOperatorTeam($token->operator_id, fn () => $token->syncRoles(Role::query()->whereKey($roleIds)->get()));
 
@@ -50,5 +56,13 @@ final class ChangeApiTokenRoles implements AuthorizesRows, AuthorizingAction
 
             return $token;
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function currentRoleIds(ApiToken $token): array
+    {
+        return array_values($this->inOperatorTeam($token->operator_id, fn (): array => $token->roles()->pluck('id')->map(fn ($id): string => (string) $id)->all()));
     }
 }

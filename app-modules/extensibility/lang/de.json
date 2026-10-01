@@ -37,5 +37,6 @@
     "Valid for": "Gültig für",
     "You can only hand out roles you hold yourself.": "Du kannst nur Rollen vergeben, die du selbst hast.",
     "You hold no operator-wide role, so you cannot hand any to a token.": "Du hast keine Rolle für den ganzen Betreiber, also kannst du einem Token keine geben.",
-    "Your new token": "Dein neuer Token"
+    "Your new token": "Dein neuer Token",
+    "Roles you do not hold yourself stay on the token; only someone who holds them can change them.": "Rollen, die du selbst nicht hast, bleiben am Token; nur wer sie hat, kann sie ändern."
 }

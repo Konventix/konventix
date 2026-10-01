@@ -7,6 +7,7 @@ namespace Konventix\Extensibility\Data;
 use Illuminate\Support\Facades\DB;
 use Konventix\Extensibility\Models\ApiToken;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
@@ -30,6 +31,7 @@ final class ApiTokenRowData extends Data
         public readonly string $createdAt,
         public readonly ?string $expiresAt,
         public readonly ?string $lastUsedAt,
+        #[LiteralTypeScriptType("'active' | 'expired' | 'revoked'")]
         public readonly string $status,
     ) {}
 

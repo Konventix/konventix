@@ -37,6 +37,10 @@ final class ApiTokenAdminController
             ->where('brand_id', $operatorId)
             ->pluck('role_id');
 
+        // The secret is pulled into this render; an encrypted history entry
+        // keeps back-navigation from replaying it out of the browser cache.
+        Inertia::encryptHistory();
+
         return Inertia::render('admin/api-tokens/Index', [
             'tokens' => ApiToken::query()->where('operator_id', $operatorId)->latest()->get()
                 ->map(fn (ApiToken $token): ApiTokenRowData => ApiTokenRowData::ofModel($token))
@@ -64,17 +68,26 @@ final class ApiTokenAdminController
         return redirect()->route('admin.api-tokens.index');
     }
 
-    public function roles(Request $request, ApiToken $token, ActionDispatcher $dispatcher): RedirectResponse
+    public function roles(Request $request, ApiToken $token, ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
     {
+        $this->ownedBy($token, $scope);
+
         $dispatcher->dispatch(ChangeApiTokenRoles::class, $token, array_values(array_map('strval', (array) $request->input('roleIds', []))));
 
         return back();
     }
 
-    public function revoke(ApiToken $token, ActionDispatcher $dispatcher): RedirectResponse
+    public function revoke(ApiToken $token, ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
     {
+        $this->ownedBy($token, $scope);
+
         $dispatcher->dispatch(RevokeApiToken::class, $token);
 
         return back();
+    }
+
+    private function ownedBy(ApiToken $token, ConsoleScope $scope): void
+    {
+        abort_unless($token->operator_id === (string) $scope->operatorId(), 404);
     }
 }

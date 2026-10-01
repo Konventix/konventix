@@ -1874,12 +1874,12 @@ declare namespace Konventix {
                 readonly createdAt: string;
                 readonly expiresAt: string | null;
                 readonly lastUsedAt: string | null;
-                readonly status: unknown;
+                readonly status: 'active' | 'expired' | 'revoked';
             };
             export type IssueApiTokenData = {
                 readonly name: string;
                 readonly roleIds: string[];
-                readonly expiresAt: undefined | null;
+                readonly expiresAt: string | null;
                 readonly neverExpires: boolean;
             };
         }

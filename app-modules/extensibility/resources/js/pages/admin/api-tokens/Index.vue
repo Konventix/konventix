@@ -28,12 +28,17 @@ type RoleOption = { id: string; name: string };
  * operator-scope roles; the secret reaches this page once, in `issuedSecret`,
  * and a reload drops it. The list never carries a hash.
  */
-defineProps<{
+const props = defineProps<{
     tokens: Row[];
     roles: RoleOption[];
     issuedSecret: string | null;
     defaultExpiresAt: string;
 }>();
+
+/** Local calendar day: a date picked for today still ends in the future (23:59). */
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
 
 const copied = ref(false);
 const changing = ref<Row | null>(null);
@@ -79,6 +84,15 @@ function submit(): void {
             form.reset();
         },
     });
+}
+
+/** Roles on the token that the viewer cannot hand out: shown, kept, not editable. */
+function unheldRoles(row: Row): { id: string; name: string }[] {
+    const held = new Set(props.roles.map((role) => role.id));
+
+    return row.roleIds
+        .map((id, at) => ({ id, name: row.roles[at] }))
+        .filter((role) => !held.has(role.id));
 }
 
 function openRoles(row: Row): void {
@@ -272,7 +286,8 @@ function statusLabel(status: Row['status']): string {
                                 v-model="form.date"
                                 type="date"
                                 class="w-44"
-                                :min="defaultExpiresAt"
+                                :min="today"
+                                :required="form.expiry === 'date'"
                                 :disabled="form.expiry !== 'date'"
                                 :aria-label="$t('Expiry date')"
                             />
@@ -446,6 +461,30 @@ function statusLabel(status: Row['status']): string {
                             role.name
                         }}</Label>
                     </div>
+                    <div
+                        v-for="role in unheldRoles(changing)"
+                        :key="role.id"
+                        class="flex items-center gap-3"
+                    >
+                        <Checkbox
+                            :id="`kept-role-${role.id}`"
+                            :model-value="true"
+                            disabled
+                        />
+                        <Label :for="`kept-role-${role.id}`">{{
+                            role.name
+                        }}</Label>
+                    </div>
+                    <p
+                        v-if="unheldRoles(changing).length > 0"
+                        class="text-xs text-text-muted"
+                    >
+                        {{
+                            $t(
+                                'Roles you do not hold yourself stay on the token; only someone who holds them can change them.',
+                            )
+                        }}
+                    </p>
                     <InputError :message="rolesForm.errors.roleIds" />
                 </div>
                 <div class="flex items-center gap-3">
