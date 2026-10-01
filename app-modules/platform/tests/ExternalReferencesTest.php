@@ -64,3 +64,44 @@ it('keeps operator-wide references unique despite the NULL brand', function (): 
         'reference' => 'user:5', 'entity_id' => '01JTESTENTITY0000000000006',
     ]))->toThrow(UniqueConstraintViolationException::class);
 });
+
+it('takes the advisory lock before it reads', function (): void {
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(ExternalReferences::class)->claim('eventula', 'event.venue', 'venue:1', null, fn () => '01JTESTENTITY0000000000007');
+
+    $lock = collect($statements)->search(fn ($sql) => str_contains($sql, 'pg_advisory_xact_lock'));
+    $select = collect($statements)->search(fn ($sql) => str_contains($sql, 'from "external_references"'));
+
+    expect($lock)->not->toBeFalse()->and($lock)->toBeLessThan($select);
+});
+
+it('answers created=false when the same entity is recorded twice', function (): void {
+    $refs = app(ExternalReferences::class);
+
+    $first = $refs->record('eventula', 'event.venue', 'venue:2', null, '01JTESTENTITY0000000000008');
+    $second = $refs->record('eventula', 'event.venue', 'venue:2', null, '01JTESTENTITY0000000000008');
+
+    expect($first->created)->toBeTrue()->and($second->created)->toBeFalse();
+});
+
+it('reuses the existing row for a brand-scoped claim', function (): void {
+    $refs = app(ExternalReferences::class);
+    $brand = '01JTESTBRAND000000000000A1';
+
+    $refs->claim('eventula', 'event.event', 'event:1', $brand, fn () => '01JTESTENTITY0000000000009');
+    $again = $refs->claim('eventula', 'event.event', 'event:1', $brand, fn () => '01JTESTENTITY0000000000010');
+
+    expect($again->created)->toBeFalse()->and($again->id)->toBe('01JTESTENTITY0000000000009')
+        ->and(ExternalReference::query()->where('reference', 'event:1')->count())->toBe(1);
+});
+
+it('leaves no reference when creation throws without an outer transaction', function (): void {
+    expect(fn () => app(ExternalReferences::class)->claim('eventula', 'identity.account', 'user:2', null, fn () => throw new RuntimeException('no')))
+        ->toThrow(RuntimeException::class);
+
+    expect(ExternalReference::query()->where('reference', 'user:2')->exists())->toBeFalse();
+});

@@ -28,6 +28,7 @@ final class ExternalReferences
     public function claim(string $source, string $entityType, string $reference, ?string $brandId, callable $create): ClaimResult
     {
         return DB::transaction(function () use ($source, $entityType, $reference, $brandId, $create): ClaimResult {
+            $this->serialise($source, $entityType, $reference, $brandId);
             $existing = $this->query($source, $entityType, $reference, $brandId)->lockForUpdate()->value('entity_id');
 
             if ($existing !== null) {
@@ -44,6 +45,7 @@ final class ExternalReferences
     public function record(string $source, string $entityType, string $reference, ?string $brandId, string $entityId): ClaimResult
     {
         return DB::transaction(function () use ($source, $entityType, $reference, $brandId, $entityId): ClaimResult {
+            $this->serialise($source, $entityType, $reference, $brandId);
             $existing = $this->query($source, $entityType, $reference, $brandId)->lockForUpdate()->value('entity_id');
 
             if ($existing === null) {
@@ -58,6 +60,16 @@ final class ExternalReferences
 
             return new ClaimResult($entityId, false);
         });
+    }
+
+    /**
+     * A row lock on a row that does not exist yet locks nothing; the advisory
+     * lock serialises concurrent callers per reference until commit, so the
+     * second one reads the committed row instead of hitting the unique index.
+     */
+    private function serialise(string $source, string $entityType, string $reference, ?string $brandId): void
+    {
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [implode('|', [$source, $brandId ?? '', $entityType, $reference])]);
     }
 
     private function insert(string $source, string $entityType, string $reference, ?string $brandId, string $entityId): void
