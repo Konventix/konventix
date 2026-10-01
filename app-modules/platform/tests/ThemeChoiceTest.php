@@ -182,3 +182,16 @@ it('updates the stored row in place when a choice already exists', function (): 
         ->and($rows->first()->theme_id)->toBe($halloween->getKey())
         ->and($rows->first()->generation)->toBe(5);
 });
+
+it('renders the appearance page with the brand themes to choose from', function (): void {
+    $brand = $this->withBrand();
+    themeBrandOffering($brand, 'Retro 90s');
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('appearance.edit'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('settings/Appearance')
+            ->has('themeSelection.options', 2)
+            ->where('themeSelection.options.1.name', 'Retro 90s'));
+});

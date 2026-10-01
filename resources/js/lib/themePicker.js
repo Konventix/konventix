@@ -19,6 +19,73 @@ export const THEME_LINK_ID = 'konventix-theme';
 
 export const THEME_SELECTION_ID = 'konventix-theme-selection';
 
+export const THEME_FAILED_ATTRIBUTE = 'data-theme-failed';
+
+/**
+ * The stylesheet URLs that errored on this page, remembered on the root
+ * element (space separated) so that no later pick sets a failing href again
+ * (one more failed request and an unstyled flash per navigation).
+ *
+ * @param {any} doc
+ * @returns {string[]}
+ */
+export function failedThemeUrls(doc) {
+    const value = doc.documentElement
+        ? doc.documentElement.getAttribute(THEME_FAILED_ATTRIBUTE)
+        : null;
+
+    return value ? value.split(' ').filter((url) => url !== '') : [];
+}
+
+/**
+ * @param {any} doc
+ * @param {string | null} url
+ */
+export function rememberFailedTheme(doc, url) {
+    if (!url || !doc.documentElement) {
+        return;
+    }
+
+    const failed = failedThemeUrls(doc);
+
+    if (!failed.includes(url)) {
+        failed.push(url);
+        doc.documentElement.setAttribute(
+            THEME_FAILED_ATTRIBUTE,
+            failed.join(' '),
+        );
+    }
+}
+
+/**
+ * A pick without the URLs that already failed: a failed choice becomes the
+ * default, a failed default becomes nothing (the platform look).
+ *
+ * @param {ThemePick} pick
+ * @param {string[]} failed
+ * @returns {ThemePick}
+ */
+export function skipFailedTheme(pick, failed) {
+    if (failed.length === 0) {
+        return pick;
+    }
+
+    const fallbackUrl =
+        pick.fallbackUrl !== null && !failed.includes(pick.fallbackUrl)
+            ? pick.fallbackUrl
+            : null;
+    const url =
+        pick.url !== null && !failed.includes(pick.url)
+            ? pick.url
+            : fallbackUrl;
+
+    return {
+        themeId: url === pick.url ? pick.themeId : null,
+        url,
+        fallbackUrl,
+    };
+}
+
 /**
  * The stored choice when the brand still offers it with a file and it was
  * made in the current generation (a reset increments it, D-THM-06), the
@@ -81,9 +148,10 @@ export function pickThemeStylesheet(selection) {
  * platform look of app.css (Review Focus 1).
  *
  * @param {any} doc
- * @param {ThemePick} pick
+ * @param {ThemePick} requested
  */
-export function applyThemeStylesheet(doc, pick) {
+export function applyThemeStylesheet(doc, requested) {
+    const pick = skipFailedTheme(requested, failedThemeUrls(doc));
     let link = doc.getElementById(THEME_LINK_ID);
 
     if (pick.url === null) {
@@ -105,6 +173,8 @@ export function applyThemeStylesheet(doc, pick) {
     const element = link;
 
     element.onerror = function () {
+        rememberFailedTheme(doc, element.getAttribute('href'));
+
         if (
             pick.fallbackUrl !== null &&
             element.getAttribute('href') !== pick.fallbackUrl

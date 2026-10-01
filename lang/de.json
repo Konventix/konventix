@@ -397,5 +397,9 @@
     "Brand theme (:brand)": "Brand-Design (:brand)",
     "Reset members' theme choices": "Design-Auswahl der Mitglieder zurücksetzen",
     "Stored member choices: :count": "Gespeicherte Auswahl von Mitgliedern: :count",
-    "Reset :count stored theme choices for :brand? Every member sees the default theme until they choose again.": ":count gespeicherte Design-Auswahl für :brand zurücksetzen? Alle Mitglieder sehen das Standard-Design, bis sie neu wählen."
+    "Reset :count stored theme choices for :brand? Every member sees the default theme until they choose again.": ":count gespeicherte Design-Auswahl für :brand zurücksetzen? Alle Mitglieder sehen das Standard-Design, bis sie neu wählen.",
+    "Pick how this site looks for you. Your choice is kept with your account, for this site only.": "Wähle, wie diese Seite für dich aussieht. Deine Wahl wird mit deinem Konto gespeichert, nur für diese Seite.",
+    "The site's default": "Standard der Seite",
+    "Soft shadow": "Weicher Schatten",
+    "Hard shadow": "Harter Schatten"
 }

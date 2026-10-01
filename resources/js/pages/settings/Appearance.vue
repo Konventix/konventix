@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
+import ThemeChoiceSelector from '@/components/ThemeChoiceSelector.vue';
 import { edit } from '@/routes/appearance';
 
 defineOptions({
@@ -28,5 +29,6 @@ defineOptions({
             :description="$t('Update the appearance settings for your account')"
         />
         <AppearanceTabs />
+        <ThemeChoiceSelector />
     </div>
 </template>

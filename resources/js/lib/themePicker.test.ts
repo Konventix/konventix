@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
     applyThemeStylesheet,
     bootThemeFromHead,
+    failedThemeUrls,
+    rememberFailedTheme,
+    skipFailedTheme,
     pickThemeStylesheet,
     THEME_LINK_ID,
     THEME_SELECTION_ID,
@@ -28,7 +31,14 @@ type FakeLink = {
 function fakeDocument(selectionJson?: string) {
     const appended: FakeLink[] = [];
 
+    const root: Record<string, string> = {};
     const doc = {
+        documentElement: {
+            getAttribute: (name: string): string | null => root[name] ?? null,
+            setAttribute: (name: string, value: string): void => {
+                root[name] = value;
+            },
+        },
         head: {
             appendChild(element: FakeLink): FakeLink {
                 appended.push(element);
@@ -219,6 +229,60 @@ describe('applyThemeStylesheet', () => {
         });
 
         expect(live()).toHaveLength(0);
+    });
+});
+
+describe('a URL that failed stays failed', () => {
+    it('is not set again by a later pick after the default failed', () => {
+        const { doc, live } = fakeDocument();
+
+        applyThemeStylesheet(doc, pickThemeStylesheet(selection()));
+        live()[0].onerror?.();
+        applyThemeStylesheet(doc, pickThemeStylesheet(selection()));
+
+        expect(live()).toHaveLength(0);
+    });
+
+    it('is replaced by the default on a later pick after a chosen file failed', () => {
+        const { doc, live } = fakeDocument();
+        const chosen = selection({
+            choice: { themeId: 'theme-retro', generation: 2 },
+        });
+
+        applyThemeStylesheet(doc, pickThemeStylesheet(chosen));
+        live()[0].onerror?.();
+        applyThemeStylesheet(doc, pickThemeStylesheet(chosen));
+
+        expect(live()).toHaveLength(1);
+        expect(live()[0].getAttribute('href')).toBe(brandTheme.url);
+    });
+
+    it('lists the failed URLs and filters a pick', () => {
+        const { doc } = fakeDocument();
+
+        rememberFailedTheme(doc, retro.url);
+
+        expect(failedThemeUrls(doc)).toEqual([retro.url]);
+        expect(
+            skipFailedTheme(
+                {
+                    themeId: 'theme-retro',
+                    url: retro.url,
+                    fallbackUrl: brandTheme.url,
+                },
+                failedThemeUrls(doc),
+            ),
+        ).toEqual({
+            themeId: null,
+            url: brandTheme.url,
+            fallbackUrl: brandTheme.url,
+        });
+        expect(
+            skipFailedTheme(
+                { themeId: null, url: null, fallbackUrl: null },
+                [],
+            ),
+        ).toEqual({ themeId: null, url: null, fallbackUrl: null });
     });
 });
 
