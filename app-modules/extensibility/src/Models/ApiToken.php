@@ -31,6 +31,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string|null $token_hash
  * @property string|null $issued_by_user_id
+ * @property Carbon|null $created_at
  * @property Carbon|null $expires_at
  * @property Carbon|null $last_used_at
  * @property Carbon|null $revoked_at

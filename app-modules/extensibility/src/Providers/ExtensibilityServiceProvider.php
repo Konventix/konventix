@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Providers;
 
 use Illuminate\Support\Facades\Auth;
+use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
+use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 
 /**
@@ -30,5 +32,13 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Auth::extend('konventix-api-token', fn () => new ApiTokenGuard);
+    }
+
+    /**
+     * Tokens survive their issuer; erasure forgets who issued them.
+     */
+    protected function registerGdprExporters(): void
+    {
+        $this->app->make(GdprHandlerRegistry::class)->register(new ExtensibilityGdprHandler);
     }
 }
