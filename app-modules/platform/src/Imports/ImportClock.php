@@ -16,6 +16,11 @@ use Illuminate\Support\Carbon;
 final class ImportClock
 {
     /**
+     * Wrap the transaction whose after-commit work you want covered; never
+     * call this inside an open transaction. The clock is restored when the
+     * callback returns, which is before an enclosing transaction commits and
+     * fires its `DB::afterCommit` callbacks (they would then see real time).
+     *
      * @template T
      *
      * @param  callable(): T  $callback

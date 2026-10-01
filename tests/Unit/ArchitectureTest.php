@@ -438,3 +438,55 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
     expect($inspected)->toBeGreaterThan(0)
         ->and($violations)->toBe([]);
 });
+
+it('keeps SendMessage the single funnel to the wire: no direct Mail, Notification or notify() outside Messaging', function (): void {
+    // Spec §4.4: imports send nothing because everything that sends goes
+    // through Messaging's SendMessage, which checks ImportContext. Anything
+    // that reaches the mailer directly would bypass that guard.
+    $allowed = [
+        'app-modules/messaging/src/Channels/',
+        'app-modules/messaging/src/Mail/',
+        // Auth mails (verify/reset) sent through the identity AuthMailer
+        // via the Notifiable trait; user-initiated, never part of an import.
+        'app-modules/identity/src/Models/User.php',
+    ];
+
+    $needles = [
+        'Illuminate\Support\Facades\Mail',
+        'Illuminate\Support\Facades\Notification',
+        'Illuminate\Notifications\Notifiable',
+    ];
+
+    $finder = Finder::create()->files()->name('*.php')
+        ->in([projectPath('app-modules'), projectPath('app')])
+        ->path('#(^|/)(src|app)/#')
+        ->notPath('#(^|/)(tests|database|vendor|node_modules)/#');
+
+    $inspected = 0;
+    $violations = [];
+
+    foreach ($finder as $file) {
+        $relative = str_replace(projectPath().'/', '', $file->getPathname());
+
+        if (collect($allowed)->contains(fn (string $prefix): bool => str_starts_with($relative, $prefix))) {
+            continue;
+        }
+
+        $inspected++;
+        $source = $file->getContents();
+
+        foreach ($needles as $needle) {
+            if (str_contains($source, $needle)) {
+                $violations[] = "{$relative} uses {$needle}";
+            }
+        }
+
+        // `$this->notify(` is a module's own method, not Notifiable's.
+        if (preg_match('/(?<!\$this)->notify\(/', $source) === 1) {
+            $violations[] = "{$relative} calls ->notify(";
+        }
+    }
+
+    expect($inspected)->toBeGreaterThan(100)
+        ->and($violations)->toBe([]);
+});

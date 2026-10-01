@@ -368,3 +368,23 @@ it('shows a brand user only their brand\'s messages', function (): void {
         ->get('http://admin.messages.test/admin/messages/'.$theirs->getKey())
         ->assertNotFound();
 });
+
+it('refuses to resend a message an import suppressed, and pushes nothing', function (): void {
+    [, $admin] = messageLogOperator();
+    $brand = Brand::factory()->create(['slug' => 'ml-import']);
+    $record = messageLogOf($brand, [
+        'status' => 'suppressed',
+        'status_reason' => 'suppressed_import',
+        'recipient_email' => 'import@example.test',
+        'channel' => Channel::Mail,
+    ]);
+
+    Queue::fake();
+
+    $this->actingAs($admin)
+        ->post("http://admin.messages.test/admin/messages/{$record->getKey()}/resend")
+        ->assertInvalid(['resend' => 'recorded by an import']);
+
+    expect(MessageRecord::withoutBrandScope()->where('resent_from_id', $record->getKey())->exists())->toBeFalse();
+    Queue::assertNothingPushed();
+});

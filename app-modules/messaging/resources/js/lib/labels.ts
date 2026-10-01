@@ -29,6 +29,7 @@ export function messageStatusLabel(status: string): string {
 export function messageStatusReasonLabel(reason: string): string {
     const labels: Record<string, string> = {
         undeliverable_address: trans('Address can never receive mail'),
+        suppressed_import: trans('Suppressed by an import'),
         preferences: trans('Opted out'),
         suppression_list: trans('On the suppression list'),
     };

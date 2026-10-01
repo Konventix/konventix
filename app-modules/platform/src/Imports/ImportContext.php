@@ -24,6 +24,11 @@ final class ImportContext
     }
 
     /**
+     * Wrap the transaction whose after-commit work you want covered; never
+     * call this inside an open transaction. The context ends when the
+     * callback returns, which is before an enclosing transaction commits and
+     * fires its `DB::afterCommit` callbacks (they would then see it inactive).
+     *
      * @template T
      *
      * @param  callable(): T  $callback
