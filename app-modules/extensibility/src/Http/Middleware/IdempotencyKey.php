@@ -30,9 +30,15 @@ final class IdempotencyKey
             throw new ApiProblem(422, 'validation_failed', 'Idempotency-Key is too long.', ['Idempotency-Key' => ['At most 255 characters.']]);
         }
 
-        $tokenId = (string) $request->user('api')?->getAuthIdentifier();
+        $user = $request->user('api');
+
+        if ($user === null) {
+            return $next($request);
+        }
+
+        $tokenId = (string) $user->getAuthIdentifier();
         $cacheKey = 'api-idem:'.$tokenId.':'.hash('sha256', $key);
-        $bodyHash = hash('sha256', $request->getContent());
+        $bodyHash = hash('sha256', $request->method().' '.$request->path()."\n".$request->getContent());
 
         $stored = Cache::get($cacheKey);
 
@@ -40,7 +46,7 @@ final class IdempotencyKey
             return $this->replay($stored, $bodyHash);
         }
 
-        $lock = Cache::lock($cacheKey.':lock', 10);
+        $lock = Cache::lock($cacheKey.':lock', 300);
 
         if (! $lock->get()) {
             throw new ApiProblem(409, 'idempotency_key_in_flight', 'A request with this key is still running.');

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
+    Route::middleware('api-v1')->prefix('v1')->post('probe-other', fn () => response()->json(['other' => true], 201));
     Route::middleware('api-v1')->prefix('v1')->post('probe-create', function () {
         static $n = 0;
 
@@ -53,4 +54,13 @@ it('refuses a repeat while the first request still holds the lock', function ():
 
     $this->postJson(apiUrl('probe-create'), [], [...apiHeaders($secret), 'Idempotency-Key' => 'busy'])
         ->assertStatus(409)->assertJsonPath('code', 'idempotency_key_in_flight');
+});
+
+it('refuses the same key and body on another endpoint', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    $headers = [...apiHeaders($secret), 'Idempotency-Key' => 'k-path'];
+
+    $this->postJson(apiUrl('probe-create'), ['a' => 1], $headers)->assertStatus(201);
+    $this->postJson(apiUrl('probe-other'), ['a' => 1], $headers)
+        ->assertStatus(409)->assertJsonPath('code', 'idempotency_key_reused');
 });
