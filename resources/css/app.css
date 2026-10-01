@@ -14,9 +14,10 @@
   Two layers, on purpose:
 
   1. Raw values live in `:root` / `.dark` below as plain custom properties
-     (`--surface`, `--text`, `--accent`, ...). This is the ONLY layer a brand
-     may override — the server injects a `<style>` block that redeclares a
-     subset of these on `:root` (see resources/views/app.blade.php).
+     (`--surface`, `--text`, `--accent`, ...). This is the ONLY layer a theme
+     may override — a theme's generated file redeclares a subset of these on
+     `html:root` (ADR-0074, `Theming\ThemeStylesheet`); every value here is the
+     look of every untouched theme.
 
   2. `@theme inline` turns those into Tailwind utilities (`bg-surface`,
      `text-text-muted`, `border-border`, ...). Because the mapping is `inline`,
@@ -48,6 +49,28 @@
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
+
+    /*
+      Shape by element group (ADR-0074). Components use these, never
+      `rounded-md`/`shadow-sm`: a theme sets `--controls-radius` and
+      friends, and every derived step follows. Each step reproduces the
+      utility a primitive used before the group tokens existed.
+    */
+    --radius-controls: var(--controls-radius);
+    --radius-controls-inner: min(4px, var(--controls-radius));
+    --radius-controls-pill: calc(var(--controls-radius) * infinity);
+    --radius-surfaces: var(--surfaces-radius);
+    --radius-surfaces-panel: max(0px, calc(var(--surfaces-radius) - 0.25rem));
+    --radius-overlays: var(--overlays-radius);
+    --radius-overlays-menu: max(0px, calc(var(--overlays-radius) - 2px));
+    --radius-overlays-item: max(0px, calc(var(--overlays-radius) - 4px));
+    --radius-overlays-xs: min(0.125rem, var(--overlays-radius));
+    --radius-overlays-arrow: min(2px, var(--overlays-radius));
+
+    --shadow-controls: var(--controls-shadow);
+    --shadow-surfaces: var(--surfaces-shadow);
+    --shadow-overlays: var(--overlays-shadow);
+    --shadow-overlays-menu: var(--overlays-shadow-menu);
 
     /* Surfaces */
     --color-surface: var(--surface);
@@ -174,6 +197,25 @@
     --chart-5: hsl(27 87% 67%);
 
     --radius: 0.5rem;
+
+    /*
+      Shape defaults (ADR-0074): today's look, mirrored by hand in
+      Konventix\Platform\Theming\ShapeCatalog (6px, 12px, 8px at the
+      default 16px root). Scheme-independent, so `.dark` repeats none.
+    */
+    --controls-radius: calc(var(--radius) - 2px);
+    --controls-border-width: 1px;
+    --controls-border-style: solid;
+    --controls-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --surfaces-radius: 0.75rem;
+    --surfaces-border-width: 1px;
+    --surfaces-border-style: solid;
+    --surfaces-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --overlays-radius: var(--radius);
+    --overlays-border-width: 1px;
+    --overlays-border-style: solid;
+    --overlays-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    --overlays-shadow-menu: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
 }
 
 .dark {
@@ -217,6 +259,46 @@
     --chart-3: hsl(30 80% 55%);
     --chart-4: hsl(280 65% 60%);
     --chart-5: hsl(340 75% 55%);
+}
+
+/*
+  Border edges by element group (ADR-0074): width and style together, so
+  a theme can turn every control border into 2px dashed — or remove it.
+  `border-input`, `border-border` and friends still pick the colour.
+*/
+@utility edge-controls {
+    border-width: var(--controls-border-width);
+    border-style: var(--controls-border-style);
+}
+
+@utility edge-surfaces {
+    border-width: var(--surfaces-border-width);
+    border-style: var(--surfaces-border-style);
+}
+
+@utility edge-overlays {
+    border-width: var(--overlays-border-width);
+    border-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-t {
+    border-top-width: var(--overlays-border-width);
+    border-top-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-r {
+    border-right-width: var(--overlays-border-width);
+    border-right-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-b {
+    border-bottom-width: var(--overlays-border-width);
+    border-bottom-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-l {
+    border-left-width: var(--overlays-border-width);
+    border-left-style: var(--overlays-border-style);
 }
 
 /*
