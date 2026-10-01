@@ -88,6 +88,11 @@ function dryRunSkippedRoutes(): array
         // deliberately lives outside the `web` group (ADR-0001).
         'platform.caddy-ask' => 'proxy endpoint, not a page',
 
+        // Content-addressed files, not pages (ADR-0074): the URL needs the
+        // row's current hash, and ThemeAssetDeliveryTest serves both.
+        'platform.themes.stylesheet' => 'a theme stylesheet file, not a page',
+        'platform.theme-fonts.file' => 'a theme font file, not a page',
+
         // Steam's OpenID round trip: redirecting away, and coming back with a
         // signature this test cannot mint (D-IDN-01).
         'social.redirect' => 'hands off to Steam',
