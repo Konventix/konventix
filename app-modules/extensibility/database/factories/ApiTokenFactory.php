@@ -26,8 +26,7 @@ class ApiTokenFactory extends Factory
 
     public function withSecret(string $secret): static
     {
-        return $this->afterMaking(fn (ApiToken $token) => $token->forceFill(['token_hash' => ApiToken::hashSecret($secret)]))
-            ->state(fn () => []);
+        return $this->afterMaking(fn (ApiToken $token) => $token->forceFill(['token_hash' => ApiToken::hashSecret($secret)]));
     }
 
     public function configure(): static

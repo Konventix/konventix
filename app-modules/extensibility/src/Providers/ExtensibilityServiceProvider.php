@@ -18,11 +18,6 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 class ExtensibilityServiceProvider extends ModuleServiceProvider
 {
     /**
-     * The API is an operator-level surface, not a per-brand module feature.
-     */
-    protected bool $gateable = false;
-
-    /**
      * The module's Pennant feature name and route-middleware key.
      */
     public static function moduleName(): string
