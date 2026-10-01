@@ -230,6 +230,15 @@ export class EntranceApi {
     }
 
     /**
+     * The device revokes its own token (the "Reset device" button). Resolves
+     * on 204; a 401 throws `DeviceRejectedError` (the token is already
+     * revoked, which is what the caller wanted), anything else rejects.
+     */
+    async revokeSelf(): Promise<void> {
+        await this.request<void>('POST', '/api/entrance/device/revoke');
+    }
+
+    /**
      * Sends the request and returns the parsed JSON body. The abort timer
      * stays armed until the body has been read: a server that sends headers
      * and then stalls must not hold the serialised flush either.
@@ -282,6 +291,10 @@ export class EntranceApi {
                     `Entrance API ${method} ${path} failed with ${response.status}`,
                     response.status,
                 );
+            }
+
+            if (response.status === 204) {
+                return undefined as T;
             }
 
             return (await response.json()) as T;

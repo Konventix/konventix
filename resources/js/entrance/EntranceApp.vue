@@ -5,10 +5,12 @@ import { useDoorLists } from './lib/useDoorLists';
 import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
 import { useDoorUndo } from './lib/useDoorUndo';
+import { useResetDevice } from './lib/useResetDevice';
 import { useScanPipeline } from './lib/useScanPipeline';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
+import ResetDeviceSheet from './screens/ResetDeviceSheet.vue';
 import ScanScreen from './screens/ScanScreen.vue';
 import SearchSheet from './screens/SearchSheet.vue';
 import VerdictOverlay from './screens/VerdictOverlay.vue';
@@ -36,6 +38,7 @@ const pipeline = useScanPipeline(
 );
 const search = useDoorSearch(session, pipeline, lists);
 const { onUndo } = useDoorUndo(session, pipeline, lists);
+const reset = useResetDevice(session);
 const { crew, nameTag, nameTagOpen } = lists;
 
 const {
@@ -132,15 +135,16 @@ onUnmounted(() => {
                 :queued="pendingCount"
                 :rejected-unseen="rejectedUnseen"
                 :rejected-total="rejected.length"
-                :sheet-open="rejectedOpen"
+                :sheet-open="rejectedOpen || reset.open.value"
                 :verdict="verdict"
                 :sound-on="soundOn"
-                :overlay-open="overlayOpen"
+                :overlay-open="overlayOpen || reset.open.value"
                 :history="scanHistory"
                 @undo="(id, settled) => void onUndo(id).then(settled)"
                 @code="onCode"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"
+                @open-reset="reset.openDialog"
             >
                 <template #name-tag>
                     <button
@@ -200,6 +204,17 @@ onUnmounted(() => {
                 @continue="closeVerdict"
                 @close="closeVerdict"
                 @code="onOverlayCode"
+            />
+            <ResetDeviceSheet
+                v-if="reset.open.value && screen === 'scan'"
+                :unsynced="reset.unsynced.value"
+                :syncing="reset.syncing.value"
+                :busy="reset.busy.value"
+                :unreachable="reset.unreachable.value"
+                @sync="reset.syncNow"
+                @revoke="reset.revokeAndReset"
+                @local="reset.resetLocalOnly"
+                @close="reset.close"
             />
             <RejectedList
                 v-if="rejectedOpen && screen === 'scan'"
