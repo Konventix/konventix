@@ -11,7 +11,13 @@ import { extendTailwindMerge } from 'tailwind-merge';
  * way it replaced `rounded-md`, `shadow-xs` or `border` before. An `edge-*`
  * utility sets width and style together and gives way to a width utility.
  */
-const twMerge = extendTailwindMerge<'theme-edge'>({
+const twMerge = extendTailwindMerge<
+    | 'theme-edge'
+    | 'theme-edge-t'
+    | 'theme-edge-r'
+    | 'theme-edge-b'
+    | 'theme-edge-l'
+>({
     extend: {
         theme: {
             radius: [
@@ -30,10 +36,32 @@ const twMerge = extendTailwindMerge<'theme-edge'>({
         },
         classGroups: {
             'theme-edge': ['edge-controls', 'edge-surfaces', 'edge-overlays'],
+            'theme-edge-t': ['edge-overlays-t'],
+            'theme-edge-r': ['edge-overlays-r'],
+            'theme-edge-b': ['edge-overlays-b'],
+            'theme-edge-l': ['edge-overlays-l'],
         },
         conflictingClassGroups: {
-            'theme-edge': ['border-w'],
-            'border-w': ['theme-edge'],
+            'theme-edge': [
+                'border-w',
+                'theme-edge-t',
+                'theme-edge-r',
+                'theme-edge-b',
+                'theme-edge-l',
+            ],
+            'border-w': [
+                'theme-edge',
+                'theme-edge-t',
+                'theme-edge-r',
+                'theme-edge-b',
+                'theme-edge-l',
+            ],
+            'border-w-x': ['theme-edge-r', 'theme-edge-l'],
+            'border-w-y': ['theme-edge-t', 'theme-edge-b'],
+            'border-w-t': ['theme-edge-t'],
+            'border-w-r': ['theme-edge-r'],
+            'border-w-b': ['theme-edge-b'],
+            'border-w-l': ['theme-edge-l'],
         },
     },
 });

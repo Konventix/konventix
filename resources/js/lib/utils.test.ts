@@ -19,6 +19,22 @@ describe('cn', () => {
         );
     });
 
+    it('lets a caller override a side edge, shadow variant or pill radius', () => {
+        expect(cn('edge-overlays-l', 'border-l-0')).toBe('border-l-0');
+        expect(cn('edge-overlays-t', 'border-0')).toBe('border-0');
+        expect(cn('edge-overlays-r edge-overlays-l', 'border-x-0')).toBe(
+            'border-x-0',
+        );
+        expect(cn('edge-overlays-l', 'edge-overlays-r')).toBe(
+            'edge-overlays-l edge-overlays-r',
+        );
+        expect(cn('edge-overlays', 'border-l-0')).toBe(
+            'edge-overlays border-l-0',
+        );
+        expect(cn('shadow-overlays-menu', 'shadow-none')).toBe('shadow-none');
+        expect(cn('rounded-controls-pill', 'rounded-md')).toBe('rounded-md');
+    });
+
     it('keeps a group token beside a border colour', () => {
         expect(cn('rounded-controls edge-overlays', 'border-border')).toBe(
             'rounded-controls edge-overlays border-border',
