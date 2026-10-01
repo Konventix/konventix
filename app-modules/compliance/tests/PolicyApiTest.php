@@ -11,6 +11,7 @@ use Konventix\Compliance\Actions\PublishPolicyVersion;
 use Konventix\Compliance\Actions\ReplacePolicyBindings;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
+use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -295,4 +296,46 @@ it('answers a concurrent duplicate slug with a 409 problem, not a 500', function
     });
 
     $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret))->assertStatus(409);
+});
+
+it('rejects duplicate bindings in one request', function (): void {
+    [, , $secret] = apiTokenFor(['compliance.manage-policy-bindings', 'compliance.manage-policies']);
+    $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret));
+    $a = (string) Str::ulid();
+
+    $this->putJson(apiUrl('policies/slug:terms/bindings'), ['bindings' => [
+        ['kind' => 'event', 'targetKey' => $a], ['kind' => 'event', 'targetKey' => $a],
+    ]], apiHeaders($secret))->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    expect(PolicyBinding::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('leaves another policy\'s bindings alone when replacing', function (): void {
+    [, , $secret] = apiTokenFor(['compliance.manage-policy-bindings', 'compliance.manage-policies']);
+    $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret));
+    $other = Policy::factory()->create(['brand_id' => null, 'slug' => 'privacy']);
+    app(BindPolicy::class)($other, PolicyBindingKind::SettlementProvider, 'stripe', null);
+
+    $this->putJson(apiUrl('policies/slug:terms/bindings'), ['bindings' => []], apiHeaders($secret))->assertOk();
+    expect(PolicyBinding::withoutGlobalScopes()->where('policy_id', $other->getKey())->count())->toBe(1);
+});
+
+it('answers 403 before validating when publication is not permitted', function (): void {
+    [, , $secret] = apiTokenFor(['compliance.manage-policies']);
+    $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret));
+    $id = $this->postJson(apiUrl('policies/slug:terms/versions'), policyApiVersionBody('v1'), apiHeaders($secret))->json('data.id');
+
+    $this->postJson(apiUrl("policies/slug:terms/versions/{$id}:publish"), [], apiHeaders($secret))->assertStatus(403);
+});
+
+it('decides publication on the locked state: a version superseded meanwhile cannot return', function (): void {
+    [, , $secret] = apiTokenFor(['compliance.manage-policies', 'compliance.publish-policy']);
+    $this->postJson(apiUrl('policies'), ['slug' => 'terms', 'name' => 'AGB', 'brand' => null], apiHeaders($secret));
+    $first = $this->postJson(apiUrl('policies/slug:terms/versions'), policyApiVersionBody('v1', ['effectiveAt' => '2026-01-01T00:00:00Z']), apiHeaders($secret))->json('data.id');
+    $second = $this->postJson(apiUrl('policies/slug:terms/versions'), policyApiVersionBody('v2', ['effectiveAt' => '2026-02-01T00:00:00Z']), apiHeaders($secret))->json('data.id');
+    $stale = PolicyVersion::withoutGlobalScopes()->findOrFail($first); // read as a draft, before the other publish
+    $this->postJson(apiUrl("policies/slug:terms/versions/{$first}:publish"), [], apiHeaders($secret))->assertOk();
+    $this->postJson(apiUrl("policies/slug:terms/versions/{$second}:publish"), [], apiHeaders($secret))->assertOk();
+
+    expect(fn () => (new PublishPolicyVersion)($stale))->toThrow(PolicyVersionSupersededException::class)
+        ->and(PolicyVersion::withoutGlobalScopes()->where('state', 'published')->count())->toBe(1);
 });

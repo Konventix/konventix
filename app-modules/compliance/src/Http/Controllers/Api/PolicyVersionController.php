@@ -17,6 +17,7 @@ use Konventix\Compliance\Actions\PublishPolicyVersion;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
+use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -65,24 +66,21 @@ final class PolicyVersionController
         $model = $this->policy($request, $policy);
         $row = PolicyVersion::withoutBrandScope()->where('policy_id', $model->getKey())->whereKey($version)->firstOrFail();
 
-        $validated = $request->validate(['effectiveAt' => [$row->effective_at === null ? 'required' : 'nullable', 'date']]);
-
-        if ($row->state !== PolicyVersionState::Draft) {
-            if (! $dispatcher->can(PublishPolicyVersion::class, $row)) {
-                throw new AuthorizationException;
-            }
-
-            abort_if($row->state === PolicyVersionState::Superseded, 409, 'A superseded version cannot be published again; draft a new one.');
-
-            return response()->json(['data' => self::map($row)]);
+        if (! $dispatcher->can(PublishPolicyVersion::class, $row)) {
+            throw new AuthorizationException;
         }
 
+        $validated = $row->state === PolicyVersionState::Draft
+            ? $request->validate(['effectiveAt' => [$row->effective_at === null ? 'required' : 'nullable', 'date']])
+            : [];
         $effectiveAt = $validated['effectiveAt'] ?? null;
 
         try {
             $published = $dispatcher->dispatch(PublishPolicyVersion::class, $row, $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc());
         } catch (PolicyVersionNeedsEffectiveDateException $e) {
             throw ValidationException::withMessages(['effectiveAt' => $e->getMessage()]);
+        } catch (PolicyVersionSupersededException $e) {
+            abort(409, $e->getMessage());
         }
 
         return response()->json(['data' => self::map($published)]);

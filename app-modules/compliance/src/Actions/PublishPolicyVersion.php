@@ -12,6 +12,7 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Events\PolicyPublished;
 use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
+use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -56,6 +57,20 @@ final class PublishPolicyVersion implements AuthorizingAction, DryRunSafe
         }
 
         return DB::transaction(function () use ($version, $effectiveAt): PolicyVersion {
+            // Serialises publications of one policy: the state is decided on
+            // what the lock holder sees, so two drafts cannot both end up
+            // published and a version superseded meanwhile cannot return.
+            Policy::withoutBrandScope()->whereKey($version->policy_id)->lockForUpdate()->firstOrFail();
+            $version = PolicyVersion::withoutBrandScope()->whereKey($version->getKey())->firstOrFail();
+
+            if ($version->state === PolicyVersionState::Published) {
+                return $version;
+            }
+
+            if ($version->state === PolicyVersionState::Superseded) {
+                throw new PolicyVersionSupersededException('A superseded version cannot be published again; draft a new one.');
+            }
+
             PolicyVersion::withoutBrandScope()
                 ->where('policy_id', $version->policy_id)
                 ->where('id', '!=', $version->id)

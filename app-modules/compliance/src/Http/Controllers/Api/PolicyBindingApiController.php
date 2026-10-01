@@ -38,9 +38,16 @@ final class PolicyBindingApiController
         ])->validate();
 
         $bindings = [];
+        $seen = [];
 
         foreach ($validated['bindings'] as $i => $item) {
             $kind = PolicyBindingKind::from($item['kind']);
+
+            if (isset($seen[$item['kind']."\0".$item['targetKey']])) {
+                throw ValidationException::withMessages(["bindings.{$i}" => 'Duplicate binding: kind and targetKey are already listed.']);
+            }
+
+            $seen[$item['kind']."\0".$item['targetKey']] = true;
 
             if ($kind->isEntity() && ! str($item['targetKey'])->isUlid()) {
                 throw ValidationException::withMessages(["bindings.{$i}.targetKey" => 'An entity target must be a ULID.']);
