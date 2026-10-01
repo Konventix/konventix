@@ -72,6 +72,9 @@ class RoleAssignmentController
                 $members = DB::table(config('permission.table_names.model_has_roles'))
                     ->where('role_id', $role->getKey())
                     ->where($teamKey, $role->getAttribute($teamKey))
+                    // API tokens hold roles in the same pivot (ADR-0073); the
+                    // member list is people only.
+                    ->where('model_type', (string) config('auth.providers.users.model'))
                     ->pluck('model_id')
                     ->map(strval(...));
 
