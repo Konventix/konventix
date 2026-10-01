@@ -9,6 +9,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { followThemeSelection } from '@/lib/brandTheme';
 import { configureDateTime } from '@/lib/datetime';
+import { documentTitle } from '@/lib/documentTitle';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
@@ -151,8 +152,7 @@ function applyDateTimeSettings(props?: Partial<SharedProps>): void {
 }
 
 createInertiaApp({
-    title: (title) =>
-        title ? `${title} - ${documentTitleSuffix}` : documentTitleSuffix,
+    title: (title) => documentTitle(title, documentTitleSuffix),
     resolve: async (name, visit) => {
         const brandName = visit?.props?.name;
 

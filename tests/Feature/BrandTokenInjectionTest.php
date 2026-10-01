@@ -51,3 +51,15 @@ test('a theme name cannot close the script element it is rendered into', functio
     expect($html)->not->toContain('</script><script>alert(1)</script>')
         ->toContain('\u003C/script\u003E\u003Cscript\u003Ealert(1)\u003C/script\u003E');
 });
+
+test('a brand name cannot end the server-rendered title element', function () {
+    $brand = $this->withBrand();
+    $brand->update(['name' => 'A</title><script>alert(1)</script>']);
+
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
+
+    // Derivation: documentTitle() escapes the brand-name suffix, so with SSR
+    // the title reads `… - A&lt;/title&gt;…`; without SSR there is no title
+    // element and the raw sequence is absent either way.
+    expect($html)->not->toContain('</title><script>alert(1)');
+});
