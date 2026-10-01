@@ -107,3 +107,27 @@ it('403s the font list for a brand console user, even one who edits the brand th
         ->get('http://admin.theme.test/admin/theme-fonts')
         ->assertForbidden();
 });
+
+it('403s every font write for a brand console user', function (string $method, string $path): void {
+    [, , $brand] = operatorWithThemeAdmin(THEME_FONT_ADMIN_CAPABILITIES);
+    $brandUser = brandConsoleUser($brand, ['platform.access-admin', 'platform.manage-brand-theme']);
+    $font = ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $payload = [
+        'file' => UploadedFile::fake()->createWithContent('vt323.woff2', "wOF2\x00\x01font"),
+        'displayName' => 'VT323 Display',
+        'family' => 'VT323',
+        'weights' => ['400'],
+        'styles' => ['normal'],
+    ];
+
+    $this->actingAs($brandUser)
+        ->{strtolower($method)}('http://admin.theme.test/admin/theme-fonts'.str_replace('{font}', (string) $font->getKey(), $path), $payload)
+        ->assertForbidden();
+
+    expect(ThemeFont::query()->count())->toBe(1);
+})->with([
+    'store' => ['POST', ''],
+    'update' => ['PUT', '/{font}'],
+    'destroy' => ['DELETE', '/{font}'],
+]);

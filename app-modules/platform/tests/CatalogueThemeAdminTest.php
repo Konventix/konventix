@@ -158,3 +158,31 @@ it('403s the catalogue for a brand console user, even one who edits the brand th
         ->get('http://admin.theme.test/admin/theme-catalogue')
         ->assertForbidden();
 });
+
+it('403s every catalogue route for a brand console user', function (string $method, string $path): void {
+    [, , $brand] = operatorWithThemeAdmin(THEME_CATALOGUE_ADMIN_CAPABILITIES);
+    $brandUser = brandConsoleUser($brand, ['platform.access-admin', 'platform.manage-brand-theme']);
+    $theme = catalogueAdminTheme('Retro 90s');
+
+    $payload = [
+        'name' => 'Hijacked',
+        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
+        'darkTokens' => [],
+    ];
+
+    $this->actingAs($brandUser)
+        ->{strtolower($method)}('http://admin.theme.test/admin/theme-catalogue'.str_replace('{theme}', (string) $theme->getKey(), $path), $payload)
+        ->assertForbidden();
+
+    // Nothing changed behind the 403.
+    expect(Theme::query()->catalogue()->pluck('name')->all())->toBe(['Retro 90s']);
+})->with([
+    'create' => ['GET', '/create'],
+    'store' => ['POST', ''],
+    'edit' => ['GET', '/{theme}/edit'],
+    'update' => ['PUT', '/{theme}'],
+    'duplicate' => ['POST', '/{theme}/duplicate'],
+    'destroy' => ['DELETE', '/{theme}'],
+    'export' => ['GET', '/{theme}/export'],
+    'import' => ['POST', '/import'],
+]);
