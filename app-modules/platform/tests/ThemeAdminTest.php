@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Konventix\Platform\Data\ThemeShapeData;
 use Konventix\Platform\Models\Theme;
 
 /**
@@ -137,4 +138,48 @@ it('403s the editor for an authenticated admin without platform.manage-brand-the
             'tokens' => ['accent' => 'hsl(0 0% 0%)'],
         ])
         ->assertForbidden();
+});
+
+it('saves a shape from the editor and compiles it into the theme file', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $shape = ThemeShapeData::defaults()->toArray();
+    $shape['controls']['radius'] = 0;
+    $shape['controls']['shadow'] = 'hard';
+
+    $this->actingAs($admin)
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => $shape,
+            'fonts' => ['heading' => null, 'body' => null],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+
+    // Derivation: radius 0 ≠ 6, and a hard shadow with the controls'
+    // default offsets 2/2 in the `text` token; nothing else differs.
+    expect((string) Storage::disk('media')->get((string) $theme->css_path))
+        ->toContain("html:root{--controls-radius:0px;--controls-shadow:2px 2px 0 0 var(--text)}\n");
+});
+
+it('refuses an out-of-range shape from the editor under its field', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $shape = ThemeShapeData::defaults()->toArray();
+    $shape['overlays']['borderWidth'] = 9;
+
+    $this->actingAs($admin)
+        ->from("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme")
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => $shape,
+            'fonts' => ['heading' => null, 'body' => null],
+        ])
+        ->assertSessionHasErrors('shape.overlays.borderWidth');
+
+    expect(Theme::query()->brandThemeOf((string) $brand->getKey())->exists())->toBeFalse();
 });
