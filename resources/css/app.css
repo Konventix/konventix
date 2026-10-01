@@ -5,7 +5,13 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * `dark:` applies below `.dark`, except inside a `.scheme-light` island: the
+ * theme editor's light preview pane must stay light while the console itself
+ * is dark. `:where()` adds no specificity, so every `dark:` utility keeps its
+ * weight.
+ */
+@custom-variant dark (&:is(.dark *):not(:where(.scheme-light, .scheme-light *)));
 
 /*
   ---------------------------------------------------------------------------

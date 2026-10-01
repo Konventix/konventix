@@ -60,7 +60,7 @@ const panes = computed(() => [
                 :data-test="`theme-preview-${pane.scheme}`"
                 :class="[
                     'overflow-hidden rounded-xl border border-border',
-                    pane.scheme === 'dark' ? 'dark' : '',
+                    pane.scheme === 'dark' ? 'dark' : 'scheme-light',
                 ]"
                 :style="pane.style"
             >
