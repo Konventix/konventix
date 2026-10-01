@@ -9,11 +9,14 @@ import {
 } from 'vue';
 import { createDeduper } from '../lib/camera';
 import { unlockAudio } from '../lib/feedback';
+import { t } from '../lib/i18n';
 import type { ScanHistoryEntry } from '../lib/store';
 import { formatCountdown, undoCandidate } from '../lib/undo';
+import { useCameraPicker } from '../lib/useCameraPicker';
 import type { Verdict } from '../lib/verdict';
 import { keepAwake, keepAwakeWhileVisible } from '../lib/wakelock';
 import { shouldRefocusWedge } from '../lib/wedge';
+import CameraSheet from './CameraSheet.vue';
 import CameraView from './CameraView.vue';
 
 /**
@@ -55,6 +58,12 @@ const section = ref<HTMLElement | null>(null);
 const wedge = ref<HTMLInputElement | null>(null);
 const hasTorch = ref(false);
 const torchOn = ref(false);
+const picker = useCameraPicker({
+    fallbackLabel: (position) =>
+        t('Camera :number', { number: String(position) }),
+});
+const pickerOpen = ref(false);
+const currentCamera = ref<string | null>(null);
 const cameraError = ref<'denied' | 'unavailable' | null>(null);
 // Bumped to remount the camera after the guest is asked to allow it again.
 const cameraKey = ref(0);
@@ -72,7 +81,13 @@ function onWedgeBlur(event: FocusEvent): void {
     const inside =
         target !== null && (section.value?.contains(target) ?? false);
 
-    if (shouldRefocusWedge(target, inside, props.overlayOpen)) {
+    if (
+        shouldRefocusWedge(
+            target,
+            inside,
+            props.overlayOpen || pickerOpen.value,
+        )
+    ) {
         // After the blur has settled, or the browser hands focus straight back.
         window.setTimeout(focusWedge, 0);
     }
@@ -81,7 +96,7 @@ function onWedgeBlur(event: FocusEvent): void {
 /** A tapped button keeps focus otherwise, and the scanner's Enter would click it. */
 function refocusAfterTap(): void {
     void nextTick(() => {
-        if (!props.overlayOpen) {
+        if (!props.overlayOpen && !pickerOpen.value) {
             focusWedge();
         }
     });
@@ -118,10 +133,26 @@ async function toggleTorch(): Promise<void> {
     refocusAfterTap();
 }
 
-function onCameraReady(torch: boolean): void {
+function onCameraReady(torch: boolean, deviceId: string | null): void {
     cameraError.value = null;
+    // A switched camera starts with its own torch, off.
     hasTorch.value = torch;
     torchOn.value = false;
+    currentCamera.value = deviceId;
+    // Labels only exist once the camera permission is granted.
+    void picker.refresh();
+}
+
+function closePicker(): void {
+    pickerOpen.value = false;
+    refocusAfterTap();
+}
+
+async function chooseCamera(deviceId: string): Promise<void> {
+    pickerOpen.value = false;
+    picker.choose(deviceId);
+    await camera.value?.switchTo(deviceId);
+    refocusAfterTap();
 }
 
 function onCameraError(kind: 'denied' | 'unavailable'): void {
@@ -179,6 +210,7 @@ function undo(): void {
 }
 
 onMounted(() => {
+    picker.start();
     stopAwake = keepAwakeWhileVisible(keepAwake());
     focusWedge();
     timer = window.setInterval(() => {
@@ -186,6 +218,7 @@ onMounted(() => {
     }, 1000);
 });
 onBeforeUnmount(() => {
+    picker.stop();
     stopAwake?.();
     window.clearInterval(timer);
     window.clearTimeout(undoneTimer);
@@ -264,6 +297,15 @@ watch(
                 "
             >
                 {{ $t('Sound') }}
+            </button>
+            <button
+                v-if="picker.available.value"
+                type="button"
+                class="chip"
+                data-test="camera-button"
+                @click="pickerOpen = true"
+            >
+                {{ $t('Camera') }}
             </button>
             <button
                 type="button"
@@ -362,6 +404,14 @@ watch(
             </div>
             <slot name="search" />
         </footer>
+
+        <CameraSheet
+            v-if="pickerOpen"
+            :cameras="picker.cameras.value"
+            :current="currentCamera"
+            @choose="chooseCamera"
+            @close="closePicker"
+        />
 
         <input
             ref="wedge"

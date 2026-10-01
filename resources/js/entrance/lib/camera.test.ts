@@ -7,6 +7,8 @@ import {
     createDetector,
     decoderKind,
     startScanner,
+    CAMERA_STORAGE_KEY,
+    listCameras,
 } from './camera';
 
 function nativeScope(formats: string[] | Error) {
@@ -356,5 +358,136 @@ describe('startScanner', () => {
         await tick(2);
 
         expect(onCode).not.toHaveBeenCalled();
+    });
+});
+
+describe('startScanner camera choice', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function rig(
+        getUserMedia: (c: MediaStreamConstraints) => Promise<unknown>,
+        stored: string | null,
+    ) {
+        const track = { stop: vi.fn(), getCapabilities: () => ({}) };
+        const stream = {
+            getVideoTracks: () => [track],
+            getTracks: () => [track],
+        };
+        const calls: MediaStreamConstraints[] = [];
+        const mediaDevices = {
+            getUserMedia: vi.fn(async (c: MediaStreamConstraints) => {
+                calls.push(c);
+
+                return (await getUserMedia(c)) ?? stream;
+            }),
+        };
+        const storage = {
+            getItem: vi.fn(() => stored),
+            setItem: vi.fn(),
+            removeItem: vi.fn(),
+        };
+        const video = {
+            srcObject: null,
+            play: vi.fn(async () => undefined),
+            readyState: 4,
+        };
+
+        return {
+            calls,
+            storage,
+            start: () =>
+                startScanner(video as never, vi.fn(), {
+                    detector: { detect: async () => [] },
+                    mediaDevices,
+                    storage,
+                } as never),
+        };
+    }
+
+    it('asks for the remembered camera exactly', async () => {
+        const r = rig(async () => undefined, 'cam-2');
+
+        await r.start();
+
+        expect(r.calls).toEqual([
+            {
+                video: { deviceId: { exact: 'cam-2' }, width: { ideal: 1280 } },
+                audio: false,
+            },
+        ]);
+        expect(r.storage.getItem).toHaveBeenCalledWith(CAMERA_STORAGE_KEY);
+    });
+
+    it.each(['OverconstrainedError', 'NotFoundError'])(
+        'forgets a stale remembered camera (%s) and falls back to the rear one',
+        async (name) => {
+            const r = rig(async (c) => {
+                if ((c.video as { deviceId?: unknown }).deviceId) {
+                    throw Object.assign(new Error('gone'), { name });
+                }
+            }, 'old');
+
+            await r.start();
+
+            expect(r.storage.removeItem).toHaveBeenCalledWith(
+                CAMERA_STORAGE_KEY,
+            );
+            expect(r.calls).toHaveLength(2);
+            expect(r.calls[1].video).toMatchObject({
+                facingMode: { ideal: 'environment' },
+            });
+        },
+    );
+
+    it('keeps a permission refusal as it is and the preference too', async () => {
+        const r = rig(async () => {
+            throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
+        }, 'cam-2');
+
+        await expect(r.start()).rejects.toThrow('no');
+        expect(r.storage.removeItem).not.toHaveBeenCalled();
+        expect(r.calls).toHaveLength(1);
+    });
+
+    it('survives storage that throws', async () => {
+        const r = rig(async () => undefined, null);
+
+        r.storage.getItem.mockImplementation(() => {
+            throw new Error('private mode');
+        });
+
+        await r.start();
+
+        expect(r.calls[0].video).toMatchObject({
+            facingMode: { ideal: 'environment' },
+        });
+    });
+});
+
+describe('listCameras', () => {
+    it('lists video inputs only, labelling the unlabelled ones', async () => {
+        const mediaDevices = {
+            enumerateDevices: async () => [
+                { kind: 'audioinput', deviceId: 'm', label: 'Mic' },
+                { kind: 'videoinput', deviceId: 'a', label: 'Front' },
+                { kind: 'videoinput', deviceId: 'b', label: '' },
+            ],
+        } as never;
+
+        expect(await listCameras(mediaDevices)).toEqual([
+            { deviceId: 'a', label: 'Front' },
+            { deviceId: 'b', label: 'Camera 2' },
+        ]);
+    });
+
+    it('is empty when enumerating fails', async () => {
+        const mediaDevices = {
+            enumerateDevices: async () => {
+                throw new Error('x');
+            },
+        } as never;
+
+        expect(await listCameras(mediaDevices)).toEqual([]);
     });
 });

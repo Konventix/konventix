@@ -13,7 +13,7 @@ const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{
     code: [code: string];
     error: [kind: 'denied' | 'unavailable'];
-    ready: [hasTorch: boolean];
+    ready: [hasTorch: boolean, deviceId: string | null];
 }>();
 
 const video = ref<HTMLVideoElement | null>(null);
@@ -25,7 +25,7 @@ function shouldRun(): boolean {
     return !unmounted && props.active && document.visibilityState !== 'hidden';
 }
 
-async function start(): Promise<void> {
+async function start(deviceId: string | null = null): Promise<void> {
     if (scanner !== null || starting || video.value === null || !shouldRun()) {
         return;
     }
@@ -33,16 +33,20 @@ async function start(): Promise<void> {
     starting = true;
 
     try {
-        const started = await startScanner(video.value, (code) => {
-            try {
-                emit('code', code);
-            } catch (error) {
-                // A throwing listener must not leave the door deaf: the scanner
-                // paused itself before calling us, so let go of it again.
-                started.resume();
-                console.error(error);
-            }
-        });
+        const started = await startScanner(
+            video.value,
+            (code) => {
+                try {
+                    emit('code', code);
+                } catch (error) {
+                    // A throwing listener must not leave the door deaf: the scanner
+                    // paused itself before calling us, so let go of it again.
+                    started.resume();
+                    console.error(error);
+                }
+            },
+            { deviceId },
+        );
 
         if (!shouldRun()) {
             started.stop();
@@ -51,7 +55,7 @@ async function start(): Promise<void> {
         }
 
         scanner = started;
-        emit('ready', started.hasTorch);
+        emit('ready', started.hasTorch, started.deviceId);
     } catch (error) {
         if (shouldRun()) {
             emit('error', cameraFailure(error));
@@ -96,7 +100,20 @@ onBeforeUnmount(() => {
     stop();
 });
 
+/** Switch cameras: let go of the current one, start on `deviceId`. */
+async function switchTo(deviceId: string): Promise<void> {
+    // A start still in flight finishes first (it holds `starting`) and would
+    // leave its own scanner behind, so let go once it has settled.
+    while (starting) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    stop();
+    await start(deviceId);
+}
+
 defineExpose({
+    switchTo,
     resume: (): void => scanner?.resume(),
     setTorch: async (on: boolean): Promise<void> => scanner?.setTorch(on),
 });

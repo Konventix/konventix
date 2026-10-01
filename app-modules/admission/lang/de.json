@@ -327,6 +327,8 @@
     "Scan the QR code, or type a ticket reference": "QR-Code scannen oder Ticketnummer eintippen",
     "Look up": "Suchen",
     "Camera": "Kamera",
+    "Camera :number": "Kamera :number",
+    "in use": "in Benutzung",
     "Search by name, username, email or ticket reference…": "Nach Name, Benutzername, E-Mail oder Ticketnummer suchen …",
     "Scan a ticket, or search by name, username, email or ticket reference.": "Scanne ein Ticket oder suche nach Name, Benutzername, E-Mail oder Ticketnummer.",
     "No ticket matches this search.": "Kein Ticket passt zu dieser Suche.",
