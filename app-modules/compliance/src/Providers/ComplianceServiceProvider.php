@@ -41,6 +41,7 @@ use Konventix\Compliance\Listeners\RecordAuditableEvents;
 use Konventix\Compliance\Listeners\RecordAuthorizationDenied;
 use Konventix\Compliance\Listeners\RecordCheckoutConsent;
 use Konventix\Compliance\Listeners\RecordConsentDeclaration;
+use Konventix\Compliance\Listeners\RecordOperatorApiSwitched;
 use Konventix\Compliance\Listeners\StartRetentionClock;
 use Konventix\Compliance\Metrics\ComplianceGauges;
 use Konventix\Compliance\Metrics\ComplianceMetrics;
@@ -53,6 +54,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Events\ActionAuthorizationDenied;
+use Konventix\Platform\Events\OperatorApiSwitched;
 use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -179,6 +181,9 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // The dispatcher's denials (ADR-0015) — Platform raises the event and
         // never imports Compliance.
         Event::listen(ActionAuthorizationDenied::class, RecordAuthorizationDenied::class);
+
+        // The operator's API switch (ADR-0073) — a plain Platform event.
+        Event::listen(OperatorApiSwitched::class, RecordOperatorApiSwitched::class);
 
         // Retention: Event tells us when a clock starts, and Compliance
         // discharges its own rule through the same contract every other

@@ -2342,6 +2342,7 @@ declare namespace Konventix {
                 readonly dateFormat: Konventix.Platform.Enums.DateFormat;
                 readonly timeFormat: Konventix.Platform.Enums.TimeFormat;
                 readonly locale: string;
+                readonly apiEnabled: boolean;
             };
             export type SignupLegalTextData = {
                 readonly id: string;

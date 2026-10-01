@@ -49,6 +49,7 @@ const form = useForm({
     taxNumber: props.operator.taxNumber ?? '',
     smallBusinessScheme: props.operator.smallBusinessScheme,
     signupsOpen: props.operator.signupsOpen,
+    apiEnabled: props.operator.apiEnabled,
     dateFormat: props.operator.dateFormat,
     timeFormat: props.operator.timeFormat,
     locale: props.operator.locale,
@@ -269,6 +270,22 @@ function submit(): void {
                             </p>
                         </div>
                         <InputError :message="form.errors.signupsOpen" />
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <Checkbox id="apiEnabled" v-model="form.apiEnabled" />
+                        <div class="grid gap-1">
+                            <Label for="apiEnabled">
+                                {{ $t('Token API enabled') }}
+                            </Label>
+                            <p class="text-xs text-text-muted">
+                                {{
+                                    $t(
+                                        'Switched off, every API request is refused with 403; tokens stay and work again when switched back on.',
+                                    )
+                                }}
+                            </p>
+                        </div>
+                        <InputError :message="form.errors.apiEnabled" />
                     </div>
                 </CardContent>
             </Card>

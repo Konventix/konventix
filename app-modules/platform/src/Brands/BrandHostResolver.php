@@ -20,6 +20,11 @@ final class BrandHostResolver
         return Operator::query()->where('admin_host', $host)->first();
     }
 
+    public function operatorForApiHost(string $host): ?Operator
+    {
+        return Operator::query()->where('api_host', $host)->first();
+    }
+
     public function brandForHost(string $host): ?Brand
     {
         return Brand::query()

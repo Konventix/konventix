@@ -12,6 +12,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Events\ActionAuthorizationDenied;
+use Konventix\Platform\Events\OperatorApiSwitched;
 
 it('records the ambient system actor when the entry names none', function (): void {
     app(ActorContext::class)->runAs(Actor::system('eventula-import'), function (): void {
@@ -78,4 +79,14 @@ it('nulls the issuer reference on a token actor entry when the issuer is erased'
 
     expect(AuditLogEntry::query()->where('action', 'a.mine')->sole()->on_behalf_of_user_id)->toBeNull()
         ->and(AuditLogEntry::query()->where('action', 'a.other')->sole()->on_behalf_of_user_id)->toBe($other);
+});
+
+it('audits the operator API switch', function (): void {
+    $operator = (string) Str::ulid();
+
+    event(new OperatorApiSwitched(operatorId: $operator, enabled: false, actorUserId: null));
+
+    $entry = AuditLogEntry::query()->where('action', 'platform.api.disabled')->sole();
+
+    expect($entry->subject_id)->toBe($operator);
 });

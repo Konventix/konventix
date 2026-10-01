@@ -58,6 +58,7 @@ class InstallCommand extends Command
     protected $signature = 'konventix:install
         {--operator-name= : Legal-entity name of the operator}
         {--admin-host= : Host the operator console answers on}
+        {--api-host= : Host the token API answers on (ADR-0073), optional}
         {--admin-email= : Email of the first operator-admin user}
         {--admin-name=Operator Admin : Display name of the first admin}
         {--admin-password-env=KONVENTIX_ADMIN_PASSWORD : Environment variable holding the admin password}
@@ -96,6 +97,14 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
+        $apiHost = trim((string) $this->option('api-host'));
+
+        if ($apiHost !== '' && in_array($apiHost, [$adminHost, (string) $this->option('brand-domain')], true)) {
+            $this->error('--api-host must differ from --admin-host and every brand domain.');
+
+            return self::FAILURE;
+        }
+
         $brandName = (string) $this->option('brand-name');
         $brandDomain = (string) $this->option('brand-domain');
 
@@ -123,6 +132,11 @@ class InstallCommand extends Command
         if ($operator->admin_host === null) {
             $operator->forceFill(['admin_host' => $adminHost])->save();
             $this->info("Admin host: {$adminHost}");
+        }
+
+        if ($apiHost !== '' && $operator->api_host === null) {
+            $operator->forceFill(['api_host' => $apiHost])->save();
+            $this->info("API host: {$apiHost}");
         }
 
         // Created with every capability, and re-granted on every later

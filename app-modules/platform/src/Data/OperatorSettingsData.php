@@ -43,6 +43,7 @@ final class OperatorSettingsData extends Data
         public readonly DateFormat $dateFormat,
         public readonly TimeFormat $timeFormat,
         public readonly string $locale,
+        public readonly bool $apiEnabled = true,
     ) {}
 
     public static function ofModel(Operator $operator): self
@@ -62,6 +63,7 @@ final class OperatorSettingsData extends Data
             dateFormat: DateFormat::tryFrom($operator->date_format) ?? DateFormat::DayMonthYear,
             timeFormat: TimeFormat::tryFrom($operator->time_format) ?? TimeFormat::TwentyFourHour,
             locale: $operator->locale,
+            apiEnabled: $operator->api_enabled,
         );
     }
 
@@ -100,6 +102,8 @@ final class OperatorSettingsData extends Data
             // without its own choice and every guest on it lands here, so
             // it may not be empty, and only a locale the instance ships.
             'locale' => ['required', Rule::in(app(Locales::class)->supported())],
+            // ADR-0073 point 5: off, every token API request is refused.
+            'apiEnabled' => ['boolean'],
         ];
     }
 }
