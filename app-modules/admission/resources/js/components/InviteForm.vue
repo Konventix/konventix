@@ -43,7 +43,7 @@ function submit(withAddress: boolean): void {
 
 <template>
     <form
-        class="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3"
+        class="flex flex-col gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface-muted p-3"
         :aria-label="$t('Invite somebody to hold this ticket')"
         @submit.prevent="submit(true)"
     >

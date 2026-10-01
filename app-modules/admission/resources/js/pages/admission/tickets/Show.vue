@@ -78,7 +78,7 @@ const props = defineProps<Props>();
         </Link>
 
         <article
-            class="overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-sm"
+            class="overflow-hidden rounded-surfaces-hero edge-surfaces border-border bg-surface-raised shadow-surfaces"
             :aria-label="$t('Ticket')"
         >
             <TicketEventBand
@@ -106,7 +106,7 @@ const props = defineProps<Props>();
                 <a
                     v-if="props.isHolder"
                     :href="TicketDownloadController.holder.url(props.id)"
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
                 >
                     <FileDown class="size-4" aria-hidden="true" />
                     {{ $t('Download PDF') }}
@@ -114,7 +114,7 @@ const props = defineProps<Props>();
                 <Link
                     v-if="props.isManager && props.registrationId"
                     :href="showRegistration(props.registrationId).url"
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-text hover:border-accent"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     <ClipboardList class="size-4" aria-hidden="true" />
                     {{ $t('Registration') }}
@@ -122,7 +122,7 @@ const props = defineProps<Props>();
                 <a
                     v-if="props.eventSlug"
                     :href="calendar(props.eventSlug).url"
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-text hover:border-accent"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     <CalendarPlus class="size-4" aria-hidden="true" />
                     {{ $t('Add to calendar') }}

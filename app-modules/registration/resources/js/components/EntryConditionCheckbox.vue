@@ -65,7 +65,7 @@ function onChange(event: Event): void {
             :value="props.condition.id"
             :checked="props.modelValue"
             :disabled="props.disabled"
-            class="mt-1 size-4 shrink-0 rounded border-border text-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+            class="mt-1 size-4 shrink-0 rounded-controls-xs border-border text-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none"
             @change="onChange"
         />
         <div class="grid gap-1">

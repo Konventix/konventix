@@ -52,13 +52,13 @@ const headingId = useId();
                 <Link
                     v-if="attendee.profileUrl"
                     :href="attendee.profileUrl"
-                    class="inline-block rounded-full border border-border bg-surface-raised px-3 py-1 text-sm text-text transition hover:border-accent"
+                    class="inline-block rounded-controls-pill edge-controls border-border bg-surface-raised px-3 py-1 text-sm text-text shadow-controls-flat transition hover:border-accent"
                 >
                     {{ attendee.username }}
                 </Link>
                 <span
                     v-else
-                    class="inline-block rounded-full border border-border bg-surface-raised px-3 py-1 text-sm text-text"
+                    class="inline-block rounded-controls-pill edge-controls border-border bg-surface-raised px-3 py-1 text-sm text-text shadow-controls-flat"
                 >
                     {{ attendee.username }}
                 </span>

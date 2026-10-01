@@ -130,3 +130,35 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
         expectFilledControlsThemed(sources);
     });
 });
+
+describe('registration and admission (Task 5b.5)', () => {
+    const sources = import.meta.glob<string>(
+        [
+            '/app-modules/admission/resources/js/components/InviteForm.vue',
+            '/app-modules/admission/resources/js/components/TicketEventBand.vue',
+            '/app-modules/admission/resources/js/components/TicketHolderBand.vue',
+            '/app-modules/admission/resources/js/components/TicketManagerRow.vue',
+            '/app-modules/admission/resources/js/components/TicketManagerSlot.vue',
+            '/app-modules/admission/resources/js/pages/admission/claim/Show.vue',
+            '/app-modules/admission/resources/js/pages/admission/tickets/Index.vue',
+            '/app-modules/admission/resources/js/pages/admission/tickets/Show.vue',
+            '/app-modules/registration/resources/js/components/EntryConditionCheckbox.vue',
+            '/app-modules/registration/resources/js/components/EventAttendees.vue',
+            '/app-modules/registration/resources/js/components/EventOffers.vue',
+            '/app-modules/registration/resources/js/components/ShopOffers.vue',
+            '/app-modules/registration/resources/js/pages/event/Attendees.vue',
+            '/app-modules/registration/resources/js/pages/registration/my/Index.vue',
+            '/app-modules/registration/resources/js/pages/registration/my/Show.vue',
+            '/app-modules/registration/resources/js/pages/registration/Register.vue',
+        ],
+        { query: '?raw', import: 'default', eager: true },
+    );
+
+    it('draws every corner, border and shadow from a group token', () => {
+        expectOnGroupTokens(sources, 16);
+    });
+
+    it('lets a theme reach every filled accent control', () => {
+        expectFilledControlsThemed(sources);
+    });
+});

@@ -42,7 +42,7 @@ const props = defineProps<{
             <li
                 v-for="ticket in props.tickets"
                 :key="ticket.id"
-                class="flex items-center gap-4 rounded-xl border border-border bg-surface-raised p-4"
+                class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
                 <span class="flex min-w-0 flex-1 flex-col gap-1">
                     <Link
@@ -57,7 +57,7 @@ const props = defineProps<{
                     </span>
                     <span class="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                            class="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-text capitalize"
+                            class="rounded-controls-pill edge-controls-flat bg-subtle px-2 py-0.5 text-xs font-medium text-text capitalize shadow-controls-flat"
                         >
                             {{ ticket.role }}
                         </span>
@@ -68,7 +68,7 @@ const props = defineProps<{
                     :href="
                         TicketPageController.show.url({ admission: ticket.id })
                     "
-                    class="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                    class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     {{ $t('Ticket') }}
                     <ChevronRight
@@ -98,7 +98,7 @@ const props = defineProps<{
                 <li
                     v-for="ticket in props.managed"
                     :key="ticket.id"
-                    class="flex items-center gap-4 rounded-xl border border-border bg-surface-raised p-4"
+                    class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
                 >
                     <span class="flex min-w-0 flex-1 flex-col gap-1">
                         <Link
@@ -128,7 +128,7 @@ const props = defineProps<{
                                 admission: ticket.id,
                             })
                         "
-                        class="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                        class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                     >
                         {{ $t('Ticket') }}
                         <ChevronRight
