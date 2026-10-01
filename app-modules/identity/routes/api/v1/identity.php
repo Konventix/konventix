@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Identity\Http\Controllers\Api\AccountImportController;
 
+// PUT {reference}/roles is additive: grants the listed roles, never revokes.
 Route::prefix('brands/{brand}/imports/accounts')->middleware('api-import')->group(function (): void {
     Route::get('/', [AccountImportController::class, 'index'])->name('api.v1.imports.accounts.index');
     Route::post('/', [AccountImportController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.imports.accounts.store');

@@ -18,8 +18,6 @@ function accountImportFixture(): array
     [$operator, , $secret] = apiTokenFor(['platform.import-data']);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
     Artisan::call('permissions:sync');
-    // The test environment hashes with a low cost; the fixture's cost-10 hashes need the production setting.
-    config(['hashing.bcrypt.rounds' => 10]);
 
     return [$brand, $secret];
 }
@@ -31,7 +29,7 @@ function accountItem(array $overrides = []): array
         'username' => 'mawiguko',
         'name' => 'Markus K',
         'email' => 'Markus@Example.test',
-        'passwordHash' => '$2y$10$'.str_repeat('a', 53),
+        'passwordHash' => '$2y$04$'.str_repeat('a', 53),
         'createdAt' => '2021-12-14T21:57:56Z',
         'firstSeenAt' => '2020-01-02T03:04:05Z',
         'steam' => ['providerUserId' => '76561197960287930', 'nickname' => 'mk', 'avatarUrl' => null, 'linkedAt' => '2021-12-15T10:00:00Z'],
@@ -64,7 +62,7 @@ it('imports an account with lowercased e-mail, backdated dates, Steam and role',
         ->and($user->created_at->toIso8601ZuluString())->toBe('2021-12-14T21:57:56Z')
         ->and($user->email_verified_at->toIso8601ZuluString())->toBe('2021-12-14T21:57:56Z')
         ->and($user->locale)->toBeNull()
-        ->and($user->getRawOriginal('password'))->toBe('$2y$10$'.str_repeat('a', 53))
+        ->and($user->getRawOriginal('password'))->toBe('$2y$04$'.str_repeat('a', 53))
         ->and(BrandMembership::query()->where('user_id', $user->getKey())->sole()->first_seen_at->toIso8601ZuluString())->toBe('2021-12-14T21:57:56Z')
         ->and($user->socialIdentities()->sole()->linked_at->toIso8601ZuluString())->toBe('2021-12-15T10:00:00Z')
         ->and(importedRoleKeys($user))->toBe(['platform.brand-admin']);
@@ -104,7 +102,6 @@ it('gives an account without e-mail an unverified placeholder address', function
 
 it('refuses a bcrypt cost above the configured rounds', function (): void {
     [, $secret] = accountImportFixture();
-    config(['hashing.bcrypt.rounds' => 10]);
 
     importAccounts($this, $secret, [accountItem(['passwordHash' => '$2y$12$'.str_repeat('a', 53)])])
         ->assertJsonPath('data.0.status', 'failed')->assertJsonPath('data.0.problem.code', 'validation_failed');
@@ -219,4 +216,34 @@ it('summarises the imported accounts', function (): void {
         ->first(fn (ImportSummaryContributor $c): bool => $c->key() === 'accounts');
 
     expect($summary->summarize((string) $brand->getKey(), now()))->toBe(['imported' => 2, 'withSteam' => 2, 'placeholders' => 1]);
+});
+
+it('fails an item whose Steam identity belongs to another account and creates no user', function (): void {
+    [, $secret] = accountImportFixture();
+    importAccounts($this, $secret, [accountItem()])->assertJsonPath('data.0.status', 'created');
+
+    importAccounts($this, $secret, [accountItem(['reference' => 'user:974', 'username' => 'other', 'email' => 'other@example.test'])])
+        ->assertJsonPath('data.0.status', 'failed')->assertJsonPath('data.0.problem.code', 'validation_failed');
+
+    expect(User::query()->where('username', 'other')->exists())->toBeFalse();
+});
+
+it('fails an item whose username is taken by an account without this reference, ignoring case', function (): void {
+    [, $secret] = accountImportFixture();
+    User::factory()->create(['username' => 'MawiGuko']);
+
+    importAccounts($this, $secret, [accountItem()])
+        ->assertJsonPath('data.0.status', 'failed')->assertJsonPath('data.0.problem.code', 'validation_failed');
+
+    expect(User::query()->where('email', 'markus@example.test')->exists())->toBeFalse();
+});
+
+it('never lists a password or hash', function (): void {
+    [, $secret] = accountImportFixture();
+    importAccounts($this, $secret, [accountItem()]);
+
+    $response = $this->getJson(apiUrl('brands/sxlan/imports/accounts?source=eventula'), apiHeaders($secret))->assertOk();
+
+    $response->assertJsonMissingPath('data.0.password')->assertJsonMissingPath('data.0.passwordHash');
+    expect($response->getContent())->not->toContain('$2y$');
 });

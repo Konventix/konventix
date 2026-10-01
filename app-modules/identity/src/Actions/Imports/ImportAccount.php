@@ -64,7 +64,7 @@ final class ImportAccount implements AuthorizingAction, DryRunSafe
             throw ValidationException::withMessages(['email' => 'An account with this e-mail exists without this reference; register it with platform:register-external-references.']);
         }
 
-        if (User::query()->where('username', $data->username)->exists()) {
+        if (User::query()->whereRaw('lower(username) = ?', [mb_strtolower($data->username)])->exists()) {
             throw ValidationException::withMessages(['username' => "The username {$data->username} is already taken by an account without this reference; register it with platform:register-external-references."]);
         }
 

@@ -18,6 +18,9 @@ use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
 use Throwable;
 
+/**
+ * PUT .../roles is additive: it grants the listed roles and never revokes any.
+ */
 final class AccountImportController
 {
     public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
