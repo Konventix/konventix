@@ -18,7 +18,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     data-slot="combobox-item"
     v-bind="forwarded"
     :class="cn(
-      'data-[highlighted]:bg-subtle data-[highlighted]:text-subtle-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'data-[highlighted]:bg-subtle data-[highlighted]:text-subtle-foreground relative flex w-full cursor-default items-center gap-2 rounded-overlays-item px-2 py-1.5 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       props.class,
     )"
   >
