@@ -82,6 +82,7 @@ use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Platform\Theming\ThemeSelectionResolver;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
@@ -350,6 +351,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // depend on the brand's storage settings and must not outlive the
         // request that resolved them.
         $this->app->scoped(BrandIdentityResolver::class);
+
+        // Scoped: it holds the scoped BrandContext (ADR-0074); a singleton
+        // would pin the first request's brand into the worker.
+        $this->app->scoped(ThemeSelectionResolver::class);
 
         // Scoped: it memoizes "is this viewer a registrant of this brand" so
         // a menu full of registrant pages asks Registration once per

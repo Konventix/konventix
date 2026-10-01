@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Konventix\Platform\Models\Theme;
 
 /**
  * ADR-0008 (BFSG contrast validation, refuse not warn) + ADR-0029 (admin
@@ -49,11 +50,16 @@ it('saves valid tokens and they render on the brand host', function (): void {
         'on-accent' => '#ffffff',
     ]);
 
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+
+    // Derivation: the two overrides in TokenCatalog order, nothing else.
+    expect((string) Storage::disk('media')->get((string) $theme->css_path))
+        ->toContain("html:root{--accent:hsl(210 90% 45%);--on-accent:#ffffff}\n");
+
     $this->get('http://theme-brand.test/')
         ->assertOk()
-        ->assertSee('konventix-brand-tokens')
-        ->assertSee('--accent: hsl(210 90% 45%);', false)
-        ->assertSee('--on-accent: #ffffff;', false);
+        ->assertSee((string) $theme->stylesheetUrl(), false)
+        ->assertDontSee('konventix-brand-tokens');
 });
 
 it('rejects unknown token names', function (): void {

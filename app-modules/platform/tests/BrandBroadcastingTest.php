@@ -48,9 +48,11 @@ it('switches credentials when a different brand is resolved', function (): void 
         ->assertJson(['key' => $second->reverb_app_key, 'app_id' => $second->getKey()]);
 });
 
-it('shares the brand\'s theme tokens with the root template', function (): void {
+it('no longer shares inline theme tokens with the root template', function (): void {
+    // ADR-0074: the theme travels as a stylesheet file chosen from the shared
+    // `themeSelection` prop; the pre-v3 `brandTokens` view share is gone.
     Route::middleware(ResolveBrand::class)
-        ->get('/token-probe', fn (): array => view()->shared('brandTokens'));
+        ->get('/token-probe', fn (): array => ['shared' => view()->shared('brandTokens')]);
 
     Brand::factory()
         ->withDomain('themed.test')
@@ -58,7 +60,7 @@ it('shares the brand\'s theme tokens with the root template', function (): void 
 
     $this->get('http://themed.test/token-probe')
         ->assertOk()
-        ->assertJson(['accent' => 'hsl(210 90% 45%)']);
+        ->assertExactJson(['shared' => null]);
 });
 
 // #346: `apply()` used to call `BroadcastManager::purge('reverb')` to force a

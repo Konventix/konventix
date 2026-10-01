@@ -2426,6 +2426,10 @@ declare namespace Konventix {
                 borderStyles: string[];
                 shadows: string[];
             };
+            export type ThemeChoiceData = {
+                themeId: string;
+                generation: number;
+            };
             export type ThemeContrastPairData = {
                 text: string;
                 surface: string;
@@ -2445,6 +2449,31 @@ declare namespace Konventix {
             export type ThemeFontsData = {
                 heading: string | null;
                 body: string | null;
+            };
+            export type ThemeOptionData = {
+                id: string;
+                name: string;
+                kind: string;
+                url: string | null;
+                preview: Konventix.Platform.Data.ThemePreviewData;
+            };
+            export type ThemePreviewData = {
+                accent: string;
+                onAccent: string;
+                surface: string;
+                text: string;
+                border: string;
+                radius: number;
+                shadow: string;
+                headingFamily: string | null;
+                headingFontUrl: string | null;
+            };
+            export type ThemeSelectionData = {
+                brandId: string;
+                defaultThemeId: string | null;
+                generation: number;
+                options: Konventix.Platform.Data.ThemeOptionData[];
+                choice: Konventix.Platform.Data.ThemeChoiceData | null;
             };
             export type ThemeShapeData = {
                 controls: Konventix.Platform.Data.ThemeShapeGroupData;

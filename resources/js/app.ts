@@ -7,6 +7,7 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import AppTopbarLayout from '@/layouts/AppTopbarLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
+import { followThemeSelection } from '@/lib/brandTheme';
 import { configureDateTime } from '@/lib/datetime';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
@@ -203,6 +204,9 @@ createInertiaApp({
 
 // This will set light / dark mode on page load...
 initializeTheme();
+
+// ...and keep the brand's theme stylesheet in step with the page (ADR-0074).
+followThemeSelection();
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();
