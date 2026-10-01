@@ -411,18 +411,22 @@ it('calls an authorizing action only through the dispatcher or from another acti
 it('keeps /v1 controllers on the dispatcher', function (): void {
     $violations = [];
 
-    foreach (glob(projectPath('app-modules/*/src/Http/Controllers/Api/*.php')) ?: [] as $path) {
-        // Payment-provider webhooks live in the same directory but are not
-        // actor-authorized endpoints: they verify a provider signature.
-        if (str_ends_with($path, 'WebhookController.php')) {
-            continue;
-        }
+    // The controllers mounted under /v1 are exactly those the v1 route files
+    // import: resolve each `use ...\Http\Controllers\...;` to its source file.
+    foreach (glob(projectPath('app-modules/*/routes/api/v1/*.php')) ?: [] as $routeFile) {
+        preg_match_all('/^use\s+Konventix\\\\\w+\\\\(Http\\\\Controllers\\\\[\w\\\\]+);/m', (string) file_get_contents($routeFile), $matches);
 
-        $source = (string) file_get_contents($path);
+        foreach ($matches[1] as $class) {
+            $relative = str_replace('\\', '/', $class).'.php';
 
-        foreach (['Gate::authorize', '->authorize(', '->handle('] as $needle) {
-            if (str_contains($source, $needle)) {
-                $violations[] = "{$path} uses {$needle}";
+            foreach (glob(projectPath("app-modules/*/src/{$relative}")) ?: [] as $path) {
+                $source = (string) file_get_contents($path);
+
+                foreach (['Gate::authorize', '->authorize(', '->handle('] as $needle) {
+                    if (str_contains($source, $needle)) {
+                        $violations[] = "{$path} uses {$needle}";
+                    }
+                }
             }
         }
     }
