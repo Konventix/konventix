@@ -46,7 +46,20 @@ it('states the shape defaults as the values the primitives used before', functio
         '@utility edge-controls {',
         '@utility edge-surfaces {',
         '@utility edge-overlays {',
+        '@utility edge-overlays-t {',
+        '@utility edge-overlays-r {',
+        '@utility edge-overlays-b {',
         '@utility edge-overlays-l {',
+        // the mappings the components actually use
+        '--radius-controls: var(--controls-radius);',
+        '--radius-surfaces: var(--surfaces-radius);',
+        '--radius-overlays: var(--overlays-radius);',
+        '--shadow-controls: var(--controls-shadow);',
+        '--shadow-surfaces: var(--surfaces-shadow);',
+        '--shadow-overlays: var(--overlays-shadow);',
+        '--shadow-overlays-menu: var(--overlays-shadow-menu);',
+        // the dark island: a .scheme-light pane inside .dark stays light
+        '@custom-variant dark (&:is(.dark *):not(:where(.scheme-light, .scheme-light *)));',
     ] as $line) {
         expect($css)->toContain($line);
     }
@@ -59,4 +72,12 @@ it('mirrors the defaults in pixels at a 16px root', function (): void {
         ->toBe(['controls' => 6, 'surfaces' => 12, 'overlays' => 8])
         ->and(array_map(fn (array $group): string => $group['shadow'], ShapeCatalog::defaults()))
         ->toBe(['controls' => 'soft', 'surfaces' => 'soft', 'overlays' => 'soft']);
+});
+
+it('keeps the preview light pane a dark-variant island', function (): void {
+    // ThemePreview renders a light pane inside pages that may be .dark; the
+    // pane must carry .scheme-light, which the dark variant excludes.
+    $vue = (string) file_get_contents(resource_path('js/components/admin/theme/ThemePreview.vue'));
+
+    expect($vue)->toContain("pane.scheme === 'dark' ? 'dark' : 'scheme-light'");
 });
