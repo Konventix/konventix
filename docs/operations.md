@@ -962,7 +962,12 @@ choose again. It is in the audit log as `platform.theme-choices.reset`.
 - Theme stylesheets heal themselves: a request for a theme's current file
   that is missing on its disk recompiles it (deterministic, same hash). That
   covers a lost file and a brand bucket that changed or was cleared; a stale
-  hash still answers 404.
+  hash still answers 404. Once served, a stylesheet's bytes stay in the
+  application cache (`theme-css:{themeId}:{hash}`, never stale because the
+  hash is in the key), so pages no longer wait on the bucket. A heal that
+  fails (file gone and the disk refuses the write) is remembered for 60 s
+  (`theme-css-heal-failed:…`); meanwhile the file answers 404 and pages
+  fall back to the platform look.
 - Helm local-disk mode (`storage.local.enabled`): the migrate Job has no
   app-storage mount, so `themes:backfill` cannot write files there. Brand
   themes then show the platform look until a theme is saved in the console

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
@@ -99,6 +100,48 @@ it('writes nothing when the hash is stale', function (): void {
     $this->get("/theme-assets/css/{$theme->getKey()}/0000000000000000.css")->assertNotFound();
 
     Storage::disk('media')->assertMissing((string) $theme->css_path);
+});
+
+it('serves a stylesheet it served once from the cache, without touching the disk again', function (): void {
+    $theme = app(CompileThemeStylesheet::class)->handle(
+        Theme::factory()->withDocument(ThemeDocumentData::ofParts(['accent' => 'hsl(210 90% 45%)'], [], null, null))->create(),
+    );
+    $before = (string) Storage::disk('media')->get((string) $theme->css_path);
+
+    $this->get((string) $theme->stylesheetUrl())->assertOk();
+
+    // A disk that throws on every call: a read would make the controller
+    // 404 (read() swallows the error, the heal's exists() throws too), so
+    // a 200 with the same bytes can only come from the cache.
+    app(DiskResolver::class)->use('media', Mockery::mock(Filesystem::class));
+
+    $response = $this->get((string) $theme->stylesheetUrl())
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/css; charset=utf-8')
+        ->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+
+    expect($response->getContent())->toBe($before);
+});
+
+it('remembers a failed heal for a minute instead of retrying it on every request', function (): void {
+    $theme = app(CompileThemeStylesheet::class)->handle(Theme::factory()->create());
+    $url = (string) $theme->stylesheetUrl();
+
+    // A bucket that has lost the file and refuses writes: every heal fails.
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('exists')->andReturnFalse();
+    $broken->shouldReceive('put')->twice()->andReturnFalse();
+    app(DiskResolver::class)->use('media', $broken);
+
+    $this->get($url)->assertNotFound();
+    // Within the window: no second compile, no second write (put stays at one).
+    $this->get($url)->assertNotFound();
+
+    // Derivation: the failure is remembered for 60 s, so 61 s later the
+    // heal runs again — the second and last expected put().
+    $this->travel(61)->seconds();
+
+    $this->get($url)->assertNotFound();
 });
 
 it('serves a font file as immutable WOFF2 and 404s a stale hash', function (): void {
