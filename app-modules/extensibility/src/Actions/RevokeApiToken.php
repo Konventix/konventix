@@ -11,6 +11,7 @@ use Konventix\Extensibility\Events\ApiTokenRevoked;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 final class RevokeApiToken implements AuthorizingAction
@@ -37,7 +38,7 @@ final class RevokeApiToken implements AuthorizingAction
             ])->save();
 
             $event = new ApiTokenRevoked(tokenId: $locked->id, operatorId: $locked->operator_id, name: $locked->name);
-            DB::afterCommit(fn () => event($event));
+            AfterCommit::dispatch($event);
 
             return $locked;
         });

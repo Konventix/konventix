@@ -15,6 +15,7 @@ use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Role;
@@ -59,7 +60,7 @@ final class IssueApiToken implements AuthorizesRows, AuthorizingAction
                 roleIds: $data->roleIds,
                 expiresAt: $token->expires_at?->toIso8601String(),
             );
-            DB::afterCommit(fn () => event($event));
+            AfterCommit::dispatch($event);
 
             return new IssuedApiToken($token, $secret);
         });

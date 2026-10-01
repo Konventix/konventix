@@ -11,6 +11,7 @@ use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Events\ApiTokenRolesChanged;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Role;
@@ -45,7 +46,7 @@ final class ChangeApiTokenRoles implements AuthorizesRows, AuthorizingAction
                 before: $before,
                 after: $roleIds,
             );
-            DB::afterCommit(fn () => event($event));
+            AfterCommit::dispatch($event);
 
             return $token;
         });
