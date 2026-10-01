@@ -53,11 +53,16 @@ CSS file; the browser loads exactly one such file per page.**
    `<link rel="stylesheet">` before first paint, falling back to the default
    on a load error. Light/dark stays the separate `.dark` switch; every file
    covers both schemes. Guests see the brand default.
-5. **Components read group tokens.** The shared primitives take radius,
-   border and shadow from their group (`rounded-controls`, `edge-surfaces`,
-   `shadow-overlays`, …), whose app.css defaults are today's values; the
-   ESLint guard extends from palette colours to raw shape utilities in
-   those primitives.
+5. **Components read group tokens.** The shared primitives and every page
+   and component a brand page draws take radius, border and shadow from
+   their group (`rounded-controls`, `edge-surfaces`, `shadow-overlays`, …),
+   whose app.css defaults are today's values. Elements that carry no border
+   or shadow by default — filled buttons, badges, chips, hand-made panels —
+   use the group's flat utilities, which change only where a theme departs
+   from the defaults (a changed control border, a hard shadow). The ESLint
+   guard extends from palette colours to raw shape utilities in the
+   primitives and in every brand-facing Vue file; the admin console keeps
+   its own utilities and its fixed look.
 6. **Fonts are the operator's.** WOFF2 files uploaded to Konventix and
    served by it, never by an external font service; licensing is the
    operator's responsibility.
@@ -89,9 +94,10 @@ the injection surface becomes the whole stylesheet language.
   gets its brand theme from the pre-v3 columns, every missing file is
   written. `brands.theme_tokens` and `theme_tokens_dark` stay, mirrored by
   saves, until a later cleanup.
-- A new shared component that draws a corner, border or shadow uses its
-  group's tokens. Page-level panels written by hand still use raw
-  utilities and do not follow a theme's shape yet (follow-up to #313).
+- A new shared component, page or block that draws a corner, border or
+  shadow uses its group's tokens; circles and one-sided dividers are
+  shapes of their own. A component only the console renders goes on the
+  guard's console-only list, which a test proves against the import graph.
 - A theme is a file somebody can write: the export carries every value, the
   ranges and the contrast rule.
 - Script CSP remains future work; style and font sources are now pinned.

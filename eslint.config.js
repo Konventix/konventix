@@ -1,9 +1,19 @@
 import stylistic from '@stylistic/eslint-plugin';
-import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
+import {
+    defineConfigWithVueTs,
+    vueTsConfigs,
+} from '@vue/eslint-config-typescript';
 import prettier from 'eslint-config-prettier/flat';
 import importPlugin from 'eslint-plugin-import';
 import vue from 'eslint-plugin-vue';
-import { konventixPlugin } from './contrib/eslint/konventix-plugin.js';
+import {
+    brandShapeGuardFiles,
+    brandShapeGuardIgnores,
+} from './contrib/eslint/brand-shape-scope.js';
+import {
+    BRAND_SHAPE_OPTIONS,
+    konventixPlugin,
+} from './contrib/eslint/konventix-plugin.js';
 
 /*
   ADR-0008's palette guard and ADR-0074's shape guard live in
@@ -56,7 +66,14 @@ export default defineConfigWithVueTs(
             'import/order': [
                 'error',
                 {
-                    groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
+                    groups: [
+                        'builtin',
+                        'external',
+                        'internal',
+                        'parent',
+                        'sibling',
+                        'index',
+                    ],
                     alphabetize: { order: 'asc', caseInsensitive: true },
                 },
             ],
@@ -71,7 +88,11 @@ export default defineConfigWithVueTs(
             '@stylistic': stylistic,
         },
         rules: {
-            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+            '@stylistic/brace-style': [
+                'error',
+                '1tbs',
+                { allowSingleLine: false },
+            ],
             '@stylistic/padding-line-between-statements': [
                 'error',
                 ...paddingAroundControl,
@@ -104,11 +125,18 @@ export default defineConfigWithVueTs(
         },
         rules: {
             curly: ['error', 'all'],
-            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+            '@stylistic/brace-style': [
+                'error',
+                '1tbs',
+                { allowSingleLine: false },
+            ],
         },
     },
     {
-        files: ['resources/js/**/*.{vue,ts,js}', 'app-modules/*/resources/js/**/*.{vue,ts,js}'],
+        files: [
+            'resources/js/**/*.{vue,ts,js}',
+            'app-modules/*/resources/js/**/*.{vue,ts,js}',
+        ],
         plugins: {
             konventix: konventixPlugin,
         },
@@ -135,9 +163,45 @@ export default defineConfigWithVueTs(
                 'error',
                 {
                     allowlist: [
-                        '(', ')', ',', '.', '&', '+', '-', '=', '*', '/', '#', '%', '!', '?', ':',
-                        '[', ']', '{', '}', '<', '>', '·', '•', '‐', '–', '—', '−', '|', '…', '€', '×',
-                        '@', '“', '”', '„', '←', '→', '●', 'mm',
+                        '(',
+                        ')',
+                        ',',
+                        '.',
+                        '&',
+                        '+',
+                        '-',
+                        '=',
+                        '*',
+                        '/',
+                        '#',
+                        '%',
+                        '!',
+                        '?',
+                        ':',
+                        '[',
+                        ']',
+                        '{',
+                        '}',
+                        '<',
+                        '>',
+                        '·',
+                        '•',
+                        '‐',
+                        '–',
+                        '—',
+                        '−',
+                        '|',
+                        '…',
+                        '€',
+                        '×',
+                        '@',
+                        '“',
+                        '”',
+                        '„',
+                        '←',
+                        '→',
+                        '●',
+                        'mm',
                     ],
                     attributes: {
                         '/.+/': [
@@ -161,8 +225,8 @@ export default defineConfigWithVueTs(
         /*
           ADR-0074: the themed primitives take radius, border and shadow from
           their element group. Only the migrated folders: sidebar and
-          skeleton are console chrome, avatar draws circles. Brand pages get
-          their own block (plan slice 5b).
+          skeleton are console chrome, avatar draws circles. Brand pages have
+          their own block below (plan slice 5b).
         */
         files: [
             'resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/**',
@@ -172,6 +236,24 @@ export default defineConfigWithVueTs(
         },
         rules: {
             'konventix/no-raw-shape-utilities': 'error',
+        },
+    },
+    {
+        /*
+          ADR-0074, plan slice 5b: every page and component a brand page
+          draws takes radius, border and shadow from the element groups.
+          Circles and one-sided dividers stay legal (BRAND_SHAPE_OPTIONS);
+          the scope and its console-only list live in
+          contrib/eslint/brand-shape-scope.js, proven by
+          resources/js/lib/brandShapeScope.test.ts.
+        */
+        files: brandShapeGuardFiles,
+        ignores: brandShapeGuardIgnores,
+        plugins: {
+            konventix: konventixPlugin,
+        },
+        rules: {
+            'konventix/no-raw-shape-utilities': ['error', BRAND_SHAPE_OPTIONS],
         },
     },
     {
