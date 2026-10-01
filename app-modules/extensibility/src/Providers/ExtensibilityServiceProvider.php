@@ -16,6 +16,7 @@ use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
+use Konventix\Extensibility\Http\Middleware\DryRun;
 use Konventix\Extensibility\Http\Middleware\EnsureApiEnabled;
 use Konventix\Extensibility\Http\Middleware\EnsureJson;
 use Konventix\Extensibility\Http\Middleware\IdempotencyKey;
@@ -55,6 +56,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             EnsureApiEnabled::class,
             ResolveConsoleScope::class,
             ResolveApiBrand::class,
+            DryRun::class,
             AddRateLimitHeaders::class,
             'throttle:api-token',
             IdempotencyKey::class,

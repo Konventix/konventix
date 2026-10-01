@@ -28,6 +28,7 @@ use Konventix\Messaging\Events\MessageDelivered;
 use Konventix\Messaging\Events\MessageFailed;
 use Konventix\Messaging\Events\MessageSuppressed;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
+use Konventix\Messaging\Imports\MessagingImportSummary;
 use Konventix\Messaging\Listeners\Metrics\RecordMessageMetrics;
 use Konventix\Messaging\Listeners\ProjectRecipient;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
@@ -82,6 +83,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // registries (NavigationRegistry, SlotRegistry).
         $this->app->singleton(TemplateRegistry::class);
         $this->app->singleton(TopicRegistry::class);
+        $this->app->tag([MessagingImportSummary::class], 'konventix.import-summary');
 
         // Never a singleton holding a brand (ADR-0010, Octane): a worker
         // sends mail for many brands over its lifetime, so this is scoped —
