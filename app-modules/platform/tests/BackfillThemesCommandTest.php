@@ -114,8 +114,8 @@ it('reports a theme whose stylesheet cannot be rewritten, exits 0 and still comp
 
     // Derivation: the broken brand fails once in the Brand pass (EnsureBrandTheme
     // re-checks its file) and once in the Theme pass, so `failed` is 2; the
-    // fine brand's theme is checked, plus one more compiled theme that is not
-    // the broken one (checked = 2; the exact second theme is not asserted).
+    // fine brand's theme and the TestCase's own brand theme (`testBrand`,
+    // created by the first run) are checked, so `checked` is 2.
     $this->artisan('themes:backfill')
         ->expectsOutputToContain("Theme {$brokenTheme->getKey()}: bucket unreachable")
         ->expectsOutputToContain('0 brand theme(s) created, 2 stylesheet(s) checked, 2 failed')
