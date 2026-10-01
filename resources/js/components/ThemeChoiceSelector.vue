@@ -15,6 +15,14 @@ import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { applyThemeSelection } from '@/lib/brandTheme';
 import { storedChoiceId } from '@/lib/themeChoice';
 import { DEFAULT_FONT_STACK, loadThemeFonts } from '@/lib/themeFonts';
+import {
+    finishSave,
+    idleSaves,
+    requestSave
+    
+    
+} from '@/lib/themeSaveQueue';
+import type {SaveQueue, SaveValue} from '@/lib/themeSaveQueue';
 import { update as updateThemeChoice } from '@/routes/platform/theme-choice';
 
 type Preview = Konventix.Platform.Data.ThemePreviewData;
@@ -37,32 +45,53 @@ const field = useFormField('themeId', {
 const error = ref<string | undefined>(undefined);
 const saving = ref(false);
 
-function choose(themeId: string | null): void {
-    if (themeId === chosen.value || saving.value) {
-        return;
-    }
+let queue: SaveQueue = idleSaves;
 
-    saving.value = true;
-
+function send(value: SaveValue): void {
     router.put(
         updateThemeChoice().url,
-        { themeId },
+        { themeId: value.value },
         {
             preserveScroll: true,
             onSuccess: () => {
                 error.value = undefined;
 
                 applyThemeSelection(page.props.themeSelection);
+                // A prefetched page fires `success` too, with the choice of
+                // its time: drop the cache so none of them can undo this one.
+                router.flushAll();
             },
             onError: (errors) => {
                 error.value = errors.themeId;
                 void focusFirstInvalid();
             },
             onFinish: () => {
-                saving.value = false;
+                const step = finishSave(queue);
+
+                queue = step.state;
+                saving.value = queue.inFlight !== null;
+
+                if (step.send !== null) {
+                    send(step.send);
+                }
             },
         },
     );
+}
+
+function choose(themeId: string | null): void {
+    if (queue.inFlight === null && themeId === chosen.value) {
+        return;
+    }
+
+    const step = requestSave(queue, themeId);
+
+    queue = step.state;
+    saving.value = true;
+
+    if (step.send !== null) {
+        send(step.send);
+    }
 }
 
 function swatchStyle(preview: Preview): Record<string, string> {
@@ -127,6 +156,7 @@ onMounted(() => {
 
         <div
             role="radiogroup"
+            :aria-busy="saving"
             aria-labelledby="theme-choice-heading"
             class="grid gap-3 sm:grid-cols-2"
         >
@@ -141,7 +171,6 @@ onMounted(() => {
                     name="theme-choice"
                     class="mt-1"
                     :checked="chosen === null"
-                    :disabled="saving"
                     v-bind="field.memberAttrs(error)"
                     @change="choose(null)"
                 />
@@ -168,7 +197,6 @@ onMounted(() => {
                     name="theme-choice"
                     class="mt-1"
                     :checked="chosen === option.id"
-                    :disabled="saving"
                     v-bind="field.memberAttrs(error)"
                     @change="choose(option.id)"
                 />

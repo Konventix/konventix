@@ -1,6 +1,6 @@
 /**
  * Whether a selection is older than the one the page already wears. Inertia
- * also hands the router restored history pages and cached prefetches, whose
+ * also hands the router restored history pages (and `success` replays cached prefetches), whose
  * props carry the selection of their time; applying one would undo a newer
  * pick (a member picks B, presses Back, gets A) or request a stylesheet
  * hash that no longer exists. A brand reset only ever raises the

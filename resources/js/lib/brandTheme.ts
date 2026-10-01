@@ -38,10 +38,12 @@ export function applyThemeSelection(selection: Selection | null): void {
  * chose it once (ADR-0074, D-THM-08): a member who picks another theme in
  * settings, signs in or signs out sees the result without a reload.
  *
- * It listens to `success`, which only a response to a visit fires — not
- * `navigate`, which Inertia also fires for history pages (popstate,
- * back/forward loads) and cached prefetches whose props can be stale. Only
- * a visit whose props carry `themeSelection` acts — a partial reload that
+ * It listens to `success`, which a visit fires (a prefetch cache hit
+ * included) — not `navigate`, which Inertia also fires for history pages
+ * (popstate, back/forward loads), whose props can be stale. A cached
+ * prefetch of the same generation can still carry an older choice; the
+ * selector flushes the prefetch cache after a saved choice, and the
+ * generation guard covers resets. Only a visit whose props carry `themeSelection` acts — a partial reload that
  * left the prop out says nothing about the theme.
  */
 export function followThemeSelection(): void {
