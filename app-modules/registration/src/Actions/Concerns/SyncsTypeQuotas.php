@@ -24,6 +24,10 @@ trait SyncsTypeQuotas
      */
     private function syncQuotas(RegistrationType $type, array $quotaIds): void
     {
+        // Serialise on the type row with LinkQuotaToTypes (the quota-side
+        // writer of the same pivot); callers run inside a transaction.
+        RegistrationType::withoutGlobalScopes()->whereKey($type->getKey())->lockForUpdate()->first();
+
         $ids = array_values(array_unique($quotaIds));
 
         if ($ids !== []) {

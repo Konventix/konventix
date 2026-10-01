@@ -3,8 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Models\Brand;
+use Konventix\Registration\Actions\Imports\ImportRegistrationType;
+use Konventix\Registration\Actions\UpdateQuota;
+use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
 
@@ -60,4 +67,63 @@ it('leaves consumed untouched when linking', function (): void {
     $this->putJson(apiUrl("brands/sxlan/quotas/{$quotaId}/registration-types"), ['registrationTypes' => [$type->id]], apiHeaders($secret))
         ->assertOk()->assertJsonPath('data.consumed', 3);
     expect(Quota::withoutGlobalScopes()->find($quotaId)->consumed)->toBe(3);
+});
+
+function quotaApiFixture(array $permissions = ['registration.manage-quotas', 'registration.view-registrations']): array
+{
+    [$operator, , $secret] = apiTokenFor($permissions);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+
+    return [$brand, $secret];
+}
+
+it('resolves ref entries through the source and 404s an unknown ref', function (): void {
+    [$brand, $secret] = quotaApiFixture();
+    $type = RegistrationType::factory()->create();
+    app(ExternalReferences::class)
+        ->record('eventula', ImportRegistrationType::ENTITY, 'type:68', $brand->getKey(), $type->id);
+    $quotaId = $this->postJson(apiUrl('brands/sxlan/quotas'), ['name' => 'Q', 'capacity' => 5], apiHeaders($secret))->json('data.id');
+    $url = apiUrl("brands/sxlan/quotas/{$quotaId}/registration-types?source=eventula");
+
+    $this->putJson($url, ['registrationTypes' => ['ref:type:68']], apiHeaders($secret))
+        ->assertOk()->assertJsonPath('data.registrationTypeIds', [$type->id]);
+    $this->putJson($url, ['registrationTypes' => ['ref:nope']], apiHeaders($secret))->assertNotFound();
+});
+
+it('keeps a types other quotas when linking and unlinking', function (): void {
+    [, $secret] = quotaApiFixture();
+    $type = RegistrationType::factory()->create();
+    $b = Quota::factory()->create();
+    $type->quotas()->attach($b->id);
+    $a = $this->postJson(apiUrl('brands/sxlan/quotas'), ['name' => 'A', 'capacity' => 5], apiHeaders($secret))->json('data.id');
+    $url = apiUrl("brands/sxlan/quotas/{$a}/registration-types");
+
+    $this->putJson($url, ['registrationTypes' => [$type->id]], apiHeaders($secret))->assertOk();
+    expect($type->quotas()->pluck('quotas.id')->sort()->values()->all())->toBe(collect([$a, $b->id])->sort()->values()->all());
+
+    $this->putJson($url, ['registrationTypes' => []], apiHeaders($secret))->assertOk();
+    expect($type->quotas()->pluck('quotas.id')->all())->toBe([$b->id]);
+});
+
+it('still refuses lowering capacity below consumed through the dispatcher', function (): void {
+    [$brand] = quotaApiFixture();
+    $quota = Quota::factory()->create(['capacity' => 10, 'consumed' => 6]);
+
+    expect(fn () => app(ActionDispatcher::class)
+        ->as(Actor::system('registration:test'))
+        ->dispatch(UpdateQuota::class, $quota, QuotaData::from(['name' => 'Q', 'capacity' => 5])))
+        ->toThrow(ValidationException::class);
+    expect($quota->refresh()->capacity)->toBe(10);
+});
+
+it('persists nothing on a dry-run link', function (): void {
+    [, $secret] = quotaApiFixture();
+    $type = RegistrationType::factory()->create();
+    $quotaId = $this->postJson(apiUrl('brands/sxlan/quotas'), ['name' => 'Q', 'capacity' => 5], apiHeaders($secret))->json('data.id');
+
+    $this->putJson(apiUrl("brands/sxlan/quotas/{$quotaId}/registration-types?dryRun=true"), ['registrationTypes' => [$type->id]], apiHeaders($secret))
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true');
+
+    expect($type->quotas()->count())->toBe(0);
 });

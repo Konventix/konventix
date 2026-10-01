@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use BackedEnum;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
@@ -33,10 +34,25 @@ final class LinkQuotaToTypes implements AuthorizingAction, DryRunSafe
     public function handle(Quota $quota, array $typeIds): Quota
     {
         return DB::transaction(function () use ($quota, $typeIds): Quota {
-            $current = DB::table('registration_type_quota')->where('quota_id', $quota->id)->pluck('registration_type_id')->map(fn ($id) => (string) $id)->all();
+            // Lock order: quota, then types by id. The type editor locks the
+            // type row too (SyncsTypeQuotas), so both paths serialise on the
+            // type and no pivot read below can go stale before its sync.
+            Quota::withoutBrandScope()->whereKey($quota->getKey())->lockForUpdate()->firstOrFail();
 
-            foreach (array_unique([...$current, ...$typeIds]) as $typeId) {
-                $type = RegistrationType::withoutBrandScope()->where('brand_id', $quota->brand_id)->findOrFail($typeId);
+            $current = DB::table('registration_type_quota')->where('quota_id', $quota->id)->pluck('registration_type_id')->map(fn ($id) => (string) $id)->all();
+            $affected = array_values(array_unique([...$current, ...$typeIds]));
+            sort($affected);
+
+            $types = RegistrationType::withoutBrandScope()
+                ->where('brand_id', $quota->brand_id)
+                ->whereKey($affected)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($affected as $typeId) {
+                $type = $types->get($typeId) ?? throw (new ModelNotFoundException)->setModel(RegistrationType::class, [$typeId]);
                 $others = array_values(DB::table('registration_type_quota')->where('registration_type_id', $typeId)->where('quota_id', '!=', $quota->id)->pluck('quota_id')->map(fn ($id) => (string) $id)->all());
                 if (in_array($typeId, $typeIds, true)) {
                     $others[] = (string) $quota->getKey();
