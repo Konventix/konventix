@@ -61,7 +61,7 @@ function goToPage(page: number): void {
             >
                 <span
                     v-if="entry.type === 'announcement'"
-                    class="rounded-full bg-accent/15 px-2 py-0.5 text-accent"
+                    class="rounded-controls-pill edge-controls-flat bg-accent/15 px-2 py-0.5 text-accent shadow-controls-flat"
                 >
                     {{ $t('Announcement') }}
                 </span>

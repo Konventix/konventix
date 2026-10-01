@@ -57,7 +57,7 @@ const holderError = computed(
                         props.manager.registrationId,
                     )
                 "
-                class="inline-flex min-h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                class="inline-flex min-h-9 items-center gap-2 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
             >
                 <TicketIcon class="size-4" aria-hidden="true" />
                 {{

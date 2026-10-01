@@ -102,7 +102,7 @@ function plainBody(body: string): string {
 
         <p
             v-if="props.notifications.data.length === 0"
-            class="rounded-lg border border-border bg-surface px-4 py-12 text-center text-sm text-text-muted"
+            class="rounded-surfaces-panel edge-surfaces border-border bg-surface px-4 py-12 text-center text-sm text-text-muted"
         >
             {{ $t('Nothing here yet.') }}
         </p>
@@ -111,7 +111,7 @@ function plainBody(body: string): string {
             <li
                 v-for="notification in props.notifications.data"
                 :key="notification.id"
-                class="flex items-start gap-3 rounded-lg border border-border bg-surface p-4"
+                class="flex items-start gap-3 rounded-surfaces-panel edge-surfaces border-border bg-surface p-4"
                 :class="{ 'border-l-2 border-l-accent': !notification.readAt }"
             >
                 <div class="flex min-w-0 flex-1 flex-col gap-1">

@@ -94,7 +94,7 @@ function isCovered(rowIndex: number, column: number): boolean {
              list, not a grid. -->
         <section
             v-if="props.day.untracked.length > 0"
-            class="rounded-lg border border-border bg-surface p-4"
+            class="rounded-surfaces-panel edge-surfaces border-border bg-surface p-4"
         >
             <h3 class="text-sm font-semibold text-text-muted">
                 {{ $t('No track') }}

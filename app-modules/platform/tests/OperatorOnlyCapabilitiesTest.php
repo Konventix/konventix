@@ -14,7 +14,7 @@ it('marks the operator-only cases across modules', function (): void {
     expect($marked)->toContain(
         'platform.manage-operator', 'platform.view-cross-brand', 'platform.view-request-log',
         'platform.view-diagnostics', 'platform.manage-brands', 'platform.manage-brand-domains',
-        'platform.manage-module-activation', 'platform.manage-storage-settings', 'platform.manage-roles',
+        'platform.manage-module-activation', 'platform.manage-storage-settings', 'platform.manage-roles', 'platform.manage-theme-catalogue',
         'commerce.manage-settlement-account', 'commerce.export-bookkeeping',
         'compliance.view-audit-log', 'compliance.view-subject-requests', 'compliance.handle-subject-requests',
         'compliance.download-subject-export',

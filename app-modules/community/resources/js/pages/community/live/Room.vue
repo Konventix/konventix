@@ -170,7 +170,7 @@ function statusLabel(
             <section class="flex flex-col gap-4" :aria-label="$t('Messages')">
                 <div
                     ref="scroller"
-                    class="flex h-[60vh] flex-col gap-3 overflow-y-auto rounded-md border border-border bg-surface p-4"
+                    class="flex h-[60vh] flex-col gap-3 overflow-y-auto rounded-surfaces-inset edge-surfaces border-border bg-surface p-4"
                 >
                     <div ref="sentinel" aria-hidden="true" />
                     <Button

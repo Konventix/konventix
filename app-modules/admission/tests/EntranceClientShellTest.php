@@ -26,7 +26,8 @@ it('serves the shell with no brand or server state baked in', function (): void 
     // so the shell must carry nothing it would need a server to produce.
     $response = $this->get('/entrance')->assertOk();
 
-    expect($response->getContent())->not->toContain('brandTokens')
+    expect($response->getContent())->not->toContain('konventix-theme-selection')
+        ->and($response->getContent())->not->toContain('id="konventix-theme"')
         ->and($response->getContent())->toContain('/entrance.webmanifest');
 });
 

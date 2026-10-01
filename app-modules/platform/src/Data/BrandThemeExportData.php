@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Theming\TokenCatalog;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -62,24 +61,35 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * (ThemeCanonicalJson sorts object keys but not list entries, and the stored
  * override map is in whatever order it was last saved).
  *
+ * ## Why the envelope became v3
+ *
+ * v3 adds `shape` and `fonts` (ADR-0074). A v2 reader validates `format`
+ * against a fixed list, so it refuses a v3 file instead of importing its
+ * colours and silently dropping the shape — the same reasoning that made
+ * v2. `name` names a catalogue theme; `brand` stays a brand theme's
+ * provenance. v2 and v1 stay importable.
+ *
  * `exportedAt` and `brand` are provenance only: a file written by hand may
  * leave them out, and an import never reads them.
  */
 #[TypeScript]
 final class BrandThemeExportData extends Data
 {
-    public const string FORMAT = 'konventix.brand-theme/v2';
+    public const string FORMAT = ThemeDocumentData::FORMAT;
+
+    /** The predecessor envelope: colours only, effective maps plus override markers. */
+    public const string FORMAT_V2 = 'konventix.brand-theme/v2';
 
     /**
-     * The predecessor envelope, still accepted on import. Its `tokens` map
-     * held the brand's overrides and nothing else.
+     * The first envelope, still accepted on import. Its `tokens` map held
+     * the brand's overrides and nothing else.
      */
     public const string FORMAT_V1 = 'konventix.brand-theme/v1';
 
     /**
      * @param  array<string, string>  $tokens  Raw token name (no leading `--`) => CSS color, for light mode. Every catalog token is present.
      * @param  array<string, string>  $darkTokens  The same, for `.dark`.
-     * @param  array<int, string>  $overrides  The light tokens the brand sets itself; the rest follow the platform default.
+     * @param  array<int, string>  $overrides  The light tokens the theme sets itself; the rest follow the platform default.
      * @param  array<int, string>  $darkOverrides  The same, for `.dark`.
      */
     public function __construct(
@@ -88,22 +98,28 @@ final class BrandThemeExportData extends Data
         public array $darkTokens,
         public array $overrides,
         public array $darkOverrides,
+        public ThemeShapeData $shape,
+        public ThemeFontsData $fonts,
         public ThemeAuthoringGuideData $authoringGuide,
         public ?string $exportedAt = null,
         public ?string $brand = null,
+        public ?string $name = null,
     ) {}
 
-    public static function ofBrand(Brand $brand): self
+    public static function ofDocument(ThemeDocumentData $document, ?string $name, ?string $brandSlug): self
     {
         return new self(
             format: self::FORMAT,
-            tokens: array_merge(TokenCatalog::lightDefaults(), $brand->themeTokens()),
-            darkTokens: array_merge(TokenCatalog::darkDefaults(), $brand->darkThemeTokens()),
-            overrides: self::sortedNames($brand->themeTokens()),
-            darkOverrides: self::sortedNames($brand->darkThemeTokens()),
+            tokens: array_merge(TokenCatalog::lightDefaults(), $document->tokens),
+            darkTokens: array_merge(TokenCatalog::darkDefaults(), $document->darkTokens),
+            overrides: self::sortedNames($document->tokens),
+            darkOverrides: self::sortedNames($document->darkTokens),
+            shape: $document->shape,
+            fonts: $document->fonts,
             authoringGuide: ThemeAuthoringGuideData::fromCatalog(),
             exportedAt: now()->toIso8601String(),
-            brand: $brand->slug,
+            brand: $brandSlug,
+            name: $name,
         );
     }
 

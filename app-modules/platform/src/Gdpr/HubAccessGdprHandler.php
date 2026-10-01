@@ -9,6 +9,7 @@ use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Models\HubAccess;
+use Konventix\Platform\Models\UserThemeChoice;
 
 /**
  * Platform's contribution to GDPR export and deletion (design §9).
@@ -25,6 +26,12 @@ use Konventix\Platform\Models\HubAccess;
  * by `user_id`, and Admission emits `ParticipantAdmitted` for signed-in
  * holders only. An email-only subject gets an empty export and nothing to
  * delete. Both methods are idempotent.
+ *
+ * Since ADR-0074 it also carries the member's theme choices
+ * (`user_theme_choices`): which theme they picked on which brand —
+ * Compliance keys handlers by module, so Platform has one handler.
+ * Exported, and deleted in both modes: a theme preference outlives
+ * nobody's obligation.
  */
 final class HubAccessGdprHandler implements GdprHandler
 {
@@ -48,6 +55,17 @@ final class HubAccessGdprHandler implements GdprHandler
                     'event_id' => $access->event_id,
                     'admitted_at' => $access->admitted_at->toIso8601String(),
                     'on_site' => $access->on_site,
+                ])
+                ->all(),
+            'theme_choices' => UserThemeChoice::withoutBrandScope()
+                ->where('user_id', $subject->userId)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (UserThemeChoice $choice): array => [
+                    'brand_id' => $choice->brand_id,
+                    'theme_id' => $choice->theme_id,
+                    'generation' => $choice->generation,
+                    'chosen_at' => $choice->updated_at?->toIso8601String(),
                 ])
                 ->all(),
         ];
@@ -76,6 +94,10 @@ final class HubAccessGdprHandler implements GdprHandler
             ->pluck('brand_id');
 
         HubAccess::withoutBrandScope()
+            ->where('user_id', $subject->userId)
+            ->delete();
+
+        UserThemeChoice::withoutBrandScope()
             ->where('user_id', $subject->userId)
             ->delete();
 

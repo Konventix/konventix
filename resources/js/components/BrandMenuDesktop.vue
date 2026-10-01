@@ -26,7 +26,7 @@ defineProps<{ entries: BrandMenuEntry[] }>();
 const { isCurrentUrl } = useCurrentUrl();
 
 const linkClass =
-    'rounded-md px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text';
+    'rounded-controls px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text';
 </script>
 
 <template>
@@ -67,7 +67,7 @@ const linkClass =
                                                 ? 'page'
                                                 : undefined
                                         "
-                                        class="block rounded-md px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text focus:bg-surface-muted focus:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
+                                        class="block rounded-controls px-3 py-2 text-sm whitespace-nowrap text-text-muted transition hover:bg-surface-muted hover:text-text focus:bg-surface-muted focus:text-text aria-[current=page]:bg-subtle aria-[current=page]:text-text"
                                     >
                                         {{ child.label }}
                                     </component>

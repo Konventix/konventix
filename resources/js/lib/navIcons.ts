@@ -29,6 +29,7 @@ import {
     Newspaper,
     Package,
     PanelBottom,
+    Palette,
     Puzzle,
     Receipt,
     Scale,
@@ -42,6 +43,7 @@ import {
     Ticket,
     Timer,
     Trophy,
+    Type,
     Users,
     UsersRound,
 } from '@lucide/vue';
@@ -72,6 +74,7 @@ const iconMap: Record<string, Component> = {
     menu: Menu,
     package: Package,
     'panel-bottom': PanelBottom,
+    palette: Palette,
     scale: Scale,
     tags: Tags,
     'book-open-check': BookOpenCheck,
@@ -104,6 +107,7 @@ const iconMap: Record<string, Component> = {
     ticket: Ticket,
     timer: Timer,
     trophy: Trophy,
+    type: Type,
     users: Users,
     'users-round': UsersRound,
 };

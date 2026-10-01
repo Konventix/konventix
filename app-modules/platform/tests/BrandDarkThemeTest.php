@@ -6,7 +6,9 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\ContrastRatio;
+use Konventix\Platform\Theming\ThemeStylesheet;
 use Konventix\Platform\Theming\TokenCatalog;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -57,22 +59,17 @@ function operatorWithDarkThemeAdmin(): array
 }
 
 /**
- * The page already ships an `html.dark { }` rule of its own for the initial
- * background, so asserting on `.dark {` across the whole document would match
- * that instead of the brand's. Only the brand block is interesting here.
+ * The brand theme's compiled file (ADR-0074) — where the brand's light and
+ * dark maps now land, as `html:root` and `html:root.dark` blocks.
  */
-function brandTokenStyleBlock(string $html): string
+function brandThemeFileOf(Brand $brand): string
 {
-    $start = strpos($html, '<style id="konventix-brand-tokens">');
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
 
-    if ($start === false) {
-        return '';
-    }
-
-    return substr($html, $start, strpos($html, '</style>', $start) - $start);
+    return (string) $theme->css;
 }
 
-it('saves a dark map alongside the light one and renders both', function (): void {
+it('saves a dark map alongside the light one and compiles both', function (): void {
     [$admin, $brand] = operatorWithDarkThemeAdmin();
 
     $this->actingAs($admin)
@@ -85,24 +82,20 @@ it('saves a dark map alongside the light one and renders both', function (): voi
     expect($brand->refresh()->theme_tokens)->toBe(['accent' => 'hsl(210 90% 35%)', 'on-accent' => '#ffffff'])
         ->and($brand->theme_tokens_dark)->toBe(['accent' => 'hsl(210 90% 70%)', 'on-accent' => '#000000']);
 
-    // The light map still lands on `:root`; the dark one lands on `.dark`, so
-    // the two cannot fight over the same declaration.
-    $block = brandTokenStyleBlock($this->get('http://dark-brand.test/')->assertOk()->getContent());
+    // The light map lands on `html:root`, the dark one on `html:root.dark`,
+    // so the two cannot fight over the same declaration.
+    $css = brandThemeFileOf($brand);
 
-    expect($block)->toContain(':root {')
-        ->and($block)->toContain('.dark {')
-        ->and($block)->toContain('--accent: hsl(210 90% 35%);')
-        ->and($block)->toContain('--accent: hsl(210 90% 70%);');
+    expect(ThemeStylesheet::declarationsIn($css, ThemeStylesheet::LIGHT_SELECTOR))->toBe(['accent' => 'hsl(210 90% 35%)', 'on-accent' => '#ffffff'])
+        ->and(ThemeStylesheet::declarationsIn($css, ThemeStylesheet::DARK_SELECTOR))->toBe(['accent' => 'hsl(210 90% 70%)', 'on-accent' => '#000000']);
 });
 
-it('emits the brand block after the stylesheet, so the brand wins the cascade', function (): void {
-    // The bug this pins (0.8.1, reported on dev): the block was rendered
-    // above @vite. `resources/css/app.css` declares the very same raw tokens
-    // on `:root`, at the same specificity, so the stylesheet loaded second and
-    // won — a brand could save a palette, see it in the editor's preview, and
-    // watch its own site stay default. Nothing in the markup was missing, so
-    // asserting that the tokens are *present* never caught it; only their
-    // position relative to the stylesheet does.
+it('loads the theme after the application stylesheet, and wins the cascade by specificity anyway', function (): void {
+    // The bug this pinned (0.8.1): a brand block above @vite lost to
+    // app.css's equally specific `:root`. The theme link still comes after
+    // the stylesheet, and the file's `html:root` selectors (specificity 0,1,1)
+    // beat app.css's `:root` and `.dark` (0,1,0) wherever Vite puts its
+    // styles (plan "Resolved" 9).
     [$admin, $brand] = operatorWithDarkThemeAdmin();
 
     $this->actingAs($admin)
@@ -112,15 +105,24 @@ it('emits the brand block after the stylesheet, so the brand wins the cascade', 
         ])
         ->assertRedirect();
 
-    $html = $this->get('http://dark-brand.test/')->assertOk()->getContent();
+    $html = (string) $this->get('http://dark-brand.test/')->assertOk()->getContent();
 
     preg_match_all('/<link[^>]+rel="stylesheet"[^>]*>/i', $html, $matches, PREG_OFFSET_CAPTURE);
-    $stylesheet = $matches[0] === [] ? false : (int) end($matches[0])[1];
-    $block = strpos($html, '<style id="konventix-brand-tokens">');
+    $application = array_values(array_filter($matches[0], fn (array $match): bool => ! str_contains($match[0], 'id="konventix-theme"')));
+    $stylesheet = $application === [] ? false : (int) end($application)[1];
+    $theme = strpos($html, '<link rel="stylesheet" id="konventix-theme"');
 
     expect($stylesheet)->not->toBeFalse('the page has to load the application stylesheet')
-        ->and($block)->not->toBeFalse('the brand block has to be rendered')
-        ->and($block)->toBeGreaterThan($stylesheet);
+        ->and($theme)->not->toBeFalse('the theme link has to be rendered')
+        ->and($theme)->toBeGreaterThan($stylesheet)
+        ->and(brandThemeFileOf($brand))->toContain(ThemeStylesheet::LIGHT_SELECTOR.'{');
+
+    // The console keeps its fixed look (D-THM-10): no theme link, no loader.
+    $this->actingAs($admin)
+        ->get("http://admin.darktheme.test/admin/brands/{$brand->getKey()}/theme")
+        ->assertOk()
+        ->assertDontSee('id="konventix-theme"', escape: false)
+        ->assertDontSee('konventix-theme-selection');
 });
 
 it('leaves the dark map empty when a brand only themes the light one', function (): void {
@@ -135,12 +137,10 @@ it('leaves the dark map empty when a brand only themes the light one', function 
 
     expect($brand->refresh()->theme_tokens_dark)->toBe([]);
 
-    // Nothing to say about dark, so nothing is said: the block is absent
-    // rather than emitted empty.
-    $block = brandTokenStyleBlock($this->get('http://dark-brand.test/')->assertOk()->getContent());
-
-    expect($block)->toContain(':root {')
-        ->and($block)->not->toContain('.dark {');
+    // Nothing to say about dark, so nothing is said: no dark block rather
+    // than an empty one.
+    expect(brandThemeFileOf($brand))->toContain(ThemeStylesheet::LIGHT_SELECTOR.'{')
+        ->not->toContain(ThemeStylesheet::DARK_SELECTOR);
 });
 
 /**
@@ -205,8 +205,8 @@ it('hands the editor both of the brand maps', function (): void {
         ->get("http://admin.darktheme.test/admin/brands/{$brand->getKey()}/theme")
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('tokens.accent', 'hsl(210 90% 35%)')
-            ->where('darkTokens.accent', 'hsl(210 90% 70%)'));
+            ->where('document.tokens.accent', 'hsl(210 90% 35%)')
+            ->where('document.darkTokens.accent', 'hsl(210 90% 70%)'));
 });
 
 /**

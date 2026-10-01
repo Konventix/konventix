@@ -190,7 +190,7 @@ const holdUntilLabel = computed(() =>
         <div
             v-if="paid"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-success"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-success"
         >
             <CheckCircle2 class="size-5" />
             <span>{{ $t('Payment received — you are all set.') }}</span>
@@ -199,7 +199,7 @@ const holdUntilLabel = computed(() =>
         <div
             v-else-if="reversed"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-danger"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
             <RotateCcw class="size-5" />
             <span v-if="props.repayDueOn">
@@ -217,7 +217,7 @@ const holdUntilLabel = computed(() =>
         <div
             v-else-if="lastAttemptFailed"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-danger"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
             <XCircle class="size-5" />
             <span>{{
@@ -256,7 +256,7 @@ const holdUntilLabel = computed(() =>
         <div
             v-if="props.payable && awaitingVia !== null"
             role="status"
-            class="flex flex-col gap-2 rounded-md border border-border bg-surface p-4 text-sm text-text-muted"
+            class="flex flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm text-text-muted"
         >
             <span
                 v-if="awaitingVia === 'bank_transfer'"
@@ -288,7 +288,7 @@ const holdUntilLabel = computed(() =>
         <p
             v-if="!props.payable && !paid"
             role="status"
-            class="rounded-md border border-border bg-surface p-4 text-sm text-danger"
+            class="rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm text-danger"
         >
             {{ props.refusalReason }}
         </p>

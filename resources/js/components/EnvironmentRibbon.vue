@@ -51,11 +51,14 @@ const environment = computed(() => page.props.environment ?? null);
         <div
             class="absolute top-6 -right-7 w-36 rotate-45 py-1 text-center text-danger-contrast"
         >
+            <!-- Operator chrome, not brand content: its look stays (plan "Resolved" 25). -->
+            <!-- eslint-disable konventix/no-raw-shape-utilities -->
             <span
                 class="absolute inset-0 opacity-75 shadow-md"
                 :style="{ backgroundColor: environment.color }"
                 aria-hidden="true"
             />
+            <!-- eslint-enable konventix/no-raw-shape-utilities -->
             <span
                 class="relative block text-xs font-bold tracking-wide uppercase"
             >

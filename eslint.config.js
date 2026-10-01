@@ -3,152 +3,13 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 import prettier from 'eslint-config-prettier/flat';
 import importPlugin from 'eslint-plugin-import';
 import vue from 'eslint-plugin-vue';
+import { brandShapeGuardFiles, brandShapeGuardIgnores } from './contrib/eslint/brand-shape-scope.js';
+import { BRAND_SHAPE_OPTIONS, konventixPlugin } from './contrib/eslint/konventix-plugin.js';
 
 /*
-  ---------------------------------------------------------------------------
-  ADR-0008: components reference semantic design tokens, never palette values.
-  ---------------------------------------------------------------------------
-  The rule below is the guard the ADR asks for. It scans the raw source text of
-  every frontend file, so it catches violations wherever classes are written:
-  static `class="..."` attributes, `:class` expressions, `cn(...)` / `cva(...)`
-  argument strings in .ts, and plain string literals.
-
-  Add a token to both layers of resources/css/app.css instead of reaching for a
-  palette utility.
+  ADR-0008's palette guard and ADR-0074's shape guard live in
+  contrib/eslint/konventix-plugin.js, where Vitest can test them.
 */
-const tailwindPaletteFamilies = [
-    'slate',
-    'gray',
-    'zinc',
-    'neutral',
-    'stone',
-    'red',
-    'orange',
-    'amber',
-    'yellow',
-    'lime',
-    'green',
-    'emerald',
-    'teal',
-    'cyan',
-    'sky',
-    'blue',
-    'indigo',
-    'violet',
-    'purple',
-    'fuchsia',
-    'pink',
-    'rose',
-].join('|');
-
-/** Utility namespaces that take a color; `bg-`, `border-t-`, `ring-offset-`, … */
-const colorUtilityPrefixes = [
-    'bg',
-    'text',
-    'border',
-    'divide',
-    'outline',
-    'ring',
-    'inset-ring',
-    'shadow',
-    'inset-shadow',
-    'from',
-    'via',
-    'to',
-    'fill',
-    'stroke',
-    'accent',
-    'caret',
-    'decoration',
-    'placeholder',
-    'selection',
-].join('|');
-
-/** Any variant chain may precede the utility, e.g. `dark:hover:bg-zinc-800`. */
-const utilityHead = `(?<![\\w-])(?:${colorUtilityPrefixes})(?:-[a-z]{1,12})*-`;
-
-const colorFunctions
-    = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color';
-
-/**
- * @type {Array<[string, RegExp]>}
- */
-const forbiddenColorPatterns = [
-    [
-        'paletteUtility',
-        new RegExp(
-            `${utilityHead}(?:(?:${tailwindPaletteFamilies})-(?:50|\\d{2,3})|white|black)(?![\\w-])`,
-            'g',
-        ),
-    ],
-    [
-        'arbitraryColor',
-        new RegExp(
-            `${utilityHead}\\[(?:[a-z-]+:)?\\s*(?:#[0-9a-fA-F]{3,8}|(?:${colorFunctions})\\()`,
-            'g',
-        ),
-    ],
-    [
-        'rawColor',
-        new RegExp(
-            `(?<![\\w-])(?:#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?(?![\\w-])|(?:${colorFunctions})\\()`,
-            'g',
-        ),
-    ],
-];
-
-const konventixPlugin = {
-    rules: {
-        'no-palette-colors': {
-            meta: {
-                type: 'problem',
-                docs: {
-                    description:
-                        'Disallow Tailwind palette utilities and arbitrary color values in favour of the semantic design tokens defined in resources/css/app.css (ADR-0008).',
-                },
-                schema: [],
-                messages: {
-                    paletteUtility:
-                        'Palette utility `{{ match }}` is forbidden (ADR-0008). Use a semantic token utility such as `bg-surface`, `text-text-muted` or `bg-accent`.',
-                    arbitraryColor:
-                        'Arbitrary color value `{{ match }}…` is forbidden (ADR-0008). Add a token to resources/css/app.css and use it instead.',
-                    rawColor:
-                        'Raw color literal `{{ match }}` is forbidden (ADR-0008). Reference a design token, e.g. `var(--accent)`.',
-                },
-            },
-            create(context) {
-                const sourceCode = context.sourceCode ?? context.getSourceCode();
-
-                return {
-                    Program() {
-                        const text = sourceCode.text;
-
-                        for (const [messageId, pattern] of forbiddenColorPatterns) {
-                            pattern.lastIndex = 0;
-
-                            let match = pattern.exec(text);
-
-                            while (match !== null) {
-                                context.report({
-                                    loc: {
-                                        start: sourceCode.getLocFromIndex(match.index),
-                                        end: sourceCode.getLocFromIndex(
-                                            match.index + match[0].length,
-                                        ),
-                                    },
-                                    messageId,
-                                    data: { match: match[0] },
-                                });
-
-                                match = pattern.exec(text);
-                            }
-                        }
-                    },
-                };
-            },
-        },
-    },
-};
 
 const controlStatements = [
     'if',
@@ -295,6 +156,41 @@ export default defineConfigWithVueTs(
                     directives: ['v-text'],
                 },
             ],
+        },
+    },
+    {
+        /*
+          ADR-0074: the themed primitives take radius, border and shadow from
+          their element group. Only the migrated folders: sidebar and
+          skeleton are console chrome, avatar draws circles. Brand pages have
+          their own block below (plan slice 5b).
+        */
+        files: [
+            'resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/**',
+        ],
+        plugins: {
+            konventix: konventixPlugin,
+        },
+        rules: {
+            'konventix/no-raw-shape-utilities': 'error',
+        },
+    },
+    {
+        /*
+          ADR-0074, plan slice 5b: every page and component a brand page
+          draws takes radius, border and shadow from the element groups.
+          Circles and one-sided dividers stay legal (BRAND_SHAPE_OPTIONS);
+          the scope and its console-only list live in
+          contrib/eslint/brand-shape-scope.js, proven by
+          resources/js/lib/brandShapeScope.test.ts.
+        */
+        files: brandShapeGuardFiles,
+        ignores: brandShapeGuardIgnores,
+        plugins: {
+            konventix: konventixPlugin,
+        },
+        rules: {
+            'konventix/no-raw-shape-utilities': ['error', BRAND_SHAPE_OPTIONS],
         },
     },
     {

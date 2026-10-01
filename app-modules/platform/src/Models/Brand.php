@@ -29,6 +29,9 @@ use Konventix\Platform\Jobs\PurgeBrandMedia;
  * @property string|null $locale
  * @property array<string, string> $theme_tokens
  * @property array<string, string>|null $theme_tokens_dark
+ * @property string|null $default_theme_id
+ * @property array<mixed>|null $offered_theme_ids raw JSON; read through offeredThemeIds()
+ * @property int $theme_generation
  * @property string|null $logo_media_id
  * @property string|null $logo_dark_media_id
  * @property string|null $favicon_media_id
@@ -84,13 +87,17 @@ class Brand extends Model
         // The invoice archive is untouched: statutory retention outlives the
         // brand (ADR-0031).
         static::deleting(function (Brand $brand): void {
+            $mediaDisks = MediaItem::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->distinct()
+                ->pluck('disk')
+                ->all();
+
+            // The brand theme's stylesheet lives on its row (ADR-0074) and
+            // cascades with the brand: no disk to purge for it.
             $brand->mediaDisksInUse = array_values(array_map(
                 static fn (mixed $disk): string => (string) $disk,
-                MediaItem::withoutBrandScope()
-                    ->where('brand_id', $brand->getKey())
-                    ->distinct()
-                    ->pluck('disk')
-                    ->all(),
+                $mediaDisks,
             ));
         });
 
@@ -151,6 +158,19 @@ class Brand extends Model
     }
 
     /**
+     * The catalogue themes this brand offers, in its order (D-THM-06).
+     *
+     * @return list<string>
+     */
+    public function offeredThemeIds(): array
+    {
+        return array_values(array_filter(
+            $this->offered_theme_ids ?? [],
+            static fn (mixed $id): bool => is_string($id) && $id !== '',
+        ));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -158,6 +178,8 @@ class Brand extends Model
         return [
             'theme_tokens' => 'array',
             'theme_tokens_dark' => 'array',
+            'offered_theme_ids' => 'array',
+            'theme_generation' => 'integer',
         ];
     }
 

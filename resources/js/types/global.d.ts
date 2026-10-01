@@ -19,6 +19,8 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             brand: Konventix.Platform.Data.BrandIdentityData;
+            /** The brand's selectable themes and the member's choice (ADR-0074); null on the admin host. */
+            themeSelection: Konventix.Platform.Data.ThemeSelectionData | null;
             nav: BrandNavItem[];
             /** The brand's own entries, rendered after `nav` (Task 20). */
             brandMenu: BrandMenuEntry[];

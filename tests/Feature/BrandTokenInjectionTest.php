@@ -2,41 +2,68 @@
 
 declare(strict_types=1);
 
+use Konventix\Platform\Actions\EnsureBrandTheme;
+
 /*
- * Tokens travel the real path: brand row → ResolveBrand's view share → root
- * template. Tests write theme_tokens on the resolved brand rather than
- * View::share, because the middleware overwrites the share per request.
+ * A brand's theme travels the real path (ADR-0074): brand row → brand theme
+ * → compiled file → `themeSelection` → the root template's head, where the
+ * server renders the picked stylesheet link (parser-created, so it blocks
+ * the first paint in every browser) and an inline script watches it for a
+ * load error. The pre-v3 inline token block (`konventix-brand-tokens`,
+ * ADR-0008) is gone.
  */
-test('no brand style block is rendered when the brand has no tokens', function () {
+test('a brand without a theme renders neither a theme loader nor a token block', function () {
+    $this->withBrand();
+
     $this->get(route('home'))
         ->assertOk()
+        ->assertDontSee('konventix-theme-selection')
+        ->assertDontSee('id="konventix-theme"', escape: false)
         ->assertDontSee('konventix-brand-tokens');
 });
 
-test('brand theme tokens are injected as a root custom property override', function () {
-    $this->withBrand()->update(['theme_tokens' => [
-        'accent' => 'hsl(210 90% 45%)',
-        'on-accent' => '#ffffff',
-    ]]);
+test('the brand theme is loaded as a stylesheet file chosen in the head', function () {
+    $brand = $this->withBrand();
+    $brand->update(['theme_tokens' => ['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff']]);
+    $theme = app(EnsureBrandTheme::class)->handle($brand);
 
-    $this->get(route('home'))
-        ->assertOk()
-        ->assertSee('konventix-brand-tokens')
-        ->assertSee('--accent: hsl(210 90% 45%);', false)
-        ->assertSee('--on-accent: #ffffff;', false);
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
+
+    $link = '<link rel="stylesheet" id="konventix-theme" href="'.$theme->stylesheetUrl().'">';
+
+    expect($html)->toContain('<script type="application/json" id="konventix-theme-selection">')
+        ->toContain('"url":"'.$theme->stylesheetUrl().'"')
+        ->toContain($link)
+        ->toContain('bootThemeFromHead(document);')
+        ->not->toContain('<noscript>')
+        ->not->toContain('konventix-brand-tokens')
+        ->not->toContain('export function')
+        // Exactly one theme link, and the script that watches it runs after it.
+        ->and(substr_count($html, 'id="konventix-theme"'))->toBe(1)
+        ->and(strpos($html, $link))->toBeLessThan(strpos($html, 'bootThemeFromHead(document);'));
 });
 
-test('brand tokens that are not token-shaped are dropped', function () {
-    $this->withBrand()->update(['theme_tokens' => [
-        // Would break out of the declaration or the <style> element.
-        'accent; } :root { --text' => 'red',
-        'text' => '</style><script>alert(1)</script>',
-        'surface' => 'hsl(0 0% 100%)',
-    ]]);
+test('a theme name cannot close the script element it is rendered into', function () {
+    $brand = $this->withBrand();
+    $brand->update(['name' => '</script><script>alert(1)</script>']);
+    app(EnsureBrandTheme::class)->handle($brand);
 
-    $response = $this->get(route('home'))->assertOk();
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
 
-    $response->assertSee('--surface: hsl(0 0% 100%);', false);
-    $response->assertDontSee('<script>alert(1)</script>', false);
-    $response->assertDontSee(':root { --text', false);
+    // Derivation: JSON_HEX_TAG writes `<` and `>` as \u003C and \u003E, so
+    // the brand theme's name (the brand's name) arrives inert.
+    expect($html)->not->toContain('</script><script>alert(1)</script>')
+        ->toContain('\u003C/script\u003E\u003Cscript\u003Ealert(1)\u003C/script\u003E');
+});
+
+test('a brand name cannot end the server-rendered title element', function () {
+    $brand = $this->withBrand();
+    $brand->update(['name' => 'A</title><script>alert(1)</script>']);
+
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
+
+    // Derivation: documentTitle() escapes the brand-name suffix, so with SSR
+    // the title reads `… - A&lt;/title&gt;…`; without SSR there is no title
+    // element and the raw sequence is absent either way.
+    expect($html)->not->toContain('</title><script>alert(1)');
 });

@@ -56,7 +56,7 @@ const props = defineProps<{
             <li
                 v-for="request in props.requests"
                 :key="request.id"
-                class="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4 sm:flex-row sm:items-center"
+                class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center"
             >
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <Link
@@ -83,7 +83,7 @@ const props = defineProps<{
                 </div>
 
                 <span
-                    class="inline-flex shrink-0 self-start rounded-full px-2 py-0.5 text-xs font-medium sm:self-center"
+                    class="inline-flex shrink-0 self-start rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium shadow-controls-flat sm:self-center"
                     :class="supportStateClass(request.state)"
                 >
                     {{ supportStateLabel(request.state) }}

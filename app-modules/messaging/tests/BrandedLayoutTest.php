@@ -12,8 +12,10 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Theme;
 use Spatie\LaravelData\Data;
 
 /**
@@ -235,6 +237,30 @@ it('renders a hero image row only when the request names one', function (): void
 
     Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail): bool {
         expect($mail->render())->not->toContain('banner.jpg');
+
+        return true;
+    });
+});
+
+it('wears the accent of the brand default theme, a catalogue theme included (D-THM-10)', function (): void {
+    $brand = $this->withBrand();
+    $catalogue = Theme::factory()
+        ->withDocument(ThemeDocumentData::ofParts(['accent' => 'hsl(280 60% 40%)', 'on-accent' => '#ffffff'], [], null, null))
+        ->create();
+    $brand->forceFill([
+        'default_theme_id' => $catalogue->getKey(),
+        'theme_tokens' => ['accent' => 'hsl(10 80% 40%)', 'on-accent' => '#ffffff'],
+    ])->save();
+
+    brandedLayoutTemplate();
+    Mail::fake();
+
+    app(SendMessage::class)->handle(brandedLayoutRequest());
+
+    Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail): bool {
+        // Derivation: the default is the catalogue theme; the brand's own
+        // pre-v3 accent is not what a mail wears any more.
+        expect($mail->render())->toContain('hsl(280 60% 40%)')->not->toContain('hsl(10 80% 40%)');
 
         return true;
     });

@@ -43,7 +43,7 @@ function submit(): void {
 
 <template>
     <form
-        class="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4"
+        class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         aria-labelledby="score-heading"
         @submit.prevent="submit"
     >
@@ -83,7 +83,7 @@ function submit(): void {
                 <select
                     id="score-heat"
                     v-model="form.heat"
-                    class="rounded-md border border-input bg-surface px-3 py-2 text-sm text-text"
+                    class="rounded-controls edge-controls border-input bg-surface px-3 py-2 text-sm text-text shadow-controls-flat"
                     :aria-invalid="form.errors.heat ? 'true' : undefined"
                     :aria-describedby="
                         form.errors.heat ? 'score-heat-error' : undefined

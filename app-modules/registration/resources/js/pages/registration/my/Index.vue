@@ -134,7 +134,7 @@ const paymentTone: Record<string, string> = {
             <li
                 v-for="registration in props.registrations"
                 :key="registration.id"
-                class="flex items-center gap-4 rounded-xl border border-border bg-surface-raised p-4"
+                class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
                 <span class="flex min-w-0 flex-1 flex-col gap-1">
                     <Link
@@ -155,7 +155,7 @@ const paymentTone: Record<string, string> = {
                     </span>
                     <span class="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                            class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                            class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                             :class="
                                 statusTone[registration.status] ??
                                 'bg-subtle text-text'
@@ -165,7 +165,7 @@ const paymentTone: Record<string, string> = {
                         </span>
                         <span
                             v-if="registration.paymentStatus !== 'none'"
-                            class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                            class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                             :class="
                                 paymentTone[registration.paymentStatus] ??
                                 'bg-subtle text-text'
@@ -178,7 +178,7 @@ const paymentTone: Record<string, string> = {
 
                 <Link
                     :href="showRegistration(registration.id).url"
-                    class="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                    class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     {{ $t('Details') }}
                     <ChevronRight

@@ -45,7 +45,7 @@ function href(teamId: string): string {
                 <li
                     v-for="team in props.teams"
                     :key="team.teamId"
-                    class="rounded-lg border border-border px-3 py-2"
+                    class="rounded-surfaces-panel edge-surfaces border-border px-3 py-2"
                 >
                     <Link
                         :href="href(team.teamId)"

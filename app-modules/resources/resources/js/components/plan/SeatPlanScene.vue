@@ -241,7 +241,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
 
 <template>
     <div
-        class="relative overflow-hidden rounded-xl border border-border bg-surface-raised"
+        class="relative overflow-hidden rounded-surfaces edge-surfaces border-border bg-surface-raised shadow-surfaces-flat"
     >
         <svg
             ref="svgRef"

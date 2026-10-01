@@ -150,7 +150,7 @@ const memberSinceLabel = computed(() =>
         class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6 text-text lg:p-8"
     >
         <div
-            class="h-32 w-full rounded-lg bg-surface-muted bg-cover bg-center"
+            class="h-32 w-full rounded-surfaces-panel bg-surface-muted bg-cover bg-center"
             :style="
                 profile.bannerUrl
                     ? { backgroundImage: `url(${profile.bannerUrl})` }
@@ -161,6 +161,8 @@ const memberSinceLabel = computed(() =>
         <div
             class="-mt-14 flex flex-col gap-4 px-2 sm:flex-row sm:items-end sm:gap-6"
         >
+            <!-- The cut-out ring between avatar and cover is part of the circle (plan "Resolved" 25). -->
+            <!-- eslint-disable konventix/no-raw-shape-utilities -->
             <Avatar class="size-24 border-4 border-surface">
                 <AvatarImage
                     v-if="profile.avatarUrl"
@@ -171,6 +173,7 @@ const memberSinceLabel = computed(() =>
                     {{ getInitials(profile.displayName) }}
                 </AvatarFallback>
             </Avatar>
+            <!-- eslint-enable konventix/no-raw-shape-utilities -->
 
             <div class="flex flex-col gap-1">
                 <h1 class="flex items-center gap-2 text-2xl font-semibold">
@@ -239,7 +242,7 @@ const memberSinceLabel = computed(() =>
             <div
                 v-for="comment in props.comments"
                 :key="comment.id"
-                class="flex flex-col gap-1 rounded-lg border border-border p-4"
+                class="flex flex-col gap-1 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div
                     class="flex items-center justify-between gap-2 text-xs text-text-muted"
@@ -320,7 +323,7 @@ const memberSinceLabel = computed(() =>
                     id="comment-body"
                     v-model="commentForm.body"
                     rows="4"
-                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                    class="rounded-controls edge-controls border-border bg-surface px-3 py-2 text-sm shadow-controls-flat"
                 />
                 <InputError :message="commentForm.errors.body" />
                 <div>

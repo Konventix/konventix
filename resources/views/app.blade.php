@@ -62,54 +62,29 @@
         ])))
 
         {{--
-            Brand token injection.
-
-            The Brand context resolves the active tenant's palette and shares it
-            as a `brandTokens` view variable — a plain map of design-token name
-            to CSS color, e.g. ['accent' => 'hsl(210 90% 45%)']. Only the raw
-            token layer from resources/css/app.css may be overridden here; every
-            Tailwind utility is derived from it via `@theme inline`, so this
-            block re-colors the whole app.
-
-            It is emitted AFTER @vite, and that position is the whole point:
-            `resources/css/app.css` declares the same raw tokens on `:root`
-            at the same specificity, so whichever comes last wins. While this
-            block stood above the stylesheet, every brand's saved palette was
-            silently overridden by the defaults — the console preview looked
-            right because it sets the tokens on an element it owns, and the
-            page rendered a `<style>` that never applied (0.8.1).
+            The brand's theme (ADR-0074, D-THM-08). `themeSelection` (shared by
+            HandleInertiaRequests) lists the brand's selectable themes with
+            their stylesheet files and, for a signed-in member, the stored
+            choice. The server picks one (ThemeHeadScript::pickedStylesheetUrl,
+            the mirror of resources/js/lib/themePicker.js) and renders it as a
+            parser-created link, which blocks the first paint in every browser
+            — a script-inserted one would not without `blocking="render"`.
+            The inline script right after it falls back to the brand default
+            on a load error (also one that happened before the script ran)
+            and keeps the link in step on later visits. It stays after @vite
+            like the token block it replaced, and the file's `html:root`
+            selectors win against app.css wherever Vite puts its styles.
+            Nothing on the admin host: the console keeps its fixed look
+            (D-THM-10).
         --}}
-        @if (! empty($brandTokens ?? []) || ! empty($brandTokensDark ?? []))
-            <style id="konventix-brand-tokens">
-                @if (! empty($brandTokens ?? []))
-                :root {
-                    @foreach ($brandTokens as $token => $value)
-                        {{-- Values are tenant-controlled: allow only token-shaped
-                             names and color-shaped values, so nothing can break
-                             out of the declaration or the style element. --}}
-                        @continue (! preg_match('/^[a-z0-9-]{1,64}$/', (string) $token))
-                        @continue (! preg_match('/^[#a-zA-Z0-9 ,.%()\/-]{1,64}$/', (string) $value))
-                        --{{ $token }}: {{ $value }};
-                    @endforeach
-                }
-                @endif
-
-                {{-- The dark map lands on `.dark` rather than `:root`, so the
-                     two never compete for the same declaration and a brand that
-                     themes only light mode says nothing about dark at all.
-                     Emitted only when there is something to say — an empty
-                     block would still override nothing, but it would suggest
-                     the brand had made a choice it has not made. --}}
-                @if (! empty($brandTokensDark ?? []))
-                .dark {
-                    @foreach ($brandTokensDark as $token => $value)
-                        @continue (! preg_match('/^[a-z0-9-]{1,64}$/', (string) $token))
-                        @continue (! preg_match('/^[#a-zA-Z0-9 ,.%()\/-]{1,64}$/', (string) $value))
-                        --{{ $token }}: {{ $value }};
-                    @endforeach
-                }
-                @endif
-            </style>
+        @php($themeSelection = \Konventix\Platform\Theming\ThemeHeadScript::selection($page['props']['themeSelection'] ?? null))
+        @if ($themeSelection !== null)
+            @php($themeStylesheet = \Konventix\Platform\Theming\ThemeHeadScript::pickedStylesheetUrl($themeSelection))
+            @if ($themeStylesheet !== null)
+                <link rel="stylesheet" id="konventix-theme" href="{{ $themeStylesheet }}">
+            @endif
+            <script type="application/json" id="konventix-theme-selection">{!! \Konventix\Platform\Theming\ThemeHeadScript::json($themeSelection) !!}</script>
+            <script>{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
         @endif
         <x-inertia::head>
             {{-- The brand's name, not the deployment's: a visitor on a brand

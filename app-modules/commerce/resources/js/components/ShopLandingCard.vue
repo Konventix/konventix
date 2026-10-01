@@ -43,7 +43,7 @@ const props = defineProps<{
             <li v-for="product in props.products" :key="product.id">
                 <Link
                     :href="showProduct(product.slug).url"
-                    class="flex items-center gap-4 rounded-xl border border-border bg-surface-raised p-4 transition hover:border-accent"
+                    class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
                 >
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span class="font-medium text-text">

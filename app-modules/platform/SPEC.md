@@ -27,10 +27,22 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   automatic `brand_id` assignment on create — and the named
   `withoutBrandScope()` escape hatch behind an operator-level capability
   (ADR-0010). Other modules use the trait; they never reimplement it.
-- **Theming.** Per-brand semantic design token sets, their contrast validation,
-  and server-side injection into the Blade root template (ADR-0008). Platform
-  owns the token vocabulary; components consume it and never reach past it to a
-  palette value.
+- **Theming.** Themes (ADR-0074, superseding ADR-0008's injection): the
+  semantic token vocabulary in `resources/css/app.css` — colours, shape
+  tokens for controls/surfaces/overlays, body and heading fonts — the v3
+  theme document (`Data\ThemeDocumentData`), its validation
+  (`Theming\ThemeDocumentValidator`: ADR-0008/0055 contrast, shape ranges,
+  fonts on the list), its compilation into a content-addressed stylesheet
+  (`Theming\ThemeStylesheet`, `Actions\CompileThemeStylesheet`) served
+  immutable from `/theme-assets/…`, the operator's theme catalogue and font
+  list, each brand's brand theme and theme settings (default, offered
+  themes, generation), members' per-brand choices
+  (`user_theme_choices`), and the head loader: the server links the one
+  stylesheet a page starts with, a small inline script falls back on a load
+  error and follows later changes (`resources/js/lib/themePicker.js`,
+  `Theming\ThemeHeadScript`).
+  Components consume tokens and never reach past them to a palette value or
+  a raw shape utility.
 - **Plugin registry.** Module discovery, the base `ModuleServiceProvider` every
   module extends, and the `ensure-module` route middleware, the
   `ensure-feature:{name}` alias for a per-brand feature with no module
@@ -274,7 +286,8 @@ data, not code (ADR-0013).
 
 Proposed catalogue: `ViewBrands`, `ManageBrands`, `ManageBrandDomains`,
 `ManageBrandTheme`, `ManageModuleActivation`, `ViewStaticPages`,
-`ManageStaticPages`, `ManageBrandMenu`, `ManageRoles`, `ViewOperator`,
+`ManageStaticPages`, `ManageBrandMenu`, `ManageThemeCatalogue` (operator-only: the catalogue and
+the font list), `ManageRoles`, `ViewOperator`,
 `ManageOperator`, and the operator-level `UseCrossBrandScope` that unlocks
 `withoutBrandScope()` (ADR-0010).
 

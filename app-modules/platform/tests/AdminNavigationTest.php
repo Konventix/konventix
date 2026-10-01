@@ -179,3 +179,23 @@ it('tie-breaks equal-order entries on registration order, not the label', functi
         ->and($alpha)->not->toBeFalse()
         ->and($zulu)->toBeLessThan($alpha);
 });
+
+it('groups console entries under the category they name, not only their module', function (): void {
+    $items = collect(app(NavigationRegistry::class)->all())
+        ->filter(fn (NavigationItem $item): bool => $item->area === NavigationItem::AREA_ADMIN)
+        ->mapWithKeys(fn (NavigationItem $item): array => [$item->label => $item->toArray()['group']]);
+
+    // Derivation: the operator's 2026-10-01 sidebar order — Theming holds the
+    // theme catalogue and the fonts, Roles sits with Users, the brand's pages,
+    // menu and footer sit with Content; an entry without a group keeps its
+    // module's.
+    expect($items->only(['Themes', 'Fonts', 'Roles', 'Pages', 'Menu', 'Footer', 'Brands'])->all())->toEqual([
+        'Brands' => 'platform',
+        'Pages' => 'content',
+        'Menu' => 'content',
+        'Footer' => 'content',
+        'Themes' => 'theming',
+        'Fonts' => 'theming',
+        'Roles' => 'identity',
+    ]);
+});

@@ -1,0 +1,193 @@
+[
+    {
+        "case": "no stored choice picks the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": null
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "an offered choice of this generation wins",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 2 }
+        },
+        "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+    },
+    {
+        "case": "a choice the brand no longer offers falls back to the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 2 }
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "a choice made before the last reset falls back to the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 1 }
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "a choice from another generation than the current one falls back to the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 3 }
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "a chosen option without a file falls back to the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                { "id": "theme-retro", "url": null }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 2 }
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "a chosen option with an empty URL falls back to the default",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                {
+                    "id": "theme-brand",
+                    "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+                },
+                { "id": "theme-retro", "url": "" }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 2 }
+        },
+        "url": "/theme-assets/css/theme-brand/aaaaaaaaaaaaaaaa.css"
+    },
+    {
+        "case": "a valid choice wins even when the default has no file",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                { "id": "theme-brand", "url": null },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": { "themeId": "theme-retro", "generation": 2 }
+        },
+        "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+    },
+    {
+        "case": "nothing when the default has no file and there is no choice",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [
+                { "id": "theme-brand", "url": null },
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": null
+        },
+        "url": null
+    },
+    {
+        "case": "nothing without a default and without a choice",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": null,
+            "generation": 1,
+            "options": [
+                {
+                    "id": "theme-retro",
+                    "url": "/theme-assets/css/theme-retro/bbbbbbbbbbbbbbbb.css"
+                }
+            ],
+            "choice": null
+        },
+        "url": null
+    },
+    {
+        "case": "nothing without options",
+        "selection": {
+            "brandId": "brand",
+            "defaultThemeId": "theme-brand",
+            "generation": 2,
+            "options": [],
+            "choice": { "themeId": "theme-brand", "generation": 2 }
+        },
+        "url": null
+    }
+]

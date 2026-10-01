@@ -5,8 +5,15 @@ declare(strict_types=1);
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Konventix\Platform\Actions\ExportBrandTheme;
+use Konventix\Platform\Actions\UpdateBrandTheme;
+use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\BrandThemeExportData;
+use Konventix\Platform\Data\ThemeFontsData;
+use Konventix\Platform\Data\ThemeShapeData;
+use Konventix\Platform\Data\ThemeShapeGroupData;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Theming\TokenCatalog;
 
 /**
@@ -80,7 +87,7 @@ it('exports the theme as a canonical JSON download', function (): void {
         ->and(json_decode($json, true))->toMatchArray([
             'brand' => $brand->slug,
             'exportedAt' => '2026-09-21T10:00:00+00:00',
-            'format' => 'konventix.brand-theme/v2',
+            'format' => 'konventix.brand-theme/v3',
             'overrides' => ['accent', 'on-accent'],
             'darkOverrides' => [],
         ]);
@@ -91,7 +98,7 @@ it('exports every catalogue token at the platform default for a brand that has t
 
     $document = themeIoExportOf($brand);
 
-    expect($document['format'])->toBe('konventix.brand-theme/v2')
+    expect($document['format'])->toBe('konventix.brand-theme/v3')
         ->and($document['tokens'])->toEqualCanonicalizing(TokenCatalog::lightDefaults())
         ->and($document['darkTokens'])->toEqualCanonicalizing(TokenCatalog::darkDefaults())
         ->and(array_keys($document['tokens']))->toEqualCanonicalizing(TokenCatalog::names())
@@ -100,7 +107,11 @@ it('exports every catalogue token at the platform default for a brand that has t
         // carry: this file is the complete default theme, not a brand that
         // has frozen every default.
         ->and($document['overrides'])->toBe([])
-        ->and($document['darkOverrides'])->toBe([]);
+        ->and($document['darkOverrides'])->toBe([])
+        // v3 (D-THM-01): the shape and fonts of an untouched theme are the
+        // platform's — today's look, no theme font.
+        ->and($document['shape'])->toEqual(ThemeShapeData::defaults()->toArray())
+        ->and($document['fonts'])->toBe(['body' => null, 'heading' => null]);
 });
 
 it('exports a brand\'s two overrides plus the defaults for the rest, and marks which were its own', function (): void {
@@ -284,6 +295,8 @@ it('refuses an import the theme editor would refuse, leaving the theme unchanged
     'low contrast' => [themeIoDocument(['tokens' => ['text' => '#ffffff', 'surface' => '#ffffff']]), 'tokens'],
     'low contrast in dark mode' => [themeIoDocument(['darkTokens' => ['text' => '#000000', 'surface' => '#000000']]), 'darkTokens'],
     'wrong format' => [themeIoDocument(['format' => 'konventix.plan/v1']), 'format'],
+    'shape out of range' => [themeIoDocument(['shape' => ['controls' => ['radius' => 99]]]), 'shape.controls.radius'],
+    'font not on the list' => [themeIoDocument(['fonts' => ['heading' => 'Nowhere Sans']]), 'fonts.heading'],
     'no format' => [(string) json_encode(['tokens' => THEME_IO_LIGHT]), 'format'],
 ]);
 
@@ -341,4 +354,76 @@ it('403s export and import for an admin without platform.manage-brand-theme', fu
         ->assertForbidden();
 
     expect($brand->refresh()->theme_tokens)->toBe([]);
+});
+
+it('carries shape and fonts through an export and an import', function (): void {
+    [, $admin, $source] = operatorWithThemeAdmin();
+    ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $shape = ThemeShapeData::defaults();
+    $shape->surfaces = new ThemeShapeGroupData(radius: 0, borderWidth: 2, borderStyle: 'dashed', shadow: 'hard', shadowX: 3, shadowY: 3, shadowColor: 'text');
+
+    app(UpdateBrandTheme::class)->handle($source, new BrandThemeData(
+        tokens: THEME_IO_LIGHT,
+        darkTokens: [],
+        shape: $shape,
+        fonts: new ThemeFontsData(heading: 'VT323'),
+    ));
+
+    $export = app(ExportBrandTheme::class)->handle($source);
+
+    expect(json_decode($export, true)['fonts'])->toBe(['body' => null, 'heading' => 'VT323']);
+
+    $target = Brand::factory()->create(['name' => 'Target Brand', 'slug' => 'target-brand']);
+
+    $this->actingAs($admin)
+        ->post("http://admin.theme.test/admin/brands/{$target->getKey()}/theme/import", ['file' => themeIoUpload($export)])
+        ->assertSessionHasNoErrors();
+
+    $document = Theme::query()->brandThemeOf((string) $target->getKey())->firstOrFail()->document;
+
+    expect($document->shape->surfaces->toArray())->toEqual($shape->surfaces->toArray())
+        ->and($document->shape->controls->toArray())->toEqual(ThemeShapeGroupData::defaultFor('controls')->toArray())
+        ->and($document->fonts->heading)->toBe('VT323')
+        ->and($document->fonts->body)->toBeNull();
+});
+
+it('imports a konventix.brand-theme/v2 file with the platform shape and no fonts', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $v2 = (string) json_encode([
+        'format' => BrandThemeExportData::FORMAT_V2,
+        'tokens' => THEME_IO_LIGHT,
+        'darkTokens' => [],
+        'overrides' => ['accent', 'on-accent'],
+        'darkOverrides' => [],
+    ]);
+
+    $this->actingAs($admin)
+        ->post("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/import", ['file' => themeIoUpload($v2)])
+        ->assertSessionHasNoErrors();
+
+    $document = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail()->document;
+
+    expect($document->tokens)->toEqualCanonicalizing(THEME_IO_LIGHT)
+        ->and($document->shape->toArray())->toEqual(ThemeShapeData::defaults()->toArray())
+        ->and($document->fonts->toArray())->toBe(['heading' => null, 'body' => null]);
+});
+
+it('fills a v3 file that names only some shape fields with the platform shape', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $this->actingAs($admin)
+        ->post("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/import", [
+            'file' => themeIoUpload(themeIoDocument(['shape' => ['controls' => ['radius' => 0]]])),
+        ])
+        ->assertSessionHasNoErrors();
+
+    $shape = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail()->document->shape;
+
+    // Derivation: only controls.radius is named; every other field is
+    // ShapeCatalog's default (controls border 1, surfaces radius 12).
+    expect($shape->controls->radius)->toBe(0)
+        ->and($shape->controls->borderWidth)->toBe(1)
+        ->and($shape->surfaces->radius)->toBe(12);
 });

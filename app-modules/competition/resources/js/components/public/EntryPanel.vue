@@ -71,7 +71,7 @@ function withdrawInterest(): void {
 
 <template>
     <section
-        class="flex flex-col gap-4 rounded-xl border border-border bg-surface-raised p-4"
+        class="flex flex-col gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         aria-labelledby="entry-heading"
     >
         <h2 id="entry-heading" class="text-lg font-medium text-text">
@@ -152,7 +152,7 @@ function withdrawInterest(): void {
                         <select
                             id="entry-team"
                             v-model="entry.teamId"
-                            class="rounded-md border border-input bg-surface px-3 py-2 text-sm text-text"
+                            class="rounded-controls edge-controls border-input bg-surface px-3 py-2 text-sm text-text shadow-controls-flat"
                             :aria-invalid="
                                 entry.errors.teamId ? 'true' : undefined
                             "

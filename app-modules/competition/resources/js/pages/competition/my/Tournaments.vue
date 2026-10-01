@@ -308,7 +308,7 @@ function canWithdraw(entry: Entry): boolean {
 
         <section
             v-if="props.pendingConfirmations.length > 0"
-            class="flex flex-col gap-2 rounded-xl border border-warning p-4"
+            class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-warning p-4 shadow-surfaces-flat"
             aria-labelledby="pending-heading"
         >
             <h2 id="pending-heading" class="text-lg font-medium text-text">
@@ -387,7 +387,7 @@ function canWithdraw(entry: Entry): boolean {
         <section
             v-for="team in props.teams"
             :key="team.id"
-            class="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 class="text-lg font-medium text-text">{{ team.name }}</h2>
@@ -404,7 +404,7 @@ function canWithdraw(entry: Entry): boolean {
                     $t('Invite code')
                 }}</span>
                 <code
-                    class="rounded bg-surface px-2 py-1 font-mono tracking-[0.3em] text-text"
+                    class="rounded-controls-xs bg-surface px-2 py-1 font-mono tracking-[0.3em] text-text"
                 >
                     {{ team.inviteCode }}
                 </code>
@@ -430,7 +430,7 @@ function canWithdraw(entry: Entry): boolean {
                 <li
                     v-for="entry in team.entries"
                     :key="entry.id"
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                    class="flex flex-wrap items-center justify-between gap-2 rounded-surfaces-panel edge-surfaces border-border px-3 py-2"
                 >
                     <div class="flex min-w-0 flex-col">
                         <span class="truncate text-sm text-text">{{

@@ -265,7 +265,7 @@ async function disablePush(): Promise<void> {
             <fieldset
                 v-for="topic in props.topics"
                 :key="topic.key"
-                class="flex flex-col gap-2 rounded-md border border-border p-4"
+                class="flex flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border p-4"
             >
                 <legend class="px-1 text-sm font-medium text-text">
                     {{ topic.label }}
@@ -320,7 +320,7 @@ async function disablePush(): Promise<void> {
 
         <div
             v-if="pushSupported"
-            class="flex flex-col gap-2 rounded-md border border-border p-4"
+            class="flex flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border p-4"
         >
             <h2 class="text-sm font-medium text-text">
                 {{ $t('Push on this device') }}

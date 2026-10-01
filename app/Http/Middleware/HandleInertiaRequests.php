@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Observability\CorrelationId;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Identity\Profile\AvatarUrlResolver;
@@ -34,6 +35,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Theming\ThemeSelectionResolver;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -76,6 +78,18 @@ class HandleInertiaRequests extends Middleware
             // Logo and favicon URLs for the shell; every one of them may be
             // null, and the shell falls back to the bundled mark.
             'brand' => $identity,
+            // The brand's selectable themes and the signed-in member's stored
+            // choice (ADR-0074, D-THM-08). The root template's head script
+            // picks the stylesheet from it before first paint; brandTheme.ts
+            // follows it on every visit. Null on the admin host: the console
+            // keeps its fixed look (D-THM-10).
+            // A closure, so a redirect (which renders nothing) asks nothing.
+            // Always, so a partial reload (which Inertia merges over the
+            // page it restored from history) still carries the fresh value
+            // instead of the restored one.
+            'themeSelection' => Inertia::always(fn () => app(ThemeSelectionResolver::class)->forRequest(
+                $request->user() === null ? null : (string) $request->user()->getAuthIdentifier(),
+            )),
             'auth' => [
                 // The five-field shape Identity's SPEC promises (ADR-0051 §5):
                 // ULID, display name, avatar URL, locale, timezone — never

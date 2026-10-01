@@ -5,7 +5,13 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * `dark:` applies below `.dark`, except inside a `.scheme-light` island: the
+ * theme editor's light preview pane must stay light while the console itself
+ * is dark. `:where()` adds no specificity, so every `dark:` utility keeps its
+ * weight.
+ */
+@custom-variant dark (&:is(.dark *):not(:where(.scheme-light, .scheme-light *)));
 
 /*
   ---------------------------------------------------------------------------
@@ -14,9 +20,10 @@
   Two layers, on purpose:
 
   1. Raw values live in `:root` / `.dark` below as plain custom properties
-     (`--surface`, `--text`, `--accent`, ...). This is the ONLY layer a brand
-     may override — the server injects a `<style>` block that redeclares a
-     subset of these on `:root` (see resources/views/app.blade.php).
+     (`--surface`, `--text`, `--accent`, ...). This is the ONLY layer a theme
+     may override — a theme's generated file redeclares a subset of these on
+     `html:root` (ADR-0074, `Theming\ThemeStylesheet`); every value here is the
+     look of every untouched theme.
 
   2. `@theme inline` turns those into Tailwind utilities (`bg-surface`,
      `text-text-muted`, `border-border`, ...). Because the mapping is `inline`,
@@ -40,14 +47,55 @@
 */
 
 @theme inline {
-    --font-sans:
-        Instrument Sans, ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+    /* Fonts by role (ADR-0074): a theme sets --body-font / --heading-font. */
+    --font-sans: var(--body-font);
+    --font-heading: var(--heading-font);
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
+
+    /*
+      Shape by element group (ADR-0074). Components use these, never
+      `rounded-md`/`shadow-sm`: a theme sets `--controls-radius` and
+      friends, and every derived step follows. Each step reproduces the
+      utility a primitive used before the group tokens existed.
+    */
+    --radius-controls: var(--controls-radius);
+    --radius-controls-inner: min(4px, var(--controls-radius));
+    --radius-controls-pill: calc(var(--controls-radius) * infinity);
+    --radius-surfaces: var(--surfaces-radius);
+    --radius-surfaces-panel: max(0px, calc(var(--surfaces-radius) - 0.25rem));
+    --radius-overlays: var(--overlays-radius);
+    --radius-overlays-menu: max(0px, calc(var(--overlays-radius) - 2px));
+    --radius-overlays-item: max(0px, calc(var(--overlays-radius) - 4px));
+    --radius-overlays-xs: min(0.125rem, var(--overlays-radius));
+    --radius-overlays-arrow: min(2px, var(--overlays-radius));
+
+    /*
+      Plan slice 5b ("Resolved" 23): the steps brand pages used beside
+      the primitives' — inline code and native checkboxes (`rounded`),
+      legend swatches (`rounded-sm`), wide menu links and the segmented
+      appearance track (`rounded-lg`), boxes inside a page (`rounded-md`),
+      hero cards (`rounded-2xl`). Each reproduces that utility under the
+      defaults and follows its group under a theme.
+    */
+    --radius-controls-xs: min(0.25rem, var(--controls-radius));
+    --radius-controls-sm: max(0px, calc(var(--controls-radius) - 2px));
+    --radius-controls-lg: calc(
+        var(--controls-radius) + min(2px, var(--controls-radius))
+    );
+    --radius-surfaces-inset: max(
+        0px,
+        calc(var(--surfaces-radius) - 0.25rem - 2px)
+    );
+    --radius-surfaces-hero: calc(var(--surfaces-radius) * 4 / 3);
+
+    --shadow-controls: var(--controls-shadow);
+    --shadow-surfaces: var(--surfaces-shadow);
+    --shadow-overlays: var(--overlays-shadow);
+    --shadow-overlays-menu: var(--overlays-shadow-menu);
+    --shadow-overlays-flyout: var(--overlays-shadow-flyout);
 
     /* Surfaces */
     --color-surface: var(--surface);
@@ -174,6 +222,43 @@
     --chart-5: hsl(27 87% 67%);
 
     --radius: 0.5rem;
+
+    /*
+      Shape defaults (ADR-0074): today's look, mirrored by hand in
+      Konventix\Platform\Theming\ShapeCatalog (6px, 12px, 8px at the
+      default 16px root). Scheme-independent, so `.dark` repeats none.
+    */
+    --controls-radius: calc(var(--radius) - 2px);
+    --controls-border-width: 1px;
+    --controls-border-style: solid;
+    --controls-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --surfaces-radius: 0.75rem;
+    --surfaces-border-width: 1px;
+    --surfaces-border-style: solid;
+    --surfaces-shadow:
+        0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --overlays-radius: var(--radius);
+    --overlays-border-width: 1px;
+    --overlays-border-style: solid;
+    --overlays-shadow:
+        0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    --overlays-shadow-menu:
+        0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+
+    /* The brand bar's navigation flyout (shadow-sm's value) and toasts (vue-sonner's own). */
+    --overlays-shadow-flyout:
+        0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --overlays-shadow-toast: 0 4px 12px rgb(0 0 0 / 0.1);
+
+    /*
+      Fonts (ADR-0074). The body stack is ThemeStylesheet::DEFAULT_FONT_STACK;
+      headings follow the body until a theme names a heading font.
+    */
+    --body-font:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --heading-font: var(--body-font);
 }
 
 .dark {
@@ -220,6 +305,105 @@
 }
 
 /*
+  Border edges by element group (ADR-0074): width and style together, so
+  a theme can turn every control border into 2px dashed — or remove it.
+  `border-input`, `border-border` and friends still pick the colour.
+*/
+@utility edge-controls {
+    border-width: var(--controls-border-width);
+    border-style: var(--controls-border-style);
+}
+
+@utility edge-surfaces {
+    border-width: var(--surfaces-border-width);
+    border-style: var(--surfaces-border-style);
+}
+
+@utility edge-overlays {
+    border-width: var(--overlays-border-width);
+    border-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-t {
+    border-top-width: var(--overlays-border-width);
+    border-top-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-r {
+    border-right-width: var(--overlays-border-width);
+    border-right-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-b {
+    border-bottom-width: var(--overlays-border-width);
+    border-bottom-style: var(--overlays-border-style);
+}
+
+@utility edge-overlays-l {
+    border-left-width: var(--overlays-border-width);
+    border-left-style: var(--overlays-border-style);
+}
+
+/*
+  A dashed surface edge: the "more to come" cards. Width follows the
+  surfaces group; dashed is what the card means, so the style is fixed.
+*/
+@utility edge-surfaces-dashed {
+    border-width: var(--surfaces-border-width);
+    border-style: dashed;
+}
+
+/*
+  The flat half of a group (plan "Resolved" 22): elements that carry no
+  border or shadow by default — filled buttons, badges, chips, panels a
+  page draws by hand — follow a theme only where it departs from the
+  defaults. The variables they read are deliberately NOT declared here;
+  a theme file declares them (Theming\ThemeStylesheet). Undeclared, the
+  border falls back to 0px (preflight's own `border: 0 solid`), a
+  badge's border colour to transparent, `box-shadow` is invalid at
+  computed-value time and therefore `none`, and `--tw-shadow` falls back
+  to its initial `0 0 #0000`, so a focus ring composes as it always did.
+*/
+@utility edge-controls-flat {
+    border-width: var(--controls-flat-border-width, 0px);
+    border-style: var(--controls-border-style);
+}
+
+@utility border-controls-flat {
+    border-color: var(--controls-flat-border-color, transparent);
+}
+
+@utility shadow-controls-flat {
+    --tw-shadow: var(--controls-flat-shadow, 0 0 #0000);
+    box-shadow: var(--controls-flat-shadow);
+}
+
+@utility shadow-surfaces-flat {
+    --tw-shadow: var(--surfaces-flat-shadow, 0 0 #0000);
+    box-shadow: var(--surfaces-flat-shadow);
+}
+
+/*
+  vue-sonner draws toasts from its own stylesheet (ui/sonner): a 1px
+  solid border and its own shadow. These hand both to the overlays group
+  — the same values by default (plan "Resolved" 24) — and outrank
+  vue-sonner's `[data-sonner-toast][data-styled='true']` by the `html`
+  type wherever the two stylesheets land; its focus ring is repeated
+  because the first rule also outranks vue-sonner's focus rule.
+*/
+html [data-sonner-toast][data-styled='true'] {
+    border-width: var(--overlays-border-width);
+    border-style: var(--overlays-border-style);
+    box-shadow: var(--overlays-shadow-toast);
+}
+
+html [data-sonner-toast][data-styled='true']:focus-visible {
+    box-shadow:
+        var(--overlays-shadow-toast),
+        0 0 0 2px rgb(0 0 0 / 0.2);
+}
+
+/*
   Tailwind v4 defaults the border color to `currentColor`; pin it to the
   semantic border token so an unstyled element never leaks a text color.
 */
@@ -233,22 +417,17 @@
     }
 }
 
-@layer utilities {
-    body,
-    html {
-        --font-sans:
-            'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
-            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-            'Noto Color Emoji';
-    }
-}
-
 @layer base {
     * {
         @apply border-border outline-ring/50;
     }
     body {
         @apply bg-surface text-text;
+    }
+
+    /* Headings wear the theme's heading font (ADR-0074) — by default the body font. */
+    :where(h1, h2, h3, h4, h5, h6) {
+        font-family: var(--heading-font);
     }
 }
 

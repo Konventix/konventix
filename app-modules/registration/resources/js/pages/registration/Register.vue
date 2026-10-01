@@ -142,7 +142,7 @@ const consentRequired = props.consentSlots.some(
                     <div
                         v-if="errors.registrationType"
                         role="alert"
-                        class="rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-text"
+                        class="rounded-surfaces-inset edge-surfaces border-danger/30 bg-danger/10 p-3 text-sm text-text"
                     >
                         {{ errors.registrationType }}
                     </div>

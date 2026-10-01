@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
         />
 
         <div
-            class="flex w-full flex-col items-center gap-3 rounded-xl border border-border bg-surface-raised p-10"
+            class="flex w-full flex-col items-center gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-10 shadow-surfaces-flat"
         >
             <p class="text-lg text-text" aria-live="polite">
                 {{ $t('Your position in the queue:') }}

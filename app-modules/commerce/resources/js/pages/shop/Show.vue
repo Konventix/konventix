@@ -89,7 +89,7 @@ function addToCart(): void {
             v-if="props.product.imageUrl"
             :src="props.product.imageUrl"
             :alt="props.product.name"
-            class="aspect-video w-full rounded-xl object-cover"
+            class="aspect-video w-full rounded-surfaces object-cover"
         />
 
         <div class="flex flex-col gap-2">
@@ -97,7 +97,7 @@ function addToCart(): void {
                 <Heading as="h1" :title="props.product.name" />
                 <span
                     v-if="props.product.soldOut"
-                    class="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger"
+                    class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
                 >
                     {{ $t('Sold out') }}
                 </span>
@@ -124,7 +124,7 @@ function addToCart(): void {
         </div>
 
         <div
-            class="flex flex-col gap-4 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-col gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <div class="grid gap-2">
                 <Label for="shop-variant">{{ $t('Variant') }}</Label>
@@ -132,7 +132,7 @@ function addToCart(): void {
                     id="shop-variant"
                     v-model="selectedVariantId"
                     :disabled="props.product.soldOut"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <option
                         v-for="variant in props.product.variants"

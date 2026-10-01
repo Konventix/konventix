@@ -73,7 +73,7 @@ function copy(value: string | null): void {
             <div
                 v-for="id in correlationIds"
                 :key="id.key"
-                class="flex flex-col gap-1 rounded-md border border-border p-3"
+                class="flex flex-col gap-1 rounded-surfaces-inset edge-surfaces border-border p-3"
             >
                 <span class="text-xs text-text-muted">{{ id.label }}</span>
                 <span class="font-mono text-xs break-all">

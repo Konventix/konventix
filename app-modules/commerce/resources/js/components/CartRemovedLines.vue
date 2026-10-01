@@ -57,7 +57,7 @@ function restore(line: RemovedLine): void {
 <template>
     <div
         role="status"
-        class="flex flex-col gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4"
+        class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-warning/30 bg-warning/10 p-4 shadow-surfaces-flat"
     >
         <div class="flex flex-col gap-1">
             <p class="text-sm font-medium text-text">
@@ -100,7 +100,7 @@ function restore(line: RemovedLine): void {
 
                 <button
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm text-text transition hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50"
+                    class="inline-flex items-center gap-2 rounded-controls edge-controls border-border px-3 py-1.5 text-sm text-text shadow-controls-flat transition hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50"
                     :disabled="restoringLineId === line.id"
                     :aria-label="
                         $t('Put :item back in your cart', { item: line.label })

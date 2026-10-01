@@ -68,7 +68,7 @@ const props = defineProps<{
             <li v-for="offer in props.offers" :key="offer.registrationTypeId">
                 <div
                     v-if="offer.onSale"
-                    class="flex h-full flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4"
+                    class="flex h-full flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
                 >
                     <span class="font-medium text-text">{{ offer.name }}</span>
                     <span class="text-sm text-text-muted">
@@ -98,7 +98,7 @@ const props = defineProps<{
                         <span class="flex-1" />
                         <Link
                             :href="offer.url"
-                            class="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                            class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                         >
                             {{ $t('Register') }}
                             <ArrowRight
@@ -111,7 +111,7 @@ const props = defineProps<{
 
                 <div
                     v-else
-                    class="flex h-full flex-col gap-2 rounded-xl border border-dashed border-border p-4"
+                    class="flex h-full flex-col gap-2 rounded-surfaces edge-surfaces-dashed border-border p-4"
                 >
                     <span class="font-medium text-text">{{ offer.name }}</span>
                     <span class="text-sm text-text-muted">

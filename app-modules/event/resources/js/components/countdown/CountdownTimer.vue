@@ -46,7 +46,7 @@ const segments = computed(() => [
         <div
             v-for="segment in segments"
             :key="segment.key"
-            class="rounded-lg border border-border bg-surface-raised px-4 py-6 text-center shadow-sm"
+            class="rounded-surfaces-panel edge-surfaces border-border bg-surface-raised px-4 py-6 text-center shadow-surfaces"
         >
             <div
                 class="text-4xl font-semibold text-text tabular-nums sm:text-5xl"

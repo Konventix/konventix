@@ -72,6 +72,7 @@ return [
 
         's3' => [
             'driver' => 's3',
+            'http' => ['connect_timeout' => 5],
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),
@@ -121,6 +122,7 @@ return [
          */
         'media_s3' => [
             'driver' => 's3',
+            'http' => ['connect_timeout' => 5],
             'key' => env('AWS_MEDIA_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('AWS_MEDIA_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
             'region' => env('AWS_MEDIA_DEFAULT_REGION', env('AWS_DEFAULT_REGION')),
@@ -164,6 +166,7 @@ return [
          */
         'invoices_s3' => [
             'driver' => 's3',
+            'http' => ['connect_timeout' => 5],
             'key' => env('AWS_INVOICES_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('AWS_INVOICES_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
             'region' => env('AWS_INVOICES_DEFAULT_REGION', env('AWS_DEFAULT_REGION')),
@@ -202,6 +205,7 @@ return [
          */
         'exports_s3' => [
             'driver' => 's3',
+            'http' => ['connect_timeout' => 5],
             'key' => env('AWS_EXPORTS_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('AWS_EXPORTS_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
             'region' => env('AWS_EXPORTS_DEFAULT_REGION', env('AWS_DEFAULT_REGION')),
@@ -223,6 +227,7 @@ return [
          */
         'backups' => [
             'driver' => 's3',
+            'http' => ['connect_timeout' => 5],
             'key' => env('AWS_BACKUPS_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
             'secret' => env('AWS_BACKUPS_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
             'region' => env('AWS_BACKUPS_DEFAULT_REGION', env('AWS_DEFAULT_REGION')),

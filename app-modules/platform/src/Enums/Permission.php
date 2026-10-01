@@ -33,6 +33,13 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ManageBrandMenu = 'platform.manage-brand-menu';
 
     /**
+     * The operator's theme catalogue and font list (ADR-0074). Operator-only:
+     * a catalogue theme or a font is offered to every brand of the operator,
+     * so no brand role may change one.
+     */
+    case ManageThemeCatalogue = 'platform.manage-theme-catalogue';
+
+    /**
      * Bulk import of external data through the API (ADR-0073). Operator-only:
      * an import writes across entities and may backdate records.
      */
@@ -62,6 +69,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
             self::ManageOperator, self::ViewCrossBrand, self::ViewRequestLog, self::ViewDiagnostics,
             self::ManageBrands, self::ManageBrandDomains, self::ManageModuleActivation,
             self::ManageStorageSettings, self::ManageRoles, self::ImportData,
+            self::ManageThemeCatalogue,
         ];
     }
 }

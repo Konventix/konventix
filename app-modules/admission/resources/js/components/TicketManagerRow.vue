@@ -144,20 +144,20 @@ async function copyInviteLink(): Promise<void> {
 
 <template>
     <li
-        class="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4"
+        class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
     >
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="flex flex-wrap items-center gap-2">
                     <span class="font-medium text-text">{{ holderLabel }}</span>
                     <span
-                        class="rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-text capitalize"
+                        class="rounded-controls-pill edge-controls-flat bg-subtle px-2 py-0.5 text-xs font-medium text-text capitalize shadow-controls-flat"
                     >
                         {{ props.admission.role }}
                     </span>
                     <span
                         v-if="props.admission.checkedIn"
-                        class="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success"
+                        class="rounded-controls-pill edge-controls-flat bg-success/15 px-2 py-0.5 text-xs font-medium text-success shadow-controls-flat"
                     >
                         {{ $t('Checked in') }}
                     </span>
@@ -188,7 +188,7 @@ async function copyInviteLink(): Promise<void> {
                             admission: props.admission.id,
                         })
                     "
-                    class="inline-flex min-h-9 items-center gap-1 rounded-md border border-border px-3 text-sm font-medium text-text hover:border-accent"
+                    class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     <TicketIcon class="size-4" aria-hidden="true" />
                     {{ $t('Ticket') }}
@@ -283,7 +283,7 @@ async function copyInviteLink(): Promise<void> {
                 type="text"
                 readonly
                 :value="props.admission.invite.url"
-                class="w-full rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-text"
+                class="w-full rounded-controls edge-controls border-border bg-surface px-2 py-1 font-mono text-xs text-text shadow-controls-flat"
                 @focus="($event.target as HTMLInputElement).select()"
             />
         </label>

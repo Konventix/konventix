@@ -128,7 +128,7 @@ const billingLines = computed(() => {
         <div
             v-if="paid"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-success"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-success"
         >
             <CheckCircle2 class="size-5" />
             <span v-if="props.order.paidAt">
@@ -144,7 +144,7 @@ const billingLines = computed(() => {
         <div
             v-else-if="reversed"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-danger"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
             <RotateCcw class="size-5" />
             <span v-if="props.order.repayDueOn">
@@ -164,7 +164,7 @@ const billingLines = computed(() => {
                 awaitingVia === 'bank_transfer' && props.order.settlementOverdue
             "
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-warning"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-warning"
         >
             <Landmark class="size-5" />
             <span>{{
@@ -177,7 +177,7 @@ const billingLines = computed(() => {
         <div
             v-else-if="awaitingVia === 'bank_transfer'"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-text-muted"
         >
             <Landmark class="size-5" />
             <span>{{
@@ -190,7 +190,7 @@ const billingLines = computed(() => {
         <div
             v-else-if="awaitingVia === 'on_site'"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-text-muted"
         >
             <Store class="size-5" />
             <span>{{
@@ -203,7 +203,7 @@ const billingLines = computed(() => {
         <div
             v-else-if="awaitingConfirmation"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-text-muted"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-text-muted"
         >
             <Clock3 class="size-5" />
             <span>
@@ -218,7 +218,7 @@ const billingLines = computed(() => {
         <div
             v-else-if="lastAttemptFailed"
             role="status"
-            class="flex items-center gap-3 rounded-md border border-border bg-surface p-4 text-danger"
+            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
             <XCircle class="size-5" />
             <span>{{
@@ -228,7 +228,7 @@ const billingLines = computed(() => {
 
         <div class="flex flex-wrap items-center gap-2">
             <span
-                class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                 :class="statusTone[props.order.status] ?? 'bg-subtle text-text'"
             >
                 {{ orderStatusLabel(props.order.status) }}

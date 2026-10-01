@@ -38,6 +38,7 @@ use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Models\Theme;
 use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary as RegistrationEventSummary;
@@ -87,6 +88,11 @@ function dryRunSkippedRoutes(): array
         // Answers a reverse proxy asking whether to mint a certificate, and
         // deliberately lives outside the `web` group (ADR-0001).
         'platform.caddy-ask' => 'proxy endpoint, not a page',
+
+        // Content-addressed files, not pages (ADR-0074): the URL needs the
+        // row's current hash, and ThemeAssetDeliveryTest serves both.
+        'platform.themes.stylesheet' => 'a theme stylesheet file, not a page',
+        'platform.theme-fonts.file' => 'a theme font file, not a page',
 
         // Steam's OpenID round trip: redirecting away, and coming back with a
         // signature this test cannot mint (D-IDN-01).
@@ -498,6 +504,9 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ?? Venue::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
 
             $parameter === 'brand' => $brand,
+            // The catalogue's screens take a catalogue theme; the demo seed
+            // creates "Retro 90s" (DemoPlatformSeeder::seedThemeCatalogue).
+            $parameter === 'theme' => Theme::query()->catalogue()->orderBy('name')->first(),
             $parameter === 'event' => $eventQuery()->first(),
             $parameter === 'user' => User::query()->firstWhere('email', 'admin@konventix.test'),
             $parameter === 'role' => Role::query()->where('brand_id', $brand->getKey())->first(),

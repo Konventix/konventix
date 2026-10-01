@@ -31,6 +31,8 @@ import { dashboard } from '@/routes/admin';
 
 type AdminNavItem = {
     module: string;
+    /** The sidebar group; the owning module unless the entry names another. */
+    group: string;
     label: string;
     url: string;
     icon: string | null;
@@ -111,9 +113,9 @@ const groups = computed(() => {
     const byModule = new Map<string, AdminNavItem[]>();
 
     for (const item of admin.value?.navigation ?? []) {
-        const items = byModule.get(item.module) ?? [];
+        const items = byModule.get(item.group) ?? [];
         items.push(item);
-        byModule.set(item.module, items);
+        byModule.set(item.group, items);
     }
 
     const query = searchQuery.value.trim().toLowerCase();

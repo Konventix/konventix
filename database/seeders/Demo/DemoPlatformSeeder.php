@@ -7,10 +7,15 @@ namespace Database\Seeders\Demo;
 use Illuminate\Support\Collection;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\AssignRoleToUser;
+use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateBrandTheme;
+use Konventix\Platform\Actions\UpdateBrandThemeSettings;
+use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\BrandThemeData;
+use Konventix\Platform\Data\BrandThemeSettingsData;
+use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Enums\FooterLinkKind;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
@@ -18,7 +23,9 @@ use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Theming\TokenCatalog;
 
 /**
  * Everything the Platform kernel itself owns for a demo brand: design
@@ -63,7 +70,95 @@ final class DemoPlatformSeeder
         private readonly AssignRoleToUser $assignRole,
         private readonly ModuleGate $gate,
         private readonly MaterializeDefaultRoles $materialize,
+        private readonly CreateCatalogueTheme $createCatalogueTheme,
+        private readonly UpdateBrandThemeSettings $updateThemeSettings,
+        private readonly UpdateCatalogueTheme $updateCatalogueTheme,
     ) {}
+
+    /**
+     * The theme catalogue's demo (#313): "Retro 90s" — beige surfaces, a
+     * navy accent, square corners, 2px borders and hard shadows — offered on
+     * the LAN brand, so the catalogue, the brand's theme settings and a
+     * member's choice in /settings/appearance all have something to show.
+     * Operator-wide, so once per seed; idempotent by name and by offer.
+     *
+     * @param  Collection<int, Brand>  $brands
+     */
+    public function seedThemeCatalogue(Collection $brands): void
+    {
+        $data = self::retroNineties();
+        $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->first();
+
+        if ($retro === null) {
+            $retro = $this->createCatalogueTheme->handle($data, null);
+        } elseif ($retro->document->toArray() !== $data->toDocument()->toArray()) {
+            // A dev database seeded before the palette was fixed gets the fix.
+            $retro = $this->updateCatalogueTheme->handle($retro, $data);
+        }
+
+        $lan = $brands->firstWhere('slug', 'sxlan');
+
+        if (! $lan instanceof Brand || in_array((string) $retro->getKey(), $lan->offeredThemeIds(), true)) {
+            return;
+        }
+
+        // Keep the brand's current default (an operator may have set one);
+        // the action reads a null as the brand theme.
+        $offered = [...$lan->offeredThemeIds(), (string) $retro->getKey()];
+        $default = $lan->default_theme_id;
+        $brandThemeId = Theme::query()->brandThemeOf((string) $lan->getKey())->value('id');
+
+        $this->updateThemeSettings->handle($lan, new BrandThemeSettingsData(
+            defaultThemeId: $default === $brandThemeId || ! in_array($default, $offered, true) ? null : $default,
+            offeredThemeIds: $offered,
+        ));
+    }
+
+    public static function retroNineties(): CatalogueThemeData
+    {
+        $hard = static fn (int $offset): array => [
+            'radius' => 0,
+            'borderWidth' => 2,
+            'borderStyle' => 'solid',
+            'shadow' => 'hard',
+            'shadowX' => $offset,
+            'shadowY' => $offset,
+            'shadowColor' => 'text',
+        ];
+
+        // Contrast, derived by hand: text 8% on the beige surface ≈ 13.7:1,
+        // text-muted 28% on it ≈ 6.9:1, white on the navy accent ≈ 16:1.
+        $tokens = [
+            'surface' => 'hsl(40 22% 86%)',
+            'surface-raised' => 'hsl(40 22% 90%)',
+            'surface-muted' => 'hsl(40 18% 80%)',
+            'text' => 'hsl(0 0% 8%)',
+            'text-muted' => 'hsl(0 0% 28%)',
+            'accent' => 'hsl(240 100% 25%)',
+            'on-accent' => 'hsl(0 0% 100%)',
+            'border' => 'hsl(0 0% 45%)',
+        ];
+
+        // Retro is light in both schemes: its light overrides win in dark mode
+        // too (`html:root` beats `.dark`), so every token it leaves alone
+        // would otherwise fall back to its dark default on beige (focus ring,
+        // danger text). The dark tokens repeat the eight values and pin the
+        // rest to their light defaults, which pass the contrast pairs.
+        $light = TokenCatalog::lightDefaults();
+        $darkTokens = $tokens + array_intersect_key($light, array_flip([
+            'ring', 'input', 'danger', 'danger-contrast', 'danger-surface',
+            'success', 'success-contrast', 'warning', 'warning-contrast',
+            'surface-inverted', 'text-inverted',
+        ]));
+
+        return CatalogueThemeData::from([
+            'name' => 'Retro 90s',
+            'tokens' => $tokens,
+            'darkTokens' => $darkTokens,
+            'shape' => ['controls' => $hard(2), 'surfaces' => $hard(3), 'overlays' => $hard(4)],
+            'fonts' => ['heading' => null, 'body' => null],
+        ]);
+    }
 
     public function handle(Brand $brand, EventArchetype $archetype): void
     {

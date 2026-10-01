@@ -37,7 +37,7 @@ const linkAttributes = computed(() =>
 
 <template>
     <header
-        class="relative overflow-hidden rounded-t-2xl bg-accent text-on-accent"
+        class="relative overflow-hidden rounded-t-surfaces-hero bg-accent text-on-accent"
     >
         <component
             :is="props.eventSlug ? Link : 'div'"

@@ -74,9 +74,10 @@ function save(): void {
                 </p>
                 <ul class="flex flex-col gap-1 text-sm">
                     <li v-for="cookie in declared.necessary" :key="cookie.name">
-                        <code class="rounded bg-subtle px-1 text-xs">{{
-                            cookie.name
-                        }}</code>
+                        <code
+                            class="rounded-controls-xs bg-subtle px-1 text-xs"
+                            >{{ cookie.name }}</code
+                        >
                         — {{ cookie.purpose }}
                         <span class="text-text-muted"
                             >({{ cookie.lifetime }})</span
@@ -111,9 +112,10 @@ function save(): void {
                         v-for="cookie in declared.functional"
                         :key="cookie.name"
                     >
-                        <code class="rounded bg-subtle px-1 text-xs">{{
-                            cookie.name
-                        }}</code>
+                        <code
+                            class="rounded-controls-xs bg-subtle px-1 text-xs"
+                            >{{ cookie.name }}</code
+                        >
                         — {{ cookie.purpose }}
                         <span class="text-text-muted"
                             >({{ cookie.lifetime }})</span

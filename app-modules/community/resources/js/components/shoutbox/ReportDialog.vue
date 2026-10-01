@@ -119,7 +119,7 @@ async function submit(): Promise<void> {
                     :maxlength="noteMaxLength"
                     :aria-invalid="error !== null ? 'true' : undefined"
                     :aria-describedby="error !== null ? errorId : undefined"
-                    class="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                    class="w-full resize-none rounded-controls edge-controls border-border bg-surface px-3 py-2 text-sm text-text shadow-controls-flat focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
                 />
                 <p v-if="error" :id="errorId" class="text-sm text-danger">
                     {{ error }}

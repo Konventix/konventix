@@ -153,7 +153,7 @@ function opponentLabel(game: Konventix.Competition.Data.NextGameData): string {
                 <component
                     :is="game.matchUrl ? Link : 'div'"
                     :href="game.matchUrl || undefined"
-                    class="flex flex-col gap-1 rounded-lg border border-border p-3"
+                    class="flex flex-col gap-1 rounded-surfaces-panel edge-surfaces border-border p-3"
                     :class="
                         game.matchUrl
                             ? 'hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'

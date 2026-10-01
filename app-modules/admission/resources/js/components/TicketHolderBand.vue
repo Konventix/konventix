@@ -31,7 +31,7 @@ const props = defineProps<{
                 :aria-label="
                     $t('Scan code, door code :code', { code: props.doorCode })
                 "
-                class="size-44 shrink-0 rounded-lg bg-surface p-2 [&>svg]:size-full"
+                class="size-44 shrink-0 rounded-surfaces-panel bg-surface p-2 [&>svg]:size-full"
                 v-html="props.qrSvg"
             />
             <p class="font-mono text-sm tracking-widest text-text">
@@ -61,7 +61,7 @@ const props = defineProps<{
                 <dt class="text-text-muted">{{ $t('Status') }}</dt>
                 <dd>
                     <span
-                        class="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success"
+                        class="rounded-controls-pill edge-controls-flat bg-success/15 px-2 py-0.5 text-xs font-medium text-success shadow-controls-flat"
                     >
                         {{ $t('Checked in') }}
                     </span>

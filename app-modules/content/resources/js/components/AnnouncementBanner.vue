@@ -97,7 +97,7 @@ onMounted(async () => {
             </div>
             <button
                 type="button"
-                class="shrink-0 rounded-full p-1 text-text-muted hover:text-text"
+                class="shrink-0 rounded-controls-pill p-1 text-text-muted hover:text-text"
                 :aria-label="$t('Dismiss announcement')"
                 @click="dismiss(announcement.slug)"
             >

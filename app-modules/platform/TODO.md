@@ -66,6 +66,15 @@ depends on brand resolution and gating working.
 
 ## Backlog
 
+- [ ] Drop `brands.theme_tokens` / `theme_tokens_dark` once a release has
+      run `themes:backfill` everywhere (ADR-0074 keeps them as a rollback
+      mirror).
+- [ ] Catalogue themes and fonts carry no `operator_id` yet — needed before
+      a second operator (ADR-0001).
+- [ ] `storage:migrate` does not move theme fonts; teach
+      `MediaStorageMigration` (or a sibling) about `theme_fonts.*` before a
+      disk move is ever planned. (Theme stylesheets live in `themes.css`
+      and need no move.)
 - [ ] An event switcher on the hub page for a member admitted to more than
       one running event at once. `ActiveEventContext::all()` already answers
       with every event, newest first, and `HubPageData` carries the list;
@@ -183,6 +192,16 @@ depends on brand resolution and gating working.
 
 ## Done
 
+- [x] Theme catalogue (#313, ADR-0074, plan
+      `docs/superpowers/plans/2026-10-01-theme-catalogue.md`): v3 theme
+      documents with shape tokens and fonts, generated immutable
+      stylesheets stored in `themes.css` and served by the app (cached) from
+      `/theme-assets/…`, fonts on the media disk, the head
+      loader with load-error fallback, the operator's catalogue and font
+      list, brand theme settings with an audited reset, members' choices in
+      `/settings/appearance`, mails on the default theme, CSP style/font
+      sources, `themes:backfill` in `konventix:migrate`, the shadcn
+      primitives on group tokens with an ESLint guard.
 - [x] `ConsoleEventSources` gains a second, independent registry for the
       console header's live pill (#342): `addRunning()`/`runningFor()`,
       beside the event selector's own `add()`/`eventsFor()` — a module may

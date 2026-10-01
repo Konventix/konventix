@@ -41,6 +41,8 @@ use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
+use Konventix\Platform\Http\Controllers\ThemeFontFileController;
+use Konventix\Platform\Http\Controllers\ThemeStylesheetController;
 use Konventix\Platform\Http\Middleware\EnsureActiveEvent;
 use Konventix\Platform\Http\Middleware\EnsureFeatureIsActive;
 use Konventix\Platform\Http\Middleware\EnsureModuleIsActive;
@@ -80,6 +82,7 @@ use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Platform\Theming\ThemeSelectionResolver;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
@@ -128,6 +131,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerRouteMiddleware();
         $this->registerCaddyAskRoute();
         $this->registerMediaFileRoute();
+        $this->registerThemeAssetRoutes();
         $this->registerMetrics();
         $this->registerOperatorBroadcasting();
         $this->configureRateLimiting();
@@ -217,6 +221,25 @@ class PlatformServiceProvider extends ModuleServiceProvider
             ->get('/media/{media}/{variant?}', MediaFileController::class)
             ->where(['media' => '[0-9A-Za-z]{26}', 'variant' => '[a-z0-9_-]+'])
             ->name('platform.media.show');
+    }
+
+    /**
+     * Theme stylesheets and theme fonts (ADR-0074). Outside the `web` group
+     * for the media route's reasons: no session, no brand resolution, and
+     * the same root-relative URL answers on every brand host and on the
+     * admin host, where the theme editor previews them.
+     */
+    private function registerThemeAssetRoutes(): void
+    {
+        $router = $this->app->make(Router::class);
+
+        $router->get('/theme-assets/css/{theme}/{hash}.css', ThemeStylesheetController::class)
+            ->where(['theme' => '[0-9A-Za-z]{26}', 'hash' => '[0-9a-z]{16}'])
+            ->name('platform.themes.stylesheet');
+
+        $router->get('/theme-assets/fonts/{font}/{hash}.woff2', ThemeFontFileController::class)
+            ->where(['font' => '[0-9A-Za-z]{26}', 'hash' => '[0-9a-z]{16}'])
+            ->name('platform.theme-fonts.file');
     }
 
     public function register(): void
@@ -328,6 +351,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // depend on the brand's storage settings and must not outlive the
         // request that resolved them.
         $this->app->scoped(BrandIdentityResolver::class);
+
+        // Scoped: it holds the scoped BrandContext (ADR-0074); a singleton
+        // would pin the first request's brand into the worker.
+        $this->app->scoped(ThemeSelectionResolver::class);
 
         // Scoped: it memoizes "is this viewer a registrant of this brand" so
         // a menu full of registrant pages asks Registration once per
@@ -449,6 +476,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 11,
                 permission: Permission::ViewStaticPages->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -458,6 +486,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 11,
                 permission: Permission::ManageBrandMenu->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -494,6 +523,27 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 16,
                 permission: Permission::ManageFooterLinks->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'content',
+            ),
+            new NavigationItem(
+                module: 'platform',
+                label: 'Themes',
+                url: '/admin/theme-catalogue',
+                icon: 'palette',
+                order: 17,
+                permission: Permission::ManageThemeCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+                group: 'theming',
+            ),
+            new NavigationItem(
+                module: 'platform',
+                label: 'Fonts',
+                url: '/admin/theme-fonts',
+                icon: 'type',
+                order: 18,
+                permission: Permission::ManageThemeCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+                group: 'theming',
             ),
             // The brand shell's own navigation. Registered here so the
             // topbar has a source rather than a hardcoded array; other
@@ -548,6 +598,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 14,
                 permission: Permission::ManageRoles->value,
                 area: NavigationItem::AREA_ADMIN,
+                group: 'identity',
             ),
         );
     }

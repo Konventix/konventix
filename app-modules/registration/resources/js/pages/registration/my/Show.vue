@@ -119,7 +119,7 @@ const confirmedLabel = computed(() =>
 
             <div class="flex flex-wrap items-center gap-2">
                 <span
-                    class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                    class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                     :class="
                         statusTone[props.registration.status] ??
                         'bg-subtle text-text'
@@ -129,7 +129,7 @@ const confirmedLabel = computed(() =>
                 </span>
                 <span
                     v-if="props.registration.paymentStatus !== 'none'"
-                    class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                    class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                     :class="
                         paymentTone[props.registration.paymentStatus] ??
                         'bg-subtle text-text'

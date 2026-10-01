@@ -24,7 +24,7 @@ defineProps<{
             class="inline-flex items-center gap-1"
         >
             <span
-                class="inline-block size-3 rounded-sm"
+                class="inline-block size-3 rounded-controls-sm"
                 :class="
                     claimResourceTypeIds.includes(category.id)
                         ? ''

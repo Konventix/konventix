@@ -79,3 +79,11 @@ the cart's expiry display froze at render time.
 - Nothing here changes the first operator's legal position; it is exempt. The
   standard is a product property, and the reason it exists is the second
   operator.
+
+## Amendment 2026-10-01: the contrast refusal covers the theme catalogue
+
+ADR-0008's refusal applies to every theme since ADR-0074: catalogue
+themes and brand themes go through the same `ThemeDocumentValidator`,
+which judges each ADR-0008 pair in light and dark mode against 4.5:1
+before a theme is stored or compiled. A member's chosen theme therefore
+meets the same contrast the brand default does.

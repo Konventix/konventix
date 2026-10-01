@@ -6,6 +6,7 @@ use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission;
+use Konventix\Platform\Models\Theme;
 
 it('runs pending migrations when auto migration is enabled', function () {
     config(['database.auto_migrate' => true]);
@@ -63,4 +64,17 @@ test('konventix:migrate mints a missing entrance signing key and leaves an exist
 
     expect($active($without->getKey()))->toHaveCount(1)
         ->and($active($with->getKey())->all())->toBe([$kept->getKey()]);
+});
+
+// ADR-0074: the new root template loads themes as files; a brand without
+// its brand theme would lose its colours until somebody saved its theme.
+test('konventix:migrate gives every brand its brand theme after migrating', function () {
+    config()->set('database.auto_migrate', true);
+
+    $brand = Brand::factory()->create(['slug' => 'migrate-theme', 'theme_tokens' => ['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff']]);
+
+    $this->artisan('konventix:migrate')->assertSuccessful();
+
+    expect(Theme::query()->brandThemeOf((string) $brand->getKey())->first()?->document->tokens)
+        ->toBe(['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff']);
 });

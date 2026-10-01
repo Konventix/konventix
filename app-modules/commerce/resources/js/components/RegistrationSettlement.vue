@@ -85,7 +85,7 @@ const reversed = computed(
         </h2>
 
         <div
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <span class="text-lg font-medium">
                 {{ props.cart.totalGross }} {{ props.cart.currency }}
@@ -137,7 +137,7 @@ const reversed = computed(
             <Link
                 v-if="props.cart.cartUrl"
                 :href="props.cart.cartUrl"
-                class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90"
+                class="inline-flex items-center gap-2 rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
             >
                 <ShoppingCart class="size-4" />
                 {{ $t('Pay now in the cart') }}
@@ -145,7 +145,7 @@ const reversed = computed(
             <Link
                 v-else-if="props.cart.orderUrl"
                 :href="props.cart.orderUrl"
-                class="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-subtle"
+                class="inline-flex items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium shadow-controls-flat hover:bg-subtle"
             >
                 <CreditCard class="size-4" />
                 {{ $t('Go to your order') }}
@@ -153,7 +153,7 @@ const reversed = computed(
             <Link
                 v-else-if="props.cart.ordersUrl"
                 :href="props.cart.ordersUrl"
-                class="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-subtle"
+                class="inline-flex items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium shadow-controls-flat hover:bg-subtle"
             >
                 <CreditCard class="size-4" />
                 {{ $t('Go to your orders') }}
@@ -192,14 +192,14 @@ const reversed = computed(
         </p>
 
         <div
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <span class="text-lg font-medium">
                 {{ props.settlement.totalGross }}
                 {{ props.settlement.currency }}
             </span>
             <span
-                class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                 :class="
                     statusTone[props.settlement.status] ?? 'bg-subtle text-text'
                 "
@@ -219,7 +219,7 @@ const reversed = computed(
             <Link
                 v-if="props.settlement.payUrl"
                 :href="props.settlement.payUrl"
-                class="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90"
+                class="inline-flex items-center gap-2 rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
             >
                 <CreditCard class="size-4" />
                 {{ $t('Pay now') }}

@@ -54,7 +54,7 @@ function formatPlacedOn(value: string): string {
             <li
                 v-for="order in props.orders"
                 :key="order.id"
-                class="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4 sm:flex-row sm:items-center"
+                class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center"
             >
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <Link
@@ -80,7 +80,7 @@ function formatPlacedOn(value: string): string {
                     </span>
                     <span class="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                            class="rounded-full px-2 py-0.5 text-xs font-medium capitalize"
+                            class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                             :class="
                                 statusTone[order.status] ??
                                 'bg-subtle text-text'

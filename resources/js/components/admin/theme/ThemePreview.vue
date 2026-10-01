@@ -1,32 +1,49 @@
 <script setup lang="ts">
 /**
- * Applies the draft's effective tokens (overrides merged onto platform
- * defaults) as inline CSS custom properties on a wrapper div, then renders
- * sample UI underneath using only semantic Tailwind classes (bg-surface,
- * text-text-muted, ...) — never a raw palette utility. The samples must
- * exercise every token in TokenCatalog so no override is invisible here —
- * extend them when the catalog grows. Inline styles win
- * over the inherited :root cascade, so the panel previews the draft
- * regardless of what the operator's own light/dark preference is.
- *
- * Previews whichever scheme the editor is on: the caller passes the effective
- * tokens for that scheme, so a dark draft is judged against the dark defaults
- * rather than against the light ones.
+ * Both colour schemes of the draft (spec §4: button, input, card, dialog,
+ * text sample). The draft lands as inline custom properties on each pane —
+ * colours as effective values, shape and fonts as the same declarations the
+ * compiled file would carry (`shapeVariables`, `fontVariables`) — so the
+ * real components underneath, which read only tokens, render the way the
+ * brand's pages will. The dark pane carries the `.dark` class, so `dark:`
+ * variants inside it behave as on a dark page. The samples exercise every
+ * colour token in TokenCatalog; extend them when the catalog grows.
  */
 import { computed } from 'vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 
-const props = defineProps<{
-    tokens: Record<string, string>;
-}>();
-
-const cssVars = computed<Record<string, string>>(() =>
-    Object.fromEntries(
-        Object.entries(props.tokens).map(([name, value]) => [
-            `--${name}`,
-            value,
-        ]),
-    ),
+const props = withDefaults(
+    defineProps<{
+        lightTokens: Record<string, string>;
+        darkTokens: Record<string, string>;
+        shapeVariables: Record<string, string>;
+        fontVariables?: Record<string, string>;
+    }>(),
+    { fontVariables: () => ({}) },
 );
+
+function paneStyle(tokens: Record<string, string>): Record<string, string> {
+    return {
+        ...Object.fromEntries(
+            Object.entries(tokens).map(([name, value]) => [`--${name}`, value]),
+        ),
+        ...props.shapeVariables,
+        ...props.fontVariables,
+    };
+}
+
+const panes = computed(() => [
+    { scheme: 'light' as const, style: paneStyle(props.lightTokens) },
+    { scheme: 'dark' as const, style: paneStyle(props.darkTokens) },
+]);
 </script>
 
 <template>
@@ -36,97 +53,136 @@ const cssVars = computed<Record<string, string>>(() =>
         >
             {{ $t('Preview') }}
         </div>
-        <div
-            class="overflow-hidden rounded-xl border border-border"
-            :style="cssVars"
-        >
-            <div class="flex flex-col gap-4 bg-surface p-4 text-text">
-                <div class="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        class="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-on-accent"
-                    >
-                        {{ $t('Primary action') }}
-                    </button>
-                    <button
-                        type="button"
-                        class="rounded-md border border-input bg-surface px-3 py-1.5 text-xs font-medium text-text"
-                    >
-                        {{ $t('Secondary') }}
-                    </button>
-                </div>
-
+        <div class="grid gap-3">
+            <div
+                v-for="pane in panes"
+                :key="pane.scheme"
+                :data-test="`theme-preview-${pane.scheme}`"
+                :class="[
+                    'overflow-hidden rounded-xl border border-border',
+                    pane.scheme === 'dark' ? 'dark' : 'scheme-light',
+                ]"
+                :style="pane.style"
+            >
                 <div
-                    class="rounded-lg bg-surface-inverted p-3 text-xs font-medium text-text-inverted"
+                    class="flex flex-col gap-4 bg-surface p-4 font-sans text-text"
                 >
-                    {{
-                        $t(
-                            'Inverted banner — inverted text on the inverted surface token.',
-                        )
-                    }}
-                </div>
-
-                <div
-                    class="rounded-lg border border-border bg-surface-raised p-4 shadow-xs"
-                >
-                    <div class="mb-1 text-sm font-semibold">
-                        {{ $t('Card heading') }}
-                    </div>
                     <div class="text-xs text-text-muted">
+                        {{ pane.scheme === 'dark' ? $t('Dark') : $t('Light') }}
+                    </div>
+
+                    <h3 class="font-heading text-lg font-semibold">
+                        {{ $t('Heading sample') }}
+                    </h3>
+                    <p class="text-sm">
                         {{
                             $t(
-                                'Supporting copy uses the muted text token, on the raised surface token.',
+                                'Body text sample: the quick brown fox jumps over the lazy dog.',
+                            )
+                        }}
+                    </p>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <Button type="button" size="sm">
+                            {{ $t('Primary action') }}
+                        </Button>
+                        <Button type="button" size="sm" variant="outline">
+                            {{ $t('Secondary') }}
+                        </Button>
+                        <Badge variant="outline">{{ $t('Success') }}</Badge>
+                    </div>
+
+                    <Input
+                        :model-value="$t('Input field')"
+                        :aria-label="$t('Input field')"
+                        readonly
+                    />
+
+                    <Card class="gap-2 py-4">
+                        <CardHeader class="px-4">
+                            <CardTitle>{{ $t('Card heading') }}</CardTitle>
+                            <CardDescription>
+                                {{
+                                    $t(
+                                        'Supporting copy uses the muted text token, on the raised surface token.',
+                                    )
+                                }}
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+
+                    <div
+                        class="rounded-overlays edge-overlays border-border bg-popover p-4 text-popover-foreground shadow-overlays"
+                    >
+                        <div class="text-sm font-semibold">
+                            {{ $t('Dialog sample') }}
+                        </div>
+                        <div class="mt-1 text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'Dialogs, menus and tooltips use the overlay shape.',
+                                )
+                            }}
+                        </div>
+                    </div>
+
+                    <div
+                        class="rounded-surfaces-panel bg-surface-inverted p-3 text-xs font-medium text-text-inverted"
+                    >
+                        {{
+                            $t(
+                                'Inverted banner — inverted text on the inverted surface token.',
                             )
                         }}
                     </div>
-                </div>
 
-                <div
-                    class="rounded-lg bg-surface-muted p-3 text-xs text-text-muted"
-                >
-                    {{
-                        $t(
-                            'Muted panel — muted text on the muted surface token.',
-                        )
-                    }}
-                </div>
+                    <div
+                        class="rounded-surfaces-panel bg-surface-muted p-3 text-xs text-text-muted"
+                    >
+                        {{
+                            $t(
+                                'Muted panel — muted text on the muted surface token.',
+                            )
+                        }}
+                    </div>
 
-                <div
-                    class="rounded-lg border border-danger/20 bg-danger-surface p-3 text-xs text-danger"
-                >
-                    {{
-                        $t(
-                            'Danger notice — danger text on the danger surface token.',
-                        )
-                    }}
-                </div>
+                    <div
+                        class="rounded-surfaces-panel edge-surfaces border-danger/20 bg-danger-surface p-3 text-xs text-danger"
+                    >
+                        {{
+                            $t(
+                                'Danger notice — danger text on the danger surface token.',
+                            )
+                        }}
+                    </div>
 
-                <div class="flex flex-wrap gap-2">
-                    <span
-                        class="rounded-full bg-danger px-2 py-0.5 text-[10px] font-medium text-danger-contrast"
-                    >
-                        {{ $t('Danger') }}
-                    </span>
-                    <span
-                        class="rounded-full bg-success px-2 py-0.5 text-[10px] font-medium text-success-contrast"
-                    >
-                        {{ $t('Success') }}
-                    </span>
-                    <span
-                        class="rounded-full bg-warning px-2 py-0.5 text-[10px] font-medium text-warning-contrast"
-                    >
-                        {{ $t('Warning') }}
-                    </span>
-                </div>
+                    <div class="flex flex-wrap gap-2">
+                        <span
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-danger px-2 py-0.5 text-[10px] font-medium text-danger-contrast shadow-controls-flat"
+                        >
+                            {{ $t('Danger') }}
+                        </span>
+                        <span
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-success px-2 py-0.5 text-[10px] font-medium text-success-contrast shadow-controls-flat"
+                        >
+                            {{ $t('Success') }}
+                        </span>
+                        <span
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-warning px-2 py-0.5 text-[10px] font-medium text-warning-contrast shadow-controls-flat"
+                        >
+                            {{ $t('Warning') }}
+                        </span>
+                    </div>
 
-                <div class="text-[10px] text-text-muted">
-                    {{ $t('Focus ring:') }}
-                    <button
-                        type="button"
-                        class="ml-1 inline-block rounded-md border border-input bg-surface px-2 py-0.5 text-[10px] text-text outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                        {{ $t('Tab to focus') }}
-                    </button>
+                    <div class="text-[10px] text-text-muted">
+                        {{ $t('Focus ring:') }}
+                        <button
+                            type="button"
+                            class="ml-1 inline-block rounded-controls edge-controls border-input bg-surface px-2 py-0.5 text-[10px] text-text shadow-controls-flat outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {{ $t('Tab to focus') }}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

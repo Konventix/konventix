@@ -59,7 +59,7 @@ function onDone(): void {
             </DialogHeader>
 
             <ul
-                class="grid grid-cols-2 gap-1 rounded-lg border border-border bg-subtle p-4 font-mono text-sm"
+                class="grid grid-cols-2 gap-1 rounded-surfaces-panel edge-surfaces border-border bg-subtle p-4 font-mono text-sm"
                 data-test="recovery-codes"
             >
                 <li v-for="code in state.codes" :key="code">

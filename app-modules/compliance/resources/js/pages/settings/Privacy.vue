@@ -106,7 +106,7 @@ function requestData(type: 'export' | 'deletion'): void {
 
         <section
             v-if="props.outstanding.length > 0"
-            class="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4"
+            class="flex flex-col gap-3 rounded-surfaces-panel edge-surfaces border-warning/40 bg-warning/10 p-4"
         >
             <p class="text-sm">
                 {{
@@ -129,7 +129,7 @@ function requestData(type: 'export' | 'deletion'): void {
             <li
                 v-for="consent in props.consents"
                 :key="consent.id"
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div class="flex flex-col gap-1">
                     <Link
@@ -237,7 +237,7 @@ function requestData(type: 'export' | 'deletion'): void {
             <li
                 v-for="dataRequest in props.requests"
                 :key="dataRequest.id"
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div class="flex flex-col gap-1">
                     <span class="font-medium">

@@ -72,7 +72,7 @@ function claim(): void {
         />
 
         <dl
-            class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl border border-border bg-surface-raised p-4 text-sm"
+            class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-sm shadow-surfaces-flat"
         >
             <dt class="text-text-muted">{{ $t('Event') }}</dt>
             <dd class="font-medium text-text">
@@ -103,7 +103,7 @@ function claim(): void {
         <p
             v-if="props.alreadyHolderOfAnother"
             role="status"
-            class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-text"
+            class="mt-4 rounded-surfaces-inset bg-subtle px-3 py-2 text-sm text-text"
         >
             {{
                 $t(

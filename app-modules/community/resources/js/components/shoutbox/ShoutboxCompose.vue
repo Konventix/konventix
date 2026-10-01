@@ -81,7 +81,7 @@ function onEnter(event: KeyboardEvent): void {
                 :aria-invalid="refusal !== null || tooLong ? 'true' : undefined"
                 :aria-describedby="refusal !== null ? errorId : undefined"
                 :placeholder="$t('Write something to everyone …')"
-                class="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50"
+                class="w-full resize-none rounded-controls edge-controls border-border bg-surface px-3 py-2 text-sm text-text shadow-controls-flat focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50"
                 @keydown.enter="onEnter"
             />
             <div class="flex items-center justify-between gap-2">

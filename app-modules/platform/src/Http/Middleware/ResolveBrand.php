@@ -21,8 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Resolves the request host into either a brand (public surface, ADR-0001) or
  * the operator's admin console (ADR-0029), and binds the result into the
- * container. Everything downstream — the BelongsToBrand global scope, theme
- * token injection, Pennant gating, capability checks — reads from that
+ * container. Everything downstream — the BelongsToBrand global scope, the theme
+ * selection, Pennant gating, capability checks — reads from that
  * context.
  *
  * A host that matches neither is a 404, not an unscoped request. The spatie
@@ -73,12 +73,8 @@ class ResolveBrand
             Str::slug((string) config('app.name'), '_').'_'.$brand->slug.'_session',
         );
 
-        // Broadcasts fired during this request sign with this brand's Reverb
-        // app (ADR-0025), and the root template gets the brand's semantic
-        // token overrides (ADR-0008).
+        // Broadcasts fired during this request sign with this brand's Reverb app (ADR-0025).
         $this->broadcasting->useBrand($brand);
-        $this->view->share('brandTokens', $brand->themeTokens());
-        $this->view->share('brandTokensDark', $brand->darkThemeTokens());
 
         // The root template needs the identity before Inertia has any props
         // to read: the favicon is a <head> element and the document title is
@@ -104,7 +100,6 @@ class ResolveBrand
             Str::slug((string) config('app.name'), '_').'_operator_session',
         );
 
-        $this->view->share('brandTokens', []);
         $this->view->share('brandIdentity', $this->identity->forOperator($operator));
 
         return $next($request);

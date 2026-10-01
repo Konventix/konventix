@@ -53,7 +53,7 @@ const linkAttributes = computed(() =>
         :is="slug ? Link : 'section'"
         v-if="found"
         v-bind="linkAttributes"
-        class="block rounded-xl border border-border bg-surface-raised p-6"
+        class="block rounded-surfaces edge-surfaces border-border bg-surface-raised p-6 shadow-surfaces-flat"
         :class="slug ? 'transition hover:border-accent' : ''"
     >
         <h2 :id="headingId" class="text-2xl font-semibold text-text">

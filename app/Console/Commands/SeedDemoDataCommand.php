@@ -190,6 +190,9 @@ class SeedDemoDataCommand extends Command
             $brands->push($this->seedRush($operator));
         }
 
+        // The theme catalogue is operator-wide too (ADR-0074).
+        $this->platform->seedThemeCatalogue($brands);
+
         // Console favorites are not brand-owned (ADR-0029), so they are
         // seeded once, after every brand exists to point at.
         $this->platform->seedFavorites($admin);

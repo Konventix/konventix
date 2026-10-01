@@ -95,7 +95,7 @@ function announce(sentence: string): void {
         </h2>
 
         <article
-            class="flex flex-col gap-1 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-col gap-1 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <p class="text-xs text-text-muted">
                 {{ $t('You') }} ·
@@ -109,7 +109,7 @@ function announce(sentence: string): void {
         <ol v-if="props.messages.length > 0" class="flex flex-col gap-3">
             <li v-for="entry in props.messages" :key="entry.id">
                 <article
-                    class="flex flex-col gap-1 rounded-xl border border-border p-4"
+                    class="flex flex-col gap-1 rounded-surfaces edge-surfaces border-border p-4 shadow-surfaces-flat"
                     :class="
                         entry.isFromReporter ? 'bg-surface-raised' : 'bg-subtle'
                     "

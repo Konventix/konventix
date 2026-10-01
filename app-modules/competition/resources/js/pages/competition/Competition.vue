@@ -105,7 +105,7 @@ usePollWhile(() => props.page.pollSeconds);
 
         <details
             v-if="props.page.competition.rulesHtml"
-            class="rounded-xl border border-border p-4"
+            class="rounded-surfaces edge-surfaces border-border p-4 shadow-surfaces-flat"
         >
             <summary class="cursor-pointer font-medium text-text">
                 {{ $t('Rules') }}

@@ -36,7 +36,7 @@ function scoreLine(scores: Record<number, number | null> | null): string {
             <li
                 v-for="(row, index) in props.history"
                 :key="index"
-                class="flex flex-col gap-0.5 rounded-lg border border-border px-3 py-2 text-sm"
+                class="flex flex-col gap-0.5 rounded-surfaces-panel edge-surfaces border-border px-3 py-2 text-sm"
             >
                 <span class="text-text">
                     {{ historyLabel(row.kind) }}

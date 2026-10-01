@@ -2237,6 +2237,8 @@ declare namespace Konventix {
             export type BrandThemeData = {
                 tokens: Record<string, string>;
                 darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData | null;
+                fonts: Konventix.Platform.Data.ThemeFontsData | null;
             };
             export type BrandThemeExportData = {
                 format: string;
@@ -2244,9 +2246,37 @@ declare namespace Konventix {
                 darkTokens: Record<string, string>;
                 overrides: string[];
                 darkOverrides: string[];
+                shape: Konventix.Platform.Data.ThemeShapeData;
+                fonts: Konventix.Platform.Data.ThemeFontsData;
                 authoringGuide: Konventix.Platform.Data.ThemeAuthoringGuideData;
                 exportedAt: string | null;
                 brand: string | null;
+                name: string | null;
+            };
+            export type BrandThemeSettingsData = {
+                defaultThemeId: string | null;
+                offeredThemeIds: string[];
+            };
+            export type BrandThemeSettingsViewData = {
+                brandThemeId: string | null;
+                defaultThemeId: string | null;
+                offeredThemeIds: string[];
+                generation: number;
+                choiceCount: number;
+                catalogue: Konventix.Platform.Data.ThemeSummaryData[];
+            };
+            export type CatalogueThemeData = {
+                name: string;
+                tokens: Record<string, string>;
+                darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData | null;
+                fonts: Konventix.Platform.Data.ThemeFontsData | null;
+            };
+            export type CatalogueThemeRowData = {
+                id: string;
+                name: string;
+                offeredBy: number;
+                defaultFor: number;
             };
             export type ConsoleSelectionData = {
                 readonly brandId: string | null;
@@ -2324,6 +2354,9 @@ declare namespace Konventix {
                 darkTokens: Record<string, string>;
                 overrides: string[] | null;
                 darkOverrides: string[] | null;
+                shape: Record<string, any> | null;
+                fonts: Record<string, any> | null;
+                name: string | null;
             };
             export type MediaItemData = {
                 id: string;
@@ -2411,6 +2444,19 @@ declare namespace Konventix {
             export type ThemeCatalogData = {
                 groups: Konventix.Platform.Data.ThemeTokenGroupData[];
                 contrastPairs: Konventix.Platform.Data.ThemeContrastPairData[];
+                shapeDefaults: Konventix.Platform.Data.ThemeShapeData;
+                maxRadius: number;
+                maxBorderWidth: number;
+                maxShadowOffset: number;
+                borderStyles: string[];
+                shadows: string[];
+            };
+            export type ThemeChoiceData = {
+                themeId: string;
+                generation: number;
+            };
+            export type ThemeChoiceInput = {
+                themeId: string | null;
             };
             export type ThemeContrastPairData = {
                 text: string;
@@ -2420,6 +2466,77 @@ declare namespace Konventix {
                 minimumRatio: number;
                 note: string;
                 pairs: Konventix.Platform.Data.ThemeContrastPairData[];
+            };
+            export type ThemeDocumentData = {
+                format: string;
+                tokens: Record<string, string>;
+                darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData;
+                fonts: Konventix.Platform.Data.ThemeFontsData;
+            };
+            export type ThemeFontData = {
+                id: string;
+                displayName: string;
+                family: string;
+                weights: number[];
+                styles: string[];
+                url: string;
+                sizeBytes: number;
+                inUse: boolean;
+            };
+            export type ThemeFontUpdateData = {
+                displayName: string;
+                family: string;
+                weights: (number | string)[];
+                styles: string[];
+            };
+            export type ThemeFontsData = {
+                heading: string | null;
+                body: string | null;
+            };
+            export type ThemeOptionData = {
+                id: string;
+                name: string;
+                kind: string;
+                url: string | null;
+                preview: Konventix.Platform.Data.ThemePreviewData;
+            };
+            export type ThemePreviewData = {
+                accent: string;
+                onAccent: string;
+                surface: string;
+                text: string;
+                border: string;
+                radius: number;
+                shadow: string;
+                headingFamily: string | null;
+                headingFontUrl: string | null;
+            };
+            export type ThemeSelectionData = {
+                brandId: string;
+                defaultThemeId: string | null;
+                generation: number;
+                options: Konventix.Platform.Data.ThemeOptionData[];
+                choice: Konventix.Platform.Data.ThemeChoiceData | null;
+            };
+            export type ThemeShapeData = {
+                controls: Konventix.Platform.Data.ThemeShapeGroupData;
+                surfaces: Konventix.Platform.Data.ThemeShapeGroupData;
+                overlays: Konventix.Platform.Data.ThemeShapeGroupData;
+            };
+            export type ThemeShapeGroupData = {
+                radius: number;
+                borderWidth: number;
+                borderStyle: string;
+                shadow: string;
+                shadowX: number;
+                shadowY: number;
+                shadowColor: string;
+            };
+            export type ThemeSummaryData = {
+                id: string;
+                name: string;
+                kind: string;
             };
             export type ThemeTokenDefinitionData = {
                 name: string;
@@ -2438,6 +2555,10 @@ declare namespace Konventix {
                 groupLabel: string;
                 defaultLight: string;
                 defaultDark: string;
+            };
+            export type ThemeUsageData = {
+                offeredBy: number;
+                defaultFor: number;
             };
             export type UpdateBrandData = {
                 name: string;
@@ -2529,6 +2650,7 @@ declare namespace Konventix {
                 | 'platform.manage-operator'
                 | 'platform.manage-footer-links'
                 | 'platform.manage-brand-menu'
+                | 'platform.manage-theme-catalogue'
                 | 'platform.import-data'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';

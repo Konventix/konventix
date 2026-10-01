@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Konventix\Platform\Data\ThemeShapeData;
+use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\ThemeFont;
+
 /**
  * ADR-0008 (BFSG contrast validation, refuse not warn) + ADR-0029 (admin
  * host). `operatorWithThemeAdmin()` lives in tests/Helpers.php since
@@ -17,7 +21,11 @@ it('shows the theme editor with the token catalog and the brand current tokens',
         ->assertInertia(fn ($page) => $page
             ->component('admin/themes/Edit')
             ->where('brand.id', $brand->getKey())
-            ->where('tokens.accent', 'hsl(210 90% 45%)')
+            ->where('document.tokens.accent', 'hsl(210 90% 45%)')
+            ->has('document.shape.controls')
+            ->where('document.fonts.heading', null)
+            ->where('catalog.maxRadius', 24)
+            ->has('catalog.shapeDefaults')
             ->has('catalog.groups')
             ->has('catalog.contrastPairs'));
 });
@@ -39,11 +47,16 @@ it('saves valid tokens and they render on the brand host', function (): void {
         'on-accent' => '#ffffff',
     ]);
 
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+
+    // Derivation: the two overrides in TokenCatalog order, nothing else.
+    expect((string) $theme->css)
+        ->toContain("html:root{--accent:hsl(210 90% 45%);--on-accent:#ffffff}\n");
+
     $this->get('http://theme-brand.test/')
         ->assertOk()
-        ->assertSee('konventix-brand-tokens')
-        ->assertSee('--accent: hsl(210 90% 45%);', false)
-        ->assertSee('--on-accent: #ffffff;', false);
+        ->assertSee((string) $theme->stylesheetUrl(), false)
+        ->assertDontSee('konventix-brand-tokens');
 });
 
 it('rejects unknown token names', function (): void {
@@ -121,4 +134,83 @@ it('403s the editor for an authenticated admin without platform.manage-brand-the
             'tokens' => ['accent' => 'hsl(0 0% 0%)'],
         ])
         ->assertForbidden();
+});
+
+it('saves a shape from the editor and compiles it into the theme file', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $shape = ThemeShapeData::defaults()->toArray();
+    $shape['controls']['radius'] = 0;
+    $shape['controls']['shadow'] = 'hard';
+
+    $this->actingAs($admin)
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => $shape,
+            'fonts' => ['heading' => null, 'body' => null],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+
+    // Derivation: radius 0 ≠ 6, and a hard shadow with the controls'
+    // default offsets 2/2 in the `text` token, which also reaches flat
+    // controls (plan "Resolved" 22); nothing else differs.
+    expect((string) $theme->css)
+        ->toContain("html:root{--controls-radius:0px;--controls-shadow:2px 2px 0 0 var(--text);--controls-flat-shadow:2px 2px 0 0 var(--text)}\n");
+});
+
+it('refuses an out-of-range shape from the editor under its field', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+
+    $shape = ThemeShapeData::defaults()->toArray();
+    $shape['overlays']['borderWidth'] = 9;
+
+    $this->actingAs($admin)
+        ->from("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme")
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => $shape,
+            'fonts' => ['heading' => null, 'body' => null],
+        ])
+        ->assertSessionHasErrors('shape.overlays.borderWidth');
+
+    expect(Theme::query()->brandThemeOf((string) $brand->getKey())->exists())->toBeFalse();
+});
+
+it('hands the editor the font list', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+    $font = ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $this->actingAs($admin)
+        ->get("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('fonts.0.family', 'VT323')
+            ->where('fonts.0.url', $font->fileUrl()));
+});
+
+it('saves a heading font and writes its faces into the theme file', function (): void {
+    [, $admin, $brand] = operatorWithThemeAdmin();
+    $font = ThemeFont::factory()->create(['family' => 'VT323']);
+
+    $this->actingAs($admin)
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme", [
+            'tokens' => [],
+            'darkTokens' => [],
+            'shape' => ThemeShapeData::defaults()->toArray(),
+            'fonts' => ['heading' => 'VT323', 'body' => null],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $theme = Theme::query()->brandThemeOf((string) $brand->getKey())->firstOrFail();
+    $css = (string) $theme->css;
+
+    // Derivation: one file, weight 400, style normal (ThemeFontFactory);
+    // the heading font falls back to the body font.
+    expect($css)->toContain('@font-face{font-family:"VT323";font-style:normal;font-weight:400;font-display:swap;src:url("'.$font->fileUrl().'") format("woff2")}')
+        ->toContain('--heading-font:"VT323", var(--body-font)');
 });

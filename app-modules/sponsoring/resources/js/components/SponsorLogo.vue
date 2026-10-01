@@ -24,7 +24,7 @@ const props = defineProps<Props>();
         :href="props.sponsor.url"
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        class="inline-flex items-center rounded-controls-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
         <img
             :src="props.sponsor.logoUrl"
