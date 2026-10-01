@@ -77,7 +77,13 @@ export function useResetDevice(session: ResetSession) {
         }
     }
 
-    async function revokeAndReset(): Promise<void> {
+    /**
+     * Runs one reset path. Whatever happens, the dialog stops resting; it
+     * stays open only to offer local-only after an unreachable server. A
+     * failed wipe is logged: `resetDevice()` has already shown the pairing
+     * screen by then, so there is nothing left to offer.
+     */
+    async function run(work: () => Promise<ResetOutcome>): Promise<void> {
         if (busy.value) {
             return;
         }
@@ -85,35 +91,34 @@ export function useResetDevice(session: ResetSession) {
         busy.value = true;
         unreachable.value = false;
 
-        try {
-            const outcome = await revokeThenReset(
-                () => session.api.value.revokeSelf(),
-                () => session.resetDevice(),
-            );
+        let keepOpen = false;
 
-            if (outcome === 'unreachable') {
-                unreachable.value = true;
-            } else {
-                open.value = false;
-            }
+        try {
+            keepOpen = (await work()) === 'unreachable';
+        } catch (error) {
+            console.error(error);
         } finally {
+            unreachable.value = keepOpen;
+            open.value = keepOpen;
             busy.value = false;
         }
     }
 
-    async function resetLocalOnly(): Promise<void> {
-        if (busy.value) {
-            return;
-        }
+    function revokeAndReset(): Promise<void> {
+        return run(() =>
+            revokeThenReset(
+                () => session.api.value.revokeSelf(),
+                () => session.resetDevice(),
+            ),
+        );
+    }
 
-        busy.value = true;
-
-        try {
+    function resetLocalOnly(): Promise<void> {
+        return run(async () => {
             await session.resetDevice();
-            open.value = false;
-        } finally {
-            busy.value = false;
-        }
+
+            return 'reset';
+        });
     }
 
     return {

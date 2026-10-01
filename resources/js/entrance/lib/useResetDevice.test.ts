@@ -133,6 +133,27 @@ describe('useResetDevice', () => {
     });
 });
 
+describe('useResetDevice with a failing wipe', () => {
+    it.each(['revokeAndReset', 'resetLocalOnly'] as const)(
+        '%s closes the dialog and swallows the rejection',
+        async (path) => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const { session } = fakeSession(async () => undefined);
+            (session.resetDevice as ReturnType<typeof vi.fn>).mockRejectedValue(
+                new Error('idb'),
+            );
+            const reset = flow(session);
+
+            reset.openDialog();
+            await expect(reset[path]()).resolves.toBeUndefined();
+
+            expect(reset.open.value).toBe(false);
+            expect(reset.busy.value).toBe(false);
+            expect(reset.unreachable.value).toBe(false);
+        },
+    );
+});
+
 describe('EntranceApi.revokeSelf', () => {
     it('posts to the revoke endpoint with the bearer token and accepts 204', async () => {
         const fetchMock = vi.fn(

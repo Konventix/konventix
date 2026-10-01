@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 /**
  * The "Reset device" confirmation (entrance PWA, patch 0.15.1): three
@@ -75,6 +75,36 @@ function onKeydown(event: KeyboardEvent): void {
     }
 }
 
+function focusCancel(): void {
+    root.value
+        ?.querySelector<HTMLElement>('[data-test="reset-cancel"]')
+        ?.focus();
+}
+
+/** Set by the revoke button, so only it says "Revoking…" while the request runs. */
+const revoking = ref(false);
+
+watch(
+    () => props.busy,
+    (busy) => {
+        if (!busy) {
+            revoking.value = false;
+        }
+    },
+);
+
+function onRevoke(): void {
+    revoking.value = true;
+    emit('revoke');
+}
+
+// A disabled button drops focus to the body: put it back on the safe choice
+// when the buttons rest, and when the choices change after a failure.
+watch(
+    () => [props.busy, props.unreachable],
+    () => void nextTick(focusCancel),
+);
+
 onMounted(() => {
     document.addEventListener('keydown', onKeydown, true);
     previouslyFocused =
@@ -82,9 +112,7 @@ onMounted(() => {
             ? document.activeElement
             : null;
     // Cancel first: the safe choice is where focus lands.
-    root.value
-        ?.querySelector<HTMLElement>('[data-test="reset-cancel"]')
-        ?.focus();
+    focusCancel();
 });
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKeydown, true);
@@ -156,9 +184,13 @@ onBeforeUnmount(() => {
                     class="btn danger"
                     data-test="reset-revoke"
                     :disabled="busy"
-                    @click="emit('revoke')"
+                    @click="onRevoke"
                 >
-                    {{ $t('Revoke on server and reset') }}
+                    {{
+                        revoking
+                            ? $t('Revoking…')
+                            : $t('Revoke on server and reset')
+                    }}
                 </button>
                 <p class="hint">
                     {{

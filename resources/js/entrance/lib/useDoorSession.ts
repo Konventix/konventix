@@ -323,8 +323,14 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
      * this, they do not duplicate it.
      */
     let revoking: Promise<void> | null = null;
+    /** A "Reset device" is running: a late 401 must not bring the revoked notice back. */
+    let resetting = false;
 
     const handleRevoked = (rejectedToken: string): Promise<void> => {
+        if (resetting) {
+            return Promise.resolve();
+        }
+
         // Several requests are in flight at the door, so one revocation
         // produces several 401s. Only the first may wipe; a rejection of a
         // token this window has already moved off is old news and must not
@@ -391,11 +397,13 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
      */
     async function resetDevice(): Promise<void> {
         generation.bump();
+        resetting = true;
 
         try {
             await wipeEverything();
         } finally {
             resetToPairing(false);
+            resetting = false;
         }
     }
 

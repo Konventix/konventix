@@ -103,6 +103,7 @@
     "Results: :count": "Treffer: :count",
     "Revoke on server and reset": "Auf dem Server sperren und zurücksetzen",
     "Scan id already used. Try again.": "Diese Scan-ID wurde schon verwendet. Versuche es erneut.",
+    "Revoking…": "Wird gesperrt …",
     "Scans not synced yet: :count. A reset deletes them for good.": "Noch nicht synchronisierte Scans: :count. Beim Zurücksetzen gehen sie endgültig verloren.",
     "Search": "Suchen",
     "Searching…": "Suche läuft…",

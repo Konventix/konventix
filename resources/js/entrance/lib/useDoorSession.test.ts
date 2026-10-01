@@ -200,4 +200,21 @@ describe('useDoorSession resetDevice', () => {
 
         scope.stop();
     });
+
+    it('ignores a late 401 while the reset runs', async () => {
+        const wipeGate = gate();
+        const { session, scope } = pairedSession({
+            wipeAll: () => wipeGate.promise,
+            wipeIfRejectedIsCurrent: async () => true,
+        });
+
+        const pending = session.resetDevice();
+        await session.handleRevoked('tok');
+        wipeGate.open();
+        await pending;
+
+        expect(session.revokedNotice.value).toBe(false);
+
+        scope.stop();
+    });
 });
