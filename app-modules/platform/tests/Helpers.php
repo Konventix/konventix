@@ -5,12 +5,16 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\CompileThemeStylesheet;
+use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\UserThemeChoice;
 use Konventix\Platform\Modules\ModuleGate;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -220,4 +224,46 @@ function hubIsolatedRegistry(): HubRegistry
     app()->instance(HubRegistry::class, $registry);
 
     return $registry;
+}
+
+/**
+ * A catalogue theme with its stylesheet compiled (ADR-0074) — on the faked
+ * media disk the calling test set up.
+ */
+function themeCompiledCatalogue(string $name): Theme
+{
+    return app(CompileThemeStylesheet::class)->handle(Theme::factory()->create(['name' => $name]));
+}
+
+/**
+ * A brand with its brand theme and the given catalogue themes offered, all
+ * compiled (ADR-0074) — on the faked media disk the calling test set up.
+ * BrandThemeSettingsTest and ThemeChoiceTest both use it.
+ *
+ * @return array{0: Theme, 1: list<Theme>} the brand theme and the offered themes
+ */
+function themeBrandOffering(Brand $brand, string ...$catalogueNames): array
+{
+    $own = app(EnsureBrandTheme::class)->handle($brand);
+
+    $offered = array_values(array_map(
+        fn (string $name): Theme => themeCompiledCatalogue($name),
+        $catalogueNames,
+    ));
+
+    $brand->forceFill(['offered_theme_ids' => array_map(fn (Theme $theme): string => (string) $theme->getKey(), $offered)])->save();
+
+    return [$own, $offered];
+}
+
+/**
+ * A member's stored theme choice for a brand, written directly.
+ */
+function themeChoiceFor(Brand $brand, string $userId, Theme $theme, int $generation = 1): UserThemeChoice
+{
+    $choice = new UserThemeChoice(['user_id' => $userId, 'theme_id' => $theme->getKey(), 'generation' => $generation]);
+    $choice->brand_id = (string) $brand->getKey();
+    $choice->save();
+
+    return $choice;
 }

@@ -9,6 +9,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import BrandThemeSettingsDialog from '@/components/admin/theme/BrandThemeSettingsDialog.vue';
 import ThemeEditorForm from '@/components/admin/theme/ThemeEditorForm.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ const props = defineProps<{
     document: Konventix.Platform.Data.ThemeDocumentData;
     catalog: Konventix.Platform.Data.ThemeCatalogData;
     fonts: Konventix.Platform.Data.ThemeFontData[];
+    settings: Konventix.Platform.Data.BrandThemeSettingsViewData;
 }>();
 
 function fieldsOf(
@@ -102,7 +104,12 @@ function submitImport(): void {
             <div class="mt-2">
                 <AdminPageHeader
                     :title="$t(':brand — Theme', { brand: brand.name })"
-                />
+                >
+                    <BrandThemeSettingsDialog
+                        :brand="brand"
+                        :settings="settings"
+                    />
+                </AdminPageHeader>
             </div>
             <p class="mt-2 max-w-2xl text-sm text-text-muted">
                 {{

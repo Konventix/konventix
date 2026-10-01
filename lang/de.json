@@ -388,5 +388,14 @@
     "Duplicate": "Duplizieren",
     "Delete the theme :name?": "Das Design :name löschen?",
     "Back to themes": "Zurück zu den Designs",
-    "A catalogue theme: every brand can offer it, none can change it.": "Ein Katalog-Design: Jede Brand kann es anbieten, keine kann es ändern."
+    "A catalogue theme: every brand can offer it, none can change it.": "Ein Katalog-Design: Jede Brand kann es anbieten, keine kann es ändern.",
+    "Theme settings": "Design-Einstellungen",
+    "Signed-in members can choose any offered theme in their settings; everyone else sees the default.": "Angemeldete Mitglieder können in ihren Einstellungen jedes angebotene Design wählen; alle anderen sehen den Standard.",
+    "Offered themes": "Angebotene Designs",
+    "No catalogue themes yet. The operator creates them under Themes.": "Noch keine Katalog-Designs. Der Betreiber legt sie unter Designs an.",
+    "Default theme": "Standard-Design",
+    "Brand theme (:brand)": "Brand-Design (:brand)",
+    "Reset members' theme choices": "Design-Auswahl der Mitglieder zurücksetzen",
+    "Stored member choices: :count": "Gespeicherte Auswahl von Mitgliedern: :count",
+    "Reset :count stored theme choices for :brand? Every member sees the default theme until they choose again.": ":count gespeicherte Design-Auswahl für :brand zurücksetzen? Alle Mitglieder sehen das Standard-Design, bis sie neu wählen."
 }

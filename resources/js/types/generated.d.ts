@@ -2253,6 +2253,18 @@ declare namespace Konventix {
                 brand: string | null;
                 name: string | null;
             };
+            export type BrandThemeSettingsData = {
+                defaultThemeId: string | null;
+                offeredThemeIds: string[];
+            };
+            export type BrandThemeSettingsViewData = {
+                brandThemeId: string | null;
+                defaultThemeId: string | null;
+                offeredThemeIds: string[];
+                generation: number;
+                choiceCount: number;
+                catalogue: Konventix.Platform.Data.ThemeSummaryData[];
+            };
             export type CatalogueThemeData = {
                 name: string;
                 tokens: Record<string, string>;

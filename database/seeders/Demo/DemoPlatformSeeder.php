@@ -11,7 +11,9 @@ use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateBrandTheme;
+use Konventix\Platform\Actions\UpdateBrandThemeSettings;
 use Konventix\Platform\Data\BrandThemeData;
+use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Enums\FooterLinkKind;
 use Konventix\Platform\Models\AdminFavorite;
@@ -67,20 +69,33 @@ final class DemoPlatformSeeder
         private readonly ModuleGate $gate,
         private readonly MaterializeDefaultRoles $materialize,
         private readonly CreateCatalogueTheme $createCatalogueTheme,
+        private readonly UpdateBrandThemeSettings $updateThemeSettings,
     ) {}
 
     /**
      * The theme catalogue's demo (#313): "Retro 90s" — beige surfaces, a
-     * navy accent, square corners, 2px borders and hard shadows. Operator
-     * wide, so once per seed, idempotent by name.
+     * navy accent, square corners, 2px borders and hard shadows — offered on
+     * the LAN brand, so the catalogue, the brand's theme settings and a
+     * member's choice in /settings/appearance all have something to show.
+     * Operator-wide, so once per seed; idempotent by name and by offer.
      *
      * @param  Collection<int, Brand>  $brands
      */
     public function seedThemeCatalogue(Collection $brands): void
     {
-        if (Theme::query()->catalogue()->where('name', 'Retro 90s')->doesntExist()) {
-            $this->createCatalogueTheme->handle(self::retroNineties(), null);
+        $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->first()
+            ?? $this->createCatalogueTheme->handle(self::retroNineties(), null);
+
+        $lan = $brands->firstWhere('slug', 'sxlan');
+
+        if (! $lan instanceof Brand || in_array((string) $retro->getKey(), $lan->offeredThemeIds(), true)) {
+            return;
         }
+
+        $this->updateThemeSettings->handle($lan, new BrandThemeSettingsData(
+            defaultThemeId: null,
+            offeredThemeIds: [...$lan->offeredThemeIds(), (string) $retro->getKey()],
+        ));
     }
 
     private static function retroNineties(): CatalogueThemeData

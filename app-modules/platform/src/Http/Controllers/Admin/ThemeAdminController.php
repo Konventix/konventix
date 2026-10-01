@@ -13,6 +13,7 @@ use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandSummaryData;
 use Konventix\Platform\Data\BrandThemeData;
+use Konventix\Platform\Data\BrandThemeSettingsViewData;
 use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeCatalogData;
 use Konventix\Platform\Data\ThemeDocumentData;
@@ -46,6 +47,7 @@ class ThemeAdminController
                 ?? ThemeDocumentData::ofLegacyColumns($brand->themeTokens(), $brand->darkThemeTokens()),
             'catalog' => ThemeCatalogData::fromCatalog(),
             'fonts' => ThemeFontData::library($usage),
+            'settings' => BrandThemeSettingsViewData::ofBrand($brand),
         ]);
     }
 

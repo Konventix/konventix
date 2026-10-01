@@ -329,5 +329,9 @@
     "Theme created.": "Design angelegt.",
     "Theme duplicated.": "Design dupliziert.",
     "Theme deleted.": "Design gelöscht.",
-    "Imported theme": "Importiertes Design"
+    "Imported theme": "Importiertes Design",
+    "Only catalogue themes can be offered.": "Anbieten lassen sich nur Katalog-Designs.",
+    "The default theme has to be the brand theme or one of the offered themes.": "Das Standard-Design muss das Brand-Design oder eines der angebotenen Designs sein.",
+    "Theme settings saved.": "Design-Einstellungen gespeichert.",
+    "Theme choices reset: :count.": "Design-Auswahl zurückgesetzt: :count."
 }

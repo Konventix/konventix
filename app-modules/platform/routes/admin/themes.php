@@ -14,9 +14,12 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Platform\Http\Controllers\Admin\BrandThemeSettingsController;
 use Konventix\Platform\Http\Controllers\Admin\ThemeAdminController;
 
 Route::get('/brands/{brand}/theme', [ThemeAdminController::class, 'edit'])->name('admin.brands.theme.edit');
 Route::put('/brands/{brand}/theme', [ThemeAdminController::class, 'update'])->name('admin.brands.theme.update');
 Route::get('/brands/{brand}/theme/export', [ThemeAdminController::class, 'export'])->name('admin.brands.theme.export');
 Route::post('/brands/{brand}/theme/import', [ThemeAdminController::class, 'import'])->name('admin.brands.theme.import');
+Route::put('/brands/{brand}/theme/settings', [BrandThemeSettingsController::class, 'update'])->name('admin.brands.theme.settings.update');
+Route::post('/brands/{brand}/theme/reset-choices', [BrandThemeSettingsController::class, 'resetChoices'])->name('admin.brands.theme.reset-choices');

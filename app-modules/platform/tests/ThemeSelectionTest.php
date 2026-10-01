@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
@@ -19,16 +18,11 @@ beforeEach(function (): void {
     Storage::fake('media');
 });
 
-function themeSelectionCatalogue(string $name): Theme
-{
-    return app(CompileThemeStylesheet::class)->handle(Theme::factory()->create(['name' => $name]));
-}
-
 it('offers the brand theme first, then the offered catalogue themes in the brand order', function (): void {
     $brand = Brand::factory()->create();
     $own = app(EnsureBrandTheme::class)->handle($brand);
-    $retro = themeSelectionCatalogue('Retro 90s');
-    $pixel = themeSelectionCatalogue('Pixelart');
+    $retro = themeCompiledCatalogue('Retro 90s');
+    $pixel = themeCompiledCatalogue('Pixelart');
     $brand->forceFill(['offered_theme_ids' => [$pixel->getKey(), $retro->getKey()], 'theme_generation' => 3])->save();
 
     $selection = app(ThemeSelectionResolver::class)->forBrand($brand, null);
@@ -44,7 +38,7 @@ it('offers the brand theme first, then the offered catalogue themes in the brand
 it('falls back to the brand theme when the stored default is not selectable', function (): void {
     $brand = Brand::factory()->create();
     $own = app(EnsureBrandTheme::class)->handle($brand);
-    $notOffered = themeSelectionCatalogue('Halloween');
+    $notOffered = themeCompiledCatalogue('Halloween');
     $brand->forceFill(['default_theme_id' => $notOffered->getKey()])->save();
 
     expect(app(ThemeSelectionResolver::class)->forBrand($brand, null)->defaultThemeId)->toBe($own->getKey());
