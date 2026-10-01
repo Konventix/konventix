@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -57,6 +58,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Order matters: the correlation ID first, so the metrics middleware
         // and everything after it log under it (ADR-0056, ADR-0059).
         $middleware->prepend([AssignCorrelationId::class, RecordHttpMetrics::class]);
+
+        // The API host serves /v1 only (ADR-0073); global so /up, webhooks
+        // and unmatched paths 404 there too.
+        $middleware->append(RestrictApiHost::class);
 
         // Security headers on every PHP response, for the same reason the
         // correlation ID is global (#251): the surfaces that need them most —

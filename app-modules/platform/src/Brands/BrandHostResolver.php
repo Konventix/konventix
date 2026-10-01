@@ -25,6 +25,11 @@ final class BrandHostResolver
         return Operator::query()->where('api_host', $host)->first();
     }
 
+    public function isApiHost(string $host): bool
+    {
+        return Operator::query()->where('api_host', $host)->exists();
+    }
+
     public function brandForHost(string $host): ?Brand
     {
         return Brand::query()

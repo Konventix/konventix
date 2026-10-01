@@ -38,8 +38,6 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
 
     public function boot(): void
     {
-        // Registered before parent::boot(): that mounts routes/api/v1, which
-        // names this group.
         Route::middlewareGroup('api-v1', [
             NoStoreResponses::class,
             ResolveApiHost::class,

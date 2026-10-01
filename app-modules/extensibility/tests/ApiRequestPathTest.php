@@ -40,6 +40,25 @@ it('serves no web page on the API host', function (): void {
     $this->get('https://api.api.test/login')->assertNotFound();
 });
 
+it('serves nothing but /v1 on the API host, and still serves it elsewhere', function (): void {
+    apiTokenFor(['platform.view-brands']);
+
+    $this->get('https://api.api.test/up')->assertNotFound();
+    $this->get('https://api.api.test/health-json')->assertNotFound();
+    $this->get('https://api.api.test/api/entrance/signing-keys')->assertNotFound();
+    $this->postJson('https://api.api.test/api/commerce/webhooks/stripe')->assertNotFound();
+
+    $this->get('https://admin.api.test/up')->assertOk();
+    $this->get('http://localhost/up')->assertOk();
+});
+
+it('answers a bad token 401 even when the API is switched off', function (): void {
+    [$operator] = apiTokenFor(['platform.view-brands']);
+    $operator->forceFill(['api_enabled' => false])->save();
+
+    $this->getJson(apiUrl('me'), apiHeaders('kvx_'.str_repeat('a', 48)))->assertStatus(401);
+});
+
 it('refuses with 403 when the operator switched the API off', function (): void {
     [$operator, , $secret] = apiTokenFor(['platform.view-brands']);
     $operator->forceFill(['api_enabled' => false])->save();
@@ -73,4 +92,14 @@ it('writes last_used_at at most once a minute', function (): void {
     $this->getJson(apiUrl('me'), apiHeaders($secret));
 
     expect($token->fresh()->last_used_at->toDateTimeString())->toBe('2026-10-01 12:00:00');
+});
+
+it('writes last_used_at again after more than a minute', function (): void {
+    [, $token, $secret] = apiTokenFor(['platform.view-brands']);
+    $this->travelTo('2026-10-01 12:00:00');
+    $this->getJson(apiUrl('me'), apiHeaders($secret));
+    $this->travelTo('2026-10-01 12:01:01');
+    $this->getJson(apiUrl('me'), apiHeaders($secret));
+
+    expect($token->fresh()->last_used_at->toDateTimeString())->toBe('2026-10-01 12:01:01');
 });
