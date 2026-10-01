@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Database\Seeders\Demo\DemoPlatformSeeder;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
@@ -29,6 +30,11 @@ use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Actions\CreateCatalogueTheme;
+use Konventix\Platform\Actions\UpdateBrandThemeSettings;
+use Konventix\Platform\Actions\UpdateCatalogueTheme;
+use Konventix\Platform\Data\BrandThemeSettingsData;
+use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
@@ -36,7 +42,10 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Theming\ContrastRatio;
+use Konventix\Platform\Theming\TokenCatalog;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registrant;
@@ -383,4 +392,65 @@ it('seeds content, compliance paperwork and messaging history', function () {
         ->and(InboxNotification::withoutBrandScope()->where('brand_id', $brand->getKey())->count())
         ->toBeGreaterThanOrEqual(6)
         ->and(Suppression::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(2);
+});
+
+/**
+ * #313: "Retro 90s" renders as one palette in both schemes. Its light
+ * overrides win in dark mode (`html:root` beats `.dark`, Resolved 9), so the
+ * effective dark map is dark defaults, then light tokens, then dark tokens.
+ */
+it('seeds a Retro 90s whose effective palettes pass every contrast pair', function () {
+    $document = DemoPlatformSeeder::retroNineties()->toDocument();
+
+    $light = $document->tokens + TokenCatalog::lightDefaults();
+    $dark = $document->darkTokens + $document->tokens + TokenCatalog::darkDefaults();
+
+    foreach (['light' => $light, 'dark' => $dark] as $mode => $map) {
+        foreach (TokenCatalog::contrastPairs() as $pair) {
+            expect(ContrastRatio::ratio($map[$pair['text']], $map[$pair['surface']]))
+                ->toBeGreaterThanOrEqual(TokenCatalog::MIN_CONTRAST_RATIO, "{$mode}: {$pair['text']} on {$pair['surface']}");
+        }
+    }
+
+    // The tokens a light-only theme leaves alone must not fall back to dark defaults.
+    expect($dark['ring'])->toBe(TokenCatalog::lightDefaults()['ring'])
+        ->and($dark['danger'])->toBe(TokenCatalog::lightDefaults()['danger'])
+        ->and($dark['surface'])->toBe($light['surface']);
+});
+
+it('seeds the theme catalogue idempotently, repairs a stale Retro and keeps the default', function () {
+    Storage::fake('media');
+
+    $brand = Brand::factory()->create(['slug' => 'sxlan']);
+    $own = app(CreateCatalogueTheme::class)->handle(CatalogueThemeData::validateAndCreate([
+        'name' => 'Pixelart',
+        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
+        'darkTokens' => [],
+    ]), null);
+    app(UpdateBrandThemeSettings::class)->handle($brand, new BrandThemeSettingsData(
+        defaultThemeId: (string) $own->getKey(),
+        offeredThemeIds: [(string) $own->getKey()],
+    ));
+
+    $seeder = app(DemoPlatformSeeder::class);
+    $seeder->seedThemeCatalogue(collect([$brand->fresh()]));
+
+    // A stale row, as dev has it from before the palette fix.
+    $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->sole();
+    app(UpdateCatalogueTheme::class)->handle($retro, CatalogueThemeData::validateAndCreate([
+        'name' => 'Retro 90s',
+        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
+        'darkTokens' => [],
+    ]));
+
+    $seeder->seedThemeCatalogue(collect([$brand->fresh()]));
+
+    $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->sole();
+    $fresh = $brand->fresh();
+
+    expect(Theme::query()->catalogue()->where('name', 'Retro 90s')->count())->toBe(1)
+        ->and($retro->document->toArray())->toBe(DemoPlatformSeeder::retroNineties()->toDocument()->toArray())
+        // Offered once, appended after the existing offer.
+        ->and($fresh->offeredThemeIds())->toBe([(string) $own->getKey(), (string) $retro->getKey()])
+        ->and($fresh->default_theme_id)->toBe((string) $own->getKey());
 });

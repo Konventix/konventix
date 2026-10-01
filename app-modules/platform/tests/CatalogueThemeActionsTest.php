@@ -114,6 +114,33 @@ it('caps a duplicate name at 80 characters', function (): void {
     $theme = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput(str_repeat('n', 80)), null);
 
     expect(mb_strlen(app(DuplicateTheme::class)->handle($theme, null)->name))->toBe(80);
+
+    // Derivation: "Copy of " is 8 characters, so a 71-character name plus a
+    // space and one more letter puts the space at position 80 once cut.
+    $spaced = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput(str_repeat('n', 71).' x'), null);
+
+    expect(app(DuplicateTheme::class)->handle($spaced, null)->name)->toBe('Copy of '.str_repeat('n', 71));
+});
+
+it('round-trips a catalogue theme with shape and dark tokens through export and import', function (): void {
+    $hard = ['radius' => 0, 'borderWidth' => 2, 'borderStyle' => 'solid', 'shadow' => 'hard', 'shadowX' => 2, 'shadowY' => 2, 'shadowColor' => 'text'];
+    $original = app(CreateCatalogueTheme::class)->handle(CatalogueThemeData::validateAndCreate([
+        'name' => 'Round trip',
+        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
+        'darkTokens' => ['accent' => 'hsl(240 100% 75%)', 'on-accent' => 'hsl(0 0% 5%)'],
+        'shape' => ['controls' => $hard, 'surfaces' => $hard, 'overlays' => $hard],
+        'fonts' => ['heading' => null, 'body' => null],
+    ]), null);
+
+    $file = json_decode(app(ExportTheme::class)->handle($original), true, 512, JSON_THROW_ON_ERROR);
+    $data = ImportBrandThemeData::validateAndCreate($file)->toCatalogueThemeData('fallback.json');
+    $copy = app(CreateCatalogueTheme::class)->handle($data, null);
+
+    expect($copy->getKey())->not->toBe($original->getKey())
+        ->and($copy->name)->toBe('Round trip')
+        ->and($copy->document->toArray())->toBe($original->document->toArray())
+        ->and($copy->document->darkTokens)->not->toBe([])
+        ->and($copy->document->shape->controls->shadow)->toBe('hard');
 });
 
 it('counts brands that offer or default to a theme, and lists rows with those counts', function (): void {

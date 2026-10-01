@@ -12,6 +12,7 @@ use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandThemeSettings;
+use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Data\CatalogueThemeData;
@@ -24,6 +25,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Theming\TokenCatalog;
 
 /**
  * Everything the Platform kernel itself owns for a demo brand: design
@@ -70,6 +72,7 @@ final class DemoPlatformSeeder
         private readonly MaterializeDefaultRoles $materialize,
         private readonly CreateCatalogueTheme $createCatalogueTheme,
         private readonly UpdateBrandThemeSettings $updateThemeSettings,
+        private readonly UpdateCatalogueTheme $updateCatalogueTheme,
     ) {}
 
     /**
@@ -83,8 +86,15 @@ final class DemoPlatformSeeder
      */
     public function seedThemeCatalogue(Collection $brands): void
     {
-        $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->first()
-            ?? $this->createCatalogueTheme->handle(self::retroNineties(), null);
+        $data = self::retroNineties();
+        $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->first();
+
+        if ($retro === null) {
+            $retro = $this->createCatalogueTheme->handle($data, null);
+        } elseif ($retro->document->toArray() !== $data->toDocument()->toArray()) {
+            // A dev database seeded before the palette was fixed gets the fix.
+            $retro = $this->updateCatalogueTheme->handle($retro, $data);
+        }
 
         $lan = $brands->firstWhere('slug', 'sxlan');
 
@@ -104,7 +114,7 @@ final class DemoPlatformSeeder
         ));
     }
 
-    private static function retroNineties(): CatalogueThemeData
+    public static function retroNineties(): CatalogueThemeData
     {
         $hard = static fn (int $offset): array => [
             'radius' => 0,
@@ -118,19 +128,33 @@ final class DemoPlatformSeeder
 
         // Contrast, derived by hand: text 8% on the beige surface ≈ 13.7:1,
         // text-muted 28% on it ≈ 6.9:1, white on the navy accent ≈ 16:1.
+        $tokens = [
+            'surface' => 'hsl(40 22% 86%)',
+            'surface-raised' => 'hsl(40 22% 90%)',
+            'surface-muted' => 'hsl(40 18% 80%)',
+            'text' => 'hsl(0 0% 8%)',
+            'text-muted' => 'hsl(0 0% 28%)',
+            'accent' => 'hsl(240 100% 25%)',
+            'on-accent' => 'hsl(0 0% 100%)',
+            'border' => 'hsl(0 0% 45%)',
+        ];
+
+        // Retro is light in both schemes: its light overrides win in dark mode
+        // too (`html:root` beats `.dark`), so every token it leaves alone
+        // would otherwise fall back to its dark default on beige (focus ring,
+        // danger text). The dark tokens repeat the eight values and pin the
+        // rest to their light defaults, which pass the contrast pairs.
+        $light = TokenCatalog::lightDefaults();
+        $darkTokens = $tokens + array_intersect_key($light, array_flip([
+            'ring', 'input', 'danger', 'danger-contrast', 'danger-surface',
+            'success', 'success-contrast', 'warning', 'warning-contrast',
+            'surface-inverted', 'text-inverted',
+        ]));
+
         return CatalogueThemeData::from([
             'name' => 'Retro 90s',
-            'tokens' => [
-                'surface' => 'hsl(40 22% 86%)',
-                'surface-raised' => 'hsl(40 22% 90%)',
-                'surface-muted' => 'hsl(40 18% 80%)',
-                'text' => 'hsl(0 0% 8%)',
-                'text-muted' => 'hsl(0 0% 28%)',
-                'accent' => 'hsl(240 100% 25%)',
-                'on-accent' => 'hsl(0 0% 100%)',
-                'border' => 'hsl(0 0% 45%)',
-            ],
-            'darkTokens' => [],
+            'tokens' => $tokens,
+            'darkTokens' => $darkTokens,
             'shape' => ['controls' => $hard(2), 'surfaces' => $hard(3), 'overlays' => $hard(4)],
             'fonts' => ['heading' => null, 'body' => null],
         ]);
