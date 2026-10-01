@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import themePicks from './__fixtures__/themePicks.json';
 import {
     applyThemeStylesheet,
     bootThemeFromHead,
@@ -12,8 +13,9 @@ import {
 import pickerSource from './themePicker.js?raw';
 
 /**
- * D-THM-08: the head script picks one stylesheet before first paint and
- * falls back to the brand default on a load error (Review Focus 1, 2).
+ * D-THM-08: the server renders the picked stylesheet link (final review I2)
+ * and the head script falls back to the brand default on a load error
+ * (Review Focus 1, 2), then follows later changes.
  * Node only — the DOM wrapper runs against the small fake below, which
  * implements exactly the calls the wrapper makes.
  */
@@ -22,14 +24,49 @@ type FakeLink = {
     rel: string;
     attributes: Record<string, string>;
     removed: boolean;
+    sheet?: object | null;
     onerror: null | (() => void);
     setAttribute(name: string, value: string): void;
     getAttribute(name: string): string | null;
     remove(): void;
 };
 
-function fakeDocument(selectionJson?: string) {
-    const appended: FakeLink[] = [];
+function fakeLink(): FakeLink {
+    return {
+        id: '',
+        rel: '',
+        attributes: {},
+        removed: false,
+        onerror: null,
+        setAttribute(name: string, value: string) {
+            this.attributes[name] = value;
+        },
+        getAttribute(name: string) {
+            return this.attributes[name] ?? null;
+        },
+        remove() {
+            this.removed = true;
+        },
+    };
+}
+
+/**
+ * The link the server rendered: parser-created, so a script after it runs
+ * only once the file has loaded (it has a sheet) or failed (it has none).
+ */
+function serverLink(href: string, loaded: boolean): FakeLink {
+    const link = fakeLink();
+
+    link.id = THEME_LINK_ID;
+    link.rel = 'stylesheet';
+    link.setAttribute('href', href);
+    link.sheet = loaded ? {} : null;
+
+    return link;
+}
+
+function fakeDocument(selectionJson?: string, rendered?: FakeLink) {
+    const appended: FakeLink[] = rendered ? [rendered] : [];
 
     const root: Record<string, string> = {};
     const doc = {
@@ -60,22 +97,7 @@ function fakeDocument(selectionJson?: string) {
             );
         },
         createElement(): FakeLink {
-            return {
-                id: '',
-                rel: '',
-                attributes: {},
-                removed: false,
-                onerror: null,
-                setAttribute(name: string, value: string) {
-                    this.attributes[name] = value;
-                },
-                getAttribute(name: string) {
-                    return this.attributes[name] ?? null;
-                },
-                remove() {
-                    this.removed = true;
-                },
-            };
+            return fakeLink();
         },
     };
 
@@ -106,6 +128,12 @@ function selection(overrides: Record<string, unknown> = {}) {
 }
 
 describe('pickThemeStylesheet', () => {
+    // The same cases pin ThemeHeadScript::pickedStylesheetUrl() in PHP
+    // (ThemeHeadScriptTest), so the server's link and this pick agree.
+    it.each(themePicks)('$case', ({ selection: cases, url }) => {
+        expect(pickThemeStylesheet(cases).url).toBe(url);
+    });
+
     it('picks the default when there is no stored choice', () => {
         expect(pickThemeStylesheet(selection())).toEqual({
             themeId: 'theme-brand',
@@ -169,7 +197,7 @@ describe('pickThemeStylesheet', () => {
 });
 
 describe('applyThemeStylesheet', () => {
-    it('inserts exactly one render-blocking stylesheet link and moves it on the next pick', () => {
+    it('inserts exactly one stylesheet link and moves it on the next pick', () => {
         const { doc, live } = fakeDocument();
 
         applyThemeStylesheet(doc, pickThemeStylesheet(selection()));
@@ -185,7 +213,6 @@ describe('applyThemeStylesheet', () => {
         expect(live()).toHaveLength(1);
         expect(live()[0].id).toBe(THEME_LINK_ID);
         expect(live()[0].rel).toBe('stylesheet');
-        expect(live()[0].getAttribute('blocking')).toBe('render');
         expect(live()[0].getAttribute('href')).toBe(retro.url);
     });
 
@@ -287,7 +314,49 @@ describe('a URL that failed stays failed', () => {
 });
 
 describe('bootThemeFromHead', () => {
-    it('applies the selection the page carries', () => {
+    it('keeps the link the server rendered and watches it for a load error', () => {
+        const rendered = serverLink(brandTheme.url, true);
+        const { doc, live } = fakeDocument(
+            JSON.stringify(selection()),
+            rendered,
+        );
+
+        bootThemeFromHead(doc);
+
+        expect(live()).toEqual([rendered]);
+        expect(rendered.getAttribute('href')).toBe(brandTheme.url);
+
+        rendered.onerror?.();
+
+        expect(live()).toHaveLength(0);
+    });
+
+    it('falls back at once when the chosen file failed before the script ran', () => {
+        const chosen = selection({
+            choice: { themeId: 'theme-retro', generation: 2 },
+        });
+        const rendered = serverLink(retro.url, false);
+        const { doc, live } = fakeDocument(JSON.stringify(chosen), rendered);
+
+        bootThemeFromHead(doc);
+
+        expect(live()).toEqual([rendered]);
+        expect(rendered.getAttribute('href')).toBe(brandTheme.url);
+        expect(failedThemeUrls(doc)).toEqual([retro.url]);
+    });
+
+    it('removes the link when the default failed before the script ran', () => {
+        const { doc, live } = fakeDocument(
+            JSON.stringify(selection()),
+            serverLink(brandTheme.url, false),
+        );
+
+        bootThemeFromHead(doc);
+
+        expect(live()).toHaveLength(0);
+    });
+
+    it('inserts the picked link when the page carries none', () => {
         const { doc, live } = fakeDocument(JSON.stringify(selection()));
 
         bootThemeFromHead(doc);
@@ -311,5 +380,6 @@ describe('the head copy', () => {
     it('imports nothing and cannot close the script element it is inlined into', () => {
         expect(pickerSource).not.toMatch(/^\s*import\s/m);
         expect(pickerSource.toLowerCase()).not.toContain('</script');
+        expect(pickerSource).not.toContain('<!--');
     });
 });

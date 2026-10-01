@@ -27,6 +27,7 @@ it('serves the shell with no brand or server state baked in', function (): void 
     $response = $this->get('/entrance')->assertOk();
 
     expect($response->getContent())->not->toContain('konventix-theme-selection')
+        ->and($response->getContent())->not->toContain('id="konventix-theme"')
         ->and($response->getContent())->toContain('/entrance.webmanifest');
 });
 

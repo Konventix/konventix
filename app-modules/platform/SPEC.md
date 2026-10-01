@@ -37,8 +37,10 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   immutable from `/theme-assets/…`, the operator's theme catalogue and font
   list, each brand's brand theme and theme settings (default, offered
   themes, generation), members' per-brand choices
-  (`user_theme_choices`), and the head loader that picks one stylesheet per
-  page (`resources/js/lib/themePicker.js`, `Theming\ThemeHeadScript`).
+  (`user_theme_choices`), and the head loader: the server links the one
+  stylesheet a page starts with, a small inline script falls back on a load
+  error and follows later changes (`resources/js/lib/themePicker.js`,
+  `Theming\ThemeHeadScript`).
   Components consume tokens and never reach past them to a palette value or
   a raw shape utility.
 - **Plugin registry.** Module discovery, the base `ModuleServiceProvider` every

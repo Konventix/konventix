@@ -7,9 +7,11 @@ use Konventix\Platform\Actions\EnsureBrandTheme;
 
 /*
  * A brand's theme travels the real path (ADR-0074): brand row → brand theme
- * → compiled file → `themeSelection` → the root template's head, where an
- * inline script inserts one stylesheet link. The pre-v3 inline token block
- * (`konventix-brand-tokens`, ADR-0008) is gone.
+ * → compiled file → `themeSelection` → the root template's head, where the
+ * server renders the picked stylesheet link (parser-created, so it blocks
+ * the first paint in every browser) and an inline script watches it for a
+ * load error. The pre-v3 inline token block (`konventix-brand-tokens`,
+ * ADR-0008) is gone.
  */
 beforeEach(function (): void {
     Storage::fake('media');
@@ -21,6 +23,7 @@ test('a brand without a theme renders neither a theme loader nor a token block',
     $this->get(route('home'))
         ->assertOk()
         ->assertDontSee('konventix-theme-selection')
+        ->assertDontSee('id="konventix-theme"', escape: false)
         ->assertDontSee('konventix-brand-tokens');
 });
 
@@ -31,12 +34,18 @@ test('the brand theme is loaded as a stylesheet file chosen in the head', functi
 
     $html = (string) $this->get(route('home'))->assertOk()->getContent();
 
+    $link = '<link rel="stylesheet" id="konventix-theme" href="'.$theme->stylesheetUrl().'">';
+
     expect($html)->toContain('<script type="application/json" id="konventix-theme-selection">')
         ->toContain('"url":"'.$theme->stylesheetUrl().'"')
+        ->toContain($link)
         ->toContain('bootThemeFromHead(document);')
-        ->toContain('<noscript><link rel="stylesheet" href="'.$theme->stylesheetUrl().'"></noscript>')
+        ->not->toContain('<noscript>')
         ->not->toContain('konventix-brand-tokens')
-        ->not->toContain('export function');
+        ->not->toContain('export function')
+        // Exactly one theme link, and the script that watches it runs after it.
+        ->and(substr_count($html, 'id="konventix-theme"'))->toBe(1)
+        ->and(strpos($html, $link))->toBeLessThan(strpos($html, 'bootThemeFromHead(document);'));
 });
 
 test('a theme name cannot close the script element it is rendered into', function () {

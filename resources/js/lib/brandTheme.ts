@@ -34,8 +34,8 @@ export function applyThemeSelection(selection: Selection | null): void {
 }
 
 /**
- * Keeps the theme stylesheet in step with the page after the head script
- * chose it once (ADR-0074, D-THM-08): a member who picks another theme in
+ * Keeps the theme stylesheet in step with the page after the server
+ * rendered the first one (ADR-0074, D-THM-08): a member who picks another theme in
  * settings, signs in or signs out sees the result without a reload.
  *
  * It listens to `success`, which a visit fires (a prefetch cache hit

@@ -49,9 +49,14 @@ CSS file; the browser loads exactly one such file per page.**
    immutable`. A stale hash is a 404, never other bytes.
 4. **The browser chooses.** A brand page carries a small JSON — the
    selectable themes, the default, the brand's generation and, for a
-   signed-in member, the stored choice — and an inline script inserts one
-   `<link rel="stylesheet">` before first paint, falling back to the default
-   on a load error. Light/dark stays the separate `.dark` switch; every file
+   signed-in member, the stored choice. The server renders the picked file
+   as one parser-created `<link rel="stylesheet">`, which blocks the first
+   paint in every browser (a script-inserted link would need
+   `blocking="render"`, which not every browser supports); a PHP mirror of
+   the script's pick and a shared case list keep both sides identical. An
+   inline script right after the link falls back to the default on a load
+   error — also one that happened before it ran — and moves the link when a
+   member's choice changes without a reload. Light/dark stays the separate `.dark` switch; every file
    covers both schemes. Guests see the brand default.
 5. **Components read group tokens.** The shared primitives and every page
    and component a brand page draws take radius, border and shadow from

@@ -97,8 +97,8 @@ it('saves a dark map alongside the light one and compiles both', function (): vo
 
 it('loads the theme after the application stylesheet, and wins the cascade by specificity anyway', function (): void {
     // The bug this pinned (0.8.1): a brand block above @vite lost to
-    // app.css's equally specific `:root`. The loader still comes after the
-    // stylesheet, and the file's `html:root` selectors (specificity 0,1,1)
+    // app.css's equally specific `:root`. The theme link still comes after
+    // the stylesheet, and the file's `html:root` selectors (specificity 0,1,1)
     // beat app.css's `:root` and `.dark` (0,1,0) wherever Vite puts its
     // styles (plan "Resolved" 9).
     [$admin, $brand] = operatorWithDarkThemeAdmin();
@@ -110,18 +110,24 @@ it('loads the theme after the application stylesheet, and wins the cascade by sp
         ])
         ->assertRedirect();
 
-    // The theme's own `<noscript>` fallback link comes after the loader by
-    // design; the assertion is about the application stylesheet.
-    $html = (string) preg_replace('/<noscript>.*?<\/noscript>/s', '', (string) $this->get('http://dark-brand.test/')->assertOk()->getContent());
+    $html = (string) $this->get('http://dark-brand.test/')->assertOk()->getContent();
 
     preg_match_all('/<link[^>]+rel="stylesheet"[^>]*>/i', $html, $matches, PREG_OFFSET_CAPTURE);
-    $stylesheet = $matches[0] === [] ? false : (int) end($matches[0])[1];
-    $loader = strpos($html, 'id="konventix-theme-selection"');
+    $application = array_values(array_filter($matches[0], fn (array $match): bool => ! str_contains($match[0], 'id="konventix-theme"')));
+    $stylesheet = $application === [] ? false : (int) end($application)[1];
+    $theme = strpos($html, '<link rel="stylesheet" id="konventix-theme"');
 
     expect($stylesheet)->not->toBeFalse('the page has to load the application stylesheet')
-        ->and($loader)->not->toBeFalse('the theme loader has to be rendered')
-        ->and($loader)->toBeGreaterThan($stylesheet)
+        ->and($theme)->not->toBeFalse('the theme link has to be rendered')
+        ->and($theme)->toBeGreaterThan($stylesheet)
         ->and(brandThemeFileOf($brand))->toContain(ThemeStylesheet::LIGHT_SELECTOR.'{');
+
+    // The console keeps its fixed look (D-THM-10): no theme link, no loader.
+    $this->actingAs($admin)
+        ->get("http://admin.darktheme.test/admin/brands/{$brand->getKey()}/theme")
+        ->assertOk()
+        ->assertDontSee('id="konventix-theme"', escape: false)
+        ->assertDontSee('konventix-theme-selection');
 });
 
 it('leaves the dark map empty when a brand only themes the light one', function (): void {

@@ -1,9 +1,12 @@
 /**
  * Picks and loads the one theme stylesheet a brand page wears (ADR-0074,
- * D-THM-08). Plain JavaScript without imports on purpose: the root
+ * D-THM-08). The server renders the first pick as a parser-created link
+ * (`ThemeHeadScript::pickedStylesheetUrl()` mirrors `pickThemeStylesheet()`;
+ * both read `__fixtures__/themePicks.json`), which blocks the first paint in
+ * every browser. Plain JavaScript without imports on purpose: the root
  * template inlines this file verbatim — `export` keywords removed, wrapped
- * in a function — as a classic script in the page head, so the stylesheet
- * is chosen before first paint (`Theming\ThemeHeadScript`). The app bundle
+ * in a function — as a classic script right after that link, where it adds
+ * the load-error fallback (`Theming\ThemeHeadScript`). The app bundle
  * imports the same functions to follow a changed choice without a reload
  * (`brandTheme.ts`). Keep it free of imports, of syntax a browser of the
  * last two years cannot parse, and of the character sequence that closes a
@@ -143,11 +146,11 @@ export function pickThemeStylesheet(selection) {
 }
 
 /**
- * Keeps exactly one theme stylesheet link in the head. `blocking="render"`
- * makes the script-inserted link block the first paint like a parser
- * inserted one. A load error moves the link to the default once; a second
- * error — or an error of the default itself — removes it, which leaves the
- * platform look of app.css (Review Focus 1).
+ * Keeps exactly one theme stylesheet link in the head: the one the server
+ * rendered, or a new one when the page started without. A load error moves
+ * the link to the default once; a second error — or an error of the default
+ * itself — removes it, which leaves the platform look of app.css (Review
+ * Focus 1).
  *
  * @param {any} doc
  * @param {ThemePick} requested
@@ -168,7 +171,6 @@ export function applyThemeStylesheet(doc, requested) {
         link = doc.createElement('link');
         link.id = THEME_LINK_ID;
         link.rel = 'stylesheet';
-        link.setAttribute('blocking', 'render');
         doc.head.appendChild(link);
     }
 
@@ -196,7 +198,12 @@ export function applyThemeStylesheet(doc, requested) {
 
 /**
  * The head script's entry point: the selection JSON the server rendered
- * next to it, applied once.
+ * next to it, applied once to the link the server rendered before it.
+ *
+ * A parser-inserted script waits for the stylesheets above it, so by now
+ * that link has loaded (it has a `sheet`) or failed — and its error event
+ * fired before any handler existed. A link without a sheet whose href the
+ * pick left alone therefore failed: it gets the fallback at once.
  *
  * @param {any} doc
  */
@@ -219,5 +226,18 @@ export function bootThemeFromHead(doc) {
         return;
     }
 
+    const rendered = doc.getElementById(THEME_LINK_ID);
+    const renderedHref = rendered ? rendered.getAttribute('href') : null;
+
     applyThemeStylesheet(doc, pickThemeStylesheet(selection));
+
+    if (
+        rendered &&
+        doc.getElementById(THEME_LINK_ID) === rendered &&
+        rendered.getAttribute('href') === renderedHref &&
+        !rendered.sheet &&
+        typeof rendered.onerror === 'function'
+    ) {
+        rendered.onerror();
+    }
 }

@@ -937,7 +937,11 @@ catalogue theme — and fonts under `theme-fonts/{fontId}/{hash}.woff2` on
 `Cache-Control: public, max-age=31536000, immutable`, even when the disk
 is a public bucket: a font has to be same-origin with the page. A missing
 file answers 404, pages fall back to the brand default, and the next
-`themes:backfill` writes it again. `storage:migrate` does not move theme
+`themes:backfill` writes it again. The server renders the stylesheet a
+page starts with as an ordinary `<link>` in the head (the member's choice
+or the brand default), so it blocks the first paint in every browser; a
+small inline script after it handles a load error and a choice changed
+without a reload. `storage:migrate` does not move theme
 files; each row records its own disk. A deleted brand's theme file goes
 with `PurgeBrandMedia`.
 
@@ -967,7 +971,7 @@ choose again. It is in the audit log as `platform.theme-choices.reset`.
   hash is in the key), so pages no longer wait on the bucket. A heal that
   fails (file gone and the disk refuses the write) is remembered for 60 s
   (`theme-css-heal-failed:…`); meanwhile the file answers 404 and pages
-  fall back to the platform look.
+  fall back (to the brand default, then to the platform look).
 - Helm local-disk mode (`storage.local.enabled`): the migrate Job has no
   app-storage mount, so `themes:backfill` cannot write files there. Brand
   themes then show the platform look until a theme is saved in the console

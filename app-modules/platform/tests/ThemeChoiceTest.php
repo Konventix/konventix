@@ -43,7 +43,9 @@ it('stores a member choice for this brand with the brand generation, and hands i
         ->get(route('home'))
         ->assertInertia(fn ($page) => $page
             ->where('themeSelection.choice.themeId', $retro->getKey())
-            ->where('themeSelection.choice.generation', 4));
+            ->where('themeSelection.choice.generation', 4))
+        // The server renders the chosen file as the head's theme link.
+        ->assertSee('<link rel="stylesheet" id="konventix-theme" href="'.$retro->stylesheetUrl().'">', escape: false);
 });
 
 it('clears the choice with null, and keeps one choice per member and brand', function (): void {
@@ -87,19 +89,22 @@ it('asks a guest to sign in', function (): void {
 
 it('hands over a choice the brand stopped offering as stored, and the picker falls back', function (): void {
     $brand = $this->withBrand();
-    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    [$own, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
     $member = User::factory()->create();
     themeChoiceFor($brand, (string) $member->getKey(), $retro);
 
     $brand->forceFill(['offered_theme_ids' => []])->save();
 
     // Derivation: the choice still names Retro 90s, but no option does —
-    // pickThemeStylesheet() then takes the default (themePicker.test.ts).
+    // pickThemeStylesheet() and its PHP mirror then take the default
+    // (themePicks.json), so the server renders the brand theme's link.
     $this->actingAs($member)
         ->get(route('home'))
         ->assertInertia(fn ($page) => $page
             ->where('themeSelection.choice.themeId', $retro->getKey())
-            ->has('themeSelection.options', 1));
+            ->has('themeSelection.options', 1))
+        ->assertSee('<link rel="stylesheet" id="konventix-theme" href="'.$own->stylesheetUrl().'">', escape: false)
+        ->assertDontSee($retro->stylesheetUrl(), escape: false);
 });
 
 it('forgets every choice of the brand on a reset', function (): void {

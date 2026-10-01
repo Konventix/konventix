@@ -65,22 +65,26 @@
             The brand's theme (ADR-0074, D-THM-08). `themeSelection` (shared by
             HandleInertiaRequests) lists the brand's selectable themes with
             their stylesheet files and, for a signed-in member, the stored
-            choice. The inline script — resources/js/lib/themePicker.js,
-            inlined by ThemeHeadScript — picks one and inserts exactly one
-            `<link>` before first paint, falling back to the brand default
-            on a load error. It stays after @vite like the token block it
-            replaced, and the file's `html:root` selectors win against
-            app.css wherever Vite puts its styles. Nothing on the admin host:
-            the console keeps its fixed look (D-THM-10).
+            choice. The server picks one (ThemeHeadScript::pickedStylesheetUrl,
+            the mirror of resources/js/lib/themePicker.js) and renders it as a
+            parser-created link, which blocks the first paint in every browser
+            — a script-inserted one would not without `blocking="render"`.
+            The inline script right after it falls back to the brand default
+            on a load error (also one that happened before the script ran)
+            and keeps the link in step on later visits. It stays after @vite
+            like the token block it replaced, and the file's `html:root`
+            selectors win against app.css wherever Vite puts its styles.
+            Nothing on the admin host: the console keeps its fixed look
+            (D-THM-10).
         --}}
         @php($themeSelection = \Konventix\Platform\Theming\ThemeHeadScript::selection($page['props']['themeSelection'] ?? null))
         @if ($themeSelection !== null)
+            @php($themeStylesheet = \Konventix\Platform\Theming\ThemeHeadScript::pickedStylesheetUrl($themeSelection))
+            @if ($themeStylesheet !== null)
+                <link rel="stylesheet" id="konventix-theme" href="{{ $themeStylesheet }}">
+            @endif
             <script type="application/json" id="konventix-theme-selection">{!! \Konventix\Platform\Theming\ThemeHeadScript::json($themeSelection) !!}</script>
             <script>{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
-            @php($defaultThemeStylesheet = \Konventix\Platform\Theming\ThemeHeadScript::defaultStylesheetUrl($themeSelection))
-            @if ($defaultThemeStylesheet !== null)
-                <noscript><link rel="stylesheet" href="{{ $defaultThemeStylesheet }}"></noscript>
-            @endif
         @endif
         <x-inertia::head>
             {{-- The brand's name, not the deployment's: a visitor on a brand
