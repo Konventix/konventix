@@ -524,6 +524,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
             ),
             new NavigationItem(
                 module: 'platform',
+                label: 'Themes',
+                url: '/admin/theme-catalogue',
+                icon: 'palette',
+                order: 17,
+                permission: Permission::ManageThemeCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            new NavigationItem(
+                module: 'platform',
                 label: 'Fonts',
                 url: '/admin/theme-fonts',
                 icon: 'type',

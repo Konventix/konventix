@@ -7,10 +7,12 @@ namespace Database\Seeders\Demo;
 use Illuminate\Support\Collection;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\AssignRoleToUser;
+use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandThemeData;
+use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Enums\FooterLinkKind;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
@@ -18,6 +20,7 @@ use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -63,7 +66,54 @@ final class DemoPlatformSeeder
         private readonly AssignRoleToUser $assignRole,
         private readonly ModuleGate $gate,
         private readonly MaterializeDefaultRoles $materialize,
+        private readonly CreateCatalogueTheme $createCatalogueTheme,
     ) {}
+
+    /**
+     * The theme catalogue's demo (#313): "Retro 90s" — beige surfaces, a
+     * navy accent, square corners, 2px borders and hard shadows. Operator
+     * wide, so once per seed, idempotent by name.
+     *
+     * @param  Collection<int, Brand>  $brands
+     */
+    public function seedThemeCatalogue(Collection $brands): void
+    {
+        if (Theme::query()->catalogue()->where('name', 'Retro 90s')->doesntExist()) {
+            $this->createCatalogueTheme->handle(self::retroNineties(), null);
+        }
+    }
+
+    private static function retroNineties(): CatalogueThemeData
+    {
+        $hard = static fn (int $offset): array => [
+            'radius' => 0,
+            'borderWidth' => 2,
+            'borderStyle' => 'solid',
+            'shadow' => 'hard',
+            'shadowX' => $offset,
+            'shadowY' => $offset,
+            'shadowColor' => 'text',
+        ];
+
+        // Contrast, derived by hand: text 8% on the beige surface ≈ 13.7:1,
+        // text-muted 28% on it ≈ 6.9:1, white on the navy accent ≈ 16:1.
+        return CatalogueThemeData::from([
+            'name' => 'Retro 90s',
+            'tokens' => [
+                'surface' => 'hsl(40 22% 86%)',
+                'surface-raised' => 'hsl(40 22% 90%)',
+                'surface-muted' => 'hsl(40 18% 80%)',
+                'text' => 'hsl(0 0% 8%)',
+                'text-muted' => 'hsl(0 0% 28%)',
+                'accent' => 'hsl(240 100% 25%)',
+                'on-accent' => 'hsl(0 0% 100%)',
+                'border' => 'hsl(0 0% 45%)',
+            ],
+            'darkTokens' => [],
+            'shape' => ['controls' => $hard(2), 'surfaces' => $hard(3), 'overlays' => $hard(4)],
+            'fonts' => ['heading' => null, 'body' => null],
+        ]);
+    }
 
     public function handle(Brand $brand, EventArchetype $archetype): void
     {

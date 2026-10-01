@@ -38,6 +38,7 @@ use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Models\Theme;
 use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary as RegistrationEventSummary;
@@ -503,6 +504,9 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ?? Venue::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
 
             $parameter === 'brand' => $brand,
+            // The catalogue's screens take a catalogue theme; the demo seed
+            // creates "Retro 90s" (DemoPlatformSeeder::seedThemeCatalogue).
+            $parameter === 'theme' => Theme::query()->catalogue()->orderBy('name')->first(),
             $parameter === 'event' => $eventQuery()->first(),
             $parameter === 'user' => User::query()->firstWhere('email', 'admin@konventix.test'),
             $parameter === 'role' => Role::query()->where('brand_id', $brand->getKey())->first(),

@@ -324,5 +324,10 @@
     "Font saved.": "Schrift gespeichert.",
     "Font deleted.": "Schrift gelöscht.",
     "Copy of :name": "Kopie von :name",
-    "Brands still offer this theme or use it as their default (:count). Take it out of their theme settings first.": "Brands bieten dieses Design noch an oder nutzen es als Standard (:count). Nimm es zuerst aus ihren Design-Einstellungen."
+    "Brands still offer this theme or use it as their default (:count). Take it out of their theme settings first.": "Brands bieten dieses Design noch an oder nutzen es als Standard (:count). Nimm es zuerst aus ihren Design-Einstellungen.",
+    "Themes": "Designs",
+    "Theme created.": "Design angelegt.",
+    "Theme duplicated.": "Design dupliziert.",
+    "Theme deleted.": "Design gelöscht.",
+    "Imported theme": "Importiertes Design"
 }

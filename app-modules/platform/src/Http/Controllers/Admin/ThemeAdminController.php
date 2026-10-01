@@ -7,10 +7,8 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use JsonException;
 use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandSummaryData;
@@ -21,9 +19,9 @@ use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Data\ThemeFontData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
+use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Theming\ThemeCanonicalJson;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -35,6 +33,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ThemeAdminController
 {
     use EnsuresBrandVisible;
+    use ReadsThemeFile;
 
     public function edit(Brand $brand, ThemeUsage $usage): Response
     {
@@ -99,20 +98,7 @@ class ThemeAdminController
         Gate::authorize(Permission::ManageBrandTheme->value);
         $this->ensureBrandVisible($brand);
 
-        $validated = $request->validate([
-            // A theme is two small maps; 256 KB leaves room for any of them.
-            // `mimes` is not used because a JSON body is guessed as text by
-            // the sniffer and would be refused for the wrong reason.
-            'file' => ['required', 'file', 'max:256'],
-        ]);
-
-        try {
-            $document = ThemeCanonicalJson::decode((string) $validated['file']->get());
-        } catch (JsonException) {
-            throw ValidationException::withMessages([
-                'file' => __('The file is not a JSON theme export.'),
-            ]);
-        }
+        $document = $this->readThemeFile($request);
 
         $theme = ImportBrandThemeData::validateAndCreate($document)->toThemeData();
 

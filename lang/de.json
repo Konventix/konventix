@@ -379,5 +379,14 @@
     "The font list is empty. Fonts are uploaded under Fonts in the console.": "Die Schriftliste ist leer. Schriften werden in der Konsole unter Schriften hochgeladen.",
     "A font that cannot be loaded falls back to the platform font.": "Eine Schrift, die nicht geladen werden kann, fällt auf die Plattform-Schrift zurück.",
     "Tick only what this file contains. A static file holds one weight; a variable font may hold a range.": "Hake nur an, was diese Datei enthält. Eine statische Datei enthält eine Schriftstärke, eine variable Schrift kann einen Bereich enthalten.",
-    "Tick italic only for an italic file; otherwise browsers stop slanting the text themselves.": "Hake Kursiv nur bei einer kursiven Datei an, sonst neigen Browser den Text nicht mehr selbst."
+    "Tick italic only for an italic file; otherwise browsers stop slanting the text themselves.": "Hake Kursiv nur bei einer kursiven Datei an, sonst neigen Browser den Text nicht mehr selbst.",
+    "Themes every brand can offer its members. A brand picks the ones it offers, and its default, in its theme settings.": "Designs, die jede Brand ihren Mitgliedern anbieten kann. Welche sie anbietet und welches ihr Standard ist, wählt eine Brand in ihren Design-Einstellungen.",
+    "New theme": "Neues Design",
+    "Import a theme file": "Design-Datei importieren",
+    "No themes in the catalogue yet.": "Noch keine Designs im Katalog.",
+    "Offered: :offered · Default: :default": "Angeboten: :offered · Standard: :default",
+    "Duplicate": "Duplizieren",
+    "Delete the theme :name?": "Das Design :name löschen?",
+    "Back to themes": "Zurück zu den Designs",
+    "A catalogue theme: every brand can offer it, none can change it.": "Ein Katalog-Design: Jede Brand kann es anbieten, keine kann es ändern."
 }

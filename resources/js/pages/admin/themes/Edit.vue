@@ -7,13 +7,14 @@
  */
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ThemeEditorForm from '@/components/admin/theme/ThemeEditorForm.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { fileFromChange, firstImportError } from '@/lib/themeImport';
 import { cloneShape } from '@/lib/themeShape';
 import {
     exportMethod as exportTheme,
@@ -55,21 +56,6 @@ function submit(): void {
 // refused file never shows up under the editor — and the other way round.
 const importForm = useForm<{ file: File | null }>({ file: null });
 const fileInput = ref<HTMLInputElement | null>(null);
-
-const importError = computed<string | undefined>(() => {
-    const errors = importForm.errors as Record<string, string | undefined>;
-    const key = Object.keys(errors).find((name) => errors[name]);
-
-    if (key === undefined) {
-        return undefined;
-    }
-
-    return key === 'file' ? errors[key] : `${key}: ${errors[key]}`;
-});
-
-function onImportFileChange(event: Event): void {
-    importForm.file = (event.target as HTMLInputElement).files?.[0] ?? null;
-}
 
 // An import replaces the whole theme. ADR-0038: a dirty draft is never
 // overwritten silently.
@@ -191,9 +177,13 @@ function submitImport(): void {
                                 type="file"
                                 accept="application/json,.json"
                                 class="text-sm"
-                                @change="onImportFileChange"
+                                @change="
+                                    importForm.file = fileFromChange($event)
+                                "
                             />
-                            <InputError :message="importError" />
+                            <InputError
+                                :message="firstImportError(importForm.errors)"
+                            />
                         </div>
                         <Button
                             type="button"
