@@ -34,15 +34,22 @@ final class CommerceImportSummary implements ImportSummaryContributor
             ->orderBy('payments.provider')->groupBy('payments.provider')
             ->selectRaw('payments.provider as p, sum(payments.amount) as total')->get();
         foreach ($rows as $row) {
-            $byProvider[(string) $row->p] = number_format((float) $row->total, 2, '.', '');
+            $byProvider[(string) $row->p] = $this->cents($row->total);
         }
 
         return [
             'count' => $orders()->count(),
-            'gross' => number_format((float) $orders()->sum('total_gross'), 2, '.', ''),
+            'gross' => $this->cents($orders()->sum('total_gross')),
             'byProvider' => $byProvider,
             'invoices' => DB::table('invoices')->where('brand_id', $brandId)
                 ->whereIn('order_id', $orders()->select('id'))->count(),
         ];
+    }
+
+    private function cents(mixed $sum): string
+    {
+        $sum = (string) $sum;
+
+        return bcadd(is_numeric($sum) ? $sum : '0', '0', 2);
     }
 }

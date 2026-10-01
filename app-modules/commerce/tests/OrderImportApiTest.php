@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -260,4 +261,48 @@ it('summarises count, gross, provider split and invoices', function (): void {
 it('pins the entity strings to the owning modules', function (): void {
     expect(ImportOrder::ACCOUNT_ENTITY)->toBe(ImportAccount::ENTITY)
         ->and(ImportOrder::REGISTRATION_ENTITY)->toBe(ImportRegistration::ENTITY);
+});
+
+it('stores an offset time as UTC', function (): void {
+    [, $secret] = orderImportFixture();
+
+    orderImportPost($secret, [orderImportItem(['at' => '2025-10-31T10:12:00+01:00'])])->assertJsonPath('data.0.status', 'created');
+
+    $order = Order::withoutGlobalScopes()->sole();
+    expect($order->paid_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z')
+        ->and(Payment::withoutGlobalScopes()->sole()->received_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z');
+});
+
+it('locks the registrations in sorted order before checking them', function (): void {
+    [, $secret] = orderImportFixture();
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = [$query->sql, $query->bindings];
+    });
+
+    orderImportPost($secret, [orderImportItem()])->assertJsonPath('data.0.status', 'created');
+
+    $lockIds = [];
+    $firstCheck = null;
+    foreach ($queries as $i => [$sql, $bindings]) {
+        if (str_contains($sql, 'pg_advisory_xact_lock') && str_starts_with((string) ($bindings[0] ?? ''), 'order-import-registration|')) {
+            $lockIds[] = substr($bindings[0], strlen('order-import-registration|'));
+        }
+        if ($firstCheck === null && str_contains($sql, 'from "order_lines"') && str_contains($sql, 'settles_ref')) {
+            $firstCheck = count($lockIds);
+        }
+    }
+    $sorted = $lockIds;
+    sort($sorted);
+
+    expect($lockIds)->toHaveCount(2)->and($lockIds)->toBe($sorted)->and($firstCheck)->toBe(2);
+});
+
+it('refuses a registration already on a checkout order line', function (): void {
+    [, $secret] = orderImportFixture();
+    $order = Order::factory()->create();
+    $registrationId = app(ExternalReferences::class)->find('eventula', 'registration.registration', 'ticket:503', (string) Brand::query()->where('slug', 'sxlan')->value('id'));
+    OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registrationId]);
+
+    orderImportPost($secret, [orderImportItem()])->assertJsonPath('data.0.problem.code', 'registration_already_settled');
 });

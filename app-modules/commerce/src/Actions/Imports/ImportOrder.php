@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Actions\Imports;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Data\Imports\ImportOrderData;
@@ -104,6 +105,14 @@ final class ImportOrder implements AuthorizingAction, DryRunSafe
         }
 
         $claim = $this->refs->claim($source, self::ENTITY, $data->reference, $brandId, function () use ($brand, $source, $data, $payerId, $registrationIds, $calculation): string {
+            // Two purchases sharing a registration take different claim locks, so
+            // serialise on the registrations themselves, in sorted order (no deadlock).
+            $locks = $registrationIds;
+            sort($locks);
+            foreach ($locks as $registrationId) {
+                DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['order-import-registration|'.$registrationId]);
+            }
+
             foreach ($registrationIds as $position => $registrationId) {
                 if (OrderLine::query()->where('settles_kind', 'registration')->where('settles_ref', $registrationId)->exists()) {
                     throw ImportProblemException::registrationAlreadySettled($data->lines[$position]->registration);
@@ -134,7 +143,7 @@ final class ImportOrder implements AuthorizingAction, DryRunSafe
      */
     private function create(Brand $brand, string $source, ImportOrderData $data, string $payerId, array $registrationIds, TaxCalculationData $calculation): string
     {
-        $at = CarbonImmutable::parse($data->at);
+        $at = CarbonImmutable::parse($data->at)->utc();
         $cartId = (string) Str::ulid();
 
         // Like LegacyOrderTest: an imported order is a finished cart, not a settlement request.
