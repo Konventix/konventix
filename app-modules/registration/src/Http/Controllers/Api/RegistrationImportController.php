@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Registration\Http\Controllers\Api;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\ListEnvelope;
+use Konventix\Platform\Imports\BatchRunner;
+use Konventix\Registration\Actions\Imports\ImportRegistration;
+use Konventix\Registration\Data\Imports\ImportRegistrationData;
+use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Queries\ImportedRegistrationsQuery;
+use Throwable;
+
+final class RegistrationImportController
+{
+    public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $brand = $request->attributes->get('brand');
+        $source = $this->source($request);
+
+        return $batches->respond($batches->run(
+            (array) $request->input('items', []),
+            fn (array $item, int $index) => $dispatcher->dispatch(
+                ImportRegistration::class, $brand, $source, ImportRegistrationData::validateAndCreate($item), $index,
+            ),
+            // An unparseable time is the item's own validation failure, not a crash.
+            function (array $item): ?CarbonImmutable {
+                try {
+                    return isset($item['at']) ? CarbonImmutable::parse((string) $item['at']) : null;
+                } catch (Throwable) {
+                    return null;
+                }
+            },
+        ));
+    }
+
+    public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $brand = $request->attributes->get('brand');
+        $page = $dispatcher->query(ImportedRegistrationsQuery::class, $this->source($request), (string) $brand->getKey())
+            ->cursorPaginate(max(1, min((int) $request->query('limit', 200), 200)));
+
+        return ListEnvelope::from($page, fn (Registration $registration): array => [
+            'reference' => $registration->getAttribute('reference'),
+            'id' => $registration->id,
+            'registrationTypeId' => $registration->registration_type_id,
+            'registrantUserId' => $registration->registrant_user_id,
+            'status' => $registration->status->value,
+            'paymentStatus' => $registration->payment_status->value,
+        ]);
+    }
+
+    private function source(Request $request): string
+    {
+        $source = (string) $request->query('source', '');
+        abort_if($source === '', 422, 'source is required');
+
+        return $source;
+    }
+}

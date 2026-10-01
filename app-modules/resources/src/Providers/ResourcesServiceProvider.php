@@ -52,6 +52,7 @@ use Konventix\Resources\Events\ResourceBookingHeld;
 use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
+use Konventix\Resources\Imports\ResourcesImportSummary;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAmended;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAwaitingDeferredSettlement;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
@@ -92,6 +93,11 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'resources';
+    }
+
+    protected function registerBindings(): void
+    {
+        $this->app->tag([ResourcesImportSummary::class], 'konventix.import-summary');
     }
 
     /**
