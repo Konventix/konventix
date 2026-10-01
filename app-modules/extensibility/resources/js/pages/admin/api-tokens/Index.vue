@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDateTime, toInstant } from '@/lib/datetime';
+import { formatDate, formatDateTime, toInstant } from '@/lib/datetime';
 import { revoke, roles as rolesRoute, store } from '@/routes/admin/api-tokens';
 
 type Row = Konventix.Extensibility.Data.ApiTokenRowData;
@@ -271,7 +271,7 @@ function statusLabel(status: Row['status']): string {
                             />
                             {{
                                 $t('30 days (until :date)', {
-                                    date: defaultExpiresAt,
+                                    date: formatDate(defaultExpiresAt),
                                 })
                             }}
                         </label>
