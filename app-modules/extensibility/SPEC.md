@@ -31,8 +31,10 @@ boundaries.
 - **The token principal** — `ApiToken` (authenticatable, holds roles under the
   operator team with guard `web`), its issuing, expiry and revocation, and the
   console for it.
-- **The API conventions** — the error format (Laravel validation shape, plus
-  `409` for a conflicting external reference), idempotency keys, rate limits,
+- **The API conventions** — the error format (RFC 9457 Problem Details,
+  `application/problem+json`: `type`, `title`, `status`, `detail`, a stable
+  `code`, and `errors` keyed by field for `422`; the error codes table lives in
+  the design spec §6.1), idempotency keys, rate limits,
   the `routes/api/v1` convention each module follows, and the generated OpenAPI
   document.
 
