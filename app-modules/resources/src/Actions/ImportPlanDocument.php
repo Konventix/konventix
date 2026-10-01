@@ -22,6 +22,8 @@ use Konventix\Resources\Plans\PlanGeometry;
  * for the event, else a 422 names the offender. Then `CreatePlan` + `ImportPlan`
  * in one transaction: either the plan and its places exist or nothing does.
  *
+ * Every categoryMap slug must exist for the event, even one the document does not use.
+ *
  * Not DryRunSafe: `ImportPlan` announces `PlanSaved` after commit.
  */
 final class ImportPlanDocument implements AuthorizingAction

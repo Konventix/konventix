@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Models\Brand;
+use Konventix\Resources\Actions\CreateResourceType;
 use Konventix\Resources\Actions\ImportPlanDocument;
+use Konventix\Resources\Data\ResourceTypeData;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceType;
@@ -141,4 +144,21 @@ it('refuses a dry run of a plan import', function (): void {
 
 it('does not mark the plan import dry-run safe', function (): void {
     expect(ImportPlanDocument::class)->not->toImplement(DryRunSafe::class);
+});
+
+it('answers a concurrent duplicate slug with a 409 problem, not a 500', function (): void {
+    [, , $event, $secret] = apiSeatingSetup(['resources.manage-resource-types']);
+    $this->app->bind(CreateResourceType::class, fn () => new class
+    {
+        public function handle(string $brandId, ResourceTypeData $data): never
+        {
+            throw new UniqueConstraintViolationException('pgsql', 'insert into resource_types', [], new Exception('duplicate key'));
+        }
+    });
+
+    $response = $this->postJson(apiUrl("brands/sxlan/events/{$event}/resource-types"), apiCategoryBody('normal'), apiHeaders($secret))
+        ->assertStatus(409);
+
+    expect($response->json('code'))->toBe('http_409')
+        ->and($response->json('status'))->toBe(409);
 });
