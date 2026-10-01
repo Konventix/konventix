@@ -916,8 +916,9 @@ the default; the console never wears a theme.
 **Every deploy runs `themes:backfill`**, from `konventix:migrate` after the
 migrations: every brand gets its brand theme — its pre-v3 `theme_tokens` /
 `theme_tokens_dark` become a v3 document, declaring exactly what the old
-inline block did — and every theme stylesheet missing from its disk is
-written again. It is idempotent and quick on a second run. With
+inline block did — and every theme whose stored stylesheet is missing or
+stale (an older compiler) is compiled again. It is idempotent and quick on
+a second run. With
 `AUTO_MIGRATE=false`, run both by hand before the new web pods serve:
 
 ```
@@ -928,22 +929,25 @@ vendor/bin/sail artisan themes:backfill
 Until it has run, a brand page carries no theme and shows the platform
 look: a brand with its own colours loses them for that window.
 
-**Files.** A stylesheet is stored under its content hash on the media
-disk — `{brandId}/themes/{themeId}/{hash}.css` on the brand's media disk
-for a brand theme, `themes/{themeId}/{hash}.css` on `MEDIA_DISK` for a
-catalogue theme — and fonts under `theme-fonts/{fontId}/{hash}.woff2` on
-`MEDIA_DISK`. The application serves both itself
-(`/theme-assets/css/…`, `/theme-assets/fonts/…`) with
-`Cache-Control: public, max-age=31536000, immutable`, even when the disk
-is a public bucket: a font has to be same-origin with the page. A missing
-file answers 404, pages fall back to the brand default, and the next
-`themes:backfill` writes it again. The server renders the stylesheet a
-page starts with as an ordinary `<link>` in the head (the member's choice
-or the brand default), so it blocks the first paint in every browser; a
-small inline script after it handles a load error and a choice changed
-without a reload. `storage:migrate` does not move theme
-files; each row records its own disk. A deleted brand's theme file goes
-with `PurgeBrandMedia`.
+**Where things live.** A theme's compiled stylesheet is stored in the
+database, on the theme's row (`themes.css`, named by `themes.css_hash`) —
+never on the media disk or a bucket, so it needs no shared disk, no
+bucket and no `storage:migrate`, and goes with its row (a deleted brand's
+theme cascades). Fonts are uploads and live on `MEDIA_DISK` under
+`theme-fonts/{fontId}/{hash}.woff2`. The application serves both itself
+(`/theme-assets/css/{themeId}/{hash}.css`, `/theme-assets/fonts/…`) with
+`Cache-Control: public, max-age=31536000, immutable`: a font has to be
+same-origin with the page. A stylesheet's bytes are kept in the
+application cache (`theme-css:{themeId}:{hash}`, never stale because the
+hash is in the key), so only the first request after a cache flush reads
+the row. A stale hash answers 404 and pages fall back to the brand
+default. The server renders the stylesheet a page starts with as an
+ordinary `<link>` in the head (the member's choice or the brand default),
+so it blocks the first paint in every browser; a small inline script after
+it handles a load error and a choice changed without a reload. Stylesheet
+files an earlier development build wrote to the media disk (under
+`themes/…` and `{brandId}/themes/…`) are no longer read and may be
+deleted.
 
 **CSP.** Every response carries `style-src 'self' 'unsafe-inline';
 font-src 'self'` (plus the Vite dev server's origin locally) — except
@@ -963,27 +967,18 @@ choose again. It is in the audit log as `platform.theme-choices.reset`.
 
 **Self-healing and edge cases.**
 
-- Theme stylesheets heal themselves: a request for a theme's current file
-  that is missing on its disk recompiles it (deterministic, same hash). That
-  covers a lost file and a brand bucket that changed or was cleared; a stale
-  hash still answers 404. Once served, a stylesheet's bytes stay in the
-  application cache (`theme-css:{themeId}:{hash}`, never stale because the
-  hash is in the key), so pages no longer wait on the bucket. A heal that
-  fails (file gone and the disk refuses the write) is remembered for 60 s
-  (`theme-css-heal-failed:…`); meanwhile the file answers 404 and pages
-  fall back (to the brand default, then to the platform look).
-- Helm local-disk mode (`storage.local.enabled`): the migrate Job has no
-  app-storage mount, so `themes:backfill` cannot write files there. Brand
-  themes then show the platform look until a theme is saved in the console
-  (or the chart mounts storage into the Job — follow-up). On the prod-local
-  rig the web role heals the files on the first request.
+- A theme row without a stored stylesheet (from before it moved into the
+  database, until `themes:backfill` ran) is compiled on its first request
+  (deterministic, same hash) and stored; a stale hash still answers 404.
+  A compile that fails answers 404 and pages fall back (to the brand
+  default, then to the platform look).
 - Edits saved through the old release during the deploy window (or after a
   rollback to 0.15.x) only update the legacy token columns; the existing v3
   brand theme row wins on the way forward. Re-save the theme, or delete the
   brand theme row and re-run `themes:backfill`.
 - Fonts: a lost font file falls back silently to the platform font stack
   (re-upload the font). `storage:migrate` and `storage:doctor` do not know
-  theme fonts — theme files and fonts stay on the disk recorded in their row.
+  theme fonts — fonts stay on the disk recorded in their row.
 - S3 disks now carry a 5 s connect timeout, so a blackholed bucket endpoint
   fails fast instead of hanging the migrate Job.
 

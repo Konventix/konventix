@@ -43,10 +43,18 @@ CSS file; the browser loads exactly one such file per page.**
    declares only what differs from the platform defaults in
    `resources/css/app.css`, under `html:root` / `html:root.dark`. Raw CSS is
    never accepted.
-3. **Cacheable files.** The file name is the content hash. It is stored on
-   the media disk and served by the application — on every brand host, so
-   fonts are same-origin — with `Cache-Control: public, max-age=31536000,
-   immutable`. A stale hash is a 404, never other bytes.
+3. **Cacheable files, stored in the database.** The file name is the
+   content hash. The compiled stylesheet is stored on the theme's own row
+   (`themes.css`, with `css_hash`) — not on the media disk or a bucket —
+   and served by the application from its cache (key: theme and hash, so
+   never stale), filled from the row; a row without bytes yet is compiled
+   on its first request (compiling is deterministic). It is served on every
+   brand host, so fonts are same-origin, with `Cache-Control: public,
+   max-age=31536000, immutable`. A stale hash is a 404, never other bytes.
+   The database is the one server-side store every web pod sees: pods have
+   no shared local disk, and a bucket read sat in front of every first
+   paint (amended 2026-10-01, operator decision). Fonts are uploads and
+   stay on the media disk (point 6).
 4. **The browser chooses.** A brand page carries a small JSON — the
    selectable themes, the default, the brand's generation and, for a
    signed-in member, the stored choice. The server renders the picked file
@@ -68,9 +76,9 @@ CSS file; the browser loads exactly one such file per page.**
    guard extends from palette colours to raw shape utilities in the
    primitives and in every brand-facing Vue file; the admin console keeps
    its own utilities and its fixed look.
-6. **Fonts are the operator's.** WOFF2 files uploaded to Konventix and
-   served by it, never by an external font service; licensing is the
-   operator's responsibility.
+6. **Fonts are the operator's.** WOFF2 files uploaded to Konventix, stored
+   on the operator's media disk and served by it, never by an external font
+   service; licensing is the operator's responsibility.
 7. **Outside the browser, the default.** Mails, PDFs and images use the
    brand's default theme; the admin console keeps its fixed look and loads
    no theme.
@@ -89,6 +97,14 @@ browser per year. Rejected: a font is a CORS fetch from the page's origin,
 so every brand domain would need bucket CORS rules, and a URL written into
 a file at save time cannot know the host it will be loaded on.
 
+**Keep the compiled stylesheet as a file on the media disk** (the first
+implementation). Rejected after review: an uncached request read the
+bucket in front of the render-blocking link, a lost object needed a
+self-heal path with a negative cache, a Helm local-disk deployment's
+migrate Job could not write the files at all, and `storage:migrate` and
+`PurgeBrandMedia` had to know about theme files. A few KB per theme in the
+database cost none of that.
+
 **Accept raw CSS per theme.** Maximal freedom for "Retro-90s". Rejected:
 contrast cannot be checked on arbitrary CSS, layouts break silently, and
 the injection surface becomes the whole stylesheet language.
@@ -96,8 +112,8 @@ the injection surface becomes the whole stylesheet language.
 ## Consequences
 
 - `themes:backfill` runs in every deploy (`konventix:migrate`): every brand
-  gets its brand theme from the pre-v3 columns, every missing file is
-  written. `brands.theme_tokens` and `theme_tokens_dark` stay, mirrored by
+  gets its brand theme from the pre-v3 columns, every theme whose stored
+  stylesheet is missing or stale is compiled again. `brands.theme_tokens` and `theme_tokens_dark` stay, mirrored by
   saves, until a later cleanup.
 - A new shared component, page or block that draws a corner, border or
   shadow uses its group's tokens; circles and one-sided dividers are

@@ -71,9 +71,10 @@ depends on brand resolution and gating working.
       mirror).
 - [ ] Catalogue themes and fonts carry no `operator_id` yet — needed before
       a second operator (ADR-0001).
-- [ ] `storage:migrate` does not move theme stylesheets and fonts; teach
-      `MediaStorageMigration` (or a sibling) about `themes.css_*` and
-      `theme_fonts.*` before a disk move is ever planned.
+- [ ] `storage:migrate` does not move theme fonts; teach
+      `MediaStorageMigration` (or a sibling) about `theme_fonts.*` before a
+      disk move is ever planned. (Theme stylesheets live in `themes.css`
+      and need no move.)
 - [ ] An event switcher on the hub page for a member admitted to more than
       one running event at once. `ActiveEventContext::all()` already answers
       with every event, newest first, and `HubPageData` carries the list;
@@ -194,7 +195,8 @@ depends on brand resolution and gating working.
 - [x] Theme catalogue (#313, ADR-0074, plan
       `docs/superpowers/plans/2026-10-01-theme-catalogue.md`): v3 theme
       documents with shape tokens and fonts, generated immutable
-      stylesheets on the media disk served from `/theme-assets/…`, the head
+      stylesheets stored in `themes.css` and served by the app (cached) from
+      `/theme-assets/…`, fonts on the media disk, the head
       loader with load-error fallback, the operator's catalogue and font
       list, brand theme settings with an audited reset, members' choices in
       `/settings/appearance`, mails on the default theme, CSP style/font
