@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -35,6 +36,7 @@ function apiTokenFor(array $permissions, array $tokenAttributes = []): array
     $token->assignRole($role);
 
     $registrar->setPermissionsTeamId(null);
+    RestrictApiHost::flush();
 
     return [$operator, $token, $secret];
 }

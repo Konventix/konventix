@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\Models\Brand;
+
+beforeEach(fn () => RestrictApiHost::flush());
+afterEach(fn () => RestrictApiHost::flush());
 
 it('answers /v1/me for a valid token on the API host', function (): void {
     [, $token, $secret] = apiTokenFor(['platform.view-brands']);
@@ -102,4 +106,22 @@ it('writes last_used_at again after more than a minute', function (): void {
     $this->getJson(apiUrl('me'), apiHeaders($secret));
 
     expect($token->fresh()->last_used_at->toDateTimeString())->toBe('2026-10-01 12:01:01');
+});
+
+it('keeps /up answering when the API host set cannot be loaded', function (): void {
+    RestrictApiHost::flush(fn () => throw new RuntimeException('database down'));
+
+    $this->get('http://localhost/up')->assertOk();
+});
+
+it('picks up a newly set api_host once the memo is flushed or expires', function (): void {
+    $operator = instanceOperator();
+    $operator->forceFill(['api_host' => null])->save();
+    $this->get('https://later.api.test/up')->assertOk();
+
+    $operator->forceFill(['api_host' => 'later.api.test'])->save();
+    $this->get('https://later.api.test/up')->assertOk();
+
+    $this->travelTo(now()->addSeconds(11));
+    $this->get('https://later.api.test/up')->assertNotFound();
 });
