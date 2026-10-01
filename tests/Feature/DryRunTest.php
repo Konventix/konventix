@@ -210,7 +210,8 @@ function dryRunSkippedRoutes(): array
  */
 function dryRunVendorRoutePrefixes(): array
 {
-    return ['horizon.', 'pulse', 'telescope', 'debugbar.', 'livewire.', 'storage.'];
+    // 'api.v1.': the token API on its own host (ADR-0073), not a page.
+    return ['horizon.', 'pulse', 'telescope', 'debugbar.', 'livewire.', 'storage.', 'api.v1.'];
 }
 
 /**
