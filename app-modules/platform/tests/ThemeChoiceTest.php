@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\ChooseTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
 use Konventix\Platform\Actions\ResetBrandThemeChoices;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
@@ -163,4 +164,21 @@ it('asks an unverified member to verify first (parity with the appearance page)'
         ->assertRedirect(route('verification.notice'));
 
     expect(UserThemeChoice::withoutBrandScope()->count())->toBe(0);
+});
+
+it('updates the stored row in place when a choice already exists', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro, $halloween]] = themeBrandOffering($brand, 'Retro 90s', 'Halloween');
+    $brand->forceFill(['theme_generation' => 5])->save();
+    $member = User::factory()->create();
+    $stored = themeChoiceFor($brand, (string) $member->getKey(), $retro, 1);
+
+    app(ChooseTheme::class)->handle($brand, (string) $member->getKey(), (string) $halloween->getKey());
+
+    $rows = UserThemeChoice::withoutBrandScope()->forBrand((string) $brand->getKey())->get();
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()->id)->toBe($stored->id)
+        ->and($rows->first()->theme_id)->toBe($halloween->getKey())
+        ->and($rows->first()->generation)->toBe(5);
 });

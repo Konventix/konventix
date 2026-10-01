@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
@@ -27,13 +28,11 @@ final class ChooseTheme
         DB::transaction(function () use ($brand, $userId, $themeId): void {
             $generation = (int) Brand::query()->whereKey($brand->getKey())->sharedLock()->value('theme_generation');
 
-            $existing = UserThemeChoice::withoutBrandScope()
-                ->forBrand((string) $brand->getKey())
-                ->where('user_id', $userId)
-                ->first();
-
             if ($themeId === null) {
-                $existing?->delete();
+                UserThemeChoice::withoutBrandScope()
+                    ->forBrand((string) $brand->getKey())
+                    ->where('user_id', $userId)
+                    ->delete();
 
                 return;
             }
@@ -46,9 +45,24 @@ final class ChooseTheme
                 throw ValidationException::withMessages(['themeId' => __('This theme is not offered here.')]);
             }
 
-            $choice = $existing ?? new UserThemeChoice(['user_id' => $userId]);
-            $choice->brand_id = (string) $brand->getKey();
-            $choice->forceFill(['theme_id' => $themeId, 'generation' => $generation])->save();
+            // One statement: two concurrent first choices cannot collide on
+            // the (brand_id, user_id) unique index, and an existing row keeps
+            // its id and created_at.
+            $now = now();
+
+            UserThemeChoice::withoutBrandScope()->upsert(
+                [[
+                    'id' => (string) Str::ulid(),
+                    'user_id' => $userId,
+                    'brand_id' => (string) $brand->getKey(),
+                    'theme_id' => $themeId,
+                    'generation' => $generation,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]],
+                uniqueBy: ['brand_id', 'user_id'],
+                update: ['theme_id', 'generation', 'updated_at'],
+            );
         });
     }
 }
