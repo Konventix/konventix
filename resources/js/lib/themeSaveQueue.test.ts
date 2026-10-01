@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { finishSave, idleSaves, requestSave } from './themeSaveQueue';
+import {
+    failSave,
+    finishSave,
+    idleSaves,
+    requestSave,
+    shownChoice,
+} from './themeSaveQueue';
 
 /**
  * Arrow keys on a native radio group fire a change per key. The newest value
@@ -32,5 +38,32 @@ describe('theme save queue', () => {
         step = requestSave(step.state, 'a');
 
         expect(finishSave(step.state).send).toBeNull();
+    });
+
+    it('shows the newest requested value, and the saved one when idle', () => {
+        expect(shownChoice(idleSaves, 'saved')).toBe('saved');
+
+        let step = requestSave(idleSaves, 'a');
+
+        expect(shownChoice(step.state, 'saved')).toBe('a');
+
+        step = requestSave(step.state, null);
+
+        expect(shownChoice(step.state, 'saved')).toBeNull();
+
+        step = requestSave(step.state, 'c');
+
+        expect(shownChoice(step.state, 'saved')).toBe('c');
+    });
+
+    it('falls back to the saved value and sends nothing after a failure', () => {
+        const step = requestSave(idleSaves, 'a');
+
+        requestSave(step.state, 'b');
+
+        const failed = failSave();
+
+        expect(shownChoice(failed, 'saved')).toBe('saved');
+        expect(finishSave(failed).send).toBeNull();
     });
 });

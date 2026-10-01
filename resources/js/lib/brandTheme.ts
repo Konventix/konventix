@@ -43,8 +43,12 @@ export function applyThemeSelection(selection: Selection | null): void {
  * (popstate, back/forward loads), whose props can be stale. A cached
  * prefetch of the same generation can still carry an older choice; the
  * selector flushes the prefetch cache after a saved choice, and the
- * generation guard covers resets. Only a visit whose props carry `themeSelection` acts — a partial reload that
- * left the prop out says nothing about the theme.
+ * generation guard covers resets. A prefetch already in flight at save time
+ * still lands in the cache afterwards with the old choice; the next save or
+ * a full load heals that. Inertia merges a partial reload's props over the
+ * page it restored from history, so `themeSelection` is always present on a
+ * `success`; the server shares it with `Inertia::always`, so a partial
+ * reload carries the fresh value instead of the restored one.
  */
 export function followThemeSelection(): void {
     if (typeof document === 'undefined') {

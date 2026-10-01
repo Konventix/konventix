@@ -24,7 +24,9 @@ export const THEME_FAILED_ATTRIBUTE = 'data-theme-failed';
 /**
  * The stylesheet URLs that errored on this page, remembered on the root
  * element (space separated) so that no later pick sets a failing href again
- * (one more failed request and an unstyled flash per navigation).
+ * (one more failed request and an unstyled flash per navigation). A URL
+ * stays blocked until a full reload, even when self-heal later recompiles
+ * the file under the same hash.
  *
  * @param {any} doc
  * @returns {string[]}

@@ -401,5 +401,7 @@
     "Pick how this site looks for you. Your choice is kept with your account, for this site only.": "Wähle, wie diese Seite für dich aussieht. Deine Wahl wird mit deinem Konto gespeichert, nur für diese Seite.",
     "The site's default": "Standard der Seite",
     "Soft shadow": "Weicher Schatten",
-    "Hard shadow": "Harter Schatten"
+    "Hard shadow": "Harter Schatten",
+    "The choice did not reach the server. Try again.": "Die Auswahl hat den Server nicht erreicht. Versuch es noch einmal.",
+    "The choice could not be saved. Try again.": "Die Auswahl konnte nicht gespeichert werden. Versuch es noch einmal."
 }

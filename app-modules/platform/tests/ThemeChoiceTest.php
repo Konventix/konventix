@@ -195,3 +195,57 @@ it('renders the appearance page with the brand themes to choose from', function 
             ->has('themeSelection.options', 2)
             ->where('themeSelection.options.1.name', 'Retro 90s'));
 });
+
+it('keeps a choice on its own brand: another brand sees none, and its own choice is independent', function (): void {
+    $brandA = $this->withBrand();
+    [, [$retroA]] = themeBrandOffering($brandA, 'Retro 90s');
+    $brandB = Brand::factory()->withDomain('other-brand.test')->create();
+    [, [$retroB, $halloweenB]] = themeBrandOffering($brandB, 'Retro 90s', 'Halloween');
+    $member = User::factory()->create();
+
+    $this->actingAs($member)->put('/settings/appearance/theme', ['themeId' => $retroA->getKey()])->assertSessionHasNoErrors();
+
+    $this->actingAs($member)
+        ->get('http://other-brand.test/')
+        ->assertInertia(fn ($page) => $page
+            ->where('themeSelection.options.1.id', $retroB->getKey())
+            ->where('themeSelection.choice', null));
+
+    $this->actingAs($member)
+        ->put('http://other-brand.test/settings/appearance/theme', ['themeId' => $halloweenB->getKey()])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($member)
+        ->get('http://other-brand.test/')
+        ->assertInertia(fn ($page) => $page->where('themeSelection.choice.themeId', $halloweenB->getKey()));
+
+    $this->actingAs($member)
+        ->get('http://localhost/')
+        ->assertInertia(fn ($page) => $page->where('themeSelection.choice.themeId', $retroA->getKey()));
+
+    expect(UserThemeChoice::withoutBrandScope()->forBrand((string) $brandA->getKey())->sole()->theme_id)->toBe($retroA->getKey())
+        ->and(UserThemeChoice::withoutBrandScope()->forBrand((string) $brandB->getKey())->sole()->theme_id)->toBe($halloweenB->getKey());
+});
+
+it('carries the theme selection on a partial reload for another prop', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+    themeChoiceFor($brand, (string) $member->getKey(), $retro, 1);
+
+    $component = null;
+    $this->actingAs($member)->get(route('home'))->assertInertia(function ($page) use (&$component): void {
+        $component = $page->toArray()['component'];
+    });
+    $version = Inertia\Inertia::getVersion();
+
+    $this->actingAs($member)
+        ->get(route('home'), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) $version,
+            'X-Inertia-Partial-Component' => $component,
+            'X-Inertia-Partial-Data' => 'errors',
+        ])
+        ->assertOk()
+        ->assertJsonPath('props.themeSelection.choice.themeId', $retro->getKey());
+});

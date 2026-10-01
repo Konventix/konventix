@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Observability\CorrelationId;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Identity\Profile\AvatarUrlResolver;
@@ -83,9 +84,12 @@ class HandleInertiaRequests extends Middleware
             // follows it on every visit. Null on the admin host: the console
             // keeps its fixed look (D-THM-10).
             // A closure, so a redirect (which renders nothing) asks nothing.
-            'themeSelection' => fn () => app(ThemeSelectionResolver::class)->forRequest(
+            // Always, so a partial reload (which Inertia merges over the
+            // page it restored from history) still carries the fresh value
+            // instead of the restored one.
+            'themeSelection' => Inertia::always(fn () => app(ThemeSelectionResolver::class)->forRequest(
                 $request->user() === null ? null : (string) $request->user()->getAuthIdentifier(),
-            ),
+            )),
             'auth' => [
                 // The five-field shape Identity's SPEC promises (ADR-0051 §5):
                 // ULID, display name, avatar URL, locale, timezone — never

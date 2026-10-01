@@ -9,20 +9,20 @@
  */
 import { router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { applyThemeSelection } from '@/lib/brandTheme';
 import { storedChoiceId } from '@/lib/themeChoice';
 import { DEFAULT_FONT_STACK, loadThemeFonts } from '@/lib/themeFonts';
 import {
+    failSave,
     finishSave,
     idleSaves,
-    requestSave
-    
-    
+    requestSave,
+    shownChoice,
 } from '@/lib/themeSaveQueue';
-import type {SaveQueue, SaveValue} from '@/lib/themeSaveQueue';
+import type { SaveQueue, SaveValue } from '@/lib/themeSaveQueue';
 import { update as updateThemeChoice } from '@/routes/platform/theme-choice';
 
 type Preview = Konventix.Platform.Data.ThemePreviewData;
@@ -45,7 +45,26 @@ const field = useFormField('themeId', {
 const error = ref<string | undefined>(undefined);
 const saving = ref(false);
 
-let queue: SaveQueue = idleSaves;
+const queue = ref<SaveQueue>(idleSaves);
+// The radios and the ring follow what the member asked for, not the server
+// prop, which only catches up when a save lands.
+const shown = computed<string | null>(() =>
+    shownChoice(queue.value, chosen.value),
+);
+let unmounted = false;
+
+onBeforeUnmount(() => {
+    // Leaving the page interrupts the running save; whatever was queued
+    // behind it must not be sent from a component that is gone.
+    unmounted = true;
+    queue.value = failSave();
+});
+
+function fail(message: string): void {
+    error.value = message;
+    // Back to the last saved value, and nothing queued is sent after it.
+    queue.value = failSave();
+}
 
 function send(value: SaveValue): void {
     router.put(
@@ -59,19 +78,37 @@ function send(value: SaveValue): void {
                 applyThemeSelection(page.props.themeSelection);
                 // A prefetched page fires `success` too, with the choice of
                 // its time: drop the cache so none of them can undo this one.
+                // (A prefetch still in flight now lands in the cache
+                // afterwards with the old choice; the next save or a full
+                // load heals that.)
                 router.flushAll();
             },
             onError: (errors) => {
-                error.value = errors.themeId;
+                fail(
+                    errors.themeId ??
+                        trans('The choice could not be saved. Try again.'),
+                );
                 void focusFirstInvalid();
             },
+            onNetworkError: () => {
+                fail(trans('The choice did not reach the server. Try again.'));
+                void focusFirstInvalid();
+
+                return false;
+            },
+            onHttpException: () => {
+                fail(trans('The choice could not be saved. Try again.'));
+                void focusFirstInvalid();
+
+                return false;
+            },
             onFinish: () => {
-                const step = finishSave(queue);
+                const step = finishSave(queue.value);
 
-                queue = step.state;
-                saving.value = queue.inFlight !== null;
+                queue.value = step.state;
+                saving.value = queue.value.inFlight !== null;
 
-                if (step.send !== null) {
+                if (step.send !== null && !unmounted) {
                     send(step.send);
                 }
             },
@@ -80,13 +117,15 @@ function send(value: SaveValue): void {
 }
 
 function choose(themeId: string | null): void {
-    if (queue.inFlight === null && themeId === chosen.value) {
+    if (queue.value.inFlight === null && themeId === chosen.value) {
         return;
     }
 
-    const step = requestSave(queue, themeId);
+    error.value = undefined;
 
-    queue = step.state;
+    const step = requestSave(queue.value, themeId);
+
+    queue.value = step.state;
     saving.value = true;
 
     if (step.send !== null) {
@@ -163,14 +202,14 @@ onMounted(() => {
             <label
                 :class="[
                     'flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3',
-                    chosen === null ? 'ring-2 ring-ring' : '',
+                    shown === null ? 'ring-2 ring-ring' : '',
                 ]"
             >
                 <input
                     type="radio"
                     name="theme-choice"
                     class="mt-1"
-                    :checked="chosen === null"
+                    :checked="shown === null"
                     v-bind="field.memberAttrs(error)"
                     @change="choose(null)"
                 />
@@ -189,14 +228,14 @@ onMounted(() => {
                 :key="option.id"
                 :class="[
                     'flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3',
-                    chosen === option.id ? 'ring-2 ring-ring' : '',
+                    shown === option.id ? 'ring-2 ring-ring' : '',
                 ]"
             >
                 <input
                     type="radio"
                     name="theme-choice"
                     class="mt-1"
-                    :checked="chosen === option.id"
+                    :checked="shown === option.id"
                     v-bind="field.memberAttrs(error)"
                     @change="choose(option.id)"
                 />
