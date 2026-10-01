@@ -98,7 +98,7 @@ function describe(element: Element): string {
                     <li v-for="element in group.places" :key="element.id">
                         <button
                             type="button"
-                            class="inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-md border px-3 py-1 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+                            class="inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-controls edge-controls px-3 py-1 text-sm shadow-controls-flat aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
                             :class="
                                 reasonOf(element) === 'mine'
                                     ? 'border-success text-success'

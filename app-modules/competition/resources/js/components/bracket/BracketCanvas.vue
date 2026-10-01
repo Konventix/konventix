@@ -76,7 +76,7 @@ const {
                     'The bracket as a graphic. The same pairings are in the table view.',
                 )
             "
-            class="h-[32rem] w-full touch-none rounded-xl border border-border"
+            class="h-[32rem] w-full touch-none rounded-surfaces edge-surfaces border-border shadow-surfaces-flat"
             :class="isDragging ? 'cursor-grabbing' : 'cursor-grab'"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"

@@ -67,7 +67,7 @@ function href(competitionSlug: string, matchId: string): string {
                 <li
                     v-for="entry in props.page.matches"
                     :key="entry.match.id"
-                    class="flex flex-col gap-0.5 rounded-lg border border-border px-3 py-2 text-sm"
+                    class="flex flex-col gap-0.5 rounded-surfaces-panel edge-surfaces border-border px-3 py-2 text-sm"
                 >
                     <span class="text-text-muted">
                         {{ entry.competitionName }} ·

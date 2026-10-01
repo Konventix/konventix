@@ -81,7 +81,7 @@ function teamHref(teamId: string): string {
         </div>
 
         <section
-            class="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             aria-labelledby="sides-heading"
         >
             <h2 id="sides-heading" class="sr-only">{{ $t('Pairing') }}</h2>

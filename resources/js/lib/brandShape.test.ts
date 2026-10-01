@@ -197,3 +197,39 @@ describe('commerce and support (Task 5b.6)', () => {
         expectFilledControlsThemed(sources);
     });
 });
+
+describe('competition and the seat plan (Task 5b.7)', () => {
+    const sources = import.meta.glob<string>(
+        [
+            '/app-modules/competition/resources/js/components/bracket/BracketCanvas.vue',
+            '/app-modules/competition/resources/js/components/bracket/BracketView.vue',
+            '/app-modules/competition/resources/js/components/hub/NextGamesCard.vue',
+            '/app-modules/competition/resources/js/components/public/EntryPanel.vue',
+            '/app-modules/competition/resources/js/components/public/FieldList.vue',
+            '/app-modules/competition/resources/js/components/public/MatchHistory.vue',
+            '/app-modules/competition/resources/js/components/public/MatchResultPanel.vue',
+            '/app-modules/competition/resources/js/components/public/ScoreEntryForm.vue',
+            '/app-modules/competition/resources/js/pages/competition/Competition.vue',
+            '/app-modules/competition/resources/js/pages/competition/EventTournaments.vue',
+            '/app-modules/competition/resources/js/pages/competition/Match.vue',
+            '/app-modules/competition/resources/js/pages/competition/my/Tournaments.vue',
+            '/app-modules/competition/resources/js/pages/competition/Team.vue',
+            '/app-modules/resources/resources/js/components/plan/CategoryLegend.vue',
+            '/app-modules/resources/resources/js/components/plan/PlanListView.vue',
+            '/app-modules/resources/resources/js/components/plan/SceneZoomControls.vue',
+            '/app-modules/resources/resources/js/components/plan/SeatPlanScene.vue',
+            '/app-modules/resources/resources/js/components/SeatSummarySlot.vue',
+            '/app-modules/resources/resources/js/components/TicketSeatSlot.vue',
+            '/app-modules/resources/resources/js/pages/seating/Pick.vue',
+        ],
+        { query: '?raw', import: 'default', eager: true },
+    );
+
+    it('draws every corner, border and shadow from a group token', () => {
+        expectOnGroupTokens(sources, 20);
+    });
+
+    it('lets a theme reach every filled accent control', () => {
+        expectFilledControlsThemed(sources);
+    });
+});

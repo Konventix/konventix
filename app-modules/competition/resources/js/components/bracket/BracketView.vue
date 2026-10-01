@@ -34,7 +34,7 @@ onMounted(() => {
         <div class="flex gap-1" role="group" :aria-label="$t('View')">
             <button
                 type="button"
-                class="rounded-md border border-border px-3 py-1 text-sm"
+                class="rounded-controls edge-controls border-border px-3 py-1 text-sm shadow-controls-flat"
                 :class="
                     view === 'canvas'
                         ? 'bg-accent text-on-accent'
@@ -47,7 +47,7 @@ onMounted(() => {
             </button>
             <button
                 type="button"
-                class="rounded-md border border-border px-3 py-1 text-sm"
+                class="rounded-controls edge-controls border-border px-3 py-1 text-sm shadow-controls-flat"
                 :class="
                     view === 'table'
                         ? 'bg-accent text-on-accent'

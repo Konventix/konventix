@@ -116,7 +116,7 @@ function claim(scores: Record<number, number | null>): string {
 
 <template>
     <section
-        class="flex flex-col gap-4 rounded-xl border border-border bg-surface-raised p-4"
+        class="flex flex-col gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         aria-labelledby="result-heading"
     >
         <h2 id="result-heading" class="text-lg font-medium text-text">

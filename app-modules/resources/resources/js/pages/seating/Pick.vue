@@ -267,7 +267,7 @@ watch(availability, (places) => {
         <p
             v-if="assignedByOrganiser"
             role="status"
-            class="rounded-md border border-border bg-surface-raised p-4 text-sm text-text-muted"
+            class="rounded-surfaces-inset edge-surfaces border-border bg-surface-raised p-4 text-sm text-text-muted shadow-surfaces-flat"
         >
             {{ assignedByOrganiserMessage() }}
         </p>
@@ -290,7 +290,7 @@ watch(availability, (places) => {
                 <div
                     v-if="soldOut"
                     role="status"
-                    class="rounded-md border border-warning/40 bg-warning/15 p-4 text-sm text-warning-contrast"
+                    class="rounded-surfaces-inset edge-surfaces border-warning/40 bg-warning/15 p-4 text-sm text-warning-contrast"
                 >
                     <p class="font-medium">{{ categoryFullTitle() }}</p>
                     <p>{{ noFreePlacesMessage(props.claim.categoryNames) }}</p>

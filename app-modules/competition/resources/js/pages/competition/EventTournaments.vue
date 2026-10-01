@@ -50,7 +50,7 @@ function href(slug: string): string {
             <li
                 v-for="competition in props.page.competitions"
                 :key="competition.slug"
-                class="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4"
+                class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
                 <div
                     class="flex flex-wrap items-baseline justify-between gap-2"

@@ -13,7 +13,7 @@ defineEmits<{ zoomIn: []; zoomOut: []; reset: [] }>();
     <div class="absolute right-3 bottom-3 flex flex-col gap-1">
         <button
             type="button"
-            class="inline-flex size-11 items-center justify-center rounded-md border border-border bg-surface text-text hover:bg-subtle"
+            class="inline-flex size-11 items-center justify-center rounded-controls edge-controls border-border bg-surface text-text shadow-controls-flat hover:bg-subtle"
             :aria-label="$t('Zoom in')"
             @click="$emit('zoomIn')"
         >
@@ -21,7 +21,7 @@ defineEmits<{ zoomIn: []; zoomOut: []; reset: [] }>();
         </button>
         <button
             type="button"
-            class="inline-flex size-11 items-center justify-center rounded-md border border-border bg-surface text-text hover:bg-subtle"
+            class="inline-flex size-11 items-center justify-center rounded-controls edge-controls border-border bg-surface text-text shadow-controls-flat hover:bg-subtle"
             :aria-label="$t('Zoom out')"
             @click="$emit('zoomOut')"
         >
@@ -29,7 +29,7 @@ defineEmits<{ zoomIn: []; zoomOut: []; reset: [] }>();
         </button>
         <button
             type="button"
-            class="inline-flex size-11 items-center justify-center rounded-md border border-border bg-surface text-text hover:bg-subtle"
+            class="inline-flex size-11 items-center justify-center rounded-controls edge-controls border-border bg-surface text-text shadow-controls-flat hover:bg-subtle"
             :aria-label="$t('Show the whole plan')"
             @click="$emit('reset')"
         >

@@ -57,7 +57,7 @@ const props = defineProps<{
              registration-level picker stays only for a claim with none. -->
         <ul
             v-if="props.summary.admissions.length > 0"
-            class="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface-raised"
+            class="flex flex-col divide-y divide-border rounded-surfaces edge-surfaces border-border bg-surface-raised shadow-surfaces-flat"
             :aria-label="$t('Seats per ticket')"
         >
             <li
@@ -70,7 +70,7 @@ const props = defineProps<{
                 </span>
                 <span
                     v-if="row.placeRef"
-                    class="rounded-full bg-success/15 px-3 py-1 text-sm font-medium text-success"
+                    class="rounded-controls-pill edge-controls-flat bg-success/15 px-3 py-1 text-sm font-medium text-success shadow-controls-flat"
                 >
                     {{ row.placeRef }}
                 </span>
@@ -89,7 +89,7 @@ const props = defineProps<{
                             admission: row.admissionId,
                         })
                     "
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-subtle"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium shadow-controls-flat hover:bg-subtle"
                 >
                     <Armchair class="size-4" />
                     {{ row.placeRef ? $t('Change seat') : $t('Choose seat') }}
@@ -99,7 +99,7 @@ const props = defineProps<{
 
         <div
             v-else
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface-raised p-4"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <template v-if="props.summary.placeRefs.length > 0">
                 <ul
@@ -109,7 +109,7 @@ const props = defineProps<{
                     <li
                         v-for="ref in props.summary.placeRefs"
                         :key="ref"
-                        class="rounded-full bg-success/15 px-3 py-1 text-sm font-medium text-success"
+                        class="rounded-controls-pill edge-controls-flat bg-success/15 px-3 py-1 text-sm font-medium text-success shadow-controls-flat"
                     >
                         {{ ref }}
                     </li>
@@ -120,7 +120,7 @@ const props = defineProps<{
                     :href="
                         SeatPickController.show(props.summary.registrationId)
                     "
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-subtle"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium shadow-controls-flat hover:bg-subtle"
                 >
                     <Armchair class="size-4" />
                     {{ $t('Change your seat') }}
@@ -159,7 +159,7 @@ const props = defineProps<{
                     :href="
                         SeatPickController.show(props.summary.registrationId)
                     "
-                    class="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
                 >
                     <Armchair class="size-4" />
                     {{ $t('Choose your seat') }}
