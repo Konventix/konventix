@@ -2529,6 +2529,7 @@ declare namespace Konventix {
                 | 'platform.manage-operator'
                 | 'platform.manage-footer-links'
                 | 'platform.manage-brand-menu'
+                | 'platform.import-data'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';
             export type TimeFormat = '24h' | '12h';

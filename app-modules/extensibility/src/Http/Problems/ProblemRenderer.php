@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -43,6 +44,7 @@ final class ProblemRenderer
             $e instanceof AuthenticationException => [401, 'invalid_token', 'Missing, unknown, expired or revoked token.', [], ['WWW-Authenticate' => 'Bearer error="invalid_token"']],
             $e instanceof AuthorizationException => [403, 'forbidden', 'This token may not do that.', [], []],
             $e instanceof ModelNotFoundException, $e instanceof NotFoundHttpException => [404, 'not_found', 'Not found.', [], []],
+            $e instanceof ExternalReferenceConflict => [409, 'external_reference_conflict', $e->getMessage(), [], []],
             $e instanceof ValidationException => [422, 'validation_failed', 'The request is invalid.', $e->errors(), []],
             $e instanceof ThrottleRequestsException => [429, 'rate_limited', 'Too many requests.', [], $e->getHeaders()],
             // Includes ResolveConsoleScope's 'no-role' marker, which is not copy.

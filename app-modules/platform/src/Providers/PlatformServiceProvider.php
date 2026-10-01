@@ -35,6 +35,7 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
@@ -238,6 +239,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Scoped, not singleton: these hold request-derived state, and under
         // Octane a singleton would leak one request's context into the next
         // request served by the same long-lived worker.
+        $this->app->singleton(ExternalReferences::class);
+
         $this->app->scoped(ActorContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);

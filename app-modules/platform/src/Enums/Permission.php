@@ -33,6 +33,12 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ManageBrandMenu = 'platform.manage-brand-menu';
 
     /**
+     * Bulk import of external data through the API (ADR-0073). Operator-only:
+     * an import writes across entities and may backdate records.
+     */
+    case ImportData = 'platform.import-data';
+
+    /**
      * Pulse and Horizon: how the system is behaving, and the queues. Read-only
      * metrics plus Horizon's retry/delete controls.
      */
@@ -55,7 +61,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
         return [
             self::ManageOperator, self::ViewCrossBrand, self::ViewRequestLog, self::ViewDiagnostics,
             self::ManageBrands, self::ManageBrandDomains, self::ManageModuleActivation,
-            self::ManageStorageSettings, self::ManageRoles,
+            self::ManageStorageSettings, self::ManageRoles, self::ImportData,
         ];
     }
 }

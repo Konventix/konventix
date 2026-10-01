@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(fn () => RestrictApiHost::flush());
@@ -75,4 +76,14 @@ it('renders a token whose roles were all removed as a coded 403, not an Inertia 
         ->assertHeader('Content-Type', 'application/problem+json')
         ->assertJsonPath('code', 'forbidden')
         ->assertJsonMissing(['detail' => 'no-role']);
+});
+
+it('renders an external-reference conflict as 409', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    Route::middleware('api-v1')->prefix('v1')->get('probe-conflict', fn () => throw new ExternalReferenceConflict('already points elsewhere'));
+
+    $this->getJson(apiUrl('probe-conflict'), apiHeaders($secret))
+        ->assertStatus(409)
+        ->assertHeader('Content-Type', 'application/problem+json')
+        ->assertJson(['status' => 409, 'code' => 'external_reference_conflict', 'title' => 'Conflict']);
 });
