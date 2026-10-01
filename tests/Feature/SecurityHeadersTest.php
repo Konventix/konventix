@@ -145,3 +145,9 @@ it('leaves the vendor dashboards without style and font sources', function (): v
 
     $response->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
 });
+
+it('lets the health page load its web font like the vendor dashboards', function (): void {
+    $response = $this->get('/admin/health');
+
+    expect($response->headers->get('Content-Security-Policy'))->toBe("frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+});

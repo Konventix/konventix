@@ -128,6 +128,11 @@ final class SecurityHeaders
 
     private function isVendorDashboard(Request $request): bool
     {
+        // Spatie's health page loads Inter from rsms.me.
+        if ($request->is('admin/health', 'admin/health/*')) {
+            return true;
+        }
+
         foreach (['pulse.path', 'horizon.path', 'telescope.path'] as $key) {
             $path = trim((string) config($key, ''), '/');
 
