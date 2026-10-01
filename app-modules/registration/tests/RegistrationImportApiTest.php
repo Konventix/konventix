@@ -110,7 +110,8 @@ it('imports a paid ticket as a confirmed, backdated registration without mail', 
         ->and($registration->submitted_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z')
         ->and($registration->confirmed_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z')
         ->and($registration->created_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z')
-        ->and(Admission::withoutGlobalScopes()->where('registration_id', $registration->id)->count())->toBe(1);
+        ->and(Admission::withoutGlobalScopes()->where('registration_id', $registration->id)->count())->toBe(1)
+        ->and(Admission::withoutGlobalScopes()->where('registration_id', $registration->id)->sole()->created_at->toIso8601ZuluString())->toBe('2025-10-31T09:12:00Z');
     Queue::assertNotPushed(SendQueuedMessage::class);
 });
 
@@ -210,6 +211,21 @@ it('validates the item', function (): void {
     ])->assertJsonPath('data.0.problem.code', 'validation_failed')
         ->assertJsonPath('data.1.problem.code', 'validation_failed')
         ->assertJsonPath('data.2.problem.code', 'validation_failed');
+});
+
+it('refuses a future time and a zone-less time', function (): void {
+    [, $secret] = regImportFixture();
+
+    regImportPost($secret, [
+        regImportItem(['reference' => 'ticket:2', 'at' => now()->addDay()->toIso8601ZuluString()]),
+        regImportItem(['reference' => 'ticket:3', 'at' => '2025-10-31 09:12:00']),
+        regImportItem(['reference' => 'ticket:4', 'at' => '2025-10-31T09:12:00+02:00']),
+    ])->assertJsonPath('data.0.problem.code', 'validation_failed')
+        ->assertJsonPath('data.1.problem.code', 'validation_failed')
+        ->assertJsonPath('data.2.status', 'created');
+
+    expect(Registration::withoutGlobalScopes()->count())->toBe(1)
+        ->and(Carbon::hasTestNow())->toBeFalse();
 });
 
 it('leaves nothing behind on a dry run', function (): void {

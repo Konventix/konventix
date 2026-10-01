@@ -31,7 +31,11 @@ final class RegistrationImportController
             // An unparseable time is the item's own validation failure, not a crash.
             function (array $item): ?CarbonImmutable {
                 try {
-                    return isset($item['at']) ? CarbonImmutable::parse((string) $item['at']) : null;
+                    $at = isset($item['at']) ? (string) $item['at'] : '';
+                    $parsed = preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $at) === 1 ? CarbonImmutable::parse($at) : null;
+
+                    // A zone-less or future time runs on the real clock and fails validation there.
+                    return $parsed !== null && $parsed->lessThanOrEqualTo(now()->addMinutes(5)) ? $parsed : null;
                 } catch (Throwable) {
                     return null;
                 }
