@@ -64,6 +64,8 @@ const picker = useCameraPicker({
 });
 const pickerOpen = ref(false);
 const currentCamera = ref<string | null>(null);
+// The choice of this session; survives storage that cannot persist it.
+const chosenCamera = ref<string | null>(null);
 const cameraError = ref<'denied' | 'unavailable' | null>(null);
 // Bumped to remount the camera after the guest is asked to allow it again.
 const cameraKey = ref(0);
@@ -139,6 +141,12 @@ function onCameraReady(torch: boolean, deviceId: string | null): void {
     hasTorch.value = torch;
     torchOn.value = false;
     currentCamera.value = deviceId;
+
+    // The chosen camera failed and the scanner fell back: roll the choice back.
+    if (deviceId !== null && chosenCamera.value !== null) {
+        chosenCamera.value = deviceId;
+    }
+
     // Labels only exist once the camera permission is granted.
     void picker.refresh();
 }
@@ -148,10 +156,10 @@ function closePicker(): void {
     refocusAfterTap();
 }
 
-async function chooseCamera(deviceId: string): Promise<void> {
-    pickerOpen.value = false;
+function chooseCamera(deviceId: string): void {
     picker.choose(deviceId);
-    await camera.value?.switchTo(deviceId);
+    chosenCamera.value = deviceId;
+    pickerOpen.value = false;
     refocusAfterTap();
 }
 
@@ -321,7 +329,8 @@ watch(
             <CameraView
                 :key="cameraKey"
                 ref="camera"
-                :active="!sheetOpen"
+                :active="!sheetOpen && !pickerOpen"
+                :camera-id="chosenCamera"
                 @code="emit('code', $event)"
                 @ready="onCameraReady"
                 @error="onCameraError"

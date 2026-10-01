@@ -396,11 +396,12 @@ describe('startScanner camera choice', () => {
         return {
             calls,
             storage,
-            start: () =>
+            start: (deviceId?: string) =>
                 startScanner(video as never, vi.fn(), {
                     detector: { detect: async () => [] },
                     mediaDevices,
                     storage,
+                    deviceId: deviceId ?? null,
                 } as never),
         };
     }
@@ -419,7 +420,13 @@ describe('startScanner camera choice', () => {
         expect(r.storage.getItem).toHaveBeenCalledWith(CAMERA_STORAGE_KEY);
     });
 
-    it.each(['OverconstrainedError', 'NotFoundError'])(
+    it.each([
+        'OverconstrainedError',
+        'NotFoundError',
+        'NotReadableError',
+        'AbortError',
+        'TrackStartError',
+    ])(
         'forgets a stale remembered camera (%s) and falls back to the rear one',
         async (name) => {
             const r = rig(async (c) => {
@@ -450,6 +457,26 @@ describe('startScanner camera choice', () => {
         expect(r.calls).toHaveLength(1);
     });
 
+    it('uses an in-session choice over storage, and falls back when it is busy', async () => {
+        const r = rig(async (c) => {
+            if ((c.video as { deviceId?: unknown }).deviceId) {
+                throw Object.assign(new Error('busy'), {
+                    name: 'NotReadableError',
+                });
+            }
+        }, 'stored');
+
+        await r.start('chosen');
+
+        expect(r.calls[0].video).toMatchObject({
+            deviceId: { exact: 'chosen' },
+        });
+        expect(r.calls[1].video).toMatchObject({
+            facingMode: { ideal: 'environment' },
+        });
+        expect(r.storage.removeItem).toHaveBeenCalled();
+    });
+
     it('survives storage that throws', async () => {
         const r = rig(async () => undefined, null);
 
@@ -472,6 +499,7 @@ describe('listCameras', () => {
                 { kind: 'audioinput', deviceId: 'm', label: 'Mic' },
                 { kind: 'videoinput', deviceId: 'a', label: 'Front' },
                 { kind: 'videoinput', deviceId: 'b', label: '' },
+                { kind: 'videoinput', deviceId: '', label: '' },
             ],
         } as never;
 

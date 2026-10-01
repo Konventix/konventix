@@ -167,13 +167,21 @@ export async function listCameras(
     try {
         const devices = (await mediaDevices?.enumerateDevices()) ?? [];
 
-        return devices
-            .filter((each) => each.kind === 'videoinput')
-            .map((each, index) => ({
-                deviceId: each.deviceId,
-                label:
-                    each.label !== '' ? each.label : fallbackLabel(index + 1),
-            }));
+        return (
+            devices
+                // Before permission the ids are empty: nothing to key or pick yet.
+                .filter(
+                    (each) =>
+                        each.kind === 'videoinput' && each.deviceId !== '',
+                )
+                .map((each, index) => ({
+                    deviceId: each.deviceId,
+                    label:
+                        each.label !== ''
+                            ? each.label
+                            : fallbackLabel(index + 1),
+                }))
+        );
     } catch {
         return [];
     }
@@ -194,11 +202,21 @@ const REAR_CAMERA: MediaStreamConstraints = {
     audio: false,
 };
 
-/** Why a remembered camera can no longer be used (unplugged, ids rotated). */
-function isStalePreference(error: unknown): boolean {
+/**
+ * Why a chosen camera cannot be used: unplugged or ids rotated, or busy
+ * (a USB camera another app holds). Permission errors are not in the list:
+ * those keep the 'denied' flow.
+ */
+export function isStalePreference(error: unknown): boolean {
     const name = error instanceof Error ? error.name : '';
 
-    return name === 'OverconstrainedError' || name === 'NotFoundError';
+    return [
+        'OverconstrainedError',
+        'NotFoundError',
+        'NotReadableError',
+        'AbortError',
+        'TrackStartError',
+    ].includes(name);
 }
 
 async function openStream(

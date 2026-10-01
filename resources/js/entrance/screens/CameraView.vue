@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { cameraFailure, startScanner } from '../lib/camera';
 import type { Scanner } from '../lib/camera';
+import { createChain } from '../lib/chain';
 
 /**
  * The one place the door's camera lives (scan and pairing screens share it).
@@ -9,7 +10,11 @@ import type { Scanner } from '../lib/camera';
  * camera and coming back restarts it. A code pauses the scanner until the
  * parent calls `resume()`.
  */
-const props = defineProps<{ active: boolean }>();
+const props = defineProps<{
+    active: boolean;
+    /** The camera the operator chose this session (kept even if storage fails). */
+    cameraId?: string | null;
+}>();
 const emit = defineEmits<{
     code: [code: string];
     error: [kind: 'denied' | 'unavailable'];
@@ -18,19 +23,22 @@ const emit = defineEmits<{
 
 const video = ref<HTMLVideoElement | null>(null);
 let scanner: Scanner | null = null;
-let starting = false;
+// Starts and restarts queue here: there is never a second stream.
+const queue = createChain();
 let unmounted = false;
 
 function shouldRun(): boolean {
     return !unmounted && props.active && document.visibilityState !== 'hidden';
 }
 
-async function start(deviceId: string | null = null): Promise<void> {
-    if (scanner !== null || starting || video.value === null || !shouldRun()) {
+function start(): Promise<void> {
+    return queue(run);
+}
+
+async function run(): Promise<void> {
+    if (scanner !== null || video.value === null || !shouldRun()) {
         return;
     }
-
-    starting = true;
 
     try {
         const started = await startScanner(
@@ -45,7 +53,7 @@ async function start(deviceId: string | null = null): Promise<void> {
                     console.error(error);
                 }
             },
-            { deviceId },
+            { deviceId: props.cameraId ?? null },
         );
 
         if (!shouldRun()) {
@@ -60,8 +68,6 @@ async function start(deviceId: string | null = null): Promise<void> {
         if (shouldRun()) {
             emit('error', cameraFailure(error));
         }
-    } finally {
-        starting = false;
     }
 }
 
@@ -77,6 +83,26 @@ function onVisibility(): void {
         void start();
     }
 }
+
+// A new choice restarts a running camera on it (once the queue is quiet);
+// a resting camera simply uses it when it next starts.
+watch(
+    () => props.cameraId,
+    (id) => {
+        void queue(async () => {
+            if (
+                scanner === null ||
+                id === undefined ||
+                id === scanner.deviceId
+            ) {
+                return;
+            }
+
+            stop();
+            await run();
+        });
+    },
+);
 
 watch(
     () => props.active,
@@ -100,20 +126,7 @@ onBeforeUnmount(() => {
     stop();
 });
 
-/** Switch cameras: let go of the current one, start on `deviceId`. */
-async function switchTo(deviceId: string): Promise<void> {
-    // A start still in flight finishes first (it holds `starting`) and would
-    // leave its own scanner behind, so let go once it has settled.
-    while (starting) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-
-    stop();
-    await start(deviceId);
-}
-
 defineExpose({
-    switchTo,
     resume: (): void => scanner?.resume(),
     setTorch: async (on: boolean): Promise<void> => scanner?.setTorch(on),
 });
