@@ -73,7 +73,7 @@ const entries = computed<Entry[]>(() => {
         <li
             v-for="entry in entries"
             :key="entry.key"
-            class="rounded-lg border border-border bg-surface p-3"
+            class="rounded-surfaces-panel edge-surfaces border-border bg-surface p-3"
         >
             <p class="font-mono text-xs text-text-muted">
                 {{ timeLabel(entry.cell) }}

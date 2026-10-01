@@ -93,3 +93,40 @@ describe('the brand shell and the account area (Task 5b.3)', () => {
         expectFilledControlsThemed(sources);
     });
 });
+
+describe('events, content, blocks, sponsoring, staffing, agenda and community (Task 5b.4)', () => {
+    const sources = import.meta.glob<string>(
+        [
+            '/app-modules/agenda/resources/js/components/ProgrammeGrid.vue',
+            '/app-modules/agenda/resources/js/components/ProgrammeList.vue',
+            '/app-modules/community/resources/js/components/shoutbox/ReportDialog.vue',
+            '/app-modules/community/resources/js/components/shoutbox/ShoutboxCompose.vue',
+            '/app-modules/community/resources/js/pages/community/live/Room.vue',
+            '/app-modules/community/resources/js/pages/community/Profile.vue',
+            '/app-modules/content/resources/js/components/blocks/LatestNewsBlock.vue',
+            '/app-modules/content/resources/js/pages/content/Index.vue',
+            '/app-modules/content/resources/js/pages/content/Show.vue',
+            '/app-modules/event/resources/js/components/blocks/EventHeroBlock.vue',
+            '/app-modules/event/resources/js/components/CalendarLink.vue',
+            '/app-modules/event/resources/js/components/countdown/CountdownTimer.vue',
+            '/app-modules/event/resources/js/components/VenueCarousel.vue',
+            '/app-modules/event/resources/js/pages/event/Index.vue',
+            '/app-modules/event/resources/js/pages/event/Landing.vue',
+            '/app-modules/platform/resources/js/components/blocks/CardsBlock.vue',
+            '/app-modules/platform/resources/js/components/blocks/HeroBlock.vue',
+            '/app-modules/sponsoring/resources/js/components/blocks/SponsorHeroBlock.vue',
+            '/app-modules/sponsoring/resources/js/components/EventSponsorsSection.vue',
+            '/app-modules/sponsoring/resources/js/components/SponsorLogo.vue',
+            '/app-modules/staffing/resources/js/components/CrewSection.vue',
+        ],
+        { query: '?raw', import: 'default', eager: true },
+    );
+
+    it('draws every corner, border and shadow from a group token', () => {
+        expectOnGroupTokens(sources, 21);
+    });
+
+    it('lets a theme reach every filled accent control', () => {
+        expectFilledControlsThemed(sources);
+    });
+});

@@ -46,7 +46,7 @@ function resolveIcon(icon: string | null): Component | null {
         <div
             v-for="(card, index) in cards"
             :key="index"
-            class="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-5"
+            class="flex flex-col gap-3 rounded-surfaces-panel edge-surfaces border-border bg-surface-raised p-5 shadow-surfaces-flat"
         >
             <component
                 :is="resolveIcon(card.icon)"

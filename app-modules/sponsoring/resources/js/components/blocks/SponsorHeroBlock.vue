@@ -21,7 +21,7 @@ const props = defineProps<{
 <template>
     <section
         v-if="props.found && props.sponsor"
-        class="grid items-center gap-8 rounded-2xl border border-border bg-surface-raised p-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:p-10"
+        class="grid items-center gap-8 rounded-surfaces-hero edge-surfaces border-border bg-surface-raised p-6 shadow-surfaces-flat md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:p-10"
     >
         <div class="flex justify-center">
             <SponsorLogo

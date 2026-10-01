@@ -30,7 +30,7 @@ const headingId = useId();
             <li
                 v-for="sponsor in props.sponsors"
                 :key="sponsor.id"
-                class="flex flex-col items-center gap-2 rounded-xl border border-border bg-surface-raised p-4 text-center"
+                class="flex flex-col items-center gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-center shadow-surfaces-flat"
             >
                 <SponsorLogo
                     :sponsor="sponsor"

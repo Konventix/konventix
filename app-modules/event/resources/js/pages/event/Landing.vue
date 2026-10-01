@@ -77,11 +77,11 @@ const props = defineProps<Props>();
                 v-if="props.event.bannerUrl"
                 :src="props.event.bannerUrl"
                 :alt="props.event.bannerAlt ?? props.event.name"
-                class="aspect-[3/1] w-full rounded-xl object-cover"
+                class="aspect-[3/1] w-full rounded-surfaces object-cover"
             />
             <p
                 v-if="props.event.state === 'cancelled'"
-                class="self-start rounded-full bg-danger/15 px-3 py-1 text-sm font-medium text-danger"
+                class="self-start rounded-controls-pill edge-controls-flat bg-danger/15 px-3 py-1 text-sm font-medium text-danger shadow-controls-flat"
             >
                 {{ $t('Called off') }}
             </p>
@@ -143,7 +143,7 @@ const props = defineProps<Props>();
                         v-if="venue.imageUrl"
                         :src="venue.imageUrl"
                         :alt="venue.imageAlt ?? venue.name"
-                        class="size-16 shrink-0 rounded-md object-cover"
+                        class="size-16 shrink-0 rounded-surfaces-inset object-cover"
                     />
                     <MapPin v-else class="mt-1 size-4 text-text-muted" />
                     <div>
@@ -158,7 +158,7 @@ const props = defineProps<Props>();
                                 v-if="
                                     venue.isPrimary && props.venues.length > 1
                                 "
-                                class="ml-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent"
+                                class="ml-1 rounded-controls-pill edge-controls-flat bg-accent/15 px-2 py-0.5 text-xs text-accent shadow-controls-flat"
                             >
                                 {{ $t('Main venue') }}
                             </span>

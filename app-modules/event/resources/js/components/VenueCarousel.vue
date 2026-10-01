@@ -67,7 +67,7 @@ function onKeydown(keyEvent: KeyboardEvent): void {
         <img
             :src="props.images[0].url"
             :alt="props.images[0].alt ?? props.label"
-            class="aspect-[3/2] w-full rounded-xl object-cover"
+            class="aspect-[3/2] w-full rounded-surfaces object-cover"
         />
     </figure>
 
@@ -79,7 +79,7 @@ function onKeydown(keyEvent: KeyboardEvent): void {
         tabindex="0"
         @keydown="onKeydown"
     >
-        <div class="relative overflow-hidden rounded-xl">
+        <div class="relative overflow-hidden rounded-surfaces">
             <div
                 v-for="(image, index) in props.images"
                 :key="image.url"
@@ -111,7 +111,7 @@ function onKeydown(keyEvent: KeyboardEvent): void {
 
             <button
                 type="button"
-                class="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-surface/80 p-2 text-text hover:bg-surface"
+                class="absolute top-1/2 left-2 -translate-y-1/2 rounded-controls-pill bg-surface/80 p-2 text-text hover:bg-surface"
                 @click="current = previousSlide(current, count)"
             >
                 <ChevronLeft class="size-5" />
@@ -119,7 +119,7 @@ function onKeydown(keyEvent: KeyboardEvent): void {
             </button>
             <button
                 type="button"
-                class="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-surface/80 p-2 text-text hover:bg-surface"
+                class="absolute top-1/2 right-2 -translate-y-1/2 rounded-controls-pill bg-surface/80 p-2 text-text hover:bg-surface"
                 @click="current = nextSlide(current, count)"
             >
                 <ChevronRight class="size-5" />

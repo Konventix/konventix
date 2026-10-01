@@ -18,7 +18,7 @@ const imageAltText = computed(() => props.imageAlt ?? props.heading);
 
 <template>
     <section
-        class="overflow-hidden rounded-xl border border-border bg-surface-raised"
+        class="overflow-hidden rounded-surfaces edge-surfaces border-border bg-surface-raised shadow-surfaces-flat"
     >
         <div class="grid gap-8 p-8 lg:grid-cols-2 lg:items-center lg:p-12">
             <div class="flex flex-col gap-4">
@@ -36,7 +36,7 @@ const imageAltText = computed(() => props.imageAlt ?? props.heading);
                 <div v-if="ctaLabel && ctaUrl">
                     <Link
                         :href="ctaUrl"
-                        class="inline-flex items-center rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-accent/90"
+                        class="inline-flex items-center rounded-controls edge-controls-flat bg-accent px-5 py-2.5 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
                     >
                         {{ ctaLabel }}
                     </Link>
@@ -46,7 +46,7 @@ const imageAltText = computed(() => props.imageAlt ?? props.heading);
                 v-if="imageUrl"
                 :src="imageUrl"
                 :alt="imageAltText"
-                class="aspect-video w-full rounded-lg border border-border object-cover"
+                class="aspect-video w-full rounded-surfaces-panel edge-surfaces border-border object-cover"
             />
         </div>
     </section>

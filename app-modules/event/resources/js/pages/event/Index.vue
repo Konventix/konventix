@@ -65,7 +65,7 @@ const props = defineProps<{
                 <li v-for="event in props.upcoming" :key="event.slug">
                     <Link
                         :href="showEvent(event.slug).url"
-                        class="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-5 transition hover:border-accent"
+                        class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-5 shadow-surfaces-flat transition hover:border-accent"
                     >
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-xl font-semibold">
@@ -73,13 +73,13 @@ const props = defineProps<{
                             </h3>
                             <span
                                 v-if="event.state === 'cancelled'"
-                                class="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger"
+                                class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
                             >
                                 {{ $t('Called off') }}
                             </span>
                             <span
                                 v-else-if="event.state === 'running'"
-                                class="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success"
+                                class="rounded-controls-pill edge-controls-flat bg-success/15 px-2 py-0.5 text-xs font-medium text-success shadow-controls-flat"
                             >
                                 {{ $t('Happening now') }}
                             </span>

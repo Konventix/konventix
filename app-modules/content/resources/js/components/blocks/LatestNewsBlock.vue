@@ -55,7 +55,7 @@ function formatDate(value: string | null): string {
             <article
                 v-for="entry in entries"
                 :key="entry.id"
-                class="flex flex-col gap-2 rounded-lg border border-border bg-surface-raised p-5"
+                class="flex flex-col gap-2 rounded-surfaces-panel edge-surfaces border-border bg-surface-raised p-5 shadow-surfaces-flat"
             >
                 <time
                     class="text-xs tracking-wide text-text-muted uppercase"

@@ -99,7 +99,7 @@ function toggleReaction(
             >
                 <span
                     v-if="props.entry.urgency === 'urgent'"
-                    class="rounded-full bg-danger/15 px-2 py-0.5 text-danger"
+                    class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-danger shadow-controls-flat"
                 >
                     {{ $t('Urgent') }}
                 </span>
@@ -172,7 +172,7 @@ function toggleReaction(
             <div
                 v-for="comment in props.comments"
                 :key="comment.id"
-                class="flex flex-col gap-1 rounded-lg border border-border p-4"
+                class="flex flex-col gap-1 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div
                     class="flex items-center justify-between gap-2 text-xs text-text-muted"
@@ -254,7 +254,7 @@ function toggleReaction(
                     id="comment-body"
                     v-model="form.body"
                     rows="4"
-                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                    class="rounded-controls edge-controls border-border bg-surface px-3 py-2 text-sm shadow-controls-flat"
                 />
                 <InputError :message="form.errors.body" />
                 <div>

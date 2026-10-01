@@ -34,7 +34,7 @@ const headingId = useId();
             <li
                 v-for="team in props.crew.teams"
                 :key="team.name"
-                class="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4"
+                class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
                 <div class="flex items-center justify-between gap-2">
                     <span class="font-medium text-text">{{ team.name }}</span>
@@ -60,12 +60,15 @@ const headingId = useId();
                                     {{ getInitials(member.displayName) }}
                                 </AvatarFallback>
                             </Avatar>
+                            <!-- The presence dot's ring is part of the dot (plan "Resolved" 25). -->
+                            <!-- eslint-disable konventix/no-raw-shape-utilities -->
                             <span
                                 v-if="member.onDutyNow"
                                 class="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface-raised bg-success"
                                 :title="$t('On duty now')"
                                 aria-hidden="true"
                             />
+                            <!-- eslint-enable konventix/no-raw-shape-utilities -->
                         </span>
                         <span class="text-sm text-text">
                             @{{ member.handle }}
