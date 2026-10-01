@@ -24,7 +24,11 @@ return new class extends Migration
             $table->unsignedInteger('generation');
             $table->timestamps();
 
-            $table->unique(['user_id', 'brand_id']);
+            // Brand first: the reset and the choice count filter by brand;
+            // the theme cascade and the per-user GDPR export get their own.
+            $table->unique(['brand_id', 'user_id']);
+            $table->index('theme_id');
+            $table->index('user_id');
         });
     }
 
