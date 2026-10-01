@@ -44,6 +44,7 @@ it('sends new uploads to the brand\'s own bucket once it has settings', function
             'bucket' => 'sxlan-media',
             'root' => 'media',
             'key' => 'GKtest',
+            'http' => ['connect_timeout' => 5, 'timeout' => 30],
         ]);
 
     // Credentials are encrypted at rest — the column is ciphertext, not JSON.
