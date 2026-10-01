@@ -1,19 +1,10 @@
 import stylistic from '@stylistic/eslint-plugin';
-import {
-    defineConfigWithVueTs,
-    vueTsConfigs,
-} from '@vue/eslint-config-typescript';
+import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 import prettier from 'eslint-config-prettier/flat';
 import importPlugin from 'eslint-plugin-import';
 import vue from 'eslint-plugin-vue';
-import {
-    brandShapeGuardFiles,
-    brandShapeGuardIgnores,
-} from './contrib/eslint/brand-shape-scope.js';
-import {
-    BRAND_SHAPE_OPTIONS,
-    konventixPlugin,
-} from './contrib/eslint/konventix-plugin.js';
+import { brandShapeGuardFiles, brandShapeGuardIgnores } from './contrib/eslint/brand-shape-scope.js';
+import { BRAND_SHAPE_OPTIONS, konventixPlugin } from './contrib/eslint/konventix-plugin.js';
 
 /*
   ADR-0008's palette guard and ADR-0074's shape guard live in
@@ -66,14 +57,7 @@ export default defineConfigWithVueTs(
             'import/order': [
                 'error',
                 {
-                    groups: [
-                        'builtin',
-                        'external',
-                        'internal',
-                        'parent',
-                        'sibling',
-                        'index',
-                    ],
+                    groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
                     alphabetize: { order: 'asc', caseInsensitive: true },
                 },
             ],
@@ -88,11 +72,7 @@ export default defineConfigWithVueTs(
             '@stylistic': stylistic,
         },
         rules: {
-            '@stylistic/brace-style': [
-                'error',
-                '1tbs',
-                { allowSingleLine: false },
-            ],
+            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
             '@stylistic/padding-line-between-statements': [
                 'error',
                 ...paddingAroundControl,
@@ -125,18 +105,11 @@ export default defineConfigWithVueTs(
         },
         rules: {
             curly: ['error', 'all'],
-            '@stylistic/brace-style': [
-                'error',
-                '1tbs',
-                { allowSingleLine: false },
-            ],
+            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
         },
     },
     {
-        files: [
-            'resources/js/**/*.{vue,ts,js}',
-            'app-modules/*/resources/js/**/*.{vue,ts,js}',
-        ],
+        files: ['resources/js/**/*.{vue,ts,js}', 'app-modules/*/resources/js/**/*.{vue,ts,js}'],
         plugins: {
             konventix: konventixPlugin,
         },
@@ -163,45 +136,9 @@ export default defineConfigWithVueTs(
                 'error',
                 {
                     allowlist: [
-                        '(',
-                        ')',
-                        ',',
-                        '.',
-                        '&',
-                        '+',
-                        '-',
-                        '=',
-                        '*',
-                        '/',
-                        '#',
-                        '%',
-                        '!',
-                        '?',
-                        ':',
-                        '[',
-                        ']',
-                        '{',
-                        '}',
-                        '<',
-                        '>',
-                        '·',
-                        '•',
-                        '‐',
-                        '–',
-                        '—',
-                        '−',
-                        '|',
-                        '…',
-                        '€',
-                        '×',
-                        '@',
-                        '“',
-                        '”',
-                        '„',
-                        '←',
-                        '→',
-                        '●',
-                        'mm',
+                        '(', ')', ',', '.', '&', '+', '-', '=', '*', '/', '#', '%', '!', '?', ':',
+                        '[', ']', '{', '}', '<', '>', '·', '•', '‐', '–', '—', '−', '|', '…', '€', '×',
+                        '@', '“', '”', '„', '←', '→', '●', 'mm',
                     ],
                     attributes: {
                         '/.+/': [
