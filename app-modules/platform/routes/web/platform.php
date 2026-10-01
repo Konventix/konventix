@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Http\Controllers\CookiePreferencesController;
 use Konventix\Platform\Http\Controllers\HubController;
 use Konventix\Platform\Http\Controllers\StaticPageController;
+use Konventix\Platform\Http\Controllers\ThemeChoiceController;
 
 Route::get('/pages/{slug}', [StaticPageController::class, 'show'])
     ->where('slug', '[a-z0-9-]+')
@@ -31,3 +32,7 @@ Route::post('/cookie-preferences', CookiePreferencesController::class)->name('pl
 // The live hub (design §7.1). `auth` first, so a guest lands on login;
 // `ensure-active-event` then sends a member nobody admitted home with a toast.
 Route::middleware(['auth', 'ensure-active-event'])->get('/live', HubController::class)->name('platform.hub');
+
+// A signed-in member's theme for this brand (ADR-0074, D-THM-07); the
+// settings page itself is Identity's `appearance.edit`.
+Route::middleware(['auth', 'verified'])->put('/settings/appearance/theme', ThemeChoiceController::class)->name('platform.theme-choice.update');

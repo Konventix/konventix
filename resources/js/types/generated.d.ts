@@ -2455,6 +2455,9 @@ declare namespace Konventix {
                 themeId: string;
                 generation: number;
             };
+            export type ThemeChoiceInput = {
+                themeId: string | null;
+            };
             export type ThemeContrastPairData = {
                 text: string;
                 surface: string;

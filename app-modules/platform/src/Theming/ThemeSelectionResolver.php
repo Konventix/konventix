@@ -7,11 +7,13 @@ namespace Konventix\Platform\Theming;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Data\ThemeChoiceData;
 use Konventix\Platform\Data\ThemeOptionData;
 use Konventix\Platform\Data\ThemeSelectionData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Models\UserThemeChoice;
 
 /**
  * What a brand page needs to pick its stylesheet (ADR-0074, D-THM-08).
@@ -40,8 +42,9 @@ final class ThemeSelectionResolver
     }
 
     /**
-     * `$userId` names the member whose stored choice rides along; the choice
-     * itself is read from Task 5.1 on, until then every page carries none.
+     * `$userId` names the signed-in member whose stored choice rides along —
+     * as stored: whether it is still offered and of the current generation is
+     * the browser's decision (D-THM-08, `themePicker.js`).
      */
     public function forBrand(Brand $brand, ?string $userId): ?ThemeSelectionData
     {
@@ -58,7 +61,7 @@ final class ThemeSelectionResolver
             defaultThemeId: $this->defaultThemeId($brand, $themes),
             generation: (int) $brand->theme_generation,
             options: $themes->map(static fn (Theme $theme): ThemeOptionData => ThemeOptionData::ofTheme($theme, $headingFontUrls))->values()->all(),
-            choice: null,
+            choice: $userId === null ? null : $this->choiceOf($brand, $userId),
         );
     }
 
@@ -139,5 +142,15 @@ final class ThemeSelectionResolver
         }
 
         return $urls;
+    }
+
+    private function choiceOf(Brand $brand, string $userId): ?ThemeChoiceData
+    {
+        $choice = UserThemeChoice::withoutBrandScope()
+            ->forBrand((string) $brand->getKey())
+            ->where('user_id', $userId)
+            ->first();
+
+        return $choice === null ? null : new ThemeChoiceData(themeId: (string) $choice->theme_id, generation: $choice->generation);
     }
 }

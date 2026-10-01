@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Storage;
+use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\DeleteCatalogueTheme;
+use Konventix\Platform\Actions\ResetBrandThemeChoices;
+use Konventix\Platform\Gdpr\HubAccessGdprHandler;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\UserThemeChoice;
+
+/**
+ * D-THM-07/08: a signed-in member's theme per brand, stored with the
+ * generation it was made in and handed to the page head as stored — the
+ * picker decides whether it still counts (Review Focus 2, 5).
+ */
+beforeEach(function (): void {
+    Storage::fake('media');
+});
+
+it('stores a member choice for this brand with the brand generation, and hands it to the page', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $brand->forceFill(['theme_generation' => 4])->save();
+    $member = User::factory()->create();
+
+    $this->actingAs($member)
+        ->put('/settings/appearance/theme', ['themeId' => $retro->getKey()])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $choice = UserThemeChoice::withoutBrandScope()->forBrand((string) $brand->getKey())->sole();
+
+    expect($choice->user_id)->toBe((string) $member->getKey())
+        ->and($choice->theme_id)->toBe($retro->getKey())
+        ->and($choice->generation)->toBe(4);
+
+    $this->actingAs($member)
+        ->get(route('home'))
+        ->assertInertia(fn ($page) => $page
+            ->where('themeSelection.choice.themeId', $retro->getKey())
+            ->where('themeSelection.choice.generation', 4));
+});
+
+it('clears the choice with null, and keeps one choice per member and brand', function (): void {
+    $brand = $this->withBrand();
+    [$own, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+
+    $this->actingAs($member)->put('/settings/appearance/theme', ['themeId' => $retro->getKey()]);
+    $this->actingAs($member)->put('/settings/appearance/theme', ['themeId' => $own->getKey()]);
+
+    expect(UserThemeChoice::withoutBrandScope()->forBrand((string) $brand->getKey())->pluck('theme_id')->all())->toBe([$own->getKey()]);
+
+    $this->actingAs($member)->put('/settings/appearance/theme', ['themeId' => null])->assertSessionHasNoErrors();
+
+    expect(UserThemeChoice::withoutBrandScope()->forBrand((string) $brand->getKey())->count())->toBe(0);
+});
+
+it('refuses a theme the brand does not offer', function (): void {
+    $brand = $this->withBrand();
+    themeBrandOffering($brand);
+    $other = Brand::factory()->create();
+    [, [$elsewhere]] = themeBrandOffering($other, 'Halloween');
+    $member = User::factory()->create();
+
+    $this->actingAs($member)
+        ->put('/settings/appearance/theme', ['themeId' => $elsewhere->getKey()])
+        ->assertSessionHasErrors('themeId');
+
+    expect(UserThemeChoice::withoutBrandScope()->count())->toBe(0);
+});
+
+it('asks a guest to sign in', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+
+    $this->put('/settings/appearance/theme', ['themeId' => $retro->getKey()])->assertRedirect(route('login'));
+
+    // Guests always see the brand default (D-THM-07).
+    $this->get(route('home'))->assertInertia(fn ($page) => $page->where('themeSelection.choice', null));
+});
+
+it('hands over a choice the brand stopped offering as stored, and the picker falls back', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+    themeChoiceFor($brand, (string) $member->getKey(), $retro);
+
+    $brand->forceFill(['offered_theme_ids' => []])->save();
+
+    // Derivation: the choice still names Retro 90s, but no option does —
+    // pickThemeStylesheet() then takes the default (themePicker.test.ts).
+    $this->actingAs($member)
+        ->get(route('home'))
+        ->assertInertia(fn ($page) => $page
+            ->where('themeSelection.choice.themeId', $retro->getKey())
+            ->has('themeSelection.options', 1));
+});
+
+it('forgets every choice of the brand on a reset', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+    themeChoiceFor($brand, (string) $member->getKey(), $retro);
+
+    app(ResetBrandThemeChoices::class)->handle($brand, null);
+
+    $this->actingAs($member)
+        ->get(route('home'))
+        ->assertInertia(fn ($page) => $page
+            ->where('themeSelection.choice', null)
+            ->where('themeSelection.generation', 2));
+});
+
+it('drops a choice with its catalogue theme once no brand offers it', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+    themeChoiceFor($brand, (string) $member->getKey(), $retro);
+    $brand->forceFill(['offered_theme_ids' => []])->save();
+
+    app(DeleteCatalogueTheme::class)->handle($retro);
+
+    expect(UserThemeChoice::withoutBrandScope()->count())->toBe(0);
+
+    $this->actingAs($member)
+        ->get(route('home'))
+        ->assertInertia(fn ($page) => $page->where('themeSelection.choice', null));
+});
+
+it('exports and erases a member choices with their personal data', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->create();
+    themeChoiceFor($brand, (string) $member->getKey(), $retro, 3);
+
+    $handler = app(HubAccessGdprHandler::class);
+    $subject = SubjectRef::forUser((string) $member->getKey());
+
+    expect($handler->exportFor($subject)['theme_choices'])->toHaveCount(1)
+        ->and($handler->exportFor($subject)['theme_choices'][0])->toMatchArray([
+            'brand_id' => $brand->getKey(),
+            'theme_id' => $retro->getKey(),
+            'generation' => 3,
+        ]);
+
+    $handler->delete($subject, DeletionMode::Anonymize);
+
+    expect(UserThemeChoice::withoutBrandScope()->count())->toBe(0);
+});
+
+it('asks an unverified member to verify first (parity with the appearance page)', function (): void {
+    $brand = $this->withBrand();
+    [, [$retro]] = themeBrandOffering($brand, 'Retro 90s');
+    $member = User::factory()->unverified()->create();
+
+    $this->actingAs($member)
+        ->put('/settings/appearance/theme', ['themeId' => $retro->getKey()])
+        ->assertRedirect(route('verification.notice'));
+
+    expect(UserThemeChoice::withoutBrandScope()->count())->toBe(0);
+});
