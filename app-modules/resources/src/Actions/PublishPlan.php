@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanPublished;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
@@ -16,8 +20,13 @@ use Konventix\Resources\Models\Resource;
  * the projection. Idempotent — publishing a published plan changes nothing
  * and emits nothing. Soft-deleted places stay as they are: history.
  */
-final class PublishPlan
+final class PublishPlan implements AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
     public function handle(Plan $plan): Plan
     {
         return DB::transaction(function () use ($plan): Plan {
@@ -34,9 +43,7 @@ final class PublishPlan
                 ->where('plan_id', $plan->id)
                 ->update(['is_published' => true]);
 
-            DB::afterCommit(static function () use ($plan): void {
-                event(new PlanPublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
-            });
+            AfterCommit::dispatch(new PlanPublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
 
             return $plan;
         });

@@ -53,3 +53,9 @@ Under `RefreshDatabase` the callbacks fire when the Action's own transaction
 commits (tests.md), so `Event::fake()` still sees a committed dispatch and a test
 can assert `assertNotDispatched` after a refusal. The defect reached review three
 times in 0.9.0 before it was written down.
+
+## The token API (`/v1`, ADR-0073): controllers dispatch, tokens are role holders, the host sets the team
+- A `/v1` controller dispatches an Action and returns Data, nothing else: no `Gate::authorize`, no `handle()` call on the Action. Authorization is the Action's declared capability, checked by the dispatcher. A controller that authorizes itself or calls `handle()` bypasses the one place the API's checks live.
+- An `ApiToken` holds roles through `model_has_roles` (`model_type` = the token class) with guard `web`, under the operator team (`brand_id` = the operator id). There is no second permission system and no abilities list on the token. Anything listing a role's members must filter `model_type`; the role page shows people only.
+- `ResolveApiHost` sets the spatie team for the request from the API host's operator. Never set or rely on a team in a `/v1` controller or Action; a token's roles resolve only under that team.
+- An Action that authorizes and then announces its result dispatches its after-commit events through Platform's `AfterCommit::dispatch`, so a refused or rolled-back call announces nothing (see the after-commit rule above).

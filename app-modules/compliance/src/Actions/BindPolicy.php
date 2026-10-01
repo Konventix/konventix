@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Events\PolicyBound;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Binds a policy to something it governs (ADR-0066, D-CPL-02/05).
@@ -30,8 +34,13 @@ use Konventix\Compliance\Models\PolicyBinding;
  * target does not exist, or stops existing, simply never matches, and the
  * console warns about it (spec §9.2).
  */
-final class BindPolicy
+final class BindPolicy implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicyBindings;
+    }
+
     public function __invoke(
         Policy $policy,
         PolicyBindingKind $kind,

@@ -146,6 +146,24 @@ it('publishes a draft, supersedes the previous version and emits PolicyPublished
     );
 });
 
+it('answers publishing a superseded version with a form error, not a 500', function (): void {
+    [, $admin] = complianceOperator();
+    $this->withBrand();
+
+    $policy = Policy::factory()->create(['slug' => 'terms']);
+    $superseded = PolicyVersion::factory()->for($policy)->create([
+        'version' => 'v1',
+        'state' => PolicyVersionState::Superseded,
+        'effective_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($admin)
+        ->post("http://admin.compliance.test/admin/policy-versions/{$superseded->id}/publish", [])
+        ->assertSessionHasErrors('version');
+
+    expect($superseded->refresh()->state)->toBe(PolicyVersionState::Superseded);
+});
+
 it('403s publishing without the publish-policy capability', function (): void {
     [, $admin] = complianceOperator(['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policies']);
     $this->withBrand();

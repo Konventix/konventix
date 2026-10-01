@@ -6,6 +6,9 @@ namespace Konventix\Compliance\Audit;
 
 use Illuminate\Support\Facades\Auth;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 
 /**
  * The explicit half of the hybrid audit trail (decision log Round 6,
@@ -38,13 +41,21 @@ final class AuditRecorder
         ?string $brandId = null,
         array $context = [],
         ?string $actorUserId = null,
+        ?string $actorType = null,
+        ?string $actorId = null,
+        ?string $onBehalfOfUserId = null,
     ): AuditLogEntry {
+        [$type, $id, $userId, $onBehalf] = $this->actorFor($actorUserId, $actorType, $actorId, $onBehalfOfUserId);
+
         return AuditLogEntry::create([
             'action' => $action,
             'subject_id' => $subjectId,
             'brand_id' => $brandId,
             'context' => $context,
-            'actor_user_id' => $actorUserId ?? $this->currentActor(),
+            'actor_user_id' => $userId,
+            'actor_type' => $type,
+            'actor_id' => $id,
+            'on_behalf_of_user_id' => $onBehalf,
             'occurred_at' => now(),
         ]);
     }
@@ -57,13 +68,44 @@ final class AuditRecorder
             brandId: $entry->brandId,
             context: $entry->context,
             actorUserId: $entry->actorUserId,
+            actorType: $entry->actorType,
+            actorId: $entry->actorId,
+            onBehalfOfUserId: $entry->onBehalfOfUserId,
         );
     }
 
-    private function currentActor(): ?string
+    /**
+     * An explicit user wins (every event that names its actor today); then
+     * an explicit type; then the dispatcher's ambient actor; then the
+     * authenticated principal as before.
+     *
+     * @return array{0: string, 1: ?string, 2: ?string, 3: ?string}
+     */
+    private function actorFor(?string $userId, ?string $type, ?string $id, ?string $onBehalf): array
     {
-        $id = Auth::id();
+        if ($userId !== null) {
+            return ['user', $userId, $userId, null];
+        }
 
-        return $id === null ? null : (string) $id;
+        if ($type !== null) {
+            return [$type, $id, $type === 'user' ? $id : null, $onBehalf];
+        }
+
+        $actor = app(ActorContext::class)->current();
+
+        if ($actor === null && Auth::user() !== null) {
+            $actor = Actor::fromPrincipal(Auth::user());
+        }
+
+        if ($actor === null) {
+            return ['user', null, null, null];
+        }
+
+        return [
+            $actor->type->value,
+            $actor->id,
+            $actor->type === ActorType::User ? $actor->id : null,
+            $actor->onBehalfOfUserId(),
+        ];
     }
 }

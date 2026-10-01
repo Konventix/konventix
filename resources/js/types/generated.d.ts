@@ -1863,6 +1863,30 @@ declare namespace Konventix {
                 'once_only' | 'once_per_day' | 'unlimited';
         }
     }
+    namespace Extensibility {
+        namespace Data {
+            export type ApiTokenRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly roles: string[];
+                readonly roleIds: string[];
+                readonly issuedBy: string | null;
+                readonly createdAt: string;
+                readonly expiresAt: string | null;
+                readonly lastUsedAt: string | null;
+                readonly status: 'active' | 'expired' | 'revoked';
+            };
+            export type IssueApiTokenData = {
+                readonly name: string;
+                readonly roleIds: string[];
+                readonly expiresAt: string | null;
+                readonly neverExpires: boolean;
+            };
+        }
+        namespace Enums {
+            export type Permission = 'extensibility.manage-api-tokens';
+        }
+    }
     namespace Identity {
         namespace Data {
             export type AccountMergedClosedMailData = {
@@ -2342,6 +2366,7 @@ declare namespace Konventix {
                 readonly dateFormat: Konventix.Platform.Enums.DateFormat;
                 readonly timeFormat: Konventix.Platform.Enums.TimeFormat;
                 readonly locale: string;
+                readonly apiEnabled: boolean;
             };
             export type SignupLegalTextData = {
                 readonly id: string;
@@ -2504,6 +2529,7 @@ declare namespace Konventix {
                 | 'platform.manage-operator'
                 | 'platform.manage-footer-links'
                 | 'platform.manage-brand-menu'
+                | 'platform.import-data'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';
             export type TimeFormat = '24h' | '12h';

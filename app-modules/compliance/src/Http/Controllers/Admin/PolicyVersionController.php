@@ -9,14 +9,17 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Konventix\Compliance\Actions\DraftPolicyVersion;
 use Konventix\Compliance\Actions\PublishPolicyVersion;
 use Konventix\Compliance\Actions\UpdatePolicyVersion;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\Permission;
+use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The version half of the policy console: drafting, editing a draft, and
@@ -34,7 +37,7 @@ use Konventix\Compliance\Models\PolicyVersion;
  */
 class PolicyVersionController
 {
-    public function store(Request $request, string $policy, DraftPolicyVersion $draftPolicyVersion): RedirectResponse
+    public function store(Request $request, string $policy, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePolicies->value);
 
@@ -42,7 +45,7 @@ class PolicyVersionController
 
         $this->validateVersionLabel($request, $model->getKey());
 
-        $version = $draftPolicyVersion($model, PolicyVersionData::validateAndCreate($request->all()));
+        $version = $dispatcher->dispatch(DraftPolicyVersion::class, $model, PolicyVersionData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Draft version created.')]);
 
@@ -74,7 +77,7 @@ class PolicyVersionController
      * column, so an offset left on the Carbon would be written down as local
      * digits.
      */
-    public function publish(Request $request, string $version, PublishPolicyVersion $publishPolicyVersion): RedirectResponse
+    public function publish(Request $request, string $version, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::PublishPolicy->value);
 
@@ -88,10 +91,15 @@ class PolicyVersionController
         ]);
         $effectiveAt = $validated['effectiveAt'] ?? null;
 
-        $publishPolicyVersion(
-            $model,
-            $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc(),
-        );
+        try {
+            $dispatcher->dispatch(
+                PublishPolicyVersion::class,
+                $model,
+                $effectiveAt === null ? null : CarbonImmutable::parse($effectiveAt)->utc(),
+            );
+        } catch (PolicyVersionSupersededException) {
+            throw ValidationException::withMessages(['version' => __('A superseded version cannot be published again; draft a new one.')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Version published.')]);
 

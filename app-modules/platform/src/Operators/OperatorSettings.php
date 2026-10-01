@@ -120,6 +120,14 @@ class OperatorSettings
     }
 
     /**
+     * ADR-0073 point 5: the operator's switch for the whole token API.
+     */
+    public function apiEnabled(Operator $operator): bool
+    {
+        return (bool) $operator->api_enabled;
+    }
+
+    /**
      * Whether the environment alone has closed signups — the settings page
      * says so next to the switch, so an operator who flips it on and sees
      * nothing change is told why rather than left to wonder.

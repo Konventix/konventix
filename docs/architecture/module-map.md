@@ -35,7 +35,7 @@ not cosmetic — they force generic data models instead of relabeled LAN concept
 | **Community** | Chat, Presence, Achievements | Cross-event participant community |
 | **Sponsoring** | Sponsoring | Thin in LanCore; port late |
 | **Newsletter** | Newsletter | Listmonk client behind a contract |
-| **Extensibility** | Integration, Webhook, Api | Out-of-process tier: OAuth apps, webhooks. **Post-release** — do not publish external contracts before internal ones are stable |
+| **Extensibility** | Integration, Webhook, Api | Token API (ADR-0073): host, tokens, errors, OpenAPI; webhooks and OAuth apps remain post-release |
 
 ## Release scope
 

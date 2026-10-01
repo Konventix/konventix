@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Compliance\Gdpr;
 
 use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Platform\Models\Scopes\BrandScope;
@@ -17,7 +18,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * filed is exactly the record Art. 15 entitles them to see, and it is the
  * record this module is otherwise asking every other module to produce.
  *
- * **Deletion deliberately does nothing.** A consent record is the evidence
+ * **Deletion deliberately leaves both rows alone.** A consent record is the evidence
  * that consent was given (Art. 7(1) requires the controller to be able to
  * demonstrate it) and a subject request is the evidence that the request was
  * handled within its deadline. Deleting either to satisfy a deletion request
@@ -80,6 +81,13 @@ final class ComplianceGdprHandler implements GdprHandler
 
     public function delete(SubjectRef $subject, DeletionMode $mode): void
     {
-        // Intentionally empty — see the class docblock.
+        // Consents and requests stay — see the class docblock. The one thing
+        // erased is a token entry's pointer at the person who issued it
+        // (ADR-0073): the entry itself remains, naming the token.
+        if ($subject->userId !== null) {
+            AuditLogEntry::query()
+                ->where('on_behalf_of_user_id', $subject->userId)
+                ->update(['on_behalf_of_user_id' => null]);
+        }
     }
 }

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\GuardsResourceTypeIdentity;
 use Konventix\Resources\Data\ResourceTypeData;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\ResourceType;
 
 /**
@@ -15,9 +19,14 @@ use Konventix\Resources\Models\ResourceType;
  * so `brand_id` is force-filled before the save and `BelongsToBrand`'s
  * creating hook finds it already set.
  */
-final class CreateResourceType
+final class CreateResourceType implements AuthorizingAction, DryRunSafe
 {
     use GuardsResourceTypeIdentity;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageResourceTypes;
+    }
 
     public function handle(string $brandId, ResourceTypeData $data): ResourceType
     {

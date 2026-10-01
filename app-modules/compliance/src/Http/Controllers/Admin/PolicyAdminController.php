@@ -26,6 +26,7 @@ use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Compliance\Support\PolicyMarkdown;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\TargetOptionData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
@@ -182,7 +183,7 @@ class PolicyAdminController
         ];
     }
 
-    public function store(Request $request, CreatePolicy $createPolicy): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePolicies->value);
 
@@ -193,7 +194,7 @@ class PolicyAdminController
         $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
         // A brand user may not write the operator's copy (#163).
         abort_unless($brandId !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
-        $policy = $createPolicy($brandId, PolicyData::validateAndCreate($request->all()));
+        $policy = $dispatcher->dispatch(CreatePolicy::class, $brandId, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy created.')]);
 
@@ -307,13 +308,13 @@ class PolicyAdminController
         ]);
     }
 
-    public function update(Request $request, string $policy, UpdatePolicy $updatePolicy): RedirectResponse
+    public function update(Request $request, string $policy, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePolicies->value);
 
         $model = $this->find($policy);
 
-        $updatePolicy($model, PolicyData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdatePolicy::class, $model, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy saved.')]);
 

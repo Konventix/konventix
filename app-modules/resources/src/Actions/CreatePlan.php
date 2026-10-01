@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Data\PlanData;
 use Konventix\Resources\Data\PlanDocumentData;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceEventWindow;
 
@@ -24,8 +28,13 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * brand and event (§4.4), refused here so the operator sees a field error
  * rather than a constraint violation.
  */
-final class CreatePlan
+final class CreatePlan implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
     public function handle(string $brandId, PlanData $data, ?string $actorUserId): Plan
     {
         return DB::transaction(function () use ($brandId, $data, $actorUserId): Plan {

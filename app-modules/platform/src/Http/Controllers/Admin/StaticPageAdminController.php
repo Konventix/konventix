@@ -13,6 +13,7 @@ use Inertia\Response;
 use Konventix\Platform\Actions\CreateStaticPage;
 use Konventix\Platform\Actions\DeleteStaticPage;
 use Konventix\Platform\Actions\SaveStaticPage;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
@@ -83,7 +84,7 @@ class StaticPageAdminController
         ]);
     }
 
-    public function store(CreateStaticPageData $data, CreateStaticPage $create, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
+    public function store(CreateStaticPageData $data, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageStaticPages->value);
 
@@ -94,7 +95,7 @@ class StaticPageAdminController
             throw ValidationException::withMessages(['brandId' => __('Pick a brand first.')]);
         }
 
-        $page = $create->handle($brand, $data);
+        $page = $dispatcher->dispatch(CreateStaticPage::class, $brand, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Page created — now add its blocks.')]);
 
@@ -141,23 +142,23 @@ class StaticPageAdminController
         ]);
     }
 
-    public function update(string $page, UpdateStaticPageData $data, SaveStaticPage $save): RedirectResponse
+    public function update(string $page, UpdateStaticPageData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageStaticPages->value);
 
         $model = StaticPage::withoutBrandScope()->findOrFail($page);
-        $save->handle($model, $data);
+        $dispatcher->dispatch(SaveStaticPage::class, $model, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Page saved.')]);
 
         return to_route('admin.pages.edit', $model->getKey());
     }
 
-    public function destroy(string $page, DeleteStaticPage $delete): RedirectResponse
+    public function destroy(string $page, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageStaticPages->value);
 
-        $delete->handle(StaticPage::withoutBrandScope()->findOrFail($page));
+        $dispatcher->dispatch(DeleteStaticPage::class, StaticPage::withoutBrandScope()->findOrFail($page));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Page deleted.')]);
 

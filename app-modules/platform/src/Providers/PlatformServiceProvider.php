@@ -11,6 +11,7 @@ use Illuminate\Contracts\Translation\Loader;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -20,6 +21,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
 use Konventix\Platform\Blocks\Types\HeroBlock;
@@ -34,6 +36,7 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
@@ -46,6 +49,7 @@ use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
@@ -76,6 +80,7 @@ use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
 use Laravel\Telescope\Telescope;
@@ -126,6 +131,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerMetrics();
         $this->registerOperatorBroadcasting();
         $this->configureRateLimiting();
+        // ImportClock restores its own state; this is the net under it for a
+        // worker whose request died mid-import (Octane keeps the process).
+        if (class_exists(RequestTerminated::class)) {
+            Event::listen(RequestTerminated::class, fn () => Carbon::setTestNow());
+        }
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
     }
 
@@ -237,6 +247,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Scoped, not singleton: these hold request-derived state, and under
         // Octane a singleton would leak one request's context into the next
         // request served by the same long-lived worker.
+        $this->app->singleton(ExternalReferences::class);
+
+        $this->app->scoped(ActorContext::class);
+        $this->app->scoped(ImportContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
         $this->app->scoped(ConsoleScope::class);

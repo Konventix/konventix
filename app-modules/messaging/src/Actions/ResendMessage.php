@@ -30,7 +30,9 @@ use Spatie\LaravelData\DataCollection;
  * Refuses a record still in flight (`Queued`/`Held`): resending it would
  * race the pipeline that has not finished with it yet, and there is
  * nothing to resend — it has not failed or suppressed anything. Refuses a
- * `Skipped` record too (#354): its address can never receive mail.
+ * `Skipped` record too (#354): its address can never receive mail. And
+ * a row an import suppressed (`suppressed_import`, spec §4.4): it records
+ * history that must never be mailed.
  */
 final class ResendMessage
 {
@@ -50,6 +52,12 @@ final class ResendMessage
             // #354: the address can never receive mail — a resend would only
             // be skipped again.
             throw new LogicException(__('This address can never receive mail; there is nothing to resend.'));
+        }
+
+        if ($record->status_reason === 'suppressed_import') {
+            // Spec §4.4: an import recorded this instead of sending it. It
+            // announces history; resending it now would mail a past event.
+            throw new LogicException(__('This message was recorded by an import and was never meant to be sent.'));
         }
 
         $envelopes = $this->sendMessage->handle(new SendMessageRequest(

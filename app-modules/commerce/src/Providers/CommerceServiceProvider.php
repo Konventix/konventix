@@ -40,6 +40,7 @@ use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
+use Konventix\Commerce\Imports\CommerceImportSummary;
 use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
@@ -337,6 +338,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
+
         $this->app->singleton(SettlementAdapterRegistry::class, function (): SettlementAdapterRegistry {
             $registry = new SettlementAdapterRegistry;
 

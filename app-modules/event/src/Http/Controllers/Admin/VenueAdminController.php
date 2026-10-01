@@ -14,6 +14,7 @@ use Konventix\Event\Actions\UpdateVenue;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -61,13 +62,13 @@ class VenueAdminController
         ]);
     }
 
-    public function store(Request $request, CreateVenue $createVenue): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageVenues->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
-        $venue = $createVenue->handle($brandId, VenueData::validateAndCreate($request->all()));
+        $venue = $dispatcher->dispatch(CreateVenue::class, $brandId, VenueData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Venue created.')]);
 
@@ -96,13 +97,13 @@ class VenueAdminController
         ]);
     }
 
-    public function update(Request $request, string $venue, UpdateVenue $updateVenue): RedirectResponse
+    public function update(Request $request, string $venue, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageVenues->value);
 
         $model = $this->find($venue);
 
-        $updateVenue->handle($model, VenueData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateVenue::class, $model, VenueData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Venue updated.')]);
 

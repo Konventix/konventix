@@ -66,6 +66,7 @@ use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Gdpr\RegistrationGdprHandler;
+use Konventix\Registration\Imports\RegistrationImportSummary;
 use Konventix\Registration\Listeners\AdjustQuotaOnPlaceSupplyChanged;
 use Konventix\Registration\Listeners\CancelPendingRegistrationOnCartLineGone;
 use Konventix\Registration\Listeners\CancelRegistrationOnOrderLineCancelled;
@@ -151,6 +152,8 @@ class RegistrationServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        $this->app->tag([RegistrationImportSummary::class], 'konventix.import-summary');
+
         $this->app->bind(RegistrantAudience::class, RegistrationRegistrantAudience::class);
 
         // Messaging's `Contracts\RegisteredAudience` (#102): an event's confirmed registrants.

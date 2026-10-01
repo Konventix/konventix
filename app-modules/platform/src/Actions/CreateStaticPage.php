@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\CreateStaticPageData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\StaticPage;
 
@@ -15,8 +18,13 @@ use Konventix\Platform\Models\StaticPage;
  * page starts unpublished and blockless — the composer is where an operator
  * builds it out, immediately after creation.
  */
-final class CreateStaticPage
+final class CreateStaticPage implements AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageStaticPages;
+    }
+
     public function handle(Brand $brand, CreateStaticPageData $data): StaticPage
     {
         return DB::transaction(function () use ($brand, $data): StaticPage {

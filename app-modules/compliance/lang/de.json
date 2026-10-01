@@ -10,6 +10,8 @@
     "Actions": "Aktionen",
     "Active": "Aktiv",
     "Actor": "Ausgeführt von",
+    "API token": "API-Token",
+    "on behalf of :user": "im Auftrag von :user",
     "Add binding": "Zuordnung hinzufügen",
     "Age of each record": "Alter des jeweiligen Datensatzes",
     "Agree and continue": "Zustimmen und weiter",
@@ -255,5 +257,6 @@
     "{1} :count month from each record|[2,*] :count months from each record": "{1} :count Monat ab dem jeweiligen Datensatz|[2,*] :count Monate ab dem jeweiligen Datensatz",
     "{1} :count month from the end of the event|[2,*] :count months from the end of the event": "{1} :count Monat ab dem Ende der Veranstaltung|[2,*] :count Monate ab dem Ende der Veranstaltung",
     "{1} The checkout resolves no legal text for :count brand. Orders for it complete right now with no consent line written and without the information a distance contract has to carry: no confirmed agreement to the AGB before the order button (§ 312j BGB) and no Widerrufsbelehrung.|[2,*] The checkout resolves no legal text for :count brands. Orders for them complete right now with no consent line written and without the information a distance contract has to carry: no confirmed agreement to the AGB before the order button (§ 312j BGB) and no Widerrufsbelehrung.": "{1} Die Kasse findet für :count Brand keinen Rechtstext. Bestellungen dort werden gerade ohne erfasste Einwilligung abgeschlossen und ohne die Informationen, die ein Fernabsatzvertrag enthalten muss: keine bestätigte Zustimmung zu den AGB vor dem Bestellbutton (§ 312j BGB) und keine Widerrufsbelehrung.|[2,*] Die Kasse findet für :count Brands keinen Rechtstext. Bestellungen dort werden gerade ohne erfasste Einwilligung abgeschlossen und ohne die Informationen, die ein Fernabsatzvertrag enthalten muss: keine bestätigte Zustimmung zu den AGB vor dem Bestellbutton (§ 312j BGB) und keine Widerrufsbelehrung.",
-    "{1} overridden by :count brand|[2,*] overridden by :count brands": "{1} von :count Brand ersetzt|[2,*] von :count Brands ersetzt"
+    "{1} overridden by :count brand|[2,*] overridden by :count brands": "{1} von :count Brand ersetzt|[2,*] von :count Brands ersetzt",
+    "A superseded version cannot be published again; draft a new one.": "Eine abgelöste Version kann nicht erneut veröffentlicht werden. Lege einen neuen Entwurf an."
 }

@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Events\PolicyBindingRemoved;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Takes a binding off a policy (ADR-0066).
@@ -22,8 +26,13 @@ use Konventix\Compliance\Models\PolicyBinding;
  * obvious consequence in this feature; the console says it out loud on the
  * empty state, and `PolicyBindingRemoved` records it.
  */
-final class UnbindPolicy
+final class UnbindPolicy implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicyBindings;
+    }
+
     public function __invoke(PolicyBinding $binding, ?string $changedByUserId = null): void
     {
         DB::transaction(function () use ($binding, $changedByUserId): void {

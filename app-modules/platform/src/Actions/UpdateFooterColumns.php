@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\FooterColumnsData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\Operator;
@@ -22,9 +25,14 @@ use Konventix\Platform\Models\Operator;
  * static page uses, restricted to the block types that make sense in a
  * footer.
  */
-final class UpdateFooterColumns
+final class UpdateFooterColumns implements AuthorizingAction
 {
     use ValidatesBlockComposition;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageFooterLinks;
+    }
 
     private const array FOOTER_BLOCKS = ['text', 'social-links'];
 

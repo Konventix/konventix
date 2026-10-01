@@ -161,3 +161,16 @@ data-protection purposes.
   needs the distinction is describing a write.
 - An architecture test must assert that every Action implements the contract and that
   controllers do not query models directly, or the two families quietly become three.
+
+## Amendment (2026-09-30, ADR-0073)
+
+- The behaviour stays in `handle()` (or `__invoke()` where a module's Actions
+  are invokable, as Compliance's are); there is no rename to `execute()`.
+- `Actor` has three types: `user`, `api_token` (ADR-0073) and `system`.
+- The dispatcher exists since 0.15.0 (`Konventix\Platform\Authorization\ActionDispatcher`)
+  and audits denials as `authorization.denied`.
+- Conversion is incremental: an Action becomes authorizing by implementing
+  `AuthorizingAction`; from then on only the dispatcher or another Action may
+  call it (architecture test), so converting an Action converts its callers.
+  The token API's Actions are converted first; the console follows module by
+  module.

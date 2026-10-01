@@ -31,6 +31,7 @@ use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
 use Konventix\Admission\Hub\MyTicketLink;
+use Konventix\Admission\Imports\AdmissionImportSummary;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
@@ -150,6 +151,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        $this->app->tag([AdmissionImportSummary::class], 'konventix.import-summary');
         $this->app->bind(AdmittedAudience::class, AdmissionHolderAudience::class);
     }
 

@@ -7,6 +7,8 @@ namespace Database\Seeders\Demo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
 use Konventix\Resources\Actions\ConfirmResourceBooking;
@@ -45,7 +47,7 @@ final class DemoResourcesSeeder
     public function __construct(
         private readonly HoldResourceBooking $hold,
         private readonly ConfirmResourceBooking $confirm,
-        private readonly CreatePlan $createPlan,
+        private readonly ActionDispatcher $dispatcher,
         private readonly CreateSeatClaims $createSeatClaims,
     ) {}
 
@@ -103,7 +105,8 @@ final class DemoResourcesSeeder
             return $existing;
         }
 
-        return $this->createPlan->handle(
+        return $this->dispatcher->as(Actor::system('resources:demo-seeder'))->dispatch(
+            CreatePlan::class,
             $event->brand_id,
             new PlanData(
                 eventId: $event->getKey(),

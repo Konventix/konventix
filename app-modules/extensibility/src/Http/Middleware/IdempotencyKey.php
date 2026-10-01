@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Extensibility\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Konventix\Extensibility\Http\Problems\ApiProblem;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * `Idempotency-Key` on creating POSTs (spec §1.4): the same key and token
+ * within 24 h answers the stored response; a different body is a conflict.
+ */
+final class IdempotencyKey
+{
+    private const int TTL_SECONDS = 86_400;
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $key = $request->header('Idempotency-Key');
+
+        // A dry run's response is cached beyond the rollback, so it never takes part.
+        if (! $request->isMethod('POST') || $key === null || $key === '' || $request->boolean('dryRun')) {
+            return $next($request);
+        }
+
+        if (strlen($key) > 255) {
+            throw new ApiProblem(422, 'validation_failed', 'Idempotency-Key is too long.', ['Idempotency-Key' => ['At most 255 characters.']]);
+        }
+
+        $user = $request->user('api');
+
+        if ($user === null) {
+            return $next($request);
+        }
+
+        $tokenId = (string) $user->getAuthIdentifier();
+        $cacheKey = 'api-idem:'.$tokenId.':'.hash('sha256', $key);
+        // The same key and body on another query (`?source=a` vs `?source=b`) is another request;
+        // `dryRun` is excluded because a dry run never takes part.
+        $query = $request->query();
+        unset($query['dryRun']);
+        ksort($query);
+        $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent());
+
+        $stored = Cache::get($cacheKey);
+
+        if (is_array($stored)) {
+            return $this->replay($stored, $bodyHash);
+        }
+
+        $lock = Cache::lock($cacheKey.':lock', 300);
+
+        if (! $lock->get()) {
+            throw new ApiProblem(409, 'idempotency_key_in_flight', 'A request with this key is still running.');
+        }
+
+        try {
+            $stored = Cache::get($cacheKey);
+
+            if (is_array($stored)) {
+                return $this->replay($stored, $bodyHash);
+            }
+
+            $response = $next($request);
+
+            if ($response->getStatusCode() < 500) {
+                Cache::put($cacheKey, [
+                    'bodyHash' => $bodyHash,
+                    'status' => $response->getStatusCode(),
+                    'headers' => array_filter([
+                        'Content-Type' => $response->headers->get('Content-Type'),
+                        'Location' => $response->headers->get('Location'),
+                    ]),
+                    'content' => $response->getContent(),
+                ], self::TTL_SECONDS);
+            }
+
+            return $response;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $stored
+     */
+    private function replay(array $stored, string $bodyHash): Response
+    {
+        if (! hash_equals((string) $stored['bodyHash'], $bodyHash)) {
+            throw new ApiProblem(409, 'idempotency_key_reused', 'This key was used with a different request body.');
+        }
+
+        return new Response((string) $stored['content'], (int) $stored['status'], [...(array) $stored['headers'], 'Idempotent-Replayed' => 'true']);
+    }
+}

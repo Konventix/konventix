@@ -89,8 +89,8 @@ it('creates a page on the chosen brand and refuses a duplicate slug there', func
 });
 
 it('saves a validated composition, records media usages, and publishes', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-save']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-save']);
     $page = pageOf($brand, ['slug' => 'home']);
     $image = MediaItem::factory()->make();
     $image->brand_id = $brand->getKey();
@@ -128,10 +128,10 @@ it('saves a validated composition, records media usages, and publishes', functio
 });
 
 it('refuses a hero block that references another brand\'s media', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-foreign']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-foreign']);
     $page = pageOf($brand);
-    $foreign = Brand::factory()->create(['slug' => 'pg-foreign-other']);
+    $foreign = Brand::factory()->for($operator)->create(['slug' => 'pg-foreign-other']);
     $image = MediaItem::factory()->make();
     $image->brand_id = $foreign->getKey();
     $image->save();
@@ -152,8 +152,8 @@ it('refuses a hero block that references another brand\'s media', function (): v
 });
 
 it('keys a block validation error to the block that caused it', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-invalid']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-invalid']);
     $page = pageOf($brand);
 
     $this->actingAs($admin)
@@ -171,8 +171,8 @@ it('keys a block validation error to the block that caused it', function (): voi
 });
 
 it('refuses a block of a module that is not active for the brand', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-gated']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-gated']);
     $page = pageOf($brand);
 
     // Competition ships no block type; a gateable module that does is what
@@ -251,8 +251,8 @@ it('hands the editor the brand\'s images, the console\'s events and the editable
 });
 
 it('deletes a page and releases what it referenced', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-delete']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-delete']);
     $page = pageOf($brand);
     $image = MediaItem::factory()->make();
     $image->brand_id = $brand->getKey();

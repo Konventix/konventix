@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Data\OperatorSettingsData;
+use Konventix\Platform\Events\OperatorApiSwitched;
 use Konventix\Platform\Models\Operator;
 
 /**
  * Saves the operator's own identity, including the legal seller identity every
  * invoice is issued under (ADR-0030).
  *
- * Deliberately boring: no events, because nothing projects from the operator
+ * Deliberately boring: the one event is the API switch (ADR-0073), which
+ * Compliance audits; nothing projects from the operator
  * row — Commerce reads it through `OperatorSettings` at the moment it issues a
  * document rather than keeping a copy. An invoice already issued keeps the
  * seller details it was rendered with, since ADR-0031 archives the document
@@ -26,6 +29,8 @@ final class UpdateOperatorSettings
     public function handle(Operator $operator, OperatorSettingsData $data): Operator
     {
         return DB::transaction(function () use ($operator, $data): Operator {
+            $wasEnabled = (bool) $operator->api_enabled;
+
             $operator->update([
                 'name' => $data->name,
                 'legal_name' => $data->legalName,
@@ -41,7 +46,16 @@ final class UpdateOperatorSettings
                 'date_format' => $data->dateFormat->value,
                 'time_format' => $data->timeFormat->value,
                 'locale' => $data->locale,
+                'api_enabled' => $data->apiEnabled,
             ]);
+
+            if ($wasEnabled !== $data->apiEnabled) {
+                event(new OperatorApiSwitched(
+                    operatorId: (string) $operator->getKey(),
+                    enabled: $data->apiEnabled,
+                    actorUserId: Auth::id() === null ? null : (string) Auth::id(),
+                ));
+            }
 
             return $operator->refresh();
         });

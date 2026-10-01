@@ -13,6 +13,8 @@ use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * The operator's AGB, Widerrufsbelehrung and Datenschutzerklaerung as
@@ -39,9 +41,7 @@ use Konventix\Compliance\Support\CheckoutLegalTexts;
 final class OperatorLegalTextsSeeder extends Seeder
 {
     public function __construct(
-        private readonly CreatePolicy $createPolicy,
-        private readonly DraftPolicyVersion $draftVersion,
-        private readonly PublishPolicyVersion $publishVersion,
+        private readonly ActionDispatcher $dispatcher,
     ) {}
 
     public function run(): void
@@ -162,7 +162,7 @@ final class OperatorLegalTextsSeeder extends Seeder
         // brand), where the scoped query would find nothing and create a
         // second operator-wide policy on every run.
         $policy = Policy::withoutBrandScope()->whereNull('brand_id')->where('slug', $slug)->first()
-            ?? ($this->createPolicy)(null, new PolicyData(name: $name, slug: $slug));
+            ?? $this->system()->dispatch(CreatePolicy::class, null, new PolicyData(name: $name, slug: $slug));
 
         // Escapes it for the same reason: an operator-wide policy's versions
         // carry no `brand_id` either, and a scoped count of zero would draft
@@ -175,7 +175,7 @@ final class OperatorLegalTextsSeeder extends Seeder
             return;
         }
 
-        $version = ($this->draftVersion)($policy, new PolicyVersionData(
+        $version = $this->system()->dispatch(DraftPolicyVersion::class, $policy, new PolicyVersionData(
             version: 'placeholder-1',
             content: $body,
             requiresConsent: $requiresConsent,
@@ -189,11 +189,16 @@ final class OperatorLegalTextsSeeder extends Seeder
 
         // Effective immediately, said out loud: publishing no longer invents
         // a date for a version that has none (GitLab #203).
-        ($this->publishVersion)($version, now()->toImmutable());
+        $this->system()->dispatch(PublishPolicyVersion::class, $version, now()->toImmutable());
     }
 
     private function exemptionSentence(): string
     {
         return CheckoutLegalTexts::EXEMPTION_NOTICE;
+    }
+
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('seed:legal-texts'));
     }
 }

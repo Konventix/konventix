@@ -44,6 +44,9 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'api' => [
+            'driver' => 'konventix-api-token',
+        ],
     ],
 
     /*

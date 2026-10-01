@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Compliance\Data\PolicyVersionData;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Drafts a new version of a policy.
@@ -22,8 +26,13 @@ use Konventix\Compliance\Models\PolicyVersion;
  * The version label is unique per policy at the database level; this refuses
  * a duplicate with a readable message instead of a constraint violation.
  */
-final class DraftPolicyVersion
+final class DraftPolicyVersion implements AuthorizingAction, DryRunSafe
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicies;
+    }
+
     public function __invoke(Policy $policy, PolicyVersionData $data): PolicyVersion
     {
         return DB::transaction(function () use ($policy, $data): PolicyVersion {

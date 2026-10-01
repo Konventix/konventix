@@ -149,6 +149,7 @@ it('never imports another module Eloquent model, not even from Platform kernel c
                         'Konventix\Platform\Models\Brand',
                         'Konventix\Platform\Models\Role',
                         'Konventix\Platform\Models\Permission',
+                        'Konventix\Platform\Models\Operator',
                     ], true)
                     || str_starts_with($import, 'Konventix\Platform\Models\Concerns\\')
                     || str_starts_with($import, 'Konventix\Platform\Models\Scopes\\')
@@ -355,4 +356,137 @@ it('keeps a domain module’s models out of the host’s request path', function
     }
 
     expect($offenders)->toBe([]);
+});
+
+/**
+ * Every class implementing Platform's AuthorizingAction, by fully-qualified
+ * name. Resolved from source text, not reflection, so the test needs no
+ * booted application.
+ *
+ * @return list<string>
+ */
+function authorizingActionClasses(): array
+{
+    $classes = [];
+
+    foreach (phpSources('app-modules') as $source) {
+        if (! str_contains($source, 'AuthorizingAction') || ! preg_match('/^namespace\s+([^;]+);/m', $source, $ns)) {
+            continue;
+        }
+
+        if (preg_match('/^(?:final\s+|readonly\s+)*class\s+(\w+)[^{]*implements[^{]*\bAuthorizingAction\b/m', $source, $class)) {
+            $classes[] = $ns[1].'\\'.$class[1];
+        }
+    }
+
+    return $classes;
+}
+
+it('calls an authorizing action only through the dispatcher or from another action', function (): void {
+    $violations = [];
+
+    // A file outside src/Actions/ that imports an authorizing action must go
+    // through the dispatcher: it may name the class (for dispatch/can), but
+    // must never resolve and call it itself.
+    foreach (authorizingActionClasses() as $fqcn) {
+        $name = substr($fqcn, strrpos($fqcn, '\\') + 1);
+
+        foreach (phpSources('app-modules', 'app') as $path => $source) {
+            if (str_contains($path, '/tests/') || str_contains($path, '/src/Actions/') || str_ends_with($path, 'ActionDispatcher.php')) {
+                continue;
+            }
+
+            if (! str_contains($source, 'use '.$fqcn.';')) {
+                continue;
+            }
+
+            if (preg_match('/app\(\s*'.$name.'::class\s*\)|new\s+'.$name.'\b|'.$name.'\s+\$\w+\s*[,)]/', $source)) {
+                $violations[] = "{$path} resolves {$name} itself instead of dispatching it";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], implode("\n", ['Dispatch authorizing actions through ActionDispatcher (ADR-0015).', ...$violations]));
+});
+
+it('keeps /v1 controllers on the dispatcher', function (): void {
+    $violations = [];
+    $inspected = 0;
+
+    // The controllers mounted under /v1 are exactly those the v1 route files
+    // import: resolve each `use ...\Http\Controllers\...;` to its source file.
+    foreach (glob(projectPath('app-modules/*/routes/api/v1/*.php')) ?: [] as $routeFile) {
+        preg_match_all('/^use\s+Konventix\\\\\w+\\\\(Http\\\\Controllers\\\\[\w\\\\]+);/m', (string) file_get_contents($routeFile), $matches);
+
+        foreach ($matches[1] as $class) {
+            $relative = str_replace('\\', '/', $class).'.php';
+
+            foreach (glob(projectPath("app-modules/*/src/{$relative}")) ?: [] as $path) {
+                $source = (string) file_get_contents($path);
+                $inspected++;
+
+                foreach (['Gate::authorize', '->authorize(', '->handle('] as $needle) {
+                    if (str_contains($source, $needle)) {
+                        $violations[] = "{$path} uses {$needle}";
+                    }
+                }
+            }
+        }
+    }
+
+    // A style change to the route files must not turn this rule into a no-op.
+    expect($inspected)->toBeGreaterThan(0)
+        ->and($violations)->toBe([]);
+});
+
+it('keeps SendMessage the single funnel to the wire: no direct Mail, Notification or notify() outside Messaging', function (): void {
+    // Spec §4.4: imports send nothing because everything that sends goes
+    // through Messaging's SendMessage, which checks ImportContext. Anything
+    // that reaches the mailer directly would bypass that guard.
+    $allowed = [
+        'app-modules/messaging/src/Channels/',
+        'app-modules/messaging/src/Mail/',
+        // Auth mails (verify/reset) sent through the identity AuthMailer
+        // via the Notifiable trait; user-initiated, never part of an import.
+        'app-modules/identity/src/Models/User.php',
+    ];
+
+    $needles = [
+        'Illuminate\Support\Facades\Mail',
+        'Illuminate\Support\Facades\Notification',
+        'Illuminate\Notifications\Notifiable',
+    ];
+
+    $finder = Finder::create()->files()->name('*.php')
+        ->in([projectPath('app-modules'), projectPath('app')])
+        ->path('#(^|/)(src|app)/#')
+        ->notPath('#(^|/)(tests|database|vendor|node_modules)/#');
+
+    $inspected = 0;
+    $violations = [];
+
+    foreach ($finder as $file) {
+        $relative = str_replace(projectPath().'/', '', $file->getPathname());
+
+        if (collect($allowed)->contains(fn (string $prefix): bool => str_starts_with($relative, $prefix))) {
+            continue;
+        }
+
+        $inspected++;
+        $source = $file->getContents();
+
+        foreach ($needles as $needle) {
+            if (str_contains($source, $needle)) {
+                $violations[] = "{$relative} uses {$needle}";
+            }
+        }
+
+        // `$this->notify(` is a module's own method, not Notifiable's.
+        if (preg_match('/(?<!\$this)->notify\(/', $source) === 1) {
+            $violations[] = "{$relative} calls ->notify(";
+        }
+    }
+
+    expect($inspected)->toBeGreaterThan(100)
+        ->and($violations)->toBe([]);
 });

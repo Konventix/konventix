@@ -15,6 +15,7 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The "Where this applies" card's two writes (ADR-0066 §9.2, D-CPL-16).
@@ -37,7 +38,7 @@ use Konventix\Compliance\Models\PolicyBinding;
  */
 class PolicyBindingController
 {
-    public function store(Request $request, string $policy, BindPolicy $bindPolicy): RedirectResponse
+    public function store(Request $request, string $policy, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePolicyBindings->value);
 
@@ -58,7 +59,8 @@ class PolicyBindingController
             return back()->withErrors(['target_key' => __('Choose one of the offered targets.')]);
         }
 
-        $bindPolicy(
+        $dispatcher->dispatch(
+            BindPolicy::class,
             $model,
             $kind,
             $validated['target_key'],
@@ -77,7 +79,7 @@ class PolicyBindingController
         return to_route('admin.policies.edit', $model->getKey());
     }
 
-    public function destroy(Request $request, string $binding, UnbindPolicy $unbindPolicy): RedirectResponse
+    public function destroy(Request $request, string $binding, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManagePolicyBindings->value);
 
@@ -85,7 +87,7 @@ class PolicyBindingController
         $model = PolicyBinding::withoutBrandScope()->findOrFail($binding);
         $policyId = (string) $model->policy_id;
 
-        $unbindPolicy($model, (string) $request->user()->getAuthIdentifier());
+        $dispatcher->dispatch(UnbindPolicy::class, $model, (string) $request->user()->getAuthIdentifier());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Binding removed.')]);
 

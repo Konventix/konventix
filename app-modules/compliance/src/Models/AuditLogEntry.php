@@ -23,6 +23,9 @@ use Konventix\Compliance\Database\Factories\AuditLogEntryFactory;
  *
  * @property string $id
  * @property string|null $actor_user_id
+ * @property string $actor_type
+ * @property string|null $actor_id
+ * @property string|null $on_behalf_of_user_id
  * @property string $action
  * @property string|null $subject_id
  * @property string|null $brand_id
@@ -38,6 +41,9 @@ class AuditLogEntry extends Model
 
     protected $fillable = [
         'actor_user_id',
+        'actor_type',
+        'actor_id',
+        'on_behalf_of_user_id',
         'action',
         'subject_id',
         'brand_id',
