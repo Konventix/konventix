@@ -142,4 +142,41 @@ if (invokedAsScript) {
     console.log(
         `entrance manifest check: ${installable.length} installable icon(s)`,
     );
+
+    // The worker is served from the site root (EntranceClientAssetController)
+    // and nothing else of public/build is: a worker that imports a second
+    // file (the workbox runtime) 404s on it and never starts — no offline
+    // cache, no SKIP_WAITING handler (#392). It must be self-contained and
+    // must answer the update prompt.
+    const workerPath = process.env.ENTRANCE_SW ?? 'public/build/entrance-sw.js';
+    const worker = readFileSync(workerPath, 'utf8');
+    const problems = [];
+
+    if (/importScripts\s*\(|workbox-[0-9a-f]{8}\.js/.test(worker)) {
+        problems.push(
+            'it imports another script (set workbox.inlineWorkboxRuntime)',
+        );
+    }
+
+    if (!worker.includes('SKIP_WAITING')) {
+        problems.push(
+            'it has no SKIP_WAITING handler, so "Update" could never take effect',
+        );
+    }
+
+    if (/createHandlerBoundToURL\(\s*["']index\.html["']/.test(worker)) {
+        problems.push(
+            'it binds navigations to index.html, which is not precached (set navigateFallback: null)',
+        );
+    }
+
+    if (problems.length > 0) {
+        console.error(
+            `entrance worker check FAILED: ${workerPath}\n  ` +
+                problems.join('\n  '),
+        );
+        process.exit(1);
+    }
+
+    console.log('entrance worker check: self-contained, answers SKIP_WAITING');
 }

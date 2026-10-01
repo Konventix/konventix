@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import EntranceApp from './EntranceApp.vue';
 import { installI18n, localeChainOf } from './lib/i18n';
 import { swRegistration } from './lib/useAppUpdate';
+import { warmShellCache } from './lib/warmShell';
 
 /**
  * Entry point for the offline entrance client (ADR-0002's carve-out).
@@ -31,6 +32,10 @@ if ('serviceWorker' in navigator) {
             // Prompt mode: a new worker waits until the operator taps
             // "Update" (lib/useAppUpdate.ts).
             swRegistration.value = registration;
+            warmShellCache({
+                container: navigator.serviceWorker,
+                fetch: (url) => fetch(url, { credentials: 'same-origin' }),
+            });
         })
         .catch(() => {
             // Intentionally silent: a door with no service worker still scans.
