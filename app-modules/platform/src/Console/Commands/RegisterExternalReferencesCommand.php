@@ -26,14 +26,36 @@ final class RegisterExternalReferencesCommand extends Command
     public function handle(ExternalReferences $refs): int
     {
         $source = (string) $this->option('source');
+        $filePath = (string) $this->option('file');
+
+        // Validate required options
+        if ($source === '') {
+            $this->error('--source is required');
+
+            return self::FAILURE;
+        }
+
+        if ($filePath === '') {
+            $this->error('--file is required');
+
+            return self::FAILURE;
+        }
+
+        // Check if file exists and is readable
+        if (! is_readable($filePath)) {
+            $this->error("File not found or not readable: {$filePath}");
+
+            return self::FAILURE;
+        }
+
         $brand = Brand::query()->where('slug', (string) $this->option('brand'))->firstOrFail();
         $registered = $present = $conflicts = $malformed = 0;
 
-        foreach (file((string) $this->option('file'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        foreach (file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
             $parts = explode("\t", $line);
 
-            // Skip malformed lines (fewer than 3 fields)
-            if (count($parts) < 3) {
+            // Skip malformed lines (fewer than 3 fields or empty fields)
+            if (count($parts) < 3 || $parts[0] === '' || $parts[1] === '' || $parts[2] === '') {
                 $malformed++;
 
                 continue;
