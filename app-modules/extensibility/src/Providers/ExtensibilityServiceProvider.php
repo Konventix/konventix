@@ -17,6 +17,7 @@ use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
 use Konventix\Extensibility\Http\Middleware\EnsureApiEnabled;
 use Konventix\Extensibility\Http\Middleware\EnsureJson;
+use Konventix\Extensibility\Http\Middleware\IdempotencyKey;
 use Konventix\Extensibility\Http\Middleware\ResolveApiBrand;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
@@ -52,6 +53,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             ResolveApiBrand::class,
             AddRateLimitHeaders::class,
             'throttle:api-token',
+            IdempotencyKey::class,
             SubstituteBindings::class,
         ]);
 
