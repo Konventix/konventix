@@ -855,13 +855,13 @@ Ursache beheben und mit `--from <Schritt>` auf demselben `--work` weitermachen.
 | 1 | Dump in die Wegwerf-MySQL (`127.0.0.1:13306`), Auszüge Konten und Events | `59` Tabellen, `932` Konten; `253 Konten, 143 mit Steam, 14 ohne E-Mail, 17 Brand-Admins`; `6 Events, 64 Ticketarten, …` |
 | 2 | `GET /operator` | `smallBusinessScheme` ist `true` |
 | 3 | `POST roles:sync` | die Rolle `platform.brand-admin` existiert |
-| 4 | Konten: `imports/accounts`, erst trocken, dann echt; danach die beiden Backfills | Summary: 253 Konten, 143 Steam, 14 Platzhalter; 17 Brand-Admins, 158 mit Passwort, 14 unverifiziert, 253 Mitglieder; `Replayed 254 account profile(s)`, `Announced 143 linked identity(ies)` |
+| 4 | Konten: `imports/accounts`, erst trocken, dann echt; danach die beiden Backfills | Summary: 253 Konten, 143 Steam, 14 Platzhalter; 17 Brand-Admins, 158 mit Passwort, 14 unverifiziert, 253 Mitglieder; `Replayed N account profile(s)` mit N ≥ 253, `Announced N` mit N ≥ 143 (siehe „Zahlen, die die ganze Brand zählen“) |
 | 5 | Ort (`POST venues`), Events, primärer Ort, Ticketarten je Event | 6 Events (5 `concluded`, 1 `published`), 6 mit Ort, 64 Ticketarten, 6 ohne Grant („+1 Tisch“); `Re-emitted the lifecycle state of 6 event(s)` |
 | 6 | Event-Setup: Export aus Staging, Anlegen im Ziel, Export des Ziels | Abgleich Eingabe gegen Ziel: 0 Abweichungen |
-| 7 | Rechtstexte anlegen und veröffentlichen | nur mit `--texts-reviewed` |
-| 8 | Zuordnungen aus der API, Auszug der Verkäufe, Anmeldungen, dann Bestellungen | `449 Bestellungen mit 454 Tickets, 32 …`; 486 Anmeldungen (454 bezahlt, 32 ohne), 449 Bestellungen, 13167.30 €, 0 Rechnungen, `messages.queuedSince == 0`, Kontingent „Sitzplätze“ verbraucht 24, 426 Einlässe, 24 unplatzierte Ansprüche |
-| 9 | Read-Models: `registration:announce-ownership` (486), `…-standing` (486), `admission:announce-ownership` (426), `event:replay-details` | die Ausgabe jedes Backfills nennt die Zahl |
-| 10 | Zustimmungen | siehe unten |
+| 7 | Richtlinien anlegen, alle Texte als Entwurf; veröffentlicht werden hier nur Texte ohne Zustimmung (`privacy`, `imprint`, `withdrawal`) | nur mit `--texts-reviewed` |
+| 8 | Zuordnungen aus der API, Auszug der Verkäufe, Anmeldungen, dann Bestellungen | `449 Bestellungen mit 454 Tickets, 32 …`; 486 Anmeldungen (454 bezahlt, 32 ohne), 449 Bestellungen, 13167.30 €, 0 Rechnungen, `messages.queuedSince == 0`; brandweite Zahlen (Anmeldungen, Kontingent „Sitzplätze“ 24, Einlässe 426, unplatzierte Ansprüche 24) als Stand zu Laufbeginn plus Zuwachs |
+| 9 | Read-Models: `registration:announce-ownership`, `…-standing`, `admission:announce-ownership`, `event:replay-details` | die Zahl in der Ausgabe ist mindestens 486 / 486 / 426 / 6 |
+| 10 | Pflichttexte veröffentlichen und ihre Zustimmungen schreiben | siehe unten |
 | 11 | Go-live-Liste ausdrucken, Wegwerf-MySQL entfernen | — |
 
 Die Go-live-Liste (Event öffentlich, Ticketarten `instant`/`public`,
@@ -948,41 +948,72 @@ anders entscheidet):
 | `imprint` | nein | `legitimate_interest` | — (Richtlinie plus Fußzeile) |
 | `withdrawal` (Widerruf) | nein | `contract` | neu, niemand |
 
-Der Wrapper legt Richtlinie und Version an (`reference` =
+Der Wrapper legt Richtlinie und Entwurf an (`reference` =
 `eventula:<slug>:<version>`, ein zweiter Lauf legt keine zweite Version an) und
-veröffentlicht mit `effectiveAt` = Ende des Konten-Imports. Die Richtlinien
+veröffentlicht mit `effectiveAt` = Ende des Konten-Imports: die Texte ohne
+Zustimmung in Schritt 7, die Pflichttexte in Schritt 10. Die Richtlinien
 gehören der Brand (`--policy-scope brand`); Texte des Betreibers brauchen
 einen Token auf Betreiberebene.
 
-### Zustimmungen und die Reihenfolge (Schritt 10, #380)
+### Zustimmungen und die Reihenfolge (Schritte 7 und 10, #380)
 
 Eine veröffentlichte, in Kraft getretene Version, die Zustimmung verlangt,
 fragt **jedes Konto ohne Zustimmung beim nächsten Login** — es geht keine Mail
 hinaus, aber der Login ist gesperrt, bis zugestimmt ist. Deshalb gilt:
 
-1. `registration-terms` wird in Schritt 7 veröffentlicht, und der Wrapper
-   schreibt die Zustimmung aller Konten in Schritt 10 **in demselben Lauf**,
-   vor dem Go-live. Hält ein Lauf zwischen 7 und 10 an, druckt der Wrapper beim
-   Beenden eine laute Warnung: wiederholen mit `--from 10`, bevor sich jemand
-   anmelden kann.
-2. `consents:grant-imported` gibt **jede** in Kraft getretene Pflichtversion
-   den Mitgliedern, die keine haben. Würde `terms` schon gelten, bekämen alle
-   253 Konten eine Zustimmung zu AGB, denen nur 201 Käufer zugestimmt haben.
-   Darum bleibt `terms` in Schritt 7 ein **Entwurf**, und der Wrapper prüft vor
-   dem Schreiben, dass genau eine Pflichtversion offen ist (Gewährte plus
-   Übersprungene gleich 253).
-3. `terms` (AGB für Käufe) wird erst veröffentlicht und für die 201 Käufer
-   importiert (`imports/consents`), wenn **#380** geschlossen ist: der
-   Zustimmungs-Zwang ignoriert die Richtlinien-Bindungen und fragte sonst alle
-   253 Konten nach den Kauf-AGB. Der Wrapper liest den Stand mit
-   `glab issue view 380`, oder du sagst es mit `--consent-gate-fixed`. Ist es
-   offen, bleibt `terms` ein Entwurf, und der Wrapper warnt laut. Nach der
-   Behebung: `--from 10 --consent-gate-fixed`; das veröffentlicht `terms` und
-   importiert die Käufer in einem Zug (die Zahl 201 wird geprüft).
+1. Schritt 7 legt Richtlinien und **Entwürfe** an. Texte ohne Zustimmung
+   (`privacy`, `imprint`, `withdrawal`) werden dort veröffentlicht, die beiden
+   Pflichttexte nicht.
+2. Schritt 10 veröffentlicht `registration-terms` **unmittelbar vor** seinen
+   Zustimmungen und schreibt sie sofort (`consents:grant-imported`, in einem
+   trockenen Durchgang vorab geprüft). Vor dem Veröffentlichen legt der Wrapper
+   eine Marke `state/consent-pending-<slug>` an und löscht sie nach den
+   Zustimmungen. Steht eine Marke, druckt **jeder** Lauf auf diesem `--work`
+   beim Beenden eine laute Warnung — auch ein späterer mit anderem `--from`:
+   wiederholen mit `--from 10`, bevor sich jemand anmelden kann.
+3. `consents:grant-imported` gibt **jede** in Kraft getretene Pflichtversion
+   den Mitgliedern, die keine haben, und meldet `members`, `granted`,
+   `skipped` summiert über diese Versionen. Bei genau einer Version gilt
+   `granted + skipped == members`; der Wrapper prüft das vor dem echten Aufruf
+   und hält sonst an (z. B. wenn `terms` schon gälte: dann bekämen alle
+   Mitglieder eine Zustimmung zu AGB, denen nur 201 Käufer zugestimmt haben).
+4. `terms` (AGB für Käufe) wird erst veröffentlicht und für die 201 Käufer
+   importiert (`imports/consents`, Zahl 201 wird geprüft), wenn **#380**
+   geschlossen ist: der Zustimmungs-Zwang ignoriert die Richtlinien-Bindungen
+   und fragte sonst alle Konten nach den Kauf-AGB. Der Wrapper liest den Stand
+   mit `glab issue view 380 -R $KONVENTIX_GITLAB_PROJECT` (Standard
+   `konventix/konventix`; schlägt das fehl, gilt #380 als offen), oder du sagst
+   es mit `--consent-gate-fixed`. Ist es offen, bleibt `terms` ein Entwurf, und
+   der Wrapper warnt laut. Nach der Behebung: `--from 10 --consent-gate-fixed`
+   — das wiederholt die Zustimmungen von `registration-terms` (nichts mehr zu
+   tun, `skipped = members`) und veröffentlicht dann `terms` mit seinen Käufern.
+   Die Prüfung der Käufer-Zustimmungen zählt die Zeilen der Richtlinie `terms`
+   mit Erfassungskontext `eventula`.
 
 Datiert werden die Zustimmungen auf das Ende des Konten-Imports
 (Schritt 4, `state/accounts-imported-at`), nicht auf einen Login — dieselbe
 Regel wie in 1.5.
+
+### Zahlen, die die ganze Brand zählen
+
+Mehrere Antworten und Backfills zählen die **ganze Brand**, nicht nur, was der
+Import angelegt hat. Auf einer frischen Instanz ist das schon der
+Operator-Admin: `consents:grant-imported` meldet 254 Mitglieder (253 importierte
+plus er), `identity:replay-profiles` 254 Profile. Der Wrapper vergleicht deshalb
+so:
+
+- Mitglieder, Profile, Steam-Identitäten, Backfill-Zahlen: **mindestens** die
+  erwartete Zahl (253 / 143 / 486 / 426 / 6).
+- Summary-Werte der ganzen Brand (Anmeldungen nach Status und Zahlung, Einlässe,
+  unplatzierte Ansprüche, Verbrauch des Kontingents): **Stand zu Laufbeginn plus
+  erwarteter Zuwachs**. Der Stand steht in `state/baseline.json`.
+- Zahlen, die nur Importiertes zählen (Konten, Bestellungen, Summen): exakt.
+
+`state/run-start` und `state/baseline.json` gehören zum **ersten echten Lauf**
+auf diesem `--work`. Nach einem Abbruch behält die Wiederholung beide, damit
+`messages.queuedSince` und die Zuwächse alles abdecken, was der abgebrochene
+Lauf schon getan hat. Wer neu beginnen will (anderes Ziel, geleerte Instanz),
+nimmt ein neues `--work`.
 
 ### Event-Setup (Schritt 6)
 

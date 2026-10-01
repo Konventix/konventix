@@ -54,7 +54,6 @@ SKIP_SETUP=0
 KEEP_MYSQL=0
 CONVERT_TEXTS=0
 PYTHON=${PYTHON:-python3}
-CONSENT_PENDING=0
 CLEANUP_DONE=0
 
 usage() {
@@ -80,6 +79,7 @@ Usage: run-migration.sh [options] <dump.sql>
 
 Environment: KONVENTIX_API_URL, KONVENTIX_API_TOKEN (target); for step 6 also
 KONVENTIX_SOURCE_API_URL, KONVENTIX_SOURCE_API_TOKEN; KONVENTIX_BRAND (default sxlan);
+KONVENTIX_GITLAB_PROJECT (GitLab project of #380 for glab -R, default konventix/konventix);
 KONVENTIX_IDEM_EPOCH (raise it to rerun after a server-side fix replayed a stored failure).
 EOF
 }
@@ -111,6 +111,23 @@ check() {
     say "  ok   $label = $actual"
 }
 
+# check_ge LABEL MINIMUM ACTUAL: for numbers that include rows the target held before the import.
+check_ge() {
+    local label=$1 minimum=$2 actual=${3-}
+    [[ $actual =~ ^[0-9]+$ ]] || die "check '$label': no number (got '${actual}')"
+    ((actual >= minimum)) || die "check '$label': expected at least $minimum, got $actual"
+    say "  ok   $label = $actual (>= $minimum)"
+}
+
+# backfill_number PATH PATTERN [BODY]: runs the backfill, prints the number that follows PATTERN in its output.
+backfill_number() {
+    local out body=${3-}
+    [[ -n $body ]] || body='{}'
+    out=$(api post "$1" --body "$body" --pick data.output) || die "backfill $1 failed"
+    [[ $out =~ $2([0-9]+) ]] || die "backfill $1: unexpected output '$out'"
+    printf '%s' "${BASH_REMATCH[1]}"
+}
+
 # --- Aufrufe -----------------------------------------------------------------------------------------
 
 api() { "$PYTHON" "$HERE/api.py" "$@"; }
@@ -130,6 +147,17 @@ json_field() { "$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1])
 
 state_get() { [[ -f $WORK/state/$1 ]] && cat "$WORK/state/$1" || true; }
 state_once() { [[ -f $WORK/state/$1 ]] || printf '%s' "$2" >"$WORK/state/$1"; }
+
+# Consent-pending marks live in the state directory, so a rerun with --from/--to still warns.
+pending_set() { printf '%s\n' "$(now_utc)" >"$WORK/state/consent-pending-$1"; }
+pending_clear() { rm -f "$WORK/state/consent-pending-$1"; }
+pending_list() {
+    local f
+    for f in "$WORK"/state/consent-pending-*; do
+        [[ -e $f ]] && printf '%s ' "${f##*/consent-pending-}"
+    done
+    return 0
+}
 
 # run_import STEP PATH FILE: dry run first, then (unless --dry-run) for real.
 run_import() {
@@ -153,7 +181,8 @@ run_write() {
 # --- Docker / MySQL ---------------------------------------------------------------------------------
 
 mysql_pw() { cat "$WORK/mysql-root-pw"; }
-mysql_q() { docker exec -i "$CONTAINER" mysql -uroot -p"$(mysql_pw)" --default-character-set=utf8mb4 -N eventula; }
+# The root password travels in the environment of the docker client (-e NAME without a value), never in argv.
+mysql_q() { MYSQL_PWD=$(mysql_pw) docker exec -i -e MYSQL_PWD "$CONTAINER" mysql -uroot --default-character-set=utf8mb4 -N eventula; }
 mysql_running() { docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -qx true; }
 
 require_mysql() {
@@ -183,10 +212,15 @@ step_1() {
         [[ -f $WORK/mysql-root-pw ]] || { openssl rand -hex 16 >"$WORK/mysql-root-pw"; chmod 600 "$WORK/mysql-root-pw"; }
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
         # Bound to 127.0.0.1: production data must not stand in the network.
-        docker run -d --name "$CONTAINER" -e MYSQL_ROOT_PASSWORD="$(mysql_pw)" -e MYSQL_DATABASE=eventula \
+        MYSQL_ROOT_PASSWORD=$(mysql_pw) docker run -d --name "$CONTAINER" -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=eventula \
             -p "127.0.0.1:$MYSQL_PORT:3306" mysql:8.4 --skip-log-bin >/dev/null
-        until docker exec "$CONTAINER" mysqladmin ping -uroot -p"$(mysql_pw)" --silent 2>/dev/null; do sleep 2; done
-        docker exec -i "$CONTAINER" mysql -uroot -p"$(mysql_pw)" --default-character-set=utf8mb4 eventula <"$DUMP"
+        local waited=0
+        until MYSQL_PWD=$(mysql_pw) docker exec -e MYSQL_PWD "$CONTAINER" mysqladmin ping -uroot --silent 2>/dev/null; do
+            sleep 2
+            waited=$((waited + 2))
+            ((waited < 120)) || die "the throwaway MySQL did not answer within 120 s (docker logs $CONTAINER)"
+        done
+        MYSQL_PWD=$(mysql_pw) docker exec -i -e MYSQL_PWD "$CONTAINER" mysql -uroot --default-character-set=utf8mb4 eventula <"$DUMP"
     else
         say "  the throwaway MySQL is already running; not reloading the dump"
     fi
@@ -241,10 +275,12 @@ step_4() {
     check "unverified accounts" "$EXPECT_PLACEHOLDERS" "$(count_of "$BRAND_PATH/imports/accounts" -q source=eventula --where verified=false)"
     check "accounts that are members" "$EXPECT_ACCOUNTS" "$(count_of "$BRAND_PATH/imports/accounts" -q source=eventula --where member=true)"
 
-    api post "$BRAND_PATH/backfills/identity:replay-profiles" --require-in 'data.output=Replayed 254 account profile(s)' >/dev/null
-    say "  ok   identity:replay-profiles: Replayed 254 account profile(s)"
-    api post "$BRAND_PATH/backfills/identity:announce-social-identities" --require-in "data.output=Announced $EXPECT_STEAM linked identity(ies)" >/dev/null
-    say "  ok   identity:announce-social-identities: Announced $EXPECT_STEAM linked identity(ies)"
+    # Backfills count brand-wide, so they include whoever the target held before the import (the operator
+    # admin: 254 profiles on a fresh instance). The floor is the imported number, not an exact total.
+    check_ge "identity:replay-profiles (Replayed N)" "$EXPECT_ACCOUNTS" \
+        "$(backfill_number "$BRAND_PATH/backfills/identity:replay-profiles" 'Replayed ')"
+    check_ge "identity:announce-social-identities (Announced N)" "$EXPECT_STEAM" \
+        "$(backfill_number "$BRAND_PATH/backfills/identity:announce-social-identities" 'Announced ')"
 }
 
 # event_id SLUG: the event's ULID on the target, empty when there is none.
@@ -303,9 +339,8 @@ step_5() {
     check "events with the primary venue" "$EXPECT_EVENTS" "$(count_of "$BRAND_PATH/events" --where "primaryVenue=$venue_slug")"
     check "registration types" "$EXPECT_TYPES" "$types_total"
     check "types without a grant (+1 Tisch)" "$EXPECT_TYPES_WITHOUT_GRANT" "$without_grant"
-    api post "$BRAND_PATH/backfills/event:replay-details" --body '{"withState": true}' \
-        --require-in "data.output=Re-emitted the lifecycle state of $EXPECT_EVENTS event(s)" >/dev/null
-    say "  ok   event:replay-details: Re-emitted the lifecycle state of $EXPECT_EVENTS event(s)"
+    check_ge "event:replay-details (Re-emitted the lifecycle state of N)" "$EXPECT_EVENTS" \
+        "$(backfill_number "$BRAND_PATH/backfills/event:replay-details" 'Re-emitted the lifecycle state of ' '{"withState": true}')"
 }
 
 step_6() {
@@ -401,11 +436,13 @@ publish_text() {
 }
 
 step_7() {
-    banner 7 "legal texts"
+    banner 7 "legal texts (policies and drafts; texts that require consent are published in step 10)"
     if ! dry && ((TEXTS_REVIEWED == 0)); then
         die "step 7 publishes legal texts and refuses to run without --texts-reviewed: a person must have read the converted Markdown in '$TEXTS_DIR' first (convert with --convert-texts)"
     fi
-    dry && say "  note: dry run; the texts need not be reviewed because nothing is published"
+    if dry; then
+        say "  note: dry run; the texts need not be reviewed because nothing is published"
+    fi
 
     local slug
     for slug in "${TEXT_SLUGS[@]}"; do
@@ -416,16 +453,16 @@ step_7() {
         return 0
     fi
 
-    # `terms` (purchase AGB) stays a draft until step 10 imports the buyers' consents: it is a
-    # requires-consent text, and once effective every account without a consent for it is gated
-    # at login (#380: the gate ignores the policy bindings).
+    # A requires-consent text, once effective, gates every account without a consent for it at login
+    # (#380: ignoring the policy bindings). Those texts are published in step 10, right before their
+    # consents are written. Only the informational texts go out here.
     for slug in "${TEXT_SLUGS[@]}"; do
-        [[ $slug == terms ]] && continue
-        publish_text "$slug"
+        if [[ $(text_requires "$slug") == false ]]; then
+            publish_text "$slug"
+        else
+            say "  --   $slug stays a draft until step 10 (it requires consent)"
+        fi
     done
-    CONSENT_PENDING=1
-    loud "registration-terms is effective and requires consent: every imported account is gated at login" \
-         "until step 10 has granted it. Do not stop here; run step 10 in this same session."
 }
 
 # prereq_count LABEL EXPECTED COUNT: before a dependent step; in a dry pass a miss only skips it.
@@ -494,22 +531,22 @@ step_9() {
         skipped "backfills registration:announce-ownership, registration:announce-standing, admission:announce-ownership, event:replay-details"
         return 0
     fi
-    api post "$BRAND_PATH/backfills/registration:announce-ownership" --require-in "data.output=Announced ownership for $EXPECT_REGISTRATIONS registration(s)" >/dev/null
-    say "  ok   registration:announce-ownership: $EXPECT_REGISTRATIONS"
-    api post "$BRAND_PATH/backfills/registration:announce-standing" --require-in "data.output=Announced the standing of $EXPECT_REGISTRATIONS registration(s)" >/dev/null
-    say "  ok   registration:announce-standing: $EXPECT_REGISTRATIONS"
-    api post "$BRAND_PATH/backfills/admission:announce-ownership" --require-in "data.output=Announced ownership for $EXPECT_ADMISSIONS admission(s)" >/dev/null
-    say "  ok   admission:announce-ownership: $EXPECT_ADMISSIONS"
-    api post "$BRAND_PATH/backfills/event:replay-details" --body '{"withState": true}' \
-        --require-in "data.output=Re-emitted the lifecycle state of $EXPECT_EVENTS event(s)" >/dev/null
-    say "  ok   event:replay-details: $EXPECT_EVENTS events"
+    # Brand-wide counts: the floor is what this migration made (the target may hold more).
+    check_ge "registration:announce-ownership" "$EXPECT_REGISTRATIONS" \
+        "$(backfill_number "$BRAND_PATH/backfills/registration:announce-ownership" 'Announced ownership for ')"
+    check_ge "registration:announce-standing" "$EXPECT_REGISTRATIONS" \
+        "$(backfill_number "$BRAND_PATH/backfills/registration:announce-standing" 'Announced the standing of ')"
+    check_ge "admission:announce-ownership" "$EXPECT_ADMISSIONS" \
+        "$(backfill_number "$BRAND_PATH/backfills/admission:announce-ownership" 'Announced ownership for ')"
+    check_ge "event:replay-details" "$EXPECT_EVENTS" \
+        "$(backfill_number "$BRAND_PATH/backfills/event:replay-details" 'Re-emitted the lifecycle state of ' '{"withState": true}')"
 }
 
 consent_gate_fixed() {
     ((GATE_FIXED)) && return 0
     command -v glab >/dev/null || return 1
     local out
-    out=$(glab issue view "$GATE_ISSUE" 2>/dev/null) || return 1
+    out=$(glab issue view "$GATE_ISSUE" -R "${KONVENTIX_GITLAB_PROJECT:-konventix/konventix}" 2>/dev/null) || return 1
     grep -Eiq '^state:[[:space:]]+closed' <<<"$out"
 }
 
@@ -517,7 +554,7 @@ consent_gate_fixed() {
 grant_body() { printf '{"grantedAt": "%s", "joinedBy": "%s", "dryRun": %s}' "$1" "$2" "$3"; }
 
 step_10() {
-    banner 10 "consents"
+    banner 10 "consents (each requires-consent text is published immediately before its consents)"
     local joined_by granted_at members granted skipped_n
     joined_by=$(state_get accounts-imported-at)
     if [[ -z $joined_by ]]; then
@@ -529,9 +566,18 @@ step_10() {
     fi
     granted_at=${TEXTS_EFFECTIVE_AT:-$joined_by}
 
-    # registration-terms: every Eventula user accepted it when registering. grant-imported grants EVERY
-    # requires-consent version in force, so exactly one may be outstanding here: that is why `terms`
-    # is published only after this call, and why granted + skipped must equal the member count.
+    # 1. registration-terms: every Eventula user accepted it when registering.
+    if dry; then
+        skipped "publishing registration-terms and granting it (they need a kept draft and kept accounts)"
+    else
+        # Marked BEFORE the publish: from the moment it is effective every account is gated until granted.
+        pending_set registration-terms
+        publish_text registration-terms
+    fi
+
+    # grant-imported grants EVERY requires-consent version in force and answers members/granted/skipped
+    # summed over those versions, so with exactly one such version granted + skipped == members. Members
+    # are brand-wide (the operator admin is one on a fresh instance: 254), hence the floor.
     api post "$BRAND_PATH/consents:grant-imported" -q source=eventula-import --dry-run \
         --body "$(grant_body "$granted_at" "$joined_by" true)" >"$WORK/state/grant-dry.json"
     members=$(api pick "$WORK/state/grant-dry.json" data.members)
@@ -539,21 +585,21 @@ step_10() {
     skipped_n=$(api pick "$WORK/state/grant-dry.json" data.skipped)
     say "  dry run: $members members, $granted to grant, $skipped_n already on record"
     if dry; then
-        skipped "grant-imported for real, the checks on its numbers, and the purchase-AGB consents (they need kept accounts and a published text)"
+        skipped "grant-imported for real and the checks on its numbers"
         return 0
     fi
-    check "members to grant registration-terms" "$EXPECT_ACCOUNTS" "$members"
-    check "one required version only (granted + skipped)" "$EXPECT_ACCOUNTS" "$((granted + skipped_n))"
+    check_ge "members covered by grant-imported" "$EXPECT_ACCOUNTS" "$members"
+    check "exactly one required version (granted + skipped = members)" "$members" "$((granted + skipped_n))"
 
     api post "$BRAND_PATH/consents:grant-imported" -q source=eventula-import \
         --body "$(grant_body "$granted_at" "$joined_by" false)" >/dev/null
-    CONSENT_PENDING=0
-    say "  ok   registration-terms granted to $EXPECT_ACCOUNTS accounts, dated $granted_at"
+    pending_clear registration-terms
+    say "  ok   registration-terms granted ($granted new), dated $granted_at"
 
-    # terms (purchase AGB): 201 buyers accepted it. Only after #380 is closed, see below.
+    # 2. terms (purchase AGB): 201 buyers accepted it. Only after #380 is closed.
     if ! consent_gate_fixed; then
         loud "#$GATE_ISSUE is still open: the consent gate ignores the policy bindings, so publishing the purchase AGB" \
-             "('terms') now would demand it from ALL $EXPECT_ACCOUNTS accounts at login, including the ones who never bought." \
+             "('terms') now would demand it from ALL accounts at login, including the ones who never bought." \
              "The wrapper leaves 'terms' as a DRAFT and imports no purchase-AGB consents." \
              "After #$GATE_ISSUE is fixed: rerun with --from 10 --consent-gate-fixed (publishes 'terms' and imports the $EXPECT_BUYERS buyers' consents together)." \
              "If you publish it by hand anyway, import the consents in the same minute, before go-live."
@@ -562,10 +608,15 @@ step_10() {
 
     [[ -s $WORK/payload/buyers.json ]] || die "payload/buyers.json is missing; run step 8 first"
     check "buyers" "$EXPECT_BUYERS" "$("$PYTHON" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$WORK/payload/buyers.json")"
-    publish_text terms
+    # A second required version now would be granted to everybody by a rerun of grant-imported; the
+    # check above (one version only) is what stops that, so `terms` is published after it.
     to_api consents terms "$granted_at" "$WORK/payload/buyers.json" >"$WORK/payload/consents-terms.json"
+    pending_set terms
+    publish_text terms
     run_import consents-terms "$BRAND_PATH/imports/consents" "$WORK/payload/consents-terms.json"
-    api_check "purchase-AGB consents" "$BRAND_PATH/consents/summary" -q source=eventula "data[policy=terms].count=$EXPECT_BUYERS"
+    pending_clear terms
+    # Rows are per policy, version and capture context (the import's source is "eventula").
+    api_check "purchase-AGB consents" "$BRAND_PATH/consents/summary" "data[policy=terms,captureContext=eventula].count=$EXPECT_BUYERS"
 }
 
 step_11() {
@@ -592,9 +643,11 @@ EOF
 
 on_exit() {
     local status=$?
-    if ((CONSENT_PENDING)); then
-        loud "STOPPED BEFORE THE REQUIRED CONSENTS WERE GRANTED." \
-             "registration-terms is published and effective: every imported account is asked for it at login." \
+    local pending
+    pending=$(pending_list)
+    if [[ -n $pending ]]; then
+        loud "A REQUIRED TEXT IS PUBLISHED BUT ITS CONSENTS ARE NOT WRITTEN: ${pending}" \
+             "Every account without a consent for it is asked at login, or locked out of checkout." \
              "Rerun with --from 10 on this work directory before anybody can log in."
     fi
     if ((status != 0)) && [[ -n $WORK ]]; then

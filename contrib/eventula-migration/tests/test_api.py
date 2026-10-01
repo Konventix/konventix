@@ -162,3 +162,34 @@ def test_an_empty_import_is_a_hard_stop_not_a_success(stub):
     with pytest.raises(BatchFailed, match="no items"):
         client(stub).import_batches("p", [], step="s")
     assert stub.requests == []
+
+
+def test_pick_selects_rows_by_several_fields():
+    doc = {"data": [{"policy": "terms", "captureContext": "other", "count": 1}, {"policy": "terms", "captureContext": "eventula", "count": 201}]}
+    assert pick(doc, "data[policy=terms,captureContext=eventula].count") == 201
+
+
+def test_an_unexpected_item_status_is_a_clean_stop(stub):
+    stub.route("POST", "p", (200, {"data": [{"index": 0, "status": "queued"}]}))
+    with pytest.raises(BatchFailed, match="unexpected item status 'queued'"):
+        client(stub).import_batches("p", [{"reference": "a"}], step="s")
+
+
+def test_retry_after_accepts_seconds_and_http_dates():
+    from api import retry_after
+    assert retry_after("7", 1) == 7
+    assert retry_after(None, 3) == 3
+    assert retry_after("garbage", 4) == 4
+    assert 0 <= retry_after("Wed, 21 Oct 2015 07:28:00 GMT", 9) == 0  # a date in the past waits no time
+
+
+def test_check_compares_with_baseline_plus_delta(stub, tmp_path, monkeypatch, capsys):
+    from api import main
+    stub.route("GET", "brands/sxlan/imports/summary", (200, {"data": {"registrations": {"byStatus": {"confirmed": 500}, "quotas": [{"name": "Sitzplätze", "consumed": 24}]}}}))
+    baseline = tmp_path / "b.json"
+    baseline.write_text(json.dumps({"data": {"registrations": {"byStatus": {"confirmed": 14}, "quotas": []}}}))
+    monkeypatch.setenv("KONVENTIX_API_URL", stub.url)
+    monkeypatch.setenv("KONVENTIX_API_TOKEN", "kvx_x")
+    args = ["check", "--baseline", str(baseline), "brands/sxlan/imports/summary"]
+    assert main([*args, "data.registrations.byStatus.confirmed=+486", "data.registrations.quotas[name=Sitzplätze].consumed=+24"]) == 0
+    assert main([*args, "data.registrations.byStatus.confirmed=+485"]) == 1

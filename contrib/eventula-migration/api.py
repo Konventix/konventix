@@ -27,6 +27,8 @@ Kommandos (Pfade relativ zu /v1, `{brand}` wird durch KONVENTIX_BRAND ersetzt, S
 from __future__ import annotations
 
 import argparse
+import datetime
+import email.utils
 import hashlib
 import json
 import os
@@ -63,14 +65,16 @@ def pick(document: Any, path: str) -> Any:
     current = document
     for part in re.findall(r"[^.\[\]]+(?:\[[^\]]+\])?", path):
         selector = None
-        match = re.fullmatch(r"([^\[]+)\[([^=\]]+)=([^\]]*)\]", part)
+        match = re.fullmatch(r"([^\[]+)\[([^\]]+)\]", part)
         if match:
-            part, selector = match.group(1), (match.group(2), match.group(3))
+            # `rows[a=1,b=2]`: every pair must match
+            part, selector = match.group(1), [tuple(pair.split("=", 1)) for pair in match.group(2).split(",")]
         if not isinstance(current, dict) or part not in current:
             return None
         current = current[part]
         if selector:
-            current = next((row for row in current if isinstance(row, dict) and str(row.get(selector[0])) == selector[1]), None)
+            current = next((row for row in current if isinstance(row, dict)
+                            and all(text(row.get(k)) == v for k, v in selector)), None)
             if current is None:
                 return None
     return current
@@ -82,6 +86,21 @@ def text(value: Any) -> str:
     if value is None:
         return ""
     return str(value)
+
+
+def retry_after(value: str | None, default: float) -> float:
+    """Retry-After is seconds or an HTTP date."""
+    if not value:
+        return default
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+        return max(0.0, (when - datetime.datetime.now(when.tzinfo)).total_seconds())
+    except (TypeError, ValueError):
+        return default
 
 
 def matches(row: dict, expression: str) -> bool:
@@ -154,7 +173,7 @@ class Client:
 
             lowered = {k.lower(): v for k, v in response_headers.items()}
             if status == 429 and attempt < 5:
-                self._sleep(min(float(lowered.get("retry-after", 2 ** attempt)), 120))
+                self._sleep(min(retry_after(lowered.get("retry-after"), 2 ** attempt), 120))
                 continue
             break
 
@@ -230,6 +249,9 @@ class Client:
                 got = len(results) if isinstance(results, list) else "no"
                 raise BatchFailed(f"{step} batch {index}: the answer has {got} results for {len(batch)} items")
 
+            unknown = [r for r in results if r.get("status") not in ("created", "existing", "failed")]
+            if unknown:
+                raise BatchFailed(f"{step} batch {index}: unexpected item status {unknown[0].get('status')!r} (item {unknown[0].get('index')})")
             failures = [{**r, "index": start + int(r["index"])} for r in results if r.get("status") == "failed"]
             if failures:
                 lines = [f"  item {f['index']} ({f.get('reference')}): {f['problem']['status']} {f['problem']['code']}: {f['problem']['detail']}"
@@ -300,6 +322,7 @@ def main(argv: list[str]) -> int:
     chk = sub.add_parser("check")
     chk.add_argument("path")
     chk.add_argument("-q", action="append", default=[])
+    chk.add_argument("--baseline", help="JSON answer of the same path taken at run start; an expectation +N means baseline + N")
     chk.add_argument("expectations", nargs="+")
 
     pickp = sub.add_parser("pick")
@@ -348,10 +371,17 @@ def main(argv: list[str]) -> int:
         elif args.command == "check":
             document = client.get(args.path, _query(args.q))
             failed = False
+            baseline = json.load(open(args.baseline, encoding="utf-8")) if args.baseline else None
             for expectation in args.expectations:
                 # The last "=" separates: a selector like quotas[name=X] holds one itself.
                 where, _, want = expectation.rpartition("=")
                 have = text(pick(document, where))
+                if want.startswith("+"):
+                    if baseline is None:
+                        raise ValueError("an expectation +N needs --baseline")
+                    base = pick(baseline, where) or 0
+                    want = str(int(base) + int(want[1:]))
+                    where = f"{where} (baseline {base})"
                 ok = have == want
                 failed |= not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {where}: {have!r}" + ("" if ok else f" (expected {want!r})"))

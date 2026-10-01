@@ -156,7 +156,7 @@ def test_a_backfill_that_reports_another_count_stops_the_run(stub, work):
     stub.route("POST", "brands/sxlan/backfills/identity:replay-profiles", (200, {"data": {"name": "x", "output": "Replayed 12 account profile(s)."}}))
     result = run(stub, work, "--from", "2", "--to", "4")
     assert result.returncode != 0
-    assert "Replayed 254" in result.stderr
+    assert "expected at least 253, got 12" in result.stderr
     assert stub.calls("POST", "brands/sxlan/backfills/identity:announce-social-identities") == []
 
 
@@ -178,7 +178,7 @@ def test_step_7_refuses_to_publish_without_the_review_flag(stub, work):
     result = run(stub, work, "--from", "7", "--to", "7")
     assert result.returncode != 0
     assert "--texts-reviewed" in result.stderr
-    assert stub.requests == []
+    assert not any(r.method in ("POST", "PUT") for r in stub.requests)
 
 
 def test_dry_step_5_skips_events_the_target_does_not_have_yet(stub, work):
@@ -204,15 +204,19 @@ def consent_work(work, buyers=0):
     (work / "state").mkdir(exist_ok=True)
     (work / "state" / "accounts-imported-at").write_text("2026-10-01T10:00:00Z")
     (work / "state" / "version-terms").write_text("VTERMS")
+    (work / "state" / "version-registration-terms").write_text("VREG")
     (work / "payload").mkdir(exist_ok=True)
     (work / "payload" / "buyers.json").write_text(json.dumps([f"user:{i}" for i in range(buyers)]))
 
 
 def consent_routes(stub):
     def grant(request):
-        return 200, {"data": {"members": 253, "granted": 253, "skipped": 0}}
+        # 254 = the 253 imported accounts + the operator admin who was a member before the import
+        return 200, {"data": {"members": 254, "granted": 254, "skipped": 0}}
 
+    stub.route("GET", "brands/sxlan/imports/summary", summary())
     stub.route("POST", "brands/sxlan/consents:grant-imported", grant)
+    stub.route("POST", "policies/slug:registration-terms/versions/VREG:publish", (200, {"data": {"state": "published"}}))
     stub.route("POST", "policies/slug:terms/versions/VTERMS:publish", (200, {"data": {"state": "published"}}))
     stub.route("POST", "brands/sxlan/imports/consents", ok_batch)
     stub.route("GET", "brands/sxlan/consents/summary", (200, {"data": [{"policy": "terms", "version": "1.0", "captureContext": "eventula", "count": 201}]}))
@@ -239,7 +243,11 @@ def test_registration_terms_are_granted_but_the_purchase_agb_stays_draft_while_3
     assert grants[1].body == {"grantedAt": "2026-10-01T10:00:00Z", "joinedBy": "2026-10-01T10:00:00Z", "dryRun": False}
     assert stub.calls("POST", "policies/slug:terms/versions/VTERMS:publish") == []
     assert stub.calls("POST", "brands/sxlan/imports/consents") == []
-    assert "#380 is still open" in result.stderr and "ALL 253 accounts" in result.stderr
+    assert "#380 is still open" in result.stderr and "ALL accounts" in result.stderr
+    # registration-terms is published immediately before its consents, and the pending mark is gone again
+    order = [r.path for r in stub.requests if r.method == "POST"]
+    assert order.index("policies/slug:registration-terms/versions/VREG:publish") < order.index("brands/sxlan/consents:grant-imported")
+    assert not list((work / "state").glob("consent-pending-*"))
 
 
 def test_with_380_fixed_terms_is_published_and_the_buyers_consents_follow(stub, work):
@@ -272,7 +280,7 @@ def test_a_second_required_version_makes_grant_imported_stop(stub, work, tmp_pat
     stub.route("POST", "brands/sxlan/consents:grant-imported", (200, {"data": {"members": 253, "granted": 506, "skipped": 0}}))
     result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
     assert result.returncode != 0
-    assert "one required version only" in result.stderr
+    assert "exactly one required version" in result.stderr
     assert [g.query.get("dryRun") for g in stub.calls("POST", "brands/sxlan/consents:grant-imported")] == ["true"]
 
 
@@ -291,6 +299,7 @@ def texts_work(work):
 
 
 def policy_routes(stub, policies_exist=True):
+    stub.route("GET", "brands/sxlan/imports/summary", summary())
     stub.route("POST", "policies", (201, {"data": {"id": "P", "slug": "x", "name": "x", "brand": "sxlan"}}))
 
     def versions(request):
@@ -306,7 +315,7 @@ def policy_routes(stub, policies_exist=True):
     stub.fallback = lambda request: versions(request) if request.path.startswith("policies/slug:") else None
 
 
-def test_step_7_publishes_four_texts_keeps_terms_a_draft_and_warns_the_consents_are_pending(stub, work):
+def test_step_7_publishes_only_texts_without_consent(stub, work):
     texts_work(work)
     policy_routes(stub)
     result = run(stub, work, "--from", "7", "--to", "7", "--texts-reviewed")
@@ -322,9 +331,10 @@ def test_step_7_publishes_four_texts_keeps_terms_a_draft_and_warns_the_consents_
     assert drafts["registration-terms"].query["brand"] == "sxlan"
 
     published = {r.path.split("/")[1].removeprefix("slug:") for r in stub.requests if r.path.endswith(":publish")}
-    assert published == {"registration-terms", "privacy", "imprint", "withdrawal"}  # not `terms`: step 10 does that
+    # Only the texts without consent: the two requires-consent texts are published in step 10, next to their consents.
+    assert published == {"privacy", "imprint", "withdrawal"}
     assert all(r.body == {"effectiveAt": "2026-10-01T10:00:00Z"} for r in stub.requests if r.path.endswith(":publish"))
-    assert "STOPPED BEFORE THE REQUIRED CONSENTS WERE GRANTED" in result.stderr
+    assert not list((work / "state").glob("consent-pending-*"))
 
 
 def test_a_dry_step_7_skips_versions_of_policies_that_do_not_exist_yet(stub, work):
@@ -364,3 +374,34 @@ def test_a_real_step_8_without_its_prerequisites_is_a_hard_stop(stub, work):
     assert result.returncode != 0
     assert "accounts on the target: the target has '10', expected 253" in result.stderr
     assert not any(r.method == "POST" for r in stub.requests)
+
+
+def test_a_254_member_target_passes_because_members_are_brand_wide(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "members covered by grant-imported = 254" in result.stdout
+
+
+def test_a_member_count_below_the_imported_accounts_stops(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    stub.route("POST", "brands/sxlan/consents:grant-imported", (200, {"data": {"members": 200, "granted": 200, "skipped": 0}}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert "expected at least 253, got 200" in result.stderr
+    assert [g.query.get("dryRun") for g in stub.calls("POST", "brands/sxlan/consents:grant-imported")] == ["true"]
+
+
+def test_a_stop_after_the_publish_leaves_a_persistent_pending_mark_and_warns(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    stub.route("POST", "brands/sxlan/consents:grant-imported", (200, {"data": {"members": 254, "granted": 508, "skipped": 0}}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert (work / "state" / "consent-pending-registration-terms").exists()
+    assert "A REQUIRED TEXT IS PUBLISHED BUT ITS CONSENTS ARE NOT WRITTEN: registration-terms" in result.stderr
+    # a later run of another step still warns while the mark stands
+    again = run(stub, work, "--from", "2", "--to", "2")
+    assert "registration-terms" in again.stderr and "A REQUIRED TEXT IS PUBLISHED" in again.stderr
