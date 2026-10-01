@@ -1,6 +1,6 @@
 # ADR-0008: Semantic design tokens, server-injected per brand
 
-**Status:** accepted
+**Status:** accepted — partially superseded by ADR-0074: brand token values are no longer injected server-side; themes are generated, cacheable CSS files the browser loads. Semantic tokens, the contrast refusal and the lint guard still stand.
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Vite;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -12,7 +13,7 @@ use Konventix\Platform\Models\Operator;
  * webhooks and the health endpoints.
  *
  * A full script CSP is deliberately out of scope — `resources/views/app.blade.php`
- * carries two inline blocks (the appearance probe and the brand token style),
+ * carries two inline scripts (the appearance probe and the theme loader, ADR-0074),
  * so `script-src` needs nonce work that is its own piece. What ships here is
  * the part that needs no nonce: framing, plugins and base URI.
  */
@@ -21,8 +22,14 @@ $expectedHeaders = [
     'Referrer-Policy' => 'strict-origin-when-cross-origin',
     'X-Frame-Options' => 'DENY',
     'Permissions-Policy' => 'camera=(self), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy' => "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    'Content-Security-Policy' => "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'",
 ];
+
+// A running `npm run dev` leaves `public/hot` behind; the policy must not
+// depend on whether the developer's dev server happens to be up.
+beforeEach(function (): void {
+    app(Vite::class)->useHotFile(sys_get_temp_dir().'/konventix-no-vite-hot-'.getmypid());
+});
 
 it('sends the security headers on a public brand page', function () use ($expectedHeaders): void {
     $this->withBrand();
@@ -100,4 +107,41 @@ it('lets the entrance client use the camera on its own origin', function (): voi
 
     $this->get('/entrance')->assertOk()
         ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+});
+
+/**
+ * D-THM-12 as built (plan "Resolved" 2): theme stylesheets and theme fonts
+ * are served by the application itself, so no foreign origin — no bucket,
+ * no font service — is ever a style or font source.
+ */
+it('names only the application itself as a source of stylesheets and fonts', function (): void {
+    $this->withBrand();
+
+    $policy = (string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy');
+
+    expect($policy)->toContain("style-src 'self' 'unsafe-inline'")
+        ->toContain("font-src 'self'")
+        ->not->toContain('http://')
+        ->not->toContain('https://');
+});
+
+it('adds the Vite dev server while it runs', function (): void {
+    $hot = tempnam(sys_get_temp_dir(), 'vite-hot');
+    file_put_contents($hot, "http://localhost:5173\n");
+    app(Vite::class)->useHotFile($hot);
+
+    $this->withBrand();
+
+    $this->get('/')->assertOk()->assertHeader(
+        'Content-Security-Policy',
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' http://localhost:5173 'unsafe-inline'; font-src 'self' http://localhost:5173",
+    );
+
+    unlink($hot);
+});
+
+it('leaves the vendor dashboards without style and font sources', function (): void {
+    $response = $this->get('/'.trim((string) config('pulse.path'), '/'));
+
+    $response->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
 });

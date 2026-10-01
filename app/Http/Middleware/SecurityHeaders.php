@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,8 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
  * not have yet, and is its own piece of work.
  *
  * What is deliberately NOT here is a `script-src`. `resources/views/app.blade.php`
- * renders two inline blocks — the appearance probe that runs before the CSS
- * loads, and the brand token `<style>` — and Vite serves its dev client from a
+ * renders two inline blocks — the appearance probe and the theme loader
+ * (ADR-0074) that run before the CSS loads — and Vite serves its dev client from a
  * second origin, so a script policy needs per-request nonces threaded through
  * Blade, Inertia and the Vite tag helper. That is its own piece of work; the
  * directives below need none of it and already close the framing, plugin and
@@ -73,7 +74,7 @@ final class SecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Permissions-Policy', self::PERMISSIONS_POLICY);
-        $response->headers->set('Content-Security-Policy', self::CONTENT_SECURITY_POLICY);
+        $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy($request));
 
         // Only over TLS: a browser handed HSTS on a plain HTTP response is
         // being told to pin a scheme the local development stack does not
@@ -84,5 +85,57 @@ final class SecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * ADR-0074, D-THM-12: stylesheets and fonts come from the application's
+     * own origin only. Theme files and theme fonts included — the
+     * application serves them itself rather than linking a bucket (plan
+     * "Resolved" 2), so no media origin needs naming. `'unsafe-inline'`
+     * covers server-rendered `style` attributes, the root template's inline
+     * `<style>` and Vite's dev-time style injection; the dev server's origin
+     * joins while `public/hot` exists. Pulse, Horizon and Telescope load
+     * Figtree from fonts.bunny.net and get neither directive rather than a
+     * broken page.
+     */
+    private function contentSecurityPolicy(Request $request): string
+    {
+        if ($this->isVendorDashboard($request)) {
+            return self::CONTENT_SECURITY_POLICY;
+        }
+
+        $sources = trim("'self' ".$this->viteDevOrigin());
+
+        return self::CONTENT_SECURITY_POLICY."; style-src {$sources} 'unsafe-inline'; font-src {$sources}";
+    }
+
+    private function viteDevOrigin(): string
+    {
+        $vite = app(Vite::class);
+
+        if (! $vite->isRunningHot()) {
+            return '';
+        }
+
+        $parts = parse_url(trim((string) file_get_contents($vite->hotFile())));
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return '';
+        }
+
+        return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
+    private function isVendorDashboard(Request $request): bool
+    {
+        foreach (['pulse.path', 'horizon.path', 'telescope.path'] as $key) {
+            $path = trim((string) config($key, ''), '/');
+
+            if ($path !== '' && $request->is($path, $path.'/*')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

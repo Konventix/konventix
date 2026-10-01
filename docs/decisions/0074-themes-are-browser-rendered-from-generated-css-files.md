@@ -1,0 +1,97 @@
+# ADR-0074: Themes are browser-rendered from generated, cacheable CSS files
+
+**Status:** accepted (2026-10-01; design
+`docs/superpowers/specs/2026-10-01-theme-catalogue-design.md`, plan
+`docs/superpowers/plans/2026-10-01-theme-catalogue.md`) — partially
+supersedes ADR-0008: its semantic tokens, contrast refusal and lint guard
+stand; its server-side token injection is replaced.
+
+## Context
+
+ADR-0008 gave every brand its own colours: semantic tokens, contrast
+refusal, an ESLint guard, and the brand's overrides injected server-side as
+an inline `<style>` in the root template. A brand that changes its look
+per event — SXLan has run "Retro", "Pixelart", "Halloween" and "Black and
+White", and wants "Retro-90s" next (#313) — needs more than colours:
+corners, borders, shadows and fonts. The operator also wants themes as
+reusable pieces, offered by several brands, and members who may pick one
+of the looks a brand offers.
+
+Server-side injection does not stretch that far. A per-member choice makes
+the inline block vary per member as well as per brand. Fonts need
+`@font-face` rules, and writing those from tenant data into an inline
+`<style>` widens exactly the injection surface the root template's
+whitelist was built to keep narrow. And a theme that exists only as a
+column cannot be cached, handed around or diffed as a file.
+
+## Decision
+
+**A theme is a validated document compiled into a static, content-addressed
+CSS file; the browser loads exactly one such file per page.**
+
+1. **One format, two owners.** `konventix.brand-theme/v3` extends v2: the
+   colour overrides of both schemes, plus shape tokens for three element
+   groups — controls, surfaces, overlays: radius, border width and style,
+   shadow `none`/`soft`/`hard` — and a heading and a body font by family.
+   v2 and v1 files still import and keep today's look for what they lack.
+   The operator keeps a catalogue of themes every brand may offer; every
+   brand keeps one brand theme; one editor edits both.
+2. **Validated, then compiled.** A save is refused — not warned about —
+   when a colour pair falls below 4.5:1 (ADR-0008, ADR-0055), a shape value
+   leaves its fixed range, or a font is not on the operator's font list.
+   `Theming\ThemeStylesheet` compiles the document into a file that
+   declares only what differs from the platform defaults in
+   `resources/css/app.css`, under `html:root` / `html:root.dark`. Raw CSS is
+   never accepted.
+3. **Cacheable files.** The file name is the content hash. It is stored on
+   the media disk and served by the application — on every brand host, so
+   fonts are same-origin — with `Cache-Control: public, max-age=31536000,
+   immutable`. A stale hash is a 404, never other bytes.
+4. **The browser chooses.** A brand page carries a small JSON — the
+   selectable themes, the default, the brand's generation and, for a
+   signed-in member, the stored choice — and an inline script inserts one
+   `<link rel="stylesheet">` before first paint, falling back to the default
+   on a load error. Light/dark stays the separate `.dark` switch; every file
+   covers both schemes. Guests see the brand default.
+5. **Components read group tokens.** The shared primitives take radius,
+   border and shadow from their group (`rounded-controls`, `edge-surfaces`,
+   `shadow-overlays`, …), whose app.css defaults are today's values; the
+   ESLint guard extends from palette colours to raw shape utilities in
+   those primitives.
+6. **Fonts are the operator's.** WOFF2 files uploaded to Konventix and
+   served by it, never by an external font service; licensing is the
+   operator's responsibility.
+7. **Outside the browser, the default.** Mails, PDFs and images use the
+   brand's default theme; the admin console keeps its fixed look and loads
+   no theme.
+8. **CSP.** Stylesheets and fonts come from the application's origin only
+   (`style-src 'self' 'unsafe-inline'`, `font-src 'self'`).
+
+### Alternatives considered
+
+**Keep injecting tokens server-side and add shape tokens to the block.**
+Smallest change, and it kept the old position trap (0.8.1). Rejected: the
+block would vary per member, could never be cached, and fonts would put
+tenant-controlled `@font-face` rules into an inline style element.
+
+**Link the file straight from the bucket.** Saves a worker one read per
+browser per year. Rejected: a font is a CORS fetch from the page's origin,
+so every brand domain would need bucket CORS rules, and a URL written into
+a file at save time cannot know the host it will be loaded on.
+
+**Accept raw CSS per theme.** Maximal freedom for "Retro-90s". Rejected:
+contrast cannot be checked on arbitrary CSS, layouts break silently, and
+the injection surface becomes the whole stylesheet language.
+
+## Consequences
+
+- `themes:backfill` runs in every deploy (`konventix:migrate`): every brand
+  gets its brand theme from the pre-v3 columns, every missing file is
+  written. `brands.theme_tokens` and `theme_tokens_dark` stay, mirrored by
+  saves, until a later cleanup.
+- A new shared component that draws a corner, border or shadow uses its
+  group's tokens. Page-level panels written by hand still use raw
+  utilities and do not follow a theme's shape yet (follow-up to #313).
+- A theme is a file somebody can write: the export carries every value, the
+  ranges and the contrast rule.
+- Script CSP remains future work; style and font sources are now pinned.

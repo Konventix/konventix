@@ -10,13 +10,16 @@ use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Footer\FooterLinks;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorSettings;
-use Konventix\Platform\Theming\TokenCatalog;
+use Konventix\Platform\Theming\BrandDefaultTheme;
 use RuntimeException;
 
 /**
  * The brand identity the branded mail layout renders (ADR-0048 point 4):
  * logo and accent colour from Platform's own identity/theme services, the
  * operator's legal line, and the brand's imprint/privacy footer links.
+ *
+ * The accent is the brand's default theme's (ADR-0074, D-THM-10), never a
+ * member's chosen theme.
  *
  * Resolved fresh per send from the envelope's own `brandId` — never a
  * singleton holding a brand. A worker sends mail for many brands across its
@@ -36,6 +39,7 @@ final class BrandMailIdentityResolver
         private readonly BrandIdentityResolver $identity,
         private readonly OperatorSettings $operatorSettings,
         private readonly FooterLinks $footerLinks,
+        private readonly BrandDefaultTheme $defaultTheme,
     ) {}
 
     public function for(string $brandId): BrandMailIdentityData
@@ -43,7 +47,7 @@ final class BrandMailIdentityResolver
         $brand = Brand::query()->findOrFail($brandId);
 
         $identity = $this->identity->forBrand($brand);
-        $tokens = $brand->themeTokens();
+        $tokens = $this->defaultTheme->lightTokens($brandId);
         $legal = $this->footerLinks->legalLinksFor($brandId);
 
         return new BrandMailIdentityData(
@@ -51,8 +55,8 @@ final class BrandMailIdentityResolver
             brandName: $identity->name,
             logoUrl: $identity->logoUrl,
             logoAlt: $identity->logoAlt ?? $identity->name,
-            accentColor: $tokens['accent'] ?? TokenCatalog::lightDefaults()['accent'],
-            accentTextColor: $tokens['on-accent'] ?? TokenCatalog::lightDefaults()['on-accent'],
+            accentColor: $tokens['accent'],
+            accentTextColor: $tokens['on-accent'],
             sellerLine: $this->sellerLine($brandId, $identity->name),
             imprintUrl: $legal['imprintUrl'],
             privacyUrl: $legal['privacyUrl'],
