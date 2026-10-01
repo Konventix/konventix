@@ -134,20 +134,24 @@ final class ActionDispatcher
     private function guardBrand(array $arguments): void
     {
         $scope = app(ConsoleScope::class);
-        $model = $this->firstModel($arguments);
-        $brandId = $model === null ? null : $this->brandIdOf($model);
 
-        if ($brandId === null || ! $scope->isResolved() || $scope->allows($brandId)) {
+        if (! $scope->isResolved()) {
             return;
         }
 
-        throw (new ModelNotFoundException)->setModel($model::class, [$model->getKey()]);
+        foreach ($this->models($arguments) as $model) {
+            $brandId = $this->brandIdOf($model);
+
+            if ($brandId !== null && ! $scope->allows($brandId)) {
+                throw (new ModelNotFoundException)->setModel($model::class, [$model->getKey()]);
+            }
+        }
     }
 
-    /** A Brand is its own brand; every other model carries `brand_id`. */
+    /** A Brand is its own brand; every other model carries `brand_id` or none (raw read: strict models throw on a missing attribute). */
     private function brandIdOf(Model $model): ?string
     {
-        $brandId = $model instanceof Brand ? $model->getKey() : $model->getAttribute('brand_id');
+        $brandId = $model instanceof Brand ? $model->getKey() : $model->getAttributes()['brand_id'] ?? null;
 
         return $brandId === null ? null : (string) $brandId;
     }
@@ -157,12 +161,21 @@ final class ActionDispatcher
      */
     private function firstModel(array $arguments): ?Model
     {
-        foreach ($arguments as $argument) {
-            if ($argument instanceof Model) {
-                return $argument;
+        foreach ($this->models($arguments) as $model) {
+            if ($this->brandIdOf($model) !== null) {
+                return $model;
             }
         }
 
-        return null;
+        return $this->models($arguments)[0] ?? null;
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $arguments
+     * @return list<Model>
+     */
+    private function models(array $arguments): array
+    {
+        return array_values(array_filter($arguments, fn (mixed $argument): bool => $argument instanceof Model));
     }
 }

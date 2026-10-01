@@ -13,12 +13,14 @@ use Konventix\Platform\Events\ActionAuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Tests\Fixtures\Authorization\InvokableFixture;
+use Konventix\Platform\Tests\Fixtures\Authorization\ModelsFixture;
 use Konventix\Platform\Tests\Fixtures\Authorization\RenameBrandFixture;
 use Spatie\Permission\PermissionRegistrar;
 
-function dispatcherUser(array $permissions, ?string $teamId = null): User
+function platformDispatcherUser(array $permissions, ?string $teamId = null): User
 {
     $operator = instanceOperator();
     $teamId ??= $operator->getKey();
@@ -37,7 +39,7 @@ function dispatcherUser(array $permissions, ?string $teamId = null): User
 }
 
 it('runs an authorized action and exposes the actor to it', function (): void {
-    $user = dispatcherUser(['platform.view-brands']);
+    $user = platformDispatcherUser(['platform.view-brands']);
     $this->actingAs($user);
 
     expect(app(ActionDispatcher::class)->dispatch(InvokableFixture::class))->toBe((string) $user->getKey());
@@ -45,7 +47,7 @@ it('runs an authorized action and exposes the actor to it', function (): void {
 
 it('refuses without the capability and audits the denial', function (): void {
     Event::fake([ActionAuthorizationDenied::class]);
-    $user = dispatcherUser(['platform.view-brands']);
+    $user = platformDispatcherUser(['platform.view-brands']);
     $this->actingAs($user);
     $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
 
@@ -58,7 +60,7 @@ it('refuses without the capability and audits the denial', function (): void {
 });
 
 it('refuses when the row check says no', function (): void {
-    $user = dispatcherUser(['platform.manage-brands']);
+    $user = platformDispatcherUser(['platform.manage-brands']);
     $this->actingAs($user);
     $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
 
@@ -69,7 +71,7 @@ it('answers 404 for a brand outside a resolved console scope', function (): void
     $operator = instanceOperator();
     $own = Brand::factory()->create(['operator_id' => $operator->getKey()]);
     $foreign = Brand::factory()->create(['operator_id' => $operator->getKey()]);
-    $user = dispatcherUser(['platform.manage-brands'], $own->getKey());
+    $user = platformDispatcherUser(['platform.manage-brands'], $own->getKey());
     $this->actingAs($user);
     app(ConsoleScope::class)->resolve($operator, $user);
 
@@ -90,7 +92,7 @@ it('refuses to run without any actor', function (): void {
 
 it('answers can() with the same checks, without auditing', function (): void {
     Event::fake([ActionAuthorizationDenied::class]);
-    $user = dispatcherUser(['platform.view-brands']);
+    $user = platformDispatcherUser(['platform.view-brands']);
     $this->actingAs($user);
     $dispatcher = app(ActionDispatcher::class);
     $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
@@ -103,3 +105,27 @@ it('answers can() with the same checks, without auditing', function (): void {
 it('refuses a class that is not an AuthorizingAction', function (): void {
     app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(stdClass::class);
 })->throws(InvalidArgumentException::class);
+
+it('checks every model argument against the console scope, not just the first', function (): void {
+    $operator = instanceOperator();
+    $own = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $foreign = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $user = platformDispatcherUser(['platform.manage-brands'], $own->getKey());
+    $this->actingAs($user);
+    app(ConsoleScope::class)->resolve($operator, $user);
+    $foreignPage = StaticPage::factory()->create(['brand_id' => $foreign->getKey()]);
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $user, $foreignPage);
+})->throws(ModelNotFoundException::class);
+
+it('lets a brand-owned model inside the console scope pass', function (): void {
+    $operator = instanceOperator();
+    $own = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $user = platformDispatcherUser(['platform.manage-brands'], $own->getKey());
+    $this->actingAs($user);
+    app(ConsoleScope::class)->resolve($operator, $user);
+    app(ConsoleScope::class)->activate($own->getKey());
+    $ownPage = StaticPage::factory()->create(['brand_id' => $own->getKey()]);
+
+    expect(app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $user, $ownPage))->toBe(2);
+});
