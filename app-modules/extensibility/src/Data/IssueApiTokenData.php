@@ -34,7 +34,7 @@ final class IssueApiTokenData extends Data
     public static function rules(): array
     {
         return [
-            'roleIds' => ['array'],
+            'roleIds' => ['present', 'array'],
             'roleIds.*' => ['string'],
         ];
     }

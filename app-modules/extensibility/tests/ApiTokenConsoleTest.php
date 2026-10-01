@@ -156,3 +156,11 @@ it('answers 422, not 500, for nested or non-string role ids', function (): void 
         ->assertStatus(422)->assertJsonValidationErrors('roleIds.0');
     expect(ApiToken::query()->count())->toBe(1);
 });
+
+it('answers 422, not 500, when role ids are missing', function (): void {
+    [, $admin] = tokenConsoleAdmin();
+
+    $this->actingAs($admin)->postJson('https://admin.tokens.test/admin/settings/api-tokens', ['name' => 'x', 'expiresAt' => null])
+        ->assertStatus(422)->assertJsonValidationErrors('roleIds');
+    expect(ApiToken::query()->count())->toBe(0);
+});
