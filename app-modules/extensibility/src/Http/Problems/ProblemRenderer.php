@@ -42,6 +42,8 @@ final class ProblemRenderer
 
         [$status, $code, $detail, $errors, $headers] = match (true) {
             $e instanceof ApiProblem => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), $e->errors, $e->getHeaders()],
+            // A coded refusal from a module that may not name ApiProblem: an HttpException carrying a public `problemCode`, as BatchRunner reads it.
+            $e instanceof HttpExceptionInterface && property_exists($e, 'problemCode') && is_string($e->problemCode) => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), [], $e->getHeaders()],
             $e instanceof AuthenticationException => [401, 'invalid_token', 'Missing, unknown, expired or revoked token.', [], ['WWW-Authenticate' => 'Bearer error="invalid_token"']],
             $e instanceof AuthorizationException => [403, 'forbidden', 'This token may not do that.', [], []],
             $e instanceof ModelNotFoundException, $e instanceof NotFoundHttpException => [404, 'not_found', 'Not found.', [], []],

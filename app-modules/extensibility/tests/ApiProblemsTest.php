@@ -8,6 +8,7 @@ use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(fn () => RestrictApiHost::flush());
 afterEach(fn () => RestrictApiHost::flush());
@@ -98,4 +99,24 @@ it('renders the in_use marker conflict as 409 in_use and any other conflict gene
         ->assertStatus(409)->assertJson(['status' => 409, 'code' => 'in_use']);
     $this->getJson(apiUrl('probe-other-conflict'), apiHeaders($secret))
         ->assertStatus(409)->assertJson(['code' => 'http_409', 'detail' => 'stale']);
+});
+
+it('renders any HttpException carrying a problemCode with that code, on a non-batch route too', function (): void {
+    [, , $secret] = apiTokenFor(['platform.view-brands']);
+    $coded = new class(422, 'refused by a module') extends HttpException
+    {
+        public readonly string $problemCode;
+
+        public function __construct(int $status, string $message)
+        {
+            parent::__construct($status, $message);
+            $this->problemCode = 'gross_mismatch';
+        }
+    };
+    Route::middleware('api-v1')->prefix('v1')->get('probe-coded', fn () => throw $coded);
+
+    $this->getJson(apiUrl('probe-coded'), apiHeaders($secret))
+        ->assertStatus(422)
+        ->assertHeader('Content-Type', 'application/problem+json')
+        ->assertJson(['status' => 422, 'code' => 'gross_mismatch', 'detail' => 'refused by a module']);
 });
