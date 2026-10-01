@@ -11,7 +11,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * The brand theme editor's save form (ADR-0009): one definition for
  * validation, Inertia props and TypeScript. Shape-only validation lives here
  * — token names against the catalog, values as colors, and BFSG contrast
- * (ADR-0008) are business rules checked by UpdateBrandTheme, not form rules.
+ * (ADR-0008) are business rules checked by ThemeDocumentValidator, not form
+ * rules. Shape and fonts arrived with v3 (ADR-0074); a form that leaves them
+ * out saves today's look.
  */
 #[TypeScript]
 final class BrandThemeData extends Data
@@ -23,7 +25,14 @@ final class BrandThemeData extends Data
     public function __construct(
         public array $tokens,
         public array $darkTokens = [],
+        public ?ThemeShapeData $shape = null,
+        public ?ThemeFontsData $fonts = null,
     ) {}
+
+    public function toDocument(): ThemeDocumentData
+    {
+        return ThemeDocumentData::ofParts($this->tokens, $this->darkTokens, $this->shape, $this->fonts);
+    }
 
     /**
      * @return array<string, array<int, string>>

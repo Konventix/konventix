@@ -2237,6 +2237,8 @@ declare namespace Konventix {
             export type BrandThemeData = {
                 tokens: Record<string, string>;
                 darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData | null;
+                fonts: Konventix.Platform.Data.ThemeFontsData | null;
             };
             export type BrandThemeExportData = {
                 format: string;
@@ -2244,9 +2246,12 @@ declare namespace Konventix {
                 darkTokens: Record<string, string>;
                 overrides: string[];
                 darkOverrides: string[];
+                shape: Konventix.Platform.Data.ThemeShapeData;
+                fonts: Konventix.Platform.Data.ThemeFontsData;
                 authoringGuide: Konventix.Platform.Data.ThemeAuthoringGuideData;
                 exportedAt: string | null;
                 brand: string | null;
+                name: string | null;
             };
             export type ConsoleSelectionData = {
                 readonly brandId: string | null;
@@ -2324,6 +2329,9 @@ declare namespace Konventix {
                 darkTokens: Record<string, string>;
                 overrides: string[] | null;
                 darkOverrides: string[] | null;
+                shape: Record<string, any> | null;
+                fonts: Record<string, any> | null;
+                name: string | null;
             };
             export type MediaItemData = {
                 id: string;
@@ -2411,6 +2419,12 @@ declare namespace Konventix {
             export type ThemeCatalogData = {
                 groups: Konventix.Platform.Data.ThemeTokenGroupData[];
                 contrastPairs: Konventix.Platform.Data.ThemeContrastPairData[];
+                shapeDefaults: Konventix.Platform.Data.ThemeShapeData;
+                maxRadius: number;
+                maxBorderWidth: number;
+                maxShadowOffset: number;
+                borderStyles: string[];
+                shadows: string[];
             };
             export type ThemeContrastPairData = {
                 text: string;
@@ -2420,6 +2434,31 @@ declare namespace Konventix {
                 minimumRatio: number;
                 note: string;
                 pairs: Konventix.Platform.Data.ThemeContrastPairData[];
+            };
+            export type ThemeDocumentData = {
+                format: string;
+                tokens: Record<string, string>;
+                darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData;
+                fonts: Konventix.Platform.Data.ThemeFontsData;
+            };
+            export type ThemeFontsData = {
+                heading: string | null;
+                body: string | null;
+            };
+            export type ThemeShapeData = {
+                controls: Konventix.Platform.Data.ThemeShapeGroupData;
+                surfaces: Konventix.Platform.Data.ThemeShapeGroupData;
+                overlays: Konventix.Platform.Data.ThemeShapeGroupData;
+            };
+            export type ThemeShapeGroupData = {
+                radius: number;
+                borderWidth: number;
+                borderStyle: string;
+                shadow: string;
+                shadowX: number;
+                shadowY: number;
+                shadowColor: string;
             };
             export type ThemeTokenDefinitionData = {
                 name: string;

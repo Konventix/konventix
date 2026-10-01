@@ -29,8 +29,7 @@ import {
 
 const props = defineProps<{
     brand: Konventix.Platform.Data.BrandSummaryData;
-    tokens: Record<string, string>;
-    darkTokens: Record<string, string>;
+    document: Konventix.Platform.Data.ThemeDocumentData;
     catalog: Konventix.Platform.Data.ThemeCatalogData;
 }>();
 
@@ -45,12 +44,18 @@ function schemeLabel(option: Scheme): string {
 // Only overridden tokens are keys in `form.tokens`; everything else falls
 // back to the platform default shown as each input's placeholder. The form
 // is the single draft state, so `form.isDirty` powers the guard (ADR-0038).
+// Shape and fonts ride along unchanged until the editor grows their tabs
+// (Tasks 2.3 and 3.3): a save must not reset what an import brought in.
 const form = useForm<{
     tokens: Record<string, string>;
     darkTokens: Record<string, string>;
+    shape: Konventix.Platform.Data.ThemeShapeData;
+    fonts: Konventix.Platform.Data.ThemeFontsData;
 }>({
-    tokens: { ...props.tokens },
-    darkTokens: { ...props.darkTokens },
+    tokens: { ...props.document.tokens },
+    darkTokens: { ...props.document.darkTokens },
+    shape: JSON.parse(JSON.stringify(props.document.shape)),
+    fonts: { ...props.document.fonts },
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -153,8 +158,10 @@ function submitImport(): void {
         preserveScroll: true,
         onSuccess: () => {
             form.defaults({
-                tokens: { ...props.tokens },
-                darkTokens: { ...props.darkTokens },
+                tokens: { ...props.document.tokens },
+                darkTokens: { ...props.document.darkTokens },
+                shape: JSON.parse(JSON.stringify(props.document.shape)),
+                fonts: { ...props.document.fonts },
             });
             form.reset();
             importForm.reset();
@@ -255,7 +262,7 @@ function submitImport(): void {
                         {{
                             $t(
                                 'The export is a :format file: every token at its effective value in both schemes, which of them this brand overrides, and a reference block naming each token and the contrast rules — enough to hand to a designer or a coding agent as the starting point for a new theme. An import replaces both maps, is checked like a save, and still accepts a v1 file.',
-                                { format: 'konventix.brand-theme/v2' },
+                                { format: 'konventix.brand-theme/v3' },
                             )
                         }}
                     </p>

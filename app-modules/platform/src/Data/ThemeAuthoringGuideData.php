@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Theming\ShapeCatalog;
 use Konventix\Platform\Theming\TokenCatalog;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
@@ -84,8 +85,17 @@ final class ThemeAuthoringGuideData extends Data
             'A token name is the raw CSS custom property without the leading dashes: "accent" is "--accent". Only the names listed under "tokens" in this guide exist; any other name is refused.',
             'A value is a CSS colour in one of three shapes: "#rgb" or "#rrggbb", "rgb(...)" or "rgba(...)", or "hsl(...)" or "hsla(...)", with or without commas. Anything else is refused.',
             'Light and dark are separate maps on purpose. A dark accent is supposed to look wrong beside the light palette, and each map is checked against the defaults of its own scheme — judging a dark palette by the light defaults calls a correct accent a failure and lets a real dark failure through.',
-            'An import replaces both maps at once and is checked exactly like a save in the editor: an unknown token name, an unrecognised colour or a contrast failure refuses the whole file and leaves the brand\'s stored theme untouched.',
-            '"authoringGuide", "brand" and "exportedAt" are written by the export and ignored by the import. Delete them if you like; editing them changes nothing. The guide is regenerated from the platform catalog on every export, so a newer export always states the current rules.',
+            'An import replaces the whole theme — colours, shape and fonts — at once and is checked exactly like a save in the editor: an unknown token name, an unrecognised colour, a contrast failure, a shape value out of range or a font that is not on the font list refuses the whole file and leaves the stored theme untouched.',
+            sprintf(
+                '"shape" sets corners, borders and shadows for three groups of elements: "controls" (buttons, inputs, badges), "surfaces" (cards, panels) and "overlays" (dialogs, menus, tooltips). Each group has "radius" (whole pixels, 0 to %d), "borderWidth" (0 to %d), "borderStyle" ("solid", "dashed", "double" or "none") and "shadow": "soft" is the platform look, "none" removes it, and "hard" draws an unblurred shadow "shadowX" and "shadowY" pixels away (-%d to %d) in the colour of the token named by "shadowColor". A file may name only the fields it changes; the rest keep the platform value.',
+                ShapeCatalog::MAX_RADIUS,
+                ShapeCatalog::MAX_BORDER_WIDTH,
+                ShapeCatalog::MAX_SHADOW_OFFSET,
+                ShapeCatalog::MAX_SHADOW_OFFSET,
+            ),
+            '"fonts" names a "heading" and a "body" font by family name, or null for the platform font. A family has to be on the font list of the instance the file is imported into, or the import is refused.',
+            'A konventix.brand-theme/v2 or v1 file has no "shape" and no "fonts". Importing one keeps the platform look for both.',
+            '"authoringGuide", "brand" and "exportedAt" are written by the export and ignored by the import. Delete them if you like; editing them changes nothing. "name" names a theme when the file is imported into the theme catalogue and is ignored otherwise. The guide is regenerated from the platform catalog on every export, so a newer export always states the current rules.',
         ];
     }
 }

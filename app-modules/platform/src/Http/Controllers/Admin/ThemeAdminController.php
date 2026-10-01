@@ -17,9 +17,11 @@ use Konventix\Platform\Data\BrandSummaryData;
 use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeCatalogData;
+use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\ThemeCanonicalJson;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -39,8 +41,8 @@ class ThemeAdminController
 
         return Inertia::render('admin/themes/Edit', [
             'brand' => BrandSummaryData::fromModel($brand),
-            'tokens' => $brand->themeTokens(),
-            'darkTokens' => $brand->darkThemeTokens(),
+            'document' => Theme::query()->brandThemeOf((string) $brand->getKey())->first()->document
+                ?? ThemeDocumentData::ofLegacyColumns($brand->themeTokens(), $brand->darkThemeTokens()),
             'catalog' => ThemeCatalogData::fromCatalog(),
         ]);
     }
@@ -58,7 +60,7 @@ class ThemeAdminController
     }
 
     /**
-     * The theme as a `konventix.brand-theme/v2` file: canonical JSON, so two
+     * The theme as a `konventix.brand-theme/v3` file: canonical JSON, so two
      * exports diff cleanly and an import of an export changes nothing. The
      * file carries every catalog token at its effective value plus the
      * reference an author needs, so it is a starting point for a new theme
@@ -81,9 +83,9 @@ class ThemeAdminController
     }
 
     /**
-     * An uploaded theme file replaces both token maps. The file is read and
+     * An uploaded theme file replaces the whole theme (colours, shape, fonts). The file is read and
      * decoded here; its envelope is `ImportBrandThemeData`'s to validate —
-     * both the v2 and the v1 marker are accepted — and the values it claims
+     * the v3, v2 and v1 markers are accepted — and the values it claims
      * as the brand's own go through `BrandThemeData` and `UpdateBrandTheme`,
      * so an unknown token name, a bad colour or a failing contrast pair is
      * refused with the same 422 a save gets, and the stored theme stays as it

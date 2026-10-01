@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
+
 /**
  * ADR-0008 (BFSG contrast validation, refuse not warn) + ADR-0029 (admin
  * host). `operatorWithThemeAdmin()` lives in tests/Helpers.php since
  * ThemeImportExportTest calls it too (.ai/rules/tests.md).
  */
+beforeEach(function (): void {
+    Storage::fake('media');
+});
+
 it('shows the theme editor with the token catalog and the brand current tokens', function (): void {
     [, $admin, $brand] = operatorWithThemeAdmin();
     $brand->update(['theme_tokens' => ['accent' => 'hsl(210 90% 45%)']]);
@@ -17,7 +23,11 @@ it('shows the theme editor with the token catalog and the brand current tokens',
         ->assertInertia(fn ($page) => $page
             ->component('admin/themes/Edit')
             ->where('brand.id', $brand->getKey())
-            ->where('tokens.accent', 'hsl(210 90% 45%)')
+            ->where('document.tokens.accent', 'hsl(210 90% 45%)')
+            ->has('document.shape.controls')
+            ->where('document.fonts.heading', null)
+            ->where('catalog.maxRadius', 24)
+            ->has('catalog.shapeDefaults')
             ->has('catalog.groups')
             ->has('catalog.contrastPairs'));
 });

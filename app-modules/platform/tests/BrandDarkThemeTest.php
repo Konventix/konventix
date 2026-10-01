@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -71,6 +72,10 @@ function brandTokenStyleBlock(string $html): string
 
     return substr($html, $start, strpos($html, '</style>', $start) - $start);
 }
+
+beforeEach(function (): void {
+    Storage::fake('media');
+});
 
 it('saves a dark map alongside the light one and renders both', function (): void {
     [$admin, $brand] = operatorWithDarkThemeAdmin();
@@ -205,8 +210,8 @@ it('hands the editor both of the brand maps', function (): void {
         ->get("http://admin.darktheme.test/admin/brands/{$brand->getKey()}/theme")
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('tokens.accent', 'hsl(210 90% 35%)')
-            ->where('darkTokens.accent', 'hsl(210 90% 70%)'));
+            ->where('document.tokens.accent', 'hsl(210 90% 35%)')
+            ->where('document.darkTokens.accent', 'hsl(210 90% 70%)'));
 });
 
 /**

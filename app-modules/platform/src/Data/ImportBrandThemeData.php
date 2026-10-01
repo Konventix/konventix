@@ -22,9 +22,14 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * partial or hand-mangled `authoringGuide` can never refuse a file whose
  * values are fine.
  *
- * Only the envelope is validated here — known token names, colour values and
- * BFSG contrast stay `UpdateBrandTheme`'s business, reached through
- * `toThemeData()` so an import is refused exactly where a save would be.
+ * Only the envelope is validated here — known token names, colour values,
+ * BFSG contrast, shape ranges and fonts stay `ThemeDocumentValidator`'s
+ * business, reached through `toThemeData()` and `UpdateBrandTheme` so an
+ * import is refused exactly where a save would be.
+ *
+ * A v3 file may carry `shape` (merged onto the platform shape, so a
+ * hand-written file names only what it changes) and `fonts`; a v1 or v2 file
+ * carries neither and imports with today's look (D-THM-01).
  */
 #[TypeScript]
 final class ImportBrandThemeData extends Data
@@ -34,6 +39,9 @@ final class ImportBrandThemeData extends Data
      * @param  array<string, string>  $darkTokens  The same, for `.dark`.
      * @param  array<int, string>|null  $overrides  The light tokens the file claims as the brand's own. `null` means the key was absent — see `own()`.
      * @param  array<int, string>|null  $darkOverrides  The same, for `.dark`.
+     * @param  array<string, mixed>|null  $shape  v3 only; merged onto the platform shape.
+     * @param  array<string, mixed>|null  $fonts  v3 only; `heading`/`body` family names or null.
+     * @param  string|null  $name  Provenance of a catalogue export; the catalogue import names the new theme after it.
      */
     public function __construct(
         public string $format,
@@ -41,6 +49,9 @@ final class ImportBrandThemeData extends Data
         public array $darkTokens = [],
         public ?array $overrides = null,
         public ?array $darkOverrides = null,
+        public ?array $shape = null,
+        public ?array $fonts = null,
+        public ?string $name = null,
     ) {}
 
     /**
@@ -53,7 +64,31 @@ final class ImportBrandThemeData extends Data
         return BrandThemeData::validateAndCreate([
             'tokens' => $this->own($this->tokens, $this->overrides),
             'darkTokens' => $this->own($this->darkTokens, $this->darkOverrides),
+            'shape' => $this->shapeOrDefaults(),
+            'fonts' => $this->fontsOrDefaults(),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function shapeOrDefaults(): array
+    {
+        return array_replace_recursive(ThemeShapeData::defaults()->toArray(), $this->shape ?? []);
+    }
+
+    /**
+     * @return array{heading: string|null, body: string|null}
+     */
+    private function fontsOrDefaults(): array
+    {
+        $heading = $this->fonts['heading'] ?? null;
+        $body = $this->fonts['body'] ?? null;
+
+        return [
+            'heading' => is_string($heading) ? $heading : null,
+            'body' => is_string($body) ? $body : null,
+        ];
     }
 
     /**
@@ -90,7 +125,7 @@ final class ImportBrandThemeData extends Data
     public static function rules(): array
     {
         return [
-            'format' => ['required', 'string', Rule::in([BrandThemeExportData::FORMAT, BrandThemeExportData::FORMAT_V1])],
+            'format' => ['required', 'string', Rule::in([BrandThemeExportData::FORMAT, BrandThemeExportData::FORMAT_V2, BrandThemeExportData::FORMAT_V1])],
             'tokens' => ['present', 'array'],
             'tokens.*' => ['required', 'string', 'max:64'],
             'darkTokens' => ['sometimes', 'array'],
@@ -99,6 +134,9 @@ final class ImportBrandThemeData extends Data
             'overrides.*' => ['required', 'string', 'max:64'],
             'darkOverrides' => ['sometimes', 'nullable', 'array'],
             'darkOverrides.*' => ['required', 'string', 'max:64'],
+            'shape' => ['sometimes', 'nullable', 'array'],
+            'fonts' => ['sometimes', 'nullable', 'array'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:80'],
         ];
     }
 
@@ -107,11 +145,15 @@ final class ImportBrandThemeData extends Data
      */
     public static function messages(): array
     {
-        $formats = ['current' => BrandThemeExportData::FORMAT, 'previous' => BrandThemeExportData::FORMAT_V1];
+        $formats = [
+            'current' => BrandThemeExportData::FORMAT,
+            'v2' => BrandThemeExportData::FORMAT_V2,
+            'v1' => BrandThemeExportData::FORMAT_V1,
+        ];
 
         return [
-            'format.required' => __('The file is not a :current or :previous theme export.', $formats),
-            'format.in' => __('The file is not a :current or :previous theme export.', $formats),
+            'format.required' => __('The file is not a :current, :v2 or :v1 theme export.', $formats),
+            'format.in' => __('The file is not a :current, :v2 or :v1 theme export.', $formats),
         ];
     }
 }
