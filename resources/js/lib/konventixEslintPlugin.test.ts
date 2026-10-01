@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     BRAND_SHAPE_OPTIONS,
     findRawShapeUtilities,
+    findUnthemedFilledControls,
     konventixPlugin,
 } from '../../../contrib/eslint/konventix-plugin.js';
 
@@ -115,6 +116,39 @@ describe('findRawShapeUtilities on brand pages', () => {
         expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([
             { index: text.indexOf('rounded-full'), match: 'rounded-full' },
         ]);
+    });
+
+    it('also calls variant-prefixed or one-sided padding a pill', () => {
+        for (const padding of ['sm:px-3', 'pr-3 pl-1', 'ps-2', 'md:pl-4']) {
+            const text = `class="rounded-full bg-accent ${padding}"`;
+
+            expect(
+                findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS),
+                padding,
+            ).toHaveLength(1);
+        }
+
+        expect(
+            findRawShapeUtilities(
+                'class="rounded-full pl-1 pr-1 sm:px-1"',
+                BRAND_SHAPE_OPTIONS,
+            ),
+        ).toEqual([]);
+    });
+
+    it('finds a filled control without the flat edge or shadow', () => {
+        const bad = [
+            "'rounded-controls-pill bg-accent text-on-accent'",
+            "'rounded-controls-sm bg-danger text-danger-contrast shadow-controls-flat'",
+            "'rounded-controls bg-success px-2 text-success-contrast edge-controls-flat'",
+        ].join(' ');
+
+        expect(findUnthemedFilledControls(bad)).toHaveLength(3);
+        expect(
+            findUnthemedFilledControls(
+                "'rounded-controls-pill bg-accent text-on-accent edge-controls-flat shadow-controls-flat' 'rounded-full bg-accent px-1 text-on-accent' 'rounded-controls bg-accent/10 text-accent' 'rounded-controls-inner bg-accent text-on-accent'",
+            ),
+        ).toEqual([]);
     });
 
     it('accepts the slice-5b steps, side radii and flat utilities', () => {

@@ -6,6 +6,7 @@ import {
 import {
     BRAND_SHAPE_OPTIONS,
     findRawShapeUtilities,
+    findUnthemedFilledControls,
 } from '../../../contrib/eslint/konventix-plugin.js';
 
 /**
@@ -30,6 +31,14 @@ const sources = import.meta.glob<string>(
         '!**/*.test.ts',
         '!/resources/js/{actions,routes,wayfinder}/**',
     ],
+    { query: '?raw', import: 'default', eager: true },
+);
+
+const PREVIEW = '/resources/js/components/admin/theme/ThemePreview.vue';
+
+/** A console file the brand guard skips, pinned here because it previews brand pages. */
+const previewSources = import.meta.glob<string>(
+    '/resources/js/components/admin/theme/ThemePreview.vue',
     { query: '?raw', import: 'default', eager: true },
 );
 
@@ -270,6 +279,26 @@ describe('the brand shape guard', () => {
                 path,
             ).toEqual([]);
         }
+    });
+
+    it('gives every filled control of a brand file the flat edge and shadow', () => {
+        for (const [path, source] of Object.entries(sources)) {
+            if (isGuarded(path)) {
+                expect(findUnthemedFilledControls(source), path).toEqual([]);
+            }
+        }
+    });
+
+    it('keeps the theme editor preview samples on group tokens, though the console is not guarded', () => {
+        const preview = previewSources[PREVIEW];
+
+        // The pane's own frame (`rounded-xl border`) is chrome, not a sample.
+        expect(
+            findRawShapeUtilities(preview, BRAND_SHAPE_OPTIONS).map(
+                (hit) => hit.match,
+            ),
+        ).toEqual(['rounded-xl', 'border']);
+        expect(findUnthemedFilledControls(preview)).toEqual([]);
     });
 
     it('exempts exactly the four reviewed elements', () => {

@@ -38,8 +38,12 @@ const borderWidthOrStyle =
 /** A one-sided border: a divider between rows or an accent rule, not an element's edge. */
 const sideBorder = /^border-[xytblrse](?:-(?:\d+|\[[^\]]*\]))?$/;
 
-/** Horizontal padding of 2 or more: the `rounded-full` carrying it is a pill-shaped control, not a circle. */
-const pillPadding = /(?<![\w:-])px-(?:[2-9]|1\d)(?:\.5)?(?![\w.])/;
+/**
+ * Horizontal padding of 2 or more — `px-3`, `sm:px-3`, one side's `pr-3`,
+ * `ps-2` — makes the `rounded-full` carrying it a pill-shaped control, not
+ * a circle. A variant prefix counts (the pill exists at that width).
+ */
+const pillPadding = /(?<![\w-])p[xlrse]-(?:[2-9]|1\d)(?:\.5)?(?![\w.])/;
 
 const unscanned = [
     /<!--\s*eslint-disable\s+konventix\/no-raw-shape-utilities\s*-->[\s\S]*?<!--\s*eslint-enable\s+konventix\/no-raw-shape-utilities\s*-->/g,
@@ -137,6 +141,44 @@ export function findRawShapeUtilities(
     }
 
     return found;
+}
+
+/** A solid status or accent fill on the element itself (no variant, no opacity). */
+const filledBackground =
+    /(?<![\w:/-])bg-(?:accent|primary|danger|success|warning)(?![\w/-])/;
+
+/** The text colour that sits on such a fill. */
+const filledText =
+    /(?<![\w:/-])text-(?:on-accent|(?:accent|primary|danger|success|warning)-contrast)(?![\w-])/;
+
+/** Any controls radius except the inner one (a nested element, not the control's own edge). */
+const controlsRadius =
+    /(?<![\w:-])rounded-controls(?:-pill|-xs|-sm|-lg)?(?![\w-])/;
+
+/**
+ * Class strings that paint a filled control — a solid accent or status
+ * background with its contrast text and a controls radius — but miss the
+ * flat edge or shadow, so a theme's border and hard shadow would not reach
+ * them (plan "Resolved" 22). Raw-utility linting cannot see a *missing*
+ * utility, so this is the second half of the guard.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function findUnthemedFilledControls(text) {
+    return [...maskUnscanned(text).matchAll(/\bclass="([^"]*)"|'([^'\n]*)'/g)]
+        .map((match) => match[1] ?? match[2])
+        .filter(
+            (classes) =>
+                filledBackground.test(classes) &&
+                filledText.test(classes) &&
+                controlsRadius.test(classes),
+        )
+        .filter(
+            (classes) =>
+                !/(?<![\w:-])edge-controls-flat(?![\w-])/.test(classes) ||
+                !/(?<![\w:-])shadow-controls-flat(?![\w-])/.test(classes),
+        );
 }
 
 /*

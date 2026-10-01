@@ -127,7 +127,7 @@ const panes = computed(() => [
                     </div>
 
                     <div
-                        class="rounded-lg bg-surface-inverted p-3 text-xs font-medium text-text-inverted"
+                        class="rounded-surfaces-panel bg-surface-inverted p-3 text-xs font-medium text-text-inverted"
                     >
                         {{
                             $t(
@@ -137,7 +137,7 @@ const panes = computed(() => [
                     </div>
 
                     <div
-                        class="rounded-lg bg-surface-muted p-3 text-xs text-text-muted"
+                        class="rounded-surfaces-panel bg-surface-muted p-3 text-xs text-text-muted"
                     >
                         {{
                             $t(
@@ -147,7 +147,7 @@ const panes = computed(() => [
                     </div>
 
                     <div
-                        class="rounded-lg border border-danger/20 bg-danger-surface p-3 text-xs text-danger"
+                        class="rounded-surfaces-panel edge-surfaces border-danger/20 bg-danger-surface p-3 text-xs text-danger"
                     >
                         {{
                             $t(
@@ -158,17 +158,17 @@ const panes = computed(() => [
 
                     <div class="flex flex-wrap gap-2">
                         <span
-                            class="rounded-full bg-danger px-2 py-0.5 text-[10px] font-medium text-danger-contrast"
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-danger px-2 py-0.5 text-[10px] font-medium text-danger-contrast shadow-controls-flat"
                         >
                             {{ $t('Danger') }}
                         </span>
                         <span
-                            class="rounded-full bg-success px-2 py-0.5 text-[10px] font-medium text-success-contrast"
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-success px-2 py-0.5 text-[10px] font-medium text-success-contrast shadow-controls-flat"
                         >
                             {{ $t('Success') }}
                         </span>
                         <span
-                            class="rounded-full bg-warning px-2 py-0.5 text-[10px] font-medium text-warning-contrast"
+                            class="rounded-controls-pill edge-controls-flat border-controls-flat bg-warning px-2 py-0.5 text-[10px] font-medium text-warning-contrast shadow-controls-flat"
                         >
                             {{ $t('Warning') }}
                         </span>
@@ -178,7 +178,7 @@ const panes = computed(() => [
                         {{ $t('Focus ring:') }}
                         <button
                             type="button"
-                            class="ml-1 inline-block rounded-md border border-input bg-surface px-2 py-0.5 text-[10px] text-text outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            class="ml-1 inline-block rounded-controls edge-controls border-input bg-surface px-2 py-0.5 text-[10px] text-text shadow-controls-flat outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {{ $t('Tab to focus') }}
                         </button>

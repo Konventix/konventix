@@ -114,6 +114,31 @@ describe('shapeVariables', () => {
         });
     });
 
+    it('gives flat controls the new border for a border-only restyle', () => {
+        const shape = cloneShape(defaults);
+        shape.controls = { ...shape.controls, borderStyle: 'dashed' };
+
+        expect(shapeVariables(shape, defaults)).toEqual({
+            '--controls-border-style': 'dashed',
+            '--controls-flat-border-width': '1px',
+            '--controls-flat-border-color': 'var(--border)',
+        });
+    });
+
+    it('leaves flat controls borderless for style none with a changed width', () => {
+        const shape = cloneShape(defaults);
+        shape.controls = {
+            ...shape.controls,
+            borderStyle: 'none',
+            borderWidth: 3,
+        };
+
+        expect(shapeVariables(shape, defaults)).toEqual({
+            '--controls-border-width': '3px',
+            '--controls-border-style': 'none',
+        });
+    });
+
     it('writes a changed border style as the keyword', () => {
         const shape = cloneShape(defaults);
         shape.surfaces = { ...shape.surfaces, borderStyle: 'dashed' };

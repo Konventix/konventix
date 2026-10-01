@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     BRAND_SHAPE_OPTIONS,
     findRawShapeUtilities,
-    maskUnscanned,
+    findUnthemedFilledControls,
 } from '../../../contrib/eslint/konventix-plugin.js';
 
 /**
@@ -26,30 +26,9 @@ function expectOnGroupTokens(sources: Sources, count: number): void {
     }
 }
 
-/**
- * Class strings that paint a filled accent control — `text-on-accent` on
- * the element itself, a controls radius — but miss the flat edge or
- * shadow, so a theme's border and hard shadow would not reach them
- * ("Resolved" 22).
- */
-function unthemedFilledControls(source: string): string[] {
-    return [...maskUnscanned(source).matchAll(/\bclass="([^"]*)"|'([^'\n]*)'/g)]
-        .map((match) => match[1] ?? match[2])
-        .filter(
-            (classes) =>
-                /(?<![\w:/-])text-on-accent(?![\w-])/.test(classes) &&
-                /(?<![\w:-])rounded-controls(?:-lg)?(?![\w-])/.test(classes),
-        )
-        .filter(
-            (classes) =>
-                !/(?<![\w:-])edge-controls-flat(?![\w-])/.test(classes) ||
-                !/(?<![\w:-])shadow-controls-flat(?![\w-])/.test(classes),
-        );
-}
-
 function expectFilledControlsThemed(sources: Sources): void {
     for (const [file, source] of Object.entries(sources)) {
-        expect(unthemedFilledControls(source), file).toEqual([]);
+        expect(findUnthemedFilledControls(source), file).toEqual([]);
     }
 }
 
