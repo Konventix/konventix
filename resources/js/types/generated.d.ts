@@ -1863,6 +1863,30 @@ declare namespace Konventix {
                 'once_only' | 'once_per_day' | 'unlimited';
         }
     }
+    namespace Extensibility {
+        namespace Data {
+            export type ApiTokenRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly roles: string[];
+                readonly roleIds: string[];
+                readonly issuedBy: string | null;
+                readonly createdAt: string;
+                readonly expiresAt: string | null;
+                readonly lastUsedAt: string | null;
+                readonly status: unknown;
+            };
+            export type IssueApiTokenData = {
+                readonly name: string;
+                readonly roleIds: string[];
+                readonly expiresAt: undefined | null;
+                readonly neverExpires: boolean;
+            };
+        }
+        namespace Enums {
+            export type Permission = 'extensibility.manage-api-tokens';
+        }
+    }
     namespace Identity {
         namespace Data {
             export type AccountMergedClosedMailData = {

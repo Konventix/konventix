@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+function tokenConsoleAdmin(): array
+{
+    $operator = instanceOperator();
+    $operator->forceFill(['admin_host' => 'admin.tokens.test'])->save();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+
+    foreach (['platform.access-admin', 'extensibility.manage-api-tokens'] as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Operator Admin', 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo(['platform.access-admin', 'extensibility.manage-api-tokens']);
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+    return [$operator, $admin, $role];
+}
+
+it('lists tokens without their hash and shows a new secret exactly once', function (): void {
+    [, $admin, $role] = tokenConsoleAdmin();
+
+    $this->actingAs($admin)
+        ->post('https://admin.tokens.test/admin/settings/api-tokens', ['name' => 'eventula', 'roleIds' => [$role->getKey()], 'expiresAt' => null])
+        ->assertRedirect();
+
+    $first = $this->actingAs($admin)->get('https://admin.tokens.test/admin/settings/api-tokens');
+    $first->assertInertia(fn ($page) => $page->component('admin/api-tokens/Index')
+        ->where('issuedSecret', fn ($s) => str_starts_with((string) $s, 'kvx_'))
+        ->where('tokens.0.name', 'eventula')
+        ->where('tokens.0.roles.0', 'Operator Admin')
+        ->where('tokens.0.status', 'active')
+        ->missing('tokens.0.tokenHash'));
+
+    $this->actingAs($admin)->get('https://admin.tokens.test/admin/settings/api-tokens')
+        ->assertInertia(fn ($page) => $page->where('issuedSecret', null));
+});
+
+it('refuses an expiry in the past and creates no token', function (): void {
+    [, $admin, $role] = tokenConsoleAdmin();
+
+    $this->actingAs($admin)
+        ->post('https://admin.tokens.test/admin/settings/api-tokens', ['name' => 'late', 'roleIds' => [$role->getKey()], 'expiresAt' => now()->subDay()->toIso8601String()])
+        ->assertSessionHasErrors('expiresAt');
+
+    expect(ApiToken::query()->count())->toBe(0);
+});
+
+it('changes the roles of a token', function (): void {
+    [$operator, $admin, $role] = tokenConsoleAdmin();
+    $token = ApiToken::factory()->create(['operator_id' => $operator->getKey()]);
+
+    $this->actingAs($admin)
+        ->put('https://admin.tokens.test/admin/settings/api-tokens/'.$token->id.'/roles', ['roleIds' => [$role->getKey()]])
+        ->assertRedirect();
+
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    expect($token->fresh()->roles()->pluck('id')->all())->toBe([$role->getKey()]);
+});
+
+it('revokes a token', function (): void {
+    [$operator, $admin] = tokenConsoleAdmin();
+    $token = ApiToken::factory()->create(['operator_id' => $operator->getKey()]);
+
+    $this->actingAs($admin)->delete('https://admin.tokens.test/admin/settings/api-tokens/'.$token->id)->assertRedirect();
+
+    expect($token->fresh()->revoked_at)->not->toBeNull();
+});
+
+it('is closed to an admin without the token capability', function (): void {
+    [$operator] = tokenConsoleAdmin();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $plain = Role::query()->create(['name' => 'Plain', 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $plain->givePermissionTo('platform.access-admin');
+    $user = User::factory()->create();
+    $user->assignRole($plain);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+    $this->actingAs($user)->get('https://admin.tokens.test/admin/settings/api-tokens')->assertForbidden();
+});

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Extensibility\Data;
+
+use Illuminate\Support\Facades\DB;
+use Konventix\Extensibility\Models\ApiToken;
+use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
+
+/**
+ * One row of the token console. Deliberately carries no hash: the secret is
+ * shown once at issue time and never again (ADR-0073).
+ */
+#[TypeScript]
+final class ApiTokenRowData extends Data
+{
+    /**
+     * @param  list<string>  $roles  role names
+     * @param  list<string>  $roleIds
+     * @param  'active'|'expired'|'revoked'  $status
+     */
+    public function __construct(
+        public readonly string $id,
+        public readonly string $name,
+        public readonly array $roles,
+        public readonly array $roleIds,
+        public readonly ?string $issuedBy,
+        public readonly string $createdAt,
+        public readonly ?string $expiresAt,
+        public readonly ?string $lastUsedAt,
+        public readonly string $status,
+    ) {}
+
+    public static function ofModel(ApiToken $token): self
+    {
+        // Read the pivot directly: the spatie relation is filtered by the
+        // ambient team id, which the console does not set to the operator.
+        $roles = DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('model_has_roles.model_type', $token->getMorphClass())
+            ->where('model_has_roles.model_id', $token->getKey())
+            ->where('model_has_roles.brand_id', $token->operator_id)
+            ->orderBy('roles.name')
+            ->get(['roles.id', 'roles.name']);
+
+        $issuer = $token->issued_by_user_id === null
+            ? null
+            : DB::table('users')->where('id', $token->issued_by_user_id)->value('name');
+
+        return new self(
+            id: $token->id,
+            name: $token->name,
+            roles: array_values(array_map(strval(...), $roles->pluck('name')->all())),
+            roleIds: array_values(array_map(strval(...), $roles->pluck('id')->all())),
+            issuedBy: $issuer === null ? null : (string) $issuer,
+            createdAt: $token->created_at?->toIso8601String() ?? '',
+            expiresAt: $token->expires_at?->toIso8601String(),
+            lastUsedAt: $token->last_used_at?->toIso8601String(),
+            status: match (true) {
+                $token->revoked_at !== null => 'revoked',
+                ! $token->isUsableAt(now()) => 'expired',
+                default => 'active',
+            },
+        );
+    }
+}

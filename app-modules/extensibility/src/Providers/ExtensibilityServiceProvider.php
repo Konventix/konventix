@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
+use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
@@ -23,6 +24,8 @@ use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -73,5 +76,20 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new ExtensibilityGdprHandler);
+    }
+
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'extensibility',
+                label: 'API tokens',
+                url: '/admin/settings/api-tokens',
+                icon: 'key-round',
+                order: 17,
+                permission: Permission::ManageApiTokens->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 }
