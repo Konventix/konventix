@@ -99,3 +99,50 @@ it('gives headings and body their own font tokens, the platform font by default'
     expect((string) file_get_contents(resource_path('js/lib/themeFonts.ts')))
         ->toContain('"'.ThemeStylesheet::DEFAULT_FONT_STACK.'"');
 });
+
+it('states the slice-5b steps as the values the pages used before', function (): void {
+    // Whitespace-normalised, and Prettier's line breaks inside parentheses
+    // folded away, so a wrapped calc() still reads as one line.
+    $css = (string) preg_replace(
+        ['/\s+/', '/\(\s+/', '/\s+\)/'],
+        [' ', '(', ')'],
+        (string) file_get_contents(resource_path('css/app.css')),
+    );
+
+    foreach ([
+        // was rounded = 0.25rem: min(0.25rem, 0.5rem - 2px) is 0.25rem at any root ≥ 8px
+        '--radius-controls-xs: min(0.25rem, var(--controls-radius));',
+        // was rounded-sm = calc(var(--radius) - 4px) = (0.5rem - 2px) - 2px
+        '--radius-controls-sm: max(0px, calc(var(--controls-radius) - 2px));',
+        // was rounded-lg = 0.5rem = (0.5rem - 2px) + 2px; square at radius 0
+        '--radius-controls-lg: calc(var(--controls-radius) + min(2px, var(--controls-radius)));',
+        // was rounded-md = 0.5rem - 2px = 0.75rem - 0.25rem - 2px
+        '--radius-surfaces-inset: max(0px, calc(var(--surfaces-radius) - 0.25rem - 2px));',
+        // was rounded-2xl = 1rem = 0.75rem × 4 / 3
+        '--radius-surfaces-hero: calc(var(--surfaces-radius) * 4 / 3);',
+        // was the bare shadow (= shadow-sm's value) on the brand bar's flyout
+        '--overlays-shadow-flyout: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);',
+        // was vue-sonner's own toast shadow, 0px 4px 12px rgba(0, 0, 0, 0.1)
+        '--overlays-shadow-toast: 0 4px 12px rgb(0 0 0 / 0.1);',
+        '--shadow-overlays-flyout: var(--overlays-shadow-flyout);',
+        '@utility edge-surfaces-dashed { border-width: var(--surfaces-border-width); border-style: dashed; }',
+        '@utility edge-controls-flat { border-width: var(--controls-flat-border-width, 0px); border-style: var(--controls-border-style); }',
+        '@utility border-controls-flat { border-color: var(--controls-flat-border-color, transparent); }',
+        '@utility shadow-controls-flat { --tw-shadow: var(--controls-flat-shadow, 0 0 #0000); box-shadow: var(--controls-flat-shadow); }',
+        '@utility shadow-surfaces-flat { --tw-shadow: var(--surfaces-flat-shadow, 0 0 #0000); box-shadow: var(--surfaces-flat-shadow); }',
+        "html [data-sonner-toast][data-styled='true'] { border-width: var(--overlays-border-width); border-style: var(--overlays-border-style); box-shadow: var(--overlays-shadow-toast); }",
+        "html [data-sonner-toast][data-styled='true']:focus-visible { box-shadow: var(--overlays-shadow-toast), 0 0 0 2px rgb(0 0 0 / 0.2); }",
+    ] as $line) {
+        expect($css)->toContain($line);
+    }
+});
+
+it('leaves the flat variables to the theme file', function (): void {
+    // Plan "Resolved" 22: undeclared, an element that is flat by default
+    // computes exactly as before; only a compiled theme declares them.
+    $css = (string) file_get_contents(resource_path('css/app.css'));
+
+    foreach (['--controls-flat-border-width:', '--controls-flat-border-color:', '--controls-flat-shadow:', '--surfaces-flat-shadow:'] as $declaration) {
+        expect($css)->not->toContain($declaration);
+    }
+});

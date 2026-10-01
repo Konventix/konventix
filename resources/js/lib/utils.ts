@@ -10,6 +10,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
  * `rounded-full`, `shadow-none` or `border-0` replaces the group token the
  * way it replaced `rounded-md`, `shadow-xs` or `border` before. An `edge-*`
  * utility sets width and style together and gives way to a width utility.
+ * The slice-5b steps and flat utilities (plan "Resolved" 22, 23) merge the same way; `border-controls-flat` is a border colour.
  */
 const twMerge = extendTailwindMerge<
     | 'theme-edge'
@@ -24,18 +25,38 @@ const twMerge = extendTailwindMerge<
                 'controls',
                 'controls-inner',
                 'controls-pill',
+                'controls-xs',
+                'controls-sm',
+                'controls-lg',
                 'surfaces',
                 'surfaces-panel',
+                'surfaces-inset',
+                'surfaces-hero',
                 'overlays',
                 'overlays-menu',
                 'overlays-item',
                 'overlays-xs',
                 'overlays-arrow',
             ],
-            shadow: ['controls', 'surfaces', 'overlays', 'overlays-menu'],
+            shadow: [
+                'controls',
+                'controls-flat',
+                'surfaces',
+                'surfaces-flat',
+                'overlays',
+                'overlays-menu',
+                'overlays-flyout',
+            ],
         },
         classGroups: {
-            'theme-edge': ['edge-controls', 'edge-surfaces', 'edge-overlays'],
+            'theme-edge': [
+                'edge-controls',
+                'edge-controls-flat',
+                'edge-surfaces',
+                'edge-surfaces-dashed',
+                'edge-overlays',
+            ],
+            'border-color': ['border-controls-flat'],
             'theme-edge-t': ['edge-overlays-t'],
             'theme-edge-r': ['edge-overlays-r'],
             'theme-edge-b': ['edge-overlays-b'],

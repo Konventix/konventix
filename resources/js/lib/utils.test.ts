@@ -40,4 +40,24 @@ describe('cn', () => {
             'rounded-controls edge-overlays border-border',
         );
     });
+
+    it('knows the slice-5b steps and flat utilities', () => {
+        expect(cn('rounded-surfaces-inset', 'rounded-surfaces-hero')).toBe(
+            'rounded-surfaces-hero',
+        );
+        expect(cn('rounded-controls-lg', 'rounded-none')).toBe('rounded-none');
+        expect(cn('shadow-controls-flat', 'shadow-none')).toBe('shadow-none');
+        expect(cn('shadow-overlays-menu', 'shadow-overlays-flyout')).toBe(
+            'shadow-overlays-flyout',
+        );
+        expect(cn('edge-controls-flat bg-primary', 'border-0')).toBe(
+            'bg-primary border-0',
+        );
+        expect(cn('edge-surfaces-dashed', 'edge-surfaces')).toBe(
+            'edge-surfaces',
+        );
+        expect(cn('border-controls-flat', 'border-transparent')).toBe(
+            'border-transparent',
+        );
+    });
 });

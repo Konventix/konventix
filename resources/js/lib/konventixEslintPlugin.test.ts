@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    BRAND_SHAPE_OPTIONS,
     findRawShapeUtilities,
     konventixPlugin,
 } from '../../../contrib/eslint/konventix-plugin.js';
@@ -77,5 +78,82 @@ describe('findRawShapeUtilities', () => {
             'no-palette-colors',
             'no-raw-shape-utilities',
         ]);
+    });
+});
+
+/**
+ * Plan slice 5b ("Resolved" 25, 26): brand pages keep circles and
+ * one-sided dividers, and the guard reads class text only — not comments,
+ * style blocks, translated strings or words that merely start like a
+ * utility — so it can run over every brand-facing Vue file.
+ */
+describe('findRawShapeUtilities on brand pages', () => {
+    it('lets circles and one-sided borders through with the brand options, nothing else', () => {
+        const text =
+            "'size-2 rounded-full border-b border-t-2 last:border-b-0 border-l-4 rounded-md border'";
+
+        expect(findRawShapeUtilities(text).map((hit) => hit.match)).toEqual([
+            'rounded-full',
+            'border-b',
+            'border-t-2',
+            'border-b-0',
+            'border-l-4',
+            'rounded-md',
+            'border',
+        ]);
+        expect(
+            findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS).map(
+                (hit) => hit.match,
+            ),
+        ).toEqual(['rounded-md', 'border']);
+    });
+
+    it('calls a rounded-full with horizontal padding a pill-shaped control', () => {
+        const text =
+            'class="rounded-full bg-success/15 px-2 py-0.5" class="size-2 rounded-full" class="rounded-full bg-accent px-1"';
+
+        expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([
+            { index: text.indexOf('rounded-full'), match: 'rounded-full' },
+        ]);
+    });
+
+    it('accepts the slice-5b steps, side radii and flat utilities', () => {
+        const text =
+            "'rounded-controls-xs rounded-controls-sm rounded-controls-lg rounded-surfaces-inset rounded-surfaces-hero rounded-t-surfaces-hero rounded-r-controls rounded-tl-overlays-item shadow-controls-flat shadow-surfaces-flat shadow-overlays-flyout edge-controls-flat border-controls-flat edge-surfaces-dashed'";
+
+        expect(findRawShapeUtilities(text)).toEqual([]);
+    });
+
+    it('reads neither comments, style blocks, translated strings nor words that start like a utility', () => {
+        const text = [
+            '<!-- a rounded border -->',
+            '/* shadow-sm */',
+            '// rounded up to the next batch',
+            '<style scoped>table { border: 1px solid var(--border); }</style>',
+            "{{ $t('No shadow') }} {{ trans('Hard shadow') }} bordered {{ shadowLabel(option.preview.shadow) }}",
+        ].join('\n');
+
+        expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([]);
+    });
+
+    it('skips an exempted region, at the offsets of the original text', () => {
+        const text = [
+            '<!-- eslint-disable konventix/no-raw-shape-utilities -->',
+            '<Avatar class="size-24 border-4 border-surface">',
+            '</Avatar>',
+            '<!-- eslint-enable konventix/no-raw-shape-utilities -->',
+            '<div class="rounded-md">',
+        ].join('\n');
+
+        expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([
+            { index: text.indexOf('rounded-md'), match: 'rounded-md' },
+        ]);
+    });
+
+    it('takes the brand options as its one rule option', () => {
+        expect(
+            konventixPlugin.rules['no-raw-shape-utilities'].meta.schema,
+        ).toHaveLength(1);
+        expect(BRAND_SHAPE_OPTIONS).toEqual({ circles: true, sides: true });
     });
 });

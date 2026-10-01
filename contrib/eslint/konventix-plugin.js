@@ -6,52 +6,134 @@
 
 /*
   ---------------------------------------------------------------------------
-  ADR-0074: the shared primitives take shape from their element group.
+  ADR-0074: corners, borders and shadows come from the element groups.
   ---------------------------------------------------------------------------
-  Buttons, inputs, cards, dialogs and the rest of the migrated shadcn-vue
-  primitives draw corners, borders and shadows only through their group's
-  tokens — `rounded-controls`, `edge-surfaces`, `shadow-overlays-menu`, … —
-  so a theme can change them. A raw `rounded-md`, `border`, `border-b`,
-  `border-dashed` or `shadow-sm` there is a corner a theme cannot reach.
-  Border *colour* utilities (`border-input`, `border-transparent`) and the
-  `border-0` reset stay allowed; a selector string such as `[.border-b]` is
-  not a utility and is skipped.
+  The themed primitives (strict) and every Vue file a brand page draws
+  (plan slice 5b, with BRAND_SHAPE_OPTIONS) take radius, border and shadow
+  only from their group's tokens — `rounded-controls`, `edge-surfaces`,
+  `shadow-overlays-menu`, … — so a theme can change them. A raw
+  `rounded-md`, `border`, `border-dashed` or `shadow-sm` is a corner a
+  theme cannot reach. Border *colour* utilities (`border-input`,
+  `border-controls-flat`) and the `border-0` reset stay allowed; a selector
+  string such as `[.border-b]` is not a utility and is skipped.
+
+  Only class text is read: comments, `<style>` blocks and the strings
+  handed to the translator are blanked first (offsets kept), and a region
+  between `<!-- eslint-disable konventix/no-raw-shape-utilities -->` and
+  its `eslint-enable` is skipped here exactly as ESLint skips it — so the
+  Vitest pins and `npm run lint` agree.
 */
-const shapeCandidate = /(?<![\w.[-])(?:rounded|shadow|border)(?:-[^\s'"`]*)?/g;
+const shapeCandidate =
+    /(?<![\w.[-])(?:rounded|shadow|border)(?:-[^\s'"`]*)?(?!\w)/g;
 
 // Only the utilities ADR-0074 defines: a typo such as `shadow-overlays-md`
-// generates no CSS under any theme, so it counts as raw too.
+// generates no CSS under any theme, so it counts as raw too. A side prefix
+// (`rounded-t-surfaces-hero`, `rounded-r-controls`) takes the same steps.
 const groupShapeToken =
-    /^(?:rounded-(?:controls(?:-inner|-pill)?|surfaces(?:-panel)?|overlays(?:-menu|-item|-xs|-arrow)?)|shadow-(?:controls|surfaces|overlays(?:-menu)?))$/;
+    /^(?:rounded-(?:(?:[setrbl]|ss|se|es|ee|tl|tr|br|bl)-)?(?:controls(?:-inner|-pill|-xs|-sm|-lg)?|surfaces(?:-panel|-inset|-hero)?|overlays(?:-menu|-item|-xs|-arrow)?)|shadow-(?:controls(?:-flat)?|surfaces(?:-flat)?|overlays(?:-menu|-flyout)?))$/;
 
 const borderWidthOrStyle =
     /^border(?:-(?:[xytblrse](?:-(?:\d+|\[[^\]]*\]))?|\d+|\[[^\]]*\]|solid|dashed|dotted|double|hidden|none))?$/;
+
+/** A one-sided border: a divider between rows or an accent rule, not an element's edge. */
+const sideBorder = /^border-[xytblrse](?:-(?:\d+|\[[^\]]*\]))?$/;
+
+/** Horizontal padding of 2 or more: the `rounded-full` carrying it is a pill-shaped control, not a circle. */
+const pillPadding = /(?<![\w:-])px-(?:[2-9]|1\d)(?:\.5)?(?![\w.])/;
+
+const unscanned = [
+    /<!--\s*eslint-disable\s+konventix\/no-raw-shape-utilities\s*-->[\s\S]*?<!--\s*eslint-enable\s+konventix\/no-raw-shape-utilities\s*-->/g,
+    /<style\b[\s\S]*?<\/style>/g,
+    /<!--[\s\S]*?-->/g,
+    /\/\*[\s\S]*?\*\//g,
+    /(?<![:\w'"`/\\])\/\/[^\n]*/g,
+    /(?<![\w.$])(?:\$t|\$tChoice|trans|transChoice|wTrans)\(\s*(['"`])(?:\\.|(?!\1)[^\\])*\1/g,
+];
+
+const quotes = '\'"`';
+
+/**
+ * The text with everything that is not class text blanked out — line
+ * breaks and offsets kept, so a report still points at the right column.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function maskUnscanned(text) {
+    return unscanned.reduce(
+        (masked, pattern) =>
+            masked.replace(pattern, (part) => part.replace(/[^\n]/g, ' ')),
+        text,
+    );
+}
+
+/**
+ * The quoted class string around an offset.
+ *
+ * @param {string} text
+ * @param {number} index
+ * @returns {string}
+ */
+function classStringAround(text, index) {
+    let start = index;
+
+    while (start > 0 && !quotes.includes(text[start - 1])) {
+        start--;
+    }
+
+    let end = index;
+
+    while (end < text.length && !quotes.includes(text[end])) {
+        end++;
+    }
+
+    return text.slice(start, end);
+}
+
+/**
+ * The options for every Vue file a brand page draws (plan slice 5b,
+ * "Resolved" 25): a circle — `rounded-full` without horizontal padding:
+ * avatars, dots, counters — and a one-sided border — dividers, accent
+ * rules — are shapes of their own, not a group's corner or edge.
+ */
+export const BRAND_SHAPE_OPTIONS = { circles: true, sides: true };
 
 /**
  * Every raw shape utility in a source text, with its offset.
  *
  * @param {string} text
+ * @param {{ circles?: boolean, sides?: boolean }} [options]
  * @returns {Array<{ index: number, match: string }>}
  */
-export function findRawShapeUtilities(text) {
+export function findRawShapeUtilities(
+    text,
+    { circles = false, sides = false } = {},
+) {
     /** @type {Array<{ index: number, match: string }>} */
     const found = [];
+    const scanned = maskUnscanned(text);
 
     shapeCandidate.lastIndex = 0;
 
-    let match = shapeCandidate.exec(text);
+    let match = shapeCandidate.exec(scanned);
 
     while (match !== null) {
         const token = match[0];
+        const isCircle =
+            circles &&
+            token === 'rounded-full' &&
+            !pillPadding.test(classStringAround(scanned, match.index));
         const isRaw = token.startsWith('border')
-            ? borderWidthOrStyle.test(token) && token !== 'border-0'
-            : !groupShapeToken.test(token);
+            ? borderWidthOrStyle.test(token) &&
+              token !== 'border-0' &&
+              !(sides && sideBorder.test(token))
+            : !groupShapeToken.test(token) && !isCircle;
 
         if (isRaw) {
             found.push({ index: match.index, match: token });
         }
 
-        match = shapeCandidate.exec(text);
+        match = shapeCandidate.exec(scanned);
     }
 
     return found;
@@ -210,12 +292,21 @@ export const konventixPlugin = {
                 type: 'problem',
                 docs: {
                     description:
-                        'Disallow raw radius, border-width/style and shadow utilities in the themed primitives in favour of their element group tokens (ADR-0074).',
+                        'Disallow raw radius, border-width/style and shadow utilities in the themed primitives and on brand pages in favour of their element group tokens (ADR-0074).',
                 },
-                schema: [],
+                schema: [
+                    {
+                        type: 'object',
+                        properties: {
+                            circles: { type: 'boolean' },
+                            sides: { type: 'boolean' },
+                        },
+                        additionalProperties: false,
+                    },
+                ],
                 messages: {
                     rawShapeUtility:
-                        'Shape utility `{{ match }}` is hard-coded (ADR-0074). Use the element group token, e.g. `rounded-controls`, `edge-surfaces` or `shadow-overlays`.',
+                        'Shape utility `{{ match }}` is hard-coded (ADR-0074). Use the element group token, e.g. `rounded-controls`, `edge-surfaces` or `shadow-overlays`; a pill-shaped control is `rounded-controls-pill`.',
                 },
             },
             create(context) {
@@ -226,6 +317,7 @@ export const konventixPlugin = {
                     Program() {
                         for (const { index, match } of findRawShapeUtilities(
                             sourceCode.text,
+                            context.options[0] ?? {},
                         )) {
                             context.report({
                                 loc: {

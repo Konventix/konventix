@@ -72,10 +72,30 @@
     --radius-overlays-xs: min(0.125rem, var(--overlays-radius));
     --radius-overlays-arrow: min(2px, var(--overlays-radius));
 
+    /*
+      Plan slice 5b ("Resolved" 23): the steps brand pages used beside
+      the primitives' — inline code and native checkboxes (`rounded`),
+      legend swatches (`rounded-sm`), wide menu links and the segmented
+      appearance track (`rounded-lg`), boxes inside a page (`rounded-md`),
+      hero cards (`rounded-2xl`). Each reproduces that utility under the
+      defaults and follows its group under a theme.
+    */
+    --radius-controls-xs: min(0.25rem, var(--controls-radius));
+    --radius-controls-sm: max(0px, calc(var(--controls-radius) - 2px));
+    --radius-controls-lg: calc(
+        var(--controls-radius) + min(2px, var(--controls-radius))
+    );
+    --radius-surfaces-inset: max(
+        0px,
+        calc(var(--surfaces-radius) - 0.25rem - 2px)
+    );
+    --radius-surfaces-hero: calc(var(--surfaces-radius) * 4 / 3);
+
     --shadow-controls: var(--controls-shadow);
     --shadow-surfaces: var(--surfaces-shadow);
     --shadow-overlays: var(--overlays-shadow);
     --shadow-overlays-menu: var(--overlays-shadow-menu);
+    --shadow-overlays-flyout: var(--overlays-shadow-flyout);
 
     /* Surfaces */
     --color-surface: var(--surface);
@@ -225,6 +245,11 @@
     --overlays-shadow-menu:
         0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
 
+    /* The brand bar's navigation flyout (shadow-sm's value) and toasts (vue-sonner's own). */
+    --overlays-shadow-flyout:
+        0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --overlays-shadow-toast: 0 4px 12px rgb(0 0 0 / 0.1);
+
     /*
       Fonts (ADR-0074). The body stack is ThemeStylesheet::DEFAULT_FONT_STACK;
       headings follow the body until a theme names a heading font.
@@ -317,6 +342,65 @@
 @utility edge-overlays-l {
     border-left-width: var(--overlays-border-width);
     border-left-style: var(--overlays-border-style);
+}
+
+/*
+  A dashed surface edge: the "more to come" cards. Width follows the
+  surfaces group; dashed is what the card means, so the style is fixed.
+*/
+@utility edge-surfaces-dashed {
+    border-width: var(--surfaces-border-width);
+    border-style: dashed;
+}
+
+/*
+  The flat half of a group (plan "Resolved" 22): elements that carry no
+  border or shadow by default — filled buttons, badges, chips, panels a
+  page draws by hand — follow a theme only where it departs from the
+  defaults. The variables they read are deliberately NOT declared here;
+  a theme file declares them (Theming\ThemeStylesheet). Undeclared, the
+  border falls back to 0px (preflight's own `border: 0 solid`), a
+  badge's border colour to transparent, `box-shadow` is invalid at
+  computed-value time and therefore `none`, and `--tw-shadow` falls back
+  to its initial `0 0 #0000`, so a focus ring composes as it always did.
+*/
+@utility edge-controls-flat {
+    border-width: var(--controls-flat-border-width, 0px);
+    border-style: var(--controls-border-style);
+}
+
+@utility border-controls-flat {
+    border-color: var(--controls-flat-border-color, transparent);
+}
+
+@utility shadow-controls-flat {
+    --tw-shadow: var(--controls-flat-shadow, 0 0 #0000);
+    box-shadow: var(--controls-flat-shadow);
+}
+
+@utility shadow-surfaces-flat {
+    --tw-shadow: var(--surfaces-flat-shadow, 0 0 #0000);
+    box-shadow: var(--surfaces-flat-shadow);
+}
+
+/*
+  vue-sonner draws toasts from its own stylesheet (ui/sonner): a 1px
+  solid border and its own shadow. These hand both to the overlays group
+  — the same values by default (plan "Resolved" 24) — and outrank
+  vue-sonner's `[data-sonner-toast][data-styled='true']` by the `html`
+  type wherever the two stylesheets land; its focus ring is repeated
+  because the first rule also outranks vue-sonner's focus rule.
+*/
+html [data-sonner-toast][data-styled='true'] {
+    border-width: var(--overlays-border-width);
+    border-style: var(--overlays-border-style);
+    box-shadow: var(--overlays-shadow-toast);
+}
+
+html [data-sonner-toast][data-styled='true']:focus-visible {
+    box-shadow:
+        var(--overlays-shadow-toast),
+        0 0 0 2px rgb(0 0 0 / 0.2);
 }
 
 /*
