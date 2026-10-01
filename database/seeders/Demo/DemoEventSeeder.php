@@ -21,6 +21,8 @@ use Konventix\Event\Enums\EventVisibility;
 use Konventix\Event\Enums\ReentryPolicy;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -48,12 +50,11 @@ final class DemoEventSeeder
     private const int DAYS_PER_EVENT = 3;
 
     public function __construct(
-        private readonly CreateVenue $createVenue,
+        private readonly ActionDispatcher $dispatcher,
         private readonly CreateEvent $createEvent,
         private readonly PublishEvent $publishEvent,
         private readonly StartEvent $startEvent,
         private readonly ConcludeEvent $concludeEvent,
-        private readonly AssignVenue $assignVenue,
     ) {}
 
     /**
@@ -93,7 +94,7 @@ final class DemoEventSeeder
                 return $existing;
             }
 
-            return $this->createVenue->handle($brand->getKey(), new VenueData(
+            return $this->dispatcher->as(Actor::system('event:demo-seed'))->dispatch(CreateVenue::class, $brand->getKey(), new VenueData(
                 name: $definition['name'],
                 addressLine1: $definition['addressLine1'],
                 addressLine2: null,
@@ -282,6 +283,6 @@ final class DemoEventSeeder
             return;
         }
 
-        $this->assignVenue->handle($event, $venue, isPrimary: true);
+        $this->dispatcher->as(Actor::system('event:demo-seed'))->dispatch(AssignVenue::class, $event, $venue, true);
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Models\Brand;
@@ -74,7 +75,7 @@ it('imports a concluded event with its wall-clock times and dates', function ():
     $event = Event::withoutGlobalScopes()->where('slug', 'sx30')->sole();
     expect($event->state->value)->toBe('concluded')
         ->and($event->visibility->value)->toBe('public')
-        ->and($event->starts_at->format('Y-m-d H:i:s'))->toBe('2026-11-20 17:00:00')
+        ->and($event->starts_at->format('Y-m-d H:i:s'))->toBe('2026-11-20 18:00:00')
         ->and($event->timezone)->toBe('Europe/Berlin')
         ->and($event->published_at)->not->toBeNull()
         ->and($event->concluded_at?->toIso8601ZuluString())->toBe('2025-03-10T12:00:00Z');
@@ -102,4 +103,56 @@ it('resolves events by id and slug and never across brands', function (): void {
     $this->getJson(apiUrl('brands/other/events/slug:sx31'), apiHeaders($secret))->assertNotFound();
     $this->getJson(apiUrl("brands/other/events/{$event->id}"), apiHeaders($secret))->assertNotFound();
     $this->getJson(apiUrl('brands/sxlan/events/not-a-ref'), apiHeaders($secret))->assertNotFound();
+});
+
+it('reads offset-less times in the event timezone and converts offset times into it', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+    $items = [
+        eventApiItem(['reference' => 'a', 'slug' => 'a', 'startsAt' => '2026-11-20T18:00:00', 'endsAt' => '2026-11-21T18:00:00', 'publishedAt' => '2025-10-30T18:00:00']),
+        eventApiItem(['reference' => 'b', 'slug' => 'b', 'startsAt' => '2026-11-20T17:00:00Z', 'endsAt' => '2026-11-21T17:00:00+00:00', 'publishedAt' => '2025-10-30T17:00:00Z']),
+    ];
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula'), ['items' => $items], apiHeaders($secret))->assertJsonPath('data.1.status', 'created');
+
+    foreach (['a', 'b'] as $slug) {
+        $event = Event::withoutGlobalScopes()->where('slug', $slug)->sole();
+        expect($event->starts_at->format('Y-m-d H:i:s'))->toBe('2026-11-20 18:00:00')
+            ->and($event->ends_at->format('Y-m-d H:i:s'))->toBe('2026-11-21 18:00:00')
+            ->and($event->published_at->toIso8601ZuluString())->toBe('2025-10-30T17:00:00Z');
+    }
+});
+
+it('requires a slug to create a venue', function (): void {
+    $secret = eventApiFixture(['event.manage-venues']);
+    $venue = eventApiVenue();
+    unset($venue['slug']);
+
+    $this->postJson(apiUrl('brands/sxlan/venues'), $venue, apiHeaders($secret))->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    expect(Venue::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('dry-runs an event import without writing anything', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula&dryRun=true'), ['items' => [eventApiItem()]], apiHeaders($secret))->assertOk();
+
+    expect(Event::withoutGlobalScopes()->count())->toBe(0)
+        ->and(DB::table('external_references')->where('entity_type', 'event.event')->count())->toBe(0);
+});
+
+it('fails an item with a state other than published or concluded', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula'), ['items' => [eventApiItem(['state' => 'draft'])]], apiHeaders($secret))
+        ->assertJsonPath('data.0.status', 'failed');
+    expect(Event::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('reports a duplicate reference within one batch as existing', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+
+    $this->postJson(apiUrl('brands/sxlan/imports/events?source=eventula'), ['items' => [eventApiItem(), eventApiItem()]], apiHeaders($secret))
+        ->assertJsonPath('data.0.status', 'created')
+        ->assertJsonPath('data.1.status', 'existing');
+    expect(Event::withoutGlobalScopes()->count())->toBe(1);
 });

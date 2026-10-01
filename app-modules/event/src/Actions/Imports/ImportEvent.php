@@ -52,8 +52,9 @@ final class ImportEvent implements AuthorizingAction, DryRunSafe
             throw ValidationException::withMessages(['slug' => "The slug {$data->slug} is taken by an event without this reference."]);
         }
 
-        $startsAt = $this->wallClock($data->startsAt);
-        $endsAt = $this->wallClock($data->endsAt);
+        $tz = $data->timezone;
+        $startsAt = self::inZone($data->startsAt, $tz);
+        $endsAt = self::inZone($data->endsAt, $tz);
         $concluded = $data->state === EventLifecycleState::Concluded;
 
         $event = Event::create([
@@ -65,16 +66,31 @@ final class ImportEvent implements AuthorizingAction, DryRunSafe
             'timezone' => $data->timezone,
             'state' => $data->state,
             'visibility' => $data->visibility,
-            'published_at' => $data->publishedAt ?? CarbonImmutable::parse($startsAt, $data->timezone),
-            'concluded_at' => $concluded ? ($data->concludedAt ?? CarbonImmutable::parse($endsAt, $data->timezone)) : null,
+            'published_at' => $data->publishedAt !== null ? self::instant($data->publishedAt, $tz) : self::instant($startsAt, $tz),
+            'concluded_at' => $concluded ? ($data->concludedAt !== null ? self::instant($data->concludedAt, $tz) : self::instant($endsAt, $tz)) : null,
         ]);
 
         return (string) $event->getKey();
     }
 
-    /** The written clock time, whatever offset suffix it carries. */
-    private function wallClock(string $value): string
+    /**
+     * Without an offset the time is wall clock in the event's zone; with an
+     * offset or Z it is converted into that zone.
+     */
+    private static function instant(string $value, string $timezone): CarbonImmutable
     {
-        return CarbonImmutable::parse($value)->format('Y-m-d H:i:s');
+        return self::parse($value, $timezone)->utc();
+    }
+
+    private static function parse(string $value, string $timezone): CarbonImmutable
+    {
+        $hasOffset = preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim($value)) === 1;
+
+        return $hasOffset ? CarbonImmutable::parse($value)->setTimezone($timezone) : CarbonImmutable::parse($value, $timezone);
+    }
+
+    private static function inZone(string $value, string $timezone): string
+    {
+        return self::parse($value, $timezone)->format('Y-m-d H:i:s');
     }
 }

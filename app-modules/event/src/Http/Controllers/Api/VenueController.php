@@ -18,8 +18,10 @@ final class VenueController
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
+        // A slug-less POST would create a duplicate on every replay.
+        $request->validate(['slug' => ['required', 'string']]);
         $data = VenueData::from($request);
-        $existing = $data->slug === null ? null : Venue::query()->where('slug', $data->slug)->first();
+        $existing = Venue::query()->where('slug', $data->slug)->first();
 
         $venue = $existing === null
             ? $dispatcher->dispatch(CreateVenue::class, (string) $brand->getKey(), $data)

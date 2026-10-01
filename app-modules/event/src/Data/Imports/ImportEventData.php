@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Data\Imports;
 
-use Carbon\CarbonImmutable;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\EventVisibility;
 use Spatie\LaravelData\Attributes\Validation\Date;
@@ -16,9 +15,9 @@ use Spatie\LaravelData\Attributes\Validation\Timezone;
 use Spatie\LaravelData\Data;
 
 /**
- * One historical or running event, in its final lifecycle state. `startsAt`
- * and `endsAt` are wall-clock times in `timezone` (ADR-0027): an offset
- * suffix is accepted but the written clock time is what is stored.
+ * One historical or running event, in its final lifecycle state. Every time
+ * is read in the event's `timezone` (ADR-0027): without an offset it is wall
+ * clock in that zone, with an offset or Z it is converted into it.
  */
 final class ImportEventData extends Data
 {
@@ -32,8 +31,8 @@ final class ImportEventData extends Data
         #[Required, Timezone] public readonly string $timezone,
         public readonly EventLifecycleState $state,
         public readonly EventVisibility $visibility,
-        public readonly ?CarbonImmutable $publishedAt = null,
-        public readonly ?CarbonImmutable $concludedAt = null,
+        #[Date] public readonly ?string $publishedAt = null,
+        #[Date] public readonly ?string $concludedAt = null,
     ) {}
 
     /**
