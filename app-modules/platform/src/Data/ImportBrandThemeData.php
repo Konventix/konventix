@@ -61,12 +61,32 @@ final class ImportBrandThemeData extends Data
      */
     public function toThemeData(): BrandThemeData
     {
-        return BrandThemeData::validateAndCreate([
+        return BrandThemeData::validateAndCreate($this->themeFields());
+    }
+
+    /**
+     * A file imported into the catalogue: the same reduction, named after
+     * the file's own `name` (a catalogue export carries one) or the given
+     * fallback.
+     */
+    public function toCatalogueThemeData(string $fallbackName): CatalogueThemeData
+    {
+        return CatalogueThemeData::validateAndCreate(['name' => $this->name ?? $fallbackName, ...$this->themeFields()]);
+    }
+
+    /**
+     * The four theme fields both saves take, reduced from the file.
+     *
+     * @return array{tokens: array<string, string>, darkTokens: array<string, string>, shape: array<string, mixed>, fonts: array{heading: string|null, body: string|null}}
+     */
+    private function themeFields(): array
+    {
+        return [
             'tokens' => $this->own($this->tokens, $this->overrides),
             'darkTokens' => $this->own($this->darkTokens, $this->darkOverrides),
             'shape' => $this->shapeOrDefaults(),
             'fonts' => $this->fontsOrDefaults(),
-        ]);
+        ];
     }
 
     /**

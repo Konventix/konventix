@@ -2253,6 +2253,19 @@ declare namespace Konventix {
                 brand: string | null;
                 name: string | null;
             };
+            export type CatalogueThemeData = {
+                name: string;
+                tokens: Record<string, string>;
+                darkTokens: Record<string, string>;
+                shape: Konventix.Platform.Data.ThemeShapeData | null;
+                fonts: Konventix.Platform.Data.ThemeFontsData | null;
+            };
+            export type CatalogueThemeRowData = {
+                id: string;
+                name: string;
+                offeredBy: number;
+                defaultFor: number;
+            };
             export type ConsoleSelectionData = {
                 readonly brandId: string | null;
                 readonly eventId: string | null;
@@ -2505,6 +2518,11 @@ declare namespace Konventix {
                 shadowY: number;
                 shadowColor: string;
             };
+            export type ThemeSummaryData = {
+                id: string;
+                name: string;
+                kind: string;
+            };
             export type ThemeTokenDefinitionData = {
                 name: string;
                 label: string;
@@ -2522,6 +2540,10 @@ declare namespace Konventix {
                 groupLabel: string;
                 defaultLight: string;
                 defaultDark: string;
+            };
+            export type ThemeUsageData = {
+                offeredBy: number;
+                defaultFor: number;
             };
             export type UpdateBrandData = {
                 name: string;

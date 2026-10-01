@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Theming;
 
 use Illuminate\Support\Collection;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 
 /**
@@ -41,5 +42,27 @@ final class ThemeUsage
             ->get()
             ->flatMap(static fn (Theme $theme): array => array_filter([$theme->document->fonts->heading, $theme->document->fonts->body]))
             ->all()));
+    }
+
+    public function brandsOffering(string $themeId): int
+    {
+        return Brand::query()->whereJsonContains('offered_theme_ids', $themeId)->count();
+    }
+
+    public function brandsDefaultingTo(string $themeId): int
+    {
+        return Brand::query()->where('default_theme_id', $themeId)->count();
+    }
+
+    /**
+     * Brands that offer the theme or wear it by default, each counted once.
+     */
+    public function brandsReferencing(string $themeId): int
+    {
+        return Brand::query()
+            ->where(fn ($query) => $query
+                ->where('default_theme_id', $themeId)
+                ->orWhereJsonContains('offered_theme_ids', $themeId))
+            ->count();
     }
 }
