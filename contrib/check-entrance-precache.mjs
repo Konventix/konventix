@@ -65,8 +65,8 @@ export function entryClosure(manifest) {
 }
 
 export function uncovered(manifest, globPatterns) {
-    const matchers = globPatterns.map(
-        (pattern) => globToRegExp(pattern.replace(/^build\//, '')),
+    const matchers = globPatterns.map((pattern) =>
+        globToRegExp(pattern.replace(/^build\//, '')),
     );
 
     return [...entryClosure(manifest)].filter(
@@ -79,17 +79,22 @@ const invokedAsScript =
     import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 
 if (invokedAsScript) {
-    const manifestPath = process.env.PRECACHE_MANIFEST ?? 'public/build/manifest.json';
+    const manifestPath =
+        process.env.PRECACHE_MANIFEST ?? 'public/build/manifest.json';
 
     if (!existsSync(manifestPath)) {
-        console.error(`entrance precache check: ${manifestPath} is missing (run npm run build first)`);
+        console.error(
+            `entrance precache check: ${manifestPath} is missing (run npm run build first)`,
+        );
         process.exit(1);
     }
 
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
     if (manifest[ENTRY] === undefined) {
-        console.error(`entrance precache check: ${ENTRY} is not in the manifest`);
+        console.error(
+            `entrance precache check: ${ENTRY} is not in the manifest`,
+        );
         process.exit(1);
     }
 
@@ -107,5 +112,34 @@ if (invokedAsScript) {
         process.exit(1);
     }
 
-    console.log(`entrance precache check: ${entryClosure(manifest).size} files covered`);
+    console.log(
+        `entrance precache check: ${entryClosure(manifest).size} files covered`,
+    );
+
+    // The built door manifest must stay installable (#387): browsers offer
+    // "Install" only with a square icon of at least 144 px and purpose any.
+    const webManifestPath =
+        process.env.ENTRANCE_WEBMANIFEST ?? 'public/build/entrance.webmanifest';
+    const webManifest = JSON.parse(readFileSync(webManifestPath, 'utf8'));
+    const installable = (webManifest.icons ?? []).filter(
+        (icon) =>
+            (icon.purpose ?? 'any').split(' ').includes('any') &&
+            (icon.sizes ?? '').split(' ').some((size) => {
+                const [width, height] = size.split('x').map(Number);
+
+                return width === height && width >= 144;
+            }),
+    );
+
+    if (installable.length === 0) {
+        console.error(
+            `entrance manifest check FAILED: ${webManifestPath} has no square icon of at least 144 px with purpose any.\n` +
+                'Browsers will not offer to install the door app; add icons in resources/js/entrance/webmanifest.json.',
+        );
+        process.exit(1);
+    }
+
+    console.log(
+        `entrance manifest check: ${installable.length} installable icon(s)`,
+    );
 }

@@ -5,8 +5,9 @@ import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
+import { type ManifestOptions, VitePWA } from 'vite-plugin-pwa';
 import entrancePrecache from './resources/js/entrance/precache.json' with { type: 'json' };
+import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
 
 export default defineConfig({
     plugins: [
@@ -16,7 +17,11 @@ export default defineConfig({
             // separate bundle rather than an Inertia page because it has to
             // boot and decide with no network at all — an Inertia page needs a
             // server response before it can render anything.
-            input: ['resources/css/app.css', 'resources/js/app.ts', 'resources/js/entrance/entrance-client.ts'],
+            input: [
+                'resources/css/app.css',
+                'resources/js/app.ts',
+                'resources/js/entrance/entrance-client.ts',
+            ],
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {
@@ -42,22 +47,22 @@ export default defineConfig({
         // scoped to /entrance: the rest of the app is online-only by design,
         // and precaching it would ship megabytes of admin UI to a door tablet.
         VitePWA({
-            registerType: 'autoUpdate',
+            // Prompt mode (patch 0.15.1): a new worker waits instead of
+            // taking over silently, and the door shows "New version
+            // available" (lib/useAppUpdate.ts). The generated worker then
+            // listens for `{type: 'SKIP_WAITING'}` and has no skipWaiting on
+            // install; cleanupOutdatedCaches stays on.
+            registerType: 'prompt',
             injectRegister: null,
             filename: 'entrance-sw.js',
             manifestFilename: 'entrance.webmanifest',
             scope: '/entrance',
             base: '/',
-            manifest: {
-                name: 'Konventix Entrance',
-                short_name: 'Entrance',
-                start_url: '/entrance',
-                scope: '/entrance',
-                display: 'fullscreen',
-                orientation: 'portrait',
-                background_color: '#111827',
-                theme_color: '#111827',
-            },
+            // In resources/js/entrance/webmanifest.json so a unit test can hold
+            // it to the installability rules: without a 192 and a 512 px icon
+            // browsers never offer to install the door app (#387). This is the
+            // door's manifest; public/manifest.json belongs to the main app.
+            manifest: entranceManifest as Partial<ManifestOptions>,
             workbox: {
                 globDirectory: 'public',
                 // Only this client's own bundle. Its styles are scoped inside
@@ -87,7 +92,8 @@ export default defineConfig({
                         // it on the first online visit and serves that copy when
                         // the uplink is gone — without this the PWA has a bundle
                         // it can never reach, which defeats the whole carve-out.
-                        urlPattern: ({ url }: { url: URL }) => url.pathname === '/entrance',
+                        urlPattern: ({ url }: { url: URL }) =>
+                            url.pathname === '/entrance',
                         handler: 'NetworkFirst',
                         options: {
                             cacheName: 'entrance-shell',
@@ -100,7 +106,8 @@ export default defineConfig({
                         // /build/assets/ is kept after the first online use,
                         // so the second boot works offline.
                         urlPattern: ({ url }: { url: URL }) =>
-                            url.pathname.startsWith('/build/assets/') && /\.(js|wasm)$/.test(url.pathname),
+                            url.pathname.startsWith('/build/assets/') &&
+                            /\.(js|wasm)$/.test(url.pathname),
                         handler: 'CacheFirst',
                         options: { cacheName: 'entrance-assets' },
                     },

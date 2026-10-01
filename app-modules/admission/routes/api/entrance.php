@@ -23,6 +23,9 @@ Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
     ->name('entrance.')
     ->group(function (): void {
         Route::get('signing-keys', [EntranceController::class, 'signingKeys'])->name('signing-keys');
+        // The tablet's own "Reset device": it revokes the token it carries and
+        // nothing else (it can only ever name itself).
+        Route::post('device/revoke', [EntranceController::class, 'revokeSelf'])->name('device.revoke');
         Route::get('delta', [EntranceController::class, 'delta'])->name('delta');
         Route::post('scans', [EntranceController::class, 'scans'])->name('scans');
         Route::post('cancellations', [EntranceController::class, 'cancellations'])->name('cancellations');

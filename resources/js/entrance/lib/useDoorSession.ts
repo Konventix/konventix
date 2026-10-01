@@ -56,6 +56,8 @@ export type DoorSessionEnv = {
     /** Wipes the device only when `rejectedToken` is still the stored token. */
     wipeIfRejectedIsCurrent: (rejectedToken: string) => Promise<boolean>;
     origin: () => string;
+    /** Empties every local store; the "Reset device" path. */
+    wipeAll: () => Promise<void>;
 };
 
 /** One delta entry as the server sends it. */
@@ -67,6 +69,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         env.wipeIfRejectedIsCurrent ??
         ((token: string) => realWipeIfRejectedIsCurrent(token));
     const origin = env.origin ?? (() => window.location.origin);
+    const wipeEverything = env.wipeAll ?? wipeAll;
 
     /**
      * Pairing state (entrance PWA design §6.1). The token lives in IndexedDB
@@ -320,8 +323,14 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
      * this, they do not duplicate it.
      */
     let revoking: Promise<void> | null = null;
+    /** A "Reset device" is running: a late 401 must not bring the revoked notice back. */
+    let resetting = false;
 
     const handleRevoked = (rejectedToken: string): Promise<void> => {
+        if (resetting) {
+            return Promise.resolve();
+        }
+
         // Several requests are in flight at the door, so one revocation
         // produces several 401s. Only the first may wipe; a rejection of a
         // token this window has already moved off is old news and must not
@@ -375,6 +384,26 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
 
             resetToPairing(false);
             await hydrate();
+        }
+    }
+
+    /**
+     * The operator's own "Reset device": wipe the stores and show the pairing
+     * screen, without the "revoked" notice (nobody revoked anything, the
+     * operator chose this). Unsynced scans are lost, which the dialog says
+     * before it gets here. Like `revoke()`, the generation moves first so a
+     * pass or flush in flight stops writing, and a failed wipe still leaves
+     * the pairing screen.
+     */
+    async function resetDevice(): Promise<void> {
+        generation.bump();
+        resetting = true;
+
+        try {
+            await wipeEverything();
+        } finally {
+            resetToPairing(false);
+            resetting = false;
         }
     }
 
@@ -766,6 +795,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         guarded,
         handleRevoked,
         resetToPairing,
+        resetDevice,
         requestFlush,
         start,
         stop,

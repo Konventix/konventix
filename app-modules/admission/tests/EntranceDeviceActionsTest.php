@@ -154,3 +154,51 @@ it('revokes a device: the next request is 401, one audit entry, and a second rev
         ->and($entries->first()?->context['event_id'])->toBe($lane['eventId'])
         ->and($entries->first()?->context['checkpoint_id'])->toBe($lane['checkpoint']->id);
 });
+
+it('lets a device revoke itself: 204, revoked_at set, one audit entry without an actor user, then 401', function (): void {
+    $brand = $this->withBrand();
+    $lane = entranceTestLane();
+    $other = entranceTestLane();
+
+    $this->postJson('/api/entrance/device/revoke', [], entranceTestHeaders($lane['token']))
+        ->assertNoContent();
+
+    $this->getJson('/api/entrance/signing-keys', entranceTestHeaders($lane['token']))->assertStatus(401);
+    // Idempotent from the caller's side: the revoked token is simply refused.
+    $this->postJson('/api/entrance/device/revoke', [], entranceTestHeaders($lane['token']))->assertStatus(401);
+
+    $entries = AuditLogEntry::query()->where('action', 'admission.entrance-device.revoked')->get();
+
+    // Derivation: one self-revocation, no user behind it ("system"), marked as the device's own act.
+    expect($lane['device']->fresh()->revoked_at)->not->toBeNull()
+        ->and($entries)->toHaveCount(1)
+        ->and($entries->first()?->subject_id)->toBe($lane['device']->id)
+        ->and($entries->first()?->brand_id)->toBe($brand->id)
+        ->and($entries->first()?->actor_user_id)->toBeNull()
+        ->and($entries->first()?->actor_type)->toBe('system')
+        ->and($entries->first()?->context['revoked_by'])->toBe('device')
+        ->and($entries->first()?->context['event_id'])->toBe($lane['eventId'])
+        // It only ever revokes itself: the neighbour keeps working.
+        ->and($other['device']->fresh()->revoked_at)->toBeNull();
+
+    $this->getJson('/api/entrance/signing-keys', entranceTestHeaders($other['token']))->assertOk();
+});
+
+it('refuses a self-revocation without a token or with an unknown one', function (): void {
+    $this->withBrand();
+
+    $this->postJson('/api/entrance/device/revoke')->assertStatus(401);
+    $this->postJson('/api/entrance/device/revoke', [], entranceTestHeaders('nope'))->assertStatus(401);
+});
+
+it('marks a console revocation as the console\'s', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+
+    app(RevokeEntranceDevice::class)->handle($lane['device'], (string) Str::ulid());
+
+    $entry = AuditLogEntry::query()->where('action', 'admission.entrance-device.revoked')->sole();
+
+    expect($entry->context['revoked_by'])->toBe('console')
+        ->and($entry->actor_user_id)->not->toBeNull();
+});

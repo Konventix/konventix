@@ -68,7 +68,7 @@ it('lists a user\'s own sessions, newest activity first', function (string $stor
     $user = User::factory()->create();
     $stranger = User::factory()->create();
 
-    identitySessionContractRecord($store, 'older-session', $user, now()->subHours(2)->timestamp);
+    identitySessionContractRecord($store, 'older-session', $user, now()->subMinutes(90)->timestamp);
     identitySessionContractRecord($store, 'newer-session', $user, now()->subMinutes(5)->timestamp, 'Test Browser');
     identitySessionContractRecord($store, 'stranger-session', $stranger);
 

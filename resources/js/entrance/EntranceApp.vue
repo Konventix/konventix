@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { unlockAudio } from './lib/feedback';
+import { useAppUpdate } from './lib/useAppUpdate';
 import { useDoorLists } from './lib/useDoorLists';
 import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
 import { useDoorUndo } from './lib/useDoorUndo';
+import { useResetDevice } from './lib/useResetDevice';
 import { useScanPipeline } from './lib/useScanPipeline';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
 import RejectedList from './screens/RejectedList.vue';
+import ResetDeviceSheet from './screens/ResetDeviceSheet.vue';
 import ScanScreen from './screens/ScanScreen.vue';
 import SearchSheet from './screens/SearchSheet.vue';
 import VerdictOverlay from './screens/VerdictOverlay.vue';
@@ -36,6 +39,8 @@ const pipeline = useScanPipeline(
 );
 const search = useDoorSearch(session, pipeline, lists);
 const { onUndo } = useDoorUndo(session, pipeline, lists);
+const reset = useResetDevice(session);
+const appUpdate = useAppUpdate(session);
 const { crew, nameTag, nameTagOpen } = lists;
 
 const {
@@ -110,7 +115,34 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="door">
+    <div :class="['door', { 'has-update': appUpdate.updateAvailable.value }]">
+        <!-- In flow above every screen, so it never covers the top bar (reset
+             button) or the verdict; the scan screen shrinks by its height. -->
+        <div
+            v-if="ready && appUpdate.updateAvailable.value"
+            class="update"
+            role="status"
+            data-test="update-banner"
+        >
+            <span>{{ $t('New version available') }}</span>
+            <button
+                type="button"
+                class="update-btn"
+                data-test="update-button"
+                :disabled="appUpdate.applying.value || appUpdate.syncing.value"
+                @click="appUpdate.perform()"
+            >
+                {{
+                    appUpdate.applying.value
+                        ? $t('Updating…')
+                        : appUpdate.syncing.value
+                          ? $t('Syncing…')
+                          : appUpdate.action.value === 'sync'
+                            ? $t('Sync first')
+                            : $t('Update')
+                }}
+            </button>
+        </div>
         <PairingScreen
             v-if="ready && screen === 'pairing'"
             :connecting="deviceToken !== null && !unreachable"
@@ -132,15 +164,16 @@ onUnmounted(() => {
                 :queued="pendingCount"
                 :rejected-unseen="rejectedUnseen"
                 :rejected-total="rejected.length"
-                :sheet-open="rejectedOpen"
+                :sheet-open="rejectedOpen || reset.open.value"
                 :verdict="verdict"
                 :sound-on="soundOn"
-                :overlay-open="overlayOpen"
+                :overlay-open="overlayOpen || reset.open.value"
                 :history="scanHistory"
                 @undo="(id, settled) => void onUndo(id).then(settled)"
                 @code="onCode"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"
+                @open-reset="reset.openDialog"
             >
                 <template #name-tag>
                     <button
@@ -201,6 +234,17 @@ onUnmounted(() => {
                 @close="closeVerdict"
                 @code="onOverlayCode"
             />
+            <ResetDeviceSheet
+                v-if="reset.open.value && screen === 'scan'"
+                :unsynced="reset.unsynced.value"
+                :syncing="reset.syncing.value"
+                :busy="reset.busy.value"
+                :unreachable="reset.unreachable.value"
+                @sync="reset.syncNow"
+                @revoke="reset.revokeAndReset"
+                @local="reset.resetLocalOnly"
+                @close="reset.close"
+            />
             <RejectedList
                 v-if="rejectedOpen && screen === 'scan'"
                 :items="rejected"
@@ -220,6 +264,43 @@ onUnmounted(() => {
     background: var(--surface);
     color: var(--text);
     font-family: var(--font-sans);
+}
+
+.door.has-update {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+.door.has-update :deep(.scan) {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+}
+.update {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--surface-muted);
+    border-bottom: 2px solid var(--accent);
+    font-weight: 600;
+}
+.update-btn {
+    min-height: 2.75rem;
+    padding: 0.4rem 1rem;
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.update-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
 }
 
 .tag-btn {

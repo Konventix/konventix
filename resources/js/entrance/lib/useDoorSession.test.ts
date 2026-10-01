@@ -165,3 +165,56 @@ describe('useDoorSession revocation', () => {
         scope.stop();
     });
 });
+
+describe('useDoorSession resetDevice', () => {
+    it('wipes and returns to pairing without the revoked notice', async () => {
+        const wipeAll = vi.fn(async () => undefined);
+        const { session, scope } = pairedSession({ wipeAll });
+        const reset = vi.fn();
+        session.onReset(reset);
+        session.pendingCount.value = 4;
+        const gen = session.generation.current();
+
+        await session.resetDevice();
+
+        expect(wipeAll).toHaveBeenCalledOnce();
+        expect(reset).toHaveBeenCalledOnce();
+        expect(session.generation.isCurrent(gen)).toBe(false);
+        expect(session.revokedNotice.value).toBe(false);
+        expect(session.deviceToken.value).toBeNull();
+        expect(session.context.value).toBeNull();
+        expect(session.pendingCount.value).toBe(0);
+
+        scope.stop();
+    });
+
+    it('still shows the pairing screen when the wipe fails', async () => {
+        const { session, scope } = pairedSession({
+            wipeAll: () => Promise.reject(new Error('idb')),
+        });
+
+        await expect(session.resetDevice()).rejects.toThrow('idb');
+
+        expect(session.deviceToken.value).toBeNull();
+        expect(session.revokedNotice.value).toBe(false);
+
+        scope.stop();
+    });
+
+    it('ignores a late 401 while the reset runs', async () => {
+        const wipeGate = gate();
+        const { session, scope } = pairedSession({
+            wipeAll: () => wipeGate.promise,
+            wipeIfRejectedIsCurrent: async () => true,
+        });
+
+        const pending = session.resetDevice();
+        await session.handleRevoked('tok');
+        wipeGate.open();
+        await pending;
+
+        expect(session.revokedNotice.value).toBe(false);
+
+        scope.stop();
+    });
+});

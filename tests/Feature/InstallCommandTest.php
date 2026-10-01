@@ -313,3 +313,17 @@ test('publishing the operator\'s real terms raises the login gate once (#200, #2
     $this->post(route('login'), ['email' => $member->email, 'password' => 'password'])
         ->assertRedirect(route('dashboard', absolute: false));
 });
+
+test('install refuses an admin host held by an operator of another name and creates nothing', function () {
+    $_ENV['KONVENTIX_ADMIN_PASSWORD'] = 'first-run-secret';
+    $this->artisan('konventix:install', installArguments())->assertSuccessful();
+    $operators = Operator::query()->count();
+
+    $this->artisan('konventix:install', [...installArguments(), '--operator-name' => 'Acme Renamed', '--api-host' => 'api.acme.test'])
+        ->expectsOutputToContain('belongs to another operator')
+        ->assertFailed();
+
+    expect(Operator::query()->count())->toBe($operators)
+        ->and(Operator::query()->where('admin_host', 'admin.acme.test')->sole()->api_host)->toBeNull()
+        ->and(Operator::query()->where('name', 'Acme Renamed')->exists())->toBeFalse();
+});

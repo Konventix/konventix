@@ -45,6 +45,7 @@ const emit = defineEmits<{
     'update:direction': [direction: 'in' | 'out'];
     'open-rejected': [];
     'toggle-sound': [];
+    'open-reset': [];
     /** `settled(true)` once the undo is recorded; the strip confirms only then. */
     undo: [clientScanId: string, settled: (ok: boolean) => void];
 }>();
@@ -263,6 +264,14 @@ watch(
                 "
             >
                 {{ $t('Sound') }}
+            </button>
+            <button
+                type="button"
+                class="chip"
+                data-test="reset-button"
+                @click="emit('open-reset')"
+            >
+                {{ $t('Reset device') }}
             </button>
         </header>
 

@@ -20,7 +20,7 @@ $expectedHeaders = [
     'X-Content-Type-Options' => 'nosniff',
     'Referrer-Policy' => 'strict-origin-when-cross-origin',
     'X-Frame-Options' => 'DENY',
-    'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=()',
+    'Permissions-Policy' => 'camera=(self), microphone=(), geolocation=(), payment=()',
     'Content-Security-Policy' => "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
 ];
 
@@ -89,4 +89,15 @@ it('sends hsts on a secure request', function (): void {
 
     $this->get('https://localhost/')->assertOk()
         ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+});
+
+/**
+ * The door scanner needs the camera: a `camera=()` policy made Chrome refuse
+ * getUserMedia on /entrance ("camera is not allowed in this document").
+ */
+it('lets the entrance client use the camera on its own origin', function (): void {
+    $this->withBrand();
+
+    $this->get('/entrance')->assertOk()
+        ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
 });

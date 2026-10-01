@@ -106,6 +106,15 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
+        // The operator is found by name, so a name that no longer matches
+        // (renamed in the console) would create a second, empty operator and
+        // then fail on the admin host's unique index — after the row exists.
+        if (Operator::query()->where('admin_host', $adminHost)->where('name', '!=', $operatorName)->exists()) {
+            $this->error("--admin-host {$adminHost} belongs to another operator; pass that operator's exact --operator-name.");
+
+            return self::FAILURE;
+        }
+
         $brandName = (string) $this->option('brand-name');
         $brandDomain = (string) $this->option('brand-domain');
 

@@ -6,7 +6,9 @@ namespace Konventix\Admission\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
+use Konventix\Admission\Actions\RevokeEntranceDevice;
 use Konventix\Admission\Actions\SynchronizeCancellationBatch;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
 use Konventix\Admission\Data\EntranceDeviceContextData;
@@ -62,6 +64,18 @@ final class EntranceController
         return response()
             ->json(['keys' => $keys])
             ->header('Cache-Control', 'public, max-age=300');
+    }
+
+    /**
+     * The device revokes its own token (the door app's "Reset device"). The
+     * middleware has already refused a revoked or unknown token with 401, so
+     * the device in hand is the caller's own and nothing else is reachable.
+     */
+    public function revokeSelf(Request $request, RevokeEntranceDevice $revoke): Response
+    {
+        $revoke->handle($this->device($request));
+
+        return response()->noContent();
     }
 
     /**
