@@ -5,6 +5,10 @@ wirklich laufen. Der Entwurf dahinter steht in
 `docs/superpowers/specs/2026-09-22-eventula-migration-design.md`; warum es
 keinen Importer gibt, steht dort im ersten Abschnitt.
 
+Seit 0.15.0 läuft die Migration auch über die Token-API, mit einem Wrapper
+(Abschnitt „Lauf über die API“ weiter unten). Die tinker-Schritte hier bleiben
+als Rückfall, bis die Produktion abgenommen ist.
+
 Erprobt am 22.09.2026 gegen `konventix-stage` (Image `0.8.2`).
 Jeder Schritt nennt am Ende seine Referenzwerte — stimmen die nicht, ist der
 Schritt nicht fertig.
@@ -782,9 +786,240 @@ durch:
       $b->id, \Konventix\Messaging\Enums\Channel::Mail, "<adresse>", null, "hard_bounce");'
   ```
 
+## Lauf über die API
+
+Ab 0.15.0 läuft die ganze Migration über die Token-API (`/v1`), mit einem
+Wrapper statt tinker: `contrib/eventula-migration/run-migration.sh`. Die
+tinker-Schritte oben bleiben als Rückfall, bis die Produktion abgenommen ist;
+ihre feldweisen Vergleiche (`verify-*.py` gegen die Zieldatenbank) hat der
+Wrapper nicht, er prüft die Zahlen, die die API selbst nennt.
+
+Der Wrapper baut auf diesen Dateien auf, alle in `contrib/eventula-migration/`:
+`api.py` (HTTP-Client), `to_api.py` (Auszug → Nutzlast, rein, mit Tests in
+`tests/`), `maps.py` (Zuordnungen aus der API), `export-setup.py` /
+`apply-setup.py` (Event-Setup, Spec §5.6). Die Auszüge `extract-*.py` sind
+unverändert.
+
+### Vorbereitung
+
+- **Token.** In der Konsole unter dem Betreiber ausstellen, mit
+  `platform.import-data` und den Rechten für Rollen, Orte, Events, Ticketarten,
+  Kontingente, Richtlinien. Er gilt standardmäßig 30 Tage. Nur als
+  Umgebungsvariable setzen, nie auf der Kommandozeile und nie in ein Ticket:
+  der Wrapper druckt ihn nirgends, und `api.py` nimmt Klartext-HTTP nur nach
+  loopback.
+- **Der Betreiber hat `smallBusinessScheme = true`** (Schritt 2.1; der Wrapper
+  prüft es und hält sonst an).
+- **Mail kann nichts nach draußen schicken**, wie in den Vorbedingungen
+  oben. Importe stellen selbst keine Mail in die Queue; das ist eine
+  zweite Sicherung, nicht die erste.
+- `python3`, `docker`, `openssl`; `pandoc` für die Rechtstexte; `glab`, wenn
+  der Wrapper #380 selbst nachsehen soll.
+
+```bash
+export KONVENTIX_API_URL=https://api.<operator-host>      # mit oder ohne /v1
+export KONVENTIX_API_TOKEN=kvx_...                        # Ziel
+export KONVENTIX_SOURCE_API_URL=https://api.<staging>     # nur Schritt 6
+export KONVENTIX_SOURCE_API_TOKEN=kvx_...
+export WORK=$(mktemp -d)                                  # Auszüge, Nutzlasten, Zustand; am Ende löschen
+```
+
+### Aufruf
+
+```bash
+cd konventix-poc/contrib/eventula-migration
+./run-migration.sh --dry-run --work "$WORK" <dump>.sql      # erst trocken
+./run-migration.sh --work "$WORK" --texts-reviewed \
+    --setup-plan sx31=<Plan-ULID> <dump>.sql               # dann echt
+```
+
+Optionen: `--from N` / `--to M` (Schritte 1 bis 11), `--work DIR` (für jede
+Wiederholung dasselbe), `--texts-dir`, `--texts-reviewed`, `--convert-texts`,
+`--texts-version`, `--texts-effective-at`, `--policy-scope brand|operator`,
+`--consent-gate-fixed`, `--setup-file`, `--setup-events`, `--setup-plan`,
+`--skip-setup`, `--keep-mysql`. `--help` nennt sie alle.
+
+**Nach jeder Prüfzeile hält der Wrapper an**, wenn der Wert nicht stimmt. Dazu
+kommen die harten Stopps des Clients: jede Antwort außerhalb 2xx, jeder
+Eintrag mit Status `failed` (der nächste Batch wird dann nicht mehr gesendet),
+eine Batch-Antwort mit anderer Länge als die Anfrage und ein Trockenlauf, den
+der Server nicht mit `Konventix-Dry-Run: true` bestätigt. Ein Stopp ist keine
+Katastrophe: alles ist idempotent auf den Referenzen (`user:<id>`,
+`event:<id>`, `type:<id>`, `ticket:<id>`, `purchase:<id>`), also einfach die
+Ursache beheben und mit `--from <Schritt>` auf demselben `--work` weitermachen.
+
+### Die Schritte
+
+| # | Was | Prüfzeile, bei Abweichung Stopp |
+|---|---|---|
+| 1 | Dump in die Wegwerf-MySQL (`127.0.0.1:13306`), Auszüge Konten und Events | `59` Tabellen, `932` Konten; `253 Konten, 143 mit Steam, 14 ohne E-Mail, 17 Brand-Admins`; `6 Events, 64 Ticketarten, …` |
+| 2 | `GET /operator` | `smallBusinessScheme` ist `true` |
+| 3 | `POST roles:sync` | die Rolle `platform.brand-admin` existiert |
+| 4 | Konten: `imports/accounts`, erst trocken, dann echt; danach die beiden Backfills | Summary: 253 Konten, 143 Steam, 14 Platzhalter; 17 Brand-Admins, 158 mit Passwort, 14 unverifiziert, 253 Mitglieder; `Replayed 254 account profile(s)`, `Announced 143 linked identity(ies)` |
+| 5 | Ort (`POST venues`), Events, primärer Ort, Ticketarten je Event | 6 Events (5 `concluded`, 1 `published`), 6 mit Ort, 64 Ticketarten, 6 ohne Grant („+1 Tisch“); `Re-emitted the lifecycle state of 6 event(s)` |
+| 6 | Event-Setup: Export aus Staging, Anlegen im Ziel, Export des Ziels | Abgleich Eingabe gegen Ziel: 0 Abweichungen |
+| 7 | Rechtstexte anlegen und veröffentlichen | nur mit `--texts-reviewed` |
+| 8 | Zuordnungen aus der API, Auszug der Verkäufe, Anmeldungen, dann Bestellungen | `449 Bestellungen mit 454 Tickets, 32 …`; 486 Anmeldungen (454 bezahlt, 32 ohne), 449 Bestellungen, 13167.30 €, 0 Rechnungen, `messages.queuedSince == 0`, Kontingent „Sitzplätze“ verbraucht 24, 426 Einlässe, 24 unplatzierte Ansprüche |
+| 9 | Read-Models: `registration:announce-ownership` (486), `…-standing` (486), `admission:announce-ownership` (426), `event:replay-details` | die Ausgabe jedes Backfills nennt die Zahl |
+| 10 | Zustimmungen | siehe unten |
+| 11 | Go-live-Liste ausdrucken, Wegwerf-MySQL entfernen | — |
+
+Die Go-live-Liste (Event öffentlich, Ticketarten `instant`/`public`,
+Sitzplan veröffentlichen, Willkommensmail) bleibt Handarbeit — Abschnitt 2.5
+und Schritt 4 oben. Ohne `--keep-mysql` wird die Wegwerf-MySQL nur nach einem
+vollständigen Lauf entfernt; nach einem Stopp steht sie für die Wiederholung.
+
+### Was ein Trockenlauf beweist, und was nicht
+
+`--dry-run` schickt jeden Aufruf, der es kann, mit `dryRun=true`: die API
+führt ihn in einer Transaktion aus, die immer zurückgerollt wird, und
+bestätigt das mit `Konventix-Dry-Run: true` (fehlt der Header, bricht der
+Wrapper ab). Es bleibt also nichts stehen, und **spätere Schritte sehen nicht,
+was frühere angelegt hätten**. Jeder Schritt läuft deshalb trocken gegen das,
+was auf dem Ziel schon steht.
+
+Auf einer leeren Instanz beweist ein Trockenlauf:
+
+- Schritte 1 und 2 vollständig (die lokalen Zahlen und der §19-Schalter);
+- die Konten (Schritt 4): jeder der 253 Einträge besteht die Validierung, der
+  Hash-Aufwand, Benutzername und Adresse kollidieren mit nichts;
+- Ort, Events und die Richtlinien-Entwürfe, soweit der Aufruf allein bestehen kann.
+
+Er beweist **nicht**: Ticketarten, Anmeldungen, Bestellungen und die
+Zustimmungen — sie brauchen Konten, Events und Ticketarten, die ein
+Trockenlauf nicht anlegt; der Wrapper meldet sie als `skipped in dry run`.
+Ebenfalls nicht trocken laufen die Routen ohne Trockenlauf-Unterstützung
+(`400 dry_run_unsupported`): `roles:sync`, die Backfills, der Sitzplan-Import
+und das Veröffentlichen eines Plans, das Setzen der Grants einer Ticketart.
+Auch die Prüfzeilen über gespeicherte Zahlen (Summary, Zählungen) werden
+trocken nicht ausgewertet. Auf einer Instanz, auf der Teile schon stehen,
+reicht der Trockenlauf entsprechend weiter. Den Rest beweist erst der echte
+Lauf — der dafür nach jeder Prüfzeile anhält und wiederholbar ist. Deshalb
+bei der Produktion zuerst den Trockenlauf, dann Schritt für Schritt echt
+(`--from 4 --to 4`, prüfen, `--from 5 --to 5`, …), bis das Vertrauen da ist.
+
+Im echten Lauf geht jeder Import zusätzlich **erst trocken, dann echt**; der
+trockene Durchgang fängt Validierungsfehler ab, bevor etwas geschrieben wird.
+
+### Idempotenz und Wiederholung
+
+- Jeder Batch (höchstens 500 Einträge) trägt einen `Idempotency-Key`, der aus
+  Schritt, Batch-Nummer und Hash der Nutzlast gebildet wird: derselbe Batch
+  hat denselben Schlüssel, die API antwortet binnen 24 Stunden mit der
+  gespeicherten Antwort, und die Referenzen halten den Rest.
+- Das hat eine Kehrseite: antwortete der Server auf einen Batch mit
+  `failed`-Einträgen und behebst du die Ursache **auf dem Server**, ohne die
+  Daten zu ändern, kommt dieselbe Fehlerantwort aus dem Cache zurück. Der
+  Wrapper sagt das dazu (`replayed`). Dann `KONVENTIX_IDEM_EPOCH=2` setzen
+  (und bei jedem weiteren Mal hochzählen).
+- Dubletten innerhalb eines Batches sind kein Fehler: der zweite Eintrag mit
+  derselben Referenz ist `existing`.
+
+### Zeiten
+
+Eventula speichert UTC. Konten-, Kauf- und Zustimmungszeiten gehen als `…Z`
+hinaus; der Server lehnt Zeiten ohne Zone und Zeiten in der Zukunft ab. Die
+**Wanduhrzeiten der Events** und die Verkaufsfenster der Ticketarten gehen wie
+im tinker-Lauf ohne Zone hinaus und gelten in der Zeitzone des Events
+(`Europe/Berlin`, ADR-0027) — sonst verschöbe sich jedes Event um eine bis zwei
+Stunden gegenüber dem, was in 2.4 abgenommen wurde.
+
+### Rechtstexte (Schritt 7)
+
+Die Texte kommen aus Eventulas HTML und werden mit `pandoc -f html -t gfm`
+nach Markdown gewandelt. **Ein Mensch liest das Ergebnis**, bevor der Wrapper
+etwas veröffentlicht; ohne `--texts-reviewed` verweigert Schritt 7 den echten
+Lauf (trocken läuft er, weil nichts veröffentlicht wird).
+
+```bash
+mkdir -p "$WORK/texts"      # dort <slug>.html ablegen: registration-terms, terms, privacy, imprint, withdrawal
+./run-migration.sh --work "$WORK" --convert-texts           # schreibt <slug>.md daneben
+# jede .md lesen, korrigieren; dann Schritt 7 mit --texts-reviewed
+```
+
+Festgelegt im Wrapper (`text_requires`, `text_basis`, `text_name`; ändern, wer
+anders entscheidet):
+
+| Text | verlangt Zustimmung | Rechtsgrundlage | Wer hat zugestimmt |
+|---|---|---|---|
+| `registration-terms` (Nutzungsbedingungen) | ja | `contract` | alle 253 bei der Registrierung |
+| `terms` (AGB für Käufe) | ja | `contract` | 201 Käufer |
+| `privacy` | nein | `legitimate_interest` | — |
+| `imprint` | nein | `legitimate_interest` | — (Richtlinie plus Fußzeile) |
+| `withdrawal` (Widerruf) | nein | `contract` | neu, niemand |
+
+Der Wrapper legt Richtlinie und Version an (`reference` =
+`eventula:<slug>:<version>`, ein zweiter Lauf legt keine zweite Version an) und
+veröffentlicht mit `effectiveAt` = Ende des Konten-Imports. Die Richtlinien
+gehören der Brand (`--policy-scope brand`); Texte des Betreibers brauchen
+einen Token auf Betreiberebene.
+
+### Zustimmungen und die Reihenfolge (Schritt 10, #380)
+
+Eine veröffentlichte, in Kraft getretene Version, die Zustimmung verlangt,
+fragt **jedes Konto ohne Zustimmung beim nächsten Login** — es geht keine Mail
+hinaus, aber der Login ist gesperrt, bis zugestimmt ist. Deshalb gilt:
+
+1. `registration-terms` wird in Schritt 7 veröffentlicht, und der Wrapper
+   schreibt die Zustimmung aller Konten in Schritt 10 **in demselben Lauf**,
+   vor dem Go-live. Hält ein Lauf zwischen 7 und 10 an, druckt der Wrapper beim
+   Beenden eine laute Warnung: wiederholen mit `--from 10`, bevor sich jemand
+   anmelden kann.
+2. `consents:grant-imported` gibt **jede** in Kraft getretene Pflichtversion
+   den Mitgliedern, die keine haben. Würde `terms` schon gelten, bekämen alle
+   253 Konten eine Zustimmung zu AGB, denen nur 201 Käufer zugestimmt haben.
+   Darum bleibt `terms` in Schritt 7 ein **Entwurf**, und der Wrapper prüft vor
+   dem Schreiben, dass genau eine Pflichtversion offen ist (Gewährte plus
+   Übersprungene gleich 253).
+3. `terms` (AGB für Käufe) wird erst veröffentlicht und für die 201 Käufer
+   importiert (`imports/consents`), wenn **#380** geschlossen ist: der
+   Zustimmungs-Zwang ignoriert die Richtlinien-Bindungen und fragte sonst alle
+   253 Konten nach den Kauf-AGB. Der Wrapper liest den Stand mit
+   `glab issue view 380`, oder du sagst es mit `--consent-gate-fixed`. Ist es
+   offen, bleibt `terms` ein Entwurf, und der Wrapper warnt laut. Nach der
+   Behebung: `--from 10 --consent-gate-fixed`; das veröffentlicht `terms` und
+   importiert die Käufer in einem Zug (die Zahl 201 wird geprüft).
+
+Datiert werden die Zustimmungen auf das Ende des Konten-Imports
+(Schritt 4, `state/accounts-imported-at`), nicht auf einen Login — dieselbe
+Regel wie in 1.5.
+
+### Event-Setup (Schritt 6)
+
+Es gibt keinen `setup`-Endpunkt (Spec §5.6): `export-setup.py` liest Kategorien,
+Sitzplan, Grants und Kontingente aus Staging in eine Datei ohne
+Kategorie-ULIDs, `apply-setup.py` legt sie im Ziel an — Kategorien, Plan,
+Grants, Kontingente — und exportiert das Ziel danach noch einmal: **0
+Abweichungen oder Abbruch**. Kategorien und Kontingente entstehen nur, wenn es
+sie nicht gibt; Grants werden nur gesetzt, wenn sie abweichen. Ein Sitzplan
+kommt als **Entwurf**, ihn zu veröffentlichen bleibt Handarbeit.
+
+Die Pläne lassen sich nicht auflisten: `--setup-plan <event>=<Plan-ULID>`
+nennt sie. Die Zustandsdatei `$WORK/state/setup-applied.json` merkt, welcher
+Plan schon im Ziel liegt, weil ein zweiter Import einen zweiten Plan anlegte —
+geht sie verloren, den schon importierten Plan in der Konsole prüfen, bevor
+Schritt 6 wiederholt wird.
+
+**Was der Export nicht sieht** (die API gibt es nicht her):
+Kategorien kommen mit Namen, Slug und Modus; `holdMinutes`, Farbe, Symbol,
+Reihenfolge und Standardform bekommen im Ziel Vorgabewerte (Hold 0, Farben
+reihum, Reihenfolge wie exportiert). Ticketart-Updates nehmen Preis,
+Zahlungsart und Sichtbarkeit vom **Ziel** und Genehmigung, Zahlungsfrist,
+Verkaufsfenster und Höchstmenge aus dem Auszug dieses Laufs
+(`work/events.ndjson`) — Änderungen an diesen Feldern, die in Staging von Hand
+gemacht wurden, kommen nicht mit. Kontingente ändert die API nicht: steht eines
+mit anderer Kapazität im Ziel, bricht Schritt 6 ab.
+
+### Abnahmelauf
+
+Noch nicht gelaufen. Der Abnahmelauf gegen Staging (erst `--dry-run`, dann
+echt, auf einem geleerten Namespace oder nach `platform:register-external-references`)
+trägt hier seine Zahlen ein: Datum, Chart-Version, je Schritt die Prüfzeilen,
+`failed` = 0, `messages.queuedSince` = 0, Rechnungen 0.
+
 ## Aufräumen
 
-Nach jedem Lauf, auch nach einem abgebrochenen:
+Nach jedem Lauf, auch nach einem abgebrochenen (beim Lauf über die API steht die Wegwerf-MySQL, bis ein vollständiger Lauf sie entfernt; `$WORK` enthält Namen und Passwort-Hashes):
 
 ```bash
 kx exec $POD -c web -- rm -f /tmp/users.ndjson /tmp/events.ndjson \

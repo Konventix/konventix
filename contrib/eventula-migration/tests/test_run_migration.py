@@ -1,0 +1,366 @@
+"""run-migration.sh against a stub API on loopback: the hard stops are real, not asserted on paper.
+
+No docker, no host: steps 2-10 only talk to the stub; step 1 (dump, extracts) is covered by
+the extractors' own run and is left out with --from.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parent.parent / "run-migration.sh"
+TOKEN = "kvx_" + "w" * 48
+
+USERS = [
+    {"legacy_id": 1, "name": "Ada", "username": "ada", "email": "ada@example.test", "password": "$2y$10$" + "a" * 53,
+     "created_at": "2022-01-01 10:00:00", "steam_id": "7656", "steam_nickname": "ada", "steam_avatar": None, "brand_admin": True},
+    {"legacy_id": 2, "name": "Bob", "username": "bob", "email": None, "password": None,
+     "created_at": "2022-01-02 10:00:00", "steam_id": "7657", "steam_nickname": None, "steam_avatar": None, "brand_admin": False},
+]
+
+
+def ok_batch(request):
+    return 200, {"data": [{"index": i, "status": "created", "id": f"id{i}", "reference": it.get("reference")}
+                          for i, it in enumerate(request.body["items"])]}
+
+
+def paged(rows):
+    def answer(request):
+        start = int(request.query.get("cursor", 0))
+        page = rows[start:start + 200]
+        nxt = f"https://x/v1/p?cursor={start + 200}" if start + 200 < len(rows) else None
+        return 200, {"data": page, "meta": {"count": len(page)}, "links": {"next": nxt}}
+    return answer
+
+
+def account_rows():
+    return [{"reference": f"user:{i}", "id": f"U{i}", "username": f"u{i}", "name": "n", "email": "e", "hasPassword": i < 158,
+             "steamId": None, "verified": i >= 14, "member": True, "roles": ["platform.brand-admin"] if i < 17 else []}
+            for i in range(253)]
+
+
+def summary(accounts_imported=253):
+    return 200, {"data": {"accounts": {"imported": accounts_imported, "withSteam": 143, "placeholders": 14},
+                          "messages": {"queuedSince": 0, "suppressedImport": 0}}}
+
+
+def backfill_ok(request):
+    name = request.path.rsplit("/", 1)[1]
+    text = {"identity:replay-profiles": "Replayed 254 account profile(s).",
+            "identity:announce-social-identities": "Announced 143 linked identity(ies)."}[name]
+    return 200, {"data": {"name": name, "output": text}}
+
+
+def happy_routes(stub):
+    stub.route("GET", "operator", (200, {"data": {"smallBusinessScheme": True}}))
+    stub.route("POST", "brands/sxlan/roles:sync", (200, {"data": [{"id": "r", "name": "Brand Admin", "defaultKey": "platform.brand-admin"}]}))
+    stub.route("POST", "brands/sxlan/imports/accounts", ok_batch)
+    stub.route("GET", "brands/sxlan/imports/summary", summary())
+    stub.route("GET", "brands/sxlan/imports/accounts", paged(account_rows()))
+    stub.route("POST", "brands/sxlan/backfills/identity:replay-profiles", backfill_ok)
+    stub.route("POST", "brands/sxlan/backfills/identity:announce-social-identities", backfill_ok)
+
+
+@pytest.fixture
+def work(tmp_path):
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "users.ndjson").write_text("\n".join(json.dumps(u) for u in USERS) + "\n")
+    return tmp_path
+
+
+def run(stub, work, *args, env=None):
+    environment = {**os.environ, "KONVENTIX_API_URL": stub.url, "KONVENTIX_API_TOKEN": TOKEN, "PYTHON": sys.executable,
+                   "PATH": os.environ["PATH"]}
+    environment.update(env or {})
+    return subprocess.run(["bash", str(SCRIPT), "--work", str(work), *args], capture_output=True, text=True,
+                          env=environment, timeout=120)
+
+
+def test_script_is_bash_with_strict_mode_and_syntax_is_valid():
+    text = SCRIPT.read_text()
+    assert text.startswith("#!/usr/bin/env bash\n")
+    assert "\nset -euo pipefail\n" in text
+    assert subprocess.run(["bash", "-n", str(SCRIPT)]).returncode == 0
+    if shutil.which("shellcheck"):
+        assert subprocess.run(["shellcheck", str(SCRIPT)]).returncode == 0
+
+
+def test_steps_2_to_4_pass_with_every_check_line(stub, work):
+    happy_routes(stub)
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   operator smallBusinessScheme = true" in result.stdout
+    assert "ok   brand admins = 17" in result.stdout
+    posts = stub.calls("POST", "brands/sxlan/imports/accounts")
+    assert [p.query.get("dryRun") for p in posts] == ["true", None]  # dry run first, then real
+    assert "idempotency-key" not in posts[0].headers and posts[1].headers["idempotency-key"]
+    assert all(p.query["source"] == "eventula" for p in posts)
+    assert [a["reference"] for a in posts[1].body["items"]] == ["user:1", "user:2"]
+    assert (work / "state" / "accounts-imported-at").read_text().endswith("Z")
+    assert TOKEN not in result.stdout + result.stderr
+
+
+def test_an_operator_without_the_small_business_scheme_stops_step_2(stub, work):
+    happy_routes(stub)
+    stub.route("GET", "operator", (200, {"data": {"smallBusinessScheme": False}}))
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode != 0
+    assert "operator smallBusinessScheme" in result.stderr and "expected 'true', got 'false'" in result.stderr
+    assert stub.calls("POST", "brands/sxlan/roles:sync") == []
+
+
+def test_a_non_2xx_stops_the_run_and_nothing_after_it_is_called(stub, work):
+    happy_routes(stub)
+    stub.route("POST", "brands/sxlan/roles:sync", (403, {"type": "t", "title": "Forbidden", "status": 403, "code": "forbidden", "detail": "no role"}))
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode != 0
+    assert "forbidden" in result.stderr
+    assert stub.calls("POST", "brands/sxlan/imports/accounts") == []
+
+
+def test_a_failed_item_on_the_real_import_stops_before_the_checks_and_backfills(stub, work):
+    happy_routes(stub)
+
+    def fail_on_real(request):
+        if request.query.get("dryRun") == "true":
+            return ok_batch(request)
+        return 200, {"data": [{"index": 0, "status": "created", "id": "a", "reference": "user:1"},
+                              {"index": 1, "status": "failed", "reference": "user:2",
+                               "problem": {"status": 422, "code": "validation_failed", "detail": "username taken"}}]}
+
+    stub.route("POST", "brands/sxlan/imports/accounts", fail_on_real)
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode != 0
+    assert "user:2" in result.stderr and "username taken" in result.stderr
+    assert stub.calls("GET", "brands/sxlan/imports/summary") == []
+    assert stub.calls("POST", "brands/sxlan/backfills/identity:replay-profiles") == []
+
+
+def test_a_check_line_mismatch_stops_before_the_backfills(stub, work):
+    happy_routes(stub)
+    stub.route("GET", "brands/sxlan/imports/summary", summary(accounts_imported=252))
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode != 0
+    assert "FAIL data.accounts.imported" in result.stdout
+    assert "check 'accounts summary' failed" in result.stderr
+    assert stub.calls("POST", "brands/sxlan/backfills/identity:replay-profiles") == []
+
+
+def test_a_backfill_that_reports_another_count_stops_the_run(stub, work):
+    happy_routes(stub)
+    stub.route("POST", "brands/sxlan/backfills/identity:replay-profiles", (200, {"data": {"name": "x", "output": "Replayed 12 account profile(s)."}}))
+    result = run(stub, work, "--from", "2", "--to", "4")
+    assert result.returncode != 0
+    assert "Replayed 254" in result.stderr
+    assert stub.calls("POST", "brands/sxlan/backfills/identity:announce-social-identities") == []
+
+
+def test_dry_run_sends_only_dry_calls_and_skips_what_cannot_run_dry(stub, work):
+    happy_routes(stub)
+    result = run(stub, work, "--dry-run", "--from", "2", "--to", "4")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "skipped in dry run: roles:sync" in result.stdout
+    assert stub.calls("POST", "brands/sxlan/roles:sync") == []
+    assert stub.calls("POST", "brands/sxlan/backfills/identity:replay-profiles") == []
+    posts = stub.calls("POST", "brands/sxlan/imports/accounts")
+    assert len(posts) == 1 and posts[0].query["dryRun"] == "true"
+    assert not (work / "state" / "accounts-imported-at").exists()
+    assert not any(r.method in ("PUT", "DELETE") for r in stub.requests)
+
+
+def test_step_7_refuses_to_publish_without_the_review_flag(stub, work):
+    happy_routes(stub)
+    result = run(stub, work, "--from", "7", "--to", "7")
+    assert result.returncode != 0
+    assert "--texts-reviewed" in result.stderr
+    assert stub.requests == []
+
+
+def test_dry_step_5_skips_events_the_target_does_not_have_yet(stub, work):
+    event = {"legacy_id": 9, "name": "SX31", "slug": "sx31", "starts_at": "2026-11-06 18:00:00", "ends_at": "2026-11-08 12:00:00",
+             "description": None, "state": "published", "types": [{"legacy_id": 55, "name": "Standard", "admission": True, "unit_amount_net": "45.00",
+             "sales_start": None, "sales_end": None, "max_per_registration": None}],
+             "venue": {"legacy_id": 1, "name": "Mensa", "slug": "mensa-hochschule-stralsund", "address_line1": "Zur Schwedenschanze 15",
+                       "address_line2": None, "postal_code": "18435", "city": "Stralsund", "country_code": "DE"}}
+    (work / "work" / "events.ndjson").write_text(json.dumps(event) + "\n")
+    stub.route("POST", "brands/sxlan/venues", (201, {"data": {"id": "V", "slug": "mensa-hochschule-stralsund", "name": "Mensa"}}))
+    stub.route("POST", "brands/sxlan/imports/events", ok_batch)
+    stub.route("GET", "brands/sxlan/events", paged([]))
+    result = run(stub, work, "--dry-run", "--from", "5", "--to", "5")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "skipped in dry run: event sx31 does not exist yet" in result.stdout
+    assert [r.query.get("dryRun") for r in stub.requests if r.method == "POST"] == ["true", "true"]
+    assert not any(r.method == "PUT" for r in stub.requests)
+
+
+# -- step 10: the consent gate ---------------------------------------------------------------------
+
+def consent_work(work, buyers=0):
+    (work / "state").mkdir(exist_ok=True)
+    (work / "state" / "accounts-imported-at").write_text("2026-10-01T10:00:00Z")
+    (work / "state" / "version-terms").write_text("VTERMS")
+    (work / "payload").mkdir(exist_ok=True)
+    (work / "payload" / "buyers.json").write_text(json.dumps([f"user:{i}" for i in range(buyers)]))
+
+
+def consent_routes(stub):
+    def grant(request):
+        return 200, {"data": {"members": 253, "granted": 253, "skipped": 0}}
+
+    stub.route("POST", "brands/sxlan/consents:grant-imported", grant)
+    stub.route("POST", "policies/slug:terms/versions/VTERMS:publish", (200, {"data": {"state": "published"}}))
+    stub.route("POST", "brands/sxlan/imports/consents", ok_batch)
+    stub.route("GET", "brands/sxlan/consents/summary", (200, {"data": [{"policy": "terms", "version": "1.0", "captureContext": "eventula", "count": 201}]}))
+
+
+def no_glab_env(tmp_path):
+    """A PATH with bash and python but without glab, so the gate cannot be read from GitLab."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("bash", "python3", "cat", "grep", "date", "sed", "mkdir", "dirname", "basename", "printf", "rm", "mktemp", "env", "head"):
+        found = shutil.which(tool)
+        if found:
+            (bin_dir / tool).symlink_to(found)
+    return {"PATH": str(bin_dir)}
+
+
+def test_registration_terms_are_granted_but_the_purchase_agb_stays_draft_while_380_is_open(stub, work, tmp_path):
+    consent_work(work)
+    consent_routes(stub)
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    grants = stub.calls("POST", "brands/sxlan/consents:grant-imported")
+    assert [g.query.get("dryRun") for g in grants] == ["true", None]
+    assert grants[1].body == {"grantedAt": "2026-10-01T10:00:00Z", "joinedBy": "2026-10-01T10:00:00Z", "dryRun": False}
+    assert stub.calls("POST", "policies/slug:terms/versions/VTERMS:publish") == []
+    assert stub.calls("POST", "brands/sxlan/imports/consents") == []
+    assert "#380 is still open" in result.stderr and "ALL 253 accounts" in result.stderr
+
+
+def test_with_380_fixed_terms_is_published_and_the_buyers_consents_follow(stub, work):
+    consent_work(work, buyers=201)
+    consent_routes(stub)
+    result = run(stub, work, "--from", "10", "--to", "10", "--consent-gate-fixed")
+    assert result.returncode == 0, result.stdout + result.stderr
+    publish = stub.calls("POST", "policies/slug:terms/versions/VTERMS:publish")[0]
+    assert publish.body == {"effectiveAt": "2026-10-01T10:00:00Z"} and publish.query["brand"] == "sxlan"
+    real = [c for c in stub.calls("POST", "brands/sxlan/imports/consents") if c.query.get("dryRun") is None][0]
+    assert real.body["items"][0]["policy"] == "terms" and len(real.body["items"][0]["accounts"]) == 201
+    # the publish comes before the consent import
+    order = [r.path for r in stub.requests if r.method == "POST"]
+    assert order.index("policies/slug:terms/versions/VTERMS:publish") < order.index("brands/sxlan/imports/consents")
+
+
+def test_another_number_of_buyers_than_201_stops_before_anything_is_published(stub, work):
+    consent_work(work, buyers=200)
+    consent_routes(stub)
+    result = run(stub, work, "--from", "10", "--to", "10", "--consent-gate-fixed")
+    assert result.returncode != 0
+    assert "expected '201', got '200'" in result.stderr
+    assert stub.calls("POST", "policies/slug:terms/versions/VTERMS:publish") == []
+
+
+def test_a_second_required_version_makes_grant_imported_stop(stub, work, tmp_path):
+    """grant-imported grants every required version in force: 506 would mean `terms` is already effective."""
+    consent_work(work)
+    consent_routes(stub)
+    stub.route("POST", "brands/sxlan/consents:grant-imported", (200, {"data": {"members": 253, "granted": 506, "skipped": 0}}))
+    result = run(stub, work, "--from", "10", "--to", "10", env=no_glab_env(tmp_path))
+    assert result.returncode != 0
+    assert "one required version only" in result.stderr
+    assert [g.query.get("dryRun") for g in stub.calls("POST", "brands/sxlan/consents:grant-imported")] == ["true"]
+
+
+# -- step 7: legal texts ------------------------------------------------------------------------------
+
+SLUGS = ["registration-terms", "terms", "privacy", "imprint", "withdrawal"]
+
+
+def texts_work(work):
+    (work / "state").mkdir(exist_ok=True)
+    (work / "state" / "accounts-imported-at").write_text("2026-10-01T10:00:00Z")
+    texts = work / "texts"
+    texts.mkdir(exist_ok=True)
+    for slug in SLUGS:
+        (texts / f"{slug}.md").write_text(f"# {slug}\n\nText with \"quotes\" and ümläute.\n")
+
+
+def policy_routes(stub, policies_exist=True):
+    stub.route("POST", "policies", (201, {"data": {"id": "P", "slug": "x", "name": "x", "brand": "sxlan"}}))
+
+    def versions(request):
+        slug = request.path.split("/")[1].removeprefix("slug:")
+        if request.path.endswith("/versions"):
+            if not policies_exist:
+                return 404, {"type": "t", "title": "Not Found", "status": 404, "code": "not_found"}
+            return 201, {"data": {"id": f"V-{slug}", "policyId": "P", "version": "1.0", "state": "draft"}}
+        if request.path.endswith(":publish"):
+            return 200, {"data": {"id": f"V-{slug}", "state": "published"}}
+        return None
+
+    stub.fallback = lambda request: versions(request) if request.path.startswith("policies/slug:") else None
+
+
+def test_step_7_publishes_four_texts_keeps_terms_a_draft_and_warns_the_consents_are_pending(stub, work):
+    texts_work(work)
+    policy_routes(stub)
+    result = run(stub, work, "--from", "7", "--to", "7", "--texts-reviewed")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    drafts = {r.path.split("/")[1].removeprefix("slug:"): r for r in stub.requests if r.path.endswith("/versions") and r.query.get("dryRun") is None}
+    assert set(drafts) == set(SLUGS)
+    assert drafts["registration-terms"].body["requiresConsent"] is True and drafts["registration-terms"].body["lawfulBasis"] == "contract"
+    assert drafts["terms"].body["requiresConsent"] is True
+    assert drafts["privacy"].body["requiresConsent"] is False and drafts["imprint"].body["requiresConsent"] is False
+    assert drafts["registration-terms"].body["contentMarkdown"].startswith("# registration-terms")
+    assert drafts["registration-terms"].body["reference"] == "eventula:registration-terms:1.0"
+    assert drafts["registration-terms"].query["brand"] == "sxlan"
+
+    published = {r.path.split("/")[1].removeprefix("slug:") for r in stub.requests if r.path.endswith(":publish")}
+    assert published == {"registration-terms", "privacy", "imprint", "withdrawal"}  # not `terms`: step 10 does that
+    assert all(r.body == {"effectiveAt": "2026-10-01T10:00:00Z"} for r in stub.requests if r.path.endswith(":publish"))
+    assert "STOPPED BEFORE THE REQUIRED CONSENTS WERE GRANTED" in result.stderr
+
+
+def test_a_dry_step_7_skips_versions_of_policies_that_do_not_exist_yet(stub, work):
+    texts_work(work)
+    policy_routes(stub, policies_exist=False)
+    result = run(stub, work, "--dry-run", "--from", "7", "--to", "7")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "skipped in dry run: version draft of 'terms'" in result.stdout
+    assert not any(r.path.endswith(":publish") for r in stub.requests)
+    assert all(r.query.get("dryRun") == "true" for r in stub.requests)
+
+
+def test_a_missing_text_file_stops_step_7(stub, work):
+    texts_work(work)
+    (work / "texts" / "imprint.md").unlink()
+    policy_routes(stub)
+    result = run(stub, work, "--from", "7", "--to", "7", "--texts-reviewed")
+    assert result.returncode != 0 and "imprint.md" in result.stderr
+    assert not any(r.path.endswith(":publish") for r in stub.requests)
+
+
+# -- step 8: dependent imports ----------------------------------------------------------------------
+
+def test_a_dry_step_8_on_an_empty_target_skips_instead_of_failing(stub, work):
+    (work / "work" / "events.ndjson").write_text("")
+    stub.route("GET", "brands/sxlan/imports/accounts", paged([]))
+    result = run(stub, work, "--dry-run", "--from", "8", "--to", "8")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "skipped in dry run: accounts on the target" in result.stdout
+    assert not any(r.method == "POST" for r in stub.requests)
+
+
+def test_a_real_step_8_without_its_prerequisites_is_a_hard_stop(stub, work):
+    (work / "work" / "events.ndjson").write_text("")
+    stub.route("GET", "brands/sxlan/imports/accounts", paged(account_rows()[:10]))
+    result = run(stub, work, "--from", "8", "--to", "8")
+    assert result.returncode != 0
+    assert "accounts on the target: the target has '10', expected 253" in result.stderr
+    assert not any(r.method == "POST" for r in stub.requests)

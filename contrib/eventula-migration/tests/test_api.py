@@ -1,0 +1,164 @@
+import json
+
+import pytest
+
+from api import ApiError, BatchFailed, Client, pick
+
+
+def client(stub, **kwargs):
+    return Client(stub.url, "kvx_" + "s" * 48, sleep=lambda s: None, **kwargs)
+
+
+def ok_batch(request):
+    return 200, {"data": [{"index": i, "status": "created", "id": f"id{i}", "reference": item["reference"]}
+                          for i, item in enumerate(request.body["items"])]}
+
+
+def test_requests_carry_the_bearer_token_and_never_leak_it_in_errors(stub):
+    stub.route("GET", "operator", (200, {"data": {"smallBusinessScheme": True}}))
+    stub.route("GET", "brands/x", (403, {"type": "t", "title": "Forbidden", "status": 403, "code": "forbidden", "detail": "no"}))
+    api = client(stub)
+    assert api.get("operator")["data"]["smallBusinessScheme"] is True
+    assert stub.requests[0].headers["authorization"] == "Bearer kvx_" + "s" * 48
+    with pytest.raises(ApiError) as caught:
+        api.get("brands/x")
+    assert caught.value.status == 403 and caught.value.code == "forbidden"
+    assert "kvx_" not in str(caught.value)
+
+
+def test_plain_http_is_refused_except_on_loopback():
+    with pytest.raises(ValueError, match="https"):
+        Client("http://api.example.org/v1", "kvx_x")
+    Client("http://127.0.0.1:1/v1", "kvx_x")
+    assert Client("https://api.example.org", "kvx_x").base == "https://api.example.org/v1"
+
+
+def test_a_missing_token_is_an_error_naming_the_variable(monkeypatch):
+    monkeypatch.delenv("KONVENTIX_API_TOKEN", raising=False)
+    monkeypatch.setenv("KONVENTIX_API_URL", "https://api.example.org")
+    with pytest.raises(SystemExit, match="KONVENTIX_API_TOKEN"):
+        Client.from_env()
+
+
+def test_import_splits_into_batches_of_500_with_deterministic_idempotency_keys(stub):
+    stub.route("POST", "brands/sxlan/imports/accounts", ok_batch)
+    items = [{"reference": f"user:{i}"} for i in range(1203)]
+    result = client(stub).import_batches("brands/sxlan/imports/accounts", items, step="accounts")
+    calls = stub.calls("POST", "brands/sxlan/imports/accounts")
+    assert [len(c.body["items"]) for c in calls] == [500, 500, 203]
+    assert all(c.query["source"] == "eventula" for c in calls)
+    assert result["created"] == 1203 and result["failed"] == 0
+
+    keys = [c.headers["idempotency-key"] for c in calls]
+    assert len(set(keys)) == 3 and all(len(k) < 255 for k in keys)
+    stub.requests.clear()
+    client(stub).import_batches("brands/sxlan/imports/accounts", items, step="accounts")
+    assert [c.headers["idempotency-key"] for c in stub.calls("POST", "brands/sxlan/imports/accounts")] == keys
+
+    stub.requests.clear()
+    client(stub).import_batches("brands/sxlan/imports/accounts", items, step="accounts", epoch=2)
+    assert stub.requests[0].headers["idempotency-key"] != keys[0]
+
+
+def test_a_changed_payload_changes_the_key(stub):
+    stub.route("POST", "p", ok_batch)
+    api = client(stub)
+    api.import_batches("p", [{"reference": "a"}], step="s")
+    api.import_batches("p", [{"reference": "b"}], step="s")
+    assert stub.requests[0].headers["idempotency-key"] != stub.requests[1].headers["idempotency-key"]
+
+
+def test_dry_run_sends_the_flag_no_key_and_requires_the_acknowledgement(stub):
+    stub.route("POST", "p", ok_batch)
+    client(stub).import_batches("p", [{"reference": "a"}], step="s", dry_run=True)
+    request = stub.requests[0]
+    assert request.query["dryRun"] == "true" and "idempotency-key" not in request.headers
+
+    # A server that does not acknowledge the dry run might have written for real.
+    stub.ack_dry_run = False
+    with pytest.raises(ApiError, match="dry run"):
+        client(stub).import_batches("p", [{"reference": "a"}], step="s", dry_run=True)
+
+
+def test_any_failed_item_stops_before_the_next_batch(stub):
+    def answer(request):
+        data = []
+        for i, item in enumerate(request.body["items"]):
+            if item["reference"] == "user:7":
+                data.append({"index": i, "status": "failed", "reference": "user:7",
+                             "problem": {"status": 422, "code": "validation_failed", "detail": "The e-mail is taken."}})
+            else:
+                data.append({"index": i, "status": "created", "id": "x", "reference": item["reference"]})
+        return 200, {"data": data}
+
+    stub.route("POST", "p", answer)
+    items = [{"reference": f"user:{i}"} for i in range(600)]
+    with pytest.raises(BatchFailed) as caught:
+        client(stub).import_batches("p", items, step="accounts")
+    assert len(stub.calls("POST", "p")) == 1  # the second batch was never sent
+    assert caught.value.failures[0]["reference"] == "user:7"
+    assert "validation_failed" in str(caught.value) and "e-mail is taken" in str(caught.value)
+
+
+def test_non_2xx_on_a_batch_is_a_hard_stop(stub):
+    stub.route("POST", "p", (422, {"type": "t", "title": "x", "status": 422, "code": "validation_failed", "detail": "bad"}))
+    with pytest.raises(ApiError) as caught:
+        client(stub).import_batches("p", [{"reference": "a"}], step="s")
+    assert caught.value.status == 422
+
+
+def test_a_short_answer_is_a_hard_stop(stub):
+    stub.route("POST", "p", (200, {"data": []}))
+    with pytest.raises(BatchFailed, match="0 results for 1 item"):
+        client(stub).import_batches("p", [{"reference": "a"}], step="s")
+
+
+def test_a_replayed_failure_points_at_the_idempotency_epoch(stub):
+    stub.route("POST", "p", (200, {"data": [{"index": 0, "status": "failed", "reference": "a",
+                                              "problem": {"status": 422, "code": "validation_failed", "detail": "d"}}]},
+                             {"Idempotent-Replayed": "true"}))
+    with pytest.raises(BatchFailed, match="replayed"):
+        client(stub).import_batches("p", [{"reference": "a"}], step="s")
+
+
+def test_rate_limit_is_retried_with_the_server_wait(stub):
+    state = {"n": 0}
+
+    def answer(request):
+        state["n"] += 1
+        if state["n"] == 1:
+            return 429, {"type": "t", "title": "x", "status": 429, "code": "rate_limited"}, {"Retry-After": "7"}
+        return 200, {"data": {"ok": True}}
+
+    stub.route("GET", "operator", answer)
+    waits = []
+    api = Client(stub.url, "kvx_x", sleep=waits.append)
+    assert api.get("operator")["data"]["ok"] is True
+    assert waits == [7]
+
+
+def test_pages_follow_the_cursor_and_find_matches(stub):
+    def answer(request):
+        if request.query.get("cursor") == "c2":
+            return 200, {"data": [{"slug": "c"}], "meta": {"count": 1}, "links": {"next": None}}
+        return 200, {"data": [{"slug": "a"}, {"slug": "b"}], "meta": {"count": 2},
+                     "links": {"next": "https://api.example.org/v1/brands/sxlan/events?limit=2&cursor=c2"}}
+
+    stub.route("GET", "brands/sxlan/events", answer)
+    api = client(stub)
+    assert [r["slug"] for r in api.pages("brands/sxlan/events")] == ["a", "b", "c"]
+    assert api.find("brands/sxlan/events", "slug", "c") == {"slug": "c"}
+    assert api.find("brands/sxlan/events", "slug", "zzz") is None
+
+
+def test_pick_walks_dotted_paths_and_selectors():
+    doc = {"data": {"registrations": {"quotas": [{"name": "Sitzplätze", "consumed": 24}]}, "orders": {"gross": "13167.30"}}}
+    assert pick(doc, "data.orders.gross") == "13167.30"
+    assert pick(doc, "data.registrations.quotas[name=Sitzplätze].consumed") == 24
+    assert pick(doc, "data.nope.deeper") is None
+
+
+def test_an_empty_import_is_a_hard_stop_not_a_success(stub):
+    with pytest.raises(BatchFailed, match="no items"):
+        client(stub).import_batches("p", [], step="s")
+    assert stub.requests == []
