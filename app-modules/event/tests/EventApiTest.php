@@ -156,3 +156,18 @@ it('reports a duplicate reference within one batch as existing', function (): vo
         ->assertJsonPath('data.1.status', 'existing');
     expect(Event::withoutGlobalScopes()->count())->toBe(1);
 });
+
+it('announces an imported event so other modules know it, and not again when it already exists', function (): void {
+    $secret = eventApiFixture(['platform.import-data']);
+    $url = apiUrl('brands/sxlan/imports/events?source=eventula');
+
+    $this->postJson($url, ['items' => [eventApiItem()]], apiHeaders($secret))->assertJsonPath('data.0.status', 'created');
+
+    $eventId = Event::withoutGlobalScopes()->where('slug', 'sx31')->sole()->getKey();
+    expect(DB::table('registration_event_summaries')->where('event_id', $eventId)->count())->toBe(1);
+
+    DB::table('registration_event_summaries')->where('event_id', $eventId)->delete();
+    $this->postJson($url, ['items' => [eventApiItem()]], apiHeaders($secret))->assertJsonPath('data.0.status', 'existing');
+
+    expect(DB::table('registration_event_summaries')->where('event_id', $eventId)->count())->toBe(0);
+});

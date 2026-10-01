@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Event\Data\Imports\ImportEventData;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Support\EventStateAnnouncer;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
@@ -19,8 +20,8 @@ use Konventix\Platform\Models\Brand;
 
 /**
  * One external event, created straight into its final lifecycle state
- * (`published` or `concluded`) without the transitions in between, so no
- * lifecycle events fire. Timestamps default to the event's own dates;
+ * (`published` or `concluded`) without the transitions in between, then
+ * announced via `EventStateAnnouncer` (no `EventCreated`). Timestamps default to the event's own dates;
  * registration types are a separate import.
  *
  * DryRunSafe: only a row is written.
@@ -69,6 +70,11 @@ final class ImportEvent implements AuthorizingAction, DryRunSafe
             'published_at' => $data->publishedAt !== null ? self::instant($data->publishedAt, $tz) : self::instant($startsAt, $tz),
             'concluded_at' => $concluded ? ($data->concludedAt !== null ? self::instant($data->concludedAt, $tz) : self::instant($endsAt, $tz)) : null,
         ]);
+
+        // Created straight into its final state, so nothing announced it:
+        // announce what exists now (never EventCreated) for the read models
+        // in other modules, exactly as `event:replay-details --with-state`.
+        EventStateAnnouncer::announce($event, withState: true);
 
         return (string) $event->getKey();
     }
