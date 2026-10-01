@@ -2446,6 +2446,22 @@ declare namespace Konventix {
                 shape: Konventix.Platform.Data.ThemeShapeData;
                 fonts: Konventix.Platform.Data.ThemeFontsData;
             };
+            export type ThemeFontData = {
+                id: string;
+                displayName: string;
+                family: string;
+                weights: number[];
+                styles: string[];
+                url: string;
+                sizeBytes: number;
+                inUse: boolean;
+            };
+            export type ThemeFontUpdateData = {
+                displayName: string;
+                family: string;
+                weights: (number | string)[];
+                styles: string[];
+            };
             export type ThemeFontsData = {
                 heading: string | null;
                 body: string | null;
@@ -2597,6 +2613,7 @@ declare namespace Konventix {
                 | 'platform.manage-operator'
                 | 'platform.manage-footer-links'
                 | 'platform.manage-brand-menu'
+                | 'platform.manage-theme-catalogue'
                 | 'platform.import-data'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';

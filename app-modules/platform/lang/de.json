@@ -315,5 +315,8 @@
     "The shadow must be one of: :shadows.": "Der Schatten muss einer von diesen sein: :shadows.",
     "A hard shadow moves at most :max pixels in each direction.": "Ein harter Schatten ist in jeder Richtung um höchstens :max Pixel versetzt.",
     "The shadow colour ':name' is not a colour token of the theme.": "Die Schattenfarbe „:name“ ist kein Farb-Token des Designs.",
-    "There is no font :family on the font list.": "Die Schriftliste enthält keine Schrift :family."
+    "There is no font :family on the font list.": "Die Schriftliste enthält keine Schrift :family.",
+    "The file is not a WOFF2 font.": "Die Datei ist keine WOFF2-Schrift.",
+    "A theme uses the font family :family. Rename the family once no theme names it any more.": "Ein Design nutzt die Schriftfamilie :family. Benenne die Familie erst um, wenn kein Design sie mehr nennt.",
+    "A theme still uses the font family :family. Choose another font in that theme first.": "Ein Design nutzt die Schriftfamilie :family noch. Wähle dort zuerst eine andere Schrift."
 }
