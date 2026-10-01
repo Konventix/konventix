@@ -63,13 +63,13 @@ const props = defineProps<{
             <li v-for="product in props.products" :key="product.id">
                 <Link
                     :href="showProduct(product.slug).url"
-                    class="flex h-full flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4 transition hover:border-accent"
+                    class="flex h-full flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
                 >
                     <img
                         v-if="product.imageUrl"
                         :src="product.imageUrl"
                         :alt="product.name"
-                        class="aspect-square w-full rounded-lg object-cover"
+                        class="aspect-square w-full rounded-surfaces-panel object-cover"
                     />
 
                     <div class="flex items-start justify-between gap-2">
@@ -78,7 +78,7 @@ const props = defineProps<{
                         </span>
                         <span
                             v-if="product.soldOut"
-                            class="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger"
+                            class="shrink-0 rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
                         >
                             {{ $t('Sold out') }}
                         </span>

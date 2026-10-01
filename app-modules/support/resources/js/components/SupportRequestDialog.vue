@@ -284,7 +284,7 @@ function submit(): void {
                 v-for="issue in knownIssues"
                 :key="issue.id"
                 role="status"
-                class="rounded-md border border-border bg-surface-muted p-3 text-sm text-text-muted"
+                class="rounded-surfaces-inset edge-surfaces border-border bg-surface-muted p-3 text-sm text-text-muted"
             >
                 <p class="font-medium text-text">
                     {{ $t('We know about this') }}
@@ -316,7 +316,7 @@ function submit(): void {
                             :key="option.value"
                             type="button"
                             :aria-pressed="categories.includes(option.value)"
-                            class="min-h-11 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            class="min-h-11 rounded-controls-pill edge-controls px-3 py-1 text-sm shadow-controls-flat transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                             :class="
                                 categories.includes(option.value)
                                     ? 'border-accent bg-accent text-on-accent'

@@ -127,7 +127,7 @@ async function copy(what: string, value: string): Promise<void> {
                                 'GiroCode — scan it with your banking app to fill in the transfer.',
                             )
                         "
-                        class="size-40 shrink-0 rounded-lg bg-surface p-1 [&>svg]:size-full"
+                        class="size-40 shrink-0 rounded-surfaces-panel bg-surface p-1 [&>svg]:size-full"
                         v-html="props.giroCodeSvg"
                     />
                     <p class="max-w-40 text-center text-xs text-text-muted">

@@ -185,7 +185,7 @@ const expiresInMinutes = computed<number | null>(() => {
                 <li
                     v-for="line in cart.lines"
                     :key="line.id"
-                    class="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised p-4"
+                    class="flex items-center justify-between gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
                 >
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <Link
@@ -216,7 +216,7 @@ const expiresInMinutes = computed<number | null>(() => {
                         >
                             <button
                                 type="button"
-                                class="inline-flex size-7 items-center justify-center rounded-md border border-border text-text-muted transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
+                                class="inline-flex size-7 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
                                 :disabled="
                                     busyLineId === line.id || line.quantity <= 1
                                 "
@@ -244,7 +244,7 @@ const expiresInMinutes = computed<number | null>(() => {
                             </span>
                             <button
                                 type="button"
-                                class="inline-flex size-7 items-center justify-center rounded-md border border-border text-text-muted transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
+                                class="inline-flex size-7 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
                                 :disabled="
                                     busyLineId === line.id ||
                                     (line.maxQuantity !== null &&
@@ -283,7 +283,7 @@ const expiresInMinutes = computed<number | null>(() => {
 
                         <button
                             type="button"
-                            class="inline-flex size-8 items-center justify-center rounded-md text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50"
+                            class="inline-flex size-8 items-center justify-center rounded-controls text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50"
                             :disabled="busyLineId === line.id"
                             :aria-label="
                                 $t('Remove :item from your cart', {

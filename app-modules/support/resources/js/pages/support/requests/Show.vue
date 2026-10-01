@@ -90,7 +90,7 @@ const brandLabel = computed(() => {
             <p class="text-sm">
                 <span class="text-text-muted">{{ $t('Status:') }}</span>
                 <span
-                    class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
+                    class="ml-1 inline-flex rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium shadow-controls-flat"
                     :class="supportStateClass(props.request.state)"
                 >
                     {{ supportStateLabel(props.request.state) }}

@@ -199,7 +199,7 @@ function pay(): void {
         <p
             v-if="lastAttemptFailed"
             role="status"
-            class="rounded-md border border-border bg-surface p-4 text-sm text-danger"
+            class="rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm text-danger"
         >
             {{ $t('The last payment attempt did not go through.') }}
         </p>

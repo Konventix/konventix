@@ -162,3 +162,38 @@ describe('registration and admission (Task 5b.5)', () => {
         expectFilledControlsThemed(sources);
     });
 });
+
+describe('commerce and support (Task 5b.6)', () => {
+    const sources = import.meta.glob<string>(
+        [
+            '/app-modules/commerce/resources/js/components/BankTransferInstructions.vue',
+            '/app-modules/commerce/resources/js/components/CartRemovedLines.vue',
+            '/app-modules/commerce/resources/js/components/RegistrationSettlement.vue',
+            '/app-modules/commerce/resources/js/components/ShopLandingCard.vue',
+            '/app-modules/commerce/resources/js/pages/cart/Show.vue',
+            '/app-modules/commerce/resources/js/pages/commerce/my/Index.vue',
+            '/app-modules/commerce/resources/js/pages/commerce/my/Show.vue',
+            '/app-modules/commerce/resources/js/pages/pay/Confirm.vue',
+            '/app-modules/commerce/resources/js/pages/pay/Order.vue',
+            '/app-modules/commerce/resources/js/pages/pay/Show.vue',
+            '/app-modules/commerce/resources/js/pages/shop/Index.vue',
+            '/app-modules/commerce/resources/js/pages/shop/Show.vue',
+            '/app-modules/commerce/resources/js/pages/waiting-room/Show.vue',
+            '/app-modules/support/resources/js/components/requests/SupportContextCard.vue',
+            '/app-modules/support/resources/js/components/requests/SupportReporterThread.vue',
+            '/app-modules/support/resources/js/components/SupportLauncher.vue',
+            '/app-modules/support/resources/js/components/SupportRequestDialog.vue',
+            '/app-modules/support/resources/js/pages/support/requests/Index.vue',
+            '/app-modules/support/resources/js/pages/support/requests/Show.vue',
+        ],
+        { query: '?raw', import: 'default', eager: true },
+    );
+
+    it('draws every corner, border and shadow from a group token', () => {
+        expectOnGroupTokens(sources, 19);
+    });
+
+    it('lets a theme reach every filled accent control', () => {
+        expectFilledControlsThemed(sources);
+    });
+});
