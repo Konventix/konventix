@@ -14,11 +14,15 @@ use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Queries\ConsentCountsQuery;
 use Konventix\Compliance\Support\OutstandingConsentCounts;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Imports\BatchRunner;
 use Konventix\Platform\Models\Scopes\BrandScope;
 
 final class ConsentImportController
 {
+    #[Endpoint(summary: 'Import consents given elsewhere, one result per item', errors: ['validation_failed', 'http_422'], requestShape: ['items' => 'object[]'], query: ['source' => 'string!'])]
+    #[Returns(batch: true)]
     public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
@@ -38,6 +42,8 @@ final class ConsentImportController
      * The #350 command's logic: the brand's required versions to every member
      * who holds none yet. `source` (optional) names the capture context.
      */
+    #[Endpoint(summary: 'Grant the required policy versions to every member who holds none', errors: ['validation_failed'], requestShape: ['grantedAt' => 'datetime', 'joinedBy' => '?datetime', 'dryRun' => '?bool'], query: ['source' => 'string'])]
+    #[Returns(shape: ['members' => 'int', 'granted' => 'int', 'skipped' => 'int'])]
     public function grantImported(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $data = $request->validate([
@@ -61,6 +67,8 @@ final class ConsentImportController
         ]]);
     }
 
+    #[Endpoint(summary: 'Count consents by policy version and capture context', errors: ['http_422'], query: ['source' => 'string'])]
+    #[Returns(shape: [['policy' => 'string', 'version' => 'string', 'captureContext' => '?string', 'count' => 'int']], extra: ['outstanding' => 'object[]'])]
     public function summary(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

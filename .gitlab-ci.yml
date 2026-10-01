@@ -494,6 +494,9 @@ analyse:php:
   needs: [prepare:toolchain]
   script:
     - composer types:check
+    # The committed OpenAPI description must match the routes and Data classes
+    # (reads route files only; offline-services is enough).
+    - php artisan api:openapi --check
 
 analyse:js:
   stage: analyse

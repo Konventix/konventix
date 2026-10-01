@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
+use Konventix\Extensibility\Console\GenerateOpenApiCommand;
 use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
@@ -73,6 +74,8 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         Auth::extend('konventix-api-token', fn () => new ApiTokenGuard);
+
+        $this->commands([GenerateOpenApiCommand::class]);
     }
 
     /**

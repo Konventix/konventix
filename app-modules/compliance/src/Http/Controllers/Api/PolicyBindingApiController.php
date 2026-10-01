@@ -14,6 +14,8 @@ use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -26,6 +28,8 @@ final class PolicyBindingApiController
 {
     use LocatesPolicies;
 
+    #[Endpoint(summary: 'Replace the bindings of a policy', errors: ['validation_failed'], requestShape: ['bindings' => 'object[]'], query: ['brand' => 'string'])]
+    #[Returns(shape: [['id' => 'string', 'kind' => 'string', 'targetKey' => 'string', 'brand' => '?string']])]
     public function __invoke(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->policy($request, $policy);

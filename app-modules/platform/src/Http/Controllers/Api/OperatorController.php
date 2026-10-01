@@ -6,11 +6,15 @@ namespace Konventix\Platform\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Queries\OperatorQuery;
 
 final class OperatorController
 {
+    #[Endpoint(summary: 'The operator the token belongs to')]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'currency' => 'string', 'smallBusinessScheme' => 'bool', 'apiEnabled' => 'bool'])]
     public function __invoke(ActionDispatcher $dispatcher): JsonResponse
     {
         $operator = $dispatcher->query(OperatorQuery::class)->firstOrFail();

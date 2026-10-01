@@ -11,10 +11,14 @@ use Konventix\Event\Actions\UpdateVenue;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 
 final class VenueController
 {
     /** Create, or update the brand's venue with the same slug. */
+    #[Endpoint(summary: 'Create a venue, or answer the one with the same slug', errors: ['validation_failed'], request: VenueData::class)]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string'], status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

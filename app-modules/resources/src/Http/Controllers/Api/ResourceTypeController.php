@@ -8,6 +8,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Resources\Actions\CreateResourceType;
 use Konventix\Resources\Actions\UpdateResourceType;
@@ -18,6 +20,8 @@ use Konventix\Resources\Queries\ResourceTypesQuery;
 
 final class ResourceTypeController
 {
+    #[Endpoint(summary: 'List the resource categories of an event')]
+    #[Returns(list: true, shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'mode' => 'string'])]
     public function index(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $this->assertEvent($request, $event);
@@ -34,6 +38,8 @@ final class ResourceTypeController
      * meet the unique index (brand, event, slug); the loser gets a 409 and
      * retries as an update.
      */
+    #[Endpoint(summary: 'Create a resource category, or answer the one with the same slug', errors: ['validation_failed', 'http_409'], request: ResourceTypeData::class)]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'mode' => 'string'], status: 201)]
     public function store(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

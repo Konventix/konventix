@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
 use Konventix\Registration\Actions\DeleteUnusedRegistrationType;
@@ -22,6 +24,8 @@ use Konventix\Registration\Queries\RegistrationTypesQuery;
 
 final class RegistrationTypeController
 {
+    #[Endpoint(summary: 'List the registration types of an event')]
+    #[Returns(list: true, shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
     public function index(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $summary = $this->event($event);
@@ -31,6 +35,8 @@ final class RegistrationTypeController
         return ListEnvelope::from($page, fn (RegistrationType $type): array => self::map($type));
     }
 
+    #[Endpoint(summary: 'Update a registration type', errors: ['validation_failed'], request: RegistrationTypeData::class)]
+    #[Returns(shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
     public function update(Request $request, string $type, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $dispatcher->dispatch(
@@ -40,6 +46,7 @@ final class RegistrationTypeController
         return response()->json(['data' => self::map($model)]);
     }
 
+    #[Endpoint(summary: 'Delete an unused registration type', errors: ['in_use'], noContent: true)]
     public function destroy(string $type, ActionDispatcher $dispatcher): Response
     {
         $dispatcher->dispatch(DeleteUnusedRegistrationType::class, $this->type($type));
@@ -47,6 +54,8 @@ final class RegistrationTypeController
         return response()->noContent();
     }
 
+    #[Endpoint(summary: 'Import registration types of an event, one result per item', errors: ['validation_failed', 'http_422'], request: ImportRegistrationTypeData::class, items: true, query: ['source' => 'string!'])]
+    #[Returns(batch: true)]
     public function import(Request $request, string $event, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

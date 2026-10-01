@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
 use Konventix\Registration\Actions\Imports\ImportRegistration;
@@ -18,6 +20,8 @@ use Throwable;
 
 final class RegistrationImportController
 {
+    #[Endpoint(summary: 'Import registrations, one result per item', errors: ['validation_failed', 'http_422'], request: ImportRegistrationData::class, items: true, query: ['source' => 'string!'])]
+    #[Returns(batch: true)]
     public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
@@ -43,6 +47,8 @@ final class RegistrationImportController
         ));
     }
 
+    #[Endpoint(summary: 'List the registrations imported from a source', errors: ['http_422'], query: ['source' => 'string!'])]
+    #[Returns(list: true, shape: ['reference' => '?string', 'id' => 'string', 'registrationTypeId' => 'string', 'registrantUserId' => 'string', 'status' => 'string', 'paymentStatus' => 'string'])]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

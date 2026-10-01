@@ -11,6 +11,8 @@ use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Data\UpdateStaticPageData;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Models\StaticPage;
 
 /**
@@ -18,6 +20,8 @@ use Konventix\Platform\Models\StaticPage;
  */
 final class StaticPageController
 {
+    #[Endpoint(summary: 'Create or replace a static page by slug', errors: ['validation_failed'], request: UpdateStaticPageData::class)]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'title' => 'string', 'published' => 'bool', 'visibility' => 'string', 'blocks' => 'object[]'])]
     public function __invoke(Request $request, string $slug, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

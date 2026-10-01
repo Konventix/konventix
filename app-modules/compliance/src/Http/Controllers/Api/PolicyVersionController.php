@@ -21,6 +21,8 @@ use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 
 final class PolicyVersionController
 {
@@ -31,6 +33,8 @@ final class PolicyVersionController
      * repeat answers the version already registered under it: 201 when new,
      * 200 on a repeat. A label the policy already has is a 422 on `version`.
      */
+    #[Endpoint(summary: 'Draft a policy version from Markdown', errors: ['validation_failed', 'http_409'], requestShape: ['contentMarkdown' => 'string', 'reference' => '?string', 'source' => '?string', 'version' => 'string'], query: ['brand' => 'string'])]
+    #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'], status: 201)]
     public function store(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->policy($request, $policy);
@@ -61,6 +65,8 @@ final class PolicyVersionController
      * Repeating it on an already published version answers 200 untouched;
      * a superseded one cannot come back this way (409).
      */
+    #[Endpoint(summary: 'Publish a draft policy version', errors: ['validation_failed', 'http_409'], requestShape: ['effectiveAt' => '?datetime'], query: ['brand' => 'string'])]
+    #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'])]
     public function publish(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->policy($request, $policy);

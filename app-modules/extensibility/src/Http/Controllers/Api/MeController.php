@@ -7,12 +7,16 @@ namespace Konventix\Extensibility\Http\Controllers\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 
 /**
  * Who the presented token is and what it may do.
  */
 final class MeController
 {
+    #[Endpoint(summary: 'Who the presented token is and what it may do')]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'roles' => 'string[]', 'capabilities' => 'string[]', 'expiresAt' => '?datetime', 'issuedBy' => '?string'])]
     public function __invoke(Request $request): JsonResponse
     {
         /** @var ApiToken $token */

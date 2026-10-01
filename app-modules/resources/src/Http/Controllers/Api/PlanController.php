@@ -10,6 +10,8 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Resources\Actions\ImportPlanDocument;
 use Konventix\Resources\Actions\PublishPlan;
 use Konventix\Resources\Models\Plan;
@@ -19,6 +21,8 @@ use Konventix\Resources\Queries\PlansQuery;
 
 final class PlanController
 {
+    #[Endpoint(summary: 'Import a seating plan document as a draft plan', errors: ['validation_failed'], requestShape: ['name' => 'string', 'document' => 'object', 'categoryMap' => 'object'])]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'eventId' => 'string', 'version' => 'int', 'publishedAt' => '?datetime'], status: 201)]
     public function store(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $brandId = (string) $request->attributes->get('brand')->getKey();
@@ -50,6 +54,8 @@ final class PlanController
         return response()->json(['data' => self::map($plan)], 201);
     }
 
+    #[Endpoint(summary: 'Publish a plan')]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'eventId' => 'string', 'version' => 'int', 'publishedAt' => '?datetime'])]
     public function publish(string $plan, ActionDispatcher $dispatcher): JsonResponse
     {
         $published = $dispatcher->dispatch(PublishPlan::class, $this->find($plan));
@@ -57,6 +63,7 @@ final class PlanController
         return response()->json(['data' => self::map($published)]);
     }
 
+    #[Endpoint(summary: 'The canonical plan document (konventix.plan/v1 JSON)')]
     public function document(string $plan, ActionDispatcher $dispatcher): Response
     {
         abort_unless(Str::isUlid($plan), 404);

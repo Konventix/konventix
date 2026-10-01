@@ -31,6 +31,8 @@ bootstrap/ssr
 resources/js/routes
 resources/js/actions
 docs
+# GET /v1/openapi.json serves the committed description at runtime.
+!docs/api
 .superpowers
 .ai
 boost.json

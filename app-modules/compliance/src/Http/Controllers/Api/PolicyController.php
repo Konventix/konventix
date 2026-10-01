@@ -13,6 +13,8 @@ use Konventix\Compliance\Data\PolicyData;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Models\Brand;
 
 final class PolicyController
@@ -25,6 +27,8 @@ final class PolicyController
      * for the operator's own text. Two concurrent creations of one slug meet
      * the unique index; the loser gets a 409 and retries as an update.
      */
+    #[Endpoint(summary: 'Create a policy, or answer the one with the same slug', errors: ['validation_failed', 'http_409'], request: PolicyData::class, query: ['brand' => 'string'])]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'brand' => '?string'], status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $request->validate(['brand' => ['nullable', 'string', 'max:255']]);

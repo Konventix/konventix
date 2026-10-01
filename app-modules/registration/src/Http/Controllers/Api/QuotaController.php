@@ -10,6 +10,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Registration\Actions\CreateQuota;
 use Konventix\Registration\Actions\Imports\ImportRegistrationType;
@@ -20,6 +22,8 @@ use Konventix\Registration\Queries\QuotasQuery;
 
 final class QuotaController
 {
+    #[Endpoint(summary: 'List the quotas of the brand')]
+    #[Returns(list: true, shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string', 'registrationTypeIds' => 'string[]'])]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $page = $dispatcher->query(QuotasQuery::class)
@@ -30,6 +34,8 @@ final class QuotaController
         ]);
     }
 
+    #[Endpoint(summary: 'Create a quota', errors: ['validation_failed'], request: QuotaData::class)]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string'], status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $quota = $dispatcher->dispatch(CreateQuota::class, $request->attributes->get('brand')->getKey(), QuotaData::validateAndCreate($request->all()));
@@ -37,6 +43,8 @@ final class QuotaController
         return response()->json(['data' => self::map($quota)], 201);
     }
 
+    #[Endpoint(summary: 'Replace the registration types a quota covers', errors: ['validation_failed'], requestShape: ['registrationTypes' => 'string[]'], query: ['source' => 'string'])]
+    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string', 'registrationTypeIds' => 'string[]'])]
     public function link(Request $request, string $quota, ActionDispatcher $dispatcher, ExternalReferences $references): JsonResponse
     {
         $entries = $request->input('registrationTypes');

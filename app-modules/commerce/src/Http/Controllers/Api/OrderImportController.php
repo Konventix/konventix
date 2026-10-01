@@ -13,12 +13,16 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Queries\ImportedOrdersQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
 use Throwable;
 
 final class OrderImportController
 {
+    #[Endpoint(summary: 'Import external purchases as paid orders', errors: ['validation_failed', 'http_422'], request: ImportOrderData::class, items: true, query: ['source' => 'string!'])]
+    #[Returns(batch: true)]
     public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
@@ -44,6 +48,8 @@ final class OrderImportController
         ));
     }
 
+    #[Endpoint(summary: 'List the orders imported from a source', errors: ['http_422'], query: ['source' => 'string!'])]
+    #[Returns(list: true, shape: ['reference' => '?string', 'id' => 'string', 'payerUserId' => '?string', 'status' => 'string', 'totalGross' => 'string', 'provider' => '?string', 'payments' => [['provider' => 'string', 'status' => 'string', 'amount' => 'string', 'transactionId' => '?string']]])]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');

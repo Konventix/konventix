@@ -14,6 +14,8 @@ use Konventix\Identity\Data\Imports\ImportAccountData;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Queries\ImportedAccountsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Http\Api\Attributes\Endpoint;
+use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
 use Throwable;
@@ -23,6 +25,8 @@ use Throwable;
  */
 final class AccountImportController
 {
+    #[Endpoint(summary: 'Import accounts, one result per item', errors: ['validation_failed', 'http_422'], request: ImportAccountData::class, items: true, query: ['source' => 'string!'])]
+    #[Returns(batch: true)]
     public function store(Request $request, BatchRunner $batches, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
@@ -44,6 +48,8 @@ final class AccountImportController
         ));
     }
 
+    #[Endpoint(summary: 'Link a social identity to an imported account', errors: ['validation_failed', 'http_422'], requestShape: ['provider' => 'string', 'providerUserId' => 'string', 'nickname' => '?string', 'avatarUrl' => '?string', 'linkedAt' => '?datetime'], query: ['source' => 'string!'])]
+    #[Returns(shape: ['reference' => 'string', 'userId' => 'string', 'provider' => 'string', 'providerUserId' => 'string', 'linkedAt' => 'datetime'])]
     public function socialIdentity(Request $request, string $reference, ActionDispatcher $dispatcher): JsonResponse
     {
         $link = $dispatcher->dispatch(
@@ -59,6 +65,8 @@ final class AccountImportController
         ]]);
     }
 
+    #[Endpoint(summary: 'Grant roles to an imported account (additive)', errors: ['validation_failed', 'http_422'], requestShape: ['roles' => 'string[]'], query: ['source' => 'string!'])]
+    #[Returns(shape: ['reference' => 'string', 'roles' => 'string[]'])]
     public function roles(Request $request, string $reference, ActionDispatcher $dispatcher): JsonResponse
     {
         $roles = $request->validate(['roles' => ['required', 'array'], 'roles.*' => ['string', 'max:191']])['roles'];
@@ -69,6 +77,8 @@ final class AccountImportController
         ]]);
     }
 
+    #[Endpoint(summary: 'List the accounts imported from a source', errors: ['http_422'], query: ['source' => 'string!'])]
+    #[Returns(list: true, shape: ['reference' => '?string', 'id' => 'string', 'username' => 'string', 'name' => 'string', 'email' => '?string', 'hasPassword' => 'bool', 'steamId' => '?string', 'verified' => 'bool', 'member' => 'bool', 'roles' => 'string[]'])]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
