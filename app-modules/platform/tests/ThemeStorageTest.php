@@ -131,3 +131,12 @@ it('hands the theme file disk to the purge when the brand is deleted', function 
     // only reason `media` is in the list.
     Queue::assertPushed(PurgeBrandMedia::class, fn (PurgeBrandMedia $job): bool => $job->disks === ['media']);
 });
+
+it('reads only non-empty strings from the offered theme list', function (): void {
+    $brand = Brand::factory()->create();
+    $brand->forceFill(['offered_theme_ids' => ['01A', '', null, 5, ['x'], '01B']])->save();
+
+    // Derivation: of the six raw JSON values only the two non-empty strings
+    // are theme ids; a hand-edited row must not break every brand page.
+    expect($brand->fresh()->offeredThemeIds())->toBe(['01A', '01B']);
+});

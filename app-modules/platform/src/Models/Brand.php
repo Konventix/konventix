@@ -30,7 +30,7 @@ use Konventix\Platform\Jobs\PurgeBrandMedia;
  * @property array<string, string> $theme_tokens
  * @property array<string, string>|null $theme_tokens_dark
  * @property string|null $default_theme_id
- * @property list<string>|null $offered_theme_ids
+ * @property array<mixed>|null $offered_theme_ids raw JSON; read through offeredThemeIds()
  * @property int $theme_generation
  * @property string|null $logo_media_id
  * @property string|null $logo_dark_media_id
@@ -174,7 +174,7 @@ class Brand extends Model
     {
         return array_values(array_filter(
             $this->offered_theme_ids ?? [],
-            static fn (string $id): bool => $id !== '',
+            static fn (mixed $id): bool => is_string($id) && $id !== '',
         ));
     }
 
