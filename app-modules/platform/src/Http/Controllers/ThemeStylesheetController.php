@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers;
 
 use Illuminate\Http\Response;
+use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Storage\DiskResolver;
+use Throwable;
 
 /**
  * A theme's generated stylesheet (ADR-0074, D-THM-05). Unauthenticated and
@@ -18,23 +20,56 @@ use Konventix\Platform\Storage\DiskResolver;
  * hash that is not the row's current one is a 404, never the current
  * bytes: serving other content under an immutable URL would poison every
  * cache on the way (plan "Resolved" 18).
+ *
+ * A file that is gone from its disk (a local media disk the migrate Job
+ * could not share, a brand bucket changed or cleared, a lost object) heals
+ * here: the bytes are a pure function of the theme, so recompiling and
+ * serving them when the fresh hash is the requested one poisons nothing.
  */
 final class ThemeStylesheetController
 {
-    public function __invoke(DiskResolver $disks, string $theme, string $hash): Response
+    public function __invoke(DiskResolver $disks, CompileThemeStylesheet $compile, string $theme, string $hash): Response
     {
         $row = Theme::query()->find($theme);
 
         abort_if($row === null || $row->css_hash !== $hash || $row->css_disk === null || $row->css_path === null, 404);
-        abort_unless($disks->exists($row->css_disk), 404);
 
-        $filesystem = $disks->filesystem($row->css_disk);
+        $css = $this->read($disks, $row->css_disk, $row->css_path);
 
-        abort_unless($filesystem->exists($row->css_path), 404);
+        if ($css === null) {
+            try {
+                $row = $compile->handle($row);
+            } catch (Throwable $e) {
+                report($e);
 
-        return response((string) $filesystem->get($row->css_path), 200, [
+                abort(404);
+            }
+
+            abort_if($row->css_hash !== $hash || $row->css_disk === null || $row->css_path === null, 404);
+
+            $css = $this->read($disks, $row->css_disk, $row->css_path);
+        }
+
+        abort_if($css === null, 404);
+
+        return response($css, 200, [
             'Content-Type' => 'text/css; charset=utf-8',
             'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
+    }
+
+    private function read(DiskResolver $disks, string $disk, string $path): ?string
+    {
+        try {
+            if (! $disks->exists($disk)) {
+                return null;
+            }
+
+            $filesystem = $disks->filesystem($disk);
+
+            return $filesystem->exists($path) ? (string) $filesystem->get($path) : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

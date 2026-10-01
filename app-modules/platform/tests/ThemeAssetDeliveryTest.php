@@ -5,9 +5,14 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
+use Konventix\Platform\Actions\UpdateBrandStorageSettings;
+use Konventix\Platform\Data\BrandStorageSettingsData;
 use Konventix\Platform\Data\ThemeDocumentData;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Storage\DiskResolver;
 
 /**
  * Theme files are served by the application, on every host, under URLs a
@@ -36,7 +41,7 @@ it('serves a theme stylesheet as immutable CSS', function (): void {
     expect($response->getContent())->toBe(Storage::disk('media')->get((string) $theme->css_path));
 });
 
-it('answers 404 for a stale hash, an unknown theme, a theme without a file and a file gone from the disk', function (): void {
+it('answers 404 for a stale hash, an unknown theme and a theme without a file', function (): void {
     $theme = app(CompileThemeStylesheet::class)->handle(Theme::factory()->create());
     $uncompiled = Theme::factory()->create();
 
@@ -44,9 +49,56 @@ it('answers 404 for a stale hash, an unknown theme, a theme without a file and a
     $this->get('/theme-assets/css/'.Str::ulid().'/'.$theme->css_hash.'.css')->assertNotFound();
     $this->get("/theme-assets/css/{$uncompiled->getKey()}/{$theme->css_hash}.css")->assertNotFound();
 
+});
+
+it('recompiles a file gone from its disk and serves the same bytes', function (): void {
+    $theme = app(CompileThemeStylesheet::class)->handle(
+        Theme::factory()->withDocument(ThemeDocumentData::ofParts(['accent' => 'hsl(210 90% 45%)'], [], null, null))->create(),
+    );
+    $path = (string) $theme->css_path;
+    $before = (string) Storage::disk('media')->get($path);
+    Storage::disk('media')->delete($path);
+
+    $response = $this->get((string) $theme->stylesheetUrl())
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+
+    expect($response->getContent())->toBe($before);
+    Storage::disk('media')->assertExists($path);
+});
+
+it('serves a brand theme again after the brand\'s own storage was cleared', function (): void {
+    $brand = Brand::factory()->create(['slug' => 'heal-brand']);
+    BrandStorageSetting::factory()->create(['brand_id' => $brand->getKey()]);
+    $diskName = 'media:'.$brand->getKey();
+    app(DiskResolver::class)->use($diskName, Storage::fake('heal-brand-bucket'));
+
+    $theme = app(CompileThemeStylesheet::class)->handle(
+        Theme::factory()->forBrand($brand)->withDocument(ThemeDocumentData::ofParts(['accent' => 'hsl(210 90% 45%)'], [], null, null))->create(),
+    );
+    $url = (string) $theme->stylesheetUrl();
+
+    expect($theme->css_disk)->toBe($diskName);
+
+    app(UpdateBrandStorageSettings::class)->handle((string) $brand->getKey(), new BrandStorageSettingsData(useOwnStorage: false));
+
+    // A new request: the resolver's per-request memo is gone with it.
+    app()->forgetInstance(DiskResolver::class);
+    Storage::fake('media');
+
+    $this->get($url)->assertOk();
+
+    expect($theme->refresh()->css_disk)->toBe('media')
+        ->and(Storage::disk('media')->exists((string) $theme->css_path))->toBeTrue();
+});
+
+it('writes nothing when the hash is stale', function (): void {
+    $theme = app(CompileThemeStylesheet::class)->handle(Theme::factory()->create());
     Storage::disk('media')->delete((string) $theme->css_path);
 
-    $this->get((string) $theme->stylesheetUrl())->assertNotFound();
+    $this->get("/theme-assets/css/{$theme->getKey()}/0000000000000000.css")->assertNotFound();
+
+    Storage::disk('media')->assertMissing((string) $theme->css_path);
 });
 
 it('serves a font file as immutable WOFF2 and 404s a stale hash', function (): void {
