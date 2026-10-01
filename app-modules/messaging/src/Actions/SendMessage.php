@@ -23,6 +23,7 @@ use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Models\Brand;
 use RuntimeException;
@@ -244,6 +245,14 @@ final class SendMessage
      */
     private function refusalFor(SendMessageRequest $request, Channel $channel, string $brandId, string $email): ?string
     {
+        // Spec §4.4: an import records what it would have sent and sends
+        // nothing — checked before preferences and before any hold, so a
+        // later FlushHeldMessages cannot release it. Resolved here, not in
+        // the constructor: ImportContext is scoped per request.
+        if (app(ImportContext::class)->active()) {
+            return 'suppressed_import';
+        }
+
         if ($request->topicKey !== null
             && $request->recipientId !== null
             && $this->topics->get($request->topicKey)->suppressible

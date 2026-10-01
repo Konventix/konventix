@@ -19,6 +19,7 @@ use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
 use Konventix\Extensibility\Http\Middleware\EnsureApiEnabled;
 use Konventix\Extensibility\Http\Middleware\EnsureJson;
 use Konventix\Extensibility\Http\Middleware\IdempotencyKey;
+use Konventix\Extensibility\Http\Middleware\ImportRequest;
 use Konventix\Extensibility\Http\Middleware\ResolveApiBrand;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
@@ -59,6 +60,8 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             IdempotencyKey::class,
             SubstituteBindings::class,
         ]);
+
+        Route::middlewareGroup('api-import', [ImportRequest::class, 'throttle:api-import']);
 
         RateLimiter::for('api-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.per_minute'))
             ->by('api-token:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));

@@ -11,6 +11,7 @@ use Illuminate\Contracts\Translation\Loader;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,6 +49,7 @@ use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
@@ -78,6 +80,7 @@ use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
 use Laravel\Telescope\Telescope;
@@ -128,6 +131,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerMetrics();
         $this->registerOperatorBroadcasting();
         $this->configureRateLimiting();
+        // ImportClock restores its own state; this is the net under it for a
+        // worker whose request died mid-import (Octane keeps the process).
+        if (class_exists(RequestTerminated::class)) {
+            Event::listen(RequestTerminated::class, fn () => Carbon::setTestNow());
+        }
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
     }
 
@@ -242,6 +250,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+        $this->app->scoped(ImportContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
         $this->app->scoped(ConsoleScope::class);
