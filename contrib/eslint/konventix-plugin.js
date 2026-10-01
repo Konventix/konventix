@@ -19,10 +19,13 @@
 */
 const shapeCandidate = /(?<![\w.[-])(?:rounded|shadow|border)(?:-[^\s'"`]*)?/g;
 
-const groupShapeToken = /^(?:rounded|shadow)-(?:controls|surfaces|overlays)(?:-[a-z]+)?$/;
+// Only the utilities ADR-0074 defines: a typo such as `shadow-overlays-md`
+// generates no CSS under any theme, so it counts as raw too.
+const groupShapeToken =
+    /^(?:rounded-(?:controls(?:-inner|-pill)?|surfaces(?:-panel)?|overlays(?:-menu|-item|-xs|-arrow)?)|shadow-(?:controls|surfaces|overlays(?:-menu)?))$/;
 
-const borderWidthOrStyle
-    = /^border(?:-(?:[xytblrse](?:-(?:0|2|4|8))?|0|2|4|8|\[[^\]]*\]|solid|dashed|dotted|double|hidden|none))?$/;
+const borderWidthOrStyle =
+    /^border(?:-(?:[xytblrse](?:-(?:\d+|\[[^\]]*\]))?|\d+|\[[^\]]*\]|solid|dashed|dotted|double|hidden|none))?$/;
 
 /**
  * Every raw shape utility in a source text, with its offset.
@@ -117,8 +120,7 @@ const colorUtilityPrefixes = [
 /** Any variant chain may precede the utility, e.g. `dark:hover:bg-zinc-800`. */
 const utilityHead = `(?<![\\w-])(?:${colorUtilityPrefixes})(?:-[a-z]{1,12})*-`;
 
-const colorFunctions
-    = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color';
+const colorFunctions = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color';
 
 /**
  * @type {Array<[string, RegExp]>}
@@ -167,13 +169,17 @@ export const konventixPlugin = {
                 },
             },
             create(context) {
-                const sourceCode = context.sourceCode ?? context.getSourceCode();
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
 
                 return {
                     Program() {
                         const text = sourceCode.text;
 
-                        for (const [messageId, pattern] of forbiddenColorPatterns) {
+                        for (const [
+                            messageId,
+                            pattern,
+                        ] of forbiddenColorPatterns) {
                             pattern.lastIndex = 0;
 
                             let match = pattern.exec(text);
@@ -181,7 +187,9 @@ export const konventixPlugin = {
                             while (match !== null) {
                                 context.report({
                                     loc: {
-                                        start: sourceCode.getLocFromIndex(match.index),
+                                        start: sourceCode.getLocFromIndex(
+                                            match.index,
+                                        ),
                                         end: sourceCode.getLocFromIndex(
                                             match.index + match[0].length,
                                         ),
@@ -211,15 +219,20 @@ export const konventixPlugin = {
                 },
             },
             create(context) {
-                const sourceCode = context.sourceCode ?? context.getSourceCode();
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
 
                 return {
                     Program() {
-                        for (const { index, match } of findRawShapeUtilities(sourceCode.text)) {
+                        for (const { index, match } of findRawShapeUtilities(
+                            sourceCode.text,
+                        )) {
                             context.report({
                                 loc: {
                                     start: sourceCode.getLocFromIndex(index),
-                                    end: sourceCode.getLocFromIndex(index + match.length),
+                                    end: sourceCode.getLocFromIndex(
+                                        index + match.length,
+                                    ),
                                 },
                                 messageId: 'rawShapeUtility',
                                 data: { match },

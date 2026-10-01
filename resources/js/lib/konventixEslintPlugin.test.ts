@@ -33,6 +33,30 @@ describe('findRawShapeUtilities', () => {
         ]);
     });
 
+    it('flags any numeric or arbitrary border width, and unknown group suffixes', () => {
+        const text =
+            "'border-1 border-3 border-t-1 border-x-[3px] border-t-[3px] shadow-overlays-md rounded-overlays-xyz rounded-controls-menu shadow-controls-menu'";
+
+        expect(findRawShapeUtilities(text).map((hit) => hit.match)).toEqual([
+            'border-1',
+            'border-3',
+            'border-t-1',
+            'border-x-[3px]',
+            'border-t-[3px]',
+            'shadow-overlays-md',
+            'rounded-overlays-xyz',
+            'rounded-controls-menu',
+            'shadow-controls-menu',
+        ]);
+    });
+
+    it('accepts every group utility the contract defines', () => {
+        const text =
+            "'rounded-controls rounded-controls-inner rounded-controls-pill rounded-surfaces rounded-surfaces-panel rounded-overlays rounded-overlays-menu rounded-overlays-item rounded-overlays-xs rounded-overlays-arrow shadow-controls shadow-surfaces shadow-overlays shadow-overlays-menu file:border-0'";
+
+        expect(findRawShapeUtilities(text)).toEqual([]);
+    });
+
     it('lets group tokens, border colours, the border reset and selector strings through', () => {
         const text =
             "'rounded-controls edge-surfaces shadow-overlays-menu sm:rounded-overlays border-input border-transparent focus-visible:border-ring aria-invalid:border-destructive border-border file:border-0 [.border-b]:pb-6 transition-[color,box-shadow]'";
