@@ -118,7 +118,7 @@ it('reports a theme whose stylesheet cannot be rewritten, exits 0 and still comp
     // the broken one (checked = 2; the exact second theme is not asserted).
     $this->artisan('themes:backfill')
         ->expectsOutputToContain("Theme {$brokenTheme->getKey()}: bucket unreachable")
-        ->expectsOutputToContain('0 stylesheet(s) checked, 1 failed')
+        ->expectsOutputToContain('0 brand theme(s) created, 2 stylesheet(s) checked, 2 failed')
         ->assertSuccessful();
 
     Storage::disk('media')->assertExists((string) $fineTheme->refresh()->css_path);
