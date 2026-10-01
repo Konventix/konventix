@@ -52,6 +52,16 @@ class DiskResolver
             : (string) config('filesystems.media_disk', 'media');
     }
 
+    /**
+     * Where files that belong to no brand are written — catalogue theme
+     * stylesheets and the operator's font list (ADR-0074): the deployment's
+     * configured media disk. A brand's own bucket never holds them.
+     */
+    public function operatorMediaDiskName(): string
+    {
+        return (string) config('filesystems.media_disk', 'media');
+    }
+
     public function isBrandDisk(string $diskName): bool
     {
         return str_contains($diskName, self::BRAND_SEPARATOR);

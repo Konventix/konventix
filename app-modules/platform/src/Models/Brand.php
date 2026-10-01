@@ -29,6 +29,9 @@ use Konventix\Platform\Jobs\PurgeBrandMedia;
  * @property string|null $locale
  * @property array<string, string> $theme_tokens
  * @property array<string, string>|null $theme_tokens_dark
+ * @property string|null $default_theme_id
+ * @property list<string>|null $offered_theme_ids
+ * @property int $theme_generation
  * @property string|null $logo_media_id
  * @property string|null $logo_dark_media_id
  * @property string|null $favicon_media_id
@@ -84,14 +87,26 @@ class Brand extends Model
         // The invoice archive is untouched: statutory retention outlives the
         // brand (ADR-0031).
         static::deleting(function (Brand $brand): void {
-            $brand->mediaDisksInUse = array_values(array_map(
+            $mediaDisks = MediaItem::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->distinct()
+                ->pluck('disk')
+                ->all();
+
+            // The brand theme's file lives under the brand's directory
+            // too (ADR-0074), on the brand's media disk — which a brand
+            // that never uploaded anything names on no media row.
+            $themeDisks = Theme::query()
+                ->where('brand_id', $brand->getKey())
+                ->whereNotNull('css_disk')
+                ->distinct()
+                ->pluck('css_disk')
+                ->all();
+
+            $brand->mediaDisksInUse = array_values(array_unique(array_map(
                 static fn (mixed $disk): string => (string) $disk,
-                MediaItem::withoutBrandScope()
-                    ->where('brand_id', $brand->getKey())
-                    ->distinct()
-                    ->pluck('disk')
-                    ->all(),
-            ));
+                [...$mediaDisks, ...$themeDisks],
+            )));
         });
 
         static::deleted(function (Brand $brand): void {
@@ -151,6 +166,19 @@ class Brand extends Model
     }
 
     /**
+     * The catalogue themes this brand offers, in its order (D-THM-06).
+     *
+     * @return list<string>
+     */
+    public function offeredThemeIds(): array
+    {
+        return array_values(array_filter(
+            $this->offered_theme_ids ?? [],
+            static fn (string $id): bool => $id !== '',
+        ));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -158,6 +186,8 @@ class Brand extends Model
         return [
             'theme_tokens' => 'array',
             'theme_tokens_dark' => 'array',
+            'offered_theme_ids' => 'array',
+            'theme_generation' => 'integer',
         ];
     }
 
