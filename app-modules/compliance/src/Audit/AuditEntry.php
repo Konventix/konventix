@@ -29,5 +29,8 @@ final class AuditEntry
         public readonly ?string $brandId = null,
         public readonly ?string $actorUserId = null,
         public readonly array $context = [],
+        public readonly ?string $actorType = null,
+        public readonly ?string $actorId = null,
+        public readonly ?string $onBehalfOfUserId = null,
     ) {}
 }

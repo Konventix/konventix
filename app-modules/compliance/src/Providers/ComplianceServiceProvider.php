@@ -38,6 +38,7 @@ use Konventix\Compliance\Listeners\Metrics\RecordConsentMetrics;
 use Konventix\Compliance\Listeners\NotifySubjectOfRequestOutcome;
 use Konventix\Compliance\Listeners\PruneAuditTrail;
 use Konventix\Compliance\Listeners\RecordAuditableEvents;
+use Konventix\Compliance\Listeners\RecordAuthorizationDenied;
 use Konventix\Compliance\Listeners\RecordCheckoutConsent;
 use Konventix\Compliance\Listeners\RecordConsentDeclaration;
 use Konventix\Compliance\Listeners\StartRetentionClock;
@@ -51,6 +52,7 @@ use Konventix\Event\Events\EventConcluded;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Events\ActionAuthorizationDenied;
 use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -173,6 +175,10 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // of classes here would be a second place to keep in sync, maintained
         // by the module least likely to remember.
         Event::listen('*', [RecordAuditableEvents::class, 'handle']);
+
+        // The dispatcher's denials (ADR-0015) — Platform raises the event and
+        // never imports Compliance.
+        Event::listen(ActionAuthorizationDenied::class, RecordAuthorizationDenied::class);
 
         // Retention: Event tells us when a clock starts, and Compliance
         // discharges its own rule through the same contract every other

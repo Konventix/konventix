@@ -29,6 +29,9 @@ type AuditRow = {
     id: string;
     action: string;
     actorUserId: string | null;
+    actorType: 'user' | 'api_token' | 'system';
+    actorId: string | null;
+    onBehalfOfUserId: string | null;
     subjectId: string | null;
     brandName: string | null;
     context: Record<string, unknown>;
@@ -115,12 +118,44 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
     {
         id: 'actor',
         header: trans('Actor'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-xs text-text-muted' },
-                row.original.actorUserId ?? trans('system'),
-            ),
+        cell: ({ row }) => {
+            const entry = row.original;
+            const badge =
+                entry.actorType === 'api_token'
+                    ? trans('API token')
+                    : entry.actorType === 'system'
+                      ? trans('System')
+                      : null;
+
+            return h('div', { class: 'flex flex-col gap-0.5' }, [
+                h('span', { class: 'flex items-center gap-1.5' }, [
+                    badge === null
+                        ? null
+                        : h(
+                              'span',
+                              {
+                                  class: 'rounded border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase',
+                              },
+                              badge,
+                          ),
+                    h(
+                        'span',
+                        { class: 'text-xs text-text-muted' },
+                        entry.actorId ?? entry.actorUserId ?? trans('system'),
+                    ),
+                ]),
+                entry.actorType === 'api_token' &&
+                entry.onBehalfOfUserId !== null
+                    ? h(
+                          'span',
+                          { class: 'text-xs text-text-muted' },
+                          trans('on behalf of :user', {
+                              user: entry.onBehalfOfUserId,
+                          }),
+                      )
+                    : null,
+            ]);
+        },
     },
     {
         id: 'subject',

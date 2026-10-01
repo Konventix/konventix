@@ -49,7 +49,8 @@ class AuditLogController
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('action', 'ilike', $term)
                         ->orWhere('subject_id', 'ilike', $term)
-                        ->orWhere('actor_user_id', 'ilike', $term);
+                        ->orWhere('actor_user_id', 'ilike', $term)
+                        ->orWhere('actor_id', 'ilike', $term);
                 });
             })
             ->when($request->filled('action'), fn ($query) => $query->where('action', $request->string('action')->toString()))
@@ -64,6 +65,9 @@ class AuditLogController
                 'id' => $entry->getKey(),
                 'action' => $entry->action,
                 'actorUserId' => $entry->actor_user_id,
+                'actorType' => $entry->actor_type,
+                'actorId' => $entry->actor_id,
+                'onBehalfOfUserId' => $entry->on_behalf_of_user_id,
                 'subjectId' => $entry->subject_id,
                 'brandName' => $entry->brand_id === null ? null : ($brandNames[$entry->brand_id] ?? $entry->brand_id),
                 'context' => $entry->context ?? [],
