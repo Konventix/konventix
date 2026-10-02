@@ -18,9 +18,6 @@
 - [ ] Event association is a raw ULID field in the editor: Content may not
       import Event's models (ADR-0004), so an event picker needs an event read
       model here, fed by Event's contract events.
-- [ ] Reporting a comment is not deduplicated per reader — a second click
-      raises the counter again. Accepted while the counter is only a queue
-      ordering hint; revisit if it is ever used as a moderation threshold.
 
 ## Backlog (Phase 2 — release scope)
 
@@ -34,8 +31,8 @@
       Registration's type editor.
 
 - [ ] "Comments allowed" is per entry today; make it a per-brand default the
-      entry can override, and decide where pre-moderation is switched on —
-      `PostComment` already takes the flag, but nothing sets it.
+      entry can override, and decide where pre-moderation is switched on
+      (the comment mode comes from the entry's subject type, ADR-0076).
 - [ ] Taxonomy (categories and tags) with filtered listings and feeds.
 - [ ] Author read model fed by Identity events; the GDPR handler in
       `src/Gdpr/` covering authored entries and comments.
@@ -60,7 +57,7 @@
       notification to `/news/{slug}`. Still intent-only: the slug is the
       entry's address, not a channel or a delivery time.
 
-- [x] Reactions (ROADMAP slice 22): `content_reactions` keyed by a `(module,
+- [x] (Retired by #409: comments, likes and reports moved to Platform's interactions service, ADR-0076; the notes below are history.) Reactions (ROADMAP slice 22): `content_reactions` keyed by a `(module,
       entity_type, entity_id)` subject triple — the shape `media_usages`
       already uses, so a gallery item can react through the same table later
       (slice 26) without the comment table's hard FK to `content_entries`

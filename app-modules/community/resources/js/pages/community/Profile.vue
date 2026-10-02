@@ -269,12 +269,13 @@ const memberSinceLabel = computed(() =>
                             :class="comment.hasReacted && 'text-accent'"
                             :aria-pressed="comment.hasReacted"
                             :aria-label="
-                                $t(
-                                    comment.hasReacted
-                                        ? 'Unlike (:count)'
-                                        : 'Like (:count)',
-                                    { count: String(comment.reactionCount) },
-                                )
+                                comment.hasReacted
+                                    ? $t('Unlike (:count)', {
+                                          count: String(comment.reactionCount),
+                                      })
+                                    : $t('Like (:count)', {
+                                          count: String(comment.reactionCount),
+                                      })
                             "
                             @click="toggleReaction(comment)"
                         >

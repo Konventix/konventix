@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Konventix\Content\Database\Factories\ContentEntryFactory;
 use Konventix\Content\Enums\Audience;
@@ -99,14 +98,6 @@ class ContentEntry extends Model
     public function mailBody(): ?string
     {
         return $this->mail_full_text && trim((string) $this->body) !== '' ? $this->body : null;
-    }
-
-    /**
-     * @return HasMany<ContentComment, $this>
-     */
-    public function comments(): HasMany
-    {
-        return $this->hasMany(ContentComment::class);
     }
 
     /**

@@ -19,8 +19,6 @@ use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
-use Konventix\Content\Models\ContentEntry;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -132,10 +130,6 @@ it('anonymizes across modules while every reference still resolves', function ()
         'intended_email' => 'alex@example.test',
     ]);
     Author::query()->create(['id' => $user->id, 'display_name' => 'Alex Muster']);
-    $comment = ContentComment::factory()->create([
-        'content_entry_id' => ContentEntry::factory()->create()->id,
-        'author_user_id' => $user->id,
-    ]);
     Recipient::query()->create([
         'id' => $user->id,
         'email' => 'alex@example.test',
@@ -165,18 +159,13 @@ it('anonymizes across modules while every reference still resolves', function ()
         ->and($user->social_links)->toBeNull()
         // The tombstone: every foreign reference still points at a row.
         ->and($registration->refresh()->registrant_user_id)->toBe($user->id)
-        ->and($admission->refresh()->holder_user_id)->toBe($user->id)
-        ->and($comment->refresh()->author_user_id)->toBe($user->id);
+        ->and($admission->refresh()->holder_user_id)->toBe($user->id);
 
     expect($registration->billing_email)->toBeNull()
         ->and($claimLink->refresh()->intended_email)->toBeNull()
         ->and(Author::query()->whereKey($user->id)->value('display_name'))->toBe('Deleted account')
         ->and(Recipient::query()->whereKey($user->id)->value('email'))->toContain('@invalid')
         ->and(PushSubscription::query()->where('recipient_id', $user->id)->exists())->toBeFalse();
-
-    // The comment body survives — a thread other people replied to is not one
-    // person's to rewrite (see ContentGdprHandler).
-    expect($comment->body)->not->toBeEmpty();
 
     // Community holds read models and the person's own words on other
     // people's walls; nothing outside the module references either, so they

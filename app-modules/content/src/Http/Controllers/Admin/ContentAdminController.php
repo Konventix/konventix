@@ -14,19 +14,18 @@ use Konventix\Content\Actions\CreateEntry;
 use Konventix\Content\Actions\UpdateEntry;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Messaging\Actions\SummariseMailWave;
 use Konventix\Messaging\Enums\Permission as MessagingPermission;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -42,8 +41,8 @@ use Konventix\Platform\Rules\VisibleBrand;
  *
  * Entries are brand-owned (ADR-0010) and the admin host hardens `BrandScope`
  * to zero rows (ADR-0029), so every query here escapes it deliberately —
- * including the comment count, which re-applies the scope on the related
- * model and would otherwise read 0 for every row (.ai/rules).
+ * including relation counts, which would otherwise read 0 for every row
+ * (.ai/rules).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class ContentAdminController
@@ -130,9 +129,7 @@ class ContentAdminController
             'types' => $this->typeValues(),
             'states' => $this->stateValues(),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
-            'pendingComments' => ContentComment::withoutBrandScope()
-                ->where('state', CommentState::Pending)
-                ->count(),
+            'pendingComments' => app(InteractionsReader::class)->pendingCount('content', $scope->brandIds()),
         ]);
     }
 
@@ -177,7 +174,7 @@ class ContentAdminController
             // Exactly the transitions the lifecycle Actions will accept, so
             // the console never offers a button that would be refused.
             'transitions' => $this->legalTransitions($model),
-            'comments' => $this->commentSummary($model),
+            'comments' => app(InteractionsReader::class)->commentTally('content', 'entry', $model->getKey()),
             // The announcement's mail wave (#354, spec §3 decision 8), read
             // through Messaging's Action — never its tables. Test sends
             // carry their own key (`entry:<id>:test`) and are not counted.
@@ -270,19 +267,6 @@ class ContentAdminController
     private function stateValues(): array
     {
         return array_map(fn (PublicationState $case): string => $case->value, PublicationState::cases());
-    }
-
-    /**
-     * @return array{pending: int, total: int}
-     */
-    private function commentSummary(ContentEntry $entry): array
-    {
-        $comments = ContentComment::withoutBrandScope()->where('content_entry_id', $entry->getKey());
-
-        return [
-            'pending' => (clone $comments)->where('state', CommentState::Pending)->count(),
-            'total' => $comments->count(),
-        ];
     }
 
     /**

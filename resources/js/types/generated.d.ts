@@ -1712,20 +1712,8 @@ declare namespace Konventix {
                 readonly heading: string | null;
                 readonly limit: number;
             };
-            export type PostCommentData = {
-                readonly body: string;
-            };
-            export type PublicCommentData = {
-                readonly id: string;
-                readonly body: string;
-                readonly authorUsername: string | null;
-                readonly authorProfileUrl: string | null;
-                readonly postedAt: string;
-                readonly isMine: boolean;
-                readonly reactionCount: number;
-                readonly hasReacted: boolean;
-            };
             export type PublicEntryData = {
+                readonly id: string;
                 readonly slug: string;
                 readonly type: Konventix.Content.Enums.ContentType;
                 readonly title: string;
@@ -1740,16 +1728,13 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type Audience = 'everyone' | 'logged-in';
-            export type CommentState =
-                'pending' | 'approved' | 'rejected' | 'hidden';
             export type ContentType = 'news' | 'page' | 'announcement';
             export type NotificationAudience =
                 'members' | 'registered' | 'admitted';
             export type Permission =
                 | 'content.view-entries'
                 | 'content.manage-entries'
-                | 'content.publish-entries'
-                | 'content.moderate-comments';
+                | 'content.publish-entries';
             export type PublicationState =
                 | 'draft'
                 | 'scheduled'

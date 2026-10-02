@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Database\Seeders\Demo\DemoPlatformSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
@@ -16,11 +17,9 @@ use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Models\RetentionRule;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\EventDay;
@@ -327,9 +326,9 @@ it('seeds content, compliance paperwork and messaging history', function () {
         ->and($entries->where('state', PublicationState::Draft))->toHaveCount(1)
         ->and($entries->where('type', ContentType::Announcement))->toHaveCount(1);
 
-    $comments = ContentComment::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
+    $comments = DB::table('interaction_comments')->where('brand_id', $brand->getKey())->where('module', 'content')->get();
     expect($comments)->toHaveCount(4)
-        ->and($comments->where('state', CommentState::Rejected))->toHaveCount(1)
+        ->and($comments->where('state', 'removed'))->toHaveCount(1)
         ->and($comments->where('report_count', '>', 0))->toHaveCount(1);
 
     // The operator's own AGB, Widerrufsbelehrung and Datenschutzerklaerung,

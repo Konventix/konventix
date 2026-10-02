@@ -145,6 +145,21 @@ final class InteractionsReader
     }
 
     /**
+     * Pending comments of one module across the given brands, a console
+     * badge. Plain table read: the operator host resolves no brand.
+     *
+     * @param  list<string>  $brandIds
+     */
+    public function pendingCount(string $module, array $brandIds): int
+    {
+        return DB::table('interaction_comments')
+            ->where('module', $module)
+            ->whereIn('brand_id', $brandIds)
+            ->where('state', CommentState::Pending->value)
+            ->count();
+    }
+
+    /**
      * @param  Collection<int, InteractionComment>  $comments
      * @return list<CommentData>
      */

@@ -16,7 +16,6 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
-use Konventix\Content\Http\Controllers\CommentController;
 use Konventix\Content\Http\Controllers\ContentController;
 
 // The reader's surface, on the brand's own domain. `{slug}` is bound by hand
@@ -28,16 +27,3 @@ Route::get('/news/{slug}', [ContentController::class, 'show'])->name('content.sh
 
 // The urgent-announcement feed the site-wide banner polls once per page load.
 Route::get('/announcements', [ContentController::class, 'announcements'])->name('content.announcements');
-
-// Commenting requires an account by decision (D-BATCH-7), so these carry
-// `auth` while everything above stays open.
-Route::middleware('auth')->group(function (): void {
-    Route::post('/news/{slug}/comments', [CommentController::class, 'store'])
-        ->name('content.comments.store');
-    Route::post('/news/{slug}/comments/{comment}/report', [CommentController::class, 'report'])
-        ->name('content.comments.report');
-    Route::post('/news/{slug}/comments/{comment}/reaction', [CommentController::class, 'react'])
-        ->name('content.comments.react');
-    Route::delete('/news/{slug}/comments/{comment}/reaction', [CommentController::class, 'unreact'])
-        ->name('content.comments.unreact');
-});

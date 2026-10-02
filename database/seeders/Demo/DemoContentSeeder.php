@@ -5,20 +5,22 @@ declare(strict_types=1);
 namespace Database\Seeders\Demo;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Content\Actions\CreateEntry;
-use Konventix\Content\Actions\ModerateComment;
-use Konventix\Content\Actions\PostComment;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\Urgency;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Actions\Interactions\RemoveComment;
+use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Enums\ReportReason;
+use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -33,8 +35,7 @@ use Konventix\Platform\Models\Brand;
  * notification bell.
  *
  * Comments land in every state the moderation queue distinguishes:
- * approved, pending pre-moderation, rejected, and one that readers have
- * reported.
+ * visible, removed by a moderator, and one that a reader has reported.
  *
  * Idempotent per slug.
  */
@@ -44,7 +45,9 @@ final class DemoContentSeeder
         private readonly CreateEntry $createEntry,
         private readonly PublishEntry $publishEntry,
         private readonly PostComment $postComment,
-        private readonly ModerateComment $moderateComment,
+        private readonly RemoveComment $removeComment,
+        private readonly Report $report,
+        private readonly Subjects $subjects,
     ) {}
 
     /**
@@ -152,13 +155,19 @@ final class DemoContentSeeder
      */
     private function seedComments(ContentEntry $entry, Collection $members, User $moderator): void
     {
-        if (ContentComment::query()->where('content_entry_id', $entry->getKey())->exists()) {
+        if (DB::table('interaction_comments')->where('module', 'content')->where('subject_id', $entry->getKey())->exists()) {
             return;
         }
 
         $commenters = $members->take(4)->values();
 
         if ($commenters->isEmpty()) {
+            return;
+        }
+
+        $subject = $this->subjects->forModeration('content', 'entry', $entry->getKey(), $entry->brand_id);
+
+        if ($subject === null) {
             return;
         }
 
@@ -169,27 +178,23 @@ final class DemoContentSeeder
             'Last year was great, looking forward to it.',
         ];
 
-        $commenters->each(function (User $user, int $index) use ($entry, $bodies, $moderator): void {
-            $comment = $this->postComment->handle(
-                $entry,
-                $user->getKey(),
-                $bodies[$index] ?? fake()->sentence(),
-                // The third one arrives while pre-moderation is on, so the
-                // queue has something waiting on a decision.
-                preModerate: $index === 2,
-            );
+        $commenters->each(function (User $user, int $index) use ($subject, $bodies, $moderator, $members): void {
+            $comment = $this->postComment->handle($subject, $user, $bodies[$index] ?? fake()->sentence());
 
             if ($index === 2) {
-                // …and is then rejected, which is what the queue is for.
-                $this->moderateComment->handle($comment, CommentState::Rejected, $moderator->getKey());
+                // The spam one is removed, which is what the queue is for.
+                $this->removeComment->handle($comment, (string) $moderator->getKey());
 
                 return;
             }
 
-            // One approved comment carries reader reports: the counter is a
-            // queue-ordering hint, not a threshold (see Content's TODO).
+            // One visible comment carries a reader report, filed by another member.
             if ($index === 1) {
-                $comment->forceFill(['report_count' => 3])->save();
+                $reporter = $members->first(fn (User $member): bool => $member->getKey() !== $user->getKey());
+
+                if ($reporter !== null) {
+                    $this->report->onComment($comment, $subject, $reporter, ReportReason::Spam, null);
+                }
             }
         });
     }

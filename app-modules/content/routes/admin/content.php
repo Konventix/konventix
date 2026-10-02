@@ -11,7 +11,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Content\Http\Controllers\Admin\AnnouncementMailController;
-use Konventix\Content\Http\Controllers\Admin\CommentModerationController;
 use Konventix\Content\Http\Controllers\Admin\ContentAdminController;
 use Konventix\Content\Http\Controllers\Admin\ContentLifecycleController;
 
@@ -32,6 +31,5 @@ Route::post('/content/{entry}/test-mail', [AnnouncementMailController::class, 't
     ->middleware('throttle:content-test-mail')
     ->name('admin.content.test-mail');
 
-// Moderation is its own capability, so it is its own screen.
-Route::get('/content-comments', [CommentModerationController::class, 'index'])->name('admin.content.comments.index');
-Route::post('/content-comments/{comment}', [CommentModerationController::class, 'moderate'])->name('admin.content.comments.moderate');
+// Comment moderation moved to Platform's queue (ADR-0076); the old address lands there.
+Route::redirect('/content-comments', '/admin/moderation?kind=pending')->name('admin.content.comments.index');

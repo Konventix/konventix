@@ -5,11 +5,8 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Content\Actions\CreateEntry;
-use Konventix\Content\Actions\ModerateComment;
-use Konventix\Content\Actions\PostComment;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\PublishScheduledEntries;
 use Konventix\Content\Actions\UnpublishEntry;
@@ -17,23 +14,19 @@ use Konventix\Content\Actions\UpdateEntry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
-use Konventix\Content\Events\CommentModerated;
-use Konventix\Content\Events\CommentPosted;
 use Konventix\Content\Events\ContentEntryPublished;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Blocks\BlockRegistry;
 
 use function Pest\Laravel\travelTo;
 
 /**
- * Publishing, announcements (D-CNT-08) and comments (D-BATCH-7).
+ * Publishing, announcements (D-CNT-08).
  * Helper names prefixed — Pest helpers are process-global (.ai/rules/tests.md).
  */
 it('publishes an entry and emits the contract event', function (): void {
@@ -360,83 +353,6 @@ it('excludes drafts and future entries from the live scope', function (): void {
     app(PublishEntry::class)->handle($scheduled, now()->addWeek());
 
     expect(ContentEntry::query()->live()->count())->toBe(1);
-});
-
-it('accepts a comment from an account holder on a live entry', function (): void {
-    $this->withBrand();
-
-    $entry = ContentEntry::factory()->published()->withComments()->create();
-    $userId = (string) Str::ulid();
-
-    Event::fake([CommentPosted::class]);
-
-    $comment = app(PostComment::class)->handle($entry, $userId, 'Looking forward to it.');
-
-    expect($comment->state)->toBe(CommentState::Approved)
-        ->and($comment->author_user_id)->toBe($userId);
-
-    Event::assertDispatched(CommentPosted::class);
-});
-
-it('holds a comment for review when the brand pre-moderates', function (): void {
-    $this->withBrand();
-
-    $entry = ContentEntry::factory()->published()->withComments()->create();
-
-    $comment = app(PostComment::class)->handle($entry, (string) Str::ulid(), 'Hello', preModerate: true);
-
-    expect($comment->state)->toBe(CommentState::Pending)
-        ->and($comment->isVisible())->toBeFalse();
-});
-
-it('refuses a comment when comments are disabled', function (): void {
-    $this->withBrand();
-
-    $entry = ContentEntry::factory()->published()->create();
-
-    expect(fn () => app(PostComment::class)->handle($entry, (string) Str::ulid(), 'Hi'))
-        ->toThrow(RuntimeException::class);
-});
-
-it('refuses a comment on an entry that is not live', function (): void {
-    $this->withBrand();
-
-    $entry = ContentEntry::factory()->withComments()->create();
-
-    expect(fn () => app(PostComment::class)->handle($entry, (string) Str::ulid(), 'Hi'))
-        ->toThrow(RuntimeException::class);
-});
-
-it('distinguishes hiding a public comment from rejecting a submission', function (): void {
-    // A moderator reviewing their own history needs to know which they did.
-    $this->withBrand();
-
-    $approved = ContentComment::factory()->create();
-    $pending = ContentComment::factory()->pending()->create();
-    $moderator = (string) Str::ulid();
-
-    Event::fake([CommentModerated::class]);
-
-    app(ModerateComment::class)->handle($approved, CommentState::Hidden, $moderator);
-    app(ModerateComment::class)->handle($pending, CommentState::Rejected, $moderator);
-
-    expect($approved->fresh()->state)->toBe(CommentState::Hidden)
-        ->and($pending->fresh()->state)->toBe(CommentState::Rejected)
-        ->and($approved->fresh()->moderated_by_user_id)->toBe($moderator);
-
-    Event::assertDispatchedTimes(CommentModerated::class, 2);
-});
-
-it('counts reports rather than recording who flagged', function (): void {
-    // A moderator needs a queue ordered by attention, not a forensic record.
-    $this->withBrand();
-
-    $comment = ContentComment::factory()->create();
-
-    app(ModerateComment::class)->report($comment);
-    app(ModerateComment::class)->report($comment->fresh());
-
-    expect($comment->fresh()->report_count)->toBe(2);
 });
 
 it('contributes its block to Platform registry rather than a parallel one', function (): void {

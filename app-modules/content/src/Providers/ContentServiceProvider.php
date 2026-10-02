@@ -110,10 +110,7 @@ class ContentServiceProvider extends ModuleServiceProvider
 
     /**
      * The reader's entry in the brand topbar, and the operator-console
-     * entries (ADR-0029). Moderation is a separate console entry
-     * rather than a tab on the editorial screen, because it is a separate
-     * capability and often a separate person: a community moderator who may
-     * hide an abusive comment has no business publishing the front page.
+     * entries (ADR-0029). Comment moderation lives in Platform's queue.
      */
     protected function registerNavigation(): void
     {
@@ -136,15 +133,6 @@ class ContentServiceProvider extends ModuleServiceProvider
                 icon: 'newspaper',
                 order: 20,
                 permission: Permission::ViewEntries->value,
-                area: NavigationItem::AREA_ADMIN,
-            ),
-            new NavigationItem(
-                module: 'content',
-                label: 'Comments',
-                url: '/admin/content-comments',
-                icon: 'message-square',
-                order: 21,
-                permission: Permission::ModerateComments->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
