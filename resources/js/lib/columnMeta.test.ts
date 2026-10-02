@@ -120,4 +120,30 @@ describe('assertColumns', () => {
             assertColumns([primary, text, actionsBase()]),
         ).not.toThrow();
     });
+
+    describe('with a selection column', () => {
+        const select = columnBase('select', 'select', { label: '' });
+
+        it('accepts one select directly before the primary', () => {
+            expect(() => assertColumns([select, primary, text])).not.toThrow();
+        });
+
+        it('refuses a select that is not first', () => {
+            expect(() => assertColumns([text, select, primary])).toThrow(
+                /col.select must be the first/,
+            );
+        });
+
+        it('refuses two selects', () => {
+            expect(() => assertColumns([select, select, primary])).toThrow(
+                /once/,
+            );
+        });
+
+        it('refuses a primary that does not follow the select', () => {
+            expect(() => assertColumns([select, text, primary])).toThrow(
+                /directly follow/,
+            );
+        });
+    });
 });

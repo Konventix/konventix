@@ -172,6 +172,20 @@ export const col = {
         } as ColumnDef<T>;
     },
 
+    /** The leading bulk-selection checkbox column (R19). */
+    select<T>(
+        id: string,
+        options: { label: string; cell: (row: T) => VNode | string },
+    ): ColumnDef<T> {
+        const base = customBase<T>(id, { label: options.label });
+
+        return {
+            ...base,
+            meta: { ...base.meta, kind: 'select' },
+            cell: ({ row }) => options.cell(row.original),
+        } as ColumnDef<T>;
+    },
+
     custom<T>(
         id: string,
         options: ColumnBaseOptions & {

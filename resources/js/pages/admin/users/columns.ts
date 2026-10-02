@@ -44,6 +44,12 @@ export function userColumns() {
                     ? row.email
                     : `${row.email} · ${trans('unverified')}`,
         }),
+        col.text<UserRow>('email', {
+            label: trans('Email'),
+            muted: true,
+            sortable: true,
+            priority: 'low',
+        }),
         col.badge<UserRow>('state', {
             label: trans('State'),
             variant: (row) =>

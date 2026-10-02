@@ -52,7 +52,7 @@ export function registrationColumns(options: {
     onReduce: (row: RegistrationRow) => void;
 }) {
     return [
-        col.custom<RegistrationRow>('select', {
+        col.select<RegistrationRow>('select', {
             label: '',
             cell: (row) =>
                 row.approvable

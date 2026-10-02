@@ -130,6 +130,12 @@ const columns = computed(() => [
         sortable: true,
         sub: (row) => row.slug,
     }),
+    col.text<EventRow>('slug', {
+        label: trans('Slug'),
+        muted: true,
+        sortable: true,
+        priority: 'low',
+    }),
     col.badge<EventRow>('state', {
         label: trans('State'),
         sortable: true,

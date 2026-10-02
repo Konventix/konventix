@@ -157,7 +157,11 @@ function ariaSort(
 
 <template>
     <div class="flex flex-col">
-        <Table :sticky-first="columns[0]?.meta?.kind === 'primary'">
+        <Table
+            :sticky-first="
+                ['primary', 'select'].includes(columns[0]?.meta?.kind ?? '')
+            "
+        >
             <TableHeader>
                 <tr
                     v-for="headerGroup in table.getHeaderGroups()"

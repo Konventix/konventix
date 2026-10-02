@@ -20,6 +20,12 @@ export function pageColumns() {
             sortable: true,
             sub: (row) => row.slug,
         }),
+        col.text<PageRow>('slug', {
+            label: trans('Slug'),
+            muted: true,
+            sortable: true,
+            priority: 'low',
+        }),
         col.text<PageRow>('brandName', {
             label: trans('Brand'),
             muted: true,
