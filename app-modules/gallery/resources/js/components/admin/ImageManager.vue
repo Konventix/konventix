@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { ArrowLeft, ArrowRight, GripVertical } from '@lucide/vue';
+import { trans, transChoice } from 'laravel-vue-i18n';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    watch,
+} from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,10 +26,20 @@ import {
     store as storeImage,
     update as updateImage,
 } from '@/routes/admin/galleries/images';
-import { moveOne, moveSelection } from '../../lib/reorder';
+import {
+    insertionIndex,
+    moveOne,
+    moveSelection,
+    positionOf,
+} from '../../lib/reorder';
 import { uploadFile } from '../../lib/uploadFile';
 import type { UploadItem } from '../../lib/uploadQueue';
-import { enqueue, nextToStart, retried } from '../../lib/uploadQueue';
+import {
+    enqueue,
+    nextToStart,
+    retried,
+    summarize,
+} from '../../lib/uploadQueue';
 import UploadDropZone from './UploadDropZone.vue';
 
 /**
@@ -49,10 +67,29 @@ watch(
     () => props.images,
     (next) => {
         rows.value = next.map((image) => ({ ...image }));
+        remember(rows.value);
     },
 );
 
 const ids = computed(() => rows.value.map((row) => row.id));
+
+/** The polite status line (WCAG 4.1.3): upload outcomes and keyboard moves. */
+const announcement = ref('');
+
+/** Caption and alt text as last saved, so a blur without a change sends nothing. */
+const saved = new Map<string, { caption: string; altText: string }>();
+const rowErrors = reactive<Record<string, string | undefined>>({});
+
+function remember(list: Row[]): void {
+    for (const row of list) {
+        saved.set(row.id, {
+            caption: row.caption ?? '',
+            altText: row.altText ?? '',
+        });
+    }
+}
+
+remember(rows.value);
 
 /* Uploads */
 
@@ -89,14 +126,35 @@ function pump(): void {
 
                 if (!rows.value.some((row) => row.id === answer.data.id)) {
                     rows.value = [...rows.value, answer.data];
+                    remember([answer.data]);
                 }
             } else {
                 patchItem(key, { status: 'failed', error: answer.message });
             }
 
             pump();
+            announceUploads();
         });
     }
+}
+
+function announceUploads(): void {
+    const { active, done, failed } = summarize(items.value);
+
+    if (active > 0 || done + failed === 0) {
+        return;
+    }
+
+    announcement.value =
+        failed === 0
+            ? transChoice(
+                  '{1} :count image uploaded.|[2,*] :count images uploaded.',
+                  done,
+              )
+            : trans(':done uploaded, :failed failed.', {
+                  done: String(done),
+                  failed: String(failed),
+              });
 }
 
 function onFiles(list: File[]): void {
@@ -158,6 +216,8 @@ async function poll(): Promise<void> {
             known.thumbUrl = fresh.thumbUrl;
             known.capturedAt = fresh.capturedAt;
         }
+
+        remember(rows.value.filter((row) => !saved.has(row.id)));
     }
 }
 
@@ -278,32 +338,137 @@ function persistOrder(order: string[]): void {
 }
 
 function step(id: string, delta: -1 | 1): void {
-    persistOrder(moveOne(ids.value, id, delta));
+    const order = moveOne(ids.value, id, delta);
+
+    persistOrder(order);
+
+    const position = positionOf(order, id);
+
+    if (position !== null) {
+        announcement.value = trans(
+            'Image moved to position :position of :total.',
+            {
+                position: String(position),
+                total: String(order.length),
+            },
+        );
+    }
+
+    // The keyed tile moves in the DOM and the button that had focus may go
+    // with it; put focus back on the same direction, or the other at an end.
+    void nextTick(() => {
+        const own = `[data-step="${id}:${delta}"]:not(:disabled)`;
+        const other = `[data-step="${id}:${-delta}"]:not(:disabled)`;
+
+        const next =
+            document.querySelector<HTMLElement>(own) ??
+            document.querySelector<HTMLElement>(other);
+
+        next?.focus();
+    });
 }
 
 let dragging: Set<string> | null = null;
+const overIndex = ref<number | null>(null);
+const overEnd = ref(false);
+const isDragging = ref(false);
 
 function dragStart(event: DragEvent, id: string): void {
     dragging = selected.value.has(id) ? selected.value : new Set([id]);
+    isDragging.value = true;
     event.dataTransfer?.setData('text/plain', id);
+
+    const tile = (event.currentTarget as HTMLElement).closest('li');
+
+    if (tile !== null && event.dataTransfer) {
+        event.dataTransfer.setDragImage(tile, 16, 16);
+    }
 }
 
-function drop(index: number): void {
+function dragEnd(): void {
+    dragging = null;
+    isDragging.value = false;
+    overIndex.value = null;
+    overEnd.value = false;
+}
+
+function dropIndexFor(event: DragEvent, index: number): number {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+
+    return insertionIndex(index, event.clientX > rect.left + rect.width / 2);
+}
+
+function dragOverTile(event: DragEvent, index: number): void {
     if (dragging === null) {
         return;
     }
 
-    persistOrder(moveSelection(ids.value, dragging, index));
-    dragging = null;
+    event.preventDefault();
+    overEnd.value = false;
+    overIndex.value = dropIndexFor(event, index);
 }
+
+function dropOnTile(event: DragEvent, index: number): void {
+    if (dragging !== null) {
+        persistOrder(
+            moveSelection(ids.value, dragging, dropIndexFor(event, index)),
+        );
+    }
+
+    dragEnd();
+}
+
+function dropAtEnd(): void {
+    if (dragging !== null) {
+        persistOrder(moveSelection(ids.value, dragging, rows.value.length));
+    }
+
+    dragEnd();
+}
+
+/*
+ * A file dropped beside the drop zone would make the browser open it and
+ * leave this page, uploads and all. Only mounted code touches `window`.
+ */
+function swallow(event: DragEvent): void {
+    event.preventDefault();
+}
+
+onMounted(() => {
+    window.addEventListener('dragover', swallow);
+    window.addEventListener('drop', swallow);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('dragover', swallow);
+    window.removeEventListener('drop', swallow);
+});
 
 /* Captions */
 
 function save(row: Row): void {
+    const before = saved.get(row.id);
+    const now = { caption: row.caption ?? '', altText: row.altText ?? '' };
+
+    if (before?.caption === now.caption && before?.altText === now.altText) {
+        return;
+    }
+
     router.patch(
         updateImage({ gallery: props.galleryId, image: row.id }).url,
         { caption: row.caption, alt_text: row.altText },
-        { preserveScroll: true, preserveState: true, only: [] },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            only: [],
+            onSuccess: () => {
+                saved.set(row.id, now);
+                rowErrors[row.id] = undefined;
+            },
+            onError: (bag) => {
+                rowErrors[row.id] = bag.caption ?? bag.alt_text;
+            },
+        },
     );
 }
 
@@ -322,6 +487,7 @@ function progressPercent(item: UploadItem): number {
             <CardTitle>{{ $t('Images') }}</CardTitle>
         </CardHeader>
         <CardContent class="grid gap-6">
+            <p role="status" class="sr-only">{{ announcement }}</p>
             <UploadDropZone @files="onFiles" />
 
             <ul v-if="pendingUploads.length > 0" class="grid gap-2">
@@ -338,6 +504,9 @@ function progressPercent(item: UploadItem): number {
                                 type="button"
                                 size="sm"
                                 variant="outline"
+                                :aria-label="
+                                    $t('Retry :name', { name: item.name })
+                                "
                                 @click="retry(item.key)"
                             >
                                 {{ $t('Retry') }}
@@ -350,6 +519,9 @@ function progressPercent(item: UploadItem): number {
                                 type="button"
                                 size="sm"
                                 variant="outline"
+                                :aria-label="
+                                    $t('Dismiss :name', { name: item.name })
+                                "
                                 @click="dismiss(item.key)"
                             >
                                 {{ $t('Dismiss') }}
@@ -459,11 +631,17 @@ function progressPercent(item: UploadItem): number {
                         v-for="(row, index) in rows"
                         :key="row.id"
                         class="grid content-start gap-2 rounded-lg border border-border p-2"
-                        :class="{ 'border-primary': selected.has(row.id) }"
-                        draggable="true"
-                        @dragstart="dragStart($event, row.id)"
-                        @dragover.prevent
-                        @drop.prevent="drop(index)"
+                        :class="{
+                            'border-primary': selected.has(row.id),
+                            'border-l-4 border-l-primary':
+                                overIndex === index && isDragging,
+                            'border-r-4 border-r-primary':
+                                overIndex === index + 1 &&
+                                index === rows.length - 1 &&
+                                isDragging,
+                        }"
+                        @dragover="dragOverTile($event, index)"
+                        @drop.prevent="dropOnTile($event, index)"
                     >
                         <div
                             class="relative aspect-square overflow-hidden rounded-md bg-surface-muted"
@@ -496,6 +674,15 @@ function progressPercent(item: UploadItem): number {
                             >
                                 {{ $t('Cover') }}
                             </Badge>
+                            <span
+                                class="absolute bottom-1 left-1 cursor-grab rounded bg-surface p-1 text-text-muted"
+                                draggable="true"
+                                aria-hidden="true"
+                                @dragstart="dragStart($event, row.id)"
+                                @dragend="dragEnd"
+                            >
+                                <GripVertical class="size-4" />
+                            </span>
                             <input
                                 type="checkbox"
                                 class="absolute top-1 right-1 size-5"
@@ -536,12 +723,14 @@ function progressPercent(item: UploadItem): number {
                             :placeholder="$t('Alt text')"
                             @blur="save(row)"
                         />
+                        <InputError :message="rowErrors[row.id]" />
                         <div class="flex justify-between">
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 :disabled="index === 0"
+                                :data-step="`${row.id}:-1`"
                                 :aria-label="
                                     $t('Move image :name earlier', {
                                         name: label(row, index),
@@ -556,6 +745,7 @@ function progressPercent(item: UploadItem): number {
                                 variant="outline"
                                 size="sm"
                                 :disabled="index === rows.length - 1"
+                                :data-step="`${row.id}:1`"
                                 :aria-label="
                                     $t('Move image :name later', {
                                         name: label(row, index),
@@ -568,6 +758,19 @@ function progressPercent(item: UploadItem): number {
                         </div>
                     </li>
                 </ul>
+                <div
+                    v-if="isDragging"
+                    class="rounded-md border-2 border-dashed border-border p-3 text-center text-sm text-text-muted"
+                    :class="{ 'border-primary': overEnd }"
+                    @dragover.prevent="
+                        overEnd = true;
+                        overIndex = null;
+                    "
+                    @dragleave="overEnd = false"
+                    @drop.prevent="dropAtEnd"
+                >
+                    {{ $t('Drop here to move to the end') }}
+                </div>
             </div>
             <p v-else class="text-sm text-text-muted">
                 {{ $t('No images yet — upload the first photos above.') }}

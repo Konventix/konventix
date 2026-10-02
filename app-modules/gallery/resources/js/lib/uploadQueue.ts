@@ -87,3 +87,20 @@ export function retried(items: UploadItem[], key: string): UploadItem[] {
             : item,
     );
 }
+
+/** Counts for the status line: what is still going, what finished, what did not. */
+export function summarize(items: UploadItem[]): {
+    active: number;
+    done: number;
+    failed: number;
+} {
+    return {
+        active: items.filter(
+            (item) => item.status === 'queued' || item.status === 'uploading',
+        ).length,
+        done: items.filter((item) => item.status === 'done').length,
+        failed: items.filter(
+            (item) => item.status === 'failed' || item.status === 'refused',
+        ).length,
+    };
+}

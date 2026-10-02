@@ -24,3 +24,15 @@ export function moveOne(ids: string[], id: string, delta: -1 | 1): string[] {
 
     return next;
 }
+
+/** Where a dragged block lands when dropped on tile `overIndex`: before it, or after it when dropped on its far half. */
+export function insertionIndex(overIndex: number, after: boolean): number {
+    return after ? overIndex + 1 : overIndex;
+}
+
+/** One-based position of `id` in `ids`, or null when it is not there. */
+export function positionOf(ids: string[], id: string): number | null {
+    const index = ids.indexOf(id);
+
+    return index < 0 ? null : index + 1;
+}

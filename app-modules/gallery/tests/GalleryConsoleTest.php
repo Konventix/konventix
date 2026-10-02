@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
     Storage::fake('media');
@@ -114,4 +116,42 @@ it('renders the edit page with the gallery\'s images in grid order and offers mo
 
     $this->actingAs($moderator)->get("{$this->admin}/galleries/{$gallery->id}/edit")
         ->assertInertia(fn ($page) => $page->where('canModerate', true));
+});
+
+it('answers 404 when the brand has the Gallery module off', function (): void {
+    $gallery = Gallery::factory()->create();
+    Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('gallery'));
+
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$gallery->id}/edit")->assertNotFound();
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries")->assertNotFound();
+});
+
+it('treats an image of another gallery as unknown on update, remove and reorder', function (): void {
+    $gallery = Gallery::factory()->create();
+    $other = Gallery::factory()->create();
+    $own = galleryReadyImage($gallery);
+    $foreign = galleryReadyImage($other);
+
+    $this->actingAs($this->editor)->patch("{$this->admin}/galleries/{$gallery->id}/images/{$foreign->id}", ['caption' => 'Hijacked'])->assertNotFound();
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$gallery->id}/images/remove", ['ids' => [$foreign->id]])->assertRedirect();
+    $this->actingAs($this->editor)->put("{$this->admin}/galleries/{$gallery->id}/images/order", ['ids' => [$foreign->id, $own->id]])->assertSessionHasErrors('ids');
+
+    expect($foreign->refresh()->caption)->toBeNull()
+        ->and(GalleryImage::withoutBrandScope()->whereKey($foreign->id)->exists())->toBeTrue();
+});
+
+it('refuses to move images into a gallery of another brand', function (): void {
+    $from = Gallery::factory()->create();
+    $image = galleryReadyImage($from);
+
+    $otherBrand = Brand::factory()->create(['operator_id' => $this->operator->getKey()]);
+    $this->activateModule('gallery', $otherBrand);
+    $this->withBrand($otherBrand);
+    $to = Gallery::factory()->create();
+    $this->withBrand($this->brand);
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$from->id}/images/move", ['ids' => [$image->id], 'target' => $to->id])
+        ->assertSessionHasErrors('target');
+
+    expect($image->refresh()->gallery_id)->toBe($from->id);
 });

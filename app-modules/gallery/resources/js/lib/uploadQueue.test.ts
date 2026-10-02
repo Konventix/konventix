@@ -6,6 +6,7 @@ import {
     nextToStart,
     precheck,
     retried,
+    summarize,
 } from './uploadQueue';
 
 const jpeg = (name = 'a.jpg', size = 1000) => ({
@@ -78,5 +79,18 @@ describe('queue', () => {
             error: null,
             progress: 0,
         });
+    });
+});
+
+describe('summarize', () => {
+    it('counts active, done and failed or refused items', () => {
+        const base = enqueue([], [jpeg('1'), jpeg('2'), jpeg('3')], () => 'x');
+        const items: UploadItem[] = [
+            { ...base[0], status: 'done' },
+            { ...base[1], status: 'failed' },
+            { ...base[2], status: 'uploading' },
+        ];
+
+        expect(summarize(items)).toEqual({ active: 1, done: 1, failed: 1 });
     });
 });

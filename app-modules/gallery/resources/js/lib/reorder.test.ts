@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveOne, moveSelection } from './reorder';
+import { insertionIndex, moveOne, moveSelection, positionOf } from './reorder';
 
 describe('reorder', () => {
     it('moves a selection as a block to the target index, keeping its order', () => {
@@ -15,5 +15,15 @@ describe('reorder', () => {
         expect(moveOne(['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c']);
         expect(moveOne(['a', 'b', 'c'], 'a', -1)).toEqual(['a', 'b', 'c']);
         expect(moveOne(['a', 'b', 'c'], 'c', 1)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('drops before the tile on its near half and after it on its far half', () => {
+        expect(insertionIndex(2, false)).toBe(2);
+        expect(insertionIndex(2, true)).toBe(3);
+    });
+
+    it('reports one-based positions', () => {
+        expect(positionOf(['a', 'b', 'c'], 'c')).toBe(3);
+        expect(positionOf(['a'], 'x')).toBeNull();
     });
 });
