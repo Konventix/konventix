@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h } from 'vue';
+import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import type {
     DataTableFilterDef,
@@ -96,60 +95,35 @@ const pagination = computed(() => ({
 }));
 
 const columns: ColumnDef<DisciplineRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editDiscipline(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.original.name,
-            ),
-    },
-    {
-        id: 'kind',
-        header: trans('Kind'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                },
-                disciplineKindLabel(row.original.kind),
-            ),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.brandName),
-    },
-    {
-        accessorKey: 'team_size',
-        header: trans('Team size'),
-        enableSorting: true,
-        cell: ({ row }) => String(row.original.teamSize),
-    },
-    {
-        id: 'minutes',
-        header: trans('Ø match minutes'),
-        cell: ({ row }) => String(row.original.avgMatchMinutes),
-    },
-    {
-        id: 'draws',
-        header: trans('Draws'),
-        cell: ({ row }) =>
-            row.original.allowDraws ? trans('Yes') : trans('No'),
-    },
-    {
-        id: 'competitions',
-        header: trans('Competitions'),
-        cell: ({ row }) => String(row.original.competitions),
-    },
+    col.primary<DisciplineRow>('name', {
+        label: trans('Name'),
+        href: (row) => editDiscipline(row.id),
+        sortable: true,
+    }),
+    col.badge<DisciplineRow>('kind', {
+        label: trans('Kind'),
+        variant: () => 'outline',
+        text: (row) => disciplineKindLabel(row.kind),
+    }),
+    col.text<DisciplineRow>('brandName', {
+        label: trans('Brand'),
+        muted: true,
+    }),
+    col.number<DisciplineRow>('teamSize', {
+        label: trans('Team size'),
+        sortable: true,
+        sortKey: 'team_size',
+    }),
+    col.number<DisciplineRow>('avgMatchMinutes', {
+        label: trans('Ø match minutes'),
+    }),
+    col.text<DisciplineRow>('allowDraws', {
+        label: trans('Draws'),
+        text: (row) => (row.allowDraws ? trans('Yes') : trans('No')),
+    }),
+    col.number<DisciplineRow>('competitions', {
+        label: trans('Competitions'),
+    }),
 ];
 </script>
 
@@ -190,11 +164,12 @@ const columns: ColumnDef<DisciplineRow>[] = [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('disciplines')"
-            :empty-message="
-                $t(
+            :empty="{
+                message: $t(
                     'No disciplines yet — create one per thing people compete at.',
-                )
-            "
+                ),
+            }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
