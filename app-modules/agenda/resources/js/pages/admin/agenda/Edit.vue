@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     formatDateTime,
@@ -156,21 +157,25 @@ function move<T extends { position: number }>(
     });
 }
 
+const ask = useConfirm();
+
 /**
  * Deleting a track leaves its items untracked and deleting a place leaves
  * them placeless — the Actions' `nullOnDelete`, not a cascade — so this
  * asks first rather than quietly reorganising somebody's published grid.
  */
-function removeTrack(index: number): void {
+async function removeTrack(index: number): Promise<void> {
     const track = form.tracks[index];
 
     if (
         track?.id !== null &&
-        !window.confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Remove this track? Items on it stay, but lose their column.',
             ),
-        )
+            confirmLabel: trans('Remove'),
+            destructive: true,
+        }))
     ) {
         return;
     }
@@ -181,14 +186,18 @@ function removeTrack(index: number): void {
     });
 }
 
-function removeLocation(index: number): void {
+async function removeLocation(index: number): Promise<void> {
     const location = form.locations[index];
 
     if (
         location?.id !== null &&
-        !window.confirm(
-            trans('Remove this location? Items there keep their note only.'),
-        )
+        !(await ask({
+            title: trans(
+                'Remove this location? Items there keep their note only.',
+            ),
+            confirmLabel: trans('Remove'),
+            destructive: true,
+        }))
     ) {
         return;
     }
@@ -312,14 +321,16 @@ function cancelItem(item: ItemRow): void {
     );
 }
 
-function destroyItem(item: ItemRow): void {
+async function destroyItem(item: ItemRow): Promise<void> {
     if (
         item.id === null ||
-        !window.confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Delete this item? Call it off instead if anyone has seen it.',
             ),
-        )
+            confirmLabel: trans('Delete'),
+            destructive: true,
+        }))
     ) {
         return;
     }
