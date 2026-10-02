@@ -7,8 +7,8 @@ namespace Konventix\Compliance\Metrics;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
-use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Platform\Models\Brand;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -73,7 +73,9 @@ final class ComplianceGauges implements Collector
      */
     private function requiredContractVersionIds(string $brandId): array
     {
-        $policyIds = Policy::resolvedFor($brandId)->modelKeys();
+        // The gate's own policy set (#380): a text bound to an act is the
+        // act's to ask, so it cannot leave a subject outstanding here.
+        $policyIds = app(OutstandingConsents::class)->unboundPolicyIds($brandId);
 
         if ($policyIds === []) {
             return [];

@@ -200,6 +200,26 @@ from `/api/entrance/signing-keys` on their next sync, and a door that has
 not synced yet still verifies the codes it is shown, because the key that
 signed them is retired rather than gone.
 
+### Rotating APP_KEY: pin the admission pepper first
+
+Every ticket's nonce hash is an HMAC over a pepper. Unless
+`ADMISSION_TOKEN_PEPPER` is set, that pepper is derived from `APP_KEY`, so
+rotating `APP_KEY` (moving the old key into `APP_PREVIOUS_KEYS`) changes it
+and every ticket already issued reads as superseded at the door. The pepper
+must therefore be held separately from `APP_KEY`, and pinned to the value
+currently in force before the rotation, so no hash changes:
+
+```bash
+kubectl -n <namespace> exec deploy/<web-deployment> -- php artisan tinker --execute 'echo config("admission.token_pepper");'
+```
+
+Store that output as `ADMISSION_TOKEN_PEPPER` in the app secret (OpenBao
+`kv` mount, path `rke2/prod/workloads/<namespace>/app`), roll the pods, and
+only then rotate `APP_KEY`. Pinning the current derived value is safe at any
+time; it changes nothing. The `AdmissionTokenPepperCheck` health check
+reports a warning while the pepper is still derived from `APP_KEY`, and goes
+green once the variable is set.
+
 ### A superseded-nonce refusal at the door
 
 `CheckInRejectionReason::NonceSuperseded` means the presented code is real
@@ -1611,6 +1631,16 @@ errors, the ingress log for `api/commerce/webhooks/<provider>` with a
 non-2xx status, and that the webhook URL and signing secret in the
 settlement console are current. `commerce:reconcile-payments --pending`
 settles what the provider knows about meanwhile.
+
+A Stripe delivery that fails verification answers 400 and, since #268, writes
+one `Stripe webhook rejected; the delivery did not verify.` warning and
+increments `stripe_webhook_rejected_total{reason}`. Read the reason:
+`secret_missing` means no signing secret is configured (console or
+environment), `signature_mismatch` a secret that does not match the
+endpoint's (rotated or copied from another endpoint), `payload_invalid` a
+body that is not a parseable event. The warning carries `ip`,
+`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
+the body or signature. There is no alert rule on it; it is for diagnosis.
 
 If the Orders list shows nothing pending for the brand the metric names,
 compare `konventix_payments_pending` on `/metrics` with

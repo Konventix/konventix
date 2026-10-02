@@ -35,6 +35,7 @@ final class CommerceMetrics
             new MetricDefinition('waiting_room_admissions_total', MetricKind::Counter, 'Tickets admitted from the waiting room.', ['brand']),
             new MetricDefinition('waiting_room_tickets_refused_total', MetricKind::Counter, 'New waiting-room tickets refused, by the cap that refused them: client (one browser) or ip (the network ceiling).', ['brand', 'cap']),
             new MetricDefinition('payment_webhooks_total', MetricKind::Counter, 'PSP webhooks by provider and outcome: accepted (2xx), rejected (4xx), error (5xx), throttled (refused by the rate limit before any handler ran).', ['provider', 'outcome']),
+            new MetricDefinition('stripe_webhook_rejected_total', MetricKind::Counter, 'Stripe webhook deliveries refused with 400, by reason: secret_missing, signature_mismatch, payload_invalid.', ['reason']),
             new MetricDefinition('payment_webhook_duration_seconds', MetricKind::Histogram, 'Time to answer a PSP webhook.', ['provider'], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
             new MetricDefinition('payments_pending', MetricKind::Gauge, 'Orders still awaiting payment.', ['brand']),
             new MetricDefinition('deferred_orders_open', MetricKind::Gauge, 'Orders waiting for a bank transfer or a payment at the entrance (ADR-0071).', ['brand', 'provider']),

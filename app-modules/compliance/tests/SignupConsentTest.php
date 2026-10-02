@@ -6,14 +6,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Actions\GrantConsent;
+use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Legal\PolicySignupLegalTexts;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Support\OutstandingConsents;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\SignupLegalTextData;
 use Konventix\Platform\Legal\SignupLegalTexts;
+use Konventix\Platform\Models\Brand;
 
 /*
  * #350 option A: signup agrees to the brand's required policy versions.
@@ -142,4 +147,55 @@ it('does not announce a consent whose surrounding transaction rolls back', funct
 
 it('binds Compliance\'s answer over Platform\'s empty default', function (): void {
     expect(app(SignupLegalTexts::class))->toBeInstanceOf(PolicySignupLegalTexts::class);
+});
+
+/*
+ * #380: a bound text is for the act it binds to (ADR-0066, D-CPL-03). Signup
+ * and the login gate carry a brand-only context, which a bound policy can
+ * never match, so those gates must not demand it.
+ */
+it('does not ask for a provider-bound text at signup, but keeps asking for an unbound one', function (): void {
+    $this->withBrand();
+    $unbound = signupConsentRequiredText('privacy');
+    $bound = signupConsentRequiredText('stripe-addendum');
+    PolicyBinding::factory()->for($bound->policy, 'policy')->toSettlementProvider('stripe')->create();
+
+    $ids = app(OutstandingConsents::class)->requiredForSignup()->pluck('id')->all();
+
+    expect($ids)->toBe([$unbound->id]);
+});
+
+it('leaves a bound text out of the login and route gates, and an unbound one in', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $bound = signupConsentRequiredText('terms', ['lawful_basis' => LawfulBasis::Contract]);
+    PolicyBinding::factory()->for($bound->policy, 'policy')->toSettlementProvider('stripe')->create();
+
+    $outstanding = app(OutstandingConsents::class);
+
+    expect($outstanding->subjectHasOutstanding($user->getKey()))->toBeFalse()
+        ->and($outstanding->subjectHasOutstandingContract($user->getKey()))->toBeFalse()
+        ->and($outstanding->forSubject($user->getKey()))->toHaveCount(0);
+
+    // No special case for `terms`: unbound, it is asked at signup again.
+    $bound->policy->bindings()->delete();
+
+    expect($outstanding->subjectHasOutstanding($user->getKey()))->toBeTrue()
+        ->and($outstanding->subjectHasOutstandingContract($user->getKey()))->toBeTrue()
+        ->and($outstanding->requiredForSignup()->pluck('id')->all())->toBe([$bound->id]);
+});
+
+it('excludes an operator-wide bound text, but counts a text bound only for another brand as unbound', function (): void {
+    $otherBrand = Brand::factory()->create();
+    $this->withBrand();
+
+    $operatorBound = signupConsentOperatorText('house-rules');
+    PolicyBinding::factory()->state(['policy_id' => $operatorBound->policy_id])->operatorWide()->toEvent((string) Str::ulid())->create();
+
+    $elsewhereBound = signupConsentOperatorText('privacy');
+    PolicyBinding::factory()->state(['policy_id' => $elsewhereBound->policy_id])->toEvent((string) Str::ulid())->create([
+        'brand_id' => $otherBrand->getKey(),
+    ]);
+
+    expect(app(OutstandingConsents::class)->requiredForSignup()->pluck('id')->all())->toBe([$elsewhereBound->id]);
 });

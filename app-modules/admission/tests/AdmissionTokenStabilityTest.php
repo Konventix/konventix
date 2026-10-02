@@ -7,8 +7,10 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
+use Konventix\Admission\Actions\VerifyAdmissionToken;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
+use Konventix\Admission\Health\AdmissionTokenPepperCheck;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDeltaEntry;
@@ -219,4 +221,36 @@ it('increments admission_tokens_superseded_total when a scan is refused for a su
     $rendered = (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
 
     expect($rendered)->toContain('konventix_admission_tokens_superseded_total{brand="'.$brand->slug.'"} 1');
+});
+
+it('keeps a token valid across an APP_KEY change when the pepper is pinned', function (): void {
+    config(['admission.token_pepper' => 'pinned-pepper', 'admission.token_pepper_from_app_key' => false]);
+
+    $brand = $this->withBrand();
+    app(RotateEntranceSigningKey::class)->handle($brand->id);
+
+    $admission = Admission::factory()->create();
+    $issuer = app(IssueAdmissionToken::class);
+    $token = $issuer->current($admission);
+    $admission->refresh();
+
+    config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+
+    $verified = app(VerifyAdmissionToken::class)->handle($token, $brand->id);
+
+    expect($verified['payload'])->not->toBeNull()
+        ->and($admission->token_nonce_hash)->not->toBeNull()
+        ->and(app(VerifyAdmissionToken::class)->isSuperseded($verified['payload'], $admission))->toBeFalse();
+
+    config(['admission.token_pepper' => 'another-pepper']);
+
+    expect(app(VerifyAdmissionToken::class)->isSuperseded($verified['payload'], $admission))->toBeTrue();
+});
+
+it('warns from the pepper health check while the pepper is derived from APP_KEY and is ok once pinned', function (): void {
+    config(['admission.token_pepper_from_app_key' => true]);
+    expect((string) app(AdmissionTokenPepperCheck::class)->run()->status)->toBe('warning');
+
+    config(['admission.token_pepper_from_app_key' => false]);
+    expect((string) app(AdmissionTokenPepperCheck::class)->run()->status)->toBe('ok');
 });

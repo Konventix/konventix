@@ -88,21 +88,35 @@ final class PolicyResolver
      */
     public function outstandingContractFor(string $subjectId, BindingContext $context): ?string
     {
+        return $this->outstandingContractTextsFor($subjectId, $context) === []
+            ? null
+            : route('policies.required', absolute: false);
+    }
+
+    /**
+     * The contract texts behind `outstandingContractFor()` themselves — what
+     * the interstitial lists and what its store action may record when the
+     * `require-contract-consent` gate was raised with an act's context
+     * (GitLab #380). Unbound texts come back too, since they match every
+     * context; the callers merge them with `OutstandingConsents::forSubject()`
+     * by version id.
+     *
+     * @return list<ResolvedLegalText>
+     */
+    public function outstandingContractTextsFor(string $subjectId, BindingContext $context): array
+    {
         $texts = $this->resolve($context, contractOnly: true);
 
         if ($texts === []) {
-            return null;
+            return [];
         }
 
         $consented = app(OutstandingConsents::class)->consentedVersionIdsFor($subjectId);
 
-        foreach ($texts as $text) {
-            if (! in_array($text->versionId, $consented, true)) {
-                return route('policies.required', absolute: false);
-            }
-        }
-
-        return null;
+        return array_values(array_filter(
+            $texts,
+            fn (ResolvedLegalText $text): bool => ! in_array($text->versionId, $consented, true),
+        ));
     }
 
     /**

@@ -12,6 +12,11 @@ use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Compliance\Enums\LawfulBasis;
+use Konventix\Compliance\Models\Consent;
+use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Identity\Models\User;
 
 /**
@@ -299,4 +304,82 @@ it('sends a successful claim to the ticket page', function (): void {
         ->assertRedirect('/my/tickets/'.$admission->id);
 
     expect($admission->fresh()->holder_user_id)->toBe($claimant->id);
+});
+
+/**
+ * A published contract text bound to one event (#380): signup and login no
+ * longer ask it, so the claim's `require-contract-consent` gate is the only
+ * place a ticket for that event can be accepted under it.
+ */
+function claimGateEventTerms(string $eventId): PolicyVersion
+{
+    $policy = Policy::factory()->create(['slug' => 'event-terms-'.Str::lower(Str::random(6)), 'name' => 'Event terms']);
+    PolicyBinding::factory()->for($policy, 'policy')->toEvent($eventId)->create();
+
+    return PolicyVersion::factory()->for($policy)->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => LawfulBasis::Contract,
+    ]);
+}
+
+it('asks a contract text bound to the claimed event before the ticket is accepted', function (): void {
+    $this->withBrand();
+    $admission = claimTestPlaceholder();
+    $version = claimGateEventTerms($admission->event_id);
+    $issuer = app(IssueAdmissionClaimLink::class);
+    $url = $issuer->urlFor($issuer->handle($admission));
+    $claimant = User::factory()->create();
+
+    $this->actingAs($claimant)
+        ->get($url)
+        ->assertRedirect(route('policies.required', absolute: false))
+        ->assertSessionHas('url.intended', $url);
+
+    // The interstitial lists the act's bound text, which the brand-wide
+    // list alone would not.
+    $this->actingAs($claimant)
+        ->get('/policies-required')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('policies/Required')
+            ->where('actLabel', 'accepting your ticket')
+            ->has('versions', 1)
+            ->where('versions.0.id', $version->id));
+
+    $this->actingAs($claimant)
+        ->post('/consents', ['versionIds' => [$version->id]])
+        ->assertRedirect($url);
+
+    $consent = Consent::query()->where('subject_id', $claimant->id)->sole();
+
+    expect($consent->policy_version_id)->toBe($version->id)
+        ->and($consent->policy_binding_id)->not->toBeNull()
+        ->and($consent->binding_context['event_id'])->toBe($admission->event_id);
+
+    // And the claim page now lets them through.
+    $this->actingAs($claimant)->get($url)->assertOk();
+});
+
+it('does not ask a contract text bound to a different event on a claim', function (): void {
+    $this->withBrand();
+    $admission = claimTestPlaceholder();
+    claimGateEventTerms((string) Str::ulid());
+    $issuer = app(IssueAdmissionClaimLink::class);
+    $url = $issuer->urlFor($issuer->handle($admission));
+
+    $this->actingAs(User::factory()->create())->get($url)->assertOk();
+});
+
+it('answers a dead claim link with its 410 even when the event has a bound text', function (): void {
+    $this->withBrand();
+    $admission = claimTestPlaceholder();
+    claimGateEventTerms($admission->event_id);
+    $issuer = app(IssueAdmissionClaimLink::class);
+    $link = $issuer->handle($admission);
+    $url = $issuer->urlFor($link);
+    $link->forceFill(['revoked_at' => now()])->save();
+
+    // No bag for a link that leads nowhere: the gate asks what it always
+    // asked (nothing unbound here), and the controller says the link is dead.
+    $this->actingAs(User::factory()->create())->get($url)->assertStatus(410);
 });

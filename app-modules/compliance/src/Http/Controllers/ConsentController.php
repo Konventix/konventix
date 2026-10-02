@@ -9,12 +9,14 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Actions\WithdrawConsent;
+use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -30,11 +32,13 @@ use Konventix\Platform\Brands\BrandContext;
  * agreed to. Accepting a draft or a superseded text would produce a consent
  * record pointing at something nobody is bound by — worse than no record,
  * because it looks like one; accepting another brand's own text would do
- * the same with wording this brand never served.
+ * the same with wording this brand never served. A text bound to an act is
+ * accepted only for the act the contract gate parked in the session
+ * (GitLab #380, see `store()`).
  */
 final class ConsentController
 {
-    public function store(Request $request, GrantConsent $grantConsent): RedirectResponse
+    public function store(Request $request, GrantConsent $grantConsent, OutstandingConsents $outstanding, PolicyResolver $resolver): RedirectResponse
     {
         $validated = $request->validate([
             'versionIds' => ['required', 'array', 'min:1'],
@@ -69,14 +73,43 @@ final class ConsentController
             ->where('effective_at', '<=', now())
             ->get();
 
-        foreach ($versions as $version) {
-            $grantConsent($subjectId, $version, $context);
+        // GitLab #380: a *bound* text is agreed to here only as part of the
+        // act the gate parked in the session, and only while that act still
+        // owes it — the same set `policies.required` listed. Any other bound
+        // version is dropped like a draft: a form cannot name its way into a
+        // consent row for an event, a type or a provider it was never asked
+        // about. Unbound texts keep their old rule. The act's rows carry the
+        // binding that made the text apply and the context it resolved on,
+        // as the checkout's and the registration form's rows do (D-CPL-09).
+        $unbound = $brandId === null ? [] : $outstanding->unboundPolicyIds($brandId);
+        $act = EnsureContractConsent::parkedContext($request);
+        $actTexts = [];
+
+        if ($act !== null) {
+            foreach ($resolver->outstandingContractTextsFor($subjectId, $act) as $text) {
+                $actTexts[$text->versionId] = $text;
+            }
         }
 
-        // The act the gate was raised on is answered; its label has no
-        // business heading an interstitial somebody reaches later for an
-        // unrelated reason (ADR-0066 D-CPL-15).
-        $request->session()->forget(EnsureContractConsent::ACT_SESSION_KEY);
+        foreach ($versions as $version) {
+            if (in_array((string) $version->policy_id, $unbound, true)) {
+                $grantConsent($subjectId, $version, $context);
+
+                continue;
+            }
+
+            $text = $actTexts[(string) $version->getKey()] ?? null;
+
+            if ($text !== null && $act !== null) {
+                $grantConsent($subjectId, $version, $context, null, $text->bindingIds[0] ?? null, $act->toArray());
+            }
+        }
+
+        // The act the gate was raised on is answered; its label and its
+        // context have no business heading or widening an interstitial
+        // somebody reaches later for an unrelated reason (ADR-0066 D-CPL-15,
+        // GitLab #380).
+        $request->session()->forget([EnsureContractConsent::ACT_SESSION_KEY, EnsureContractConsent::CONTEXT_SESSION_KEY]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Thank you — your agreement is recorded.')]);
 

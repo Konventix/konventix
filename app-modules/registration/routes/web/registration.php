@@ -20,6 +20,7 @@ use Konventix\Registration\Http\Controllers\AttendeesController;
 use Konventix\Registration\Http\Controllers\MyRegistrationsController;
 use Konventix\Registration\Http\Controllers\RegistrationController;
 use Konventix\Registration\Http\Controllers\WaitlistController;
+use Konventix\Registration\Http\Middleware\ProvideWaitlistClaimBindingContext;
 
 // Who is coming (ADR-0064 §7): public, addressed by the event's slug like
 // Event's own landing route, and resolved through this module's
@@ -79,7 +80,10 @@ Route::middleware(['auth'])->group(function (): void {
     // promised, so it is a contract-creating act and carries the narrow
     // gate (D-CPL-14). After `signed`: an expired offer answers with that
     // fact rather than with a consent screen it would fail behind anyway.
+    // `ProvideWaitlistClaimBindingContext` hands the gate the entry's event
+    // and registration type, so a contract text bound to either is asked
+    // here too — the claim shows no consent slot of its own (#380).
     Route::post('/waitlist/{entry}/claim', [WaitlistController::class, 'claim'])
-        ->middleware(['signed', 'require-contract-consent:claiming your waitlist offer'])
+        ->middleware(['signed', ProvideWaitlistClaimBindingContext::class, 'require-contract-consent:claiming your waitlist offer'])
         ->name('registration.waitlist.claim');
 });

@@ -39,4 +39,12 @@ return [
 
     'token_pepper' => env('ADMISSION_TOKEN_PEPPER') ?: hash_hmac('sha256', 'konventix.admission.token-nonce-pepper', (string) env('APP_KEY')),
 
+    /*
+    | True while the pepper above is the APP_KEY-derived fallback. Read by
+    | AdmissionTokenPepperCheck: with config cached, env() outside this file
+    | returns null, so the answer has to be computed here.
+    */
+
+    'token_pepper_from_app_key' => ! env('ADMISSION_TOKEN_PEPPER'),
+
 ];
