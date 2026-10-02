@@ -15,6 +15,8 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
 use Konventix\Support\Actions\PostSupportMessage;
@@ -65,6 +67,7 @@ use Konventix\Support\Queries\TriageHolders;
  * records them explicitly through `AuditRecorder`, after the Action, where
  * an audit write can never take part in a rollback (Round 6, D-BATCH).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SupportRequestAdminController
 {
     use HasDataTableQuery;
@@ -84,11 +87,11 @@ final class SupportRequestAdminController
      * `HasDataTableQuery::resolveSelectionFilter()` established, so the
      * cleared view survives the next sort instead of snapping back.
      *
-     * The brand filter deliberately does **not** default from the console
-     * selection the way Registration's does. A support inbox is read across
-     * brands — that is the whole reason the model is not brand-scoped — and
-     * a report filed on the console belongs to no brand at all, which a
-     * selection could not express.
+     * D-SEL-01: the brand filter defaults from the console selection, like
+     * every brand-bound list. The inbox is still readable across brands:
+     * `brand=all` clears the default, and the `console` option asks for the
+     * reports filed on the console itself, which belong to no brand and which
+     * a selection cannot express.
      */
     public function index(Request $request): Response
     {
@@ -101,15 +104,24 @@ final class SupportRequestAdminController
             $sort['direction'] = 'desc';
         }
 
-        $brands = app(ConsoleScope::class)->brands();
+        $scope = app(ConsoleScope::class);
+        $brands = $scope->brands();
+
+        // The console option asks for reports filed on no brand — a question
+        // only a reader of every brand can ask (a brand user's own console
+        // reports are folded into their brand's view instead).
+        $offersConsoleFilter = $scope->allBrandsAllowed();
+
+        $brandFilter = $this->resolveBrandFilter($request);
+        $knownBrands = [...($offersConsoleFilter ? [self::CONSOLE_FILTER] : []), ...array_map(strval(...), array_values($brands->pluck('id')->all()))];
 
         $filters = [
             'state' => $this->resolveStateFilter($request),
             ...$this->resolveFilters($request, [
                 'category' => SupportCategory::values(),
-                'brand' => [self::CONSOLE_FILTER, ...array_map(strval(...), array_values($brands->pluck('id')->all()))],
                 'known_issue' => ['yes', 'no'],
             ]),
+            'brand' => in_array($brandFilter, $knownBrands, true) ? $brandFilter : null,
         ];
 
         $requests = $this->filteredQuery($request, $filters)
@@ -131,6 +143,7 @@ final class SupportRequestAdminController
                 'id' => (string) $brand->getKey(),
                 'name' => $brand->name,
             ])->all(),
+            'offersConsoleFilter' => $offersConsoleFilter,
             'canTriage' => Gate::allows(Permission::TriageRequests->value),
         ]);
     }
@@ -369,7 +382,11 @@ final class SupportRequestAdminController
             )
             ->when(
                 $filters['brand'] !== null && $filters['brand'] !== self::CONSOLE_FILTER,
-                fn (Builder $query) => $query->where('filed_on_brand_id', $filters['brand']),
+                fn (Builder $query) => $query->where(fn (Builder $nested) => $nested
+                    ->where('filed_on_brand_id', $filters['brand'])
+                    // A brand user's own console report belongs to no brand
+                    // and would never match their brand otherwise.
+                    ->when(! app(ConsoleScope::class)->allBrandsAllowed(), fn (Builder $own) => $this->orOwnConsoleReport($own))),
             )
             ->when(
                 $filters['known_issue'] !== null,
@@ -436,7 +453,8 @@ final class SupportRequestAdminController
      * The reports this console reader may see (#163). `SupportRequest`
      * carries no `BelongsToBrand`, so the brand hatch never narrows it: an
      * operator user sees every report, the brandless console ones included;
-     * a brand user sees only the reports filed on the brands they hold.
+     * a brand user sees only the reports filed on the brands they hold, and
+     * the ones they filed themselves on the console.
      *
      * @return Builder<SupportRequest>
      */
@@ -446,8 +464,26 @@ final class SupportRequestAdminController
 
         return SupportRequest::query()->when(
             ! $scope->allBrandsAllowed(),
-            fn (Builder $query) => $query->whereIn('filed_on_brand_id', $scope->brandIds()),
+            fn (Builder $query) => $query->where(fn (Builder $nested) => $this->orOwnConsoleReport(
+                $nested->whereIn('filed_on_brand_id', $scope->brandIds()),
+            )),
         );
+    }
+
+    /**
+     * A brand user may also read a report they filed themselves on the
+     * operator console: it carries no brand, so the brand match misses it.
+     *
+     * @param  Builder<SupportRequest>  $query
+     * @return Builder<SupportRequest>
+     */
+    private function orOwnConsoleReport(Builder $query): Builder
+    {
+        $userId = request()->user()?->getAuthIdentifier();
+
+        return $userId === null
+            ? $query
+            : $query->orWhere(fn (Builder $own) => $own->whereNull('filed_on_brand_id')->where('user_id', (string) $userId));
     }
 
     /**

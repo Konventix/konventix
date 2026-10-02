@@ -20,6 +20,8 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Queries\CheckInLogQuery;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console, "Einlass" → Log (entrance PWA design §4.5): every
@@ -27,6 +29,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
  * then the operator scope (404). The `from` / `to` filters are wall-clock
  * times in the event's timezone.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class CheckInLogController
 {
     use HasDataTableQuery;

@@ -2461,6 +2461,7 @@ declare namespace Konventix {
             export type ThemeContrastPairData = {
                 text: string;
                 surface: string;
+                minimum: number;
             };
             export type ThemeContrastRuleData = {
                 minimumRatio: number;

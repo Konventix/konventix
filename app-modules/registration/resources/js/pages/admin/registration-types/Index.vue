@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h, ref, watch } from 'vue';
+import { computed, h, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -18,8 +19,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editType,
     index as typesIndex,
@@ -72,13 +79,45 @@ const props = defineProps<{
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: Record<string, string[]>;
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null; event: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => typesIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, true),
 );
+
+// D-SEL-01: brand and event default to the console selection. The event
+// options are the brand filter's events (all of them while it is cleared).
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: () =>
+            props.events.filter(
+                (event) =>
+                    props.filters.brand === null ||
+                    event.brandId === props.filters.brand,
+            ),
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -98,87 +137,48 @@ const pagination = computed(() => ({
     to: props.types.to,
 }));
 
-const columns: ColumnDef<TypeRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editType(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.original.name,
-            ),
-    },
-    {
-        id: 'offeredOn',
-        header: trans('Offered on'),
-        cell: ({ row }) =>
-            row.original.eventPageUrl === null
-                ? h(
-                      'span',
-                      { class: 'text-text-muted' },
-                      row.original.eventName,
-                  )
-                : h(
-                      'a',
-                      {
-                          href: row.original.eventPageUrl,
-                          target: '_blank',
-                          rel: 'noopener',
-                          class: 'text-text-muted hover:text-accent',
-                      },
-                      trans(':event event page', {
-                          event: row.original.eventName,
-                      }),
-                  ),
-    },
-    {
-        id: 'axes',
-        header: trans('Axes'),
-        cell: ({ row }) =>
+const columns = [
+    col.primary<TypeRow>('name', {
+        label: trans('Name'),
+        href: (row) => editType(row.id),
+        sortable: true,
+    }),
+    col.link<TypeRow>('eventName', {
+        label: trans('Offered on'),
+        sortable: true,
+        sortKey: 'event',
+        href: (row) => row.eventPageUrl,
+        external: true,
+        text: (row) =>
+            row.eventPageUrl === null
+                ? row.eventName
+                : trans(':event event page', { event: row.eventName }),
+    }),
+    col.custom<TypeRow>('axes', {
+        label: trans('Axes'),
+        cell: (row) =>
             h(
                 'div',
                 { class: 'flex flex-wrap gap-1' },
                 [
-                    visibilityLabel(row.original.visibility),
-                    approvalLabel(row.original.approval),
-                    settlementLabel(row.original.settlement),
-                    confirmationGateLabel(row.original.confirmationGate),
-                ].map((label) =>
-                    h(
-                        'span',
-                        {
-                            class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                        },
-                        label,
-                    ),
-                ),
+                    visibilityLabel(row.visibility),
+                    approvalLabel(row.approval),
+                    settlementLabel(row.settlement),
+                    confirmationGateLabel(row.confirmationGate),
+                ].map((label) => h(Badge, { variant: 'outline' }, () => label)),
             ),
-    },
-    {
-        accessorKey: 'settlement',
-        header: trans('Price'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.original.price === null
-                    ? '—'
-                    : trans(':amount net', { amount: row.original.price }),
-            ),
-    },
-    {
-        id: 'registrations',
-        header: trans('Registrations'),
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h('span', {}, String(row.original.registrations)),
-                row.original.registrations > 0
+    }),
+    col.number<TypeRow>('price', {
+        label: trans('Net price'),
+        format: 'money',
+    }),
+    col.custom<TypeRow>('registrations', {
+        label: trans('Registrations'),
+        align: 'right',
+        cell: (row) =>
+            h('div', { class: 'flex flex-col items-end' }, [
+                h('span', { class: 'tabular-nums' }, String(row.registrations)),
+                row.registrations > 0
                     ? h(
                           'span',
                           { class: 'text-xs text-warning' },
@@ -186,13 +186,13 @@ const columns: ColumnDef<TypeRow>[] = [
                       )
                     : null,
             ]),
-    },
+    }),
 ];
 
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     eventId: '',
     name: '',
     visibility: 'public',
@@ -228,6 +228,35 @@ const eventsForBrand = computed(() =>
     props.events.filter((event) => event.brandId === form.brand_id),
 );
 
+/**
+ * `?create=1&event=<id>` (the event desk's "New registration type") opens the
+ * create dialog with that event and its brand preselected. `create` leaves
+ * the URL afterwards so a reload does not open the dialog again.
+ */
+onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    if (params.get('create') !== '1') {
+        return;
+    }
+
+    const event = props.events.find((e) => e.id === params.get('event'));
+
+    if (event !== undefined) {
+        form.brand_id = event.brandId;
+        form.eventId = event.id;
+    }
+
+    open.value = true;
+    params.delete('create');
+    const query = params.toString();
+    window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + (query === '' ? '' : `?${query}`),
+    );
+});
+
 function submit(): void {
     form.post(storeType().url, {
         onSuccess: () => {
@@ -262,9 +291,13 @@ function submit(): void {
         <DataTableToolbar
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
+            :filters="selectionDefs"
+            :chips="chips"
             :search-placeholder="$t('Search types…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="open">
@@ -508,7 +541,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('types')"
-            :empty-message="$t('No registration types yet.')"
+            :empty="{ message: $t('No registration types yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

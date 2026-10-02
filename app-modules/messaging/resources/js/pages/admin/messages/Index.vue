@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
@@ -13,10 +13,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import {
-    index as messagesIndex,
-    show as showMessage,
-} from '@/routes/admin/messages';
+import { index as messagesIndex } from '@/routes/admin/messages';
 import { channelLabel, messageStatusLabel } from '../../../lib/labels';
 import { messageColumns } from './columns';
 import type { MessageRow } from './columns';
@@ -174,9 +171,8 @@ const pagination = computed(() => ({
             :pagination="pagination"
             :get-row-id="(row: MessageRow) => row.id"
             :items-label="$t('messages')"
-            :empty-message="$t('No messages found.')"
-            row-clickable
-            @row-click="(row: MessageRow) => router.visit(showMessage(row.id))"
+            :empty="{ message: $t('No messages found.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

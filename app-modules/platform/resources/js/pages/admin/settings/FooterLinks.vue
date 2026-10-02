@@ -30,6 +30,8 @@ type FooterColumn = Konventix.Platform.Data.FooterColumnData;
 type TypeOption = Konventix.Platform.Data.Blocks.BlockTypeOptionData;
 
 const props = defineProps<{
+    /** False for a brand user: the operator-wide footer is not theirs to save (#370). */
+    canEditOperatorWide: boolean;
     brands: { id: string; name: string }[];
     operatorLinks: FooterLink[];
     brand: { id: string; name: string } | null;
@@ -98,6 +100,7 @@ function switchBrand(value: unknown): void {
         </p>
 
         <FooterLinkListForm
+            v-if="props.canEditOperatorWide"
             :title="$t('Operator-wide')"
             :description="$t('Legal and policy links shown on every brand')"
             :links="props.operatorLinks"
@@ -126,6 +129,7 @@ function switchBrand(value: unknown): void {
         </p>
 
         <FooterColumnsForm
+            v-if="props.canEditOperatorWide"
             :title="$t('Operator-wide columns')"
             :description="
                 $t('Footer columns shown on every brand, built from blocks')

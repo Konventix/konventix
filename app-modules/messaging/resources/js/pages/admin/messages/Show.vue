@@ -7,6 +7,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDateTime } from '@/lib/datetime';
 import {
     index as messagesIndex,
@@ -40,17 +41,20 @@ function statusVariant(
 const noResend = ['queued', 'held', 'skipped'];
 const isSuppressed = computed(() => props.message.status === 'suppressed');
 
-function resend(): void {
+const ask = useConfirm();
+
+async function resend(): Promise<void> {
     if (isSuppressed.value) {
         return;
     }
 
     if (
-        !confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Resend this message? A fresh copy is queued and sent to the same recipient.',
             ),
-        )
+            confirmLabel: trans('Resend'),
+        }))
     ) {
         return;
     }

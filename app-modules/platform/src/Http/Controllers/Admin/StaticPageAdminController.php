@@ -34,6 +34,8 @@ use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: a brand's static pages, composed of registered block
@@ -41,6 +43,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * admin host, auth and platform.access-admin; per-operation capabilities are
  * checked here.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class StaticPageAdminController
 {
     use HasDataTableQuery;

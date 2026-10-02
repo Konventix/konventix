@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ExternalLink, MessageSquare, Plus } from '@lucide/vue';
+import { Head, useForm } from '@inertiajs/vue3';
+import { MessageSquare, Plus } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -31,7 +32,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import { formatDateTime } from '@/lib/datetime';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editEntry,
     index as contentIndex,
@@ -152,113 +153,64 @@ const pagination = computed(() => ({
     to: props.entries.to,
 }));
 
-const stateClasses: Record<Konventix.Content.Enums.PublicationState, string> = {
-    draft: 'bg-subtle text-text-muted',
-    scheduled: 'bg-accent/15 text-accent',
-    published: 'bg-success/15 text-success',
-    unpublished: 'bg-warning/15 text-warning',
-    archived: 'bg-subtle text-text-muted',
+const stateVariants: Record<
+    Konventix.Content.Enums.PublicationState,
+    BadgeVariants['variant']
+> = {
+    draft: 'outline',
+    scheduled: 'secondary',
+    published: 'default',
+    unpublished: 'destructive',
+    archived: 'outline',
 };
 
 const columns: ColumnDef<EntryRow>[] = [
-    {
-        accessorKey: 'title',
-        header: trans('Title'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    Link,
-                    {
-                        href: editEntry(row.original.id).url,
-                        class: 'font-medium hover:text-accent',
-                    },
-                    () => row.original.title,
-                ),
-                row.original.publicUrl
-                    ? h(
-                          'a',
-                          {
-                              href: row.original.publicUrl,
-                              target: '_blank',
-                              rel: 'noopener',
-                              class: 'inline-flex w-fit items-center gap-1 text-xs text-text-muted hover:text-accent',
-                              // The row already links to the editor, so this
-                              // one must not also trigger it.
-                              onClick: (event: MouseEvent) =>
-                                  event.stopPropagation(),
-                          },
-                          () => [
-                              row.original.slug,
-                              h(ExternalLink, { class: 'size-3' }),
-                          ],
-                      )
-                    : h(
-                          'span',
-                          { class: 'text-xs text-text-muted' },
-                          row.original.slug,
-                      ),
-            ]),
-    },
-    {
-        accessorKey: 'type',
-        header: trans('Type'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                contentTypeLabel(row.original.type),
-            ),
-    },
-    {
-        accessorKey: 'state',
-        header: trans('State'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${stateClasses[row.original.state] ?? 'bg-subtle text-text-muted'}`,
-                },
-                publicationStateLabel(row.original.state),
-            ),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.brandName),
-    },
-    {
-        id: 'author',
-        header: trans('Author'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.original.authorName ?? '—',
-            ),
-    },
-    {
-        accessorKey: 'published_at',
-        header: trans('Published'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                // The reader's own zone, through the shared helper — the
-                // server sends an instant with an offset (#208, #246).
-                formatDateTime(row.original.publishedAt) || '—',
-            ),
-    },
+    col.primary<EntryRow>('title', {
+        label: trans('Title'),
+        href: (entry) => editEntry(entry.id),
+        sortable: true,
+        sub: (entry) => entry.slug,
+    }),
+    // The slug line above cannot also be a link, so the reader-facing page
+    // (live entries only) gets its own cell.
+    col.link<EntryRow>('publicUrl', {
+        label: trans('Public page'),
+        href: (entry) => entry.publicUrl,
+        text: () => trans('View page'),
+        external: true,
+    }),
+    col.text<EntryRow>('type', {
+        label: trans('Type'),
+        sortable: true,
+        muted: true,
+        text: (entry) => contentTypeLabel(entry.type),
+    }),
+    col.badge<EntryRow>('state', {
+        label: trans('State'),
+        sortable: true,
+        variant: (entry) => stateVariants[entry.state] ?? 'outline',
+        text: (entry) => publicationStateLabel(entry.state),
+    }),
+    col.text<EntryRow>('brandName', {
+        label: trans('Brand'),
+        muted: true,
+    }),
+    col.text<EntryRow>('authorName', {
+        label: trans('Author'),
+        muted: true,
+        text: (entry) => entry.authorName ?? '—',
+    }),
+    col.date<EntryRow>('publishedAt', {
+        label: trans('Published'),
+        sortable: true,
+        sortKey: 'published_at',
+    }),
 ];
 
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     type: 'news',
     title: '',
     slug: '',
@@ -427,7 +379,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('entries')"
-            :empty-message="$t('No entries yet.')"
+            :empty="{ message: $t('No entries yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

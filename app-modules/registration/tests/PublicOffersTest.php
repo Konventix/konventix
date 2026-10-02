@@ -17,11 +17,13 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Enums\PriceDisplay;
+use Konventix\Registration\Enums\PublicOfferStatus;
 use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Enums\TaxClass;
 use Konventix\Registration\Listeners\ProjectEventSummary;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\PublicOffers;
 
 /**
  * The event landing page's call to action. Until this existed the public
@@ -748,4 +750,45 @@ it('drops offers off the shop when the event is made unlisted, and brings them b
 
     $this->get('/shop')
         ->assertInertia(fn (AssertableInertia $page) => expect(shopIndexOffers($page))->toHaveCount(1));
+});
+
+it('agrees with the public query about every type (#405)', function (): void {
+    $this->withBrand();
+
+    $event = Event::factory()->published()->create();
+    $eventId = (string) $event->getKey();
+
+    $make = fn (string $name) => RegistrationType::factory()->forEvent($eventId)->state(['name' => $name]);
+
+    $onSale = $make('On sale')->create();
+    $notYet = $make('Not yet')->salesWindow(start: Carbon::now()->addDay()->toDateTimeString())->create();
+    $ended = $make('Ended')->salesWindow(end: Carbon::now()->subDay()->toDateTimeString())->create();
+    $link = $make('Link')->visibility(RegistrationVisibility::Link)->create();
+    $invite = $make('Invite')->inviteOnly()->create();
+
+    expect($onSale->publicOfferStatus())->toBe(PublicOfferStatus::Offered)
+        ->and($notYet->publicOfferStatus())->toBe(PublicOfferStatus::NotYetOnSale)
+        ->and($ended->publicOfferStatus())->toBe(PublicOfferStatus::SaleEnded)
+        ->and($link->publicOfferStatus())->toBe(PublicOfferStatus::LinkOnly)
+        ->and($invite->publicOfferStatus())->toBe(PublicOfferStatus::InviteOnly);
+
+    $listed = PublicOffers::query()->where('event_id', $eventId)->pluck('id')->all();
+    $types = RegistrationType::withoutBrandScope()->where('event_id', $eventId)->get();
+
+    expect($types)->toHaveCount(5);
+
+    $offeredIds = [];
+
+    foreach ($types as $type) {
+        $visible = in_array($type->publicOfferStatus(), [PublicOfferStatus::Offered, PublicOfferStatus::NotYetOnSale], true);
+
+        if ($visible) {
+            $offeredIds[] = $type->id;
+        }
+
+        expect(in_array($type->id, $listed, true))->toBe($visible, $type->name);
+    }
+
+    expect($listed)->toHaveCount(2)
+        ->and($offeredIds)->toEqualCanonicalizing([$onSale->id, $notYet->id]);
 });

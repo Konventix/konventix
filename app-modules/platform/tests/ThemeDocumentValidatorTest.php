@@ -9,6 +9,7 @@ use Konventix\Platform\Data\ThemeShapeData;
 use Konventix\Platform\Data\ThemeShapeGroupData;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Theming\ThemeDocumentValidator;
+use Konventix\Platform\Theming\TokenCatalog;
 
 /**
  * D-THM-05: a theme is refused, not warned about, when a shape value leaves
@@ -77,5 +78,35 @@ it('refuses a family that could break out of the stylesheet even when a row carr
     expect(fn () => app(ThemeDocumentValidator::class)->validate(ThemeDocumentData::ofParts([], [], null, new ThemeFontsData(body: 'Bad"Font;}'))))
         ->toThrow(function (ValidationException $exception): void {
             expect(array_keys($exception->errors()))->toBe(['fonts.body']);
+        });
+});
+
+it('holds control boundaries to 3:1 and text to 4.5:1', function (): void {
+    $pairs = collect(TokenCatalog::contrastPairs());
+
+    expect($pairs->firstWhere('text', 'input'))->toMatchArray(['surface' => 'surface', 'minimum' => 3.0])
+        ->and($pairs->firstWhere('text', 'ring'))->toMatchArray(['surface' => 'surface', 'minimum' => 3.0])
+        ->and($pairs->firstWhere('text', 'danger'))->toMatchArray(['surface' => 'surface', 'minimum' => 4.5])
+        ->and($pairs->firstWhere('text', 'text'))->toMatchArray(['surface' => 'surface', 'minimum' => 4.5]);
+});
+
+it('refuses a light input border that disappears on the surface', function (): void {
+    $document = ThemeDocumentData::ofParts(['input' => 'hsl(0 0% 92%)'], [], ThemeShapeData::defaults(), null);
+
+    expect(fn () => app(ThemeDocumentValidator::class)->validate($document))
+        ->toThrow(function (ValidationException $exception): void {
+            expect(array_keys($exception->errors()))->toBe(['tokens']);
+        });
+});
+
+it('judges dark mode by the effective map: light tokens apply in dark too (#389)', function (): void {
+    // A light-only theme with a near-white surface: the compiled file paints it in
+    // dark mode as well, where the (not overridden) dark default text is
+    // near white, so the pair is unreadable and must be refused under darkTokens.
+    $document = ThemeDocumentData::ofParts(['surface' => 'hsl(0 0% 99%)'], [], ThemeShapeData::defaults(), null);
+
+    expect(fn () => app(ThemeDocumentValidator::class)->validate($document))
+        ->toThrow(function (ValidationException $exception): void {
+            expect(array_keys($exception->errors()))->toBe(['darkTokens']);
         });
 });

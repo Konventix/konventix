@@ -116,7 +116,23 @@ export default defineConfig({
                 // runtime: stale keys or a stale delta must come from
                 // IndexedDB, where the client knows how old they are and can
                 // say so, not from an HTTP cache that silently looks fresh.
-                navigateFallbackDenylist: [/^\/api\//],
+                // No navigation fallback either: its default target
+                // (`index.html`) is not precached and does not exist, and
+                // workbox throws on it while the worker starts. /entrance is
+                // served by the NetworkFirst route above.
+                navigateFallback: null,
+                // The workbox runtime goes inside entrance-sw.js. Emitted as
+                // a separate file it lands in public/build/, while the worker
+                // is served from the site root and imports it from there —
+                // a 404 that kept the worker from ever starting: no offline
+                // cache and no SKIP_WAITING handler (#392).
+                inlineWorkboxRuntime: true,
+                // The first worker takes over the page it was installed from,
+                // so the shell can be cached on the very first visit
+                // (lib/warmShell.ts). Updates still wait for SKIP_WAITING:
+                // claiming happens on activation, which prompt mode only
+                // reaches through the operator's "Update".
+                clientsClaim: true,
             },
         }),
     ],

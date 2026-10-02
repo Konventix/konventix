@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Actions\AssignShiftRole;
 use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\ConfirmAssignment;
@@ -38,6 +40,7 @@ use Konventix\Staffing\Models\StafferProfile;
  * (404), then the role or assignment pinned to that event (404). The actor
  * of every Action is the request's user, never null.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AssignmentController
 {
     use ScopesToOperator;

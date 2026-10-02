@@ -247,3 +247,19 @@ it('lets the operator pick the brand to edit on the page itself, defaulting to t
         ->get('http://admin.footerpick.test/admin/settings/footer')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('brand', null)->has('brands'));
 });
+
+it('offers a brand user no operator-wide footer to edit (#370)', function (): void {
+    [$operator, $admin] = footerOperator('admin.footer-bu.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'footer-bu']);
+    $user = brandConsoleUser($brand, ['platform.access-admin', 'platform.manage-footer-links']);
+
+    $this->actingAs($user)
+        ->get('http://admin.footer-bu.test/admin/settings/footer')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditOperatorWide', false));
+
+    $this->actingAs($admin)
+        ->get('http://admin.footer-bu.test/admin/settings/footer')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditOperatorWide', true));
+});

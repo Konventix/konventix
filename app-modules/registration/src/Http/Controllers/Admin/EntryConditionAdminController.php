@@ -11,6 +11,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Registration\Actions\ArchiveEntryCondition;
 use Konventix\Registration\Actions\CreateEntryCondition;
@@ -39,6 +41,7 @@ use Konventix\Registration\Models\RegistrationType;
  * blocking check is `approval: required` on the type (D-REG-22) — two
  * mechanisms for "a human decides first" would be one too many.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class EntryConditionAdminController
 {
     use HasDataTableQuery;
@@ -52,12 +55,21 @@ class EntryConditionAdminController
 
         $showArchived = $request->string('archived')->toString() === 'yes';
 
+        // D-SEL-01: brand and event default from the console selection. A
+        // condition without an event applies to every event of its brand, so
+        // an event filter keeps those too.
+        $brand = $this->resolveBrandFilter($request);
+        $event = $this->resolveEventFilter($request, $brand);
+
         $conditions = EntryCondition::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
                 $query->where(fn ($inner) => $inner->where('name', 'ilike', $term)->orWhere('key', 'ilike', $term));
             })
-            ->when($request->filled('brand'), fn ($query) => $query->where('brand_id', $request->string('brand')->toString()))
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->when($event !== null, fn ($query) => $query->where(
+                fn ($inner) => $inner->where('event_id', $event)->orWhereNull('event_id'),
+            ))
             ->unless($showArchived, fn ($query) => $query->whereNull('archived_at'))
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
@@ -88,11 +100,12 @@ class EntryConditionAdminController
             ]),
             'brands' => $this->brandOptions(),
             'options' => $this->conditionOptions(),
-            'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
-                'brand' => $request->string('brand')->toString() ?: null,
+            'events' => $this->eventFilterOptions($brand),
+            'filters' => $this->currentFilters($request, $sort, $perPage, [
+                'brand' => $brand,
+                'event' => $event,
                 'archived' => $showArchived ? 'yes' : null,
-            ],
+            ]),
         ]);
     }
 
@@ -186,6 +199,22 @@ class EntryConditionAdminController
         return [
             'verification' => array_column(EntryConditionVerification::cases(), 'value'),
         ];
+    }
+
+    /**
+     * The event filter's options, from this module's own read model (ADR-0004),
+     * narrowed by the brand filter.
+     *
+     * @return list<array{id: string, name: string}>
+     */
+    private function eventFilterOptions(?string $brand): array
+    {
+        return array_values(EventSummary::withoutBrandScope()
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->orderBy('name')
+            ->get(['event_id', 'name'])
+            ->map(fn (EventSummary $summary): array => ['id' => $summary->event_id, 'name' => $summary->name])
+            ->all());
     }
 
     /**

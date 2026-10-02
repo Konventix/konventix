@@ -11,6 +11,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Sponsoring\Actions\SyncEventSponsors;
 use Konventix\Sponsoring\Data\EventSponsorSelectionInput;
 use Konventix\Sponsoring\Data\EventSponsorsPageData;
@@ -25,6 +27,7 @@ use Konventix\Sponsoring\Models\Sponsor;
  * the event dashboard's "Sponsors" button (Event names the route, never
  * this module's code — ADR-0004).
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EventSponsorsController
 {
     use ScopesToOperator;

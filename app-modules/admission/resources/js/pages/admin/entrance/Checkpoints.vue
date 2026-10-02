@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,18 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RowActions } from '@/components/ui/row-actions';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableNumber,
+    TableRow,
+} from '@/components/ui/table';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
+import type { RowAction } from '@/lib/rowActions';
 import {
     destroy,
     store,
@@ -33,7 +45,6 @@ type Row = Konventix.Admission.Data.CheckpointRowData;
 const props = defineProps<{ tabs: Tabs; checkpoints: Row[] }>();
 
 const editing = ref<{ id: string | null } | null>(null);
-const deleting = ref<Row | null>(null);
 
 const nameField = useFormField('name', { scope: 'checkpoint' });
 const form = useForm({ name: '' });
@@ -76,21 +87,41 @@ function submit(): void {
     }
 }
 
-function confirmDelete(): void {
-    if (deleting.value === null) {
-        return;
-    }
-
-    deleteForm.delete(
-        destroy({ event: props.tabs.eventId, checkpoint: deleting.value.id })
-            .url,
+function checkpointActions(row: Row): RowAction[] {
+    return [
         {
-            preserveScroll: true,
-            onSuccess: () => {
-                deleting.value = null;
-            },
+            label: trans('Rename'),
+            icon: Pencil,
+            inline: true,
+            onSelect: () => openRename(row),
         },
-    );
+        // A checkpoint in use cannot be deleted (the server refuses it too).
+        ...(row.deletable
+            ? [
+                  {
+                      label: trans('Delete'),
+                      icon: Trash2,
+                      destructive: true as const,
+                      confirm: {
+                          title: trans('Delete :name', { name: row.name }),
+                          body: trans(
+                              ':name is removed for good. This only works while no device and no check-in belongs to it.',
+                              { name: row.name },
+                          ),
+                          confirmLabel: trans('Delete'),
+                      },
+                      onSelect: () =>
+                          deleteForm.delete(
+                              destroy({
+                                  event: props.tabs.eventId,
+                                  checkpoint: row.id,
+                              }).url,
+                              { preserveScroll: true },
+                          ),
+                  },
+              ]
+            : []),
+    ];
 }
 </script>
 
@@ -120,63 +151,39 @@ function confirmDelete(): void {
             }}
         </p>
 
-        <div v-else class="overflow-x-auto rounded-lg border border-border">
-            <table
-                class="w-full text-left text-sm"
-                data-test="checkpoints-table"
-            >
-                <thead class="bg-subtle text-text-muted">
-                    <tr>
-                        <th scope="col" class="px-3 py-2">{{ $t('Name') }}</th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Devices') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Check-ins') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            <span class="sr-only">{{ $t('Actions') }}</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="row in checkpoints"
-                        :key="row.id"
-                        class="border-t border-border"
-                    >
-                        <th scope="row" class="px-3 py-2 font-medium">
-                            {{ row.name }}
-                        </th>
-                        <td class="px-3 py-2">{{ row.deviceCount }}</td>
-                        <td class="px-3 py-2">{{ row.checkInCount }}</td>
-                        <td class="px-3 py-2">
-                            <div class="flex justify-end gap-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    @click="openRename(row)"
-                                >
-                                    <Pencil class="size-4" />
-                                    {{ $t('Rename') }}
-                                    <span class="sr-only">{{ row.name }}</span>
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    :disabled="!row.deletable"
-                                    @click="deleting = row"
-                                >
-                                    <Trash2 class="size-4" />
-                                    {{ $t('Delete') }}
-                                    <span class="sr-only">{{ row.name }}</span>
-                                </Button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <Table v-else sticky-first data-test="checkpoints-table">
+            <TableHeader>
+                <TableRow>
+                    <TableHead>{{ $t('Name') }}</TableHead>
+                    <TableHead align="right">{{ $t('Devices') }}</TableHead>
+                    <TableHead align="right">{{ $t('Check-ins') }}</TableHead>
+                    <TableHead align="right">
+                        <span class="sr-only">{{ $t('Actions') }}</span>
+                    </TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                <TableRow v-for="row in checkpoints" :key="row.id">
+                    <TableCell class="font-medium">{{ row.name }}</TableCell>
+                    <TableCell align="right">
+                        <TableNumber :value="row.deviceCount" />
+                    </TableCell>
+                    <TableCell align="right">
+                        <TableNumber :value="row.checkInCount" />
+                    </TableCell>
+                    <TableCell align="right">
+                        <RowActions
+                            :actions="checkpointActions(row)"
+                            :label="$t('More actions')"
+                        />
+                    </TableCell>
+                </TableRow>
+            </TableBody>
+        </Table>
+
+        <InputError
+            :message="(deleteForm.errors as Record<string, string>).checkpoint"
+        />
 
         <!-- Add / rename -->
         <Dialog
@@ -229,51 +236,6 @@ function confirmDelete(): void {
                         </Button>
                     </div>
                 </form>
-            </DialogContent>
-        </Dialog>
-
-        <!-- Delete -->
-        <Dialog
-            :open="deleting !== null"
-            @update:open="(open: boolean) => !open && (deleting = null)"
-        >
-            <DialogContent v-if="deleting">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Delete :name', { name: deleting.name }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                ':name is removed for good. This only works while no device and no check-in belongs to it.',
-                                { name: deleting.name },
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <InputError
-                    :message="
-                        (deleteForm.errors as Record<string, string>).checkpoint
-                    "
-                />
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        :disabled="deleteForm.processing"
-                        @click="deleting = null"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        :disabled="deleteForm.processing"
-                        @click="confirmDelete"
-                    >
-                        {{ $t('Delete') }}
-                    </Button>
-                </div>
             </DialogContent>
         </Dialog>
     </EntranceTabs>

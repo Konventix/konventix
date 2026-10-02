@@ -12,8 +12,10 @@ use Konventix\Platform\Actions\UpdateOperatorSettings;
 use Konventix\Platform\Data\OperatorSettingsData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorSettings;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -24,6 +26,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * construction (ADR-0001), so a route parameter would be inventing a way to
  * edit a different one.
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class OperatorAdminController
 {
     public function __construct(private readonly OperatorContext $context) {}

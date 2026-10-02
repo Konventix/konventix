@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     create as createSponsor,
@@ -107,10 +108,16 @@ function submit(): void {
 
 const deleteError = ref<string | null>(null);
 
-function destroy(): void {
+const ask = useConfirm();
+
+async function destroy(): Promise<void> {
     if (
         props.sponsor === null ||
-        !window.confirm(trans('Delete this sponsor? This cannot be undone.'))
+        !(await ask({
+            title: trans('Delete this sponsor? This cannot be undone.'),
+            confirmLabel: trans('Delete'),
+            destructive: true,
+        }))
     ) {
         return;
     }

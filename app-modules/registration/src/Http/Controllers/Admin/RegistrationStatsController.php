@@ -8,8 +8,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -34,6 +37,7 @@ use Konventix\Registration\Models\RegistrationType;
  * only strips the scope from the builder it is called on, not from queries
  * relations build internally.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class RegistrationStatsController
 {
     /**
@@ -66,7 +70,7 @@ final class RegistrationStatsController
         $types = RegistrationType::withoutBrandScope()
             ->where('event_id', $event)
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end']);
 
         /** @var Collection<int, object{registration_type_id: string, quota_id: string}> $quotaLinks */
         $quotaLinks = DB::table('registration_type_quota')
@@ -78,7 +82,14 @@ final class RegistrationStatsController
             ->get(['id', 'capacity', 'consumed'])
             ->keyBy('id');
 
+        // The event's brand, so the card's links never lean on the session
+        // selection: the summary knows it, a type's own brand covers an event
+        // whose summary has not arrived.
+        $brandId = EventSummary::withoutBrandScope()->where('event_id', $event)->value('brand_id')
+            ?? RegistrationType::withoutBrandScope()->where('event_id', $event)->value('brand_id');
+
         return response()->json([
+            'brandId' => $brandId,
             'counts' => $counts,
             'types' => $types->map(fn (RegistrationType $type): array => $this->typeRow(
                 $type,
@@ -93,7 +104,7 @@ final class RegistrationStatsController
      * @param  Collection<int, Registration>  $registrations
      * @param  Collection<int, object{registration_type_id: string, quota_id: string}>  $quotaLinks
      * @param  Collection<string, Quota>  $quotas
-     * @return array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null}
+     * @return array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null, offer: string, salesStart: string|null, editUrl: string}
      */
     private function typeRow(
         RegistrationType $type,
@@ -124,6 +135,9 @@ final class RegistrationStatsController
             'sold' => $sold,
             'capacity' => $capacity,
             'remaining' => $remaining,
+            'offer' => $type->publicOfferStatus()->value,
+            'salesStart' => $type->sales_start?->toIso8601String(),
+            'editUrl' => route('admin.registration-types.edit', $type->id, absolute: false),
         ];
     }
 }

@@ -4,8 +4,9 @@ import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import { Badge } from '@/components/ui/badge';
 import {
     Select,
     SelectContent,
@@ -13,9 +14,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
-import { formatDateTime } from '@/lib/datetime';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { index as auditIndex } from '@/routes/admin/audit';
 
 /**
@@ -51,11 +56,40 @@ interface PaginatedEntries {
 const props = defineProps<{
     entries: PaginatedEntries;
     actions: string[];
-    filters: DataTableFilters;
+    brands: { id: string; name: string }[];
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage, navigate } =
-    useDataTable(() => auditIndex().url, props.filters);
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => auditIndex().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -90,36 +124,27 @@ function summarizeContext(context: Record<string, unknown>): string {
 
 // A computed, not a constant: `trans()` must run after the catalog is loaded.
 const columns = computed<ColumnDef<AuditRow>[]>(() => [
-    {
-        accessorKey: 'occurred_at',
-        header: trans('When'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'whitespace-nowrap' },
-                formatDateTime(row.original.occurredAt),
-            ),
-    },
-    {
-        accessorKey: 'action',
-        header: trans('Action'),
-        enableSorting: true,
-        cell: ({ row }) =>
+    col.date<AuditRow>('occurredAt', {
+        label: trans('When'),
+        sortable: true,
+        sortKey: 'occurred_at',
+    }),
+    col.custom<AuditRow>('action', {
+        label: trans('Action'),
+        sortable: true,
+        cell: (entry) =>
             h('div', { class: 'flex flex-col' }, [
-                h('span', { class: 'font-medium' }, row.original.action),
+                h('span', { class: 'font-medium' }, entry.action),
                 h(
                     'span',
                     { class: 'text-xs text-text-muted' },
-                    summarizeContext(row.original.context),
+                    summarizeContext(entry.context),
                 ),
             ]),
-    },
-    {
-        id: 'actor',
-        header: trans('Actor'),
-        cell: ({ row }) => {
-            const entry = row.original;
+    }),
+    col.custom<AuditRow>('actor', {
+        label: trans('Actor'),
+        cell: (entry) => {
             const badge =
                 entry.actorType === 'api_token'
                     ? trans('API token')
@@ -131,13 +156,7 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
                 h('span', { class: 'flex items-center gap-1.5' }, [
                     badge === null
                         ? null
-                        : h(
-                              'span',
-                              {
-                                  class: 'rounded border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase',
-                              },
-                              badge,
-                          ),
+                        : h(Badge, { variant: 'outline' }, () => badge),
                     h(
                         'span',
                         { class: 'text-xs text-text-muted' },
@@ -156,27 +175,18 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
                     : null,
             ]);
         },
-    },
-    {
-        id: 'subject',
-        header: trans('Data subject'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-xs text-text-muted' },
-                row.original.subjectId ?? '—',
-            ),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.original.brandName ?? trans('operator'),
-            ),
-    },
+    }),
+    col.text<AuditRow>('subjectId', {
+        label: trans('Data subject'),
+        muted: true,
+        mono: true,
+        text: (entry) => entry.subjectId ?? '—',
+    }),
+    col.text<AuditRow>('brandName', {
+        label: trans('Brand'),
+        muted: true,
+        text: (entry) => entry.brandName ?? trans('operator'),
+    }),
 ]);
 </script>
 
@@ -198,7 +208,11 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
             :per-page="filters.per_page ?? 15"
             :search-placeholder="$t('Search action, actor or subject…')"
             @update:search="setSearch"
+            :filters="selectionDefs"
+            :chips="chips"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Select
@@ -236,7 +250,8 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('entries')"
-            :empty-message="$t('Nothing recorded yet.')"
+            :empty="{ message: $t('Nothing recorded yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

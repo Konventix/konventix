@@ -13,12 +13,14 @@ export interface DataTableFilters {
     sort?: string;
     dir?: 'asc' | 'desc';
     per_page?: number;
+    /** The sorts the server allows, echoed by `currentFilters()`; never sent back. */
+    sortable?: string[];
     /**
      * `null` is in the union because that is what the server echoes for a
      * filter that is not filtering; `navigate()` leaves both null and
      * undefined out of the query string.
      */
-    [key: string]: string | number | null | undefined;
+    [key: string]: string | number | string[] | null | undefined;
 }
 
 export interface DataTableFilterOption {
@@ -100,8 +102,12 @@ export function useDataTable(
             ...filters,
             ...overrides,
         })) {
+            if (key === 'sortable') {
+                continue;
+            }
+
             if (value !== undefined && value !== '' && value !== null) {
-                params[key] = value;
+                params[key] = value as string | number;
             }
         }
 

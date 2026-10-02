@@ -25,6 +25,10 @@ use Konventix\Registration\Models\RegistrationType;
  * list, announced rather than linked, so the page can carry the "sale
  * starts" date a visitor came for. Ordered by name.
  *
+ * `RegistrationType::publicOfferStatus()` is the same rule as a per-row
+ * answer (why a type is or is not here); `Offered` and `NotYetOnSale` are
+ * exactly the types this query returns, pinned by `PublicOffersTest`.
+ *
  * Whether the *event* may be shown at all is not decided here: the landing
  * page is addressed by the event and Event has already decided, while a
  * static page or `/shop` has no event in its address and asks

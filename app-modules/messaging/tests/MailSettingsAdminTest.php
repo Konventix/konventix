@@ -9,6 +9,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -233,4 +234,43 @@ it('404s a brand user opening a sibling brand\'s mail settings', function (): vo
 
     $this->actingAs($user)->get("http://admin.mailset.test/admin/mail-settings/{$b->getKey()}/edit")->assertNotFound();
     $this->actingAs($user)->get("http://admin.mailset.test/admin/mail-settings/{$a->getKey()}/edit")->assertOk();
+});
+
+it('preselects the console selection by listing its brand first (#379)', function (): void {
+    $admin = mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    Brand::factory()->for($operator)->create(['name' => 'Aaa', 'slug' => 'ms-aaa']);
+    $zzz = Brand::factory()->for($operator)->create(['name' => 'Zzz', 'slug' => 'ms-zzz']);
+    $url = 'http://admin.mailset.test/admin/mail-settings';
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $zzz->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedBrandId', $zzz->getKey())
+            ->where('brands.0.id', $zzz->getKey()));
+
+    // "All brands": nothing preselected, every brand still listed.
+    $this->withSession([ConsoleSelection::SESSION_BRAND => null, ConsoleSelection::SESSION_EVENT => null]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedBrandId', null)
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
+});
+
+it('404s a sibling brand\'s mail settings update before validating the payload (#370)', function (): void {
+    mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-inv-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-inv-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    // An invalid payload must not leak that the sibling exists.
+    $this->actingAs($user)
+        ->put("http://admin.mailset.test/admin/mail-settings/{$b->getKey()}", ['fromAddress' => 'not-an-address', 'replyTo' => 'nope'])
+        ->assertNotFound();
+
+    $this->actingAs($user)
+        ->put("http://admin.mailset.test/admin/mail-settings/{$a->getKey()}", ['fromAddress' => 'not-an-address'])
+        ->assertSessionHasErrors('fromAddress');
 });

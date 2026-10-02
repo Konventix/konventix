@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
+import { useConfirm } from '@/composables/useConfirm';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -119,16 +120,22 @@ function submit(): void {
     })).put(updateProduct(props.product.id).url, { preserveScroll: true });
 }
 
-function remove(): void {
+const ask = useConfirm();
+
+async function remove(): Promise<void> {
     if (
-        confirm(
-            trans('Delete “:name”? This cannot be undone.', {
+        !(await ask({
+            title: trans('Delete “:name”? This cannot be undone.', {
                 name: props.product.name,
             }),
-        )
+            confirmLabel: trans('Delete'),
+            destructive: true,
+        }))
     ) {
-        router.delete(destroyProduct(props.product.id).url);
+        return;
     }
+
+    router.delete(destroyProduct(props.product.id).url);
 }
 </script>
 

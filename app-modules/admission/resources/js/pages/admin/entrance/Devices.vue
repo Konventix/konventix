@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RowActions } from '@/components/ui/row-actions';
 import {
     Select,
     SelectContent,
@@ -22,12 +23,21 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import {
     formatDateTime,
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
+import type { RowAction } from '@/lib/rowActions';
 import { revoke, store } from '@/routes/admin/events/entrance/devices';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
@@ -54,7 +64,6 @@ const props = defineProps<{
 }>();
 
 const adding = ref(false);
-const revoking = ref<Row | null>(null);
 const pairingOpen = ref(props.issued !== null);
 const copied = ref(false);
 
@@ -103,20 +112,30 @@ function submit(): void {
     });
 }
 
-function confirmRevoke(): void {
-    if (revoking.value === null) {
-        return;
+function deviceActions(row: Row): RowAction[] {
+    if (row.status === 'revoked') {
+        return [];
     }
 
-    revokeForm.post(
-        revoke({ event: props.tabs.eventId, device: revoking.value.id }).url,
+    return [
         {
-            preserveScroll: true,
-            onSuccess: () => {
-                revoking.value = null;
+            label: trans('Revoke'),
+            destructive: true,
+            confirm: {
+                title: trans('Revoke :device', { device: row.label }),
+                body: trans(
+                    ':device stops working with its next request and wipes itself. Scans it has not synced yet are lost.',
+                    { device: row.label },
+                ),
+                confirmLabel: trans('Revoke'),
             },
+            onSelect: () =>
+                revokeForm.post(
+                    revoke({ event: props.tabs.eventId, device: row.id }).url,
+                    { preserveScroll: true },
+                ),
         },
-    );
+    ];
 }
 
 /** Closing the dialog drops the token from the page as well as from the screen. */
@@ -177,84 +196,53 @@ function statusLabel(status: Row['status']): string {
             {{ $t('No devices yet. Add one to let a tablet check people in.') }}
         </p>
 
-        <div v-else class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm" data-test="devices-table">
-                <thead class="bg-subtle text-text-muted">
-                    <tr>
-                        <th scope="col" class="px-3 py-2">{{ $t('Label') }}</th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Checkpoint') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Status') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Last seen') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Valid until') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Created by') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Created') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            <span class="sr-only">{{ $t('Actions') }}</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="row in devices"
-                        :key="row.id"
-                        class="border-t border-border"
-                    >
-                        <th scope="row" class="px-3 py-2 font-medium">
-                            {{ row.label }}
-                        </th>
-                        <td class="px-3 py-2">
-                            {{ row.checkpointName ?? '—' }}
-                        </td>
-                        <td class="px-3 py-2" :class="statusClass(row.status)">
-                            {{ statusLabel(row.status) }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{
-                                row.lastSeenAt === null
-                                    ? $t('Never')
-                                    : formatDateTime(row.lastSeenAt)
-                            }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{
-                                row.expiresAt === null
-                                    ? '—'
-                                    : formatDateTime(row.expiresAt)
-                            }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ row.createdByName ?? '—' }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ formatDateTime(row.createdAt) }}
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <Button
-                                v-if="row.status !== 'revoked'"
-                                variant="outline"
-                                size="sm"
-                                @click="revoking = row"
-                            >
-                                {{ $t('Revoke') }}
-                                <span class="sr-only">{{ row.label }}</span>
-                            </Button>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <Table v-else sticky-first data-test="devices-table">
+            <TableHeader>
+                <TableRow>
+                    <TableHead>{{ $t('Label') }}</TableHead>
+                    <TableHead>{{ $t('Checkpoint') }}</TableHead>
+                    <TableHead>{{ $t('Status') }}</TableHead>
+                    <TableHead>{{ $t('Last seen') }}</TableHead>
+                    <TableHead>{{ $t('Valid until') }}</TableHead>
+                    <TableHead>{{ $t('Created by') }}</TableHead>
+                    <TableHead>{{ $t('Created') }}</TableHead>
+                    <TableHead align="right">
+                        <span class="sr-only">{{ $t('Actions') }}</span>
+                    </TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                <TableRow v-for="row in devices" :key="row.id">
+                    <TableCell class="font-medium">{{ row.label }}</TableCell>
+                    <TableCell>{{ row.checkpointName ?? '—' }}</TableCell>
+                    <TableCell :class="statusClass(row.status)">
+                        {{ statusLabel(row.status) }}
+                    </TableCell>
+                    <TableCell>
+                        {{
+                            row.lastSeenAt === null
+                                ? $t('Never')
+                                : formatDateTime(row.lastSeenAt)
+                        }}
+                    </TableCell>
+                    <TableCell>
+                        {{
+                            row.expiresAt === null
+                                ? '—'
+                                : formatDateTime(row.expiresAt)
+                        }}
+                    </TableCell>
+                    <TableCell>{{ row.createdByName ?? '—' }}</TableCell>
+                    <TableCell>{{ formatDateTime(row.createdAt) }}</TableCell>
+                    <TableCell align="right">
+                        <RowActions
+                            :actions="deviceActions(row)"
+                            :label="$t('More actions')"
+                        />
+                    </TableCell>
+                </TableRow>
+            </TableBody>
+        </Table>
 
         <!-- Add device -->
         <Dialog v-model:open="adding">
@@ -414,46 +402,6 @@ function statusLabel(status: Row['status']): string {
                     </Button>
                     <Button type="button" @click="closePairing">
                         {{ $t('Done') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-
-        <!-- Revoke -->
-        <Dialog
-            :open="revoking !== null"
-            @update:open="(open: boolean) => !open && (revoking = null)"
-        >
-            <DialogContent v-if="revoking">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Revoke :device', { device: revoking.label }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                ':device stops working with its next request and wipes itself. Scans it has not synced yet are lost.',
-                                { device: revoking.label },
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        :disabled="revokeForm.processing"
-                        @click="revoking = null"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        :disabled="revokeForm.processing"
-                        @click="confirmRevoke"
-                    >
-                        {{ $t('Revoke') }}
                     </Button>
                 </div>
             </DialogContent>

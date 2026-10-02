@@ -5,7 +5,7 @@ import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
@@ -14,6 +14,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { selectionChips, selectionFilterDef } from '@/lib/selectionFilters';
 import {
     bulkApprove,
     exportMethod as exportRegistrations,
@@ -58,18 +59,19 @@ const selection = useConsoleSelection();
 
 // `seedSelectionFilter` carries a cleared filter forward as `all` — but only
 // when the shell has a pick to have cleared.
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => registrationsIndex().url, {
-        ...props.filters,
-        brand: seedSelectionFilter(
-            props.filters.brand,
-            selection.value?.brandId,
-        ),
-        event: seedSelectionFilter(
-            props.filters.event,
-            selection.value?.eventId,
-        ),
-    });
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(() => registrationsIndex().url, {
+    ...props.filters,
+    brand: seedSelectionFilter(props.filters.brand, selection.value?.brandId),
+    event: seedSelectionFilter(props.filters.event, selection.value?.eventId),
+});
 
 /**
  * Picking a brand in the toolbar drops the event filter, exactly as
@@ -92,26 +94,18 @@ function onFilterChange(name: string, value: string | null): void {
  * to the selection again. Event names come from Registration's own read model.
  */
 const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-        clearValue: 'all',
-    },
-    {
-        name: 'event',
-        label: trans('Events'),
-        value: props.filters.event,
-        options: props.events.map((event) => ({
-            value: event.id,
-            label: event.name,
-        })),
-        clearValue: 'all',
-    },
+    selectionFilterDef(
+        'brand',
+        trans('Brands'),
+        props.filters.brand,
+        props.brands,
+    ),
+    selectionFilterDef(
+        'event',
+        trans('Events'),
+        props.filters.event,
+        props.events,
+    ),
     {
         name: 'status',
         label: trans('Status'),
@@ -137,6 +131,44 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
         })),
     },
 ]);
+
+/**
+ * D-SEL-03: a list that shows something other than the console selection says
+ * so. Reset drops the parameter (not `all`): absent means "use the selection"
+ * on the server. Resetting the brand also drops the event, same rule as
+ * `onFilterChange`.
+ */
+const chips = computed(() =>
+    selectionChips({
+        filters: props.filters,
+        selection: selection.value,
+        brandName: (id) =>
+            id === null
+                ? trans('All brands')
+                : (props.brands.find((brand) => brand.id === id)?.name ??
+                  selection.value?.brands.find((brand) => brand.id === id)
+                      ?.name ??
+                  id),
+        eventName: (id) =>
+            id === null
+                ? trans('All events')
+                : (props.events.find((event) => event.id === id)?.name ??
+                  selection.value?.events.find((event) => event.id === id)
+                      ?.name ??
+                  id),
+        hasEvent: true,
+    }),
+);
+
+function onReset(name: 'brand' | 'event'): void {
+    filters[name] = undefined;
+
+    if (name === 'brand') {
+        filters.event = undefined;
+    }
+
+    navigate({ page: undefined });
+}
 
 /**
  * The export honours the same filters the list is showing, so the link has to
@@ -221,10 +253,12 @@ const columns = computed(() =>
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search registrant, organization, email…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
             @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Button
@@ -235,12 +269,12 @@ const columns = computed(() =>
                     <Check class="size-4" />
                     {{ $t('Approve :count', { count: String(selected.size) }) }}
                 </Button>
-                <a :href="exportHref">
-                    <Button variant="outline">
+                <Button as-child variant="outline">
+                    <a :href="exportHref">
                         <Download class="size-4" />
                         {{ 'CSV' }}
-                    </Button>
-                </a>
+                    </a>
+                </Button>
             </template>
         </DataTableToolbar>
 
@@ -251,7 +285,8 @@ const columns = computed(() =>
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('registrations')"
-            :empty-message="$t('No registrations match.')"
+            :empty="{ message: $t('No registrations match.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

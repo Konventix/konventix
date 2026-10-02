@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,7 +18,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
 import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
+import {
+    index as indexRules,
     store as storeRule,
     update as updateRule,
 } from '@/routes/admin/retention';
@@ -48,14 +58,43 @@ type RuleRow = {
 const props = defineProps<{
     rules: RuleRow[];
     brands: { id: string; name: string }[];
+    /** False for a brand user: operator-wide rules are read-only for them (#370). */
+    canManageOperatorWide: boolean;
+    filters: { brand: string | null };
     clockStarts: Konventix.Compliance.Enums.RetentionClockStart[];
     clocks: number;
 }>();
 
 const open = ref(false);
 
+const selection = useConsoleSelection();
+
+const { filters, setFilter, navigate } = useDataTable(
+    () => indexRules().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
+
 const form = useForm({
-    brand_id: null as string | null,
+    brand_id: (props.canManageOperatorWide
+        ? null
+        : preselectBrandId(props.brands, selection.value?.brandId) || null) as
+        string | null,
     data_category: '',
     retention_months: 12,
     clock_start: 'record_age',
@@ -122,7 +161,10 @@ function toggleActive(rule: RuleRow): void {
                                 v-model="form.brand_id"
                                 class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
-                                <option :value="null">
+                                <option
+                                    v-if="props.canManageOperatorWide"
+                                    :value="null"
+                                >
                                     {{ $t('All brands (operator-wide)') }}
                                 </option>
                                 <option
@@ -208,6 +250,15 @@ function toggleActive(rule: RuleRow): void {
             </Dialog>
         </AdminPageHeader>
 
+        <DataTableToolbar
+            :show-search="false"
+            :show-per-page="false"
+            :filters="selectionDefs"
+            :chips="chips"
+            @update:filter="onFilterChange"
+            @reset="onReset"
+        />
+
         <p class="text-sm text-text-muted">
             {{
                 $tChoice(
@@ -256,6 +307,10 @@ function toggleActive(rule: RuleRow): void {
                     <label class="flex items-center gap-2 text-sm">
                         <Checkbox
                             :model-value="rule.active"
+                            :disabled="
+                                rule.brandId === null &&
+                                !props.canManageOperatorWide
+                            "
                             :aria-label="
                                 $t('Rule :category active', {
                                     category: rule.dataCategory,

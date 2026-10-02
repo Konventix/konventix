@@ -43,6 +43,8 @@
     "Held": "Zurückgehalten",
     "Hidden": "Verborgen",
     "Hide": "Ausblenden",
+    "Hide this comment?": "Diesen Kommentar ausblenden?",
+    "Readers no longer see it. You can approve it again later.": "Leser:innen sehen ihn dann nicht mehr. Du kannst ihn später wieder annehmen.",
     "How many entries": "Anzahl der Einträge",
     "Intent only — Messaging decides which channels an urgent announcement reaches and when.": "Nur eine Absicht — Messaging entscheidet, über welche Kanäle und wann eine dringende Ankündigung verschickt wird.",
     "Latest news": "Neueste News",
@@ -80,6 +82,7 @@
     "Post comment": "Kommentar senden",
     "Posted": "Verfasst",
     "Public URL path. Changing it on a live entry breaks existing links.": "Öffentlicher URL-Pfad. Wenn du ihn bei einem veröffentlichten Eintrag änderst, funktionieren bestehende Links nicht mehr.",
+    "Public page": "Öffentliche Seite",
     "Publication": "Veröffentlichung",
     "Publish": "Veröffentlichen",
     "Publish at (leave empty for now)": "Veröffentlichen am (leer lassen für sofort)",
@@ -129,5 +132,6 @@
     "entries": "Einträge",
     "you": "du",
     "{1} Comment (:count)|[0,*] Comments (:count)": "{1} Kommentar (:count)|[0,*] Kommentare (:count)",
-    "{1} Test mail queued for :count address.|[2,*] Test mail queued for :count addresses.": "{1} Testmail an :count Adresse eingereiht.|[2,*] Testmail an :count Adressen eingereiht."
+    "{1} Test mail queued for :count address.|[2,*] Test mail queued for :count addresses.": "{1} Testmail an :count Adresse eingereiht.|[2,*] Testmail an :count Adressen eingereiht.",
+    "More actions for :name": "Weitere Aktionen für :name"
 }

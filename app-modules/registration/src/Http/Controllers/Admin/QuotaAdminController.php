@@ -15,6 +15,8 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateQuota;
@@ -39,6 +41,7 @@ use Konventix\Registration\Models\RegistrationType;
  * `SlotRegistry` gates a gateable module on it and the admin host resolves
  * none.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class QuotaAdminController
 {
     use HasDataTableQuery;
@@ -52,7 +55,11 @@ class QuotaAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'capacity', 'consumed'], default: 'name');
 
+        // D-SEL-01: the brand filter defaults from the console selection.
+        $brand = $this->resolveBrandFilter($request);
+
         $quotas = Quota::withoutBrandScope()
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
@@ -88,7 +95,7 @@ class QuotaAdminController
             }),
             'brands' => $scope->brandOptions(),
             'categoriesByBrand' => $categoriesByBrand,
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }
 

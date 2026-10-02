@@ -16,6 +16,9 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -28,11 +31,12 @@ use Konventix\Platform\Storage\DiskResolver;
  * A brand without a row uses the deployment's media disk — the normal case,
  * shown as such rather than as something missing.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class StorageSettingsAdminController
 {
     use EnsuresBrandVisible;
 
-    public function index(DiskResolver $disks, ConsoleScope $scope): Response
+    public function index(DiskResolver $disks, ConsoleScope $scope, ConsoleSelection $selection): Response
     {
         Gate::authorize(Permission::ManageStorageSettings->value);
 
@@ -40,7 +44,10 @@ class StorageSettingsAdminController
 
         return Inertia::render('admin/storage-settings/Index', [
             'deploymentDisk' => (string) config('filesystems.media_disk', 'media'),
-            'brands' => $scope->brands()
+            // D-SEL-01: one record per brand, so the selection preselects (the
+            // selected brand's row comes first) instead of filtering.
+            'selectedBrandId' => $selection->brandId(),
+            'brands' => $selection->selectedFirst($scope->brands())
                 ->map(function (Brand $brand) use ($settings, $disks): array {
                     /** @var BrandStorageSetting|null $row */
                     $row = $settings->get((string) $brand->getKey());

@@ -15,6 +15,8 @@ use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateRegistrationType;
@@ -51,6 +53,7 @@ use Konventix\Registration\Models\RegistrationType;
  * context, because `SlotRegistry` gates a gateable module on that brand's
  * activation and the admin host resolves none.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class RegistrationTypeAdminController
 {
     use HasDataTableQuery;
@@ -64,16 +67,40 @@ class RegistrationTypeAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
-            allowedSorts: ['name', 'settlement', 'approval', 'created_at'],
-            default: 'name',
+            allowedSorts: ['event', 'name', 'settlement', 'approval', 'created_at'],
+            default: 'event',
         );
+
+        // The event sort defaults to newest first (#405); `resolveSort()`
+        // only knows ascending unless `dir=desc` is sent.
+        if ($sort['column'] === 'event' && ! $request->has('dir')) {
+            $sort['direction'] = 'desc';
+        }
+
+        // D-SEL-01: brand and event default from the console selection, `all`
+        // clears one, an explicit value wins.
+        $brand = $this->resolveBrandFilter($request);
+        $event = $this->resolveEventFilter($request, $brand);
 
         $types = RegistrationType::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
-            ->when($request->filled('event'), fn ($query) => $query->where('event_id', $request->string('event')->toString()))
-            ->orderBy($sort['column'], $sort['direction'])
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->when($event !== null, fn ($query) => $query->where('event_id', $event))
+            ->when($sort['column'] === 'event', function ($query) use ($sort): void {
+                $startsAt = fn () => EventSummary::withoutBrandScope()
+                    ->whereColumn('event_id', 'registration_types.event_id')
+                    ->limit(1);
+
+                // Event-less types (summary not arrived) sort last in both
+                // directions: a "has no start" key first, the start second.
+                $query
+                    ->orderBy($startsAt()->selectRaw('starts_at is null'))
+                    ->orderBy($startsAt()->select('starts_at'), $sort['direction'])
+                    ->orderBy('name');
+            })
+            ->when($sort['column'] !== 'event', fn ($query) => $query->orderBy($sort['column'], $sort['direction']))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -119,10 +146,7 @@ class RegistrationTypeAdminController
             'brands' => $this->brandOptions(),
             'events' => $this->eventOptions(),
             'options' => $this->axisOptions(),
-            'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
-                'event' => $request->string('event')->toString() ?: null,
-            ],
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'event' => $event]),
         ]);
     }
 

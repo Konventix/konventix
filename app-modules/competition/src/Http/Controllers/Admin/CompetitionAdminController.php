@@ -39,6 +39,8 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -66,6 +68,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * admin host's own brands (`ScopesToOperator`): another operator's
  * competition answers 404, and its events never reach a picker here.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class CompetitionAdminController
 {
     use HasDataTableQuery;

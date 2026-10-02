@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatTime, toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import { update as shiftsUpdate } from '@/routes/admin/events/staffing/shifts';
 import { dayLabel, formatRange } from '../../lib/roster';
@@ -18,7 +19,6 @@ import {
     toWallClock,
 } from '../../lib/timeline';
 import type { Block } from '../../lib/timeline';
-import ConfirmDialog from './ConfirmDialog.vue';
 import TimelineBlock from './TimelineBlock.vue';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
@@ -378,17 +378,7 @@ onBeforeUnmount(() => {
     laneTracks.clear();
 });
 
-/** A move waiting on its confirmation. */
-const confirming = ref<{ shift: Shift; span: Span } | null>(null);
-const confirmOpen = ref(false);
-
-watch(confirmOpen, (open) => {
-    // Closed without confirming: the block goes back.
-    if (!open && confirming.value) {
-        revert(confirming.value.shift.id);
-        confirming.value = null;
-    }
-});
+const ask = useConfirm();
 
 function revert(shiftId: string): void {
     const rest = { ...optimistic.value };
@@ -427,8 +417,7 @@ function drop(block: Drag['block'], span: Span): void {
     };
 
     if (shift.state === 'published' && hasAcceptedHelpers(shift)) {
-        confirming.value = { shift, span };
-        confirmOpen.value = true;
+        void confirmMove(shift, span);
 
         return;
     }
@@ -436,13 +425,22 @@ function drop(block: Drag['block'], span: Span): void {
     send(shift, span);
 }
 
-function onConfirmMove(): void {
-    const pending = confirming.value;
-    confirming.value = null;
+/** Declined or dismissed: the block goes back; confirmed: the move is sent. */
+async function confirmMove(shift: Shift, span: Span): Promise<void> {
+    const confirmed = await ask({
+        title: trans('Move :title?', { title: shift.title }),
+        body: trans('Helpers on this shift will see the new time.'),
+        confirmLabel: trans('Move shift'),
+        cancelLabel: trans('Keep'),
+    });
 
-    if (pending) {
-        send(pending.shift, pending.span);
+    if (!confirmed) {
+        revert(shift.id);
+
+        return;
     }
+
+    send(shift, span);
 }
 
 function send(shift: Shift, span: Span): void {
@@ -666,16 +664,5 @@ const trackStyle = computed(() => ({
                 </template>
             </div>
         </div>
-
-        <ConfirmDialog
-            v-model:open="confirmOpen"
-            :title="
-                $t('Move :title?', { title: confirming?.shift.title ?? '' })
-            "
-            :description="$t('Helpers on this shift will see the new time.')"
-            :confirm-label="$t('Move shift')"
-            :destructive="false"
-            @confirm="onConfirmMove"
-        />
     </div>
 </template>

@@ -48,6 +48,7 @@
     "dependencies": {
         "@inertiajs/vite": "^3.0.0",
         "@inertiajs/vue3": "^3.0.0",
+        "@internationalized/date": "^3.12.3",
         "@laravel/echo-vue": "^2.4.0",
         "@lucide/vue": "^1.17.0",
         "@noble/curves": "^2.3.0",

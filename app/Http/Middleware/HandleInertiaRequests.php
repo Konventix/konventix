@@ -32,10 +32,13 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
+use ReflectionClass;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -301,7 +304,7 @@ class HandleInertiaRequests extends Middleware
      * the operator's own brands (there is no ambient brand to scope it with
      * on the admin host, ADR-0029).
      *
-     * @return array{brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>}
+     * @return array{brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>, applies: bool}
      */
     private function consoleSelection(): array
     {
@@ -326,7 +329,25 @@ class HandleInertiaRequests extends Middleware
             'events' => $sources->hasAny() ? $sources->eventsFor($selection->brandId()) : [],
             'eventsAvailable' => $sources->hasAny(),
             'running' => $sources->runningFor(null),
+            'applies' => $this->selectionApplies(),
         ];
+    }
+
+    /**
+     * D-SEL-04: operator-level pages (brands, roles, …) ignore the console
+     * selection, so the bar greys out on them.
+     */
+    private function selectionApplies(): bool
+    {
+        $controller = request()->route()?->getControllerClass();
+
+        if ($controller === null || ! class_exists($controller)) {
+            return true;
+        }
+
+        $attributes = (new ReflectionClass($controller))->getAttributes(ConsoleSelectionClass::class);
+
+        return $attributes === [] || $attributes[0]->newInstance()->class !== SelectionClass::OperatorLevel;
     }
 
     /**

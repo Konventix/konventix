@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
@@ -12,10 +12,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import {
-    edit as editTemplate,
-    index as templatesIndex,
-} from '@/routes/admin/messages/templates';
+import { index as templatesIndex } from '@/routes/admin/messages/templates';
 import { templateColumns } from './columns';
 import type { TemplateRow } from './columns';
 
@@ -114,11 +111,8 @@ const pagination = computed(() => ({
             :pagination="pagination"
             :get-row-id="(row: TemplateRow) => row.key"
             :items-label="$t('templates')"
-            :empty-message="$t('No templates registered.')"
-            row-clickable
-            @row-click="
-                (row: TemplateRow) => router.visit(editTemplate(row.key))
-            "
+            :empty="{ message: $t('No templates registered.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

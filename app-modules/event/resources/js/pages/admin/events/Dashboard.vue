@@ -5,6 +5,7 @@ import {
     DoorOpen,
     Handshake,
     LayoutGrid,
+    Menu,
     MessagesSquare,
     Pencil,
     RefreshCw,
@@ -12,8 +13,14 @@ import {
     UsersRound,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
@@ -22,6 +29,7 @@ import { edit as editHubLayout } from '@/routes/admin/events/hub';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 import { edit as editEventSponsors } from '@/routes/admin/events/sponsors';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
+import { deskLinks } from '../../../lib/deskNavigation';
 import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
 
 /**
@@ -98,6 +106,44 @@ function runTransition(transition: string): void {
     });
 }
 
+const links = computed(() =>
+    deskLinks({
+        eventId: props.event.id,
+        modules: props.modules,
+        can: props.can,
+        routes: {
+            edit: (id) => ({ url: `/admin/events/${id}/edit` }),
+            hub: editHubLayout,
+            agenda: editAgenda,
+            staffing: staffingIndex,
+            sponsors: editEventSponsors,
+            shoutbox: showShoutbox,
+            attendees: attendeesIndex,
+            entrance: entranceIndex,
+        },
+        labels: {
+            edit: trans('Edit'),
+            hub: trans('Live hub'),
+            agenda: trans('Programme'),
+            staffing: trans('Staffing'),
+            sponsors: trans('Sponsors'),
+            shoutbox: trans('Shoutbox'),
+            attendees: trans('Attendees'),
+            entrance: trans('Entrance'),
+        },
+        icons: {
+            edit: Pencil,
+            hub: LayoutGrid,
+            agenda: CalendarClock,
+            staffing: UsersRound,
+            sponsors: Handshake,
+            shoutbox: MessagesSquare,
+            attendees: Users,
+            entrance: DoorOpen,
+        },
+    }),
+);
+
 const stateBadgeClass: Record<string, string> = {
     draft: 'bg-surface-muted text-text-muted',
     announced: 'bg-accent/15 text-accent',
@@ -136,10 +182,10 @@ function refresh(): void {
     <Head :title="event.name" />
 
     <div class="flex flex-col gap-6">
-        <div class="flex items-start justify-between gap-4">
-            <div class="flex flex-col gap-1">
-                <div class="flex items-center gap-2">
-                    <h1 class="text-2xl font-semibold text-text">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-2xl font-semibold break-words text-text">
                         {{ event.name }}
                     </h1>
                     <span
@@ -159,7 +205,7 @@ function refresh(): void {
                 </p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <Button
                     v-for="transition in props.transitions"
                     :key="transition"
@@ -170,107 +216,6 @@ function refresh(): void {
                     @click="runTransition(transition)"
                 >
                     {{ eventTransitionLabel(transition) }}
-                </Button>
-                <Link :href="`/admin/events/${props.event.id}/edit`">
-                    <Button variant="outline" size="sm">
-                        <Pencil class="size-4" />
-                        {{ $t('Edit') }}
-                    </Button>
-                </Link>
-                <Button as-child variant="secondary" size="sm">
-                    <Link :href="editHubLayout(props.event.id).url">
-                        <LayoutGrid class="size-4" />
-                        {{ $t('Live hub') }}
-                    </Link>
-                </Button>
-                <!-- Agenda's editor. A plain link, not a slot
-                     contribution: this is a way *to* another module's page,
-                     not a card rendered inside this one. Hidden when the
-                     brand has Agenda off, because that editor then does not
-                     exist (ADR-0003) and a button onto a 404 is not a
-                     gate. -->
-                <Button
-                    v-if="props.modules.agenda"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="editAgenda(props.event.id).url">
-                        <CalendarClock class="size-4" />
-                        {{ $t('Programme') }}
-                    </Link>
-                </Button>
-                <!-- Staffing's roster (#130), on the same terms: hidden
-                     when the brand has Staffing off. -->
-                <Button
-                    v-if="props.modules.staffing"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="staffingIndex(props.event.id).url">
-                        <UsersRound class="size-4" />
-                        {{ $t('Staffing') }}
-                    </Link>
-                </Button>
-                <!-- Sponsoring's event selection (event sponsors design §4),
-                     on the Staffing button's terms: hidden when the brand
-                     has Sponsoring off, and from an account that may not
-                     pick an event's sponsors. -->
-                <Button
-                    v-if="props.modules.sponsoring && props.can.sponsors"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="editEventSponsors(props.event.id).url">
-                        <Handshake class="size-4" />
-                        {{ $t('Sponsors') }}
-                    </Link>
-                </Button>
-                <!-- Community's shoutbox desk, on the same terms as the
-                     programme editor above: a way to another module's page,
-                     hidden when the brand has Community off. -->
-                <Button
-                    v-if="props.modules.community"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="showShoutbox(props.event.id).url">
-                        <MessagesSquare class="size-4" />
-                        {{ $t('Shoutbox') }}
-                    </Link>
-                </Button>
-                <!-- Admission's attendee list (#329). No module flag:
-                     Admission is Core and cannot be switched off for a
-                     brand, so the page always exists — but only an account
-                     holding `admission.check-in-attendees` may open it. -->
-                <Button
-                    v-if="props.can.attendees"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="attendeesIndex(props.event.id).url">
-                        <Users class="size-4" />
-                        {{ $t('Attendees') }}
-                    </Link>
-                </Button>
-                <!-- Admission's Einlass page (#328): devices, checkpoints and
-                     the door tools. Core module, so no module flag; shown to
-                     an account holding one of its tab capabilities so the
-                     button never leads to a 403. -->
-                <Button
-                    v-if="props.can.entrance"
-                    as-child
-                    variant="secondary"
-                    size="sm"
-                >
-                    <Link :href="entranceIndex(props.event.id).url">
-                        <DoorOpen class="size-4" />
-                        {{ $t('Entrance') }}
-                    </Link>
                 </Button>
                 <Button
                     variant="outline"
@@ -284,8 +229,55 @@ function refresh(): void {
                     />
                     {{ $t('Refresh') }}
                 </Button>
+                <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="md:hidden"
+                            :aria-label="$t('Event areas')"
+                        >
+                            <Menu class="size-4" />
+                            {{ $t('Areas') }}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                            v-for="link in links"
+                            :key="link.key"
+                            as-child
+                        >
+                            <Link :href="link.href">
+                                <component :is="link.icon" class="size-4" />
+                                {{ link.label }}
+                            </Link>
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </div>
         </div>
+
+        <!-- Areas out of this page: Agenda, Staffing, Sponsoring and
+             Community only when the brand has the module on (ADR-0003, the
+             controller sends `modules`), Admission's pages by capability.
+             The rules live in lib/deskNavigation.ts. -->
+        <nav
+            :aria-label="$t('Event areas')"
+            class="hidden flex-wrap gap-2 md:flex"
+        >
+            <Button
+                v-for="link in links"
+                :key="link.key"
+                as-child
+                variant="secondary"
+                size="sm"
+            >
+                <Link :href="link.href">
+                    <component :is="link.icon" class="size-4" />
+                    {{ link.label }}
+                </Link>
+            </Button>
+        </nav>
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <template

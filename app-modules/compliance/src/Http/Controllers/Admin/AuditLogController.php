@@ -12,6 +12,8 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the audit trail (ADR-0029).
@@ -27,6 +29,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * Not brand-scoped: the trail spans brands (SPEC "Owns"), and half its rows
  * were recorded on this very host where no brand is resolved.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class AuditLogController
 {
     use HasDataTableQuery;
@@ -42,7 +45,13 @@ class AuditLogController
             $sort['direction'] = 'desc';
         }
 
+        // D-SEL-01: the brand filter defaults from the console selection. An
+        // entry recorded on the operator host carries no brand and drops out
+        // of a brand's view.
+        $brand = $this->resolveBrandFilter($request);
+
         $entries = AuditLogEntry::query()
+            ->when($brand !== null, fn ($query) => $query->where('brand_id', $brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -83,8 +92,9 @@ class AuditLogController
                 ->orderBy('action')
                 ->pluck('action')
                 ->all(),
+            'brands' => $this->brandOptions(),
             'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
+                ...$this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
                 'action' => $request->string('action')->toString() ?: null,
             ],
         ]);

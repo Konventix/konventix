@@ -16,8 +16,10 @@ type SlotContribution = {
     props: Record<string, unknown>;
 };
 
-defineProps<{
+const props = defineProps<{
     operator: { name: string | null };
+    // The active brand's name for a brand user (#163), null for an operator user.
+    brandName: string | null;
     // null for a brand user (#163): operator-wide counts are not theirs.
     counts: { brands: number; pages: number } | null;
     slots: SlotContribution[];
@@ -30,7 +32,11 @@ defineProps<{
     <div class="flex flex-col gap-6">
         <AdminPageHeader
             :title="operator.name ?? $t('Operator console')"
-            :description="$t('Everything the operator runs, across all brands')"
+            :description="
+                props.brandName
+                    ? $t('Everything in :brand', { brand: props.brandName })
+                    : $t('Everything the operator runs, across all brands')
+            "
         />
 
         <div v-if="counts" class="grid gap-4 sm:grid-cols-2 lg:max-w-xl">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { logActor, logAnswers } from './logColumns';
-import type { LogRow } from './logColumns';
+import { logActor, logAnswers } from './logCells';
+import type { LogRow } from './logCells';
 
 function row(overrides: Partial<LogRow>): LogRow {
     return {

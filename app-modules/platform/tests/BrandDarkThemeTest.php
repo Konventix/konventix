@@ -220,7 +220,7 @@ it('ships platform defaults that pass BFSG in both colour schemes', function ():
             $ratio = ContrastRatio::ratio($defaults[$pair['text']], $defaults[$pair['surface']]);
 
             expect($ratio)->toBeGreaterThanOrEqual(
-                4.5,
+                $pair['minimum'],
                 sprintf('%s: %s on %s is %.2f:1', $mode, $pair['text'], $pair['surface'], $ratio),
             );
         }

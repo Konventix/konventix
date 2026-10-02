@@ -31,6 +31,8 @@ use Konventix\Messaging\Templates\TemplateRenderer;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Throwable;
 
 /**
@@ -50,6 +52,7 @@ use Throwable;
  * not a superuser one) write into a brand they were never handed the console
  * selection for.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class TemplateAdminController
 {
     use HasDataTableQuery;

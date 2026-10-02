@@ -14,6 +14,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
@@ -64,6 +66,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Booking writes go only through the booking Actions (§10); this class
  * never touches `resource_bookings` directly.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class PlanAdminController
 {
     use HasDataTableQuery;
@@ -74,12 +77,18 @@ class PlanAdminController
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'version', 'published_at', 'created_at'], default: 'name');
-        $filters = $this->resolveFilters($request, ['event' => null]);
+        // D-SEL-01: brand and event default from the console selection, `all`
+        // clears one, an explicit value wins.
+        $filters = [
+            'brand' => $this->resolveBrandFilter($request),
+        ];
+        $filters['event'] = $this->resolveEventFilter($request, $filters['brand']);
 
         $plans = Plan::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
+            ->when($filters['brand'] !== null, fn ($query) => $query->forBrand($filters['brand']))
             ->when($filters['event'] !== null, fn ($query) => $query->where('event_id', $filters['event']))
             ->orderBy($sort['column'], $sort['direction'])
             ->orderBy('name')

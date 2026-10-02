@@ -22,6 +22,8 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: user administration (ADR-0029). Accounts are
@@ -29,6 +31,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * membership lookup states that with the explicit withoutBrandScope() escape
  * hatch (ADR-0010).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class UserAdminController
 {
     use HasDataTableQuery;

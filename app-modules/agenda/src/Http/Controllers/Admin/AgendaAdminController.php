@@ -30,6 +30,8 @@ use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the programme editor (design §6, ADR-0029).
@@ -57,6 +59,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * because publishing and calling one off are separate acts with separate
  * announcements behind them (design §7).
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AgendaAdminController
 {
     public function edit(string $event): Response

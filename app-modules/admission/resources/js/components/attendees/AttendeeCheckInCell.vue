@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/datetime';
 import { checkInSourceLabel } from '../../lib/labels';
 
@@ -25,16 +27,9 @@ const label = computed(() => {
     }
 });
 
-const badgeClass = computed(() => {
-    switch (props.checkIn.direction) {
-        case 'in':
-            return 'bg-success/15 text-success';
-        case 'out':
-            return 'bg-subtle text-text';
-        default:
-            return 'bg-subtle text-text-muted';
-    }
-});
+const variant = computed<BadgeVariants['variant']>(() =>
+    props.checkIn.direction === 'in' ? 'secondary' : 'outline',
+);
 
 const sourceLabel = computed(() =>
     checkInSourceLabel(props.checkIn.source === 'console' ? 'console' : 'door'),
@@ -43,12 +38,7 @@ const sourceLabel = computed(() =>
 
 <template>
     <div class="flex flex-col gap-0.5">
-        <span
-            class="inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium"
-            :class="badgeClass"
-        >
-            {{ label }}
-        </span>
+        <Badge :variant="variant">{{ label }}</Badge>
         <span v-if="checkIn.direction !== null" class="text-xs text-text-muted">
             {{ formatDateTime(checkIn.at) }} · {{ sourceLabel }}
         </span>

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, GripVertical } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/composables/useConfirm';
 import {
     generate as generateStage,
     regenerate as regenerateStage,
@@ -11,8 +12,6 @@ import {
     seed as seedStage,
     shuffle as shuffleStage,
 } from '@/routes/admin/competition-stages';
-import ConfirmDialog from '../../confirm/ConfirmDialog.vue';
-import { useConfirmation } from '../../confirm/useConfirmation';
 
 /**
  * Seed order and the draw (design §7.5, D-CMP-20).
@@ -83,38 +82,44 @@ function save(): void {
 
 /**
  * Redrawing and resetting throw the current draw away, so both ask first —
- * on the dialog primitive, not `window.confirm` (final review, part 3, I2).
+ * through the themed `useConfirm()` dialog, not `window.confirm` (final review, part 3, I2).
  */
-const {
-    pending: pendingQuestion,
-    open: asking,
-    ask,
-    confirm,
-} = useConfirmation();
+const ask = useConfirm();
 
-function drawAgain(): void {
-    ask({
-        title: trans('Draw the bracket again?'),
-        description: trans(
-            'Every match of this bracket is drawn anew from the current seed order.',
-        ),
-        confirmLabel: trans('Draw again'),
-        cancelLabel: trans('Keep the draw'),
-        run: () =>
-            router.post(regenerateStage(props.stage.id).url, {}, options),
-    });
+async function drawAgain(): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Draw the bracket again?'),
+            body: trans(
+                'Every match of this bracket is drawn anew from the current seed order.',
+            ),
+            confirmLabel: trans('Draw again'),
+            cancelLabel: trans('Keep the draw'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(regenerateStage(props.stage.id).url, {}, options);
 }
 
-function reset(): void {
-    ask({
-        title: trans('Reset this bracket?'),
-        description: trans(
-            'Every match of this bracket is deleted and the stage is undrawn again. The seeds are kept.',
-        ),
-        confirmLabel: trans('Reset'),
-        cancelLabel: trans('Keep the draw'),
-        run: () => router.post(resetStage(props.stage.id).url, {}, options),
-    });
+async function reset(): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Reset this bracket?'),
+            body: trans(
+                'Every match of this bracket is deleted and the stage is undrawn again. The seeds are kept.',
+            ),
+            confirmLabel: trans('Reset'),
+            cancelLabel: trans('Keep the draw'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(resetStage(props.stage.id).url, {}, options);
 }
 </script>
 
@@ -227,11 +232,5 @@ function reset(): void {
         <p v-if="dirty" class="text-sm text-warning" role="status">
             {{ $t('Save the order before drawing.') }}
         </p>
-
-        <ConfirmDialog
-            v-model:open="asking"
-            :confirmation="pendingQuestion"
-            @confirm="confirm"
-        />
     </section>
 </template>

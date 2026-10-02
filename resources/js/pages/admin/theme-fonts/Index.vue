@@ -7,8 +7,9 @@
  */
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import ThemeFontFields from '@/components/admin/theme/ThemeFontFields.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -110,16 +111,78 @@ function submitEdit(): void {
 }
 
 function remove(font: Konventix.Platform.Data.ThemeFontData): void {
-    if (!confirm(trans('Delete the font :name?', { name: font.displayName }))) {
-        return;
-    }
-
     router.delete(destroy(font.id).url, { preserveScroll: true });
 }
 
 function sizeOf(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+type FontRow = Konventix.Platform.Data.ThemeFontData;
+
+// The name opens the edit dialog, so it is a button styled as the primary
+// link rather than a route link; a font a theme names cannot be deleted, so
+// its Delete is left out of the menu.
+const columns = [
+    col.custom<FontRow>('displayName', {
+        label: trans('Name'),
+        cell: (row) =>
+            h('div', { class: 'flex flex-col' }, [
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        class: 'w-fit text-left font-medium text-primary underline underline-offset-4',
+                        onClick: () => startEdit(row),
+                    },
+                    row.displayName,
+                ),
+                h(
+                    'span',
+                    { class: 'text-xs text-text-muted' },
+                    `${row.family} · ${row.weights.join(', ')} · ${row.styles.join(', ')} · ${sizeOf(row.sizeBytes)}`,
+                ),
+            ]),
+    }),
+    col.custom<FontRow>('inUse', {
+        label: trans('Status'),
+        cell: (row) =>
+            row.inUse
+                ? h(Badge, { variant: 'secondary' }, () =>
+                      trans('Used by a theme'),
+                  )
+                : '',
+    }),
+    col.actions<FontRow>(
+        (row) => [
+            {
+                label: trans('Edit'),
+                ariaLabel: trans('Edit :name', { name: row.displayName }),
+                onSelect: () => startEdit(row),
+                inline: true,
+            },
+            ...(row.inUse
+                ? []
+                : [
+                      {
+                          label: trans('Delete'),
+                          onSelect: () => remove(row),
+                          destructive: true as const,
+                          confirm: {
+                              title: trans('Delete the font :name?', {
+                                  name: row.displayName,
+                              }),
+                              confirmLabel: trans('Delete'),
+                          },
+                      },
+                  ]),
+        ],
+        {
+            label: (row) =>
+                trans('More actions for :name', { name: row.displayName }),
+        },
+    ),
+];
 </script>
 
 <template>
@@ -182,48 +245,12 @@ function sizeOf(bytes: number): string {
 
         <InputError :message="deleteError" />
 
-        <p v-if="fonts.length === 0" class="text-sm text-text-muted">
-            {{ $t('No fonts yet.') }}
-        </p>
-
-        <ul v-else class="grid gap-2">
-            <li
-                v-for="font in fonts"
-                :key="font.id"
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
-            >
-                <div class="min-w-0">
-                    <div class="font-medium">{{ font.displayName }}</div>
-                    <div class="text-xs text-text-muted">
-                        {{ font.family }} · {{ font.weights.join(', ') }} ·
-                        {{ font.styles.join(', ') }} ·
-                        {{ sizeOf(font.sizeBytes) }}
-                    </div>
-                </div>
-                <div class="flex items-center gap-2">
-                    <Badge v-if="font.inUse" variant="secondary">
-                        {{ $t('Used by a theme') }}
-                    </Badge>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        @click="startEdit(font)"
-                    >
-                        {{ $t('Edit') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        :disabled="font.inUse"
-                        @click="remove(font)"
-                    >
-                        {{ $t('Delete') }}
-                    </Button>
-                </div>
-            </li>
-        </ul>
+        <DataTable
+            :columns="columns"
+            :data="fonts"
+            :get-row-id="(row) => String(row.id)"
+            :empty="{ message: $t('No fonts yet.') }"
+        />
 
         <Dialog :open="editing !== null" @update:open="closeEdit">
             <DialogContent>

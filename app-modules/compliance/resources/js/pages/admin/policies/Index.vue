@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans, transChoice } from 'laravel-vue-i18n';
 import { computed, h, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -18,9 +18,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { formatDateTime, withZoneName } from '@/lib/datetime';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editPolicy,
     index as policiesIndex,
@@ -39,6 +45,8 @@ type PolicyRow = {
     slug: string;
     /** 'operator' when every brand inherits this text (GitLab #76). */
     scope: 'operator' | 'brand';
+    /** An operator-wide text a brand user reads but may not change (#370). */
+    inherited: boolean;
     brandName: string;
     /** Brands that override this operator text with one of their own. */
     shadowedByBrands: number;
@@ -73,6 +81,8 @@ type CheckoutGap = Konventix.Compliance.Data.CheckoutLegalTextGapData;
 const props = defineProps<{
     policies: PaginatedPolicies;
     brands: { id: string; name: string }[];
+    /** False for a brand user: the operator-wide scope is not theirs to write (#370). */
+    canManageOperatorWide: boolean;
     /** The slugs the checkout resolves, and what each one means (#200). */
     checkoutRoles: CheckoutRole[];
     /** Brands the checkout currently resolves nothing for (#200). */
@@ -83,13 +93,39 @@ const props = defineProps<{
      * dialog, prefilled, so nobody retypes the slug that caused the gap.
      */
     createIntent: { slug: string; brandId: string | null } | null;
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => policiesIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, false),
 );
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -111,56 +147,46 @@ const pagination = computed(() => ({
 
 // A computed, not a constant: `trans()` must run after the catalog is loaded.
 const columns = computed<ColumnDef<PolicyRow>[]>(() => [
-    {
-        accessorKey: 'name',
-        header: trans('Policy'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    Link,
-                    {
-                        href: editPolicy(row.original.id).url,
-                        class: 'font-medium hover:text-accent',
-                    },
-                    () => row.original.name,
-                ),
-                h(
-                    'span',
-                    { class: 'text-xs text-text-muted' },
-                    row.original.slug,
-                ),
-            ]),
-    },
-    {
-        id: 'brand',
-        header: trans('Scope'),
-        cell: ({ row }) =>
+    col.primary<PolicyRow>('name', {
+        label: trans('Policy'),
+        href: (policy) => editPolicy(policy.id),
+        sortable: true,
+        sub: (policy) => policy.slug,
+    }),
+    col.custom<PolicyRow>('brand', {
+        label: trans('Scope'),
+        cell: (policy) =>
             h('div', { class: 'flex flex-col' }, [
                 h(
                     'span',
                     {
                         class:
-                            row.original.scope === 'operator'
+                            policy.scope === 'operator'
                                 ? 'font-medium text-text'
                                 : 'text-text-muted',
                     },
-                    row.original.brandName,
+                    policy.brandName,
                 ),
                 // What the scope actually means for who is bound. An
                 // operator text every brand has overridden binds nobody.
-                row.original.scope === 'operator' &&
-                row.original.shadowedByBrands > 0
+                policy.scope === 'operator' && policy.shadowedByBrands > 0
                     ? h(
                           'span',
                           { class: 'text-xs text-warning' },
                           transChoice(
                               '{1} overridden by :count brand|[2,*] overridden by :count brands',
-                              row.original.shadowedByBrands,
+                              policy.shadowedByBrands,
                           ),
                       )
                     : null,
-                row.original.shadowsOperator
+                policy.inherited
+                    ? h(
+                          'span',
+                          { class: 'text-xs text-text-muted' },
+                          trans('inherited by your brand — read only'),
+                      )
+                    : null,
+                policy.shadowsOperator
                     ? h(
                           'span',
                           { class: 'text-xs text-text-muted' },
@@ -168,7 +194,7 @@ const columns = computed<ColumnDef<PolicyRow>[]>(() => [
                       )
                     : null,
                 // ADR-0066 §9.2: which texts are conditional, at a glance.
-                row.original.bound
+                policy.bound
                     ? h(
                           'span',
                           { class: 'text-xs text-text-muted' },
@@ -176,24 +202,23 @@ const columns = computed<ColumnDef<PolicyRow>[]>(() => [
                       )
                     : null,
             ]),
-    },
-    {
-        id: 'published',
-        header: trans('Published'),
-        cell: ({ row }) =>
-            row.original.publishedVersion === null
+    }),
+    col.custom<PolicyRow>('published', {
+        label: trans('Published'),
+        cell: (policy) =>
+            policy.publishedVersion === null
                 ? h(
                       'span',
                       { class: 'text-text-muted' },
                       trans('Not published'),
                   )
                 : h('div', { class: 'flex flex-col' }, [
-                      h('span', {}, row.original.publishedVersion),
+                      h('span', {}, policy.publishedVersion),
                       // Rendered in the reader's own zone and naming it:
                       // the stored instant is UTC, and a legal effective
                       // date shown as bare digits reads as a different hour
                       // in every country the operator sells into.
-                      row.original.effectiveAt === null
+                      policy.effectiveAt === null
                           ? h(
                                 'span',
                                 { class: 'text-xs text-text-muted' },
@@ -203,47 +228,30 @@ const columns = computed<ColumnDef<PolicyRow>[]>(() => [
                                 'time',
                                 {
                                     class: 'text-xs text-text-muted',
-                                    datetime: row.original.effectiveAt,
+                                    datetime: policy.effectiveAt,
                                 },
                                 formatDateTime(
-                                    row.original.effectiveAt,
+                                    policy.effectiveAt,
                                     withZoneName,
                                 ),
                             ),
                   ]),
-    },
-    {
-        id: 'consent',
-        header: trans('Consent'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: row.original.requiresConsent
-                        ? 'inline-flex rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent'
-                        : 'text-text-muted',
-                },
-                row.original.requiresConsent
-                    ? trans('required')
-                    : trans('informational'),
-            ),
-    },
-    {
-        id: 'versions',
-        header: trans('Versions'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                String(row.original.versions),
-            ),
-    },
+    }),
+    col.badge<PolicyRow>('requiresConsent', {
+        label: trans('Consent'),
+        variant: (policy) => (policy.requiresConsent ? 'default' : 'outline'),
+        text: (policy) =>
+            policy.requiresConsent ? trans('required') : trans('informational'),
+    }),
+    col.number<PolicyRow>('versions', {
+        label: trans('Versions'),
+    }),
 ]);
 
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: '',
 });
@@ -293,7 +301,8 @@ watch(checkoutRoleChoice, (slug) => {
  */
 function startCreating(slug: string, brandId: string | null): void {
     checkoutRoleChoice.value = slug;
-    form.brand_id = brandId ?? props.brands[0]?.id ?? '';
+    form.brand_id =
+        brandId ?? preselectBrandId(props.brands, selection.value?.brandId);
     open.value = true;
 }
 
@@ -365,7 +374,11 @@ function submit(): void {
             :per-page="filters.per_page ?? 15"
             :search-placeholder="$t('Search name or slug…')"
             @update:search="setSearch"
+            :filters="selectionDefs"
+            :chips="chips"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="open">
@@ -393,7 +406,10 @@ function submit(): void {
                                     class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     aria-describedby="policy-brand-hint"
                                 >
-                                    <option value="">
+                                    <option
+                                        v-if="props.canManageOperatorWide"
+                                        value=""
+                                    >
                                         {{ $t('Operator-wide (all brands)') }}
                                     </option>
                                     <option
@@ -496,7 +512,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('policies')"
-            :empty-message="$t('No policies yet.')"
+            :empty="{ message: $t('No policies yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

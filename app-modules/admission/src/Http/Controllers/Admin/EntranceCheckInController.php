@@ -19,6 +19,8 @@ use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console, "Einlass" → Check-in (#328, spec §4.1, D-ENT-08): the
@@ -32,6 +34,7 @@ use Konventix\Admission\Support\TicketReference;
  * until a search has two characters: this is a desk, not a second attendee
  * list.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EntranceCheckInController
 {
     use ScopesToOperator;

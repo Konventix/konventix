@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -18,11 +18,17 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editCondition,
     index as conditionsIndex,
@@ -66,26 +72,51 @@ interface PaginatedConditions {
 const props = defineProps<{
     conditions: PaginatedConditions;
     brands: { id: string; name: string }[];
+    /** The brand filter's events, from Registration's own read model. */
+    events: { id: string; name: string }[];
     options: Record<string, string[]>;
     filters: DataTableFilters & {
         brand: string | null;
+        event: string | null;
         archived: string | null;
     };
 }>();
 
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => conditionsIndex().url, props.filters);
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => conditionsIndex().url,
+    seedSelectionFilters(props.filters, selection.value, true),
+);
+
+// D-SEL-01: brand and event default to the console selection. A condition
+// without an event applies to all of its brand's events, so it stays listed
+// under an event filter.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: () => props.events,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-    },
+    ...selectionDefs.value,
     {
         name: 'archived',
         label: trans('Archived'),
@@ -112,71 +143,35 @@ const pagination = computed(() => ({
     to: props.conditions.to,
 }));
 
-const columns: ColumnDef<ConditionRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    Link,
-                    {
-                        href: editCondition(row.original.id).url,
-                        class: 'font-medium hover:text-accent',
-                    },
-                    () => row.original.name,
-                ),
-                h(
-                    'span',
-                    { class: 'text-xs text-text-muted' },
-                    row.original.brandName,
-                ),
-            ]),
-    },
-    {
-        accessorKey: 'key',
-        header: trans('Key'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'code',
-                { class: 'rounded bg-subtle px-1.5 py-0.5 text-xs' },
-                row.original.key,
-            ),
-    },
-    {
-        id: 'assertionText',
-        header: trans('What the registrant confirms'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.assertionText),
-    },
-    {
-        accessorKey: 'verification',
-        header: trans('Verification'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                },
-                verificationLabel(row.original.verification),
-            ),
-    },
-    {
-        id: 'types',
-        header: trans('On types'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    'span',
-                    { class: 'tabular-nums' },
-                    String(row.original.types),
-                ),
-                row.original.archived
+const columns = [
+    col.primary<ConditionRow>('name', {
+        label: trans('Name'),
+        href: (row) => editCondition(row.id),
+        sortable: true,
+        sub: (row) => row.brandName,
+    }),
+    col.text<ConditionRow>('key', {
+        label: trans('Key'),
+        sortable: true,
+        mono: true,
+    }),
+    col.text<ConditionRow>('assertionText', {
+        label: trans('What the registrant confirms'),
+        muted: true,
+    }),
+    col.badge<ConditionRow>('verification', {
+        label: trans('Verification'),
+        sortable: true,
+        variant: () => 'outline',
+        text: (row) => verificationLabel(row.verification),
+    }),
+    col.custom<ConditionRow>('types', {
+        label: trans('On types'),
+        align: 'right',
+        cell: (row) =>
+            h('div', { class: 'flex flex-col items-end' }, [
+                h('span', { class: 'tabular-nums' }, String(row.types)),
+                row.archived
                     ? h(
                           'span',
                           { class: 'text-xs text-warning' },
@@ -184,13 +179,13 @@ const columns: ColumnDef<ConditionRow>[] = [
                       )
                     : null,
             ]),
-    },
+    }),
 ];
 
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     eventId: null as string | null,
     key: '',
     name: '',
@@ -235,10 +230,12 @@ function submit(): void {
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search name or key…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="open">
@@ -370,7 +367,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('entry conditions')"
-            :empty-message="$t('No entry conditions yet.')"
+            :empty="{ message: $t('No entry conditions yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

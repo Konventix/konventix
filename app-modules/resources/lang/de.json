@@ -116,6 +116,7 @@
     "Mandatory for the picker: a state is never told by colour alone.": "Pflicht für die Platzwahl: Ein Zustand wird nie allein durch Farbe vermittelt.",
     "Millimetres. The editor uses this rectangle for new places of this category; leave both empty for the editor's own default.": "Millimeter. Der Editor verwendet dieses Rechteck für neue Plätze dieser Kategorie; lass beide Felder leer für den Standard des Editors.",
     "Mode": "Modus",
+    "More actions for :name": "Weitere Aktionen für :name",
     "My seat": "Mein Sitzplatz",
     "Name": "Name",
     "New category": "Neue Kategorie",

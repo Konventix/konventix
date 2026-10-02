@@ -23,6 +23,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -1008,4 +1009,25 @@ it('403s the deferred connect routes without the manage capability', function ()
     $this->actingAs($admin)
         ->post('http://admin.settlement.test/admin/settlement-accounts/on-site', ['brandId' => $brand->id])
         ->assertForbidden();
+});
+
+it('preselects the console selection by listing its brand first (#379)', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    Brand::factory()->create(['operator_id' => $brand->operator_id, 'name' => 'Aaa', 'slug' => 'sa-aaa']);
+    $zzz = Brand::factory()->create(['operator_id' => $brand->operator_id, 'name' => 'Zzz', 'slug' => 'sa-zzz']);
+    $url = 'http://admin.settlement.test/admin/settlement-accounts';
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $zzz->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedBrandId', $zzz->getKey())
+            ->where('brands.0.id', $zzz->getKey()));
+
+    // "All brands": nothing preselected, every brand still listed.
+    $this->withSession([ConsoleSelection::SESSION_BRAND => null, ConsoleSelection::SESSION_EVENT => null]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedBrandId', null)
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
 });

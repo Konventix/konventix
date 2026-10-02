@@ -20,6 +20,7 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { resetChoices } from '@/routes/admin/brands/theme';
 import { update as updateSettings } from '@/routes/admin/brands/theme/settings';
@@ -114,17 +115,21 @@ function submit(): void {
     });
 }
 
-function resetMembers(): void {
+const ask = useConfirm();
+
+async function resetMembers(): Promise<void> {
     if (
-        !confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Reset :count stored theme choices for :brand? Every member sees the default theme until they choose again.',
                 {
                     count: String(props.settings.choiceCount),
                     brand: props.brand.name,
                 },
             ),
-        )
+            confirmLabel: trans('Reset'),
+            destructive: true,
+        }))
     ) {
         return;
     }

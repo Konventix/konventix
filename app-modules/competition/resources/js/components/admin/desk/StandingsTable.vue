@@ -1,4 +1,15 @@
 <script setup lang="ts">
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHead,
+    TableHeader,
+    TableNumber,
+    TableRow,
+} from '@/components/ui/table';
+
 /**
  * The stage's table (design §9 "the bracket or table"): placements as
  * `CalculateStandings` last wrote them. A leaderboard ranks on its aggregate
@@ -18,55 +29,64 @@ const props = defineProps<{
             {{ $t('Standings') }}
         </h2>
 
-        <p v-if="props.standings.length === 0" class="text-sm text-text-muted">
-            {{ $t('No standings yet.') }}
-        </p>
-
-        <table v-else class="w-full text-left text-sm">
-            <thead class="text-text-muted">
-                <tr>
-                    <th scope="col" class="py-1 pr-3">#</th>
-                    <th scope="col" class="py-1 pr-3">{{ $t('Team') }}</th>
+        <Table>
+            <TableHeader>
+                <TableRow class="hover:bg-transparent">
+                    <TableHead>#</TableHead>
+                    <TableHead>{{ $t('Team') }}</TableHead>
                     <template v-if="props.unit !== null">
-                        <th scope="col" class="py-1">{{ $t('Score') }}</th>
+                        <TableHead>{{ $t('Score') }}</TableHead>
                     </template>
                     <template v-else>
-                        <th scope="col" class="py-1 pr-3">{{ $t('Group') }}</th>
-                        <th scope="col" class="py-1 pr-3">
+                        <TableHead>{{ $t('Group') }}</TableHead>
+                        <TableHead>
                             <abbr :title="$t('Wins')">{{ $t('W') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1 pr-3">
+                        </TableHead>
+                        <TableHead>
                             <abbr :title="$t('Losses')">{{ $t('L') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1 pr-3">
+                        </TableHead>
+                        <TableHead>
                             <abbr :title="$t('Draws')">{{ $t('D') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1">{{ $t('Points') }}</th>
+                        </TableHead>
+                        <TableHead>{{ $t('Points') }}</TableHead>
                     </template>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-border text-text">
-                <tr v-for="row in props.standings" :key="row.entrantId">
-                    <td class="py-1 pr-3">{{ row.placement ?? '—' }}</td>
-                    <td class="py-1 pr-3">{{ row.teamName }}</td>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                <TableEmpty
+                    v-if="props.standings.length === 0"
+                    :colspan="props.unit !== null ? 3 : 7"
+                    :message="$t('No standings yet.')"
+                />
+                <TableRow v-for="row in props.standings" :key="row.entrantId">
+                    <TableCell
+                        ><TableNumber :value="row.placement"
+                    /></TableCell>
+                    <TableCell>{{ row.teamName }}</TableCell>
                     <template v-if="props.unit !== null">
-                        <td class="py-1">
+                        <TableCell>
                             {{
                                 row.tiebreaker === null
                                     ? '—'
                                     : `${row.tiebreaker} ${props.unit}`
                             }}
-                        </td>
+                        </TableCell>
                     </template>
                     <template v-else>
-                        <td class="py-1 pr-3">{{ row.group ?? '' }}</td>
-                        <td class="py-1 pr-3">{{ row.wins }}</td>
-                        <td class="py-1 pr-3">{{ row.losses }}</td>
-                        <td class="py-1 pr-3">{{ row.draws }}</td>
-                        <td class="py-1">{{ row.points }}</td>
+                        <TableCell>{{ row.group ?? '' }}</TableCell>
+                        <TableCell><TableNumber :value="row.wins" /></TableCell>
+                        <TableCell
+                            ><TableNumber :value="row.losses"
+                        /></TableCell>
+                        <TableCell
+                            ><TableNumber :value="row.draws"
+                        /></TableCell>
+                        <TableCell
+                            ><TableNumber :value="row.points"
+                        /></TableCell>
                     </template>
-                </tr>
-            </tbody>
-        </table>
+                </TableRow>
+            </TableBody>
+        </Table>
     </section>
 </template>

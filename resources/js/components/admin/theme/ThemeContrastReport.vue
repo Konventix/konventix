@@ -8,7 +8,7 @@
  */
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
-import { contrastRatio, MIN_CONTRAST_RATIO } from '@/lib/contrast';
+import { contrastRatio } from '@/lib/contrast';
 
 const props = defineProps<{
     pairs: Konventix.Platform.Data.ThemeContrastPairData[];
@@ -26,7 +26,7 @@ const rows = computed(() =>
             text: pair.text,
             surface: pair.surface,
             ratio,
-            passes: ratio !== null && ratio >= MIN_CONTRAST_RATIO,
+            passes: ratio !== null && ratio >= pair.minimum,
         };
     }),
 );

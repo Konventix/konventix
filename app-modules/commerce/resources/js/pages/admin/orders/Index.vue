@@ -4,9 +4,8 @@ import { Download } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
-import { h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,15 +21,15 @@ import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import { document as invoiceDocument } from '@/routes/admin/invoices';
+import { useDataTable } from '@/composables/useDataTable';
 import {
-    bookPayment,
-    index as ordersIndex,
-    show as showOrder,
-} from '@/routes/admin/orders';
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import { document as invoiceDocument } from '@/routes/admin/invoices';
+import { bookPayment, index as ordersIndex } from '@/routes/admin/orders';
 import { orderColumns, reversalColumn } from './columns';
-import type { OrderRow } from './columns';
+import type { OrderListRow, OrderRow } from './columns';
 import { canBookPayment } from './reversals';
 
 interface PaginatedOrders {
@@ -51,33 +50,40 @@ const props = defineProps<{
 
 const selection = useConsoleSelection();
 
-// `seedSelectionFilter` carries a cleared filter forward as `all` — but only
+// `seedSelectionFilters` carries a cleared filter forward as `all` — but only
 // when the shell has a pick to have cleared.
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => ordersIndex().url, {
-        ...props.filters,
-        brand: seedSelectionFilter(
-            props.filters.brand,
-            selection.value?.brandId,
-        ),
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => ordersIndex().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection. Orders carry
+// no event, so there is no event filter.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
     });
 
-/**
- * The brand filter defaults to the console selection; `clearValue: 'all'`
- * makes "All brands" survive the next visit instead of falling back to the
- * selection again.
- */
 const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-        clearValue: 'all',
-    },
+    ...selectionDefs.value,
     // ADR-0057 point 8: one view over the orders whose money is in
     // dispute — an open or final reversal, or a payment that arrived for
     // an order that could not take it (point 9, #6). A toolbar filter
@@ -121,8 +127,15 @@ const pagination = computed(() => ({
     to: props.orders.to,
 }));
 
+const rows = computed<OrderListRow[]>(() =>
+    props.orders.data.map((order) => ({
+        ...order,
+        number: order.invoice?.number ?? trans('Open order'),
+    })),
+);
+
 /** The order awaiting "really book this payment?" confirmation. */
-const bookingOrder = ref<OrderRow | null>(null);
+const bookingOrder = ref<OrderListRow | null>(null);
 const booking = ref(false);
 
 function confirmBooking(): void {
@@ -148,55 +161,43 @@ function confirmBooking(): void {
  * Actions live here rather than in columns.ts because they need the page's
  * dialog state and route helpers.
  */
-const columns = computed<ColumnDef<OrderRow>[]>(() => [
+const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     ...orderColumns(),
     // Only the reversals view renders it: on the ordinary list every cell
     // would be empty, and the status column already names a reversed order.
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
-    {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        cell: ({ row }) => {
-            const cells = [];
-
-            if (row.original.invoice?.documentReady) {
-                cells.push(
-                    h(
-                        'a',
-                        {
-                            href: invoiceDocument(row.original.invoice.id).url,
-                            class: 'inline-flex items-center gap-1 text-sm text-text-muted hover:text-text',
-                        },
-                        [h(Download, { class: 'size-4' }), 'PDF'],
-                    ),
-                );
-            }
-
-            if (
-                row.original.legacySource === null &&
-                canBookPayment(row.original.status)
-            ) {
-                cells.push(
-                    h(
-                        Button,
-                        {
-                            variant: 'secondary',
-                            size: 'sm',
-                            onClick: () => (bookingOrder.value = row.original),
-                        },
-                        () => trans('Book payment'),
-                    ),
-                );
-            }
-
-            return h(
-                'div',
-                { class: 'flex items-center justify-end gap-3' },
-                cells,
-            );
+    col.actions<OrderListRow>(
+        (row) => [
+            ...(row.invoice?.documentReady === true
+                ? [
+                      {
+                          label: 'PDF',
+                          icon: Download,
+                          inline: true,
+                          // A file download, not an Inertia visit.
+                          onSelect: () => {
+                              window.location.href = invoiceDocument(
+                                  row.invoice?.id ?? '',
+                              ).url;
+                          },
+                      },
+                  ]
+                : []),
+            ...(row.legacySource === null && canBookPayment(row.status)
+                ? [
+                      {
+                          label: trans('Book payment'),
+                          inline: true,
+                          onSelect: () => (bookingOrder.value = row),
+                      },
+                  ]
+                : []),
+        ],
+        {
+            label: (row) =>
+                trans('More actions for :name', { name: row.number }),
         },
-    },
+    ),
 ]);
 </script>
 
@@ -213,24 +214,25 @@ const columns = computed<ColumnDef<OrderRow>[]>(() => [
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="
                 $t('Search by invoice number or registration…')
             "
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         />
 
         <DataTable
             data-test="orders-table"
             :columns="columns"
-            :data="props.orders.data"
+            :data="rows"
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('orders')"
-            :empty-message="emptyMessage"
-            row-clickable
-            @row-click="(row: OrderRow) => router.visit(showOrder(row.id))"
+            :empty="{ message: emptyMessage }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

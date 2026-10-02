@@ -23,6 +23,8 @@ use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * The competition board (board design §7, D-CMP-30): the page, its JSON
@@ -32,6 +34,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * brand with `competition` off, answers 404 (`ScopesToOperator`). Console
  * copy is English.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 final class BoardController
 {
     use ScopesToOperator;

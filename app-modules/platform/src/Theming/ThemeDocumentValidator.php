@@ -16,9 +16,10 @@ use Konventix\Platform\Models\ThemeFont;
  * import file, a catalogue theme. Refuses, never warns — ADR-0008's own
  * wording.
  *
- * Colours: known token names, values that parse as colours, and the BFSG
- * 4.5:1 minimum for every ADR-0055 pair the save touches — light and dark
- * each judged against their own defaults (moved unchanged from
+ * Colours: known token names, values that parse as colours, and each
+ * ADR-0055 pair's minimum (4.5:1 text, 3:1 control boundaries) for every pair
+ * the save touches — light against the light defaults, dark on the effective
+ * map the browser paints (dark defaults, light tokens, dark tokens) (moved unchanged from
  * UpdateBrandTheme). Shape: ShapeCatalog's ranges and lists. Fonts: a
  * family that is on the font list and safe to write into a stylesheet.
  */
@@ -28,11 +29,19 @@ final class ThemeDocumentValidator
     {
         $this->guardKnownTokenNames($document->tokens, 'tokens');
         $this->guardColorValues($document->tokens, 'tokens');
-        $this->guardContrast($document->tokens, TokenCatalog::lightDefaults(), 'tokens', 'light');
+        $this->guardContrast($document->tokens, TokenCatalog::lightDefaults(), 'tokens', 'light', array_keys($document->tokens));
 
         $this->guardKnownTokenNames($document->darkTokens, 'darkTokens');
         $this->guardColorValues($document->darkTokens, 'darkTokens');
-        $this->guardContrast($document->darkTokens, TokenCatalog::darkDefaults(), 'darkTokens', 'dark');
+        // #389: the compiled file applies the light tokens in dark mode too
+        // (`html:root` beats `.dark`), so dark is judged on that effective map.
+        $this->guardContrast(
+            array_merge($document->tokens, $document->darkTokens),
+            TokenCatalog::darkDefaults(),
+            'darkTokens',
+            'dark',
+            array_keys(array_merge($document->tokens, $document->darkTokens)),
+        );
 
         $this->guardShape($document->shape);
         $this->guardFonts($document->fonts);
@@ -75,11 +84,11 @@ final class ThemeDocumentValidator
      *
      * @param  array<string, string>  $tokens
      * @param  array<string, string>  $defaults
+     * @param  list<string>  $touched
      */
-    private function guardContrast(array $tokens, array $defaults, string $field, string $scheme): void
+    private function guardContrast(array $tokens, array $defaults, string $field, string $scheme, array $touched): void
     {
         $effective = array_merge($defaults, $tokens);
-        $touched = array_keys($tokens);
 
         foreach (TokenCatalog::contrastPairs() as $pair) {
             if (! in_array($pair['text'], $touched, true) && ! in_array($pair['surface'], $touched, true)) {
@@ -88,7 +97,7 @@ final class ThemeDocumentValidator
 
             $ratio = ContrastRatio::ratio($effective[$pair['text']], $effective[$pair['surface']]);
 
-            if ($ratio < TokenCatalog::MIN_CONTRAST_RATIO) {
+            if ($ratio < $pair['minimum']) {
                 throw ValidationException::withMessages([
                     $field => __(
                         $scheme === 'dark'
@@ -98,7 +107,7 @@ final class ThemeDocumentValidator
                             'text' => $pair['text'],
                             'surface' => $pair['surface'],
                             'ratio' => sprintf('%.2f', $ratio),
-                            'minimum' => sprintf('%.1f', TokenCatalog::MIN_CONTRAST_RATIO),
+                            'minimum' => sprintf('%.1f', $pair['minimum']),
                         ],
                     ),
                 ]);

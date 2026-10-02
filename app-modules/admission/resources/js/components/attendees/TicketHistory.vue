@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { formatDateTime } from '@/lib/datetime';
 import { checkInSourceLabel } from '../../lib/labels';
 
@@ -17,82 +25,73 @@ defineProps<{ history: HistoryRow[] }>();
     <p v-if="history.length === 0" class="text-sm text-text-muted">
         {{ $t('This ticket has never been scanned or checked in.') }}
     </p>
-    <div v-else class="overflow-x-auto">
-        <table class="w-full text-sm" data-test="ticket-history">
-            <thead>
-                <tr class="border-b border-border text-left text-text-muted">
-                    <th scope="col" class="py-2 pr-4 font-medium">
-                        {{ $t('Time') }}
-                    </th>
-                    <th scope="col" class="py-2 pr-4 font-medium">
-                        {{ $t('Direction') }}
-                    </th>
-                    <th scope="col" class="py-2 pr-4 font-medium">
-                        {{ $t('Result') }}
-                    </th>
-                    <th scope="col" class="py-2 pr-4 font-medium">
-                        {{ $t('Checkpoint') }}
-                    </th>
-                    <th scope="col" class="py-2 font-medium">
-                        {{ $t('By') }}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr
-                    v-for="row in history"
-                    :key="row.id"
-                    class="border-b border-border last:border-0"
-                >
-                    <td class="py-2 pr-4 whitespace-nowrap">
-                        {{ formatDateTime(row.scannedAt) }}
-                    </td>
-                    <td class="py-2 pr-4">
-                        {{ row.direction === 'in' ? $t('In') : $t('Out') }}
-                    </td>
-                    <td class="py-2 pr-4">
-                        <span
-                            v-if="row.result === 'accepted'"
-                            class="text-success"
+    <Table v-else data-test="ticket-history">
+        <TableHeader>
+            <TableRow>
+                <TableHead>
+                    {{ $t('Time') }}
+                </TableHead>
+                <TableHead>
+                    {{ $t('Direction') }}
+                </TableHead>
+                <TableHead>
+                    {{ $t('Result') }}
+                </TableHead>
+                <TableHead>
+                    {{ $t('Checkpoint') }}
+                </TableHead>
+                <TableHead>
+                    {{ $t('By') }}
+                </TableHead>
+            </TableRow>
+        </TableHeader>
+        <TableBody>
+            <TableRow v-for="row in history" :key="row.id">
+                <TableCell class="whitespace-nowrap">
+                    {{ formatDateTime(row.scannedAt) }}
+                </TableCell>
+                <TableCell>
+                    {{ row.direction === 'in' ? $t('In') : $t('Out') }}
+                </TableCell>
+                <TableCell>
+                    <span v-if="row.result === 'accepted'" class="text-success">
+                        {{ $t('Accepted') }}
+                    </span>
+                    <span v-else class="text-danger">
+                        {{ $t('Rejected')
+                        }}<template v-if="row.reason">
+                            — {{ row.reason }}</template
                         >
-                            {{ $t('Accepted') }}
-                        </span>
-                        <span v-else class="text-danger">
-                            {{ $t('Rejected')
-                            }}<template v-if="row.reason">
-                                — {{ row.reason }}</template
-                            >
-                        </span>
-                        <span
-                            v-if="row.cancelledAt !== null"
-                            class="ml-2 text-xs text-text-muted"
-                            :title="
-                                formatDateTime(row.cancelledAt) +
-                                (row.cancelledByDeviceLabel
-                                    ? ' · ' + row.cancelledByDeviceLabel
-                                    : '')
-                            "
-                            data-test="history-cancelled"
-                        >
-                            {{ $t('Cancelled') }}
-                        </span>
-                    </td>
-                    <td class="py-2 pr-4">
-                        {{ row.checkpointName ?? '—' }}
-                        <span class="text-xs text-text-muted">
-                            ({{ checkInSourceLabel(row.source) }})
-                        </span>
-                    </td>
-                    <td class="py-2">
-                        <template v-if="row.source === 'console'">
-                            {{ row.actorName ?? $t('An admin') }}
-                        </template>
-                        <template v-else>
-                            {{ row.deviceLabel ?? $t('Door device') }}
-                        </template>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+                    </span>
+                    <span
+                        v-if="row.cancelledAt !== null"
+                        class="ml-2 text-xs text-text-muted"
+                        :title="
+                            formatDateTime(row.cancelledAt) +
+                            (row.cancelledByDeviceLabel
+                                ? ' · ' + row.cancelledByDeviceLabel
+                                : '')
+                        "
+                        data-test="history-cancelled"
+                    >
+                        {{ $t('Cancelled') }}
+                    </span>
+                </TableCell>
+                <TableCell>
+                    {{ row.checkpointName ?? '—' }}
+                    <span class="text-xs text-text-muted">
+                        ({{ checkInSourceLabel(row.source) }})
+                    </span>
+                </TableCell>
+                <TableCell>
+                    <template v-if="row.source === 'console'">
+                        {{ row.actorName ?? $t('An admin') }}
+                    </template>
+                    <template v-else>
+                        {{ row.deviceLabel ?? $t('Door device') }}
+                    </template>
+                </TableCell>
+            </TableRow>
+        </TableBody>
+    </Table>
 </template>

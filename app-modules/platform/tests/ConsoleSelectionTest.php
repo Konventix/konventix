@@ -3,14 +3,18 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
+use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -78,7 +82,7 @@ it('refuses a brand that does not exist', function (): void {
     $this->actingAs($admin)
         ->from('http://admin.selection.test/admin')
         ->put('http://admin.selection.test/admin/selection', ['brandId' => '01JZZZZZZZZZZZZZZZZZZZZZZ1'])
-        ->assertSessionHasErrors('brandId');
+        ->assertSessionHasErrors(['brandId' => 'That brand is not one you hold a role on.']);
 });
 
 it('offers the events a module registered, narrowed to the selected brand', function (): void {
@@ -184,4 +188,118 @@ it('reports no event selector to the shell when no module registered a source', 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('admin.selection.eventsAvailable', false)
             ->where('admin.selection.events', []));
+});
+
+/**
+ * Two events of one brand known to the selector.
+ *
+ * @return array{0: Brand, 1: string, 2: string}
+ */
+function selectionTwoEvents(Operator $operator): array
+{
+    $brand = Brand::factory()->for($operator)->create();
+    $eventA = (string) Str::ulid();
+    $eventB = (string) Str::ulid();
+
+    app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [
+        ['id' => $eventA, 'name' => 'SX31', 'brandId' => $brand->getKey()],
+        ['id' => $eventB, 'name' => 'SX32', 'brandId' => $brand->getKey()],
+    ]);
+
+    return [$brand, $eventA, $eventB];
+}
+
+it('follows an event switch to the same sub-page of the new event', function (): void {
+    [$operator, $admin] = selectionOperator();
+    [$brand, $eventA, $eventB] = selectionTwoEvents($operator);
+
+    $this->actingAs($admin)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey(), ConsoleSelection::SESSION_EVENT => $eventA])
+        ->from("http://admin.selection.test/admin/events/{$eventA}/entrance")
+        ->put('http://admin.selection.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => $eventB])
+        ->assertRedirect("http://admin.selection.test/admin/events/{$eventB}/entrance");
+});
+
+it('falls back to the event desk when the sub-page needs more than the event', function (): void {
+    [$operator, $admin] = selectionOperator();
+    [$brand, $eventA, $eventB] = selectionTwoEvents($operator);
+
+    Route::middleware(['web', 'auth', ResolveConsoleScope::class])
+        ->get('/admin/events/{event}/__probe/{item}', fn () => 'x')
+        ->name('admin.events.__probe');
+
+    $this->actingAs($admin)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey(), ConsoleSelection::SESSION_EVENT => $eventA])
+        ->from("http://admin.selection.test/admin/events/{$eventA}/__probe/7")
+        ->put('http://admin.selection.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => $eventB])
+        ->assertRedirect("http://admin.selection.test/admin/events/{$eventB}");
+});
+
+it('goes to the events list when the event is cleared or the brand changes on an event page', function (): void {
+    [$operator, $admin] = selectionOperator();
+    [$brand, $eventA] = selectionTwoEvents($operator);
+    $other = Brand::factory()->for($operator)->create();
+    $from = "http://admin.selection.test/admin/events/{$eventA}/entrance";
+    $session = [ConsoleSelection::SESSION_BRAND => $brand->getKey(), ConsoleSelection::SESSION_EVENT => $eventA];
+
+    $this->actingAs($admin)->withSession($session)->from($from)
+        ->put('http://admin.selection.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => null])
+        ->assertRedirect('http://admin.selection.test/admin/events');
+
+    $this->actingAs($admin)->withSession($session)->from($from)
+        ->put('http://admin.selection.test/admin/selection', ['brandId' => $other->getKey(), 'eventId' => null])
+        ->assertRedirect('http://admin.selection.test/admin/events');
+});
+
+it('stays on a list page after a switch', function (): void {
+    [$operator, $admin] = selectionOperator();
+    [$brand, , $eventB] = selectionTwoEvents($operator);
+
+    $this->actingAs($admin)
+        ->from('http://admin.selection.test/admin/registration-types')
+        ->put('http://admin.selection.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => $eventB])
+        ->assertRedirect('http://admin.selection.test/admin/registration-types');
+});
+
+it('sets the selection when an event page is opened directly', function (): void {
+    [$operator, $admin] = selectionOperator();
+    [$brand, , $eventB] = selectionTwoEvents($operator);
+
+    Route::middleware(['web', 'auth', ResolveConsoleScope::class, SyncSelectionFromEventRoute::class])
+        ->get('/admin/events/{event}/__direct', fn () => 'x');
+
+    $this->actingAs($admin)->get("http://admin.selection.test/admin/events/{$eventB}/__direct")->assertOk();
+
+    expect(session(ConsoleSelection::SESSION_EVENT))->toBe($eventB)
+        ->and(session(ConsoleSelection::SESSION_BRAND))->toBe($brand->getKey());
+});
+
+it('does not select an event the console scope does not reach', function (): void {
+    [$operator, $admin] = selectionOperator();
+    $foreign = Brand::factory()->create();
+    $foreignEvent = (string) Str::ulid();
+
+    app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [
+        ['id' => $foreignEvent, 'name' => 'Elsewhere', 'brandId' => $foreign->getKey()],
+    ]);
+
+    Route::middleware(['web', 'auth', ResolveConsoleScope::class, SyncSelectionFromEventRoute::class])
+        ->get('/admin/events/{event}/__direct', fn () => 'x');
+
+    $this->actingAs($admin)->get("http://admin.selection.test/admin/events/{$foreignEvent}/__direct");
+
+    expect(session(ConsoleSelection::SESSION_EVENT))->toBeNull();
+});
+
+it('tells the bar that the selection does not apply on operator pages', function (): void {
+    [$operator, $admin] = selectionOperator();
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $permission = PermissionModel::query()->firstOrCreate(['name' => 'platform.view-brands', 'guard_name' => 'web']);
+    Role::query()->where('name', 'Operator Admin')->where('brand_id', $operator->getKey())->firstOrFail()->givePermissionTo($permission);
+    $registrar->setPermissionsTeamId(null);
+
+    $this->actingAs($admin)
+        ->get('http://admin.selection.test/admin/brands')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('admin.selection.applies', false));
 });

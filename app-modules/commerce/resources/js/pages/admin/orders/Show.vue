@@ -11,6 +11,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Table,
+    TableBody,
+    TableCaption,
+    TableCell,
+    TableFooter,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
@@ -201,28 +212,34 @@ function submitBillingAddress(): void {
     });
 }
 
+const ask = useConfirm();
+
 /**
  * ADR-0057 point 4: the operator's manual "cancel now" for a reversed order
  * whose payment never came back — the deadline sweep does the same thing
  * automatically, this button lets the operator do it earlier. A credit note
  * corrects the invoice where one exists; the confirmation follows the same
- * plain-`confirm()` pattern the products page uses for its own destructive
- * action (`products/Edit.vue`).
+ * themed `useConfirm()` dialog the products page uses for its own
+ * destructive action (`products/Edit.vue`).
  */
-function submitCancelReversed(): void {
+async function submitCancelReversed(): Promise<void> {
     if (
-        confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Cancel this order? Where an invoice exists it will be credited, and the reversed payment will no longer be chased.',
             ),
-        )
+            confirmLabel: trans('Cancel order'),
+            destructive: true,
+        }))
     ) {
-        router.post(
-            cancelReversed(props.order.id).url,
-            {},
-            { preserveScroll: true },
-        );
+        return;
     }
+
+    router.post(
+        cancelReversed(props.order.id).url,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 /**
@@ -387,84 +404,65 @@ const refundOpen = ref(false);
                     <CardTitle>{{ $t('Lines') }}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div
-                        class="overflow-x-auto rounded-md border border-border"
-                    >
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr
-                                    class="border-b border-border text-left text-text-muted"
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>
+                                    {{ $t('Item') }}
+                                </TableHead>
+                                <TableHead align="right">
+                                    {{ $t('Qty') }}
+                                </TableHead>
+                                <TableHead align="right">
+                                    {{ $t('Unit net') }}
+                                </TableHead>
+                                <TableHead align="right">
+                                    {{ $t('Tax %') }}
+                                </TableHead>
+                                <TableHead align="right">
+                                    {{ $t('Gross') }}
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <TableRow v-for="line in lines" :key="line.id">
+                                <TableCell>{{ line.label }}</TableCell>
+                                <TableCell align="right">
+                                    {{ line.quantity }}
+                                </TableCell>
+                                <TableCell align="right">
+                                    {{ line.unitAmountNet }}
+                                </TableCell>
+                                <TableCell align="right">
+                                    {{ line.taxRate }}
+                                </TableCell>
+                                <TableCell align="right">
+                                    {{ line.lineGross }}
+                                </TableCell>
+                            </TableRow>
+                        </TableBody>
+                        <TableFooter>
+                            <TableRow>
+                                <TableCell colspan="3">
+                                    {{ $t('Total') }}
+                                </TableCell>
+                                <TableCell
+                                    align="right"
+                                    class="text-text-muted"
                                 >
-                                    <th scope="col" class="p-3 font-medium">
-                                        {{ $t('Item') }}
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        class="p-3 text-right font-medium"
-                                    >
-                                        {{ $t('Qty') }}
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        class="p-3 text-right font-medium"
-                                    >
-                                        {{ $t('Unit net') }}
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        class="p-3 text-right font-medium"
-                                    >
-                                        {{ $t('Tax %') }}
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        class="p-3 text-right font-medium"
-                                    >
-                                        {{ $t('Gross') }}
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr
-                                    v-for="line in lines"
-                                    :key="line.id"
-                                    class="border-b border-border last:border-0"
-                                >
-                                    <td class="p-3">{{ line.label }}</td>
-                                    <td class="p-3 text-right">
-                                        {{ line.quantity }}
-                                    </td>
-                                    <td class="p-3 text-right">
-                                        {{ line.unitAmountNet }}
-                                    </td>
-                                    <td class="p-3 text-right">
-                                        {{ line.taxRate }}
-                                    </td>
-                                    <td class="p-3 text-right">
-                                        {{ line.lineGross }}
-                                    </td>
-                                </tr>
-                            </tbody>
-                            <tfoot>
-                                <tr class="border-t border-border font-medium">
-                                    <td class="p-3" colspan="3">
-                                        {{ $t('Total') }}
-                                    </td>
-                                    <td class="p-3 text-right text-text-muted">
-                                        {{
-                                            $t('+ :amount tax', {
-                                                amount: order.totalTax,
-                                            })
-                                        }}
-                                    </td>
-                                    <td class="p-3 text-right">
-                                        {{ order.totalGross }}
-                                        {{ order.currency }}
-                                    </td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
+                                    {{
+                                        $t('+ :amount tax', {
+                                            amount: order.totalTax,
+                                        })
+                                    }}
+                                </TableCell>
+                                <TableCell align="right">
+                                    {{ order.totalGross }}
+                                    {{ order.currency }}
+                                </TableCell>
+                            </TableRow>
+                        </TableFooter>
+                    </Table>
                     <p class="mt-2 text-xs text-text-muted">
                         {{
                             $t('Tax treatment: :treatment', {
@@ -847,75 +845,58 @@ const refundOpen = ref(false);
                 <p v-if="payments.length === 0" class="text-sm text-text-muted">
                     {{ $t('No payment attempts yet.') }}
                 </p>
-                <div
-                    v-else
-                    class="overflow-x-auto rounded-md border border-border"
-                >
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr
-                                class="border-b border-border text-left text-text-muted"
-                            >
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Provider') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Status') }}
-                                </th>
-                                <th
-                                    scope="col"
-                                    class="p-3 text-right font-medium"
+                <Table v-else>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>
+                                {{ $t('Provider') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Status') }}
+                            </TableHead>
+                            <TableHead align="right">
+                                {{ $t('Amount') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Reference') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('When') }}
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow v-for="payment in payments" :key="payment.id">
+                            <TableCell>{{ payment.provider }}</TableCell>
+                            <TableCell>
+                                <Badge
+                                    :variant="paymentVariant(payment.status)"
                                 >
-                                    {{ $t('Amount') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Reference') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('When') }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="payment in payments"
-                                :key="payment.id"
-                                class="border-b border-border last:border-0"
-                            >
-                                <td class="p-3">{{ payment.provider }}</td>
-                                <td class="p-3">
-                                    <Badge
-                                        :variant="
-                                            paymentVariant(payment.status)
-                                        "
-                                    >
-                                        {{ paymentStatusLabel(payment.status) }}
-                                    </Badge>
-                                    <p
-                                        v-if="payment.failureReason"
-                                        class="mt-1 text-xs text-text-muted"
-                                    >
-                                        {{ payment.failureReason }}
-                                    </p>
-                                </td>
-                                <td class="p-3 text-right">
-                                    {{ payment.amount }} {{ payment.currency }}
-                                </td>
-                                <td class="p-3 text-text-muted">
-                                    {{ payment.externalId ?? '—' }}
-                                </td>
-                                <td class="p-3 text-text-muted">
-                                    {{
-                                        formatDateTime(
-                                            payment.receivedAt ??
-                                                payment.failedAt,
-                                        ) || '—'
-                                    }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                    {{ paymentStatusLabel(payment.status) }}
+                                </Badge>
+                                <p
+                                    v-if="payment.failureReason"
+                                    class="mt-1 text-xs text-text-muted"
+                                >
+                                    {{ payment.failureReason }}
+                                </p>
+                            </TableCell>
+                            <TableCell align="right">
+                                {{ payment.amount }} {{ payment.currency }}
+                            </TableCell>
+                            <TableCell class="text-text-muted">
+                                {{ payment.externalId ?? '—' }}
+                            </TableCell>
+                            <TableCell class="text-text-muted">
+                                {{
+                                    formatDateTime(
+                                        payment.receivedAt ?? payment.failedAt,
+                                    ) || '—'
+                                }}
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
             </CardContent>
         </Card>
 
@@ -931,114 +912,101 @@ const refundOpen = ref(false);
                         )
                     }}
                 </p>
-                <div class="overflow-x-auto rounded-md border border-border">
-                    <table class="w-full text-sm">
-                        <caption class="sr-only">
-                            {{
-                                $t('Reversals recorded against this order')
-                            }}
-                        </caption>
-                        <thead>
-                            <tr
-                                class="border-b border-border text-left text-text-muted"
-                            >
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Kind') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Status') }}
-                                </th>
-                                <th
-                                    scope="col"
-                                    class="p-3 text-right font-medium"
+                <Table>
+                    <TableCaption class="sr-only">
+                        {{ $t('Reversals recorded against this order') }}
+                    </TableCaption>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>
+                                {{ $t('Kind') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Status') }}
+                            </TableHead>
+                            <TableHead align="right">
+                                {{ $t('Amount') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Reference') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Reason') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('Owed again until') }}
+                            </TableHead>
+                            <TableHead>
+                                {{ $t('When') }}
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow
+                            v-for="reversal in reversals"
+                            :key="reversal.id"
+                        >
+                            <TableCell>
+                                {{ reversalKindLabel(reversal.kind) }}
+                                <span class="text-xs text-text-muted">
+                                    · {{ reversal.provider }}
+                                </span>
+                            </TableCell>
+                            <TableCell>
+                                <Badge
+                                    :variant="
+                                        reversal.status === 'final'
+                                            ? 'destructive'
+                                            : 'secondary'
+                                    "
                                 >
-                                    {{ $t('Amount') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Reference') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Reason') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('Owed again until') }}
-                                </th>
-                                <th scope="col" class="p-3 font-medium">
-                                    {{ $t('When') }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="reversal in reversals"
-                                :key="reversal.id"
-                                class="border-b border-border last:border-0"
-                            >
-                                <td class="p-3">
-                                    {{ reversalKindLabel(reversal.kind) }}
-                                    <span class="text-xs text-text-muted">
-                                        · {{ reversal.provider }}
-                                    </span>
-                                </td>
-                                <td class="p-3">
-                                    <Badge
-                                        :variant="
-                                            reversal.status === 'final'
-                                                ? 'destructive'
-                                                : 'secondary'
-                                        "
-                                    >
-                                        {{
-                                            reversalStatusLabel(reversal.status)
-                                        }}
-                                    </Badge>
-                                </td>
-                                <td class="p-3 text-right">
-                                    {{ reversal.amount }}
-                                    {{ reversal.currency }}
-                                    <!-- ADR-0007: the provider's fee is the
+                                    {{ reversalStatusLabel(reversal.status) }}
+                                </Badge>
+                            </TableCell>
+                            <TableCell align="right">
+                                {{ reversal.amount }}
+                                {{ reversal.currency }}
+                                <!-- ADR-0007: the provider's fee is the
                                          organizer's own cost, never a line on
                                          our invoice — and only Stripe
                                          disputes report one. -->
-                                    <p
-                                        v-if="reversal.feeAmount"
-                                        class="text-xs text-text-muted"
-                                    >
-                                        {{
-                                            $t('+ :amount :currency fee', {
-                                                amount: reversal.feeAmount,
-                                                currency: reversal.currency,
-                                            })
-                                        }}
-                                    </p>
-                                </td>
-                                <td
-                                    class="p-3 font-mono text-xs text-text-muted"
+                                <p
+                                    v-if="reversal.feeAmount"
+                                    class="text-xs text-text-muted"
                                 >
-                                    {{ reversal.providerReference }}
-                                </td>
-                                <td class="p-3 text-text-muted">
-                                    {{ reversal.reasonCode ?? '—' }}
-                                </td>
-                                <td class="p-3 text-text-muted">
                                     {{
-                                        formatCalendarDate(
-                                            reversal.repayDueOn,
-                                        ) || '—'
+                                        $t('+ :amount :currency fee', {
+                                            amount: reversal.feeAmount,
+                                            currency: reversal.currency,
+                                        })
                                     }}
-                                </td>
-                                <td class="p-3 text-text-muted">
-                                    {{
-                                        formatDateTime(
-                                            reversal.finalizedAt ??
-                                                reversal.occurredAt,
-                                        )
-                                    }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                </p>
+                            </TableCell>
+                            <TableCell
+                                class="font-mono text-xs text-text-muted"
+                            >
+                                {{ reversal.providerReference }}
+                            </TableCell>
+                            <TableCell class="text-text-muted">
+                                {{ reversal.reasonCode ?? '—' }}
+                            </TableCell>
+                            <TableCell class="text-text-muted">
+                                {{
+                                    formatCalendarDate(reversal.repayDueOn) ||
+                                    '—'
+                                }}
+                            </TableCell>
+                            <TableCell class="text-text-muted">
+                                {{
+                                    formatDateTime(
+                                        reversal.finalizedAt ??
+                                            reversal.occurredAt,
+                                    )
+                                }}
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
             </CardContent>
         </Card>
     </div>

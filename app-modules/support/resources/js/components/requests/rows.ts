@@ -1,14 +1,11 @@
-import { Link } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
+import { col } from '@/components/admin/data-table';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { show as showSupportRequest } from '@/routes/admin/support/requests';
-import {
-    supportCategorySummary,
-    supportStateClass,
-    supportStateLabel,
-} from './supportConsole';
+import { supportCategorySummary, supportStateLabel } from './supportConsole';
 
 /**
  * One line of the console inbox and the columns that render it (design
@@ -24,123 +21,86 @@ import {
  */
 export type SupportRequestRow = Konventix.Support.Data.SupportInboxRowData;
 
+/**
+ * How much somebody still owes, as a badge tone: a report nobody has opened
+ * and one in hand are open work (outline), resolved is settled (secondary),
+ * and a declined one is muted rather than dangerous.
+ */
+const stateVariants: Record<string, BadgeVariants['variant']> = {
+    received: 'default',
+    seen: 'outline',
+    in_progress: 'outline',
+    resolved: 'secondary',
+    wont_fix: 'outline',
+};
+
 export function supportRequestColumns(): ColumnDef<SupportRequestRow>[] {
     return [
-        {
-            id: 'reference',
-            header: trans('Reference'),
-            enableSorting: false,
-            // A real link, not a row click: the detail has to be reachable
-            // by keyboard (WCAG 2.1.1, `.ai/rules/js.md`).
-            cell: ({ row }) =>
-                h('div', { class: 'flex items-center gap-2' }, [
+        // The detail has to be reachable by keyboard (WCAG 2.1.1).
+        col.primary<SupportRequestRow>('reference', {
+            label: trans('Reference'),
+            href: (row) => showSupportRequest(row.id),
+        }),
+        col.text<SupportRequestRow>('categories', {
+            label: trans('Categories'),
+            muted: true,
+            text: (row) => supportCategorySummary(row.categories),
+        }),
+        col.custom<SupportRequestRow>('state', {
+            label: trans('State'),
+            sortable: true,
+            cell: (row) =>
+                h('span', { class: 'flex flex-wrap items-center gap-1' }, [
                     h(
-                        Link,
-                        {
-                            href: showSupportRequest(row.original.id).url,
-                            class: 'font-medium tabular-nums hover:text-accent',
-                        },
-                        () => row.original.reference,
+                        Badge,
+                        { variant: stateVariants[row.state] ?? 'outline' },
+                        () => supportStateLabel(row.state),
                     ),
-                    row.original.isKnownIssue
+                    row.isKnownIssue
                         ? h(
-                              'span',
+                              Badge,
                               {
-                                  class: 'rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning',
+                                  variant: 'outline',
                                   title: trans('Marked as a known issue'),
                               },
-                              trans('Known'),
+                              () => trans('Known'),
                           )
                         : null,
                 ]),
-        },
-        {
-            id: 'categories',
-            header: trans('Categories'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    supportCategorySummary(row.original.categories),
-                ),
-        },
-        {
-            accessorKey: 'state',
-            header: trans('State'),
-            enableSorting: true,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    {
-                        class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${supportStateClass(row.original.state)}`,
-                    },
-                    supportStateLabel(row.original.state),
-                ),
-        },
-        {
-            id: 'brand',
-            header: trans('Brand'),
-            enableSorting: false,
-            // "Console" for a report filed on the operator host, which has
-            // no brand at all (ADR-0063) — resolved on the server so this
-            // cell never has to know the rule.
-            cell: ({ row }) => h('span', {}, row.original.brandLabel),
-        },
-        {
-            id: 'release',
-            header: trans('Release'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted tabular-nums' },
-                    row.original.release ?? '—',
-                ),
-        },
-        {
-            id: 'reporter',
-            header: trans('Reporter'),
-            enableSorting: false,
-            // Masked, always. The unmasked address is behind
-            // `support.view-reporter-contact` on the detail page and every
-            // view of it is audited (§10.8) — a list cannot honestly do
-            // that a hundred times per glance.
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    row.original.reporterLabel,
-                ),
-        },
-        {
-            accessorKey: 'created_at',
-            accessorFn: (row) => row.createdAt,
-            header: trans('Received'),
-            enableSorting: true,
-            cell: ({ row }) =>
-                h(
-                    'time',
-                    {
-                        class: 'text-text-muted',
-                        datetime: row.original.createdAt ?? undefined,
-                    },
-                    formatDateTime(row.original.createdAt),
-                ),
-        },
-        {
-            id: 'assignee',
-            header: trans('Assignee'),
-            enableSorting: false,
-            // A ULID, because the account's display name lives in Identity
-            // and this module may not read it (ADR-0004) — the same reason
-            // Platform's role editor prints them.
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'font-mono text-xs text-text-muted' },
-                    row.original.assignedToUserId ?? trans('Unassigned'),
-                ),
-        },
+        }),
+        // "Console" for a report filed on the operator host, which has no
+        // brand at all (ADR-0063) — resolved on the server so this cell never
+        // has to know the rule.
+        col.text<SupportRequestRow>('brandLabel', {
+            label: trans('Brand'),
+        }),
+        col.text<SupportRequestRow>('release', {
+            label: trans('Release'),
+            muted: true,
+            priority: 'low',
+        }),
+        // Masked, always. The unmasked address is behind
+        // `support.view-reporter-contact` on the detail page and every view of
+        // it is audited (§10.8) — a list cannot honestly do that a hundred
+        // times per glance.
+        col.text<SupportRequestRow>('reporterLabel', {
+            label: trans('Reporter'),
+            muted: true,
+        }),
+        col.date<SupportRequestRow>('createdAt', {
+            label: trans('Received'),
+            sortable: true,
+            sortKey: 'created_at',
+        }),
+        // A ULID, because the account's display name lives in Identity and
+        // this module may not read it (ADR-0004) — the same reason Platform's
+        // role editor prints them.
+        col.text<SupportRequestRow>('assignedToUserId', {
+            label: trans('Assignee'),
+            muted: true,
+            mono: true,
+            priority: 'low',
+            text: (row) => row.assignedToUserId ?? trans('Unassigned'),
+        }),
     ];
 }

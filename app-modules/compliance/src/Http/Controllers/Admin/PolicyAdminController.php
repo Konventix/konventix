@@ -30,7 +30,10 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\TargetOptionData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Targets\TargetDirectory;
 
@@ -49,6 +52,7 @@ use Konventix\Platform\Targets\TargetDirectory;
  * `BrandScope` to zero rows (ADR-0029), so every query here escapes it
  * deliberately — relation reads included (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class PolicyAdminController
 {
     use HasDataTableQuery;
@@ -60,7 +64,20 @@ class PolicyAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'created_at'], default: 'name');
 
-        $policies = Policy::withoutBrandScope()
+        // D-SEL-01: the brand filter defaults from the console selection. An
+        // operator-wide text stays listed under a brand filter, because every
+        // brand inherits it until it publishes its own.
+        $brandFilter = $this->resolveBrandFilter($request);
+
+        $policies = Policy::query()->withoutGlobalScope(BrandScope::class)
+            // A brand user reads their brand's texts and the operator-wide
+            // ones their brand inherits, never a sibling's (#163).
+            ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
+                fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+            ))
+            ->when($brandFilter !== null, fn ($query) => $query->where(
+                fn ($inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brandFilter),
+            ))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -74,7 +91,7 @@ class PolicyAdminController
 
         $ids = $policies->getCollection()->pluck('id');
 
-        $versions = PolicyVersion::withoutBrandScope()
+        $versions = PolicyVersion::query()->withoutGlobalScope(BrandScope::class)
             ->whereIn('policy_id', $ids)
             ->get()
             ->groupBy('policy_id');
@@ -88,14 +105,14 @@ class PolicyAdminController
         // One query for the page, not one per row; the count itself never
         // reaches the list — "bound" or "applies everywhere" is the whole
         // distinction an operator scanning the list needs.
-        $boundPolicyIds = PolicyBinding::withoutBrandScope()
+        $boundPolicyIds = PolicyBinding::query()->withoutGlobalScope(BrandScope::class)
             ->whereIn('policy_id', $ids)
             ->distinct()
             ->pluck('policy_id')
             ->all();
 
         return Inertia::render('admin/policies/Index', [
-            'policies' => $policies->through(function (Policy $policy) use ($boundPolicyIds, $brandNames, $shadows, $versions): array {
+            'policies' => $policies->through(function (Policy $policy) use ($boundPolicyIds, $brandNames, $scope, $shadows, $versions): array {
                 /** @var Collection<int, PolicyVersion> $own */
                 $own = $versions->get($policy->getKey(), collect());
                 $published = $own->firstWhere('state', PolicyVersionState::Published);
@@ -110,6 +127,9 @@ class PolicyAdminController
                     // texts would read as broken data rather than as the
                     // fallback every brand inherits.
                     'scope' => $operatorWide ? 'operator' : 'brand',
+                    // The operator-wide text a brand user reads but may not
+                    // change (#370).
+                    'inherited' => $operatorWide && ! $scope->allBrandsAllowed(),
                     'brandName' => $operatorWide
                         ? __('Operator-wide')
                         : ($brandNames[$policy->brand_id] ?? '—'),
@@ -134,7 +154,8 @@ class PolicyAdminController
                     'effectiveAt' => $published?->effective_at?->toIso8601String(),
                 ];
             }),
-            'brands' => $scope->brandOptions(),
+            'brands' => $this->brandOptions(),
+            'canManageOperatorWide' => $scope->allBrandsAllowed(),
             // The convention `CheckoutLegalTexts::SLUGS` is (#200): which
             // two slugs the purchase path looks for, what each one means,
             // and which brands it currently finds nothing under. Until this
@@ -154,7 +175,7 @@ class PolicyAdminController
             // on this page would leave the operator to retype the very slug
             // getting it wrong caused the problem (#200).
             'createIntent' => $this->createIntent($request),
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandFilter]),
         ]);
     }
 
@@ -212,8 +233,10 @@ class PolicyAdminController
         Gate::authorize(Permission::ViewPolicies->value);
 
         $model = $this->find($policy);
+        $this->ensurePolicyVisible($model, $scope);
+        $inherited = $model->isOperatorWide() && ! $scope->allBrandsAllowed();
 
-        $versions = PolicyVersion::withoutBrandScope()
+        $versions = PolicyVersion::query()->withoutGlobalScope(BrandScope::class)
             ->where('policy_id', $model->getKey())
             ->orderByDesc('created_at')
             ->get();
@@ -235,6 +258,7 @@ class PolicyAdminController
             'policy' => [
                 'id' => $model->getKey(),
                 'scope' => $model->isOperatorWide() ? 'operator' : 'brand',
+                'inherited' => $inherited,
                 'brandName' => $model->isOperatorWide()
                     ? __('Operator-wide')
                     : ($scope->brandNames()[$model->brand_id] ?? '—'),
@@ -272,13 +296,16 @@ class PolicyAdminController
             // means the target is gone, which the card renders as
             // `Unknown (event · 01HX…)` with a *Remove* button rather than
             // hiding it.
-            'bindings' => $this->bindingProps($model, $targets),
+            'bindings' => $this->bindingProps($model, $targets, $inherited ? $scope : null),
             'bindingOptions' => array_map(
                 fn (TargetOptionData $option): array => $option->toArray(),
                 // An operator-wide policy carries no brand, and the registry
                 // then answers for the whole operator — which is exactly the
                 // set an operator-wide text may be bound to.
-                $targets->optionsFor($model->brand_id),
+                // An inherited text is read-only for a brand user, and the
+                // registry's answer for "no brand" spans every brand of the
+                // operator, siblings included: offer nothing (#370).
+                $inherited ? [] : $targets->optionsFor($model->brand_id),
             ),
             'bindingKinds' => array_map(fn (PolicyBindingKind $kind): array => [
                 'value' => $kind->value,
@@ -287,7 +314,7 @@ class PolicyAdminController
             ], PolicyBindingKind::cases()),
             // D-CPL-16: binding a text is its own capability, separate from
             // writing one. A reader without it sees the card and no controls.
-            'canManageBindings' => Gate::allows(Permission::ManagePolicyBindings->value),
+            'canManageBindings' => ! $inherited && Gate::allows(Permission::ManagePolicyBindings->value),
             'versions' => $versions->map(fn (PolicyVersion $version): array => [
                 'id' => $version->getKey(),
                 'version' => $version->version,
@@ -296,12 +323,12 @@ class PolicyAdminController
                 'effectiveAt' => $version->effective_at?->toIso8601String(),
                 'publishedAt' => $version->published_at?->toIso8601String(),
                 'consents' => (int) ($consents[$version->getKey()] ?? 0),
-                'editable' => $version->state === PolicyVersionState::Draft,
+                'editable' => ! $inherited && $version->state === PolicyVersionState::Draft,
             ])->all(),
             'selected' => $selected === null ? null : [
                 'id' => $selected->getKey(),
                 'state' => $selected->state->value,
-                'editable' => $selected->state === PolicyVersionState::Draft,
+                'editable' => ! $inherited && $selected->state === PolicyVersionState::Draft,
                 'preview' => $markdown->toHtml($selected->content),
                 ...PolicyVersionData::fromModel($selected)->toArray(),
             ],
@@ -313,6 +340,10 @@ class PolicyAdminController
         Gate::authorize(Permission::ManagePolicies->value);
 
         $model = $this->find($policy);
+        $scope = app(ConsoleScope::class);
+        $this->ensurePolicyVisible($model, $scope);
+        // The inherited operator-wide text is read-only for a brand user (#370).
+        abort_if($model->isOperatorWide() && ! $scope->allBrandsAllowed(), 403);
 
         $dispatcher->dispatch(UpdatePolicy::class, $model, PolicyData::validateAndCreate($request->all()));
 
@@ -328,15 +359,35 @@ class PolicyAdminController
      * operator-wide binding carries no `brand_id` at all (#76, D-CPL-05), and
      * the admin host hardens the scope to zero rows (ADR-0029).
      *
+     * For an inherited operator-wide text (`$restrictTo` set, a brand user) a
+     * binding is shown only when its target is one this user's own brands
+     * could bind: the operator-wide text is bound across every brand, and a
+     * sibling brand's event or registration type is neither theirs to see
+     * nor nameable without leaking it (#370).
+     *
      * @return list<array{id: string, kind: string, kindLabel: string, targetKey: string, label: string|null}>
      */
-    private function bindingProps(Policy $policy, TargetDirectory $targets): array
+    private function bindingProps(Policy $policy, TargetDirectory $targets, ?ConsoleScope $restrictTo = null): array
     {
-        return array_values(PolicyBinding::withoutBrandScope()
+        $visible = null;
+
+        if ($restrictTo !== null) {
+            $visible = [];
+
+            foreach ($restrictTo->brands() as $brand) {
+                foreach ($targets->optionsFor((string) $brand->getKey()) as $option) {
+                    $visible[$option->kind.'|'.$option->id] = true;
+                }
+            }
+        }
+
+        return array_values(PolicyBinding::query()->withoutGlobalScope(BrandScope::class)
             ->where('policy_id', $policy->getKey())
             ->orderBy('kind')
             ->orderBy('created_at')
             ->get()
+            ->filter(fn (PolicyBinding $binding): bool => $visible === null
+                || isset($visible[$binding->kind->value.'|'.$binding->target_key]))
             ->map(fn (PolicyBinding $binding): array => [
                 'id' => (string) $binding->getKey(),
                 'kind' => $binding->kind->value,
@@ -363,7 +414,12 @@ class PolicyAdminController
     {
         $slugs = $policies->pluck('slug')->unique()->values();
 
-        $rows = Policy::withoutBrandScope()
+        $scope = app(ConsoleScope::class);
+
+        $rows = Policy::query()->withoutGlobalScope(BrandScope::class)
+            ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
+                fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+            ))
             ->whereIn('slug', $slugs)
             ->get(['slug', 'brand_id']);
 
@@ -375,10 +431,25 @@ class PolicyAdminController
         ];
     }
 
+    /**
+     * A brand user opens their own brand's texts and the operator-wide ones
+     * they inherit; a sibling brand's text answers 404 (#163).
+     *
+     * Reads here use `withoutGlobalScope(BrandScope::class)` rather than
+     * `withoutBrandScope()`: inside a brand user's request the hatch keeps
+     * only their brand's rows and would hide the operator-wide texts their
+     * brand inherits (brand_id null, #370), so the visibility is stated by
+     * the list's `brand_id` clause and this check instead.
+     */
+    private function ensurePolicyVisible(Policy $policy, ConsoleScope $scope): void
+    {
+        abort_unless($policy->isOperatorWide() || $scope->allows((string) $policy->brand_id), 404);
+    }
+
     private function find(string $policy): Policy
     {
         /** @var Policy */
-        return Policy::withoutBrandScope()->findOrFail($policy);
+        return Policy::query()->withoutGlobalScope(BrandScope::class)->findOrFail($policy);
     }
 
     /**

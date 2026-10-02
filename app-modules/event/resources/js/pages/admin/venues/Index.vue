@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import { Head, useForm } from '@inertiajs/vue3';
+import { Plus } from '@lucide/vue';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h, ref } from 'vue';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editVenue,
     index as venuesIndex,
@@ -45,13 +51,39 @@ interface PaginatedVenues {
 const props = defineProps<{
     venues: PaginatedVenues;
     brands: { id: string; name: string }[];
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => venuesIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, false),
 );
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -81,7 +113,7 @@ const open = ref(false);
  * every key it validates, plus the brand the row is created in.
  */
 const form = useForm<VenueForm & { brand_id: string }>({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: null,
     description: null,
@@ -118,63 +150,22 @@ function submit(): void {
     });
 }
 
-const columns = computed<ColumnDef<VenueRow>[]>(() => [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editVenue(row.original.id).url,
-                    class: 'font-medium hover:underline',
-                },
-                () => row.getValue<string>('name'),
-            ),
-    },
-    {
-        id: 'address',
-        header: trans('Address'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                `${row.original.addressLine1}, ${row.original.postalCode} ${row.original.city}`,
-            ),
-    },
-    {
-        accessorKey: 'city',
-        header: trans('City'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.getValue<string>('city'),
-            ),
-    },
-    {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        // A real <Link>, not a click handler: the edit page must be
-        // reachable by keyboard (.ai/rules/js.md, WCAG 2.1.1), and an
-        // icon-only control needs an accessible name.
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editVenue(row.original.id).url,
-                    'aria-label': trans('Edit :name', {
-                        name: row.original.name,
-                    }),
-                    class: 'inline-flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text',
-                },
-                () => h(Pencil, { class: 'size-4' }),
-            ),
-    },
+const columns = computed(() => [
+    col.primary<VenueRow>('name', {
+        label: trans('Name'),
+        href: (row) => editVenue(row.id),
+        sortable: true,
+    }),
+    col.text<VenueRow>('addressLine1', {
+        label: trans('Address'),
+        muted: true,
+        text: (row) => `${row.addressLine1}, ${row.postalCode} ${row.city}`,
+    }),
+    col.text<VenueRow>('city', {
+        label: trans('City'),
+        muted: true,
+        sortable: true,
+    }),
 ]);
 </script>
 
@@ -192,7 +183,11 @@ const columns = computed<ColumnDef<VenueRow>[]>(() => [
             :per-page="filters.per_page ?? 15"
             :search-placeholder="$t('Search venues…')"
             @update:search="setSearch"
+            :filters="selectionDefs"
+            :chips="chips"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Button @click="openCreate">
@@ -209,7 +204,8 @@ const columns = computed<ColumnDef<VenueRow>[]>(() => [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('venues')"
-            :empty-message="$t('No venues yet.')"
+            :empty="{ message: $t('No venues yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

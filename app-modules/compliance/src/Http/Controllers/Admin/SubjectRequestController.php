@@ -25,6 +25,8 @@ use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -42,6 +44,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * response rows included, which are read through their own model rather than
  * an eager-loaded relation for exactly that reason (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class SubjectRequestController
 {
     use HasDataTableQuery;
@@ -60,7 +63,12 @@ class SubjectRequestController
         $state = $this->filterValue($request, 'state', array_column(DataSubjectRequestState::cases(), 'value'));
         $type = $this->filterValue($request, 'type', array_column(DataSubjectRequestType::cases(), 'value'));
 
+        // D-SEL-01: the brand filter defaults from the console selection; it
+        // narrows by the brand the request was filed on.
+        $brand = $this->resolveBrandFilter($request);
+
         $requests = DataSubjectRequest::query()
+            ->when($brand !== null, fn ($query) => $query->where('filed_on_brand_id', $brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -103,8 +111,9 @@ class SubjectRequestController
             ]),
             'states' => array_column(DataSubjectRequestState::cases(), 'value'),
             'types' => array_column(DataSubjectRequestType::cases(), 'value'),
+            'brands' => $this->brandOptions(),
             'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
+                ...$this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
                 'state' => $state,
                 'type' => $type,
             ],

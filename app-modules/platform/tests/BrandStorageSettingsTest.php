@@ -14,6 +14,7 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Storage\DiskResolver;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -257,4 +258,25 @@ it('switches own storage off once the bucket is empty', function (): void {
 
     expect(BrandStorageSetting::withoutBrandScope()->count())->toBe(0)
         ->and(app(DiskResolver::class)->mediaDiskNameFor($brand->getKey()))->toBe('media');
+});
+
+it('preselects the console selection by listing its brand first (#379)', function (): void {
+    [$operator, $admin] = storageSettingsAdmin();
+    Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Aaa', 'slug' => 'st-aaa']);
+    $zzz = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Zzz', 'slug' => 'st-zzz']);
+    $url = 'http://admin.storage.test/admin/storage-settings';
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $zzz->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('selectedBrandId', $zzz->getKey())
+            ->where('brands.0.id', $zzz->getKey()));
+
+    // "All brands": nothing preselected, every brand still listed.
+    $this->withSession([ConsoleSelection::SESSION_BRAND => null, ConsoleSelection::SESSION_EVENT => null]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('selectedBrandId', null)
+            ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
 });

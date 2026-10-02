@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
-import { Button } from '@/components/ui/button';
-import type {
-    DataTableFilterDef,
-    DataTableFilters,
-} from '@/composables/useDataTable';
+import { Badge } from '@/components/ui/badge';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { formatDateTime } from '@/lib/datetime';
 import {
     download as downloadPlan,
@@ -49,23 +51,52 @@ const props = defineProps<{
     plans: PaginatedPlans;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
-    filters: DataTableFilters & { event: string | null };
+    filters: DataTableFilters & {
+        brand: string | null;
+        event: string | null;
+    };
 }>();
 
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => plansIndex().url, props.filters);
+const selection = useConsoleSelection();
 
-const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'event',
-        label: trans('Events'),
-        value: props.filters.event,
-        options: props.events.map((event) => ({
-            value: event.id,
-            label: event.name,
-        })),
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => plansIndex().url,
+    seedSelectionFilters(props.filters, selection.value, true),
+);
+
+// D-SEL-01: brand and event default to the console selection. The event
+// options are the brand filter's events; the create dialogs keep all of them.
+const {
+    selectionDefs: filterDefs,
+    chips,
+    onFilterChange,
+    onReset,
+} = useSelectionListFilters({
+    table: { filters, setFilter, navigate },
+    selection,
+    echoed: () => props.filters,
+    brands: () => props.brands,
+    events: () =>
+        props.events.filter(
+            (event) =>
+                props.filters.brand === null ||
+                event.brandId === props.filters.brand,
+        ),
+    labels: {
+        brands: trans('Brands'),
+        events: trans('Events'),
+        allBrands: trans('All brands'),
+        allEvents: trans('All events'),
     },
-]);
+});
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -92,95 +123,59 @@ function togglePublish(row: PlanRow): void {
 }
 
 const columns: ColumnDef<PlanRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h('span', { class: 'font-medium' }, row.original.name),
-                row.original.floorLabel
-                    ? h(
-                          'span',
-                          { class: 'text-xs text-text-muted' },
-                          row.original.floorLabel,
-                      )
-                    : null,
-            ]),
-    },
-    {
-        id: 'event',
-        header: trans('Event'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.eventName),
-    },
-    {
-        id: 'places',
-        header: trans('Places'),
-        cell: ({ row }) => String(row.original.places),
-    },
-    {
-        accessorKey: 'version',
-        header: trans('Version'),
-        enableSorting: true,
-        cell: ({ row }) => String(row.original.version),
-    },
-    {
-        accessorKey: 'published_at',
-        header: trans('Published'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            row.original.publishedAt === null
-                ? h(
-                      'span',
-                      {
-                          class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                      },
-                      trans('Draft'),
-                  )
+    col.primary<PlanRow>('name', {
+        label: trans('Name'),
+        href: (plan) => editPlan(plan.id),
+        sortable: true,
+        sub: (plan) => plan.floorLabel || null,
+    }),
+    col.text<PlanRow>('eventName', {
+        label: trans('Event'),
+        muted: true,
+    }),
+    col.number<PlanRow>('places', { label: trans('Places') }),
+    col.number<PlanRow>('version', {
+        label: trans('Version'),
+        sortable: true,
+    }),
+    col.custom<PlanRow>('publishedAt', {
+        label: trans('Published'),
+        sortable: true,
+        sortKey: 'published_at',
+        cell: (plan) =>
+            plan.publishedAt === null
+                ? h(Badge, { variant: 'outline' }, () => trans('Draft'))
                 : h(
                       'span',
                       { class: 'text-success' },
-                      formatDateTime(row.original.publishedAt),
+                      formatDateTime(plan.publishedAt),
                   ),
-    },
-    {
-        id: 'actions',
-        header: '',
-        cell: ({ row }) =>
-            h('div', { class: 'flex justify-end gap-2' }, [
-                h(
-                    Link,
-                    {
-                        href: editPlan(row.original.id).url,
-                        class: 'inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-subtle',
-                    },
-                    () => trans('Edit'),
-                ),
-                h(
-                    Button,
-                    {
-                        variant: 'outline',
-                        size: 'sm',
-                        type: 'button',
-                        onClick: () => togglePublish(row.original),
-                    },
-                    () =>
-                        row.original.publishedAt === null
-                            ? trans('Publish')
-                            : trans('Unpublish'),
-                ),
-                h(
-                    'a',
-                    {
-                        href: downloadPlan(row.original.id).url,
-                        download: '',
-                        class: 'inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-subtle',
-                    },
-                    trans('Export'),
-                ),
-            ]),
-    },
+    }),
+    col.actions<PlanRow>(
+        (plan) => [
+            {
+                label:
+                    plan.publishedAt === null
+                        ? trans('Publish')
+                        : trans('Unpublish'),
+                inline: true,
+                onSelect: () => togglePublish(plan),
+            },
+            {
+                label: trans('Export'),
+                inline: true,
+                // A file download, not an Inertia visit: an XHR would show the
+                // JSON in the error modal.
+                onSelect: () => {
+                    window.location.href = downloadPlan(plan.id).url;
+                },
+            },
+        ],
+        {
+            label: (plan) =>
+                trans('More actions for :name', { name: plan.name }),
+        },
+    ),
 ];
 </script>
 
@@ -201,10 +196,12 @@ const columns: ColumnDef<PlanRow>[] = [
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search plans…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <PlanImportDialog
@@ -225,9 +222,10 @@ const columns: ColumnDef<PlanRow>[] = [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('plans')"
-            :empty-message="
-                $t('No plans yet — create one or import a document.')
-            "
+            :empty="{
+                message: $t('No plans yet — create one or import a document.'),
+            }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

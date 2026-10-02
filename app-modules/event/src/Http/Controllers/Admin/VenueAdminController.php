@@ -17,7 +17,8 @@ use Konventix\Event\Models\Venue;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -29,18 +30,23 @@ use Konventix\Platform\Rules\VisibleBrand;
  * coordinates, arrival, parking, loading zones, seat plan, pictures) lives
  * on its own edit page, which is too much for a dialog.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class VenueAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope): Response
+    public function index(Request $request): Response
     {
         Gate::authorize(Permission::ViewVenues->value);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'city', 'created_at'], default: 'name');
 
+        // D-SEL-01: the brand filter defaults from the console selection.
+        $brand = $this->resolveBrandFilter($request);
+
         $venues = Venue::withoutBrandScope()
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -57,8 +63,8 @@ class VenueAdminController
                 'id' => $venue->getKey(),
                 ...VenueData::from($venue)->toArray(),
             ]),
-            'brands' => $scope->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'brands' => $this->brandOptions(),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }
 

@@ -433,3 +433,12 @@ it('persists per-operator settings and uses them in the export', function (): vo
         ->and(explode(';', explode("\r\n", $content)[2])[6])->toBe('12345')
         ->and(explode(';', explode("\r\n", $content)[2])[7])->toBe('4400');
 });
+
+it('is operator-wide: the console selection does not apply (#379)', function (): void {
+    [, $admin] = bookkeepingOperator();
+
+    $this->actingAs($admin)
+        ->get('http://admin.bookkeeping.test/admin/bookkeeping')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('admin.selection.applies', false));
+});

@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { formatDate } from '@/lib/datetime';
 import { index as rosterIndex } from '@/routes/admin/events/staffing';
+import { index as staffingIndex } from '@/routes/admin/staffing';
 
 /**
  * The Staffing entry (design §4.5): the events of the console scope's
@@ -20,7 +29,32 @@ type EventCard = {
 
 const props = defineProps<{
     events: EventCard[];
+    brands: { id: string; name: string }[];
+    filters: { brand: string | null };
 }>();
+
+const selection = useConsoleSelection();
+
+const { filters, setFilter, navigate } = useDataTable(
+    () => staffingIndex().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 </script>
 
 <template>
@@ -32,6 +66,15 @@ const props = defineProps<{
             :description="
                 $t('Pick an event to plan its teams, shifts and crew.')
             "
+        />
+
+        <DataTableToolbar
+            :show-search="false"
+            :show-per-page="false"
+            :filters="selectionDefs"
+            :chips="chips"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         />
 
         <p

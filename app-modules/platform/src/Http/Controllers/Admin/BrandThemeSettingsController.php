@@ -24,10 +24,15 @@ final class BrandThemeSettingsController
 {
     use EnsuresBrandVisible;
 
-    public function update(Brand $brand, BrandThemeSettingsData $data, UpdateBrandThemeSettings $updateBrandThemeSettings): RedirectResponse
+    public function update(Request $request, Brand $brand, UpdateBrandThemeSettings $updateBrandThemeSettings): RedirectResponse
     {
         Gate::authorize(Permission::ManageBrandTheme->value);
         $this->ensureBrandVisible($brand);
+
+        // Validated only after the brand check: a data parameter would be
+        // validated first, and a sibling brand would answer a validation
+        // redirect instead of 404 — an existence oracle (#370).
+        $data = BrandThemeSettingsData::validateAndCreate($request->all());
 
         $updateBrandThemeSettings->handle($brand, $data);
 

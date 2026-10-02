@@ -137,12 +137,13 @@ final class DemoPlatformSeeder
             'accent' => 'hsl(240 100% 25%)',
             'on-accent' => 'hsl(0 0% 100%)',
             'border' => 'hsl(0 0% 45%)',
+            'input' => 'hsl(0 0% 35%)',
         ];
 
         // Retro is light in both schemes: its light overrides win in dark mode
         // too (`html:root` beats `.dark`), so every token it leaves alone
         // would otherwise fall back to its dark default on beige (focus ring,
-        // danger text). The dark tokens repeat the eight values and pin the
+        // danger text). The dark tokens repeat these values and pin the
         // rest to their light defaults, which pass the contrast pairs.
         $light = TokenCatalog::lightDefaults();
         $darkTokens = $tokens + array_intersect_key($light, array_flip([

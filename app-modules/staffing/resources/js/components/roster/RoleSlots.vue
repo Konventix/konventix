@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import { useConfirm } from '@/composables/useConfirm';
 import {
     confirm as confirmAssignment,
     decline as declineAssignment,
@@ -11,14 +12,13 @@ import { take } from '@/routes/admin/events/staffing/roles';
 import { rosterAction } from '../../lib/rosterActions';
 import AssignDialog from './AssignDialog.vue';
 import AssignmentChip from './AssignmentChip.vue';
-import ConfirmDialog from './ConfirmDialog.vue';
 
 type Assignment = Konventix.Staffing.Data.RosterAssignmentData;
 
 /**
  * One role of a shift (design §4.1): one chip per required slot, filled
  * ones first, then one per offer beyond the headcount. Every destructive
- * answer goes through `ConfirmDialog`, whose copy names the crew badge.
+ * answer goes through `useConfirm()`, whose copy names the crew badge.
  */
 const props = defineProps<{
     role: Konventix.Staffing.Data.RosterRoleData;
@@ -65,20 +65,7 @@ const canAssign = computed(
 
 const assigning = ref(false);
 
-type Pending = {
-    title: string;
-    description: string;
-    confirmLabel: string;
-    run: () => void;
-};
-
-const pending = ref<Pending | null>(null);
-const confirming = ref(false);
-
-function ask(next: Pending): void {
-    pending.value = next;
-    confirming.value = true;
-}
+const ask = useConfirm();
 
 function nameOf(assignment: Assignment): string {
     return (
@@ -94,21 +81,27 @@ function onTake(): void {
     post(take({ event: eventId.value, role: props.role.id }).url);
 }
 
-function onGiveBack(assignment: Assignment): void {
-    ask({
-        title: trans('Give this shift back?'),
-        description: trans(
-            'Giving the shift back revokes the crew badge for this shift.',
-        ),
-        confirmLabel: trans('Give back'),
-        run: () =>
-            post(
-                giveBackAssignment({
-                    event: eventId.value,
-                    assignment: assignment.id,
-                }).url,
+async function onGiveBack(assignment: Assignment): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Give this shift back?'),
+            body: trans(
+                'Giving the shift back revokes the crew badge for this shift.',
             ),
-    });
+            confirmLabel: trans('Give back'),
+            cancelLabel: trans('Keep'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    post(
+        giveBackAssignment({
+            event: eventId.value,
+            assignment: assignment.id,
+        }).url,
+    );
 }
 
 function onWithdraw(assignment: Assignment): void {
@@ -118,21 +111,27 @@ function onWithdraw(assignment: Assignment): void {
     );
 }
 
-function onRelease(assignment: Assignment): void {
-    ask({
-        title: trans('Release :name from this shift?', {
-            name: nameOf(assignment),
-        }),
-        description: trans('Releasing revokes the crew badge for this shift.'),
-        confirmLabel: trans('Release'),
-        run: () =>
-            post(
-                releaseAssignment({
-                    event: eventId.value,
-                    assignment: assignment.id,
-                }).url,
-            ),
-    });
+async function onRelease(assignment: Assignment): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Release :name from this shift?', {
+                name: nameOf(assignment),
+            }),
+            body: trans('Releasing revokes the crew badge for this shift.'),
+            confirmLabel: trans('Release'),
+            cancelLabel: trans('Keep'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    post(
+        releaseAssignment({
+            event: eventId.value,
+            assignment: assignment.id,
+        }).url,
+    );
 }
 
 function onConfirm(assignment: Assignment): void {
@@ -142,21 +141,29 @@ function onConfirm(assignment: Assignment): void {
     );
 }
 
-function onDecline(assignment: Assignment): void {
-    ask({
-        title: trans('Decline :name’s request?', { name: nameOf(assignment) }),
-        description: trans(
-            'They are not put on this shift. No crew badge was issued for a request, so none is revoked.',
-        ),
-        confirmLabel: trans('Decline'),
-        run: () =>
-            post(
-                declineAssignment({
-                    event: eventId.value,
-                    assignment: assignment.id,
-                }).url,
+async function onDecline(assignment: Assignment): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Decline :name’s request?', {
+                name: nameOf(assignment),
+            }),
+            body: trans(
+                'They are not put on this shift. No crew badge was issued for a request, so none is revoked.',
             ),
-    });
+            confirmLabel: trans('Decline'),
+            cancelLabel: trans('Keep'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    post(
+        declineAssignment({
+            event: eventId.value,
+            assignment: assignment.id,
+        }).url,
+    );
 }
 </script>
 
@@ -189,14 +196,6 @@ function onDecline(assignment: Assignment): void {
                 @decline="assignment && onDecline(assignment)"
             />
         </ul>
-
-        <ConfirmDialog
-            v-model:open="confirming"
-            :title="pending?.title ?? ''"
-            :description="pending?.description ?? ''"
-            :confirm-label="pending?.confirmLabel ?? ''"
-            @confirm="pending?.run()"
-        />
         <AssignDialog
             v-if="canAssign"
             v-model:open="assigning"

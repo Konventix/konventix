@@ -14,7 +14,8 @@ use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Scopes\BrandScope;
-use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Registration\Actions\ApproveRegistration;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
 use Konventix\Registration\Actions\ReduceRegistrationQuantity;
@@ -44,11 +45,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Registrations are brand-owned; the admin host hardens `BrandScope`, so
  * every query is explicitly `withoutBrandScope()` (ADR-0010/ADR-0029).
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class RegistrationAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request): Response
     {
         Gate::authorize(Permission::ViewRegistrations->value);
 
@@ -59,7 +61,7 @@ class RegistrationAdminController
             $sort['direction'] = 'desc';
         }
 
-        $filters = $this->declaredFilters($request, $selection);
+        $filters = $this->declaredFilters($request);
 
         $registrations = $this->filteredQuery($request, $filters)
             ->orderBy($sort['column'], $sort['direction'])
@@ -369,11 +371,11 @@ class RegistrationAdminController
      * CSV export of the current filter set (TODO.md). Streams — an
      * exhibitor list is small, a visitor list may not be.
      */
-    public function export(Request $request, AuditRecorder $auditRecorder, ConsoleSelection $selection): StreamedResponse
+    public function export(Request $request, AuditRecorder $auditRecorder): StreamedResponse
     {
         Gate::authorize(Permission::ExportRegistrations->value);
 
-        $filters = $this->declaredFilters($request, $selection);
+        $filters = $this->declaredFilters($request);
 
         $query = $this->filteredQuery($request, $filters)->orderBy('submitted_at');
 
@@ -449,10 +451,9 @@ class RegistrationAdminController
      *
      * @return array<string, string|null>
      */
-    private function declaredFilters(Request $request, ConsoleSelection $selection): array
+    private function declaredFilters(Request $request): array
     {
-        $brand = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
-        $eventDefault = ($brand === null || $brand === $selection->brandId()) ? $selection->eventId() : null;
+        $brand = $this->resolveBrandFilter($request);
 
         return [
             ...$this->resolveFilters($request, [
@@ -464,7 +465,7 @@ class RegistrationAdminController
                 'condition' => $this->conditionFilterValues(),
             ]),
             'brand' => $brand,
-            'event' => $this->resolveSelectionFilter($request, 'event', $eventDefault),
+            'event' => $this->resolveEventFilter($request, $brand),
         ];
     }
 

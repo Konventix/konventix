@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import DateField from '@/components/datetime/DateField.vue';
+import TimeField from '@/components/datetime/TimeField.vue';
 import InputError from '@/components/InputError.vue';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -31,12 +34,14 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     index as eventsIndex,
     show as showEvent,
     store as storeEvent,
 } from '@/routes/admin/events';
 import { eventStateLabel } from '../../../lib/labels';
+import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 
 type EventRow = {
     id: string;
@@ -112,75 +117,53 @@ const pagination = computed(() => ({
     to: props.events.to,
 }));
 
-const stateClasses: Record<string, string> = {
-    draft: 'bg-subtle text-text-muted',
-    announced: 'bg-accent/15 text-accent',
-    published: 'bg-success/15 text-success',
-    running: 'bg-success/15 text-success',
-    concluded: 'bg-subtle text-text-muted',
-    archived: 'bg-subtle text-text-muted',
-    cancelled: 'bg-danger/15 text-danger',
+const stateVariants: Record<string, BadgeVariants['variant']> = {
+    draft: 'outline',
+    announced: 'secondary',
+    published: 'secondary',
+    running: 'secondary',
+    concluded: 'outline',
+    archived: 'outline',
+    cancelled: 'destructive',
 };
 
-const columns = computed<ColumnDef<EventRow>[]>(() => [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: showEvent(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.getValue<string>('name'),
-            ),
-    },
-    {
-        accessorKey: 'slug',
-        header: trans('Slug'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.getValue<string>('slug'),
-            ),
-    },
-    {
-        accessorKey: 'state',
-        header: trans('State'),
-        enableSorting: true,
-        cell: ({ row }) => {
-            const state = row.getValue<string>('state');
-
-            return h(
-                'span',
-                {
-                    class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${stateClasses[state] ?? 'bg-subtle text-text-muted'}`,
-                },
-                eventStateLabel(state),
-            );
-        },
-    },
-    {
-        accessorKey: 'starts_at',
-        accessorFn: (row) => row.startsAt,
-        header: trans('Starts'),
-        enableSorting: true,
-        cell: ({ row }) =>
+const columns = computed(() => [
+    col.primary<EventRow>('name', {
+        label: trans('Name'),
+        href: (row) => showEvent(row.id),
+        sortable: true,
+        sub: (row) => row.slug,
+    }),
+    col.text<EventRow>('slug', {
+        label: trans('Slug'),
+        muted: true,
+        sortable: true,
+        priority: 'low',
+    }),
+    col.badge<EventRow>('state', {
+        label: trans('State'),
+        sortable: true,
+        variant: (row) => stateVariants[row.state] ?? 'outline',
+        text: (row) => eventStateLabel(row.state),
+    }),
+    // ADR-0027: the organizer's wall clock plus a zone label, printed as
+    // promised, never converted to the reader's zone.
+    col.custom<EventRow>('startsAt', {
+        label: trans('Starts'),
+        sortable: true,
+        sortKey: 'starts_at',
+        cell: (row) =>
             h('span', { class: 'text-text-muted' }, [
-                `${row.original.startsAt} `,
-                h('span', { class: 'text-xs' }, `(${row.original.timezone})`),
+                `${row.startsAt} `,
+                h('span', { class: 'text-xs' }, `(${row.timezone})`),
             ]),
-    },
+    }),
 ]);
 
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: '',
     description: null as string | null,
@@ -191,6 +174,47 @@ const form = useForm({
     reentryPolicy: 'unlimited',
     predecessorEventId: null as string | null,
     days: [] as { date: string; label: string | null }[],
+});
+
+// ADR-0027 wall clock, two fields each, exactly as the edit page does it.
+const startsOn = computed({
+    get: () => wallClockParts(form.startsAt)[0],
+    set: (date: string) =>
+        (form.startsAt = joinWallClock(
+            form.startsAt,
+            date,
+            wallClockParts(form.startsAt)[1],
+        )),
+});
+
+const startsAtTime = computed({
+    get: () => wallClockParts(form.startsAt)[1],
+    set: (time: string) =>
+        (form.startsAt = joinWallClock(
+            form.startsAt,
+            wallClockParts(form.startsAt)[0],
+            time,
+        )),
+});
+
+const endsOn = computed({
+    get: () => wallClockParts(form.endsAt)[0],
+    set: (date: string) =>
+        (form.endsAt = joinWallClock(
+            form.endsAt,
+            date,
+            wallClockParts(form.endsAt)[1],
+        )),
+});
+
+const endsAtTime = computed({
+    get: () => wallClockParts(form.endsAt)[1],
+    set: (time: string) =>
+        (form.endsAt = joinWallClock(
+            form.endsAt,
+            wallClockParts(form.endsAt)[0],
+            time,
+        )),
 });
 
 function submit(): void {
@@ -274,31 +298,35 @@ function submit(): void {
                                 <Input id="event-slug" v-model="form.slug" />
                                 <InputError :message="form.errors.slug" />
                             </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div class="grid gap-2">
-                                    <Label for="event-starts">{{
-                                        $t('Starts (local)')
-                                    }}</Label>
-                                    <Input
-                                        id="event-starts"
-                                        v-model="form.startsAt"
-                                        :placeholder="'2027-05-14 18:00:00'"
-                                    />
-                                    <InputError
-                                        :message="form.errors.startsAt"
-                                    />
-                                </div>
-                                <div class="grid gap-2">
-                                    <Label for="event-ends">{{
-                                        $t('Ends (local)')
-                                    }}</Label>
-                                    <Input
-                                        id="event-ends"
-                                        v-model="form.endsAt"
-                                        :placeholder="'2027-05-16 14:00:00'"
-                                    />
-                                    <InputError :message="form.errors.endsAt" />
-                                </div>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <DateField
+                                    id="event-starts-date"
+                                    v-model="startsOn"
+                                    :label="$t('Starts on')"
+                                    :error="form.errors.startsAt"
+                                />
+                                <TimeField
+                                    id="event-starts-time"
+                                    v-model="startsAtTime"
+                                    :label="$t('Starts at')"
+                                    :hint="
+                                        $t('The event\'s own clock, not yours.')
+                                    "
+                                />
+                                <DateField
+                                    id="event-ends-date"
+                                    v-model="endsOn"
+                                    :label="$t('Ends on')"
+                                    :error="form.errors.endsAt"
+                                />
+                                <TimeField
+                                    id="event-ends-time"
+                                    v-model="endsAtTime"
+                                    :label="$t('Ends at')"
+                                    :hint="
+                                        $t('The event\'s own clock, not yours.')
+                                    "
+                                />
                             </div>
                             <div class="grid gap-2">
                                 <Label for="event-tz">{{
@@ -323,7 +351,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('events')"
-            :empty-message="$t('No events yet.')"
+            :empty="{ message: $t('No events yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

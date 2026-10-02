@@ -18,6 +18,7 @@ use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Database\Factories\RegistrationTypeFactory;
 use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\PublicOfferStatus;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationVisibility;
@@ -135,6 +136,25 @@ class RegistrationType extends Model
         }
 
         return $this->sales_end === null || $now->lessThan($this->sales_end);
+    }
+
+    /**
+     * Why this type is or is not on the public event page (#405). The third
+     * form of the rule beside `isOnSale()` and `scopeSaleNotOver()`: exactly
+     * `Offered` and `NotYetOnSale` are what `PublicOffers::query()` lists, and
+     * a test over all five outcomes pins the agreement.
+     */
+    public function publicOfferStatus(?CarbonInterface $now = null): PublicOfferStatus
+    {
+        $now ??= now();
+
+        return match (true) {
+            $this->visibility === RegistrationVisibility::Link => PublicOfferStatus::LinkOnly,
+            $this->visibility === RegistrationVisibility::InviteOnly => PublicOfferStatus::InviteOnly,
+            $this->sales_end !== null && ! $now->lessThan($this->sales_end) => PublicOfferStatus::SaleEnded,
+            $this->sales_start !== null && $now->lessThan($this->sales_start) => PublicOfferStatus::NotYetOnSale,
+            default => PublicOfferStatus::Offered,
+        };
     }
 
     /**

@@ -51,5 +51,25 @@ it('merges extra filters into the current-filters payload the page echoes back',
     $probe = new DataTableFiltersProbe;
 
     expect($probe->current(Request::create('/', 'GET', ['search' => 'x'])))
-        ->toBe(['search' => 'x', 'sort' => 'name', 'dir' => 'asc', 'per_page' => 15, 'status' => 'open']);
+        ->toBe(['search' => 'x', 'sort' => 'name', 'dir' => 'asc', 'per_page' => 15, 'sortable' => ['name'], 'status' => 'open']);
+});
+
+it('echoes the allowed sorts and falls back on an unknown one', function (): void {
+    $controller = new class
+    {
+        use HasDataTableQuery;
+
+        /** @return array<string, mixed> */
+        public function run(Request $request): array
+        {
+            $sort = $this->resolveSort($request, allowedSorts: ['name', 'created_at'], default: 'name');
+
+            return $this->currentFilters($request, $sort, 15);
+        }
+    };
+
+    $filters = $controller->run(Request::create('/x', 'GET', ['sort' => 'nope']));
+
+    expect($filters['sort'])->toBe('name')
+        ->and($filters['sortable'])->toBe(['name', 'created_at']);
 });

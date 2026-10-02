@@ -31,6 +31,8 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the field of one competition (design §5.2, §5.4, §5.5).
@@ -54,6 +56,7 @@ use Konventix\Competition\Models\ParticipantProfile;
  *
  * Console copy is English.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 class EntrantAdminController
 {
     use ScopesToOperator;

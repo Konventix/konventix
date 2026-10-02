@@ -6,6 +6,7 @@ namespace Konventix\Platform\Http\Concerns;
 
 use Illuminate\Http\Request;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
  * Shared server-side data-table query handling for operator-console index
@@ -18,11 +19,22 @@ use Konventix\Platform\Operators\ConsoleScope;
 trait HasDataTableQuery
 {
     /**
+     * The sorts the last `resolveSort()` call allowed, echoed to the page by
+     * `currentFilters()` so the table can warn about a sortable column the
+     * controller would not honour (#403).
+     *
+     * @var array<int, string>
+     */
+    private array $dataTableSorts = [];
+
+    /**
      * @param  array<int, string>  $allowedSorts
      * @return array{column: string, direction: 'asc'|'desc'}
      */
     protected function resolveSort(Request $request, array $allowedSorts, string $default): array
     {
+        $this->dataTableSorts = $allowedSorts;
+
         $column = $request->string('sort')->toString();
 
         if (! in_array($column, $allowedSorts, true)) {
@@ -101,6 +113,29 @@ trait HasDataTableQuery
     }
 
     /**
+     * D-SEL-01: the brand filter of a brand-bound list — the selection unless
+     * the list says otherwise (`all` or another brand).
+     */
+    protected function resolveBrandFilter(Request $request): ?string
+    {
+        return $this->resolveSelectionFilter($request, 'brand', app(ConsoleSelection::class)->brandId());
+    }
+
+    /**
+     * The event filter of an event-bound list. It defaults from the selection
+     * only while the brand filter still agrees with the selection — an event
+     * of brand A is no default for a list showing brand B (the rule
+     * RegistrationAdminController::declaredFilters() introduced).
+     */
+    protected function resolveEventFilter(Request $request, ?string $brand): ?string
+    {
+        $selection = app(ConsoleSelection::class);
+        $default = ($brand === null || $brand === $selection->brandId()) ? $selection->eventId() : null;
+
+        return $this->resolveSelectionFilter($request, 'event', $default);
+    }
+
+    /**
      * The brand filter's options, for a list whose brand filter defaults
      * from the console selection. Every such list offers the same set — the
      * brands the console scope lets this user see, by name (#163) — so it
@@ -116,7 +151,7 @@ trait HasDataTableQuery
     /**
      * The query state the page echoes back to `useDataTable`: always
      * `search` (string|null), `sort` (string), `dir` (string) and
-     * `per_page` (int), plus whatever `$extra` carries — normally the
+     * `per_page` (int), `sortable` (the allowed sorts), plus whatever `$extra` carries — normally the
      * `resolveFilters()` result, merged last. The declared shape stays
      * prose because `$extra` widens it per caller.
      *
@@ -131,6 +166,7 @@ trait HasDataTableQuery
             'sort' => $sort['column'],
             'dir' => $sort['direction'],
             'per_page' => $perPage,
+            'sortable' => $this->dataTableSorts,
             ...$extra,
         ];
     }

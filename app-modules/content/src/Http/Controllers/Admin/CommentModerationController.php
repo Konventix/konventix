@@ -17,6 +17,8 @@ use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the comment moderation queue (ADR-0029).
@@ -36,6 +38,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * are fetched as a keyed lookup rather than a relation load, since a relation
  * re-applies the scope on the related model (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class CommentModerationController
 {
     use HasDataTableQuery;

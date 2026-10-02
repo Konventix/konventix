@@ -168,3 +168,17 @@ it('answers 404 to a brand console user for another brand, and serves their own'
     Event::assertDispatched(BrandThemeChoicesReset::class, fn (BrandThemeChoicesReset $event): bool => $event->removedChoices === 1
         && $event->actorUserId === (string) $user->getKey());
 });
+
+it('answers 404 to a sibling brand before it validates the payload (#370)', function (): void {
+    [, , $brand] = operatorWithThemeAdmin();
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'theme-settings-invalid']);
+    $user = brandConsoleUser($brand, ['platform.access-admin', 'platform.manage-brand-theme']);
+
+    $this->actingAs($user)
+        ->put("http://admin.theme.test/admin/brands/{$other->getKey()}/theme/settings", ['defaultThemeId' => 'not-a-ulid', 'offeredThemeIds' => 'nope'])
+        ->assertNotFound();
+
+    $this->actingAs($user)
+        ->put("http://admin.theme.test/admin/brands/{$brand->getKey()}/theme/settings", ['defaultThemeId' => 'not-a-ulid', 'offeredThemeIds' => 'nope'])
+        ->assertSessionHasErrors();
+});

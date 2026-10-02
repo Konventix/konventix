@@ -18,6 +18,9 @@ use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: each brand's sender identity and transport (ADR-0028).
@@ -27,18 +30,22 @@ use Konventix\Platform\Operators\ConsoleScope;
  * the application's default mailer — that is a legitimate state, shown as
  * such rather than as an error.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
 {
     use EnsuresBrandVisible;
 
-    public function index(ConsoleScope $scope): Response
+    public function index(ConsoleScope $scope, ConsoleSelection $selection): Response
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
 
         $settings = BrandMailSettings::withoutBrandScope()->get()->keyBy('brand_id');
 
         return Inertia::render('admin/mail-settings/Index', [
-            'brands' => $scope->brands()
+            // D-SEL-01: one record per brand, so the selection preselects (the
+            // selected brand's row comes first) instead of filtering.
+            'selectedBrandId' => $selection->brandId(),
+            'brands' => $selection->selectedFirst($scope->brands())
                 ->map(function (Brand $brand) use ($settings): array {
                     /** @var BrandMailSettings|null $row */
                     $row = $settings->get((string) $brand->getKey());
@@ -113,10 +120,15 @@ class MailSettingsAdminController
         ]);
     }
 
-    public function update(Brand $brand, MailSettingsData $data, UpdateBrandMailSettings $action): RedirectResponse
+    public function update(Request $request, Brand $brand, UpdateBrandMailSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
         $this->ensureBrandVisible($brand);
+
+        // Validated only after the brand check: a data parameter would be
+        // validated first, and a sibling brand would answer a validation
+        // redirect instead of 404 — an existence oracle (#370).
+        $data = MailSettingsData::validateAndCreate($request->all());
 
         $action->handle((string) $brand->getKey(), $data);
 

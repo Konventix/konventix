@@ -25,7 +25,9 @@ use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the footer every brand-facing page renders (ADR-0029).
@@ -36,6 +38,7 @@ use Konventix\Platform\Operators\OperatorContext;
  * has none: the admin host resolves exactly one operator, and a parameter
  * would invent a way to edit somebody else's footer.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class FooterLinksAdminController
 {
     public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope): Response
@@ -60,6 +63,9 @@ class FooterLinksAdminController
                 'id' => $candidate->getKey(),
                 'name' => $candidate->name,
             ])->all(),
+            // Only an operator user may replace the operator-wide footer; a
+            // brand user's save of it would be a 403, so the forms stay out (#370).
+            'canEditOperatorWide' => $scope->allBrandsAllowed(),
             'operatorLinks' => $this->linksOf($operator, null),
             'brand' => $brand === null ? null : ['id' => $brand->getKey(), 'name' => $brand->name],
             'brandLinks' => $brand === null ? null : $this->linksOf($operator, $brand->getKey()),

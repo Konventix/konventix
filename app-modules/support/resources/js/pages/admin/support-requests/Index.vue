@@ -4,13 +4,18 @@ import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { index as supportRequestsIndex } from '@/routes/admin/support/requests';
 import { supportRequestColumns } from '../../../components/requests/rows';
 import type { SupportRequestRow } from '../../../components/requests/rows';
@@ -53,11 +58,46 @@ const props = defineProps<{
     states: Konventix.Support.Enums.SupportRequestState[];
     categories: Konventix.Support.Enums.SupportCategory[];
     brands: { id: string; name: string }[];
+    offersConsoleFilter: boolean;
     canTriage: boolean;
 }>();
 
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => supportRequestsIndex().url, { ...props.filters });
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => supportRequestsIndex().url,
+    seedSelectionFilters({ ...props.filters }, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection. The inbox
+// also offers `Console`, the reports filed on no brand at all.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => [
+            ...(props.offersConsoleFilter
+                ? [{ id: 'console', name: trans('Console (no brand)') }]
+                : []),
+            ...props.brands,
+        ],
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const filterDefs = computed<DataTableFilterDef[]>(() => [
     {
@@ -87,18 +127,7 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
             label: supportCategoryLabel(category),
         })),
     },
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: [
-            { value: 'console', label: trans('Console (no brand)') },
-            ...props.brands.map((brand) => ({
-                value: brand.id,
-                label: brand.name,
-            })),
-        ],
-    },
+    ...selectionDefs.value,
     {
         name: 'known_issue',
         label: trans('Known issue'),
@@ -152,12 +181,14 @@ const columns = computed(() => supportRequestColumns());
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="
                 $t('Search reference, message, external reference…')
             "
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         />
 
         <DataTable
@@ -167,7 +198,8 @@ const columns = computed(() => supportRequestColumns());
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('support requests')"
-            :empty-message="$t('No reports match.')"
+            :empty="{ message: $t('No reports match.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

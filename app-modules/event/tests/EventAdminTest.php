@@ -6,9 +6,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Event\Events\EventDaysChanged;
+use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\Venue;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
@@ -565,4 +567,75 @@ it('hides the sponsors page from an account without sponsoring.select-event-spon
     $this->actingAs($admin)
         ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.sponsors', false));
+});
+
+/**
+ * #404: the admin form speaks one format, the wall clock its date and time
+ * fields produce. `EventData` stays lenient for the token API's ISO instants.
+ *
+ * @return array{0: User, 1: array<string, mixed>}
+ */
+function eventsAdminCreatePayload(): array
+{
+    [$operator, $admin] = eventsAdminOperator(['platform.access-admin', 'event.create-event']);
+    $brand = Brand::factory()->for($operator)->create();
+
+    return [$admin, [
+        'brand_id' => $brand->getKey(),
+        'name' => 'Wall Clock Con',
+        'slug' => 'wall-clock-con',
+        'startsAt' => '2026-12-20 18:00:00',
+        'endsAt' => '2026-12-21 18:00:00',
+        'timezone' => 'Europe/Berlin',
+        'visibility' => 'public',
+        'reentryPolicy' => 'unlimited',
+    ]];
+}
+
+it('refuses a date the admin form would have to guess at (#404)', function (string $field, string $value): void {
+    [$admin, $payload] = eventsAdminCreatePayload();
+
+    $this->actingAs($admin)
+        ->post('http://admin.eventsadmin.test/admin/events', [...$payload, $field => $value])
+        ->assertSessionHasErrors($field);
+
+    expect(Event::withoutBrandScope()->count())->toBe(0);
+})->with(function (): Generator {
+    foreach (['20.12.2026 6PM', '2026/20/12 18:00', 'tomorrow', '2026-12-20T18:00:00Z'] as $value) {
+        yield "startsAt {$value}" => ['startsAt', $value];
+        yield "endsAt {$value}" => ['endsAt', $value];
+    }
+});
+
+it('refuses the same guesses when updating (#404)', function (string $value): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+
+    $this->actingAs($admin)
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'startsAt' => $value])
+        ->assertSessionHasErrors('startsAt');
+})->with(['20.12.2026 6PM', '2026/20/12 18:00', 'tomorrow', '2026-12-20T18:00:00Z']);
+
+it('still takes the form format with and without seconds (#404)', function (string $value): void {
+    [$admin, $payload] = eventsAdminCreatePayload();
+
+    $this->actingAs($admin)
+        ->post('http://admin.eventsadmin.test/admin/events', [...$payload, 'startsAt' => $value])
+        ->assertSessionHasNoErrors();
+
+    expect(Event::withoutBrandScope()->sole()->starts_at->format('Y-m-d H:i:s'))->toBe('2026-12-20 18:00:00');
+})->with(['2026-12-20 18:00:00', '2026-12-20 18:00']);
+
+it('does not read a H:i save of unchanged times as a reschedule (#404)', function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+    EventFacade::fake([EventRescheduled::class]);
+
+    $this->actingAs($admin)
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [
+            ...$payload,
+            'startsAt' => '2027-06-15 10:00',
+            'endsAt' => '2027-06-16 18:00',
+        ])
+        ->assertSessionHasNoErrors();
+
+    EventFacade::assertNotDispatched(EventRescheduled::class);
 });

@@ -22,6 +22,8 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
@@ -38,6 +40,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * modules through Platform's `SlotRegistry`; this controller never queries
  * Registration's or Admission's models.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class EventAdminController
 {
     use HasDataTableQuery;
@@ -95,7 +98,7 @@ class EventAdminController
         Gate::authorize(Permission::CreateEvent->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
-        $data = EventData::validateAndCreate($request->all());
+        $data = EventData::validateAndCreate($this->wallClockPayload($request));
 
         $event = $createEvent->handle($brandId, $data, $this->validatedDays($request));
 
@@ -216,12 +219,38 @@ class EventAdminController
 
         $model = $this->find($event);
 
-        $updateEventDetails->handle($model, EventData::validateAndCreate($request->all()));
+        $updateEventDetails->handle($model, EventData::validateAndCreate($this->wallClockPayload($request)));
         $syncEventDays->handle($model, $this->validatedDays($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Event updated.')]);
 
         return to_route('admin.events.edit', $model->getKey());
+    }
+
+    /**
+     * #404: the admin form speaks one format, the wall clock its date and time
+     * fields produce, and refuses anything else rather than guessing at it
+     * ("20.12.2026 6PM", "2026/20/12 18:00"). `EventData` stays lenient for the
+     * token API, which sends ISO instants. A bare `H:i` gets its seconds
+     * (`H:i:00`) before it reaches the Actions, because `UpdateEventDetails`
+     * compares strings to decide an event was rescheduled.
+     *
+     * @return array<string, mixed>
+     */
+    private function wallClockPayload(Request $request): array
+    {
+        $wallClock = $request->validate([
+            'startsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
+            'endsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
+        ]);
+
+        return [
+            ...$request->all(),
+            ...array_map(
+                fn (string $value): string => strlen($value) === 16 ? "{$value}:00" : $value,
+                $wallClock,
+            ),
+        ];
     }
 
     private function find(string $event): Event

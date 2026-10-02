@@ -7,8 +7,10 @@ use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\RegistrationSettlement;
+use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
@@ -740,4 +742,202 @@ it('reports an incomplete new grant on its own row key', function (): void {
         ->assertSessionHasErrors(['grants.1.role']);
 
     expect($type->refresh()->grants->toCollection()->pluck('role')->all())->toBe($before);
+});
+
+it('shows a brand user only the registration types of their brand (#379)', function (): void {
+    [$operator] = registrationTypeOperator();
+    $own = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'own-379']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379']);
+    $ownEvent = registrationTypeEvent($own, 'Own 379');
+    $otherEvent = registrationTypeEvent($other, 'Other 379');
+    $ownType = RegistrationType::factory()->create(['brand_id' => $own->getKey(), 'event_id' => $ownEvent, 'name' => 'Own type']);
+    $foreignType = RegistrationType::factory()->create(['brand_id' => $other->getKey(), 'event_id' => $otherEvent, 'name' => 'Foreign type']);
+
+    $user = brandConsoleUser($own, ['platform.access-admin', 'registration.manage-registration-types']);
+
+    foreach (['', '?brand=all', '?brand='.$other->getKey()] as $query) {
+        $this->actingAs($user)
+            ->get('http://admin.regtypes.test/admin/registration-types'.$query)
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Own type']));
+    }
+
+    $this->actingAs($user)
+        ->get("http://admin.regtypes.test/admin/registration-types/{$ownType->id}/edit")
+        ->assertOk();
+    $this->actingAs($user)
+        ->get("http://admin.regtypes.test/admin/registration-types/{$foreignType->id}/edit")
+        ->assertNotFound();
+});
+
+/**
+ * D-SEL-01 (#379): the lists of this module default their brand (and event)
+ * filter from the console selection; `all` clears it, an explicit value wins.
+ * Two brands, SX31 with two events and Other with one, an operator admin.
+ */
+function registrationSelectionFixture(object $test): array
+{
+    [$operator, $admin] = registrationTypeOperator([
+        'platform.access-admin',
+        'registration.manage-registration-types',
+        'registration.manage-entry-conditions',
+        'registration.manage-quotas',
+    ]);
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sx31-379', 'name' => 'SX31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379b', 'name' => 'Other']);
+    $sxEvent = registrationTypeEvent($sx31, 'SX31 2027');
+    $sxEvent2 = registrationTypeEvent($sx31, 'SX31 2028');
+    $otherEvent = registrationTypeEvent($other, 'Other 2027');
+
+    return [$admin, $sx31, $other, $sxEvent, $sxEvent2, $otherEvent];
+}
+
+it('defaults the registration types list to the console selection and lets it deviate', function (): void {
+    [$admin, $sx31, $other, $sxEvent, $sxEvent2, $otherEvent] = registrationSelectionFixture($this);
+    RegistrationType::factory()->create(['brand_id' => $sx31->getKey(), 'event_id' => $sxEvent, 'name' => 'SX31 Visitor']);
+    RegistrationType::factory()->create(['brand_id' => $sx31->getKey(), 'event_id' => $sxEvent2, 'name' => 'SX31 Next']);
+    RegistrationType::factory()->create(['brand_id' => $other->getKey(), 'event_id' => $otherEvent, 'name' => 'Other Visitor']);
+
+    $url = 'http://admin.regtypes.test/admin/registration-types';
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('filters.event', null)
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all() === ['SX31 Next', 'SX31 Visitor']));
+
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all() === ['Other Visitor', 'SX31 Next', 'SX31 Visitor']));
+
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Other Visitor']));
+
+    $this->get($url.'?event='.$sxEvent2)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['SX31 Next']));
+});
+
+it('defaults the registration types list to the selected event and clears it with event=all', function (): void {
+    [$admin, $sx31, $other, $sxEvent, $sxEvent2] = registrationSelectionFixture($this);
+    RegistrationType::factory()->create(['brand_id' => $sx31->getKey(), 'event_id' => $sxEvent, 'name' => 'SX31 Visitor']);
+    RegistrationType::factory()->create(['brand_id' => $sx31->getKey(), 'event_id' => $sxEvent2, 'name' => 'SX31 Next']);
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => $sxEvent]);
+    $url = 'http://admin.regtypes.test/admin/registration-types';
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $sxEvent)
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['SX31 Visitor']));
+
+    $this->get($url.'?event=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', null)
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all() === ['SX31 Next', 'SX31 Visitor']));
+
+    // An event of the selected brand is no default for another brand's list.
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('filters.event', null));
+});
+
+it('defaults the quotas list to the console selection and lets it deviate', function (): void {
+    [$admin, $sx31, $other] = registrationSelectionFixture($this);
+    Quota::factory()->create(['brand_id' => $sx31->getKey(), 'name' => 'SX31 Seats']);
+    Quota::factory()->create(['brand_id' => $other->getKey(), 'name' => 'Other Seats']);
+    $url = 'http://admin.regtypes.test/admin/quotas';
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('quotas.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['SX31 Seats']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('quotas.data', fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all() === ['Other Seats', 'SX31 Seats']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('quotas.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Other Seats']));
+});
+
+it('defaults the entry conditions list to the console selection, keeping event-less conditions under an event', function (): void {
+    [$admin, $sx31, $other, $sxEvent, $sxEvent2] = registrationSelectionFixture($this);
+    EntryCondition::factory()->create(['brand_id' => $sx31->getKey(), 'key' => 'sx-all', 'name' => 'SX31 any event', 'event_id' => null]);
+    EntryCondition::factory()->create(['brand_id' => $sx31->getKey(), 'key' => 'sx-one', 'name' => 'SX31 2027 only', 'event_id' => $sxEvent]);
+    EntryCondition::factory()->create(['brand_id' => $sx31->getKey(), 'key' => 'sx-two', 'name' => 'SX31 2028 only', 'event_id' => $sxEvent2]);
+    EntryCondition::factory()->create(['brand_id' => $other->getKey(), 'key' => 'ot-all', 'name' => 'Other any event', 'event_id' => null]);
+    $url = 'http://admin.regtypes.test/admin/entry-conditions';
+    $sorted = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('conditions.data', fn ($rows) => $sorted($rows) === ['SX31 2027 only', 'SX31 2028 only', 'SX31 any event']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->count('conditions.data', 4));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('conditions.data', fn ($rows) => $sorted($rows) === ['Other any event']));
+
+    $this->get($url.'?event='.$sxEvent)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('conditions.data', fn ($rows) => $sorted($rows) === ['SX31 2027 only', 'SX31 any event'])
+            ->where('events', fn ($events) => collect($events)->pluck('name')->sort()->values()->all() === ['SX31 2027', 'SX31 2028']));
+
+    $this->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => $sxEvent2]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('conditions.data', fn ($rows) => $sorted($rows) === ['SX31 2028 only', 'SX31 any event']));
+    $this->get($url.'?event=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->count('conditions.data', 3));
+});
+
+/**
+ * #405: the list reads by event, newest first, then by name. Two events whose
+ * start order differs from the order of the type names, and one type whose
+ * event summary never arrived (it sorts last whichever way).
+ */
+function registrationTypeSortFixture(Brand $brand): array
+{
+    [$operator, $admin] = registrationTypeOperator();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
+
+    $early = registrationTypeEvent($brand, 'Early');
+    $late = registrationTypeEvent($brand, 'Late');
+    EventSummary::withoutBrandScope()->where('event_id', $early)->update(['starts_at' => '2027-01-10 18:00:00', 'slug' => 'early']);
+    EventSummary::withoutBrandScope()->where('event_id', $late)->update(['starts_at' => '2028-01-10 18:00:00', 'slug' => 'late']);
+
+    RegistrationType::factory()->create(['event_id' => $early, 'name' => 'Alpha']);
+    RegistrationType::factory()->create(['event_id' => $early, 'name' => 'Beta']);
+    RegistrationType::factory()->create(['event_id' => $late, 'name' => 'Zulu']);
+    RegistrationType::factory()->create(['event_id' => $late, 'name' => 'Yankee']);
+    RegistrationType::factory()->create(['event_id' => (string) Str::ulid(), 'name' => 'Orphan']);
+
+    return [$admin];
+}
+
+it('lists registration types newest event first, then by name, with event-less types last', function (): void {
+    [$admin] = registrationTypeSortFixture($this->withBrand());
+
+    $this->actingAs($admin)
+        ->get('http://admin.regtypes.test/admin/registration-types')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Yankee', 'Zulu', 'Alpha', 'Beta', 'Orphan']));
+});
+
+it('sorts registration types by event ascending on request, event-less types still last', function (): void {
+    [$admin] = registrationTypeSortFixture($this->withBrand());
+
+    $this->actingAs($admin)
+        ->get('http://admin.regtypes.test/admin/registration-types?sort=event&dir=asc')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Alpha', 'Beta', 'Yankee', 'Zulu', 'Orphan']));
 });

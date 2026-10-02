@@ -13,7 +13,6 @@
     "ADMIT": "EINLASS",
     "Accepted": "Angenommen",
     "Actions": "Aktionen",
-    "Actions for ticket :reference": "Aktionen für Ticket :reference",
     "Active": "Aktiv",
     "Add checkpoint": "Kontrollpunkt hinzufügen",
     "Add device": "Gerät hinzufügen",
@@ -374,5 +373,7 @@
     "All results": "Alle Ergebnisse",
     "All checkpoints": "Alle Kontrollpunkte",
     "Log": "Protokoll",
-    "Removed check": "Entfernte Prüfung"
+    "Removed check": "Entfernte Prüfung",
+    "Open buyer": "Käufer öffnen",
+    "More actions for :name": "Weitere Aktionen für :name"
 }
