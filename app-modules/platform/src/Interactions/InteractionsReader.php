@@ -6,8 +6,10 @@ namespace Konventix\Platform\Interactions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Konventix\Platform\Data\Interactions\CommentData;
 use Konventix\Platform\Data\Interactions\CommentPageData;
 use Konventix\Platform\Data\Interactions\SubjectInteractionsData;
@@ -17,6 +19,7 @@ use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Models\InteractionComment;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Users\UserDirectory;
+use UnexpectedValueException;
 
 /**
  * Everything a page needs to render interactions, in as few queries as a
@@ -55,7 +58,10 @@ final class InteractionsReader
             })
             ->orderBy('created_at')
             ->orderBy('id')
-            ->cursorPaginate(self::PAGE_SIZE, ['*'], 'cursor', $cursor);
+            // A name no request carries: given a null cursor, the paginator
+            // would otherwise read `?cursor=` from the request itself and
+            // trust the very value `validCursor()` just refused.
+            ->cursorPaginate(self::PAGE_SIZE, ['*'], '_interactions_cursor', self::validCursor($cursor));
 
         $roots = collect($page->items());
         $replies = $roots->isEmpty() ? collect() : InteractionComment::query()
@@ -76,6 +82,33 @@ final class InteractionsReader
             signedIn: $viewer !== null,
             total: $this->counter($subject)['comment_count'],
         );
+    }
+
+    /**
+     * A cursor comes from the client (guests included): one that does not
+     * decode to this query's `created_at`/`id` pair, or names values the
+     * database cannot compare, starts at the first page instead of failing.
+     */
+    private static function validCursor(?string $cursor): ?Cursor
+    {
+        $decoded = $cursor === null ? null : Cursor::fromEncoded($cursor);
+
+        if ($decoded === null) {
+            return null;
+        }
+
+        try {
+            $createdAt = $decoded->parameter('created_at');
+            $id = $decoded->parameter('id');
+        } catch (UnexpectedValueException) {
+            return null;
+        }
+
+        if (! is_string($createdAt) || ! is_string($id) || ! Str::isUlid($id) || preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/', $createdAt) !== 1 || strtotime($createdAt) === false) {
+            return null;
+        }
+
+        return $decoded;
     }
 
     public function summary(Subject $subject, ?Authenticatable $viewer): SubjectInteractionsData

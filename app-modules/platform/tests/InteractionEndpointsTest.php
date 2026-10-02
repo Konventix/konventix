@@ -55,6 +55,22 @@ it('pages thread roots by cursor with their replies attached', function (): void
         ->and($second['nextCursor'])->toBeNull();
 });
 
+it('answers a guest\'s forged cursor with the first page instead of an error', function (): void {
+    $subject = app(Subjects::class)->resolve('fixture', 'endpoint', $this->id, null);
+    app(PostComment::class)->handle($subject, User::factory()->create(), 'First');
+    $forged = [
+        base64_encode((string) json_encode(['nope' => 1, '_pointsToNextItems' => true])),
+        base64_encode((string) json_encode(['created_at' => 'not a date', 'id' => (string) Str::ulid(), '_pointsToNextItems' => true])),
+        base64_encode((string) json_encode(['created_at' => '2026-10-02 10:00:00', 'id' => "x'; drop", '_pointsToNextItems' => true])),
+        base64_encode((string) json_encode(['created_at' => ['a'], 'id' => (string) Str::ulid(), '_pointsToNextItems' => true])),
+        'not-base64-at-all',
+    ];
+
+    foreach ($forged as $cursor) {
+        $this->getJson("{$this->base}/comments?cursor=".rawurlencode($cursor))->assertOk()->assertJsonPath('comments.0.body', 'First');
+    }
+});
+
 it('answers 404 for a subject the viewer may not see and 422 on the body for one they may only read', function (): void {
     $viewer = User::factory()->create();
     $hidden = (string) Str::ulid();
