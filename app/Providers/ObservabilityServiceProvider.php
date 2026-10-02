@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\ServiceProvider;
+use Konventix\Admission\Health\AdmissionTokenPepperCheck;
 use Konventix\Commerce\Health\WaitingRoomCheck;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Enums\Permission;
@@ -508,6 +509,10 @@ class ObservabilityServiceProvider extends ServiceProvider
             // draining its queue — WaitingRoomCheck reads the tick's own
             // heartbeat.
             WaitingRoomCheck::new(),
+            // §5: a ticket's nonce hash is peppered; unpinned, the pepper
+            // follows APP_KEY and an APP_KEY rotation supersedes every
+            // ticket in circulation.
+            AdmissionTokenPepperCheck::new(),
             // Debug mode in production leaks stack traces, environment and
             // query contents to whoever triggers an error.
             DebugModeCheck::new(),
