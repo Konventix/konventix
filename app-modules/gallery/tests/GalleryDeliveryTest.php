@@ -117,6 +117,12 @@ it('lets a moderator-only user see a draft image', function (): void {
     $this->actingAs($user)->get("http://admin.gallery-preview.test/admin/galleries/images/{$image->id}/large")->assertOk();
 });
 
+it('keeps the original, with its camera data, from a moderator-only user', function (): void {
+    [$user, , $image] = galleryPreviewConsole(['platform.access-admin', 'platform.moderate-interactions']);
+
+    $this->actingAs($user)->get("http://admin.gallery-preview.test/admin/galleries/images/{$image->id}/original")->assertForbidden();
+});
+
 it('404s the console preview for another operator\'s brand image and for a brand with Gallery off', function (): void {
     [$user, $brand, $image] = galleryPreviewConsole(['platform.access-admin', 'gallery.manage-galleries']);
     $url = "http://admin.gallery-preview.test/admin/galleries/images/{$image->id}/thumb";
