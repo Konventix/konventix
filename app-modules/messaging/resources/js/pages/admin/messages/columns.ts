@@ -1,28 +1,27 @@
-import { Link } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
+import { col } from '@/components/admin/data-table';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { show as showMessage } from '@/routes/admin/messages';
 import { channelLabel, messageStatusLabel } from '../../../lib/labels';
 
 export type MessageRow = Konventix.Messaging.Data.MessageLogRowData;
 
 /**
- * Status pill tone — mirrors the "Published/Draft" idiom from the products
- * list, one arm per `MessageStatus` case. `queued`/`held` share the same
- * "still on its way" tone; `suppressed` reads as muted rather than as an
- * error, since it is a deliberate refusal (preferences or the suppression
- * list), not a failure. `skipped` is muted too: an address that can never
- * receive mail (#354) is nothing to fix and nothing to retry.
+ * Status badge tone, one arm per `MessageStatus` case. `queued`/`held` share
+ * the "still on its way" tone; `suppressed` and `skipped` read as muted
+ * rather than as an error, since they are deliberate refusals (preferences,
+ * the suppression list, or an address that can never receive mail, #354),
+ * not failures.
  */
-const statusClasses: Record<string, string> = {
-    sent: 'bg-success/15 text-success',
-    failed: 'bg-danger/15 text-danger',
-    queued: 'bg-warning/15 text-warning',
-    held: 'bg-warning/15 text-warning',
-    suppressed: 'bg-subtle text-text-muted',
-    skipped: 'bg-subtle text-text-muted',
+const statusVariants: Record<string, BadgeVariants['variant']> = {
+    sent: 'secondary',
+    failed: 'destructive',
+    queued: 'outline',
+    held: 'outline',
+    suppressed: 'outline',
+    skipped: 'outline',
 };
 
 /**
@@ -35,100 +34,48 @@ const statusClasses: Record<string, string> = {
  */
 export function messageColumns(): ColumnDef<MessageRow>[] {
     return [
-        {
-            accessorKey: 'recipientEmail',
-            header: trans('Recipient'),
-            enableSorting: false,
-            // A link, not a span: the table's row click opens this same page,
-            // and a `<tr>` cannot take focus — without a real link here the
-            // message is unreachable by keyboard (WCAG 2.1.1).
-            cell: ({ row }) =>
-                h(
-                    Link,
-                    {
-                        href: showMessage(row.original.id).url,
-                        class: 'font-medium underline-offset-4 hover:underline',
-                    },
-                    () => row.getValue<string>('recipientEmail'),
-                ),
-        },
-        {
-            id: 'brand',
-            header: trans('Brand'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h('span', { class: 'text-text-muted' }, row.original.brandName),
-        },
-        {
-            accessorKey: 'templateKey',
-            header: trans('Template'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'font-mono text-xs text-text-muted' },
-                    row.getValue<string>('templateKey'),
-                ),
-        },
-        {
-            accessorKey: 'channel',
-            header: trans('Channel'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    channelLabel(row.original.channel),
-                ),
-        },
-        {
-            accessorKey: 'status',
-            header: trans('Status'),
-            enableSorting: true,
-            cell: ({ row }) => {
-                const status = row.getValue<string>('status');
-
-                return h(
-                    'span',
-                    {
-                        class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusClasses[status] ?? 'bg-subtle text-text-muted'}`,
-                    },
-                    messageStatusLabel(status),
-                );
-            },
-        },
-        {
-            accessorKey: 'queuedAt',
-            header: trans('Queued'),
-            enableSorting: true,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    formatDateTime(row.original.queuedAt) || '—',
-                ),
-        },
-        {
-            accessorKey: 'sentAt',
-            header: trans('Sent'),
-            enableSorting: true,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    formatDateTime(row.original.sentAt) || '—',
-                ),
-        },
-        {
-            id: 'lastError',
-            header: trans('Last error'),
-            enableSorting: false,
-            cell: ({ row }) =>
+        col.primary<MessageRow>('recipientEmail', {
+            label: trans('Recipient'),
+            href: (row) => showMessage(row.id),
+        }),
+        col.text<MessageRow>('brandName', {
+            label: trans('Brand'),
+            muted: true,
+        }),
+        col.text<MessageRow>('templateKey', {
+            label: trans('Template'),
+            muted: true,
+            mono: true,
+        }),
+        col.text<MessageRow>('channel', {
+            label: trans('Channel'),
+            muted: true,
+            text: (row) => channelLabel(row.channel),
+        }),
+        col.badge<MessageRow>('status', {
+            label: trans('Status'),
+            sortable: true,
+            variant: (row) => statusVariants[row.status] ?? 'outline',
+            text: (row) => messageStatusLabel(row.status),
+        }),
+        col.date<MessageRow>('queuedAt', {
+            label: trans('Queued'),
+            sortable: true,
+            sortKey: 'queued_at',
+        }),
+        col.date<MessageRow>('sentAt', {
+            label: trans('Sent'),
+            sortable: true,
+            sortKey: 'sent_at',
+        }),
+        col.custom<MessageRow>('lastError', {
+            label: trans('Last error'),
+            cell: (row) =>
                 h(
                     'span',
                     { class: 'text-xs text-danger' },
-                    row.original.lastError ?? '',
+                    row.lastError ?? '',
                 ),
-        },
+        }),
     ];
 }
