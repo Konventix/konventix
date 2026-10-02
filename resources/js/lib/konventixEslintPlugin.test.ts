@@ -172,7 +172,7 @@ describe('findRawShapeUtilities on brand pages', () => {
             '/* shadow-sm */',
             '// rounded up to the next batch',
             '<style scoped>table { border: 1px solid var(--border); }</style>',
-            "{{ $t('No shadow') }} {{ trans('Hard shadow') }} bordered {{ shadowLabel(option.preview.shadow) }}",
+            "{{ getDisplayText('label') }} {{ getExtraLabel('value') }} bordered {{ getPreview(option.item.type) }}",
         ].join('\n');
 
         expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([]);
@@ -315,9 +315,7 @@ describe('findLinkCellRenderers', () => {
 
 describe('findWindowConfirm', () => {
     it('flags window.confirm and bare confirm calls', () => {
-        expect(findWindowConfirm('if (!confirm(trans("x"))) {}')).toHaveLength(
-            1,
-        );
+        expect(findWindowConfirm('if (!confirm(message)) {}')).toHaveLength(1);
         expect(findWindowConfirm('window.confirm("x")')).toHaveLength(1);
     });
 
