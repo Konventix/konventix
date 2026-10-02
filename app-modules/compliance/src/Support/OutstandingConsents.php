@@ -208,7 +208,7 @@ final class OutstandingConsents
      *
      * @return list<string>
      */
-    private function unboundPolicyIds(string $brandId): array
+    public function unboundPolicyIds(string $brandId): array
     {
         $policyIds = array_values(array_map(strval(...), Policy::resolvedFor($brandId)->modelKeys()));
 
