@@ -24,8 +24,11 @@ ARG NODE_IMAGE=node:22-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe
 ########## base: PHP + extensions shared by build and runtime ##########
 FROM ${PHP_IMAGE} AS base
 
+# `exif`: gallery capture times (ADR-0077). No HEIC: GD cannot decode it and
+# libheif is not worth the image size for 0.19.0 — HEIC uploads are refused
+# with a message.
 RUN install-php-extensions \
-    pdo_pgsql pgsql redis intl bcmath gmp gd zip pcntl sockets opcache
+    pdo_pgsql pgsql redis intl bcmath gmp gd zip pcntl sockets opcache exif
 
 WORKDIR /var/www/html
 

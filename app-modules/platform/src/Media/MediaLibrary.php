@@ -59,7 +59,7 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        if ($item === null || $item->access === MediaAccess::Protected) {
             return null;
         }
 
@@ -101,6 +101,7 @@ class MediaLibrary
         return array_values(MediaItem::withoutBrandScope()
             ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
             ->where('brand_id', $brandId)
+            ->where('access', MediaAccess::Library->value)
             ->where('mime_type', 'like', 'image/%')
             ->latest()
             ->limit($limit)

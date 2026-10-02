@@ -388,3 +388,37 @@ function interactionsConsole(Brand $brand, array $permissions = ['platform.acces
 
     return [$operator, $user];
 }
+
+/**
+ * A real JPEG of `$width` × `$height` with an EXIF block carrying an
+ * orientation, a capture time and a GPS latitude — built by hand so no tool
+ * is needed: GD writes the pixels, the APP1 segment (little-endian TIFF:
+ * IFD0 → Exif IFD with DateTimeOriginal, → GPS IFD with GPSLatitudeRef and
+ * GPSLatitude) goes right after SOI.
+ */
+function platformJpegWithExif(int $width, int $height, string $capturedAt = '2026:07:18 21:15:03', int $orientation = 1): string
+{
+    $image = imagecreatetruecolor($width, $height);
+    imagefilledrectangle($image, 0, 0, intdiv($width, 2), $height, (int) imagecolorallocate($image, 200, 30, 30));
+    ob_start();
+    imagejpeg($image, null, 90);
+    $jpeg = (string) ob_get_clean();
+    imagedestroy($image);
+
+    $ifd0 = pack('v', 3)
+        .pack('vvV', 0x0112, 3, 1).pack('vv', $orientation, 0)
+        .pack('vvVV', 0x8769, 4, 1, 50)
+        .pack('vvVV', 0x8825, 4, 1, 88)
+        .pack('V', 0);
+    $exifIfd = pack('v', 1).pack('vvVV', 0x9003, 2, 20, 68).pack('V', 0);
+    $date = substr(str_pad($capturedAt, 19), 0, 19)."\0";
+    $gpsIfd = pack('v', 2)
+        .pack('vvV', 0x0001, 2, 2)."N\0\0\0"
+        .pack('vvVV', 0x0002, 5, 3, 118)
+        .pack('V', 0);
+    $latitude = pack('VVVVVV', 52, 1, 31, 1, 0, 1);
+    $tiff = 'II'.pack('v', 42).pack('V', 8).$ifd0.$exifIfd.$date.$gpsIfd.$latitude;
+    $payload = "Exif\0\0".$tiff;
+
+    return "\xFF\xD8\xFF\xE1".pack('n', 2 + strlen($payload)).$payload.substr($jpeg, 2);
+}
