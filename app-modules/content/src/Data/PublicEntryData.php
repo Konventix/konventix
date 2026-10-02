@@ -24,6 +24,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class PublicEntryData extends Data
 {
     public function __construct(
+        public readonly string $id,
         public readonly string $slug,
         public readonly ContentType $type,
         public readonly string $title,
@@ -43,6 +44,7 @@ final class PublicEntryData extends Data
     public static function ofModel(ContentEntry $entry, ?string $authorUsername = null, ?string $authorProfileUrl = null, bool $withBody = true): self
     {
         return new self(
+            id: $entry->getKey(),
             slug: $entry->slug,
             type: $entry->type,
             title: $entry->title,

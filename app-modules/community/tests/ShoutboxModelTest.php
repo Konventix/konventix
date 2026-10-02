@@ -6,16 +6,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Konventix\Community\Enums\ReportState;
 use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 
 /**
  * The shoutbox's model layer (design §4.1-4.4, task-1-brief.md): rooms,
- * messages, mutes and reports. Nothing renders yet — these tests pin the
+ * messages and mutes. Nothing renders yet — these tests pin the
  * schema, not behaviour a later task builds. A constraint violation aborts
  * the surrounding Postgres transaction (.ai/rules/tests.md), so every case
  * expecting one runs inside its own `DB::transaction` — a savepoint under
@@ -50,18 +48,6 @@ it('refuses a message longer than 500 characters', function (): void {
         ->toThrow(QueryException::class);
 });
 
-it('refuses the same reporter reporting one message twice', function (): void {
-    $this->withBrand();
-    $message = Message::factory()->create();
-    $reporterId = (string) Str::ulid();
-
-    MessageReport::factory()->for($message)->create(['reporter_user_id' => $reporterId]);
-
-    expect(fn () => DB::transaction(fn () => MessageReport::factory()->for($message)->create([
-        'reporter_user_id' => $reporterId,
-    ])))->toThrow(QueryException::class);
-});
-
 it('orders messages chronologically by id', function (): void {
     $this->withBrand();
     $room = Room::factory()->create();
@@ -94,24 +80,4 @@ it('keeps the tombstone and the lock triple out of mass assignment', function ()
     expect($message->deleted_at)->toBeNull()
         ->and($message->isRemoved())->toBeFalse()
         ->and($room->locked_at)->toBeNull();
-});
-
-// The same hole on the desk's queue: `state`, `resolved_by_user_id` and
-// `resolved_at` are tied together by nothing but `ResolveReport`'s one
-// `forceFill`, so none of the three may arrive through `fill()` — a report
-// resolved by nobody, or resolved with no state, is a row the desk cannot
-// attribute.
-it('keeps the report\'s resolve triple out of mass assignment', function (): void {
-    $this->withBrand();
-
-    $report = MessageReport::factory()->create();
-
-    rescue(fn () => $report->fill(['state' => ReportState::Resolved]), report: false);
-    rescue(fn () => $report->fill(['resolved_by_user_id' => (string) Str::ulid()]), report: false);
-    rescue(fn () => $report->fill(['resolved_at' => CarbonImmutable::now()->utc()]), report: false);
-
-    expect($report->state)->toBe(ReportState::Open)
-        ->and($report->resolved_by_user_id)->toBeNull()
-        ->and($report->resolved_at)->toBeNull()
-        ->and($report->getFillable())->toBe(['message_id', 'reporter_user_id', 'note']);
 });

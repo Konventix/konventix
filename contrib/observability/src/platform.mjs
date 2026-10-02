@@ -87,11 +87,22 @@ export default dashboard({
             timeseries('Open reports by brand', [prom(`konventix_support_requests_open{${J}}`, '{{brand}}')], { w: 8, description: 'The brand host the report came in on; `console` is a report filed on the operator console, which has no brand (ADR-0063).' }),
             timeseries('State changes per hour', [prom(`sum by (state) (increase(konventix_support_request_transitions_total{${J}}[1h]))`, 'into {{state}}')], { w: 8 }),
         ]),
+        row('Moderation', [
+            stat('Reports filed', [prom(`sum(increase(konventix_platform_interaction_reports_total{${J}}[$__range]))`)], { description: 'Reports on comments and subjects, all modules (ADR-0076). The moderation queue is /admin/moderation.' }),
+            timeseries('Reports by module and decision', [
+                prom(`sum by (module) (increase(konventix_platform_interaction_reports_total{${J}}[1h]))`, 'filed {{module}}'),
+                prom(`sum by (module, state) (increase(konventix_platform_interaction_reports_resolved_total{${J}}[1h]))`, '{{state}} {{module}}'),
+            ], { w: 8 }),
+        ]),
         row('Shoutbox', [
             stat('Lines posted (range)', [prom(`sum(increase(konventix_community_messages_posted_total{${J}}[$__range]))`)], { description: 'Shoutbox lines accepted (design §7). On event day it should move; flat while the hub is being viewed means nobody can post.' }),
             stat('Broadcasts failed (range)', [prom(`sum(increase(konventix_community_shoutbox_broadcasts_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Lines and removals that were saved but never reached the room live. The failure is swallowed so the post still succeeds, so this is the only place it shows. KonventixShoutboxBroadcastFailing fires on a failure rate over 20% for five minutes.' }),
             timeseries('Lines posted per hour by brand', [prom(`sum by (brand) (increase(konventix_community_messages_posted_total{${J}}[1h]))`, '{{brand}}')], { w: 8 }),
             timeseries('Broadcasts per minute by outcome', [prom(`sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{${J}}[5m])) * 60`, '{{brand}} {{outcome}}')], { w: 8, description: 'sent against failed. A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.' }),
+        ]),
+        row('Gallery', [
+            stat('Gallery images failed', [prom(`sum(increase(konventix_gallery_images_processed_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Uploads GD could not decode (D-GAL-05). The console shows them as failed; the organiser re-exports and uploads again.' }),
+            timeseries('Gallery images processed by outcome', [prom(`sum by (brand, outcome) (increase(konventix_gallery_images_processed_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 8, description: 'ready against failed, per hour.' }),
         ]),
         row('Tournaments', [
             stat('Open disputes', [prom(`sum(konventix_competition_disputes_open{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.' }),

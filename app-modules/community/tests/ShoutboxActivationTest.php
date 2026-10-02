@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Contracts\Broadcasting\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -13,7 +14,6 @@ use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Models\User;
@@ -65,21 +65,6 @@ function shoutboxActivationMetricsRendered(): string
     return (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
 }
 
-/**
- * A member the door let in to `$eventId`, arranged the way production
- * arranges it: Admission's `ParticipantAdmitted` (Platform's shared
- * `hubAdmitted()`), which Platform projects into the hub's access and —
- * only where `community` is on — Community into its badge.
- */
-function shoutboxActivationAdmitted(string $brandId, string $eventId): User
-{
-    $user = User::factory()->create();
-
-    event(hubAdmitted($brandId, $user->id, $eventId));
-
-    return $user;
-}
-
 it('has no routes and no card for a brand with community off, and the hub still renders', function (): void {
     $brand = $this->withBrand();
 
@@ -99,7 +84,7 @@ it('has no routes and no card for a brand with community off, and the hub still 
     $this->actingAs($ada)->get('/live/shoutbox')->assertNotFound();
     $this->actingAs($ada)->getJson('/live/shoutbox/messages?after='.$line->id)->assertNotFound();
     $this->actingAs($ada)->postJson('/live/shoutbox/messages', ['body' => 'Hallo?'])->assertNotFound();
-    $this->actingAs($ada)->postJson("/live/shoutbox/messages/{$line->id}/report", [])->assertNotFound();
+    $this->actingAs($ada)->postJson("/interactions/community/message/{$line->id}/reports", ['reason' => 'abuse'])->assertNotFound();
     $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertNotFound();
     $this->actingAs($ada)->deleteJson('/live/shoutbox/presence')->assertNotFound();
 
@@ -114,7 +99,7 @@ it('has no routes and no card for a brand with community off, and the hub still 
     expect($keys)->not->toContain('community.shoutbox')
         ->and(Room::withoutBrandScope()->count())->toBe(1)
         ->and(Message::withoutBrandScope()->count())->toBe(1)
-        ->and(MessageReport::withoutBrandScope()->count())->toBe(0);
+        ->and(DB::table('interaction_reports')->count())->toBe(0);
 
     // "No errors": every refusal above was the gate's quiet 404, and the
     // hub rendered without anything thrown and swallowed on the way.
@@ -123,9 +108,9 @@ it('has no routes and no card for a brand with community off, and the hub still 
     // The discriminator: the same report on the same line, module on.
     $this->activateModule('community', $brand);
 
-    $this->actingAs($ada)->postJson("/live/shoutbox/messages/{$line->id}/report", [])->assertNoContent();
+    $this->actingAs($ada)->postJson("/interactions/community/message/{$line->id}/reports", ['reason' => 'abuse'])->assertNoContent();
 
-    expect(MessageReport::withoutBrandScope()->where('message_id', $line->id)->count())->toBe(1);
+    expect(DB::table('interaction_reports')->where('subject_id', $line->id)->count())->toBe(1);
 });
 
 /**

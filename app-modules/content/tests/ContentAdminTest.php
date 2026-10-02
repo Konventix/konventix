@@ -8,16 +8,13 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Content\Actions\PublishEntry;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Content\Events\ContentEntryPublished;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -28,7 +25,7 @@ use Symfony\Component\Mime\Email;
 
 /**
  * ADR-0029: Content's operator-console surface — the editorial index, the
- * entry editor, the lifecycle endpoints and the moderation queue.
+ * entry editor, and the lifecycle endpoints.
  *
  * Helper name prefixed with the module: Pest helpers are process-global
  * across every module's test files (.ai/rules/tests.md).
@@ -38,7 +35,6 @@ function contentOperator(array $permissions = [
     'content.view-entries',
     'content.manage-entries',
     'content.publish-entries',
-    'content.moderate-comments',
 ]): array
 {
     $operator = instanceOperator();
@@ -365,60 +361,6 @@ it('offers the editor only the transitions the Actions accept', function (): voi
             ->where('transitions', ['unpublish', 'archive']));
 });
 
-it('opens the moderation queue on what needs attention', function (): void {
-    [, $admin] = contentOperator();
-
-    $this->withBrand();
-    $entry = ContentEntry::factory()->published()->withComments()->create();
-    $pending = ContentComment::factory()->pending()->create(['content_entry_id' => $entry->id]);
-    $reported = ContentComment::factory()->create([
-        'content_entry_id' => $entry->id,
-        'report_count' => 3,
-    ]);
-    // Approved and unreported — settled, so not in the queue.
-    ContentComment::factory()->create(['content_entry_id' => $entry->id]);
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments')
-        ->assertOk()
-        ->assertInertia(fn ($page) => $page
-            ->component('admin/content/comments/Index')
-            ->has('comments.data', 2)
-            ->where('comments.data.0.entryTitle', $entry->title));
-
-    expect(ContentComment::withoutBrandScope()->whereKey([$pending->id, $reported->id])->count())->toBe(2);
-});
-
-it('hides a comment from the queue and records who did it', function (): void {
-    [, $admin] = contentOperator();
-
-    $this->withBrand();
-    $comment = ContentComment::factory()->create();
-
-    $this->actingAs($admin)
-        ->post("http://admin.content.test/admin/content-comments/{$comment->id}", ['state' => 'hidden'])
-        ->assertRedirect();
-
-    $comment->refresh();
-
-    expect($comment->state)->toBe(CommentState::Hidden)
-        ->and($comment->moderated_by_user_id)->toBe($admin->id)
-        ->and($comment->moderated_at)->not->toBeNull();
-});
-
-it('403s moderation without the moderate-comments capability', function (): void {
-    [, $admin] = contentOperator(['platform.access-admin', 'content.view-entries']);
-
-    $this->withBrand();
-    $comment = ContentComment::factory()->create();
-
-    $this->actingAs($admin)
-        ->post("http://admin.content.test/admin/content-comments/{$comment->id}", ['state' => 'hidden'])
-        ->assertForbidden();
-
-    expect($comment->refresh()->state)->toBe(CommentState::Approved);
-});
-
 /**
  * The console runs on the admin host and resolves no brand (ADR-0029), so a
  * "look at it" link has to name the brand's own domain — `route()` here would
@@ -513,134 +455,6 @@ it('defaults the brand filter to the console selection and lets the list clear i
  * (ADR-0004) — so the queue and the entry list read from it, and the test
  * fills it the only way anything ever does: Identity's event.
  */
-it('shows the moderation queue an author name and a link to the account, never a bare ULID', function (): void {
-    [, $admin] = contentOperator();
-
-    $brand = $this->withBrand();
-    $author = User::factory()->create();
-
-    event(new UserRegistered(
-        userId: $author->id,
-        brandId: (string) $brand->getKey(),
-        email: $author->email,
-        displayName: 'Ada Lovelace',
-        username: 'ada-lovelace',
-        locale: 'de',
-        registeredAt: now()->toIso8601String(),
-    ));
-
-    $entry = ContentEntry::factory()->published()->withComments()->create([
-        'author_user_id' => $author->id,
-    ]);
-    ContentComment::factory()->pending()->create([
-        'content_entry_id' => $entry->id,
-        'author_user_id' => $author->id,
-    ]);
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('comments.data.0.authorName', 'Ada Lovelace')
-            ->where('comments.data.0.authorUrl', route('admin.users.edit', $author->id, absolute: false)));
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('entries.data.0.authorName', 'Ada Lovelace'));
-});
-
-it('names an author the projection never saw "Participant" rather than showing the ULID', function (): void {
-    // An account older than the projection, until `identity:replay-profiles`
-    // has run for it. The public page reads the same way, so the console
-    // does not invent a second vocabulary for the same gap.
-    [, $admin] = contentOperator();
-
-    $this->withBrand();
-    $author = User::factory()->create();
-
-    $entry = ContentEntry::factory()->published()->withComments()->create([
-        'author_user_id' => null,
-    ]);
-    ContentComment::factory()->pending()->create([
-        'content_entry_id' => $entry->id,
-        'author_user_id' => $author->id,
-    ]);
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('comments.data.0.authorName', 'Participant')
-            ->where('comments.data.0.authorUrl', route('admin.users.edit', $author->id, absolute: false)));
-
-    // An entry credited to nobody says nothing, rather than crediting a
-    // "Participant" who does not exist.
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('entries.data.0.authorName', null));
-});
-
-it('moves the moderation state filter onto the declared contract and defaults the brand from the selection', function (): void {
-    [$operator, $admin] = contentOperator();
-
-    $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
-    $sxlanEntry = ContentEntry::factory()->published()->withComments()->create(['title' => 'SXLan piece']);
-    ContentComment::factory()->pending()->create(['content_entry_id' => $sxlanEntry->id]);
-
-    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
-    $xpertiseEntry = ContentEntry::factory()->published()->withComments()->create(['title' => 'Xpertise piece']);
-    ContentComment::factory()->pending()->create(['content_entry_id' => $xpertiseEntry->id]);
-
-    // Nonsense in the query string is dropped by the contract rather than
-    // reaching the query — and it is dropped, not silently corrected.
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments?state=bogus')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('filters.state', null)
-            ->count('comments.data', 2));
-
-    $this->actingAs($admin)
-        ->put('http://admin.content.test/admin/selection', ['brandId' => $sxlan->getKey(), 'eventId' => null])
-        ->assertRedirect();
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('filters.brand', $sxlan->getKey())
-            ->count('comments.data', 1)
-            ->where('comments.data.0.entryTitle', 'SXLan piece'));
-
-    // A default, not a scope: the queue spans every brand when asked to.
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments?brand=all')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('filters.brand', null)
-            ->count('comments.data', 2));
-});
-
-it('sorts the moderation queue by reaction_count', function (): void {
-    [, $admin] = contentOperator();
-
-    $this->withBrand();
-    $entry = ContentEntry::factory()->published()->withComments()->create();
-    $liked = ContentComment::factory()->create(['content_entry_id' => $entry->id, 'reaction_count' => 5]);
-    ContentComment::factory()->create(['content_entry_id' => $entry->id, 'reaction_count' => 1]);
-
-    $this->actingAs($admin)
-        ->get('http://admin.content.test/admin/content-comments?state=all&sort=reaction_count&dir=desc')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('comments.data.0.id', $liked->id)
-            ->where('comments.data.0.reactionCount', 5));
-});
-
 it('sends a test mail of a draft announcement to the listed addresses without publishing it', function (): void {
     [, $admin] = contentOperator();
 

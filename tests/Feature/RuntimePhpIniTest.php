@@ -34,15 +34,15 @@ it('ships a runtime php.ini that closes the error-disclosure defaults', function
 
 /**
  * The ingress caps a request body at 12m
- * (`nginx.ingress.kubernetes.io/proxy-body-size`). PHP refusing first, with
- * a message the application can render, beats nginx refusing with its own
- * error page — and PHP refusing *later* than nginx would be a limit nobody
- * ever reaches.
+ * (`nginx.ingress.kubernetes.io/proxy-body-size`) everywhere except the
+ * console's gallery upload route, which the chart lets through at 32m for
+ * photos up to 30 MB (ADR-0077). PHP allows that larger number; every other
+ * route meets nginx's 12m first and validates its own size.
  */
-it('matches the ingress body size limit', function () use ($directives): void {
+it("allows the gallery's upload size behind the ingress", function () use ($directives): void {
     expect($directives())->toMatchArray([
-        'upload_max_filesize' => '12M',
-        'post_max_size' => '12M',
+        'upload_max_filesize' => '32M',
+        'post_max_size' => '32M',
     ]);
 });
 

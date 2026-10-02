@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Konventix\Community\Database\Factories\MessageFactory;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -77,14 +76,6 @@ class Message extends Model
     public function room(): BelongsTo
     {
         return $this->belongsTo(Room::class);
-    }
-
-    /**
-     * @return HasMany<MessageReport, $this>
-     */
-    public function reports(): HasMany
-    {
-        return $this->hasMany(MessageReport::class);
     }
 
     /**

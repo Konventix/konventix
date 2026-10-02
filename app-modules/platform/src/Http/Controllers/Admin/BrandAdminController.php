@@ -21,6 +21,7 @@ use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
@@ -127,6 +128,7 @@ class BrandAdminController
                 // host, where BrandScope hardens the subquery to zero.
                 ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
                 ->where('brand_id', $brand->getKey())
+                ->where('access', MediaAccess::Library->value)
                 ->where('mime_type', 'like', 'image/%')
                 ->latest()
                 ->limit(self::PICKABLE_MEDIA)

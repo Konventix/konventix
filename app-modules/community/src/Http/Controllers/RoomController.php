@@ -14,14 +14,11 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Community\Actions\PostMessage;
-use Konventix\Community\Actions\ReportMessage;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Data\ReportData;
 use Konventix\Community\Data\ShoutboxPresenceData;
 use Konventix\Community\Data\ShoutboxRoomData;
 use Konventix\Community\Enums\ConnectionStatus;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
-use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Rooms\EventRooms;
@@ -39,7 +36,7 @@ use Konventix\Platform\Hub\ActiveEventContext;
  * member was never admitted or the admission ended. The presence heartbeat
  * is the one exception, and says why.
  *
- * **Thin** (ADR-0015): the writes are `PostMessage` and `ReportMessage`,
+ * **Thin** (ADR-0015): the writes are `PostMessage` (reports are Platform's, ADR-0076),
  * the reads are `WallReader`'s. A refusal from either Action becomes a
  * validation error on the field it names, through
  * `ShoutboxWriteException::toValidationException()` — this class never
@@ -112,28 +109,6 @@ final class RoomController
         }
 
         return new JsonResponse($this->wall->line($message)->toArray(), 201);
-    }
-
-    /**
-     * Any participant may report a line of this room once (spec §4.4) —
-     * including one the desk has already removed, which is still a fact
-     * about that line. `ReportData::from($request)` enforces the note's
-     * `MAX_NOTE_LENGTH` at the form; `ReportMessage` enforces it again.
-     */
-    public function report(Request $request, string $message, ReportMessage $reportMessage): HttpResponse
-    {
-        $room = $this->room($request);
-        $data = ReportData::from($request);
-
-        $reported = Message::query()->where('room_id', $room->id)->findOrFail($message);
-
-        try {
-            $reportMessage->handle($reported, $this->viewerId($request), $data);
-        } catch (ShoutboxWriteException $refusal) {
-            throw $refusal->toValidationException();
-        }
-
-        return response()->noContent();
     }
 
     /**

@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\Urgency;
-use Konventix\Content\Events\CommentPosted;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Interactions\Subjects;
 
 use function Pest\Laravel\actingAs;
 
@@ -138,7 +137,7 @@ it('links the byline to the profile only while Community is active for the brand
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
-    $user = User::factory()->create();
+    $user = User::factory()->create(['username' => 'ada-editor']);
 
     event(new UserRegistered(
         userId: $user->id,
@@ -154,18 +153,16 @@ it('links the byline to the profile only while Community is active for the brand
         'slug' => 'bylined',
         'author_user_id' => $user->id,
     ]);
-    ContentComment::factory()->create([
-        'content_entry_id' => $entry->id,
-        'author_user_id' => $user->id,
-    ]);
+    $subject = app(Subjects::class)->resolve('content', 'entry', $entry->id, null);
+    app(PostComment::class)->handle($subject, $user, 'Hello from the byline test.');
 
     $this->get("/news/{$entry->slug}")
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('entry.authorProfileUrl', '/u/ada-editor')
-            ->where('comments.0.authorUsername', 'ada-editor')
-            ->where('comments.0.authorProfileUrl', '/u/ada-editor')
-            ->missing('comments.0.authorName'));
+            ->where('comments.comments.0.authorHandle', 'ada-editor')
+            ->where('comments.comments.0.authorProfileUrl', url('/u/ada-editor'))
+            ->missing('comments.comments.0.authorName'));
 
     $this->get('/news')
         ->assertInertia(fn ($page) => $page->where('entries.data.0.authorProfileUrl', '/u/ada-editor'));
@@ -203,96 +200,27 @@ it('re-projects the author name and handle when the profile changes', function (
         ->and(Author::query()->whereKey($user->id)->value('username'))->toBe('renamed');
 });
 
-it('shows approved comments only', function (): void {
+it('renders the entry\'s first comment page from the interactions service', function (): void {
     $this->withBrand();
+    $entry = ContentEntry::factory()->published()->create(['comments_enabled' => true]);
+    $subject = app(Subjects::class)->resolve('content', 'entry', $entry->id, null);
+    app(PostComment::class)->handle($subject, User::factory()->create(['username' => 'newsfan']), 'First!');
 
-    $entry = ContentEntry::factory()->published()->withComments()->create(['slug' => 'chatty']);
-    ContentComment::factory()->create([
-        'content_entry_id' => $entry->id,
-        'body' => 'Visible one',
-    ]);
-    ContentComment::factory()->pending()->create([
-        'content_entry_id' => $entry->id,
-        'body' => 'Awaiting moderation',
-    ]);
-    ContentComment::factory()->create([
-        'content_entry_id' => $entry->id,
-        'body' => 'Taken down',
-        'state' => CommentState::Hidden,
-    ]);
-
-    $this->get('/news/chatty')
+    $this->get("/news/{$entry->slug}")
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->has('comments', 1)
-            ->where('comments.0.body', 'Visible one')
-            // An author the projection never saw: no handle, no link — the
-            // page says "Participant" (ADR-0065 point 3).
-            ->where('comments.0.authorUsername', null)
-            ->where('comments.0.authorProfileUrl', null)
-            ->where('canComment', false));
+            ->where('entry.id', $entry->id)
+            ->where('comments.total', 1)
+            ->where('comments.comments.0.authorHandle', 'newsfan')
+            ->where('comments.mode', 'open'));
 });
 
-it('posts a comment as an account and emits CommentPosted', function (): void {
-    $this->withBrand();
+it('redirects the retired comment moderation page to the moderation queue', function (): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = interactionsConsole($brand, host: 'admin.content-redirect.test');
 
-    $user = User::factory()->create();
-    $entry = ContentEntry::factory()->published()->withComments()->create(['slug' => 'chatty']);
-
-    Event::fake([CommentPosted::class]);
-
-    actingAs($user)
-        ->post("/news/{$entry->slug}/comments", ['body' => 'Looking forward to it.'])
-        ->assertRedirect();
-
-    $comment = ContentComment::query()->sole();
-
-    expect($comment->body)->toBe('Looking forward to it.')
-        ->and($comment->author_user_id)->toBe($user->id)
-        ->and($comment->state)->toBe(CommentState::Approved);
-
-    Event::assertDispatched(CommentPosted::class);
-});
-
-it('refuses a comment from a guest', function (): void {
-    $this->withBrand();
-
-    $entry = ContentEntry::factory()->published()->withComments()->create(['slug' => 'chatty']);
-
-    $this->post("/news/{$entry->slug}/comments", ['body' => 'Hello'])
-        ->assertRedirect('/login');
-
-    expect(ContentComment::query()->count())->toBe(0);
-});
-
-it('turns a closed comment section into a form error, not a 500', function (): void {
-    $this->withBrand();
-
-    $user = User::factory()->create();
-    $entry = ContentEntry::factory()->published()->create(['slug' => 'quiet']);
-
-    actingAs($user)
-        ->post("/news/{$entry->slug}/comments", ['body' => 'Anyone there?'])
-        ->assertSessionHasErrors('body');
-
-    expect(ContentComment::query()->count())->toBe(0);
-});
-
-it('reports a comment by raising its counter', function (): void {
-    $this->withBrand();
-
-    $user = User::factory()->create();
-    $entry = ContentEntry::factory()->published()->withComments()->create(['slug' => 'chatty']);
-    $comment = ContentComment::factory()->create(['content_entry_id' => $entry->id]);
-
-    actingAs($user)
-        ->post("/news/{$entry->slug}/comments/{$comment->id}/report")
-        ->assertRedirect();
-
-    expect($comment->refresh()->report_count)->toBe(1)
-        // Reporting is not moderating: the comment stays up until a
-        // moderator decides.
-        ->and($comment->state)->toBe(CommentState::Approved);
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/content-comments")
+        ->assertRedirect('/admin/moderation?kind=pending');
 });
 
 it('feeds the banner urgent live announcements only', function (): void {

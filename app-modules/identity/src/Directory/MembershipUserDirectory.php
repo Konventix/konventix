@@ -68,4 +68,18 @@ final class MembershipUserDirectory implements UserDirectory
 
         return $names;
     }
+
+    public function handlesFor(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return User::query()
+            ->whereIn('id', $ids)
+            ->whereNotNull('username')
+            ->pluck('username', 'id')
+            ->map(static fn (mixed $username): string => (string) $username)
+            ->all();
+    }
 }

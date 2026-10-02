@@ -21,7 +21,7 @@ import {
     unpublish as unpublishEntry,
     update as updateEntry,
 } from '@/routes/admin/content';
-import { index as commentsIndex } from '@/routes/admin/content/comments';
+import { index as moderationIndex } from '@/routes/admin/moderation';
 import {
     audienceLabel,
     contentTypeLabel,
@@ -604,7 +604,13 @@ function sendTestMail(): void {
                             }}
                         </p>
                         <Button variant="outline" as-child>
-                            <Link :href="commentsIndex().url">
+                            <Link
+                                :href="
+                                    moderationIndex({
+                                        query: { kind: 'pending' },
+                                    }).url
+                                "
+                            >
                                 {{ $t('Moderation queue') }}
                             </Link>
                         </Button>

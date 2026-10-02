@@ -133,20 +133,6 @@ final class ShoutboxWriteException extends RuntimeException
     }
 
     /**
-     * The reporter's optional note against `community_message_reports.note`'s
-     * own `varchar(255)` (spec §4.4). A participant reaches this one as
-     * directly as the body cap — a client that ignores the form's `maxlength`
-     * must get an answer rather than a constraint violation.
-     */
-    public static function noteTooLong(int $maximum): self
-    {
-        return new self(
-            ShoutboxRefusal::NoteTooLong,
-            __('Your note is too long: at most :max characters.', ['max' => $maximum]),
-        );
-    }
-
-    /**
      * The refusal as the compose box receives it: a validation error on the
      * field `$cause->field()` names, carrying this sentence and nothing
      * parsed out of it (see the class docblock), plus the two

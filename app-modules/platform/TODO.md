@@ -64,6 +64,12 @@ depends on brand resolution and gating working.
       worker; the base TestCase establishes a brand and resets the spatie team
       context.
 
+- [x] Interactions as a platform service, slice #408 (ADR-0076): tables,
+      subject registry, comment/react/report/moderation actions, endpoints,
+      GDPR part, Vue components, `EventAudience`.
+- [x] Galleries as the first interactions subject, slice #412 (ADR-0077): gallery image subject type, `EventAudience` consumers, visibility matrix test.
+- [ ] Reply notifications for interaction comments (#413).
+
 ## Backlog
 
 - [ ] Drop `brands.theme_tokens` / `theme_tokens_dark` once a release has

@@ -33,6 +33,7 @@
         "konventix/content": "*",
         "konventix/event": "*",
         "konventix/extensibility": "*",
+        "konventix/gallery": "*",
         "konventix/game-ops": "*",
         "konventix/identity": "*",
         "konventix/messaging": "*",

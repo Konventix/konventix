@@ -10,9 +10,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The full room at `/live/shoutbox` (design §8): the wall with more lines
- * than the card, and the presence list beside it. `noteMaxLength` is the
- * report form's own cap (`ReportData::MAX_NOTE_LENGTH`), handed over so the
- * form's `maxlength` cannot drift from the rule that enforces it.
+ * than the card, and the presence list beside it.
  */
 #[TypeScript]
 final class ShoutboxRoomData extends Data
@@ -27,6 +25,5 @@ final class ShoutboxRoomData extends Data
         /** @var array<int, ShoutboxPresenceData> */
         #[DataCollectionOf(ShoutboxPresenceData::class)]
         public readonly array $presence,
-        public readonly int $noteMaxLength = ReportData::MAX_NOTE_LENGTH,
     ) {}
 }

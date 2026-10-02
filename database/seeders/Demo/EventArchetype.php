@@ -75,7 +75,7 @@ enum EventArchetype: string
     public function activeModules(): array
     {
         return match ($this) {
-            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring'],
+            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring', 'gallery'],
             self::Convention => ['resources', 'staffing', 'community', 'agenda'],
         };
     }

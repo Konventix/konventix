@@ -7,12 +7,9 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Community\Actions\LockRoom;
 use Konventix\Community\Actions\MuteParticipant;
 use Konventix\Community\Actions\PostMessage;
-use Konventix\Community\Actions\ReportMessage;
 use Konventix\Community\Data\MuteData;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Data\ReportData;
 use Konventix\Community\Enums\Permission;
-use Konventix\Community\Enums\ReportState;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Room;
@@ -26,7 +23,7 @@ use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * The moderation console (design §8, ADR-0029): the report queue, the mute
+ * The moderation console (design §8, ADR-0029): the mute
  * list and the lock switch for one event's wall, on the operator admin host.
  *
  * **D-COM-04 is the reason this file exists.** Moderation is gated on
@@ -121,7 +118,6 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
     CommunityProfile::query()->create(['id' => $authorId, 'username' => 'krawall', 'display_name' => 'Krawall']);
 
     $line = app(PostMessage::class)->handle($room, $authorId, new PostMessageData('Unfug'));
-    $report = app(ReportMessage::class)->handle($line, (string) Str::ulid(), new ReportData('Beleidigend'));
 
     [$operator, $organizer] = shoutboxDeskOperator($brand);
 
@@ -138,11 +134,8 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
             ->where('desk.eventId', $eventId)
             ->where('desk.room.id', $room->id)
             ->where('desk.room.lockedAt', null)
-            ->has('desk.reports', 1)
-            ->where('desk.reports.0.id', $report->id)
-            ->where('desk.reports.0.authorDisplayName', 'Krawall')
-            ->where('desk.reports.0.body', 'Unfug')
-            ->where('desk.reports.0.note', 'Beleidigend')
+            ->missing('desk.reports')
+            ->where('desk.moderationUrl', "/admin/moderation?event={$eventId}&kind=reports")
             ->has('desk.lines', 1)
             ->has('desk.mutes', 0));
 
@@ -158,13 +151,13 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
         ->post(shoutboxDeskUrl($operator, $eventId, '/lock'), ['reason' => 'Es ist drei Uhr nachts.'])
         ->assertRedirect(shoutboxDeskUrl($operator, $eventId));
 
+    // Reports are worked in the console's moderation queue now (ADR-0076).
     $this->actingAs($organizer)
-        ->post(shoutboxDeskUrl($operator, $eventId, "/reports/{$report->id}/resolve"), ['state' => 'resolved'])
-        ->assertRedirect(shoutboxDeskUrl($operator, $eventId));
+        ->post(shoutboxDeskUrl($operator, $eventId, '/reports/'.Str::ulid().'/resolve'), ['state' => 'resolved'])
+        ->assertNotFound();
 
     $line->refresh();
     $room->refresh();
-    $report->refresh();
     $mute = RoomMute::withoutBrandScope()->sole();
 
     expect($line->isRemoved())->toBeTrue()
@@ -177,17 +170,14 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
         ->and($mute->expires_at?->isFuture())->toBeTrue()
         ->and($room->locked_at)->not->toBeNull()
         ->and($room->locked_by_user_id)->toBe($organizer->id)
-        ->and($room->locked_reason)->toBe('Es ist drei Uhr nachts.')
-        ->and($report->state)->toBe(ReportState::Resolved)
-        ->and($report->resolved_by_user_id)->toBe($organizer->id);
+        ->and($room->locked_reason)->toBe('Es ist drei Uhr nachts.');
 
     // The desk reads back what it did: the removed body with its reason,
-    // the mute, the lock, and an empty queue.
+    // the mute and the lock.
     $this->actingAs($organizer)
         ->get(shoutboxDeskUrl($operator, $eventId))
         ->assertInertia(fn (Assert $page) => $page
             ->where('desk.room.lockedReason', 'Es ist drei Uhr nachts.')
-            ->has('desk.reports', 0)
             ->has('desk.mutes', 1)
             ->where('desk.mutes.0.userId', $authorId)
             ->where('desk.mutes.0.reason', 'Spam')
@@ -195,7 +185,7 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
             ->where('desk.lines.0.removedReason', 'Insult'));
 });
 
-it('reverses its own verbs: unlock, lift a mute, dismiss a report', function (): void {
+it('reverses its own verbs: unlock and lift a mute', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
@@ -204,7 +194,6 @@ it('reverses its own verbs: unlock, lift a mute, dismiss a report', function ():
     $authorId = (string) Str::ulid();
 
     $line = app(PostMessage::class)->handle($room, $authorId, new PostMessageData('Grenzwertig'));
-    $report = app(ReportMessage::class)->handle($line, (string) Str::ulid(), new ReportData);
     app(MuteParticipant::class)->handle($room, $authorId, (string) Str::ulid(), 'Abkühlen', null);
     app(LockRoom::class)->handle($room, (string) Str::ulid());
 
@@ -212,20 +201,15 @@ it('reverses its own verbs: unlock, lift a mute, dismiss a report', function ():
 
     $this->actingAs($organizer)->delete(shoutboxDeskUrl($operator, $eventId, '/lock'))->assertRedirect();
     $this->actingAs($organizer)->delete(shoutboxDeskUrl($operator, $eventId, "/mutes/{$authorId}"))->assertRedirect();
-    $this->actingAs($organizer)
-        ->post(shoutboxDeskUrl($operator, $eventId, "/reports/{$report->id}/resolve"), ['state' => 'dismissed'])
-        ->assertRedirect();
 
     expect($room->refresh()->locked_at)->toBeNull()
-        ->and($report->refresh()->state)->toBe(ReportState::Dismissed)
         ->and($line->refresh()->isRemoved())->toBeFalse();
 
     $this->actingAs($organizer)
         ->get(shoutboxDeskUrl($operator, $eventId))
         ->assertInertia(fn (Assert $page) => $page
             ->where('desk.room.lockedAt', null)
-            ->has('desk.mutes', 0)
-            ->has('desk.reports', 0));
+            ->has('desk.mutes', 0));
 });
 
 it('refuses the desk to an admin without ModerateCommunity', function (): void {
@@ -311,7 +295,7 @@ it('renders an empty desk for a wall nobody has opened, and refuses to act on it
             ->component('admin/community/Shoutbox')
             ->where('desk.eventId', $eventId)
             ->where('desk.room', null)
-            ->has('desk.reports', 0));
+            ->where('desk.moderationUrl', "/admin/moderation?event={$eventId}&kind=reports"));
 
     $this->actingAs($organizer)->post(shoutboxDeskUrl($operator, $eventId, '/lock'))->assertNotFound();
 

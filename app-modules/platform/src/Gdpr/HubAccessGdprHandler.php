@@ -32,6 +32,9 @@ use Konventix\Platform\Models\UserThemeChoice;
  * Compliance keys handlers by module, so Platform has one handler.
  * Exported, and deleted in both modes: a theme preference outlives
  * nobody's obligation.
+ *
+ * Since ADR-0076 it also carries the person's comments, likes and reports
+ * (`InteractionsGdprPart`).
  */
 final class HubAccessGdprHandler implements GdprHandler
 {
@@ -68,6 +71,7 @@ final class HubAccessGdprHandler implements GdprHandler
                     'chosen_at' => $choice->updated_at?->toIso8601String(),
                 ])
                 ->all(),
+            'interactions' => app(InteractionsGdprPart::class)->exportFor((string) $subject->userId),
         ];
     }
 
@@ -100,6 +104,8 @@ final class HubAccessGdprHandler implements GdprHandler
         UserThemeChoice::withoutBrandScope()
             ->where('user_id', $subject->userId)
             ->delete();
+
+        app(InteractionsGdprPart::class)->delete((string) $subject->userId);
 
         foreach ($brandIds as $brandId) {
             ActiveEventContext::forget((string) $brandId, (string) $subject->userId);

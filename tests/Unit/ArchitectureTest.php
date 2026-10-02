@@ -181,7 +181,7 @@ it('registers every module through a provider extending ModuleServiceProvider', 
         ->path('src/Providers')
         ->name('*ServiceProvider.php');
 
-    expect(iterator_count($providers))->toBe(19);
+    expect(iterator_count($providers))->toBe(20);
 
     $offenders = [];
 
@@ -489,4 +489,45 @@ it('keeps SendMessage the single funnel to the wire: no direct Mail, Notificatio
 
     expect($inspected)->toBeGreaterThan(100)
         ->and($violations)->toBe([]);
+});
+
+it('keeps Platform interactions and audience code free of every other module', function (): void {
+    $violations = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        if ($file['module'] !== 'Platform' || ! preg_match('#/src/(Interactions|Audience|Actions/Interactions|Data/Interactions|Http/Controllers/Interactions)/#', $file['path'])) {
+            continue;
+        }
+
+        foreach ($file['imports'] as $import) {
+            $module = explode('\\', $import)[1] ?? null;
+
+            // Compliance's audit contract is the one sanctioned door (ADR-0004 exceptions above).
+            if ($module !== 'Platform' && ! str_starts_with($import, 'Konventix\\Compliance\\Audit\\')) {
+                $violations[] = "{$file['path']} imports {$import}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], "Platform's interactions ask modules through SubjectType and EventAudience only (ADR-0076, D-INT-02):\n".implode("\n", $violations));
+});
+
+it('keeps the gallery module to Platform and other modules\' events', function (): void {
+    $violations = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        if ($file['module'] !== 'Gallery') {
+            continue;
+        }
+
+        foreach ($file['imports'] as $import) {
+            $segments = explode('\\', $import);
+
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
+                $violations[] = "{$file['path']} imports {$import}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], "Gallery reaches other modules through Platform contracts and events only (ADR-0077):\n".implode("\n", $violations));
 });

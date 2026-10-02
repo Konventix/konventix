@@ -59,7 +59,7 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        if ($item === null || $item->access === MediaAccess::Protected) {
             return null;
         }
 
@@ -73,6 +73,27 @@ class MediaLibrary
             'url' => $this->deliveryUrl($item, $path, $variant),
             'altText' => $item->alt_text,
         ];
+    }
+
+    /**
+     * `urlFor()` for many items in one query. Ids that are unknown, protected
+     * (or, with `$only`, of another access) or lack the variant map to null.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string|null>
+     */
+    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null): array
+    {
+        $items = MediaItem::withoutBrandScope()->whereKey($mediaIds)->get()->keyBy('id');
+        $urls = [];
+
+        foreach ($mediaIds as $id) {
+            $item = $items->get($id);
+            $path = $item === null || $item->access === MediaAccess::Protected || ($only !== null && $item->access !== $only) ? null : $this->pathFor($item, $variant);
+            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant);
+        }
+
+        return $urls;
     }
 
     /**
@@ -101,6 +122,7 @@ class MediaLibrary
         return array_values(MediaItem::withoutBrandScope()
             ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
             ->where('brand_id', $brandId)
+            ->where('access', MediaAccess::Library->value)
             ->where('mime_type', 'like', 'image/%')
             ->latest()
             ->limit($limit)
@@ -199,7 +221,8 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        // Gallery media's original carries EXIF incl. GPS (ADR-0077).
+        if ($item === null || $item->access !== MediaAccess::Library) {
             return null;
         }
 
@@ -238,7 +261,7 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        if ($item === null || $item->access !== MediaAccess::Library) {
             return null;
         }
 
@@ -266,12 +289,14 @@ class MediaLibrary
 
     /**
      * The stored path behind an item's variant, or the original when no
-     * variant is asked for. Null means the item has no such variant.
+     * variant is asked for. Null means the item has no such variant — or it
+     * is gallery media, whose original (EXIF and GPS included) is never
+     * linked (ADR-0077, D-GAL-05).
      */
     private function pathFor(MediaItem $item, ?string $variant): ?string
     {
         if ($variant === null) {
-            return $item->path;
+            return $item->access === MediaAccess::Library ? $item->path : null;
         }
 
         return $item->variants[$variant] ?? null;

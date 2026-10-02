@@ -18,24 +18,12 @@
 - [ ] Event association is a raw ULID field in the editor: Content may not
       import Event's models (ADR-0004), so an event picker needs an event read
       model here, fed by Event's contract events.
-- [ ] Reporting a comment is not deduplicated per reader — a second click
-      raises the counter again. Accepted while the counter is only a queue
-      ordering hint; revisit if it is ever used as a moderation threshold.
 
 ## Backlog (Phase 2 — release scope)
 
-- [ ] Follow-ups from the moderation-queue review (2026-08-25), none
-      blocking: no test covers a comment whose author account has since been
-      anonymized (the link still resolves; Identity never hard-deletes); the
-      state filter's toolbar label reads "Comments" so the option says "All
-      comments" — "States" would name the control better but misdescribe the
-      `attention` option; `admin/policies/Index.vue` (Compliance) keeps a
-      native `<select>` in its dialog, the last of that idiom beside
-      Registration's type editor.
-
 - [ ] "Comments allowed" is per entry today; make it a per-brand default the
-      entry can override, and decide where pre-moderation is switched on —
-      `PostComment` already takes the flag, but nothing sets it.
+      entry can override, and decide where pre-moderation is switched on
+      (the comment mode comes from the entry's subject type, ADR-0076).
 - [ ] Taxonomy (categories and tags) with filtered listings and feeds.
 - [ ] Author read model fed by Identity events; the GDPR handler in
       `src/Gdpr/` covering authored entries and comments.
@@ -49,9 +37,6 @@
 - [ ] Audience gate for entries — public or login-required, per decision log
       Round 6 (D-CNT-07). Participant-gating stays deferred; do not couple
       this to Registration state.
-- [ ] Slice 26: Community's gallery reactions reuse `content_reactions`'
-      triple — decide then whether the table moves or Community writes
-      through a Content Action.
 
 ## Done
 
@@ -60,7 +45,7 @@
       notification to `/news/{slug}`. Still intent-only: the slug is the
       entry's address, not a channel or a delivery time.
 
-- [x] Reactions (ROADMAP slice 22): `content_reactions` keyed by a `(module,
+- [x] (Retired by #409: comments, likes and reports moved to Platform's interactions service, ADR-0076; the notes below are history.) Reactions (ROADMAP slice 22): `content_reactions` keyed by a `(module,
       entity_type, entity_id)` subject triple — the shape `media_usages`
       already uses, so a gallery item can react through the same table later
       (slice 26) without the comment table's hard FK to `content_entries`

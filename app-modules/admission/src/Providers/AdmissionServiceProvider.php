@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Actions\SendClaimLink;
+use Konventix\Admission\Audience\AdmissionEventAudience;
 use Konventix\Admission\Audience\AdmissionHolderAudience;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
@@ -74,6 +75,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Contracts\AdmittedAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Hub\HubLink;
@@ -153,6 +155,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag([AdmissionImportSummary::class], 'konventix.import-summary');
         $this->app->bind(AdmittedAudience::class, AdmissionHolderAudience::class);
+
+        // D-AUD-01: Platform's EventAudience asks every tagged contributor.
+        $this->app->tag([AdmissionEventAudience::class], EventAudience::TAG);
     }
 
     /**

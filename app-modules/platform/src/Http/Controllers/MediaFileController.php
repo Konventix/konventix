@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers;
 
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Storage\DiskResolver;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -40,7 +41,12 @@ class MediaFileController
         // the brand, and rendering happens wherever it happens.
         $item = MediaItem::withoutBrandScope()->find($media);
 
-        abort_if($item === null, 404);
+        abort_if($item === null || $item->access === MediaAccess::Protected, 404);
+
+        // A public gallery's original is the camera file, EXIF and GPS
+        // included (ADR-0077, D-GAL-05): only its stripped variants are ever
+        // served here. Library media keeps serving its original.
+        abort_if($variant === null && $item->access !== MediaAccess::Library, 404);
 
         $path = $variant === null
             ? $item->path
@@ -72,9 +78,14 @@ class MediaFileController
 
         // Stored keys are never overwritten (ADR-0043), so a year is safe and
         // a re-upload arrives under a new ULID rather than a stale cache.
-        return $disk->response($path, $item->original_filename, [
+        // A public gallery can turn restricted (ADR-0077); its URL must stop
+        // being served from shared caches within minutes, not a year.
+        // Gallery media names nothing of the uploader's (`ProtectedMedia`).
+        $name = $item->access === MediaAccess::Library ? $item->original_filename : 'image.'.pathinfo($path, PATHINFO_EXTENSION);
+
+        return $disk->response($path, $name, [
             'Content-Type' => $item->mime_type,
-            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'Cache-Control' => $item->access === MediaAccess::Public ? 'public, max-age=300' : 'public, max-age=31536000, immutable',
         ], 'inline');
     }
 }

@@ -78,7 +78,6 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
         [
             '/app-modules/agenda/resources/js/components/ProgrammeGrid.vue',
             '/app-modules/agenda/resources/js/components/ProgrammeList.vue',
-            '/app-modules/community/resources/js/components/shoutbox/ReportDialog.vue',
             '/app-modules/community/resources/js/components/shoutbox/ShoutboxCompose.vue',
             '/app-modules/community/resources/js/pages/community/live/Room.vue',
             '/app-modules/community/resources/js/pages/community/Profile.vue',
@@ -102,7 +101,7 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
     );
 
     it('draws every corner, border and shadow from a group token', () => {
-        expectOnGroupTokens(sources, 21);
+        expectOnGroupTokens(sources, 20);
     });
 
     it('lets a theme reach every filled accent control', () => {

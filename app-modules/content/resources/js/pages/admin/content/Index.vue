@@ -38,7 +38,7 @@ import {
     index as contentIndex,
     store as storeEntry,
 } from '@/routes/admin/content';
-import { index as commentsIndex } from '@/routes/admin/content/comments';
+import { index as moderationIndex } from '@/routes/admin/moderation';
 import { contentTypeLabel, publicationStateLabel } from '../../../lib/labels';
 
 /**
@@ -264,7 +264,9 @@ function submit(): void {
             "
         >
             <Button variant="outline" as-child>
-                <Link :href="commentsIndex().url">
+                <Link
+                    :href="moderationIndex({ query: { kind: 'pending' } }).url"
+                >
                     <MessageSquare class="size-4" />
                     {{ $t('Comments') }}
                     <span

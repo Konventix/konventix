@@ -61,6 +61,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerBrandFeatures();
         $this->registerCookies();
         $this->registerBlockTypes();
+        $this->registerSubjectTypes();
         $this->registerSlots();
         $this->registerConsoleEventSources();
         $this->registerTargetProviders();
@@ -287,6 +288,14 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * registry. Rendering gates them per brand like UI slots.
      */
     protected function registerBlockTypes(): void {}
+
+    /**
+     * Subject types this module offers to Platform's interactions service
+     * (ADR-0076): `app(SubjectTypeRegistry::class)->register(new …)`.
+     * Unconditional at boot like block types; the registry gates by module
+     * activation per brand when a subject is resolved.
+     */
+    protected function registerSubjectTypes(): void {}
 
     /**
      * UI slot contributions this module registers with Platform's

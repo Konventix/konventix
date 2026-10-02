@@ -2,13 +2,22 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Enums\CommentMode;
+use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Interactions\LimitsInteractions;
+use Konventix\Platform\Interactions\Subject;
+use Konventix\Platform\Interactions\SubjectDescription;
+use Konventix\Platform\Interactions\Subjects;
+use Konventix\Platform\Interactions\SubjectType;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -266,4 +275,150 @@ function themeChoiceFor(Brand $brand, string $userId, Theme $theme, int $generat
     $choice->save();
 
     return $choice;
+}
+
+/**
+ * A subject type for Platform's own tests: module `fixture`, type `thing`.
+ * `$visible`/`$writable` are id lists; `$mode` applies to every id. Removal
+ * is recorded in `$removed`.
+ *
+ * @param  list<string>  $visible
+ * @param  list<string>  $writable
+ * @param  list<InteractionKind>|null  $allows
+ */
+function interactionsFakeSubjectType(array $visible, array $writable = [], CommentMode $mode = CommentMode::Open, ?array $allows = null, string $module = 'fixture', string $type = 'thing'): SubjectType
+{
+    return new class($visible, $writable, $mode, $allows, $module, $type) implements LimitsInteractions, SubjectType
+    {
+        /** @var list<string> */
+        public array $removed = [];
+
+        /**
+         * @param  list<string>  $visible
+         * @param  list<string>  $writable
+         * @param  list<InteractionKind>|null  $allows
+         */
+        public function __construct(private array $visible, private array $writable, private CommentMode $mode, private ?array $allows, private string $moduleName, private string $typeName) {}
+
+        public function module(): string
+        {
+            return $this->moduleName;
+        }
+
+        public function type(): string
+        {
+            return $this->typeName;
+        }
+
+        public function exists(string $id): bool
+        {
+            return in_array($id, $this->visible, true) || in_array($id, $this->writable, true);
+        }
+
+        public function canView(?Authenticatable $user, string $id): bool
+        {
+            return in_array($id, $this->visible, true);
+        }
+
+        public function canInteract(Authenticatable $user, string $id): bool
+        {
+            return in_array($id, $this->writable, true);
+        }
+
+        public function commentMode(string $id): CommentMode
+        {
+            return $this->mode;
+        }
+
+        public function describe(string $id): SubjectDescription
+        {
+            return new SubjectDescription('Thing '.$id, '/things/'.$id, null, null, true);
+        }
+
+        public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+        {
+            $this->removed[] = $id;
+        }
+
+        public function allows(InteractionKind $kind): bool
+        {
+            return $this->allows === null || in_array($kind, $this->allows, true);
+        }
+    };
+}
+
+/**
+ * A resolved fixture subject anyone may see and write, under a type key of
+ * its own so one test can hold several with different comment modes.
+ */
+function interactionsSubject(string $id, CommentMode $mode = CommentMode::Open): Subject
+{
+    $type = 'thing-'.Str::lower(Str::random(8));
+    app(SubjectTypeRegistry::class)->register(interactionsFakeSubjectType([$id], [$id], $mode, type: $type));
+
+    return app(Subjects::class)->resolve('fixture', $type, $id, null);
+}
+
+/**
+ * The operator owning `$brand`, an admin host, and a console user holding
+ * `$permissions` under the operator team — the moderation queue's tests.
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function interactionsConsole(Brand $brand, array $permissions = ['platform.access-admin', 'platform.moderate-interactions'], string $host = 'admin.interactions.test'): array
+{
+    $operator = Operator::query()->findOrFail($brand->operator_id);
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Moderation '.Str::lower(Str::random(6)), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $user];
+}
+
+/**
+ * A real JPEG of `$width` × `$height` with an EXIF block carrying an
+ * orientation, a capture time and a GPS latitude — built by hand so no tool
+ * is needed: GD writes the pixels, the APP1 segment (little-endian TIFF:
+ * IFD0 → Exif IFD with DateTimeOriginal, → GPS IFD with GPSLatitudeRef and
+ * GPSLatitude) goes right after SOI.
+ */
+function platformJpegWithExif(int $width, int $height, string $capturedAt = '2026:07:18 21:15:03', int $orientation = 1): string
+{
+    $image = imagecreatetruecolor($width, $height);
+    imagefilledrectangle($image, 0, 0, intdiv($width, 2), $height, (int) imagecolorallocate($image, 200, 30, 30));
+    ob_start();
+    imagejpeg($image, null, 90);
+    $jpeg = (string) ob_get_clean();
+    imagedestroy($image);
+
+    $ifd0 = pack('v', 3)
+        .pack('vvV', 0x0112, 3, 1).pack('vv', $orientation, 0)
+        .pack('vvVV', 0x8769, 4, 1, 50)
+        .pack('vvVV', 0x8825, 4, 1, 88)
+        .pack('V', 0);
+    $exifIfd = pack('v', 1).pack('vvVV', 0x9003, 2, 20, 68).pack('V', 0);
+    $date = substr(str_pad($capturedAt, 19), 0, 19)."\0";
+    $gpsIfd = pack('v', 2)
+        .pack('vvV', 0x0001, 2, 2)."N\0\0\0"
+        .pack('vvVV', 0x0002, 5, 3, 118)
+        .pack('V', 0);
+    $latitude = pack('VVVVVV', 52, 1, 31, 1, 0, 1);
+    $tiff = 'II'.pack('v', 42).pack('V', 8).$ifd0.$exifIfd.$date.$gpsIfd.$latitude;
+    $payload = "Exif\0\0".$tiff;
+
+    return "\xFF\xD8\xFF\xE1".pack('n', 2 + strlen($payload)).$payload.substr($jpeg, 2);
 }

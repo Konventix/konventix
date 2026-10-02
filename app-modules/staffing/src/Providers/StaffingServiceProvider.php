@@ -21,12 +21,14 @@ use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Staffing\Audience\StaffingEventAudience;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
@@ -77,6 +79,15 @@ class StaffingServiceProvider extends ModuleServiceProvider
             DefaultRole::of('staffing.lead', 'Staffing Lead', ...Permission::cases()),
             DefaultRole::of('staffing.helper', 'Helper', Permission::ViewRoster, Permission::ClaimOwnShifts),
         ];
+    }
+
+    /**
+     * Staffing's part of the event audience (D-AUD-01): accepted shifts count.
+     */
+    protected function registerBindings(): void
+    {
+        // D-AUD-01: Platform's EventAudience asks every tagged contributor.
+        $this->app->tag([StaffingEventAudience::class], EventAudience::TAG);
     }
 
     /**

@@ -60,6 +60,12 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ViewRequestLog = 'platform.view-request-log';
 
     /**
+     * ADR-0076, D-INT-08: the one moderation queue for every module's
+     * comments and reports.
+     */
+    case ModerateInteractions = 'platform.moderate-interactions';
+
+    /**
      * Cases only the operator may hold (#163, D-CON-05): never in a brand
      * default role, refused on any brand-scoped role.
      */

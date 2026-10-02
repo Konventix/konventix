@@ -22,6 +22,8 @@ use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Hub\ShoutboxCard;
+use Konventix\Community\Interactions\ProfileSubjectType;
+use Konventix\Community\Interactions\ShoutboxMessageSubjectType;
 use Konventix\Community\Listeners\BroadcastToRoom;
 use Konventix\Community\Listeners\CloseRoomOnEventClosed;
 use Konventix\Community\Listeners\Metrics\RecordShoutboxMetrics;
@@ -40,6 +42,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Registration\Events\RegistrationCancelled;
@@ -139,15 +142,6 @@ class CommunityServiceProvider extends ModuleServiceProvider
      * refuses a flood before it reaches a controller; the Action is what
      * refuses a caller who skipped the route entirely (spec §6). Both read
      * the same two constants, so the two halves cannot drift apart.
-     *
-     * `community-write` (#136) is the profile wall's own budget: thirty
-     * writes a minute, keyed on the account with the IP as the fallback for
-     * a request with none. One person writing comments and toggling
-     * reactions by hand never reaches thirty in a minute; a script does in
-     * seconds. Comments and reactions share it — `comments.store`,
-     * `comments.destroy`, `comments.react` and `comments.unreact` all carry
-     * `throttle:community-write` (community.php) — because a scripted flood
-     * of either shape is the same abuse this closes, not two.
      */
     private function configureRateLimiting(): void
     {
@@ -161,9 +155,6 @@ class CommunityServiceProvider extends ModuleServiceProvider
             ->response(static fn (Request $request, array $headers): JsonResponse => ShoutboxWriteException::tooManyMessages(
                 (int) ($headers['Retry-After'] ?? PostMessage::WINDOW_SECONDS),
             )->toJsonResponse(429)->withHeaders($headers)));
-
-        RateLimiter::for('community-write', fn (Request $request): Limit => Limit::perMinute(30)
-            ->by('community-write|'.(string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**
@@ -232,6 +223,18 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(ShoutboxMessagePosted::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessageRemoved::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessagePosted::class, RecordShoutboxMetrics::class);
+    }
+
+    /**
+     * The profile wall and the shoutbox line as interactions subjects
+     * (ADR-0076): comments on a wall, reports on a line, both under the
+     * visibility rules each always had.
+     */
+    protected function registerSubjectTypes(): void
+    {
+        $registry = $this->app->make(SubjectTypeRegistry::class);
+        $registry->register(new ProfileSubjectType);
+        $registry->register(new ShoutboxMessageSubjectType);
     }
 
     /**

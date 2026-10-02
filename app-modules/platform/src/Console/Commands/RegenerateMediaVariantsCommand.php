@@ -6,6 +6,7 @@ namespace Konventix\Platform\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\ThumbnailGenerator;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
@@ -77,7 +78,9 @@ class RegenerateMediaVariantsCommand extends Command
         $written = [];
         $failed = 0;
 
+        // Library items only: gallery media owns its variants (ADR-0077).
         $query = MediaItem::withoutBrandScope()
+            ->where('access', MediaAccess::Library->value)
             ->whereIn('mime_type', ThumbnailGenerator::RASTER_MIMES)
             ->when($brandId !== null, fn ($builder) => $builder->where('brand_id', $brandId));
 

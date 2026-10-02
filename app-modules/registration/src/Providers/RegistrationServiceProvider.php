@@ -37,6 +37,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Contracts\RegisteredAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -48,6 +49,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Registration\Audience\ConfirmedRegistrantsAudience;
+use Konventix\Registration\Audience\RegistrationEventAudience;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
 use Konventix\Registration\Blocks\TicketsForEventBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
@@ -158,6 +160,9 @@ class RegistrationServiceProvider extends ModuleServiceProvider
 
         // Messaging's `Contracts\RegisteredAudience` (#102): an event's confirmed registrants.
         $this->app->bind(RegisteredAudience::class, ConfirmedRegistrantsAudience::class);
+
+        // D-AUD-01: Platform's EventAudience asks every tagged contributor.
+        $this->app->tag([RegistrationEventAudience::class], EventAudience::TAG);
     }
 
     /**

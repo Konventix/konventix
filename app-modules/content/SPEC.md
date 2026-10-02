@@ -11,8 +11,9 @@ further content types a brand needs. LanCore had News, Announcement, and
 Publishing as three separate domains repeating the same draft/publish/archive
 machinery; Konventix has **one publishing model with multiple content types**
 (`docs/architecture/module-map.md`), so adding a type is data and configuration
-rather than a fourth copy of the same lifecycle. Content also owns **comments**
-and their moderation.
+rather than a fourth copy of the same lifecycle. Comments, likes, reports and their moderation are
+Platform's interactions service (ADR-0076); Content registers its entries as
+interaction subjects (`Interactions\EntrySubjectType`).
 
 The boundary that matters most: Content owns **time-ordered editorial entries**.
 It does **not** own the brand's static pages — those are Platform's block-based
@@ -35,8 +36,10 @@ block) rather than reimplementing page composition.
 - **Taxonomy** — categories and tags used to organize and filter entries.
 - **Optional event association** — an entry may be scoped to a specific event
   by ULID (an announcement about SXLan) or be brand-wide.
-- **Comments and moderation** — posting, approval queues, rejection, hiding,
-  reporting, reactions, and the moderation record.
+- **Comments and moderation** — owned by Platform's interactions service
+  since ADR-0076 (posting, premoderation, hiding, reports, likes, the console
+  queue at `/admin/moderation`); Content keeps only the per-entry
+  comments-enabled switch and audience.
 - **Media attached to an entry** — inline images and downloads belonging to
   that entry, until a shared media library exists in Platform (see open
   questions).
@@ -78,12 +81,6 @@ firm up as the first content types are built.
 | `ContentEntryUnpublished` (proposed) | A published entry is withdrawn from public view | `entry_id`, `brand_id`, `unpublished_by_user_id`, `unpublished_at` |
 | `ContentEntryArchived` (proposed) | An entry is retired from listings but kept | `entry_id`, `brand_id`, `archived_at` |
 | `AnnouncementPublished` | An entry of an announcement-style type is published — the signal Messaging acts on (its listener landed with ADR-0041 point 8) | `entry_id`, `brand_id`, `event_id` (nullable), `slug` (the entry's public address, `/news/{slug}`), `title`, `urgency`, `audience` (scalar selector), `published_at`, `body` (nullable — the entry's plain text as `/news/{slug}` shows it, only when the editor switched on "send the full text by mail" and the text is not blank; #354), `notification_audience` (`members`/`registered`/`admitted` — whom the notification is for, the last two relative to `event_id`; an announcement without an event cannot choose them; #25, #102) |
-| `CommentPosted` (proposed) | A comment is submitted, whether or not it is yet visible | `comment_id`, `entry_id`, `brand_id`, `author_user_id`, `requires_moderation`, `posted_at` |
-| `CommentApproved` (proposed) | A moderator releases a comment | `comment_id`, `entry_id`, `moderated_by_user_id`, `approved_at` |
-| `CommentRejected` (proposed) | A moderator refuses or hides a comment | `comment_id`, `entry_id`, `moderated_by_user_id`, `reason_code`, `rejected_at` |
-| `CommentReported` (proposed) | A reader reports a comment | `comment_id`, `entry_id`, `reported_by_user_id`, `reason_code`, `reported_at` |
-| `CommentReacted` | A reader likes a comment for the first time (a repeated click is silent) | `comment_id`, `entry_id`, `brand_id`, `user_id`, `occurred_at` |
-| `CommentReactionRemoved` | A reader withdraws their like (a repeated unlike is silent) | `comment_id`, `entry_id`, `brand_id`, `user_id`, `occurred_at` |
 
 ## Consumes
 

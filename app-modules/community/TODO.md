@@ -35,6 +35,16 @@ starting point for that phase.
 
 ## Done
 
+- [x] Profile walls and shoutbox reports moved onto Platform's interactions
+      service (ADR-0076, #409): `ProfileController` embeds the first comment
+      page and `Profile.vue` hosts `CommentThread`; reports are filed through
+      `interactions.reports.store` and worked in the console's moderation
+      queue, the shoutbox desk links to it filtered by the event.
+      `ReportMessage`, `ResolveReport`, `CommunityComment`, `CommunityReaction`,
+      `MessageReport` and the `community-write` limiter are gone; the sweep and
+      `CommunityGdprHandler` purge interactions through `SubjectPurger`. The
+      notes below on wall comments, the report triple and the old GDPR order are
+      history.
 - [x] Shoutbox retention, gating, GDPR and observability (0.9.0 sub-project D
       Task 6, design §7 and §12 items 7-10, ADR-0059, ADR-0067).
       `CloseRoomOnEventClosed` sets `closed_at` from the conclusion or

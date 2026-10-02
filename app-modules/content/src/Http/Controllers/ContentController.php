@@ -8,16 +8,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Content\Data\PublicCommentData;
 use Konventix\Content\Data\PublicEntryData;
 use Konventix\Content\Enums\Audience;
-use Konventix\Content\Enums\CommentState;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Content\Models\ContentReaction;
+use Konventix\Platform\Interactions\InteractionsReader;
+use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -36,7 +34,7 @@ use Konventix\Platform\Modules\ModuleGate;
  *   confirm the slug exists, and D-CNT-07 makes audience a visibility rule,
  *   not a paywall.
  *
- * People are handles (ADR-0065): a byline or a comment author is the
+ * People are handles (ADR-0065): a byline is the
  * `@username` from Content's own author read model, linked to the
  * Community profile only when that module is active for this brand —
  * decided here, once per request, never in the browser.
@@ -77,28 +75,12 @@ final class ContentController
         abort_if($entry === null, 404);
         abort_if($entry->audience === Audience::LoggedIn && $viewerId === null, 404);
 
-        $comments = $entry->comments_enabled
-            ? ContentComment::query()
-                ->where('content_entry_id', $entry->getKey())
-                ->where('state', CommentState::Approved)
-                ->orderBy('created_at')
-                ->get()
-            : collect();
+        $authors = $this->authorsById([$entry->author_user_id]);
 
-        $authors = $this->authorsById([
-            $entry->author_user_id,
-            ...$comments->pluck('author_user_id')->all(),
-        ]);
-
-        // One lookup for the page — which of these comments the reader has
-        // already liked — never one per row.
-        $reacted = $viewerId === null || $comments->isEmpty() ? [] : ContentReaction::query()
-            ->where('user_id', $viewerId)
-            ->where('module', ContentReaction::MODULE_CONTENT)
-            ->where('entity_type', ContentReaction::ENTITY_COMMENT)
-            ->whereIn('entity_id', $comments->pluck('id'))
-            ->pluck('entity_id')
-            ->all();
+        // Comments are Platform's (ADR-0076): the first page is embedded for
+        // SSR, the thread component loads the rest.
+        $subject = app(Subjects::class)->resolve('content', 'entry', $entry->getKey(), $request->user());
+        $page = app(InteractionsReader::class)->commentPage($subject, $request->user());
 
         return Inertia::render('content/Show', [
             'entry' => PublicEntryData::ofModel(
@@ -106,20 +88,7 @@ final class ContentController
                 $authors[$entry->author_user_id]['username'] ?? null,
                 $authors[$entry->author_user_id]['profileUrl'] ?? null,
             )->toArray(),
-            'comments' => $comments
-                ->map(fn (ContentComment $comment): array => PublicCommentData::ofModel(
-                    $comment,
-                    $authors[$comment->author_user_id]['username'] ?? null,
-                    $authors[$comment->author_user_id]['profileUrl'] ?? null,
-                    $viewerId,
-                    in_array($comment->getKey(), $reacted, true),
-                )->toArray())
-                ->all(),
-            'canComment' => $entry->comments_enabled && $viewerId !== null,
-            // Liking is not a comment: a signed-in reader who is not the
-            // author may like an existing comment even once the entry has
-            // stopped taking new ones. Reporting stays tied to `canComment`.
-            'canReact' => $viewerId !== null,
+            'comments' => $entry->comments_enabled || $page->total > 0 ? $page->toArray() : null,
         ]);
     }
 

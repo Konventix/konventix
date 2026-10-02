@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Konventix\Platform\Database\Factories\MediaItemFactory;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -27,6 +28,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int $size_bytes
  * @property string|null $alt_text
  * @property array<string, string> $variants
+ * @property MediaAccess $access
  * @property CarbonImmutable|null $variants_generated_at
  * @property string|null $uploaded_by_user_id
  * @property CarbonImmutable|null $created_at
@@ -66,6 +68,7 @@ class MediaItem extends Model
         return [
             'size_bytes' => 'integer',
             'variants' => 'array',
+            'access' => MediaAccess::class,
             'variants_generated_at' => 'datetime',
         ];
     }

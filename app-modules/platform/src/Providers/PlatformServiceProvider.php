@@ -21,6 +21,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
@@ -36,6 +37,8 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Events\ReportFiled;
+use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
@@ -52,11 +55,13 @@ use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Imports\ImportContext;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
+use Konventix\Platform\Listeners\Metrics\RecordInteractionMetrics;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -121,7 +126,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
      */
     public function defaultRoles(): array
     {
-        return [DefaultRole::everything('platform.brand-admin', 'Brand Admin')];
+        return [
+            DefaultRole::everything('platform.brand-admin', 'Brand Admin'),
+            // D-INT-08: the person who works the moderation queue, and nothing else.
+            DefaultRole::of('platform.moderator', 'Moderator', Permission::ModerateInteractions),
+        ];
     }
 
     public function boot(): void
@@ -183,6 +192,14 @@ class PlatformServiceProvider extends ModuleServiceProvider
     {
         RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        // Spec §3: per user, every interactions write route is behind `auth`.
+        RateLimiter::for('interactions-comment', fn (Request $request): Limit => Limit::perMinute(10)
+            ->by('interactions-comment:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('interactions-react', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('interactions-react:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('interactions-report', fn (Request $request): Limit => Limit::perHour(10)
+            ->by('interactions-report:'.$request->user()?->getAuthIdentifier()));
     }
 
     /**
@@ -283,9 +300,14 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // belongs to one request's user and brand and to no other.
         $this->app->scoped(ActiveEventContext::class);
 
+        // D-AUD-01: contributors are tagged by Registration, Admission and Staffing;
+        // none bound answers "nobody" (fail closed). Scoped: the memo is per request.
+        $this->app->scoped(EventAudience::class, fn (Application $app): EventAudience => new EventAudience($app->tagged(EventAudience::TAG)));
+
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
+        $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
         $this->app->singleton(HubRegistry::class);
 
@@ -391,6 +413,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // way (design §6): Platform holds a copy of the operator's
         // composition and never reads Event's table.
         Event::listen(EventHubLayoutChanged::class, ProjectHubLayout::class);
+
+        Event::listen(ReportFiled::class, [RecordInteractionMetrics::class, 'filed']);
+        Event::listen(ReportResolved::class, [RecordInteractionMetrics::class, 'resolved']);
     }
 
     /**
@@ -504,6 +529,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 icon: 'hard-drive',
                 order: 13,
                 permission: Permission::ManageStorageSettings->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            new NavigationItem(
+                module: 'platform',
+                label: 'Moderation',
+                url: '/admin/moderation',
+                icon: 'shield-alert',
+                order: 22,
+                permission: Permission::ModerateInteractions->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(

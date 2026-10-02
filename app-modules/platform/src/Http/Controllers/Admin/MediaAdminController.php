@@ -17,6 +17,7 @@ use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
@@ -55,7 +56,9 @@ class MediaAdminController
         // D-SEL-01: the brand filter defaults from the console selection.
         $brand = $this->resolveBrandFilter($request);
 
+        // Gallery media is managed by its gallery, not here (ADR-0077).
         $items = MediaItem::withoutBrandScope()
+            ->where('access', MediaAccess::Library->value)
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             // The count subquery hits brand-scoped MediaUsage — without the
             // explicit escape it reads 0 on the brand-less admin host.
@@ -143,7 +146,7 @@ class MediaAdminController
         Gate::authorize(Permission::ManageMedia->value);
 
         /** @var MediaItem $item */
-        $item = MediaItem::withoutBrandScope()->findOrFail($media);
+        $item = MediaItem::withoutBrandScope()->where('access', MediaAccess::Library->value)->findOrFail($media);
 
         $deleteMediaItem->handle($item);
 

@@ -22,7 +22,7 @@ use Konventix\Community\Models\Message;
  *
  * Nothing consumes this in 0.9.0. It exists so that auto-moderation through
  * an API (D-COM-02) can arrive later as a listener that writes a
- * `community_message_reports` row, without Community learning what a
+ * report through Platform's interactions service, without Community learning what a
  * classifier is and without the desk's workflow changing.
  *
  * `eventId` is the room's subject id. In 0.9.0 every room's subject is an

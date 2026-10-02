@@ -882,17 +882,6 @@ declare namespace Konventix {
                 readonly expiresAt: string | null;
                 readonly mutedAt: string;
             };
-            export type ModerationReportData = {
-                readonly id: string;
-                readonly messageId: string;
-                readonly authorUserId: string;
-                readonly authorDisplayName: string | null;
-                readonly body: string;
-                readonly removedAt: string | null;
-                readonly reporterDisplayName: string | null;
-                readonly note: string | null;
-                readonly reportedAt: string;
-            };
             export type ModerationRoomData = {
                 readonly id: string;
                 readonly lockedAt: string | null;
@@ -905,9 +894,6 @@ declare namespace Konventix {
             };
             export type PostMessageData = {
                 readonly body: string;
-            };
-            export type ReportData = {
-                readonly note: string | null;
             };
             export type ShoutboxCardData = {
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
@@ -935,9 +921,9 @@ declare namespace Konventix {
             export type ShoutboxModerationData = {
                 readonly eventId: string;
                 readonly room: Konventix.Community.Data.ModerationRoomData | null;
-                readonly reports: Konventix.Community.Data.ModerationReportData[];
                 readonly mutes: Konventix.Community.Data.ModerationMuteData[];
                 readonly lines: Konventix.Community.Data.ModerationLineData[];
+                readonly moderationUrl: string;
                 readonly muteReasonMaxLength: number;
             };
             export type ShoutboxPresenceData = {
@@ -949,7 +935,6 @@ declare namespace Konventix {
                 readonly eventName: string | null;
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
                 readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
-                readonly noteMaxLength: number;
             };
             export type ShoutboxTombstoneData = {
                 readonly id: string;
@@ -973,7 +958,6 @@ declare namespace Konventix {
         namespace Enums {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
             export type Permission = 'community.moderate-community';
-            export type ReportState = 'open' | 'resolved' | 'dismissed';
             export type RoomSubject = 'event' | 'match' | 'competition';
             export type ShoutboxRefusal =
                 | 'room_locked'
@@ -981,8 +965,7 @@ declare namespace Konventix {
                 | 'muted'
                 | 'message_empty'
                 | 'message_too_long'
-                | 'too_many_messages'
-                | 'note_too_long';
+                | 'too_many_messages';
         }
     }
     namespace Competition {
@@ -1712,20 +1695,8 @@ declare namespace Konventix {
                 readonly heading: string | null;
                 readonly limit: number;
             };
-            export type PostCommentData = {
-                readonly body: string;
-            };
-            export type PublicCommentData = {
-                readonly id: string;
-                readonly body: string;
-                readonly authorUsername: string | null;
-                readonly authorProfileUrl: string | null;
-                readonly postedAt: string;
-                readonly isMine: boolean;
-                readonly reactionCount: number;
-                readonly hasReacted: boolean;
-            };
             export type PublicEntryData = {
+                readonly id: string;
                 readonly slug: string;
                 readonly type: Konventix.Content.Enums.ContentType;
                 readonly title: string;
@@ -1740,16 +1711,13 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type Audience = 'everyone' | 'logged-in';
-            export type CommentState =
-                'pending' | 'approved' | 'rejected' | 'hidden';
             export type ContentType = 'news' | 'page' | 'announcement';
             export type NotificationAudience =
                 'members' | 'registered' | 'admitted';
             export type Permission =
                 | 'content.view-entries'
                 | 'content.manage-entries'
-                | 'content.publish-entries'
-                | 'content.moderate-comments';
+                | 'content.publish-entries';
             export type PublicationState =
                 | 'draft'
                 | 'scheduled'
@@ -1885,6 +1853,145 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type Permission = 'extensibility.manage-api-tokens';
+        }
+    }
+    namespace Gallery {
+        namespace Data {
+            export type ExpandedImageData = {
+                readonly image: Konventix.Gallery.Data.GalleryImageData;
+                readonly total: number;
+                readonly previousId: string | null;
+                readonly nextId: string | null;
+                readonly interactions: Konventix.Platform.Data.Interactions.SubjectInteractionsData;
+            };
+            export type GalleryEditData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventId: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly commentMode: Konventix.Platform.Enums.CommentMode;
+                readonly coverImageId: string | null;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly publishedAt: string | null;
+                readonly moving: boolean;
+                readonly images: Konventix.Gallery.Data.GalleryImageRowData[];
+            };
+            export type GalleryHeaderData = {
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventName: string | null;
+                readonly eventUrl: string | null;
+                readonly imageCount: number;
+            };
+            export type GalleryImageData = {
+                readonly id: string;
+                readonly thumbUrl: string;
+                readonly largeUrl: string;
+                readonly alt: string;
+                readonly caption: string | null;
+                readonly likeCount: number;
+                readonly position: number;
+            };
+            export type GalleryImagePageData = {
+                readonly images: Konventix.Gallery.Data.GalleryImageData[];
+                readonly nextCursor: string | null;
+            };
+            export type GalleryImageRowData = {
+                readonly id: string;
+                readonly thumbUrl: string | null;
+                readonly caption: string | null;
+                readonly altText: string | null;
+                readonly processingState: Konventix.Gallery.Enums.ImageProcessingState;
+                readonly capturedAt: string | null;
+                readonly originalFilename: string;
+            };
+            export type GalleryInput = {
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventId: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly commentMode: Konventix.Platform.Enums.CommentMode;
+                readonly coverImageId: string | null;
+            };
+            export type GalleryRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string;
+                readonly eventName: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly imageCount: number;
+                readonly openReports: number;
+                readonly moving: boolean;
+            };
+            export type GalleryTileData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly eventName: string | null;
+                readonly imageCount: number;
+                readonly coverUrl: string | null;
+                readonly coverAlt: string;
+            };
+            export type OpenGraphData = {
+                readonly title: string;
+                readonly description: string | null;
+                readonly image: string | null;
+                readonly url: string;
+            };
+            namespace Blocks {
+                export type GalleriesBlockData = {
+                    readonly mode: 'pick' | 'latest';
+                    readonly galleryIds: string[];
+                    readonly latest: number;
+                    readonly eventId: string | null;
+                };
+                export type GalleriesBlockResolvedData = {
+                    readonly galleries: Konventix.Gallery.Data.Blocks.GalleryPreviewData[];
+                };
+                export type GalleryPreviewData = {
+                    readonly slug: string;
+                    readonly name: string;
+                    readonly url: string;
+                    readonly eventName: string | null;
+                    readonly coverUrl: string | null;
+                    readonly coverAlt: string;
+                    readonly thumbs: { url: string; alt: string }[];
+                };
+                export type GallerySliderBlockData = {
+                    readonly galleryId: string;
+                    readonly autoplay: boolean;
+                    readonly intervalSeconds: number;
+                    readonly showCaptions: boolean;
+                    readonly showGalleryLink: boolean;
+                };
+                export type GallerySliderResolvedData = {
+                    readonly found: boolean;
+                    readonly galleryName: string | null;
+                    readonly galleryUrl: string | null;
+                    readonly slides: Konventix.Gallery.Data.Blocks.SlideData[];
+                    readonly autoplay: boolean;
+                    readonly intervalSeconds: number;
+                    readonly showCaptions: boolean;
+                    readonly showGalleryLink: boolean;
+                };
+                export type SlideData = {
+                    readonly id: string;
+                    readonly url: string;
+                    readonly alt: string;
+                    readonly caption: string | null;
+                };
+            }
+        }
+        namespace Enums {
+            export type GalleryState = 'draft' | 'published';
+            export type GalleryVisibility = 'public' | 'members' | 'event';
+            export type ImageProcessingState = 'pending' | 'ready' | 'failed';
+            export type Permission = 'gallery.manage-galleries';
         }
     }
     namespace Identity {
@@ -2627,12 +2734,74 @@ declare namespace Konventix {
                     body: string;
                 };
             }
+            namespace Interactions {
+                export type CommentData = {
+                    readonly id: string;
+                    readonly parentId: string | null;
+                    readonly body: string | null;
+                    readonly state: Konventix.Platform.Enums.CommentState;
+                    readonly authorHandle: string | null;
+                    readonly authorProfileUrl: string | null;
+                    readonly authorDeleted: boolean;
+                    readonly postedAt: string;
+                    readonly isMine: boolean;
+                    readonly canDelete: boolean;
+                    readonly reactionCount: number;
+                    readonly hasReacted: boolean;
+                };
+                export type CommentPageData = {
+                    readonly comments: Konventix.Platform.Data.Interactions.CommentData[];
+                    readonly nextCursor: string | null;
+                    readonly mode: Konventix.Platform.Enums.CommentMode;
+                    readonly canComment: boolean;
+                    readonly signedIn: boolean;
+                    readonly total: number;
+                };
+                export type ModerationRowData = {
+                    readonly key: string;
+                    readonly kind: string;
+                    readonly brandId: string;
+                    readonly brandName: string;
+                    readonly source: string;
+                    readonly subjectLabel: string;
+                    readonly subjectUrl: string | null;
+                    readonly thumbnailUrl: string | null;
+                    readonly excerpt: string | null;
+                    readonly reasons: Konventix.Platform.Enums.ReportReason[];
+                    readonly reportCount: number;
+                    readonly since: string;
+                    readonly module: string;
+                    readonly type: string;
+                    readonly id: string;
+                    readonly commentId: string | null;
+                    readonly commentState: Konventix.Platform.Enums.CommentState | null;
+                    readonly removable: boolean;
+                };
+                export type ReactionStateData = {
+                    readonly count: number;
+                    readonly reacted: boolean;
+                };
+                export type SubjectInteractionsData = {
+                    readonly module: string;
+                    readonly type: string;
+                    readonly id: string;
+                    readonly reactionCount: number;
+                    readonly hasReacted: boolean;
+                    readonly canReact: boolean;
+                    readonly canReport: boolean;
+                    readonly comments: Konventix.Platform.Data.Interactions.CommentPageData | null;
+                };
+            }
         }
         namespace Enums {
             export type BrandMenuItemKind = 'page' | 'url' | 'parent';
+            export type CommentMode = 'off' | 'open' | 'premoderated';
+            export type CommentState =
+                'visible' | 'pending' | 'hidden' | 'removed';
             export type CookieCategory = 'necessary' | 'functional';
             export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
             export type FooterLinkKind = 'url' | 'dialog';
+            export type InteractionKind = 'comment' | 'react' | 'report';
             export type PageVisibility = 'public' | 'members' | 'registrants';
             export type Permission =
                 | 'platform.access-admin'
@@ -2654,7 +2823,14 @@ declare namespace Konventix {
                 | 'platform.manage-theme-catalogue'
                 | 'platform.import-data'
                 | 'platform.view-diagnostics'
-                | 'platform.view-request-log';
+                | 'platform.view-request-log'
+                | 'platform.moderate-interactions';
+            export type ReactionTarget = 'subject' | 'comment';
+            export type ReportReason =
+                'spam' | 'abuse' | 'personal_rights' | 'illegal' | 'other';
+            export type ReportResolution =
+                'hidden' | 'removed' | 'subject_removed' | 'none';
+            export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h';
         }
     }
@@ -2847,6 +3023,8 @@ declare namespace Konventix {
                 | 'registration.issue-invitation-tokens'
                 | 'registration.export-registrations';
             export type PriceDisplay = 'net' | 'gross';
+            export type PublicOfferStatus =
+                'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
             export type QuantityReductionReason =
                 | 'registrant-request'
                 | 'duplicate-booking'

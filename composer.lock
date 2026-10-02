@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bb70f66c1e324a93a46db036eeafa49f",
+    "content-hash": "0418bd53a0132e016fb08de0d74596a9",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -3678,6 +3678,42 @@
                 "AGPL-3.0-or-later"
             ],
             "description": "Konventix Extensibility module.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "konventix/gallery",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/gallery",
+                "reference": "59048137196c083140b00ca5e8dd7f65fae5f36b"
+            },
+            "require": {
+                "konventix/platform": "*"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Konventix\\Gallery\\Providers\\GalleryServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Konventix\\Gallery\\": "src/",
+                    "Konventix\\Gallery\\Tests\\": "tests/",
+                    "Konventix\\Gallery\\Database\\Factories\\": "database/factories/",
+                    "Konventix\\Gallery\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Konventix Gallery module.",
             "transport-options": {
                 "symlink": true,
                 "relative": true

@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Platform\Media;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\MediaUsage;
+use Konventix\Platform\Storage\DiskResolver;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * The media library's door for media whose readers are decided per request
+ * (ADR-0077, D-GAL-05/06). Items live on the brand's media disk under
+ * `{brand}/protected/{40 random chars}/{ulid}.{ext}`: a key that was never
+ * handed out cannot be fetched from a public bucket either, and `rekey()`
+ * moves an item to a fresh segment so keys handed out while it was public
+ * stop answering. Consumers hold the ULID only, like every library item.
+ *
+ * The original and its variants sit in two different random segments: a
+ * variant key (which a public gallery hands out, as a bucket URL on a
+ * `public_direct` disk) says nothing about where the original is, and the
+ * original — the camera file with its EXIF and GPS — is never served by the
+ * library either (`MediaFileController`, `MediaLibrary`). Only an
+ * authorised console download reaches it. Items written before this split
+ * shared one segment; `renderVariants()` and `rekey()` separate them, and
+ * no deployment held gallery media before the split (0.19.0).
+ *
+ * No client file name is stored or sent: the row carries a neutral
+ * `image.{ext}`, and a module that keeps a sanitised name of its own passes
+ * it to `respond()` for an authorised download.
+ *
+ * Resolved per request (it carries the scoped `DiskResolver`).
+ */
+final class ProtectedMedia
+{
+    public function __construct(private readonly DiskResolver $disks, private readonly ImageRenderer $renderer) {}
+
+    public static function keyFor(string $brandId, string $extension): string
+    {
+        return sprintf('%s/protected/%s/%s.%s', $brandId, Str::lower(Str::random(40)), Str::lower((string) Str::ulid()), $extension);
+    }
+
+    public function store(string $brandId, UploadedFile $file, MediaAccess $access, ?string $uploadedByUserId): string
+    {
+        $disk = $this->disks->mediaDiskNameFor($brandId);
+        // From the detected type, never the client's file name: a `public`
+        // item on a public_direct disk must not get a .svg/.html object key.
+        $extension = match ($file->getMimeType()) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => 'bin',
+        };
+        $path = self::keyFor($brandId, $extension);
+
+        $this->disks->filesystem($disk)->putFileAs(dirname($path), $file, basename($path));
+
+        $item = new MediaItem([
+            'disk' => $disk,
+            'path' => $path,
+            'original_filename' => 'image.'.$extension,
+            'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+            'size_bytes' => (int) $file->getSize(),
+            'alt_text' => null,
+            'variants' => [],
+            'uploaded_by_user_id' => $uploadedByUserId,
+        ]);
+        $item->forceFill(['brand_id' => $brandId, 'access' => $access, 'variants_generated_at' => null])->save();
+
+        return $item->id;
+    }
+
+    public function captureTime(string $mediaId): ?CarbonImmutable
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        return $item === null ? null : $this->renderer->captureTime((string) $this->disks->filesystem($item->disk)->get($item->path));
+    }
+
+    /**
+     * @param  list<VariantSpec>  $specs
+     */
+    public function renderVariants(string $mediaId, array $specs): bool
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return false;
+        }
+
+        $disk = $this->disks->filesystem($item->disk);
+        $rendered = $this->renderer->render((string) $disk->get($item->path), $specs);
+
+        if ($rendered === null) {
+            return false;
+        }
+
+        // Re-rendering keeps the variants' own segment; a first render, or an
+        // item whose variants still share the original's segment, gets a new one.
+        $previous = array_values($item->variants);
+        $current = $previous === [] ? null : self::segmentOf($previous[0]);
+        $segment = $current !== null && $current !== self::segmentOf($item->path) ? $current : self::freshSegment();
+        $variants = [];
+
+        foreach ($rendered as $name => $bytes) {
+            $variants[$name] = self::variantKey($item->path, $segment, $name);
+            $disk->put($variants[$name], $bytes);
+        }
+
+        $item->forceFill(['variants' => $variants, 'variants_generated_at' => now()])->save();
+
+        $stale = array_values(array_diff($previous, $variants));
+
+        if ($stale !== []) {
+            $disk->delete($stale);
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  list<string>  $mediaIds
+     */
+    public function restrict(array $mediaIds): void
+    {
+        MediaItem::withoutBrandScope()->whereKey($mediaIds)->update(['access' => MediaAccess::Protected->value]);
+    }
+
+    /**
+     * @param  list<string>  $mediaIds
+     */
+    public function release(array $mediaIds): void
+    {
+        MediaItem::withoutBrandScope()->whereKey($mediaIds)->update(['access' => MediaAccess::Public->value]);
+    }
+
+    /**
+     * Copy the original and the variants to two fresh segments, point the row
+     * there, then delete the old keys — a crash in between leaves the item
+     * readable at its new keys and a stray old copy, never a row pointing at
+     * nothing.
+     */
+    public function rekey(string $mediaId): void
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return;
+        }
+
+        $disk = $this->disks->filesystem($item->disk);
+        $originalSegment = self::freshSegment();
+        $variantSegment = self::freshSegment();
+        $path = self::inSegment($item->path, $originalSegment);
+        $variants = array_map(static fn (string $key): string => self::inSegment($key, $variantSegment), $item->variants);
+        $moves = [$item->path => $path, ...array_combine(array_values($item->variants), array_values($variants))];
+
+        foreach ($moves as $from => $to) {
+            if ($disk->exists($from)) {
+                $disk->copy($from, $to);
+            }
+        }
+
+        $item->forceFill(['path' => $path, 'variants' => $variants])->save();
+        $disk->delete(array_keys($moves));
+    }
+
+    public function publicUrl(string $mediaId, string $variant): ?string
+    {
+        // `value()` runs the enum cast, so compare the case, not its string.
+        $access = MediaItem::withoutBrandScope()->whereKey($mediaId)->value('access');
+
+        return $access === MediaAccess::Public ? app(MediaLibrary::class)->urlFor($mediaId, $variant) : null;
+    }
+
+    /**
+     * `publicUrl()` for many items in one query.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string|null>
+     */
+    public function publicUrls(array $mediaIds, string $variant): array
+    {
+        return app(MediaLibrary::class)->urlsFor($mediaIds, $variant, MediaAccess::Public);
+    }
+
+    public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+        $path = $item === null ? null : ($variant === null ? $item->path : ($item->variants[$variant] ?? null));
+
+        abort_if($item === null || $path === null || ! $this->disks->exists($item->disk), 404);
+
+        $disk = $this->disks->filesystem($item->disk);
+
+        abort_unless($disk->exists($path), 404);
+
+        // A name without an extension gets the stored file's, so a
+        // fallback like `image-<id>` still downloads as a usable file.
+        if ($downloadName !== null && pathinfo($downloadName, PATHINFO_EXTENSION) === '') {
+            $downloadName .= '.'.pathinfo($item->path, PATHINFO_EXTENSION);
+        }
+
+        // Inline delivery names nothing of the uploader's: a neutral name
+        // with the served file's extension.
+        return $disk->response($path, $downloadName ?? 'image.'.pathinfo($path, PATHINFO_EXTENSION), [
+            'Content-Type' => $variant === null ? $item->mime_type : 'image/webp',
+            'Cache-Control' => $cacheControl,
+            'X-Content-Type-Options' => 'nosniff',
+        ], $downloadName === null ? 'inline' : 'attachment');
+    }
+
+    public function delete(string $mediaId): void
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return;
+        }
+
+        $this->disks->filesystem($item->disk)->delete([$item->path, ...array_values($item->variants)]);
+
+        DB::transaction(function () use ($item): void {
+            MediaUsage::withoutBrandScope()->where('media_item_id', $item->id)->delete();
+            $item->delete();
+        });
+    }
+
+    /**
+     * `{brand}/protected/{segment}/{ulid}.{variant}.webp` — the original's
+     * name in the variants' own segment.
+     */
+    private static function variantKey(string $path, string $segment, string $variant): string
+    {
+        return self::inSegment((string) preg_replace('/(\.[^.\/]+)?$/', '', $path, 1), $segment).'.'.$variant.'.webp';
+    }
+
+    private static function inSegment(string $key, string $segment): string
+    {
+        return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+    }
+
+    private static function segmentOf(string $key): ?string
+    {
+        return preg_match('#/protected/([^/]+)/#', $key, $match) === 1 ? $match[1] : null;
+    }
+
+    private static function freshSegment(): string
+    {
+        return Str::lower(Str::random(40));
+    }
+}

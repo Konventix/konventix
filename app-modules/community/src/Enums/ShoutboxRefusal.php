@@ -16,9 +16,8 @@ namespace Konventix\Community\Enums;
  *
  * `field()` is that mapping made explicit: the room page turns a refusal
  * into a `ValidationException` on the form field the refusal belongs to,
- * and every case here names one. `body` is `PostMessageData`'s only field
- * and `note` is `ReportData`'s, so the names are the ones the client
- * already submitted rather than labels invented here.
+ * and every case here names one. `body` is `PostMessageData`'s only field,
+ * the one the client already submitted rather than a label invented here.
  *
  * The backed values are snake_case because they cross the wire; the cases
  * are TitleCase because they are PHP.
@@ -31,7 +30,6 @@ enum ShoutboxRefusal: string
     case MessageEmpty = 'message_empty';
     case MessageTooLong = 'message_too_long';
     case TooManyMessages = 'too_many_messages';
-    case NoteTooLong = 'note_too_long';
 
     /**
      * The submitted field this refusal belongs on, so that a controller can
@@ -40,9 +38,6 @@ enum ShoutboxRefusal: string
      */
     public function field(): string
     {
-        return match ($this) {
-            self::NoteTooLong => 'note',
-            default => 'body',
-        };
+        return 'body';
     }
 }

@@ -29,6 +29,9 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Gallery\Enums\ImageProcessingState;
+use Konventix\Gallery\Models\Gallery;
+use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
@@ -105,6 +108,16 @@ function dryRunSkippedRoutes(): array
         'entrance.delta' => 'device-token API',
         'entrance.signing-keys' => 'device-token API',
         'entrance.search' => 'device-token API',
+
+        // A JSON read addressed by a `{module}/{type}/{id}` subject (ADR-0076):
+        // the comment thread's "load more", not a page. The pages that host a
+        // thread embed its first page and are walked as screens;
+        // InteractionEndpointsTest pins the endpoint itself.
+        'interactions.comments.index' => 'subject-addressed JSON endpoint, not a page',
+
+        // A permanent redirect from the retired Content comment queue to the
+        // console's one moderation queue (ADR-0076); it answers 302 by design.
+        'admin.content.comments.index' => 'redirect to the moderation queue',
 
         // Monitoring, not a screen: outside the `web` group so it answers on
         // any host, and gated on a shared secret rather than a session.
@@ -632,6 +645,22 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'sponsor' => Sponsor::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
+            // The galleries console and the public gallery pages.
+            // `DemoGallerySeeder` gives the LAN archetype one published
+            // public gallery of three ready images; the fair runs no
+            // Gallery, and this walk runs the console against the LAN.
+            $parameter === 'gallery' => Gallery::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            $parameter === 'slug' && str_starts_with($name, 'gallery.') => Gallery::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->value('slug'),
+            // `{image}` is the gallery image's ULID on both the public and
+            // the console variant route.
+            $parameter === 'image' => GalleryImage::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->where('processing_state', ImageProcessingState::Ready)
+                ->value('id'),
             // The board's block modal (`admin.competition-stages.board`).
             $parameter === 'stage' => Stage::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
@@ -810,6 +839,9 @@ function dryRunFeatureGatedRoutePrefixes(): array
         // `EnsureModuleIsActive` already gives. The feature name is the one
         // `ModuleGate::featureName()` builds.
         'competition.' => 'module:competition',
+        // Gallery is gateable the same way and seeded for the LAN only
+        // (`DemoGallerySeeder`): the fair's gallery pages are the gate's 404.
+        'gallery.' => 'module:gallery',
     ];
 }
 

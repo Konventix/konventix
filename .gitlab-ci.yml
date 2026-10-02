@@ -187,7 +187,7 @@ variables:
   # `prepare:toolchain` republishes the tag from main whenever the Dockerfile
   # moves, and merge requests always run on the published one.
   TOOLCHAIN_IMAGE: $CI_REGISTRY_IMAGE/ci-toolchain
-  TOOLCHAIN_TAG: php8.5-node22
+  TOOLCHAIN_TAG: php8.5-node22-exif
 
   # ADR-0049 §1: immutable tags only. A moving `main` tag would make "which
   # image is running" unanswerable — a push to main is found by its sha.

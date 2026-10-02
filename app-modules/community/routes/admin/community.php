@@ -34,5 +34,4 @@ Route::prefix('/events/{event}/shoutbox')
         Route::delete('/messages/{message}', [ModerationController::class, 'remove'])->whereUlid('message')->name('messages.remove');
         Route::post('/mutes/{user}', [ModerationController::class, 'mute'])->whereUlid('user')->name('mutes.store');
         Route::delete('/mutes/{user}', [ModerationController::class, 'unmute'])->whereUlid('user')->name('mutes.destroy');
-        Route::post('/reports/{report}/resolve', [ModerationController::class, 'resolve'])->whereUlid('report')->name('reports.resolve');
     });

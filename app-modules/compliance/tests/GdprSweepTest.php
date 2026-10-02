@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
-use Konventix\Community\Models\CommunityComment;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Compliance\Actions\OpenSubjectRequest;
@@ -19,8 +20,6 @@ use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Content\Models\Author;
-use Konventix\Content\Models\ContentComment;
-use Konventix\Content\Models\ContentEntry;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -120,7 +119,25 @@ it('anonymizes across modules while every reference still resolves', function ()
         'visibility' => 'internal',
     ]);
     CommunityMember::query()->create(['user_id' => $user->id, 'member_since' => now()]);
-    $wallComment = CommunityComment::factory()->create(['author_user_id' => $user->id]);
+    // The person's comment on somebody else's wall, and somebody else's on
+    // theirs (interaction rows, ADR-0076).
+    $otherWall = (string) Str::ulid();
+    $ownComment = (string) Str::ulid();
+    $onOwnWall = (string) Str::ulid();
+    $comment = fn (string $id, string $wall, string $author): bool => DB::table('interaction_comments')->insert([
+        'id' => $id,
+        'brand_id' => $brand->getKey(),
+        'module' => 'community',
+        'subject_type' => 'profile',
+        'subject_id' => $wall,
+        'author_user_id' => $author,
+        'body' => 'Welcome to the wall!',
+        'state' => 'visible',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $comment($ownComment, $otherWall, $user->id);
+    $comment($onOwnWall, $user->id, $otherWall);
 
     $registration = Registration::factory()->create([
         'registrant_user_id' => $user->id,
@@ -132,10 +149,6 @@ it('anonymizes across modules while every reference still resolves', function ()
         'intended_email' => 'alex@example.test',
     ]);
     Author::query()->create(['id' => $user->id, 'display_name' => 'Alex Muster']);
-    $comment = ContentComment::factory()->create([
-        'content_entry_id' => ContentEntry::factory()->create()->id,
-        'author_user_id' => $user->id,
-    ]);
     Recipient::query()->create([
         'id' => $user->id,
         'email' => 'alex@example.test',
@@ -165,8 +178,7 @@ it('anonymizes across modules while every reference still resolves', function ()
         ->and($user->social_links)->toBeNull()
         // The tombstone: every foreign reference still points at a row.
         ->and($registration->refresh()->registrant_user_id)->toBe($user->id)
-        ->and($admission->refresh()->holder_user_id)->toBe($user->id)
-        ->and($comment->refresh()->author_user_id)->toBe($user->id);
+        ->and($admission->refresh()->holder_user_id)->toBe($user->id);
 
     expect($registration->billing_email)->toBeNull()
         ->and($claimLink->refresh()->intended_email)->toBeNull()
@@ -174,16 +186,15 @@ it('anonymizes across modules while every reference still resolves', function ()
         ->and(Recipient::query()->whereKey($user->id)->value('email'))->toContain('@invalid')
         ->and(PushSubscription::query()->where('recipient_id', $user->id)->exists())->toBeFalse();
 
-    // The comment body survives — a thread other people replied to is not one
-    // person's to rewrite (see ContentGdprHandler).
-    expect($comment->body)->not->toBeEmpty();
-
-    // Community holds read models and the person's own words on other
-    // people's walls; nothing outside the module references either, so they
-    // are removed rather than tombstoned (see CommunityGdprHandler).
+    // Community holds read models and the wall: the read models and the
+    // wall go with the person (see CommunityGdprHandler), while their own
+    // comment on another wall stays with a null author (Platform's handler,
+    // ADR-0076).
     expect(CommunityProfile::query()->find($user->id))->toBeNull()
         ->and(CommunityMember::withoutBrandScope()->where('user_id', $user->id)->exists())->toBeFalse()
-        ->and(CommunityComment::withoutBrandScope()->whereKey($wallComment->getKey())->exists())->toBeFalse();
+        ->and(DB::table('interaction_comments')->where('id', $onOwnWall)->exists())->toBeFalse()
+        ->and(DB::table('interaction_comments')->where('id', $ownComment)->exists())->toBeTrue()
+        ->and(DB::table('interaction_comments')->where('id', $ownComment)->value('author_user_id'))->toBeNull();
 });
 
 it('anonymizes an account and removes every brand membership, even one belonging to another brand (ADR-0050)', function (): void {
