@@ -129,6 +129,22 @@ final class InteractionsReader
     }
 
     /**
+     * Open reports per subject, for console lists (plain reads, any host).
+     * Subjects without a counter row are absent from the answer.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, int>
+     */
+    public function openReports(string $module, string $type, array $ids): array
+    {
+        return DB::table('interaction_subject_counters')
+            ->where('module', $module)->where('subject_type', $type)->whereIn('subject_id', $ids)
+            ->pluck('open_report_count', 'subject_id')
+            ->map(static fn (mixed $count): int => (int) $count)
+            ->all();
+    }
+
+    /**
      * Pending and total comments on one subject, for a console page (no
      * ambient brand there: plain table reads).
      *

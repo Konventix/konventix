@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Storage;
+use Konventix\Gallery\Models\Gallery;
+use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Models\Brand;
+
+beforeEach(function (): void {
+    Storage::fake('media');
+    $this->brand = $this->withBrand();
+    $this->activateModule('gallery', $this->brand);
+    [$this->operator, $this->editor] = galleryConsole($this->brand);
+    $this->admin = "http://{$this->operator->admin_host}/admin";
+});
+
+it('lists the brand\'s galleries with image count and open reports', function (): void {
+    $gallery = Gallery::factory()->published()->create(['name' => 'Summer LAN']);
+    galleryReadyImage($gallery);
+
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries?brand={$this->brand->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/galleries/Index')
+            ->where('galleries.data.0.name', 'Summer LAN')
+            ->where('galleries.data.0.imageCount', 1)
+            ->where('galleries.data.0.openReports', 0)
+            ->where('canModerate', false));
+});
+
+it('creates, edits and publishes a gallery through the console', function (): void {
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries", [
+        'brand_id' => $this->brand->getKey(),
+        'name' => 'Winter LAN', 'slug' => 'winter-lan', 'description' => null, 'eventId' => null,
+        'visibility' => 'public', 'commentMode' => 'premoderated', 'coverImageId' => null,
+    ])->assertRedirect();
+
+    $gallery = Gallery::withoutBrandScope()->where('slug', 'winter-lan')->firstOrFail();
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$gallery->id}/publish")->assertSessionHasErrors('publish');
+
+    $this->withBrand($this->brand);
+    galleryReadyImage($gallery);
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$gallery->id}/publish")->assertRedirect();
+
+    expect($gallery->refresh()->state->value)->toBe('published');
+});
+
+it('answers a refused master-data write on the field it belongs to', function (): void {
+    Gallery::factory()->create(['slug' => 'taken']);
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries", [
+        'brand_id' => $this->brand->getKey(),
+        'name' => 'Another', 'slug' => 'taken', 'description' => null, 'eventId' => null,
+        'visibility' => 'public', 'commentMode' => 'open', 'coverImageId' => null,
+    ])->assertSessionHasErrors('slug');
+});
+
+it('reorders, captions and removes images and lists them as JSON', function (): void {
+    $gallery = Gallery::factory()->create();
+    [$a, $b] = [galleryReadyImage($gallery), galleryReadyImage($gallery)];
+
+    $this->actingAs($this->editor)->put("{$this->admin}/galleries/{$gallery->id}/images/order", ['ids' => [$b->id, $a->id]])->assertRedirect();
+    $this->actingAs($this->editor)->patch("{$this->admin}/galleries/{$gallery->id}/images/{$a->id}", ['caption' => 'Finals', 'alt_text' => 'Two teams on stage'])->assertRedirect();
+
+    $this->actingAs($this->editor)->getJson("{$this->admin}/galleries/{$gallery->id}/images")
+        ->assertOk()
+        ->assertJsonPath('0.id', $b->id)
+        ->assertJsonPath('1.caption', 'Finals');
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$gallery->id}/images/remove", ['ids' => [$b->id]])->assertRedirect();
+
+    expect(GalleryImage::withoutBrandScope()->where('gallery_id', $gallery->id)->pluck('caption')->all())->toBe(['Finals']);
+});
+
+it('moves images to another gallery of the brand', function (): void {
+    $from = Gallery::factory()->create();
+    $to = Gallery::factory()->create();
+    $image = galleryReadyImage($from);
+
+    $this->actingAs($this->editor)->post("{$this->admin}/galleries/{$from->id}/images/move", ['ids' => [$image->id], 'target' => $to->id])->assertRedirect();
+
+    expect($image->refresh()->gallery_id)->toBe($to->id);
+});
+
+it('answers 404 for a gallery of another operator', function (): void {
+    $foreign = Gallery::factory()->create();
+    $foreign->forceFill(['brand_id' => Brand::factory()->create()->getKey()])->save();
+
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$foreign->id}/edit")->assertNotFound();
+    $this->actingAs($this->editor)->getJson("{$this->admin}/galleries/{$foreign->id}/images")->assertNotFound();
+});
+
+it('keeps the console to users with the gallery capability', function (): void {
+    [, $other] = galleryConsole($this->brand, ['platform.access-admin']);
+
+    $this->actingAs($other)->get("{$this->admin}/galleries")->assertForbidden();
+});
+
+it('renders the edit page with the gallery\'s images in grid order and offers moderation only to moderators', function (): void {
+    $gallery = Gallery::factory()->create();
+    $image = galleryReadyImage($gallery);
+
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$gallery->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/galleries/Edit')
+            ->where('gallery.images.0.id', $image->id)
+            ->where('canModerate', false));
+
+    [, $moderator] = galleryConsole($this->brand, ['platform.access-admin', 'gallery.manage-galleries', 'platform.moderate-interactions']);
+
+    $this->actingAs($moderator)->get("{$this->admin}/galleries/{$gallery->id}/edit")
+        ->assertInertia(fn ($page) => $page->where('canModerate', true));
+});

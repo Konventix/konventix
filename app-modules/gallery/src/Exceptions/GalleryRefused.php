@@ -13,43 +13,54 @@ use RuntimeException;
  */
 final class GalleryRefused extends RuntimeException
 {
+    /** The form field the refusal belongs to, for `toValidationException()`. */
+    public string $field = 'form';
+
     public static function eventRequired(): self
     {
-        return new self(__('Choose the event whose participants may see this gallery.'));
+        return self::on('eventId', __('Choose the event whose participants may see this gallery.'));
     }
 
     public static function unknownEvent(): self
     {
-        return new self(__('This event is not one of the brand\'s events.'));
+        return self::on('eventId', __('This event is not one of the brand\'s events.'));
     }
 
     public static function slugTaken(): self
     {
-        return new self(__('Another gallery of this brand already uses this address.'));
+        return self::on('slug', __('Another gallery of this brand already uses this address.'));
     }
 
     public static function noReadyImage(): self
     {
-        return new self(__('Publish needs at least one processed image.'));
+        return self::on('publish', __('Publish needs at least one processed image.'));
     }
 
     public static function coverNotInGallery(): self
     {
-        return new self(__('The cover must be one of this gallery\'s images.'));
+        return self::on('coverImageId', __('The cover must be one of this gallery\'s images.'));
     }
 
     public static function notSameBrand(): self
     {
-        return new self(__('Galleries of different brands cannot share images.'));
+        return self::on('target', __('Galleries of different brands cannot share images.'));
     }
 
     public static function unknownImage(): self
     {
-        return new self(__('One of the images is not in this gallery.'));
+        return self::on('ids', __('One of the images is not in this gallery.'));
     }
 
-    public function toValidationException(string $field): ValidationException
+    private static function on(string $field, string $message): self
     {
-        return ValidationException::withMessages([$field => $this->getMessage()]);
+        $refusal = new self($message);
+        $refusal->field = $field;
+
+        return $refusal;
+    }
+
+    public function toValidationException(?string $field = null): ValidationException
+    {
+        return ValidationException::withMessages([$field ?? $this->field => $this->getMessage()]);
     }
 }

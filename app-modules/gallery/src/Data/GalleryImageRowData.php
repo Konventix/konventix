@@ -27,7 +27,7 @@ final class GalleryImageRowData extends Data
         public readonly string $originalFilename,
     ) {}
 
-    public static function ofModel(GalleryImage $image, string $originalFilename): self
+    public static function ofModel(GalleryImage $image): self
     {
         return new self(
             id: $image->id,
@@ -36,7 +36,7 @@ final class GalleryImageRowData extends Data
             altText: $image->alt_text,
             processingState: $image->processing_state,
             capturedAt: $image->captured_at?->toIso8601String(),
-            originalFilename: $originalFilename,
+            originalFilename: $image->original_filename ?? '',
         );
     }
 }

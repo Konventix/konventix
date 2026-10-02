@@ -1857,6 +1857,21 @@ declare namespace Konventix {
     }
     namespace Gallery {
         namespace Data {
+            export type GalleryEditData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventId: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly commentMode: Konventix.Platform.Enums.CommentMode;
+                readonly coverImageId: string | null;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly publishedAt: string | null;
+                readonly moving: boolean;
+                readonly images: Konventix.Gallery.Data.GalleryImageRowData[];
+            };
             export type GalleryImageRowData = {
                 readonly id: string;
                 readonly thumbUrl: string | null;
@@ -1865,6 +1880,26 @@ declare namespace Konventix {
                 readonly processingState: Konventix.Gallery.Enums.ImageProcessingState;
                 readonly capturedAt: string | null;
                 readonly originalFilename: string;
+            };
+            export type GalleryInput = {
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventId: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly commentMode: Konventix.Platform.Enums.CommentMode;
+                readonly coverImageId: string | null;
+            };
+            export type GalleryRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string;
+                readonly eventName: string | null;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly imageCount: number;
+                readonly openReports: number;
+                readonly moving: boolean;
             };
         }
         namespace Enums {
