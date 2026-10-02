@@ -113,5 +113,17 @@
     "Remove :name": ":name entfernen",
     "Choose a gallery": "Galerie wählen",
     "Add": "Hinzufügen",
-    "The galleries must be a list.": "Die Galerien müssen eine Liste sein."
+    "The galleries must be a list.": "Die Galerien müssen eine Liste sein.",
+    "Gallery slider": "Galerie-Slider",
+    "Last image": "Letztes Bild",
+    "Pause slideshow": "Diashow anhalten",
+    "Play slideshow": "Diashow abspielen",
+    "Seconds per image": "Sekunden pro Bild",
+    "Show captions": "Bildunterschriften zeigen",
+    "Link to the gallery": "Link zur Galerie",
+    "Autoplay": "Automatisch weiterschalten",
+    "Between 3 and 20 seconds.": "Zwischen 3 und 20 Sekunden.",
+    "Open the gallery": "Galerie öffnen",
+    "carousel": "Karussell",
+    "slide": "Folie"
 }

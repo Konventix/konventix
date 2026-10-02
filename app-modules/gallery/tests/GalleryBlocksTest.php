@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Konventix\Gallery\Blocks\GalleriesBlock;
+use Konventix\Gallery\Blocks\GallerySliderBlock;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Identity\Models\User;
@@ -69,4 +70,21 @@ it('answers the block editor an empty list for a brand out of scope and the choi
 
     $this->actingAs($editor)->getJson("{$admin}/galleries/choices?brand=01K00000000000000000000009")
         ->assertOk()->assertExactJson([]);
+});
+
+it('resolves a slider of a visible gallery and hides it otherwise', function (): void {
+    $gallery = Gallery::factory()->published()->create(['name' => 'Summer', 'slug' => 'summer']);
+    galleryReadyImage($gallery, ['caption' => 'Finals']);
+    $members = Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['slug' => 'members']);
+    galleryReadyImage($members);
+    $block = new GallerySliderBlock;
+    $data = ['autoplay' => true, 'intervalSeconds' => 40, 'showCaptions' => true, 'showGalleryLink' => true];
+
+    $shown = $block->resolve(['galleryId' => $gallery->id, ...$data]);
+
+    expect($shown['found'])->toBeTrue()
+        ->and($shown['intervalSeconds'])->toBe(20)
+        ->and($shown['slides'][0]['caption'])->toBe('Finals')
+        ->and($shown['galleryUrl'])->toEndWith('/gallery/summer')
+        ->and($block->resolve(['galleryId' => $members->id, ...$data])['found'])->toBeFalse();
 });

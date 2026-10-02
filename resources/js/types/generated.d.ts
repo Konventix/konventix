@@ -1962,6 +1962,29 @@ declare namespace Konventix {
                     readonly coverAlt: string;
                     readonly thumbs: { url: string; alt: string }[];
                 };
+                export type GallerySliderBlockData = {
+                    readonly galleryId: string;
+                    readonly autoplay: boolean;
+                    readonly intervalSeconds: number;
+                    readonly showCaptions: boolean;
+                    readonly showGalleryLink: boolean;
+                };
+                export type GallerySliderResolvedData = {
+                    readonly found: boolean;
+                    readonly galleryName: string | null;
+                    readonly galleryUrl: string | null;
+                    readonly slides: Konventix.Gallery.Data.Blocks.SlideData[];
+                    readonly autoplay: boolean;
+                    readonly intervalSeconds: number;
+                    readonly showCaptions: boolean;
+                    readonly showGalleryLink: boolean;
+                };
+                export type SlideData = {
+                    readonly id: string;
+                    readonly url: string;
+                    readonly alt: string;
+                    readonly caption: string | null;
+                };
             }
         }
         namespace Enums {

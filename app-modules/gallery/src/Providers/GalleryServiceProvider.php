@@ -10,6 +10,7 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Gallery\Access\GalleryAccess;
 use Konventix\Gallery\Blocks\GalleriesBlock;
+use Konventix\Gallery\Blocks\GallerySliderBlock;
 use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Events\GalleryImageProcessed;
 use Konventix\Gallery\Interactions\GalleryImageSubjectType;
@@ -90,11 +91,12 @@ class GalleryServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The "Galleries" page block (#412).
+     * The "Galleries" and "Gallery slider" page blocks (#412).
      */
     protected function registerBlockTypes(): void
     {
         $this->app->make(BlockRegistry::class)->register(new GalleriesBlock);
+        $this->app->make(BlockRegistry::class)->register(new GallerySliderBlock);
     }
 
     /**
