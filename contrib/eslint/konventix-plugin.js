@@ -291,8 +291,185 @@ export function findLinkWrappingButton(text) {
     }));
 }
 
+/**
+ * ADR-0075: a list is `@/components/ui/table`, never a hand-drawn
+ * `<table>`. Text and the `Table*` components do not match.
+ *
+ * @param {string} text
+ * @returns {{ index: number, match: string }[]}
+ */
+export function findRawTables(text) {
+    return [...maskComments(text).matchAll(/<table\b/g)].map((hit) => ({
+        index: hit.index,
+        match: hit[0],
+    }));
+}
+
+/**
+ * ADR-0075: a column cell that renders its own link (`cell: (…) => h(Link`)
+ * instead of `col.primary` / `col.link`. Only the arrow's direct return
+ * counts, so `col.*` usage and a later `h(Link` in another column never match.
+ *
+ * @param {string} text
+ * @returns {{ index: number, match: string }[]}
+ */
+export function findLinkCellRenderers(text) {
+    return [
+        ...text.matchAll(
+            /\bcell\s*:\s*(?:\([^()]*\)|\(\{[^{}]*\}\)|\w+)\s*=>\s*h\(\s*(?:Link|'a'|"a")\b/g,
+        ),
+    ].map((hit) => ({ index: hit.index, match: hit[0] }));
+}
+
+/** Comments blanked, offsets kept. */
+function maskComments(text) {
+    return text
+        .replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, (part) =>
+            part.replace(/[^\n]/g, ' '),
+        )
+        .replace(/(?<![^\s;{}(,])\/\/[^\n]*/g, (part) =>
+            part.replace(/[^\n]/g, ' '),
+        );
+}
+
+/**
+ * ADR-0075: confirmations go through `useConfirm()`. A call to the global
+ * `confirm(` / `window.confirm(` is flagged; a declaration (`function
+ * confirm`, a method `confirm(x) {`), a member (`queue.confirm(`) and an
+ * object key (`confirm:`) are not.
+ *
+ * @param {string} text
+ * @returns {{ index: number, match: string }[]}
+ */
+export function findWindowConfirm(text) {
+    const masked = maskComments(text);
+
+    return [...masked.matchAll(/(?<![\w.$])(?:window\.)?confirm\(/g)]
+        .filter((hit) => {
+            const before = masked.slice(Math.max(0, hit.index - 12), hit.index);
+            const after = masked.slice(hit.index + hit[0].length);
+
+            return (
+                !/(?:function|async|get|set)\s+$/.test(before) &&
+                !(
+                    hit[0] === 'confirm(' &&
+                    /^[^()]*\)\s*(?::[^{;=]*)?\{/.test(after) &&
+                    !/(?:if|while|&&|\|\||!|\()\s*$/.test(before)
+                )
+            );
+        })
+        .map((hit) => ({ index: hit.index, match: hit[0] }));
+}
+
 export const konventixPlugin = {
     rules: {
+        'no-raw-table': {
+            meta: {
+                type: 'problem',
+                docs: {
+                    description:
+                        'Disallow a hand-drawn table element; use @/components/ui/table (ADR-0075).',
+                },
+                schema: [],
+                messages: {
+                    found: 'Use the table components from @/components/ui/table instead of a raw <table> (ADR-0075).',
+                },
+            },
+            create(context) {
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
+
+                return {
+                    Program() {
+                        for (const hit of findRawTables(sourceCode.text)) {
+                            context.report({
+                                loc: {
+                                    start: sourceCode.getLocFromIndex(
+                                        hit.index,
+                                    ),
+                                    end: sourceCode.getLocFromIndex(
+                                        hit.index + hit.match.length,
+                                    ),
+                                },
+                                messageId: 'found',
+                            });
+                        }
+                    },
+                };
+            },
+        },
+        'no-hand-rolled-cell-links': {
+            meta: {
+                type: 'problem',
+                docs: {
+                    description:
+                        'Disallow cells that render their own link; use col.primary or col.link (ADR-0075).',
+                },
+                schema: [],
+                messages: {
+                    found: 'Use col.primary / col.link (or TableLink) instead of a hand-made link cell (ADR-0075).',
+                },
+            },
+            create(context) {
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
+
+                return {
+                    Program() {
+                        for (const hit of findLinkCellRenderers(
+                            sourceCode.text,
+                        )) {
+                            context.report({
+                                loc: {
+                                    start: sourceCode.getLocFromIndex(
+                                        hit.index,
+                                    ),
+                                    end: sourceCode.getLocFromIndex(
+                                        hit.index + hit.match.length,
+                                    ),
+                                },
+                                messageId: 'found',
+                            });
+                        }
+                    },
+                };
+            },
+        },
+        'no-window-confirm': {
+            meta: {
+                type: 'problem',
+                docs: {
+                    description:
+                        'Disallow window.confirm; use useConfirm() (ADR-0075).',
+                },
+                schema: [],
+                messages: {
+                    found: 'Use useConfirm() instead of window.confirm() (ADR-0075).',
+                },
+            },
+            create(context) {
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
+
+                return {
+                    Program() {
+                        for (const hit of findWindowConfirm(sourceCode.text)) {
+                            context.report({
+                                loc: {
+                                    start: sourceCode.getLocFromIndex(
+                                        hit.index,
+                                    ),
+                                    end: sourceCode.getLocFromIndex(
+                                        hit.index + hit.match.length,
+                                    ),
+                                },
+                                messageId: 'found',
+                            });
+                        }
+                    },
+                };
+            },
+        },
         'no-link-wrapping-button': {
             meta: {
                 type: 'problem',

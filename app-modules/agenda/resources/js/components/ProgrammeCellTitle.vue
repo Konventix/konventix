@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
+import { TableLink } from '@/components/ui/table';
 
 /**
  * The title of one programme entry, as every view of the programme prints
@@ -36,21 +36,10 @@ const props = defineProps<Props>();
         >
             {{ $t('Tournament') }}
         </Badge>
-        <Link
-            v-if="props.cell.url"
-            :href="props.cell.url"
-            class="font-medium text-text underline underline-offset-4 hover:text-accent"
-        >
+        <TableLink :href="props.cell.url ?? null" variant="primary">
             <span :class="{ 'line-through': props.cell.cancelled }">{{
                 props.cell.title
             }}</span>
-        </Link>
-        <span
-            v-else
-            class="font-medium text-text"
-            :class="{ 'line-through': props.cell.cancelled }"
-        >
-            {{ props.cell.title }}
-        </span>
+        </TableLink>
     </span>
 </template>

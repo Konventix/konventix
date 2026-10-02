@@ -1,10 +1,19 @@
 import stylistic from '@stylistic/eslint-plugin';
-import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
+import {
+    defineConfigWithVueTs,
+    vueTsConfigs,
+} from '@vue/eslint-config-typescript';
 import prettier from 'eslint-config-prettier/flat';
 import importPlugin from 'eslint-plugin-import';
 import vue from 'eslint-plugin-vue';
-import { brandShapeGuardFiles, brandShapeGuardIgnores } from './contrib/eslint/brand-shape-scope.js';
-import { BRAND_SHAPE_OPTIONS, konventixPlugin } from './contrib/eslint/konventix-plugin.js';
+import {
+    brandShapeGuardFiles,
+    brandShapeGuardIgnores,
+} from './contrib/eslint/brand-shape-scope.js';
+import {
+    BRAND_SHAPE_OPTIONS,
+    konventixPlugin,
+} from './contrib/eslint/konventix-plugin.js';
 
 /*
   ADR-0008's palette guard and ADR-0074's shape guard live in
@@ -57,7 +66,14 @@ export default defineConfigWithVueTs(
             'import/order': [
                 'error',
                 {
-                    groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
+                    groups: [
+                        'builtin',
+                        'external',
+                        'internal',
+                        'parent',
+                        'sibling',
+                        'index',
+                    ],
                     alphabetize: { order: 'asc', caseInsensitive: true },
                 },
             ],
@@ -72,7 +88,11 @@ export default defineConfigWithVueTs(
             '@stylistic': stylistic,
         },
         rules: {
-            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+            '@stylistic/brace-style': [
+                'error',
+                '1tbs',
+                { allowSingleLine: false },
+            ],
             '@stylistic/padding-line-between-statements': [
                 'error',
                 ...paddingAroundControl,
@@ -105,11 +125,18 @@ export default defineConfigWithVueTs(
         },
         rules: {
             curly: ['error', 'all'],
-            '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
+            '@stylistic/brace-style': [
+                'error',
+                '1tbs',
+                { allowSingleLine: false },
+            ],
         },
     },
     {
-        files: ['resources/js/**/*.{vue,ts,js}', 'app-modules/*/resources/js/**/*.{vue,ts,js}'],
+        files: [
+            'resources/js/**/*.{vue,ts,js}',
+            'app-modules/*/resources/js/**/*.{vue,ts,js}',
+        ],
         plugins: {
             konventix: konventixPlugin,
         },
@@ -117,6 +144,46 @@ export default defineConfigWithVueTs(
             'konventix/no-palette-colors': 'error',
             'konventix/no-link-wrapping-button': 'error',
         },
+    },
+    {
+        /*
+          ADR-0075: one way to draw a table, one way to link from it, one way
+          to confirm. Allow-listed files have a reason each.
+        */
+        files: [
+            'resources/js/**/*.{vue,ts,js}',
+            'app-modules/*/resources/js/**/*.{vue,ts,js}',
+        ],
+        // Test files quote the forbidden snippets as fixtures. No source file
+        // needs an exception: declarations named confirm are not calls.
+        ignores: ['**/*.test.ts'],
+        plugins: { konventix: konventixPlugin },
+        rules: { 'konventix/no-window-confirm': 'error' },
+    },
+    {
+        files: ['resources/js/**/*.vue', 'app-modules/*/resources/js/**/*.vue'],
+        // The catalogue draws tables; the three grids are matrices, not lists.
+        ignores: [
+            'resources/js/components/ui/table/**',
+            'app-modules/competition/resources/js/components/bracket/BracketTable.vue',
+            'app-modules/agenda/resources/js/components/ProgrammeGrid.vue',
+            'app-modules/competition/resources/js/components/admin/board/PlanTab.vue',
+        ],
+        plugins: { konventix: konventixPlugin },
+        rules: { 'konventix/no-raw-table': 'error' },
+    },
+    {
+        files: [
+            'resources/js/**/*.{vue,ts}',
+            'app-modules/*/resources/js/**/*.{vue,ts}',
+        ],
+        ignores: [
+            'resources/js/components/ui/**',
+            'resources/js/components/admin/data-table/**',
+            '**/*.test.ts',
+        ],
+        plugins: { konventix: konventixPlugin },
+        rules: { 'konventix/no-hand-rolled-cell-links': 'error' },
     },
     {
         /*
@@ -137,9 +204,45 @@ export default defineConfigWithVueTs(
                 'error',
                 {
                     allowlist: [
-                        '(', ')', ',', '.', '&', '+', '-', '=', '*', '/', '#', '%', '!', '?', ':',
-                        '[', ']', '{', '}', '<', '>', '·', '•', '‐', '–', '—', '−', '|', '…', '€', '×',
-                        '@', '“', '”', '„', '←', '→', '●', 'mm',
+                        '(',
+                        ')',
+                        ',',
+                        '.',
+                        '&',
+                        '+',
+                        '-',
+                        '=',
+                        '*',
+                        '/',
+                        '#',
+                        '%',
+                        '!',
+                        '?',
+                        ':',
+                        '[',
+                        ']',
+                        '{',
+                        '}',
+                        '<',
+                        '>',
+                        '·',
+                        '•',
+                        '‐',
+                        '–',
+                        '—',
+                        '−',
+                        '|',
+                        '…',
+                        '€',
+                        '×',
+                        '@',
+                        '“',
+                        '”',
+                        '„',
+                        '←',
+                        '→',
+                        '●',
+                        'mm',
                     ],
                     attributes: {
                         '/.+/': [
@@ -180,7 +283,9 @@ export default defineConfigWithVueTs(
         // ui/table: rows divide with one-sided borders, so sides are legal here.
         files: ['resources/js/components/ui/table/**'],
         plugins: { konventix: konventixPlugin },
-        rules: { 'konventix/no-raw-shape-utilities': ['error', BRAND_SHAPE_OPTIONS] },
+        rules: {
+            'konventix/no-raw-shape-utilities': ['error', BRAND_SHAPE_OPTIONS],
+        },
     },
     {
         /*

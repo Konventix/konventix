@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
     BRAND_SHAPE_OPTIONS,
+    findLinkCellRenderers,
     findLinkWrappingButton,
     findRawShapeUtilities,
+    findRawTables,
     findUnthemedFilledControls,
+    findWindowConfirm,
     konventixPlugin,
 } from '../../../contrib/eslint/konventix-plugin.js';
 
@@ -76,10 +79,13 @@ describe('findRawShapeUtilities', () => {
     });
 
     it('registers the rule beside the palette rule', () => {
-        expect(Object.keys(konventixPlugin.rules)).toEqual([
+        expect(Object.keys(konventixPlugin.rules).sort()).toEqual([
+            'no-hand-rolled-cell-links',
             'no-link-wrapping-button',
             'no-palette-colors',
             'no-raw-shape-utilities',
+            'no-raw-table',
+            'no-window-confirm',
         ]);
     });
 });
@@ -260,5 +266,113 @@ describe('findLinkWrappingButton', () => {
                 `<Link :href="x"><Pencil class="size-4" /></Link>`,
             ),
         ).toEqual([]);
+    });
+});
+
+describe('findRawTables', () => {
+    it('flags a table element', () => {
+        expect(
+            findRawTables(
+                '<template><table class="w-full"></table></template>',
+            ),
+        ).toHaveLength(1);
+    });
+
+    it('ignores the word in text and Table components', () => {
+        expect(
+            findRawTables(
+                '<Table sticky-first><TableRow /></Table> a table of contents',
+            ),
+        ).toEqual([]);
+    });
+});
+
+describe('findLinkCellRenderers', () => {
+    it('flags h(Link inside a column cell', () => {
+        expect(
+            findLinkCellRenderers(
+                'cell: ({ row }) => h(Link, { href: x }, () => row.original.name)',
+            ),
+        ).toHaveLength(1);
+    });
+
+    it('accepts col helpers', () => {
+        expect(
+            findLinkCellRenderers(
+                "col.primary('name', { label: 'Name', href: (r) => x })",
+            ),
+        ).toEqual([]);
+    });
+
+    it('does not reach across columns to a later h(Link', () => {
+        expect(
+            findLinkCellRenderers(
+                "{ cell: ({ row }) => row.original.name },\n{ id: 'x', header: () => h(Link, {}) }",
+            ),
+        ).toEqual([]);
+    });
+});
+
+describe('findWindowConfirm', () => {
+    it('flags window.confirm and bare confirm calls', () => {
+        expect(findWindowConfirm('if (!confirm(trans("x"))) {}')).toHaveLength(
+            1,
+        );
+        expect(findWindowConfirm('window.confirm("x")')).toHaveLength(1);
+    });
+
+    it('accepts useConfirm and ask', () => {
+        expect(
+            findWindowConfirm('const ask = useConfirm(); await ask({})'),
+        ).toEqual([]);
+        expect(
+            findWindowConfirm('confirmQueue.settle(true); props.confirm'),
+        ).toEqual([]);
+    });
+
+    it('accepts declarations, methods, members and keys named confirm', () => {
+        expect(findWindowConfirm('function confirm(x) { return x; }')).toEqual(
+            [],
+        );
+        expect(
+            findWindowConfirm('const o = { confirm(x) { emit(x); } };'),
+        ).toEqual([]);
+        expect(
+            findWindowConfirm('async confirm(x: string): Promise<void> {}'),
+        ).toEqual([]);
+        expect(
+            findWindowConfirm('queue.confirm(x); const o = { confirm: 1 };'),
+        ).toEqual([]);
+    });
+
+    it('ignores comments', () => {
+        expect(findWindowConfirm('// confirm(x)\n/* confirm(y) */')).toEqual(
+            [],
+        );
+    });
+});
+
+describe('table guard over the real sources', () => {
+    const sources = import.meta.glob<string>(
+        ['/resources/js/**/*.vue', '/app-modules/*/resources/js/**/*.vue'],
+        { query: '?raw', import: 'default', eager: true },
+    );
+    // The catalogue draws tables; these three are grids, not lists (ADR-0075).
+    const allowed = [
+        '/resources/js/components/ui/table/',
+        '/app-modules/competition/resources/js/components/bracket/BracketTable.vue',
+        '/app-modules/agenda/resources/js/components/ProgrammeGrid.vue',
+        '/app-modules/competition/resources/js/components/admin/board/PlanTab.vue',
+    ];
+
+    it('finds no raw table outside the catalogue and the named grids', () => {
+        const offenders = Object.entries(sources)
+            .filter(
+                ([path]) => !allowed.some((prefix) => path.startsWith(prefix)),
+            )
+            .filter(([, text]) => findRawTables(text).length > 0)
+            .map(([path]) => path);
+
+        expect(offenders).toEqual([]);
     });
 });
