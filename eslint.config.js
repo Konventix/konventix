@@ -177,6 +177,12 @@ export default defineConfigWithVueTs(
         },
     },
     {
+        // ui/table: rows divide with one-sided borders, so sides are legal here.
+        files: ['resources/js/components/ui/table/**'],
+        plugins: { konventix: konventixPlugin },
+        rules: { 'konventix/no-raw-shape-utilities': ['error', BRAND_SHAPE_OPTIONS] },
+    },
+    {
         /*
           ADR-0074, plan slice 5b: every page and component a brand page
           draws takes radius, border and shadow from the element groups.
