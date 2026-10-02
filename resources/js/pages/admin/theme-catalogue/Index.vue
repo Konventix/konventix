@@ -9,6 +9,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -58,12 +59,52 @@ function duplicateTheme(
 function deleteTheme(
     theme: Konventix.Platform.Data.CatalogueThemeRowData,
 ): void {
-    if (!confirm(trans('Delete the theme :name?', { name: theme.name }))) {
-        return;
-    }
-
     router.delete(destroy(theme.id).url, { preserveScroll: true });
 }
+
+type ThemeRow = Konventix.Platform.Data.CatalogueThemeRowData;
+
+// A theme a brand offers or wears by default cannot be deleted (spec §4), so
+// its Delete is left out of the menu rather than shown disabled.
+const columns = [
+    col.primary<ThemeRow>('name', {
+        label: trans('Name'),
+        href: (row) => edit(row.id),
+        sub: (row) =>
+            trans('Offered: :offered · Default: :default', {
+                offered: String(row.offeredBy),
+                default: String(row.defaultFor),
+            }),
+    }),
+    col.actions<ThemeRow>(
+        (row) => [
+            {
+                label: trans('Duplicate'),
+                onSelect: () => duplicateTheme(row),
+            },
+            {
+                label: trans('Export'),
+                onSelect: () => window.location.assign(exportTheme(row.id).url),
+            },
+            ...(row.offeredBy + row.defaultFor > 0
+                ? []
+                : [
+                      {
+                          label: trans('Delete'),
+                          onSelect: () => deleteTheme(row),
+                          destructive: true as const,
+                          confirm: {
+                              title: trans('Delete the theme :name?', {
+                                  name: row.name,
+                              }),
+                              confirmLabel: trans('Delete'),
+                          },
+                      },
+                  ]),
+        ],
+        { label: (row) => trans('More actions for :name', { name: row.name }) },
+    ),
+];
 </script>
 
 <template>
@@ -117,59 +158,14 @@ function deleteTheme(
 
         <InputError :message="deleteError" />
 
-        <p v-if="themes.length === 0" class="text-sm text-text-muted">
-            {{ $t('No themes in the catalogue yet.') }}
-        </p>
-
-        <ul v-else class="grid gap-2">
-            <li
-                v-for="theme in themes"
-                :key="theme.id"
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
-            >
-                <div class="min-w-0">
-                    <Link
-                        :href="edit(theme.id).url"
-                        class="font-medium underline-offset-4 hover:underline"
-                    >
-                        {{ theme.name }}
-                    </Link>
-                    <div class="text-xs text-text-muted">
-                        {{
-                            $t('Offered: :offered · Default: :default', {
-                                offered: String(theme.offeredBy),
-                                default: String(theme.defaultFor),
-                            })
-                        }}
-                    </div>
-                </div>
-                <div class="flex items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        @click="duplicateTheme(theme)"
-                    >
-                        {{ $t('Duplicate') }}
-                    </Button>
-                    <a
-                        :href="exportTheme(theme.id).url"
-                        download
-                        class="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-subtle"
-                    >
-                        {{ $t('Export') }}
-                    </a>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        :disabled="theme.offeredBy + theme.defaultFor > 0"
-                        @click="deleteTheme(theme)"
-                    >
-                        {{ $t('Delete') }}
-                    </Button>
-                </div>
-            </li>
-        </ul>
+        <DataTable
+            :columns="columns"
+            :data="themes"
+            :get-row-id="(row) => row.id"
+            :empty="{
+                message: $t('No themes in the catalogue yet.'),
+                action: { label: $t('New theme'), href: create() },
+            }"
+        />
     </div>
 </template>
