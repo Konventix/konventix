@@ -13,10 +13,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Gallery\Http\Controllers\Admin\GalleryAdminController;
+use Konventix\Gallery\Http\Controllers\Admin\GalleryChoicesController;
 use Konventix\Gallery\Http\Controllers\Admin\GalleryImageAdminController;
 use Konventix\Gallery\Http\Controllers\Admin\GalleryImagePreviewController;
 
 Route::get('/galleries', [GalleryAdminController::class, 'index'])->name('admin.galleries.index');
+Route::get('/galleries/choices', GalleryChoicesController::class)->name('admin.galleries.choices');
 Route::get('/galleries/create', [GalleryAdminController::class, 'create'])->name('admin.galleries.create');
 Route::post('/galleries', [GalleryAdminController::class, 'store'])->name('admin.galleries.store');
 

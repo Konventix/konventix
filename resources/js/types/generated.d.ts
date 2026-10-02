@@ -1943,6 +1943,26 @@ declare namespace Konventix {
                 readonly image: string | null;
                 readonly url: string;
             };
+            namespace Blocks {
+                export type GalleriesBlockData = {
+                    readonly mode: 'pick' | 'latest';
+                    readonly galleryIds: string[];
+                    readonly latest: number;
+                    readonly eventId: string | null;
+                };
+                export type GalleriesBlockResolvedData = {
+                    readonly galleries: Konventix.Gallery.Data.Blocks.GalleryPreviewData[];
+                };
+                export type GalleryPreviewData = {
+                    readonly slug: string;
+                    readonly name: string;
+                    readonly url: string;
+                    readonly eventName: string | null;
+                    readonly coverUrl: string | null;
+                    readonly coverAlt: string;
+                    readonly thumbs: { url: string; alt: string }[];
+                };
+            }
         }
         namespace Enums {
             export type GalleryState = 'draft' | 'published';

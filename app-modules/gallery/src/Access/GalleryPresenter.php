@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Konventix\Gallery\Data\Blocks\GalleryPreviewData;
 use Konventix\Gallery\Data\ExpandedImageData;
 use Konventix\Gallery\Data\GalleryImageData;
 use Konventix\Gallery\Data\GalleryImagePageData;
@@ -44,23 +45,9 @@ final class GalleryPresenter
      */
     public function tiles(Collection $galleries): array
     {
-        $ids = $galleries->pluck('id')->all();
         $events = EventSummary::query()->whereIn('event_id', $galleries->pluck('event_id')->filter()->all())->get()->keyBy('event_id');
-        $covers = GalleryImage::query()
-            ->whereIn('id', $galleries->pluck('cover_image_id')->filter()->all())
-            ->whereIn('gallery_id', $ids)
-            ->where('processing_state', ImageProcessingState::Ready)
-            ->get()
-            ->keyBy('gallery_id');
-        $firsts = GalleryImage::query()
-            ->whereIn('gallery_id', array_values(array_diff($ids, $covers->keys()->all())))
-            ->where('processing_state', ImageProcessingState::Ready)
-            ->orderBy('gallery_id')->orderBy('sort_key')->orderBy('id')
-            ->selectRaw('distinct on (gallery_id) *')
-            ->get()
-            ->keyBy('gallery_id');
-
-        $coverOf = fn (Gallery $gallery): ?GalleryImage => $covers->get($gallery->id) ?? $firsts->get($gallery->id);
+        $covers = $this->coversOf($galleries);
+        $coverOf = fn (Gallery $gallery): ?GalleryImage => $covers[$gallery->id] ?? null;
         $pairs = [];
 
         foreach ($galleries as $gallery) {
@@ -81,6 +68,84 @@ final class GalleryPresenter
                 imageCount: (int) $gallery->getAttribute('ready_count'),
                 coverUrl: $cover === null ? null : $thumbs[$cover->id],
                 coverAlt: $cover === null ? $gallery->name : ($cover->alt_text ?? $cover->caption ?? $gallery->name),
+            );
+        })->all());
+    }
+
+    /**
+     * The cover of each gallery, keyed by gallery id: the chosen cover while it
+     * is ready, else the first ready image; a gallery without one is absent.
+     *
+     * @param  Collection<int, Gallery>  $galleries
+     * @return array<string, GalleryImage>
+     */
+    private function coversOf(Collection $galleries): array
+    {
+        $ids = $galleries->pluck('id')->all();
+        $covers = GalleryImage::query()
+            ->whereIn('id', $galleries->pluck('cover_image_id')->filter()->all())
+            ->whereIn('gallery_id', $ids)
+            ->where('processing_state', ImageProcessingState::Ready)
+            ->get()
+            ->keyBy('gallery_id');
+        $firsts = GalleryImage::query()
+            ->whereIn('gallery_id', array_values(array_diff($ids, $covers->keys()->all())))
+            ->where('processing_state', ImageProcessingState::Ready)
+            ->orderBy('gallery_id')->orderBy('sort_key')->orderBy('id')
+            ->selectRaw('distinct on (gallery_id) *')
+            ->get()
+            ->keyBy('gallery_id');
+
+        return $covers->union($firsts)->all();
+    }
+
+    /**
+     * Cards for a page block: cover plus the first `$thumbs` ready images of
+     * each gallery, all in a fixed number of queries.
+     *
+     * @param  Collection<int, Gallery>  $galleries
+     * @return list<GalleryPreviewData>
+     */
+    public function previews(Collection $galleries, int $thumbs): array
+    {
+        $ids = $galleries->pluck('id')->all();
+        $events = EventSummary::query()->whereIn('event_id', $galleries->pluck('event_id')->filter()->all())->get()->keyBy('event_id');
+        $covers = $this->coversOf($galleries);
+        $firsts = GalleryImage::query()
+            ->fromSub(
+                GalleryImage::query()
+                    ->whereIn('gallery_id', $ids)
+                    ->where('processing_state', ImageProcessingState::Ready)
+                    ->selectRaw('gallery_images.*, row_number() over (partition by gallery_id order by sort_key, id) as rn'),
+                'gallery_images',
+            )
+            ->where('rn', '<=', $thumbs)
+            ->orderBy('gallery_id')->orderBy('sort_key')->orderBy('id')
+            ->get()
+            ->groupBy('gallery_id');
+
+        $pairs = [];
+
+        foreach ($galleries as $gallery) {
+            foreach ([...($firsts->get($gallery->id) ?? []), ...(isset($covers[$gallery->id]) ? [$covers[$gallery->id]] : [])] as $image) {
+                $pairs[] = [$gallery, $image];
+            }
+        }
+
+        $urls = GalleryImageUrls::forPairs($pairs, 'thumb');
+        $altOf = static fn (Gallery $gallery, GalleryImage $image): string => $image->alt_text ?? $image->caption ?? $gallery->name;
+
+        return array_values($galleries->values()->map(function (Gallery $gallery) use ($events, $covers, $firsts, $urls, $altOf): GalleryPreviewData {
+            $cover = $covers[$gallery->id] ?? null;
+
+            return new GalleryPreviewData(
+                slug: $gallery->slug,
+                name: $gallery->name,
+                url: url("/gallery/{$gallery->slug}"),
+                eventName: $gallery->event_id === null ? null : $events->get($gallery->event_id)?->name,
+                coverUrl: $cover === null ? null : $urls[$cover->id],
+                coverAlt: $cover === null ? $gallery->name : $altOf($gallery, $cover),
+                thumbs: array_values(($firsts->get($gallery->id) ?? collect())->map(fn (GalleryImage $image): array => ['url' => $urls[$image->id], 'alt' => $altOf($gallery, $image)])->all()),
             );
         })->all());
     }

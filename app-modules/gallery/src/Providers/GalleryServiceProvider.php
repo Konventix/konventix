@@ -9,12 +9,14 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Gallery\Access\GalleryAccess;
+use Konventix\Gallery\Blocks\GalleriesBlock;
 use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Events\GalleryImageProcessed;
 use Konventix\Gallery\Interactions\GalleryImageSubjectType;
 use Konventix\Gallery\Listeners\Metrics\RecordGalleryMetrics;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
 use Konventix\Gallery\Metrics\GalleryMetrics;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -85,6 +87,14 @@ class GalleryServiceProvider extends ModuleServiceProvider
     protected function registerSubjectTypes(): void
     {
         $this->app->make(SubjectTypeRegistry::class)->register(new GalleryImageSubjectType);
+    }
+
+    /**
+     * The "Galleries" page block (#412).
+     */
+    protected function registerBlockTypes(): void
+    {
+        $this->app->make(BlockRegistry::class)->register(new GalleriesBlock);
     }
 
     /**
