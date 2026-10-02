@@ -62,3 +62,21 @@ it('purges everything on a subject and nothing elsewhere', function (): void {
         ->and(DB::table('interaction_reactions')->count())->toBe(0)
         ->and(DB::table('interaction_subject_counters')->where('subject_id', $gone->id)->exists())->toBeFalse();
 });
+
+it('nulls an erased moderator in the moderation columns of other people\'s rows', function (): void {
+    $this->withBrand();
+    $subject = interactionsSubject((string) Str::ulid());
+    $author = User::factory()->create();
+    $reporter = User::factory()->create();
+    $moderator = User::factory()->create();
+    $comment = app(PostComment::class)->handle($subject, $author, 'Moderated');
+    app(Report::class)->onSubject($subject, $reporter, ReportReason::Spam, null);
+    DB::table('interaction_comments')->where('id', $comment->id)->update(['moderated_by_user_id' => $moderator->getKey()]);
+    DB::table('interaction_reports')->update(['state' => 'dismissed', 'resolution' => 'none', 'resolved_by_user_id' => $moderator->getKey(), 'resolved_at' => now()]);
+
+    (new HubAccessGdprHandler)->delete(SubjectRef::forUser((string) $moderator->getKey()), DeletionMode::Anonymize);
+
+    expect($comment->refresh()->moderated_by_user_id)->toBeNull()
+        ->and($comment->author_user_id)->toBe($author->getKey())
+        ->and(DB::table('interaction_reports')->sole())->resolved_by_user_id->toBeNull()->reporter_user_id->toBe($reporter->getKey())->state->toBe('dismissed');
+});

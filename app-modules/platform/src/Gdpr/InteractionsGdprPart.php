@@ -47,6 +47,10 @@ final class InteractionsGdprPart
     {
         DB::transaction(function () use ($userId): void {
             DB::table('interaction_comments')->where('author_user_id', $userId)->update(['author_user_id' => null, 'updated_at' => now()]);
+            // A moderation decision on somebody else's row stays a fact; the
+            // erased moderator's ULID in it does not.
+            DB::table('interaction_comments')->where('moderated_by_user_id', $userId)->update(['moderated_by_user_id' => null]);
+            DB::table('interaction_reports')->where('resolved_by_user_id', $userId)->update(['resolved_by_user_id' => null]);
 
             $touched = DB::table('interaction_reactions')
                 ->where('user_id', $userId)
