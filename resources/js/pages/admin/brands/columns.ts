@@ -34,12 +34,18 @@ export function brandColumns() {
             muted: true,
             text: (row) => row.hosts.join(', ') || '—',
         }),
-        col.actions<BrandRow>((row) => [
+        col.actions<BrandRow>(
+            (row) => [
+                {
+                    label: trans('Theme'),
+                    href: editBrandTheme(row.id),
+                    inline: true,
+                },
+            ],
             {
-                label: trans('Theme'),
-                href: editBrandTheme(row.id),
-                inline: true,
+                label: (row) =>
+                    trans('More actions for :name', { name: row.name }),
             },
-        ]),
+        ),
     ];
 }

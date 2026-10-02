@@ -214,42 +214,48 @@ const columns: ColumnDef<CommentRow>[] = [
         sortable: true,
         sortKey: 'created_at',
     }),
-    col.actions<CommentRow>((comment) => [
-        ...(comment.state !== 'approved'
-            ? [
-                  {
-                      label: trans('Approve'),
-                      inline: true,
-                      onSelect: () => moderate(comment, 'approved'),
-                  },
-              ]
-            : []),
-        ...(comment.state === 'pending'
-            ? [
-                  {
-                      label: trans('Reject'),
-                      inline: true,
-                      onSelect: () => moderate(comment, 'rejected'),
-                  },
-              ]
-            : []),
-        ...(comment.state !== 'hidden' && comment.state !== 'pending'
-            ? [
-                  {
-                      label: trans('Hide'),
-                      destructive: true as const,
-                      confirm: {
-                          title: trans('Hide this comment?'),
-                          body: trans(
-                              'Readers no longer see it. You can approve it again later.',
-                          ),
-                          confirmLabel: trans('Hide'),
+    col.actions<CommentRow>(
+        (comment) => [
+            ...(comment.state !== 'approved'
+                ? [
+                      {
+                          label: trans('Approve'),
+                          inline: true,
+                          onSelect: () => moderate(comment, 'approved'),
                       },
-                      onSelect: () => moderate(comment, 'hidden'),
-                  },
-              ]
-            : []),
-    ]),
+                  ]
+                : []),
+            ...(comment.state === 'pending'
+                ? [
+                      {
+                          label: trans('Reject'),
+                          inline: true,
+                          onSelect: () => moderate(comment, 'rejected'),
+                      },
+                  ]
+                : []),
+            ...(comment.state !== 'hidden' && comment.state !== 'pending'
+                ? [
+                      {
+                          label: trans('Hide'),
+                          destructive: true as const,
+                          confirm: {
+                              title: trans('Hide this comment?'),
+                              body: trans(
+                                  'Readers no longer see it. You can approve it again later.',
+                              ),
+                              confirmLabel: trans('Hide'),
+                          },
+                          onSelect: () => moderate(comment, 'hidden'),
+                      },
+                  ]
+                : []),
+        ],
+        {
+            label: (comment) =>
+                trans('More actions for :name', { name: comment.authorName }),
+        },
+    ),
 ];
 </script>
 

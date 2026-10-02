@@ -166,32 +166,38 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     // Only the reversals view renders it: on the ordinary list every cell
     // would be empty, and the status column already names a reversed order.
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
-    col.actions<OrderListRow>((row) => [
-        ...(row.invoice?.documentReady === true
-            ? [
-                  {
-                      label: 'PDF',
-                      icon: Download,
-                      inline: true,
-                      // A file download, not an Inertia visit.
-                      onSelect: () => {
-                          window.location.href = invoiceDocument(
-                              row.invoice?.id ?? '',
-                          ).url;
+    col.actions<OrderListRow>(
+        (row) => [
+            ...(row.invoice?.documentReady === true
+                ? [
+                      {
+                          label: 'PDF',
+                          icon: Download,
+                          inline: true,
+                          // A file download, not an Inertia visit.
+                          onSelect: () => {
+                              window.location.href = invoiceDocument(
+                                  row.invoice?.id ?? '',
+                              ).url;
+                          },
                       },
-                  },
-              ]
-            : []),
-        ...(row.legacySource === null && canBookPayment(row.status)
-            ? [
-                  {
-                      label: trans('Book payment'),
-                      inline: true,
-                      onSelect: () => (bookingOrder.value = row),
-                  },
-              ]
-            : []),
-    ]),
+                  ]
+                : []),
+            ...(row.legacySource === null && canBookPayment(row.status)
+                ? [
+                      {
+                          label: trans('Book payment'),
+                          inline: true,
+                          onSelect: () => (bookingOrder.value = row),
+                      },
+                  ]
+                : []),
+        ],
+        {
+            label: (row) =>
+                trans('More actions for :name', { name: row.number }),
+        },
+    ),
 ]);
 </script>
 

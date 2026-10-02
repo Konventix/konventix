@@ -32,7 +32,13 @@ export type RowAction =
           /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
           inline?: boolean;
           destructive: true;
-          confirm: { title: string; body?: string; confirmLabel: string };
+          confirm: {
+              title: string;
+              body?: string;
+              confirmLabel: string;
+              /** Replaces "Cancel" when that is ambiguous ("Keep it running"). */
+              cancelLabel?: string;
+          };
       };
 
 const MAX_VISIBLE = 2;

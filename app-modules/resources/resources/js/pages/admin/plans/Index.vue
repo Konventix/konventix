@@ -151,25 +151,31 @@ const columns: ColumnDef<PlanRow>[] = [
                       formatDateTime(plan.publishedAt),
                   ),
     }),
-    col.actions<PlanRow>((plan) => [
-        {
-            label:
-                plan.publishedAt === null
-                    ? trans('Publish')
-                    : trans('Unpublish'),
-            inline: true,
-            onSelect: () => togglePublish(plan),
-        },
-        {
-            label: trans('Export'),
-            inline: true,
-            // A file download, not an Inertia visit: an XHR would show the
-            // JSON in the error modal.
-            onSelect: () => {
-                window.location.href = downloadPlan(plan.id).url;
+    col.actions<PlanRow>(
+        (plan) => [
+            {
+                label:
+                    plan.publishedAt === null
+                        ? trans('Publish')
+                        : trans('Unpublish'),
+                inline: true,
+                onSelect: () => togglePublish(plan),
             },
+            {
+                label: trans('Export'),
+                inline: true,
+                // A file download, not an Inertia visit: an XHR would show the
+                // JSON in the error modal.
+                onSelect: () => {
+                    window.location.href = downloadPlan(plan.id).url;
+                },
+            },
+        ],
+        {
+            label: (plan) =>
+                trans('More actions for :name', { name: plan.name }),
         },
-    ]),
+    ),
 ];
 </script>
 

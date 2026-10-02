@@ -10,7 +10,6 @@ import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useConfirm } from '@/composables/useConfirm';
 import type {
     DataTableFilterDef,
     DataTableFilters,
@@ -126,13 +125,6 @@ const statusVariants: Record<string, BadgeVariants['variant']> = {
 };
 
 /**
- * "Finish" is the one forward move nothing comes back from (`Finished` is
- * terminal), so it asks first, like the competition's own screen does
- * (final review, part 3, I2).
- */
-const askConfirm = useConfirm();
-
-/**
  * A refused move — most often "Start" with no draw, an incomplete roster
  * left, or an undrawn first stage — comes back on `status`, and is shown
  * above the list with the competition it was about (final review, part 3,
@@ -140,26 +132,11 @@ const askConfirm = useConfirm();
  */
 const moveError = ref<string | undefined>(undefined);
 
-async function move(row: CompetitionRow): Promise<void> {
+function move(row: CompetitionRow): void {
     const status = row.nextStatus;
 
     if (status === null) {
         return;
-    }
-
-    if (status === 'finished') {
-        const confirmed = await askConfirm({
-            title: trans('Finish :name?', { name: row.name }),
-            body: trans(
-                'The standings become final and nothing moves from here. Open matches stay unplayed.',
-            ),
-            confirmLabel: row.nextLabel ?? trans('Finish'),
-            cancelLabel: trans('Keep it running'),
-        });
-
-        if (!confirmed) {
-            return;
-        }
     }
 
     moveError.value = undefined;
@@ -215,18 +192,51 @@ const columns: ColumnDef<CompetitionRow>[] = [
     }),
     // The lifecycle's forward arrow is the row's one inline action; it is
     // left out where the competition has no next step.
-    col.actions<CompetitionRow>((row) =>
-        row.nextStatus === null
-            ? []
-            : [
-                  {
-                      label: row.nextLabel ?? '',
-                      inline: true,
-                      onSelect: () => {
-                          void move(row);
-                      },
-                  },
-              ],
+    // The lifecycle's forward arrow is the row's one inline action; it is
+    // left out where the competition has no next step. "Finish" is the one
+    // move nothing comes back from (`Finished` is terminal), so it is a
+    // destructive action: in the menu, behind a confirmation.
+    col.actions<CompetitionRow>(
+        (row) => {
+            if (row.nextStatus === null) {
+                return [];
+            }
+
+            const label = row.nextLabel ?? '';
+
+            if (row.nextStatus === 'finished') {
+                return [
+                    {
+                        label: label || trans('Finish'),
+                        destructive: true as const,
+                        confirm: {
+                            title: trans('Finish :name?', { name: row.name }),
+                            body: trans(
+                                'The standings become final and nothing moves from here. Open matches stay unplayed.',
+                            ),
+                            confirmLabel: label || trans('Finish'),
+                            cancelLabel: trans('Keep it running'),
+                        },
+                        onSelect: () => {
+                            void move(row);
+                        },
+                    },
+                ];
+            }
+
+            return [
+                {
+                    label,
+                    inline: true,
+                    onSelect: () => {
+                        void move(row);
+                    },
+                },
+            ];
+        },
+        {
+            label: (row) => trans('More actions for :name', { name: row.name }),
+        },
     ),
 ];
 </script>

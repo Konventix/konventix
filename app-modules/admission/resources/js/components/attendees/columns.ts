@@ -137,34 +137,43 @@ export function attendeeColumns(handlers: {
         // Check in, Check out, Show ticket (design §4.3, D-ATT-03): the two
         // writes open their dialogs and only appear when the row allows them
         // (the server decides regardless).
-        col.actions<AttendeeListRow>((row) => [
-            ...(row.canCheckIn
-                ? [
-                      {
-                          label: trans('Check in'),
-                          inline: true,
-                          onSelect: () => handlers.onCheckIn(row),
-                      },
-                  ]
-                : []),
-            ...(row.canCheckOut
-                ? [
-                      {
-                          label: trans('Check out'),
-                          inline: true,
-                          onSelect: () => handlers.onCheckOut(row),
-                      },
-                  ]
-                : []),
-            { label: trans('Show ticket'), href: showTicket(row.admissionId) },
-            ...(row.buyerUserId !== null
-                ? [
-                      {
-                          label: trans('Open buyer'),
-                          href: editUser(row.buyerUserId),
-                      },
-                  ]
-                : []),
-        ]),
+        col.actions<AttendeeListRow>(
+            (row) => [
+                ...(row.canCheckIn
+                    ? [
+                          {
+                              label: trans('Check in'),
+                              inline: true,
+                              onSelect: () => handlers.onCheckIn(row),
+                          },
+                      ]
+                    : []),
+                ...(row.canCheckOut
+                    ? [
+                          {
+                              label: trans('Check out'),
+                              inline: true,
+                              onSelect: () => handlers.onCheckOut(row),
+                          },
+                      ]
+                    : []),
+                {
+                    label: trans('Show ticket'),
+                    href: showTicket(row.admissionId),
+                },
+                ...(row.buyerUserId !== null
+                    ? [
+                          {
+                              label: trans('Open buyer'),
+                              href: editUser(row.buyerUserId),
+                          },
+                      ]
+                    : []),
+            ],
+            {
+                label: (row) =>
+                    trans('More actions for :name', { name: row.name }),
+            },
+        ),
     ];
 }

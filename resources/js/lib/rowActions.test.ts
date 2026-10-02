@@ -74,6 +74,30 @@ describe('runRowAction', () => {
         );
     });
 
+    it('forwards the confirmation cancel label to ask()', async () => {
+        const del = {
+            label: 'Finish',
+            onSelect: vi.fn(),
+            destructive: true,
+            confirm: {
+                title: 't',
+                confirmLabel: 'Finish',
+                cancelLabel: 'Keep it running',
+            },
+        } as RowAction;
+        const ask = vi.fn(async () => true);
+        await runRowAction(del, ask);
+        expect(ask).toHaveBeenCalledWith(
+            {
+                title: 't',
+                confirmLabel: 'Finish',
+                cancelLabel: 'Keep it running',
+                destructive: true,
+            },
+            undefined,
+        );
+    });
+
     it('runs a plain action without asking', async () => {
         const ask = vi.fn();
         const action = a('Duplicate');

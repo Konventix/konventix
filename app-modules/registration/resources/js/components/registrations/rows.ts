@@ -94,16 +94,21 @@ export function registrationColumns(options: {
             sortable: true,
             sortKey: 'submitted_at',
         }),
-        col.actions<RegistrationRow>((row) =>
-            options.canReduce && row.reducible
-                ? [
-                      {
-                          label: trans('Reduce'),
-                          onSelect: () => options.onReduce(row),
-                          inline: true,
-                      },
-                  ]
-                : [],
+        col.actions<RegistrationRow>(
+            (row) =>
+                options.canReduce && row.reducible
+                    ? [
+                          {
+                              label: trans('Reduce'),
+                              onSelect: () => options.onReduce(row),
+                              inline: true,
+                          },
+                      ]
+                    : [],
+            {
+                label: (row) =>
+                    trans('More actions for :name', { name: row.registrant }),
+            },
         ),
     ];
 }
