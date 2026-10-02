@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import { Head, useForm } from '@inertiajs/vue3';
+import { Plus } from '@lucide/vue';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h, ref } from 'vue';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -118,63 +118,22 @@ function submit(): void {
     });
 }
 
-const columns = computed<ColumnDef<VenueRow>[]>(() => [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editVenue(row.original.id).url,
-                    class: 'font-medium hover:underline',
-                },
-                () => row.getValue<string>('name'),
-            ),
-    },
-    {
-        id: 'address',
-        header: trans('Address'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                `${row.original.addressLine1}, ${row.original.postalCode} ${row.original.city}`,
-            ),
-    },
-    {
-        accessorKey: 'city',
-        header: trans('City'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.getValue<string>('city'),
-            ),
-    },
-    {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        // A real <Link>, not a click handler: the edit page must be
-        // reachable by keyboard (.ai/rules/js.md, WCAG 2.1.1), and an
-        // icon-only control needs an accessible name.
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editVenue(row.original.id).url,
-                    'aria-label': trans('Edit :name', {
-                        name: row.original.name,
-                    }),
-                    class: 'inline-flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text',
-                },
-                () => h(Pencil, { class: 'size-4' }),
-            ),
-    },
+const columns = computed(() => [
+    col.primary<VenueRow>('name', {
+        label: trans('Name'),
+        href: (row) => editVenue(row.id),
+        sortable: true,
+    }),
+    col.text<VenueRow>('addressLine1', {
+        label: trans('Address'),
+        muted: true,
+        text: (row) => `${row.addressLine1}, ${row.postalCode} ${row.city}`,
+    }),
+    col.text<VenueRow>('city', {
+        label: trans('City'),
+        muted: true,
+        sortable: true,
+    }),
 ]);
 </script>
 
@@ -209,7 +168,8 @@ const columns = computed<ColumnDef<VenueRow>[]>(() => [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('venues')"
-            :empty-message="$t('No venues yet.')"
+            :empty="{ message: $t('No venues yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

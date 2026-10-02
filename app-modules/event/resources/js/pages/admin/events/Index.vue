@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -112,69 +113,41 @@ const pagination = computed(() => ({
     to: props.events.to,
 }));
 
-const stateClasses: Record<string, string> = {
-    draft: 'bg-subtle text-text-muted',
-    announced: 'bg-accent/15 text-accent',
-    published: 'bg-success/15 text-success',
-    running: 'bg-success/15 text-success',
-    concluded: 'bg-subtle text-text-muted',
-    archived: 'bg-subtle text-text-muted',
-    cancelled: 'bg-danger/15 text-danger',
+const stateVariants: Record<string, BadgeVariants['variant']> = {
+    draft: 'outline',
+    announced: 'secondary',
+    published: 'secondary',
+    running: 'secondary',
+    concluded: 'outline',
+    archived: 'outline',
+    cancelled: 'destructive',
 };
 
-const columns = computed<ColumnDef<EventRow>[]>(() => [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: showEvent(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.getValue<string>('name'),
-            ),
-    },
-    {
-        accessorKey: 'slug',
-        header: trans('Slug'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.getValue<string>('slug'),
-            ),
-    },
-    {
-        accessorKey: 'state',
-        header: trans('State'),
-        enableSorting: true,
-        cell: ({ row }) => {
-            const state = row.getValue<string>('state');
-
-            return h(
-                'span',
-                {
-                    class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${stateClasses[state] ?? 'bg-subtle text-text-muted'}`,
-                },
-                eventStateLabel(state),
-            );
-        },
-    },
-    {
-        accessorKey: 'starts_at',
-        accessorFn: (row) => row.startsAt,
-        header: trans('Starts'),
-        enableSorting: true,
-        cell: ({ row }) =>
+const columns = computed(() => [
+    col.primary<EventRow>('name', {
+        label: trans('Name'),
+        href: (row) => showEvent(row.id),
+        sortable: true,
+        sub: (row) => row.slug,
+    }),
+    col.badge<EventRow>('state', {
+        label: trans('State'),
+        sortable: true,
+        variant: (row) => stateVariants[row.state] ?? 'outline',
+        text: (row) => eventStateLabel(row.state),
+    }),
+    // ADR-0027: the organizer's wall clock plus a zone label, printed as
+    // promised, never converted to the reader's zone.
+    col.custom<EventRow>('startsAt', {
+        label: trans('Starts'),
+        sortable: true,
+        sortKey: 'starts_at',
+        cell: (row) =>
             h('span', { class: 'text-text-muted' }, [
-                `${row.original.startsAt} `,
-                h('span', { class: 'text-xs' }, `(${row.original.timezone})`),
+                `${row.startsAt} `,
+                h('span', { class: 'text-xs' }, `(${row.timezone})`),
             ]),
-    },
+    }),
 ]);
 
 const open = ref(false);
@@ -323,7 +296,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('events')"
-            :empty-message="$t('No events yet.')"
+            :empty="{ message: $t('No events yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
