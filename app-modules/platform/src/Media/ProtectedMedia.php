@@ -21,6 +21,19 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * moves an item to a fresh segment so keys handed out while it was public
  * stop answering. Consumers hold the ULID only, like every library item.
  *
+ * The original and its variants sit in two different random segments: a
+ * variant key (which a public gallery hands out, as a bucket URL on a
+ * `public_direct` disk) says nothing about where the original is, and the
+ * original — the camera file with its EXIF and GPS — is never served by the
+ * library either (`MediaFileController`, `MediaLibrary`). Only an
+ * authorised console download reaches it. Items written before this split
+ * shared one segment; `renderVariants()` and `rekey()` separate them, and
+ * no deployment held gallery media before the split (0.19.0).
+ *
+ * No client file name is stored or sent: the row carries a neutral
+ * `image.{ext}`, and a module that keeps a sanitised name of its own passes
+ * it to `respond()` for an authorised download.
+ *
  * Resolved per request (it carries the scoped `DiskResolver`).
  */
 final class ProtectedMedia
@@ -50,7 +63,7 @@ final class ProtectedMedia
         $item = new MediaItem([
             'disk' => $disk,
             'path' => $path,
-            'original_filename' => $file->getClientOriginalName(),
+            'original_filename' => 'image.'.$extension,
             'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
             'size_bytes' => (int) $file->getSize(),
             'alt_text' => null,
@@ -87,14 +100,25 @@ final class ProtectedMedia
             return false;
         }
 
+        // Re-rendering keeps the variants' own segment; a first render, or an
+        // item whose variants still share the original's segment, gets a new one.
+        $previous = array_values($item->variants);
+        $current = $previous === [] ? null : self::segmentOf($previous[0]);
+        $segment = $current !== null && $current !== self::segmentOf($item->path) ? $current : self::freshSegment();
         $variants = [];
 
         foreach ($rendered as $name => $bytes) {
-            $variants[$name] = self::variantKey($item->path, $name);
+            $variants[$name] = self::variantKey($item->path, $segment, $name);
             $disk->put($variants[$name], $bytes);
         }
 
         $item->forceFill(['variants' => $variants, 'variants_generated_at' => now()])->save();
+
+        $stale = array_values(array_diff($previous, $variants));
+
+        if ($stale !== []) {
+            $disk->delete($stale);
+        }
 
         return true;
     }
@@ -116,9 +140,10 @@ final class ProtectedMedia
     }
 
     /**
-     * Copy everything to a fresh segment, point the row there, then delete
-     * the old keys — a crash in between leaves the item readable at its new
-     * keys and a stray old copy, never a row pointing at nothing.
+     * Copy the original and the variants to two fresh segments, point the row
+     * there, then delete the old keys — a crash in between leaves the item
+     * readable at its new keys and a stray old copy, never a row pointing at
+     * nothing.
      */
     public function rekey(string $mediaId): void
     {
@@ -129,19 +154,20 @@ final class ProtectedMedia
         }
 
         $disk = $this->disks->filesystem($item->disk);
-        $segment = Str::lower(Str::random(40));
-        $move = static fn (string $key): string => (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
-        $old = [$item->path, ...array_values($item->variants)];
-        $variants = array_map($move, $item->variants);
+        $originalSegment = self::freshSegment();
+        $variantSegment = self::freshSegment();
+        $path = self::inSegment($item->path, $originalSegment);
+        $variants = array_map(static fn (string $key): string => self::inSegment($key, $variantSegment), $item->variants);
+        $moves = [$item->path => $path, ...array_combine(array_values($item->variants), array_values($variants))];
 
-        foreach ($old as $key) {
-            if ($disk->exists($key)) {
-                $disk->copy($key, $move($key));
+        foreach ($moves as $from => $to) {
+            if ($disk->exists($from)) {
+                $disk->copy($from, $to);
             }
         }
 
-        $item->forceFill(['path' => $move($item->path), 'variants' => $variants])->save();
-        $disk->delete($old);
+        $item->forceFill(['path' => $path, 'variants' => $variants])->save();
+        $disk->delete(array_keys($moves));
     }
 
     public function publicUrl(string $mediaId, string $variant): ?string
@@ -180,7 +206,9 @@ final class ProtectedMedia
             $downloadName .= '.'.pathinfo($item->path, PATHINFO_EXTENSION);
         }
 
-        return $disk->response($path, $downloadName ?? $item->original_filename, [
+        // Inline delivery names nothing of the uploader's: a neutral name
+        // with the served file's extension.
+        return $disk->response($path, $downloadName ?? 'image.'.pathinfo($path, PATHINFO_EXTENSION), [
             'Content-Type' => $variant === null ? $item->mime_type : 'image/webp',
             'Cache-Control' => $cacheControl,
             'X-Content-Type-Options' => 'nosniff',
@@ -203,8 +231,27 @@ final class ProtectedMedia
         });
     }
 
-    private static function variantKey(string $path, string $variant): string
+    /**
+     * `{brand}/protected/{segment}/{ulid}.{variant}.webp` — the original's
+     * name in the variants' own segment.
+     */
+    private static function variantKey(string $path, string $segment, string $variant): string
     {
-        return preg_replace('/(\.[^.\/]+)?$/', '', $path, 1).'.'.$variant.'.webp';
+        return self::inSegment((string) preg_replace('/(\.[^.\/]+)?$/', '', $path, 1), $segment).'.'.$variant.'.webp';
+    }
+
+    private static function inSegment(string $key, string $segment): string
+    {
+        return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+    }
+
+    private static function segmentOf(string $key): ?string
+    {
+        return preg_match('#/protected/([^/]+)/#', $key, $match) === 1 ? $match[1] : null;
+    }
+
+    private static function freshSegment(): string
+    {
+        return Str::lower(Str::random(40));
     }
 }

@@ -289,12 +289,14 @@ class MediaLibrary
 
     /**
      * The stored path behind an item's variant, or the original when no
-     * variant is asked for. Null means the item has no such variant.
+     * variant is asked for. Null means the item has no such variant — or it
+     * is gallery media, whose original (EXIF and GPS included) is never
+     * linked (ADR-0077, D-GAL-05).
      */
     private function pathFor(MediaItem $item, ?string $variant): ?string
     {
         if ($variant === null) {
-            return $item->path;
+            return $item->access === MediaAccess::Library ? $item->path : null;
         }
 
         return $item->variants[$variant] ?? null;

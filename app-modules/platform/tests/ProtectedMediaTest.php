@@ -155,13 +155,95 @@ it('never serves or links protected media through the library, and keeps it out 
         ->and(MediaItem::withoutBrandScope()->findOrFail($id)->path)->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.jpg$#');
 });
 
-it('serves public gallery media by the library with a short cache and hides it from the picker', function (): void {
+it('serves public gallery variants by the library with a short cache and hides the item from the picker', function (): void {
     $brand = $this->withBrand();
     $id = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    app(ProtectedMedia::class)->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
 
-    $this->get("/media/{$id}")->assertOk()->assertHeader('Cache-Control', 'max-age=300, public');
+    $this->get("/media/{$id}/thumb")->assertOk()->assertHeader('Cache-Control', 'max-age=300, public');
 
     expect(collect(app(MediaLibrary::class)->pickableImages((string) $brand->getKey()))->pluck('id')->all())->not->toContain($id);
+});
+
+it('never serves or links a public gallery item\'s original, which carries GPS', function (): void {
+    $brand = $this->withBrand();
+    $id = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    app(ProtectedMedia::class)->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+    $library = app(MediaLibrary::class);
+
+    // Stripping `/thumb` off a handed-out URL gets nothing.
+    $this->get("/media/{$id}/thumb")->assertOk();
+    $this->get("/media/{$id}")->assertNotFound();
+
+    expect($library->urlFor($id))->toBeNull()
+        ->and($library->referenceFor($id))->toBeNull()
+        ->and($library->urlsFor([$id]))->toBe([$id => null])
+        ->and($library->urlsFor([$id], null, MediaAccess::Public))->toBe([$id => null])
+        ->and($library->urlFor($id, 'thumb'))->toBeString();
+});
+
+it('keeps the original under a segment no variant key shares, so it cannot be derived from a handed-out key', function (): void {
+    $brand = $this->withBrand();
+    $id = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    $media = app(ProtectedMedia::class);
+    $media->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360), new VariantSpec('large', VariantFit::LongEdge, 2048)]);
+    $segment = static fn (string $key): string => explode('/', $key)[2];
+
+    $item = MediaItem::withoutBrandScope()->findOrFail($id);
+    $originalDir = dirname($item->path);
+
+    expect($item->path)->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.jpg$#')
+        ->and($item->variants['thumb'])->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.thumb\.webp$#')
+        ->and($segment($item->variants['thumb']))->toBe($segment($item->variants['large']))
+        ->and($segment($item->variants['thumb']))->not->toBe($segment($item->path))
+        // Nothing of the original sits next to a variant: every guess in a variant's folder misses.
+        ->and(collect(Storage::disk('media')->files(dirname($item->variants['thumb'])))->filter(fn (string $file): bool => ! str_ends_with($file, '.webp'))->all())->toBe([])
+        ->and(Storage::disk('media')->files($originalDir))->toBe([$item->path])
+        ->and(app(MediaLibrary::class)->urlFor($id, 'thumb'))->not->toContain($segment($item->path));
+
+    // Re-rendering keeps the variants' segment; a rekey moves both, still apart.
+    $media->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360), new VariantSpec('large', VariantFit::LongEdge, 2048)]);
+    expect(MediaItem::withoutBrandScope()->findOrFail($id)->variants)->toBe($item->variants);
+
+    $media->rekey($id);
+    $moved = MediaItem::withoutBrandScope()->findOrFail($id);
+
+    expect($segment($moved->path))->not->toBe($segment($item->path))
+        ->and($segment($moved->variants['thumb']))->not->toBe($segment($item->variants['thumb']))
+        ->and($segment($moved->variants['thumb']))->not->toBe($segment($moved->path))
+        ->and(Storage::disk('media')->exists($moved->path))->toBeTrue()
+        ->and(Storage::disk('media')->exists($moved->variants['large']))->toBeTrue()
+        ->and(Storage::disk('media')->exists($item->path))->toBeFalse();
+});
+
+it('separates an item written with its variants in the original\'s segment', function (): void {
+    $brand = $this->withBrand();
+    $id = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    $media = app(ProtectedMedia::class);
+    $media->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+    $item = MediaItem::withoutBrandScope()->findOrFail($id);
+    // The pre-split layout: the thumb next to the original.
+    $legacy = preg_replace('/\.jpg$/', '.thumb.webp', $item->path);
+    Storage::disk('media')->move($item->variants['thumb'], $legacy);
+    $item->forceFill(['variants' => ['thumb' => $legacy]])->save();
+
+    $media->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+    $rendered = MediaItem::withoutBrandScope()->findOrFail($id);
+
+    expect(dirname($rendered->variants['thumb']))->not->toBe(dirname($rendered->path))
+        ->and(Storage::disk('media')->exists($legacy))->toBeFalse();
+});
+
+it('names no uploader file name on the media row or in the response', function (): void {
+    $brand = $this->withBrand();
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    file_put_contents($path, platformJpegWithExif(100, 100));
+    $id = app(ProtectedMedia::class)->store((string) $brand->getKey(), new UploadedFile($path, "IMG_1_Erika-Mustermann\r\n.jpg", 'image/jpeg', null, true), MediaAccess::Public, null);
+    app(ProtectedMedia::class)->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+
+    expect(MediaItem::withoutBrandScope()->findOrFail($id)->original_filename)->toBe('image.jpg')
+        ->and($this->get("/media/{$id}/thumb")->assertOk()->headers->get('Content-Disposition'))->not->toContain('Mustermann')
+        ->and(app(ProtectedMedia::class)->respond($id, 'thumb', 'private, max-age=300')->headers->get('Content-Disposition'))->toContain('image.webp');
 });
 
 it('moves an item to new keys so the old ones stop answering', function (): void {

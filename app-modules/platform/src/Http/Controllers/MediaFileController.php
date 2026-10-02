@@ -43,6 +43,11 @@ class MediaFileController
 
         abort_if($item === null || $item->access === MediaAccess::Protected, 404);
 
+        // A public gallery's original is the camera file, EXIF and GPS
+        // included (ADR-0077, D-GAL-05): only its stripped variants are ever
+        // served here. Library media keeps serving its original.
+        abort_if($variant === null && $item->access !== MediaAccess::Library, 404);
+
         $path = $variant === null
             ? $item->path
             : ($item->variants[$variant] ?? null);
@@ -75,7 +80,10 @@ class MediaFileController
         // a re-upload arrives under a new ULID rather than a stale cache.
         // A public gallery can turn restricted (ADR-0077); its URL must stop
         // being served from shared caches within minutes, not a year.
-        return $disk->response($path, $item->original_filename, [
+        // Gallery media names nothing of the uploader's (`ProtectedMedia`).
+        $name = $item->access === MediaAccess::Library ? $item->original_filename : 'image.'.pathinfo($path, PATHINFO_EXTENSION);
+
+        return $disk->response($path, $name, [
             'Content-Type' => $item->mime_type,
             'Cache-Control' => $item->access === MediaAccess::Public ? 'public, max-age=300' : 'public, max-age=31536000, immutable',
         ], 'inline');

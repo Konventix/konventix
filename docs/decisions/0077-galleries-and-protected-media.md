@@ -60,8 +60,15 @@ restriction, and no bytes for a viewer who may not see the gallery.
    private, max-age=300`, never a direct bucket URL. Organisers preview
    variants and fetch the original (`private, no-store`) from the console
    route `admin/galleries/images/{image}/{variant}`, gated by permission and
-   the operator's brands. A published public gallery's images are `public`
-   and use the library's cacheable URLs.
+   the operator's brands; the original needs `gallery.manage-galleries`
+   (moderators judge the `large` variant). A published public gallery's
+   images are `public` and use the library's cacheable URLs — for their
+   variants only: `/media/{id}` without a variant, `urlFor()` and
+   `urlsFor()` refuse the original of every item that is not `library`. The
+   original and its variants live in two different random segments, so a
+   handed-out variant key (a bucket URL on a `public_direct` disk) does not
+   lead to the original. Neither the media row nor a response carries the
+   uploader's file name; the console download uses Gallery's sanitised one.
 6. **Visibility changes re-key.** Each gallery and each image carries a
    `storage_epoch`. Going from published-and-public to anything else bumps
    the gallery's epoch, restricts every image at once (the library stops
