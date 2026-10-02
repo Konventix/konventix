@@ -14,6 +14,7 @@ import ThemeEditorForm from '@/components/admin/theme/ThemeEditorForm.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { fileFromChange, firstImportError } from '@/lib/themeImport';
 import { cloneShape } from '@/lib/themeShape';
@@ -59,16 +60,20 @@ function submit(): void {
 const importForm = useForm<{ file: File | null }>({ file: null });
 const fileInput = ref<HTMLInputElement | null>(null);
 
+const ask = useConfirm();
+
 // An import replaces the whole theme. ADR-0038: a dirty draft is never
 // overwritten silently.
-function submitImport(): void {
+async function submitImport(): Promise<void> {
     if (
         form.isDirty &&
-        !confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'You have unsaved changes. Importing a theme replaces them. Continue?',
             ),
-        )
+            confirmLabel: trans('Import'),
+            destructive: true,
+        }))
     ) {
         return;
     }

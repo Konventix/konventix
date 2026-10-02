@@ -1,6 +1,8 @@
+import type { PendingVisit } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { onBeforeUnmount, onMounted } from 'vue';
+import { useConfirm } from '@/composables/useConfirm';
 
 /**
  * Is the document currently allowed to leave without the native leave
@@ -13,6 +15,53 @@ import { onBeforeUnmount, onMounted } from 'vue';
  * prompting for the very same navigation.
  */
 let navigationAllowed = false;
+
+/**
+ * An in-app navigation waits on the themed confirmation (`ConfirmHost`,
+ * mounted by both persistent layouts) instead of the native `confirm()`.
+ * Inertia's `before` hook cannot wait, so the guard cancels the visit,
+ * asks, and on a yes replays it once with every guard stepping aside.
+ * Module scope for the same reason as `navigationAllowed`: several guards
+ * share one page.
+ */
+let leaveAsked = false;
+let leaveApproved = false;
+
+async function askToLeave(visit: PendingVisit): Promise<void> {
+    const ask = useConfirm();
+
+    try {
+        const leave = await ask({
+            title: trans(
+                'You have unsaved changes. Leave this page without saving?',
+            ),
+            confirmLabel: trans('Leave page'),
+            cancelLabel: trans('Stay'),
+            destructive: true,
+        });
+
+        if (!leave) {
+            return;
+        }
+
+        // `router.visit` fires `before` synchronously, so the flag is only
+        // up while the replayed visit passes the guards.
+        leaveApproved = true;
+        router.visit(visit.url, {
+            method: 'get',
+            data: visit.data,
+            replace: visit.replace,
+            preserveScroll: visit.preserveScroll,
+            preserveState: visit.preserveState,
+            only: visit.only,
+            except: visit.except,
+            headers: visit.headers,
+        });
+    } finally {
+        leaveApproved = false;
+        leaveAsked = false;
+    }
+}
 
 /**
  * The pattern for a guarded form that ends in an external redirect
@@ -134,14 +183,18 @@ export function useUnsavedChanges(isDirty: () => boolean): {
                     return true;
                 }
 
-                return (
-                    !isDirty() ||
-                    confirm(
-                        trans(
-                            'You have unsaved changes. Leave this page without saving?',
-                        ),
-                    )
-                );
+                if (!isDirty() || leaveApproved) {
+                    return true;
+                }
+
+                // A page may carry several guards: one question per
+                // navigation, whichever guard sees it first.
+                if (!leaveAsked) {
+                    leaveAsked = true;
+                    void askToLeave(visit);
+                }
+
+                return false;
             }),
             // The response to `Inertia::location()`: this fires immediately
             // before the hard `window.location.href` assignment, which is

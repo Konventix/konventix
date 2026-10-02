@@ -18,6 +18,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { edit as menuIndex } from '@/routes/admin/menu';
 import {
@@ -87,16 +88,22 @@ function submit(): void {
     form.put(updatePage(props.page.id).url, { preserveScroll: true });
 }
 
-function remove(): void {
+const ask = useConfirm();
+
+async function remove(): Promise<void> {
     if (
-        confirm(
-            trans('Delete “:name”? This cannot be undone.', {
+        !(await ask({
+            title: trans('Delete “:name”? This cannot be undone.', {
                 name: props.page.title,
             }),
-        )
+            confirmLabel: trans('Delete'),
+            destructive: true,
+        }))
     ) {
-        router.delete(destroyPage(props.page.id).url);
+        return;
     }
+
+    router.delete(destroyPage(props.page.id).url);
 }
 
 // In script, not the template: the `<slug>` in the sentence would read as a
