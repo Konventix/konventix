@@ -84,7 +84,7 @@ Prerequisite: #402 (pointer, hover, light-theme contrast tokens), because the ta
 
 | Slice | Content |
 |---|---|
-| S1 Foundation + pilot | `ui/table`, `TableLink`, `TableNumber`, `TableEmpty`, `ui/row-actions`, `ui/alert-dialog` + `useConfirm`, `col`, `DataTable` on `ui/table`. Pilot page: `registration-types/Index` (also the #405 entry point). Visual check (light, dark, one coloured catalogue theme, 360 px, desktop, keyboard pass) with screenshots on the slice issue; **hold point for operator approval before S2**. |
+| S1 Foundation + pilot | `ui/table`, `TableLink`, `TableNumber`, `TableEmpty`, `ui/row-actions`, `ui/alert-dialog` + `useConfirm`, `col`, `DataTable` on `ui/table`. Pilot page: `registration-types/Index` (also the #405 entry point). No hold point: S2 follows directly. |
 | S2 Core, Event, Registration | `brands`, `pages`, `users`, `events`, `venues`, `registrations`, `quotas`, `entry-conditions`; raw table `EventStatsCard`. |
 | S2b Console selection | Section 6: shared backend resolution, toolbar filter pieces and deviation chip, event-addressed redirect (D-SEL-04), classification list and its tests; brings every page migrated so far onto its class. |
 | S3 Commerce, Admission, Messaging, Support | `orders`, `products`, `attendees`, `entrance/CheckIn`, `entrance/Log`, `messages`, `messages/templates`, `support-requests`; raw tables `orders/Show`, `Devices`, `Checkpoints`, `TicketHistory`, `mail-settings`. Each page gets its selection class in the same slice. |
@@ -136,7 +136,7 @@ Unit (Vitest, S1): `col.*` meta and rules; `TableLink` internal/external/null; `
 
 Run discipline: per slice lint, PHPStan, Vitest, and the affected Pest files only (one Pest runner at a time); the full suite runs in the pipeline after the push.
 
-Visual: S1 hold point as above; from S2 on 2–3 sample screenshots per slice on the slice issue.
+Visual: no screenshots and no hold points during implementation; the operator reviews the whole release on dev/staging after the 0.17.0 rollout (light, dark, a coloured catalogue theme, 360 px, desktop, keyboard).
 
 Acceptance:
 
