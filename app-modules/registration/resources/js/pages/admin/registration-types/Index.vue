@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -98,87 +99,48 @@ const pagination = computed(() => ({
     to: props.types.to,
 }));
 
-const columns: ColumnDef<TypeRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editType(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.original.name,
-            ),
-    },
-    {
-        id: 'offeredOn',
-        header: trans('Offered on'),
-        cell: ({ row }) =>
-            row.original.eventPageUrl === null
-                ? h(
-                      'span',
-                      { class: 'text-text-muted' },
-                      row.original.eventName,
-                  )
-                : h(
-                      'a',
-                      {
-                          href: row.original.eventPageUrl,
-                          target: '_blank',
-                          rel: 'noopener',
-                          class: 'text-text-muted hover:text-accent',
-                      },
-                      trans(':event event page', {
-                          event: row.original.eventName,
-                      }),
-                  ),
-    },
-    {
-        id: 'axes',
-        header: trans('Axes'),
-        cell: ({ row }) =>
+const columns = [
+    col.primary<TypeRow>('name', {
+        label: trans('Name'),
+        href: (row) => editType(row.id),
+        sortable: true,
+    }),
+    col.link<TypeRow>('eventName', {
+        label: trans('Offered on'),
+        href: (row) => row.eventPageUrl,
+        external: true,
+        text: (row) =>
+            row.eventPageUrl === null
+                ? row.eventName
+                : trans(':event event page', { event: row.eventName }),
+    }),
+    col.custom<TypeRow>('axes', {
+        label: trans('Axes'),
+        cell: (row) =>
             h(
                 'div',
                 { class: 'flex flex-wrap gap-1' },
                 [
-                    visibilityLabel(row.original.visibility),
-                    approvalLabel(row.original.approval),
-                    settlementLabel(row.original.settlement),
-                    confirmationGateLabel(row.original.confirmationGate),
-                ].map((label) =>
-                    h(
-                        'span',
-                        {
-                            class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                        },
-                        label,
-                    ),
-                ),
+                    visibilityLabel(row.visibility),
+                    approvalLabel(row.approval),
+                    settlementLabel(row.settlement),
+                    confirmationGateLabel(row.confirmationGate),
+                ].map((label) => h(Badge, { variant: 'outline' }, () => label)),
             ),
-    },
-    {
-        accessorKey: 'settlement',
-        header: trans('Price'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.original.price === null
-                    ? '—'
-                    : trans(':amount net', { amount: row.original.price }),
-            ),
-    },
-    {
-        id: 'registrations',
-        header: trans('Registrations'),
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h('span', {}, String(row.original.registrations)),
-                row.original.registrations > 0
+    }),
+    col.number<TypeRow>('price', {
+        label: trans('Net price'),
+        format: 'money',
+        sortable: true,
+        sortKey: 'settlement',
+    }),
+    col.custom<TypeRow>('registrations', {
+        label: trans('Registrations'),
+        align: 'right',
+        cell: (row) =>
+            h('div', { class: 'flex flex-col items-end' }, [
+                h('span', { class: 'tabular-nums' }, String(row.registrations)),
+                row.registrations > 0
                     ? h(
                           'span',
                           { class: 'text-xs text-warning' },
@@ -186,7 +148,7 @@ const columns: ColumnDef<TypeRow>[] = [
                       )
                     : null,
             ]),
-    },
+    }),
 ];
 
 const open = ref(false);
@@ -508,7 +470,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('types')"
-            :empty-message="$t('No registration types yet.')"
+            :empty="{ message: $t('No registration types yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
