@@ -36,7 +36,6 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
-use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use RuntimeException;
@@ -55,7 +54,7 @@ class OrderAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request): Response
     {
         Gate::authorize(Permission::ViewOrders->value);
 
@@ -73,7 +72,7 @@ class OrderAdminController
         // The console's pick is this list's default, cleared per list with
         // `brand=all` (ADR-0029). No event filter: an order settles a
         // registration, and the list carries no event column to filter on.
-        $brand = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
+        $brand = $this->resolveBrandFilter($request);
 
         // ADR-0057 point 8's "open reversals" list, and with it point 9's
         // unapplied money: one view rather than two, because both are the

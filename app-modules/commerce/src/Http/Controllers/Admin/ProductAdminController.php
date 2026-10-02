@@ -43,13 +43,17 @@ class ProductAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleScope $scope, ConsoleEventSources $events): Response
     {
         Gate::authorize(Permission::ViewProducts->value);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'published_at', 'updated_at'], default: 'name');
-        $brandId = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
+        // D-SEL-01: brand and event default from the console selection. A
+        // product without an event is sold at every event of its brand, so an
+        // event filter keeps those too.
+        $brandId = $this->resolveBrandFilter($request);
+        $eventId = $this->resolveEventFilter($request, $brandId);
 
         $brandNames = $scope->brandNames();
 
@@ -59,6 +63,9 @@ class ProductAdminController
                 $query->where(fn ($inner) => $inner->where('name', 'ilike', $term)->orWhere('slug', 'ilike', $term));
             })
             ->when($brandId !== null, fn ($query) => $query->forBrand($brandId))
+            ->when($eventId !== null, fn ($query) => $query->where(
+                fn ($inner) => $inner->where('event_id', $eventId)->orWhereNull('event_id'),
+            ))
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -77,7 +84,14 @@ class ProductAdminController
                 updatedAt: $product->updated_at?->toIso8601String(),
             ))->toArray()),
             'brands' => $this->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandId]),
+            // Commerce has no event read model of its own, so the filter's
+            // options come from the platform's event sources, the same list
+            // the selection bar offers.
+            'events' => array_map(
+                fn (array $event): array => ['id' => $event['id'], 'name' => $event['name']],
+                $events->eventsFor($brandId),
+            ),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandId, 'event' => $eventId]),
         ]);
     }
 

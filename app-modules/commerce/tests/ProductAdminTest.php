@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
@@ -19,6 +20,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -404,4 +406,52 @@ it('404s a brand user saving a sibling brand\'s waiting room', function (): void
     $this->actingAs($user)
         ->put("http://admin.commerce.test/admin/brands/{$b->getKey()}/waiting-room", ['admitPerInterval' => 10, 'admissionTtlMinutes' => 15])
         ->assertNotFound();
+});
+
+it('defaults the products list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = productsOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pr-sx31', 'name' => 'SX31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pr-oth', 'name' => 'Other']);
+    $event = (string) Str::ulid();
+    $nextEvent = (string) Str::ulid();
+    productOf($sx31, ['name' => 'SX31 Shirt', 'slug' => 'sx-shirt', 'event_id' => $event]);
+    productOf($sx31, ['name' => 'SX31 Mug', 'slug' => 'sx-mug', 'event_id' => $nextEvent]);
+    productOf($sx31, ['name' => 'SX31 Poster', 'slug' => 'sx-poster', 'event_id' => null]);
+    productOf($other, ['name' => 'Other Shirt', 'slug' => 'ot-shirt', 'event_id' => null]);
+    app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [
+        ['id' => $event, 'name' => 'SX31 2027', 'brandId' => $sx31->getKey()],
+        ['id' => $nextEvent, 'name' => 'SX31 2028', 'brandId' => $sx31->getKey()],
+    ]);
+    $url = 'http://admin.products.test/admin/products';
+    $names = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('products.data', fn ($rows) => $names($rows) === ['SX31 Mug', 'SX31 Poster', 'SX31 Shirt'])
+            ->where('events', fn ($events) => collect($events)->pluck('name')->all() === ['SX31 2027', 'SX31 2028']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('products.data', fn ($rows) => $names($rows) === ['Other Shirt', 'SX31 Mug', 'SX31 Poster', 'SX31 Shirt']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('products.data', fn ($rows) => $names($rows) === ['Other Shirt']));
+
+    // An event keeps the products that apply to every event of their brand.
+    $this->get($url.'?event='.$event)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('products.data', fn ($rows) => $names($rows) === ['SX31 Poster', 'SX31 Shirt']));
+
+    $this->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => $nextEvent]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $nextEvent)
+            ->where('products.data', fn ($rows) => $names($rows) === ['SX31 Mug', 'SX31 Poster']));
+    $this->get($url.'?event=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', null)
+            ->count('products.data', 3));
 });

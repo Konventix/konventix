@@ -389,8 +389,8 @@ it('defaults the brand filter to the console selection and lets the list clear i
     $sxlan = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
     $sxlanOrder = Order::factory()->create();
 
-    $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
-    Order::factory()->create();
+    $xpertise = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'Xpertise']));
+    $xpertiseOrder = Order::factory()->create();
 
     $this->actingAs($admin)
         ->put('http://admin.commerce.test/admin/selection', ['brandId' => $sxlan->getKey(), 'eventId' => null])
@@ -411,6 +411,14 @@ it('defaults the brand filter to the console selection and lets the list clear i
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.brand', null)
             ->count('orders.data', 2));
+
+    // An explicit brand beats the selection.
+    $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders?brand='.$xpertise->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->count('orders.data', 1)
+            ->where('orders.data.0.id', $xpertiseOrder->id));
 });
 
 /**

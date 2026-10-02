@@ -20,11 +20,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type {
-    DataTableFilterDef,
-    DataTableFilters,
-} from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     edit as editProduct,
@@ -47,34 +48,51 @@ interface PaginatedProducts {
 const props = defineProps<{
     products: PaginatedProducts;
     brands: { id: string; name: string }[];
-    filters: DataTableFilters & { brand: string | null };
+    /** The brand filter's events, from the platform's event sources. */
+    events: { id: string; name: string }[];
+    filters: DataTableFilters & {
+        brand: string | null;
+        event: string | null;
+    };
 }>();
 
 const selection = useConsoleSelection();
 
-// `seedSelectionFilter` carries a cleared filter forward as `all` — but only
+// `seedSelectionFilters` carries a cleared filter forward as `all` — but only
 // when the shell has a pick to have cleared.
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => productsIndex().url, {
-        ...props.filters,
-        brand: seedSelectionFilter(
-            props.filters.brand,
-            selection.value?.brandId,
-        ),
-    });
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => productsIndex().url,
+    seedSelectionFilters(props.filters, selection.value, true),
+);
 
-const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brand'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-        clearValue: 'all',
+// D-SEL-01: brand and event default to the console selection; products
+// without an event stay listed under an event filter.
+const {
+    selectionDefs: filterDefs,
+    chips,
+    onFilterChange,
+    onReset,
+} = useSelectionListFilters({
+    table: { filters, setFilter, navigate },
+    selection,
+    echoed: () => props.filters,
+    brands: () => props.brands,
+    events: () => props.events,
+    labels: {
+        brands: trans('Brands'),
+        events: trans('Events'),
+        allBrands: trans('All brands'),
+        allEvents: trans('All events'),
     },
-]);
+});
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -164,10 +182,12 @@ const brandError = computed(
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search name or slug…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog

@@ -22,7 +22,11 @@ import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import {
     bookPayment,
@@ -51,33 +55,40 @@ const props = defineProps<{
 
 const selection = useConsoleSelection();
 
-// `seedSelectionFilter` carries a cleared filter forward as `all` — but only
+// `seedSelectionFilters` carries a cleared filter forward as `all` — but only
 // when the shell has a pick to have cleared.
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => ordersIndex().url, {
-        ...props.filters,
-        brand: seedSelectionFilter(
-            props.filters.brand,
-            selection.value?.brandId,
-        ),
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => ordersIndex().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection. Orders carry
+// no event, so there is no event filter.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
     });
 
-/**
- * The brand filter defaults to the console selection; `clearValue: 'all'`
- * makes "All brands" survive the next visit instead of falling back to the
- * selection again.
- */
 const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-        clearValue: 'all',
-    },
+    ...selectionDefs.value,
     // ADR-0057 point 8: one view over the orders whose money is in
     // dispute — an open or final reversal, or a payment that arrived for
     // an order that could not take it (point 9, #6). A toolbar filter
@@ -213,12 +224,14 @@ const columns = computed<ColumnDef<OrderRow>[]>(() => [
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="
                 $t('Search by invoice number or registration…')
             "
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         />
 
         <DataTable
