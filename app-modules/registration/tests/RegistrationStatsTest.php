@@ -8,6 +8,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -126,4 +127,29 @@ it('reports null capacity/remaining for a type with no quota attached', function
             'capacity' => null,
             'remaining' => null,
         ]);
+});
+
+it('tells the event desk why a type is not offered, when it opens and where to edit it (#405)', function (): void {
+    [, $admin] = registrationStatsOperator();
+
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+
+    $link = RegistrationType::factory()->forEvent($eventId)->visibility(RegistrationVisibility::Link)->create();
+    $ended = RegistrationType::factory()->forEvent($eventId)->salesWindow(end: now()->subDay()->toDateTimeString())->create();
+    $soon = RegistrationType::factory()->forEvent($eventId)->salesWindow(start: now()->addDay()->toDateTimeString())->create();
+    $open = RegistrationType::factory()->forEvent($eventId)->create();
+
+    $rows = collect($this->actingAs($admin)
+        ->get("http://admin.regstats.test/admin/events/{$eventId}/registration-stats")
+        ->assertOk()
+        ->json('types'))->keyBy('id');
+
+    expect($rows[$link->id]['offer'])->toBe('link')
+        ->and($rows[$ended->id]['offer'])->toBe('ended')
+        ->and($rows[$soon->id]['offer'])->toBe('not_yet')
+        ->and($rows[$soon->id]['salesStart'])->toBe($soon->sales_start->toIso8601String())
+        ->and($rows[$open->id]['offer'])->toBe('offered')
+        ->and($rows[$open->id]['salesStart'])->toBeNull()
+        ->and($rows[$link->id]['editUrl'])->toEndWith('/admin/registration-types/'.$link->id.'/edit');
 });
