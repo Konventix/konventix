@@ -19,8 +19,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import {
     edit as editType,
     index as typesIndex,
@@ -73,13 +78,45 @@ const props = defineProps<{
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: Record<string, string[]>;
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null; event: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => typesIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, true),
 );
+
+// D-SEL-01: brand and event default to the console selection. The event
+// options are the brand filter's events (all of them while it is cleared).
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: () =>
+            props.events.filter(
+                (event) =>
+                    props.filters.brand === null ||
+                    event.brandId === props.filters.brand,
+            ),
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -224,9 +261,13 @@ function submit(): void {
         <DataTableToolbar
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
+            :filters="selectionDefs"
+            :chips="chips"
             :search-placeholder="$t('Search types…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="open">

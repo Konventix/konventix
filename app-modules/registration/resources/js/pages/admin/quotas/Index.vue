@@ -18,8 +18,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import {
     index as quotasIndex,
     store as storeQuota,
@@ -75,7 +80,7 @@ const props = defineProps<{
     quotas: PaginatedQuotas;
     brands: { id: string; name: string }[];
     categoriesByBrand: Record<string, CategoryOption[]>;
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
 function categoryLabel(category: CategoryOption): string {
@@ -84,10 +89,37 @@ function categoryLabel(category: CategoryOption): string {
         : category.name;
 }
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => quotasIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, false),
 );
+
+// D-SEL-01: the brand filter defaults to the console selection. Quotas carry
+// no event, so there is no event filter.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -239,9 +271,13 @@ const columns = [
         <DataTableToolbar
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
+            :filters="selectionDefs"
+            :chips="chips"
             :search-placeholder="$t('Search quotas…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="createOpen">

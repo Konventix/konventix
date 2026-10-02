@@ -71,11 +71,17 @@ class RegistrationTypeAdminController
             default: 'name',
         );
 
+        // D-SEL-01: brand and event default from the console selection, `all`
+        // clears one, an explicit value wins.
+        $brand = $this->resolveBrandFilter($request);
+        $event = $this->resolveEventFilter($request, $brand);
+
         $types = RegistrationType::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
-            ->when($request->filled('event'), fn ($query) => $query->where('event_id', $request->string('event')->toString()))
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->when($event !== null, fn ($query) => $query->where('event_id', $event))
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -122,10 +128,7 @@ class RegistrationTypeAdminController
             'brands' => $this->brandOptions(),
             'events' => $this->eventOptions(),
             'options' => $this->axisOptions(),
-            'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
-                'event' => $request->string('event')->toString() ?: null,
-            ],
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'event' => $event]),
         ]);
     }
 

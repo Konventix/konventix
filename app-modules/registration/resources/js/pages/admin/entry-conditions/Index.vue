@@ -18,11 +18,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import {
     edit as editCondition,
     index as conditionsIndex,
@@ -66,26 +71,51 @@ interface PaginatedConditions {
 const props = defineProps<{
     conditions: PaginatedConditions;
     brands: { id: string; name: string }[];
+    /** The brand filter's events, from Registration's own read model. */
+    events: { id: string; name: string }[];
     options: Record<string, string[]>;
     filters: DataTableFilters & {
         brand: string | null;
+        event: string | null;
         archived: string | null;
     };
 }>();
 
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => conditionsIndex().url, props.filters);
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => conditionsIndex().url,
+    seedSelectionFilters(props.filters, selection.value, true),
+);
+
+// D-SEL-01: brand and event default to the console selection. A condition
+// without an event applies to all of its brand's events, so it stays listed
+// under an event filter.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: () => props.events,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'brand',
-        label: trans('Brands'),
-        value: props.filters.brand,
-        options: props.brands.map((brand) => ({
-            value: brand.id,
-            label: brand.name,
-        })),
-    },
+    ...selectionDefs.value,
     {
         name: 'archived',
         label: trans('Archived'),
@@ -199,10 +229,12 @@ function submit(): void {
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search name or key…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Dialog v-model:open="open">

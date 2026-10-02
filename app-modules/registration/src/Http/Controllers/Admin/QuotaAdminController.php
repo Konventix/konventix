@@ -55,7 +55,11 @@ class QuotaAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'capacity', 'consumed'], default: 'name');
 
+        // D-SEL-01: the brand filter defaults from the console selection.
+        $brand = $this->resolveBrandFilter($request);
+
         $quotas = Quota::withoutBrandScope()
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
@@ -91,7 +95,7 @@ class QuotaAdminController
             }),
             'brands' => $scope->brandOptions(),
             'categoriesByBrand' => $categoriesByBrand,
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }
 
