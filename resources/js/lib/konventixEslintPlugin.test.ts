@@ -172,7 +172,7 @@ describe('findRawShapeUtilities on brand pages', () => {
             '/* shadow-sm */',
             '// rounded up to the next batch',
             '<style scoped>table { border: 1px solid var(--border); }</style>',
-            "{{ getDisplayText('label') }} {{ getExtraLabel('value') }} bordered {{ getPreview(option.item.type) }}",
+            "{{ $t('No shadow') }} {{ trans('Hard shadow') }} bordered {{ shadowLabel(option.preview.shadow) }}",
         ].join('\n');
 
         expect(findRawShapeUtilities(text, BRAND_SHAPE_OPTIONS)).toEqual([]);
