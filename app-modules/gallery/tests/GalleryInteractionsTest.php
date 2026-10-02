@@ -90,3 +90,26 @@ it('describes an image for the queue with a console thumbnail and the event', fu
         ->and($description->eventId)->toBe('01K00000000000000000000000')
         ->and($description->removable)->toBeTrue();
 });
+
+it('keeps the moderator, outcome, report reasons and reason text in the audit after a removal by moderation', function (): void {
+    $image = galleryReadyImage(Gallery::factory()->published()->create());
+    $subject = app(Subjects::class)->resolve('gallery', 'image', $image->id, null);
+    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::PersonalRights, null);
+    $moderator = User::factory()->create();
+
+    app(ResolveReport::class)->handle((string) $this->brand->getKey(), 'gallery', 'image', $image->id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) $moderator->getKey(), 'Shows a minor without consent');
+
+    $audit = DB::table('audit_log_entries')->where('action', 'platform.interactions.report-resolved')->where('subject_id', $image->id)->sole();
+
+    expect($audit->actor_user_id)->toBe($moderator->getKey())
+        ->and(json_decode($audit->context, true))->toMatchArray([
+            'module' => 'gallery',
+            'subject_type' => 'image',
+            'state' => 'upheld',
+            'resolution' => 'subject_removed',
+            'report_count' => 1,
+            'report_reasons' => 'personal_rights',
+            'reason' => 'Shows a minor without consent',
+        ])
+        ->and(DB::table('interaction_reports')->where('subject_id', $image->id)->count())->toBe(0);
+});

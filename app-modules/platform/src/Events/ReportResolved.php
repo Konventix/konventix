@@ -9,12 +9,18 @@ use Konventix\Compliance\Audit\AuditableEvent;
 use Konventix\Compliance\Audit\AuditEntry;
 
 /**
- * A moderator closed the open reports on a subject. Audited.
+ * A moderator closed the open reports on a subject. Audited — and the audit
+ * row is the lasting record of the decision: a subject removed by
+ * moderation takes its reports with it (the module's purge), so who decided,
+ * on which report reasons, with which outcome and why lives here.
  */
 final class ReportResolved implements AuditableEvent
 {
     use Dispatchable;
 
+    /**
+     * @param  list<string>  $reportReasons  the reasons the closed reports were filed under
+     */
     public function __construct(
         public readonly string $brandId,
         public readonly string $module,
@@ -24,6 +30,8 @@ final class ReportResolved implements AuditableEvent
         public readonly string $resolution,
         public readonly string $resolvedByUserId,
         public readonly int $reportCount,
+        public readonly ?string $reason = null,
+        public readonly array $reportReasons = [],
     ) {}
 
     public function auditEntry(): AuditEntry
@@ -33,7 +41,7 @@ final class ReportResolved implements AuditableEvent
             subjectId: $this->subjectId,
             brandId: $this->brandId,
             actorUserId: $this->resolvedByUserId,
-            context: ['module' => $this->module, 'subject_type' => $this->subjectType, 'state' => $this->state, 'resolution' => $this->resolution, 'report_count' => $this->reportCount],
+            context: ['module' => $this->module, 'subject_type' => $this->subjectType, 'state' => $this->state, 'resolution' => $this->resolution, 'report_count' => $this->reportCount, 'report_reasons' => implode(',', $this->reportReasons), 'reason' => $this->reason],
         );
     }
 }

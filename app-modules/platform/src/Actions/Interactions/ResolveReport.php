@@ -28,6 +28,9 @@ use Konventix\Platform\Models\InteractionReport;
  * before it keeps a non-purging module's counter row honest). A module's
  * purge deletes the subject's reports and counter row; closing or recounting
  * after it would resolve nothing and recreate an orphan counter row.
+ * Because the purge deletes the upheld reports too, the `ReportResolved`
+ * audit row (moderator, report reasons, outcome, the moderator's reason) is
+ * the record of a removal by moderation.
  */
 final class ResolveReport
 {
@@ -86,7 +89,8 @@ final class ResolveReport
                 ReportResolution::None, ReportResolution::SubjectRemoved => null,
             };
 
-            AfterCommit::dispatch(new ReportResolved($brandId, $module, $type, $id, $decision->value, $resolution->value, $moderatorUserId, $open->count()));
+            $reportReasons = $open->map(static fn (InteractionReport $report): string => $report->reason->value)->unique()->sort()->values()->all();
+            AfterCommit::dispatch(new ReportResolved($brandId, $module, $type, $id, $decision->value, $resolution->value, $moderatorUserId, $open->count(), $reason, $reportReasons));
 
             if ($resolution === ReportResolution::SubjectRemoved) {
                 $this->subjects->forModeration($module, $type, $id, $brandId)?->type->removeSubject($id, $reason ?? __('Removed after a report.'), $moderatorUserId);
