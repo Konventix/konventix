@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -20,9 +21,11 @@ use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Exceptions\GalleryRefused;
+use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
@@ -186,15 +189,58 @@ it('answers slugTaken when another request wins the slug between the check and t
     Gallery::flushEventListeners();
 });
 
-it('does not stamp the new epoch on an image whose rekey failed', function (): void {
+it('moves images into a restricted gallery without re-keying in the request and leaves that to the queued job', function (): void {
+    $from = Gallery::factory()->published()->create();
+    $to = Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['slug' => 'members-only', 'storage_epoch' => 3]);
+    $images = collect(range(1, 3))->map(fn () => galleryReadyImage($from));
+    $paths = MediaItem::withoutBrandScope()->whereKey($images->pluck('media_item_id'))->pluck('path', 'id');
+    Queue::fake();
+
+    app(MoveGalleryImages::class)->handle($from, $to, $images->pluck('id')->all());
+
+    Queue::assertPushed(RekeyGalleryMedia::class, 1);
+    Queue::assertPushed(RekeyGalleryMedia::class, fn (RekeyGalleryMedia $job): bool => $job->galleryId === $to->id);
+
+    $items = MediaItem::withoutBrandScope()->whereKey($images->pluck('media_item_id'))->get();
+
+    // Restricted at once, still on the old keys, and the target shows "moving".
+    expect($items->pluck('access')->map->value->unique()->all())->toBe(['protected'])
+        ->and($items->pluck('path', 'id')->all())->toEqualCanonicalizing($paths->all())
+        ->and($to->refresh()->isMoving())->toBeTrue();
+    $this->get("/media/{$images[0]->media_item_id}/thumb")->assertNotFound();
+
+    (new RekeyGalleryMedia($to->id))->handle(app(ProtectedMedia::class));
+
+    expect($to->isMoving())->toBeFalse()
+        ->and($images->every(fn (GalleryImage $image): bool => $image->refresh()->storage_epoch === 3))->toBeTrue()
+        ->and(MediaItem::withoutBrandScope()->whereKey($images->pluck('media_item_id'))->pluck('path')->intersect($paths->values())->all())->toBe([]);
+});
+
+it('leaves an image whose rekey failed behind the target\'s epoch for the next run', function (): void {
     $from = Gallery::factory()->published()->create();
     $to = Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['storage_epoch' => 3]);
     $image = galleryReadyImage($from);
     MediaItem::withoutBrandScope()->whereKey($image->media_item_id)->update(['disk' => 'no-such-disk']);
+    Queue::fake();
 
-    expect(fn () => app(MoveGalleryImages::class)->handle($from, $to, [$image->id]))->toThrow(InvalidArgumentException::class)
+    app(MoveGalleryImages::class)->handle($from, $to, [$image->id]);
+
+    expect(fn () => (new RekeyGalleryMedia($to->id))->handle(app(ProtectedMedia::class)))->toThrow(InvalidArgumentException::class)
         ->and($image->refresh()->gallery_id)->toBe($to->id)
-        ->and($image->storage_epoch)->toBeLessThan($to->storage_epoch);
+        ->and($image->storage_epoch)->toBeLessThan($to->storage_epoch)
+        ->and($to->isMoving())->toBeTrue();
+});
+
+it('does not queue a rekey for images that move between public galleries', function (): void {
+    $from = Gallery::factory()->published()->create();
+    $to = Gallery::factory()->published()->create(['slug' => 'other-public']);
+    $image = galleryReadyImage($from);
+    Queue::fake();
+
+    app(MoveGalleryImages::class)->handle($from, $to, [$image->id]);
+
+    Queue::assertNotPushed(RekeyGalleryMedia::class);
+    expect($image->refresh()->storage_epoch)->toBe($to->storage_epoch);
 });
 
 it('refuses to move images between brands and clears the source cover of moved images', function (): void {

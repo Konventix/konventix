@@ -6,15 +6,20 @@ namespace Konventix\Gallery\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Gallery\Exceptions\GalleryRefused;
+use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Media\ProtectedMedia;
 
 /**
  * Moves images between two galleries of one brand. Interactions stay with
- * the image (its id is the subject). Into a restricted gallery from a
- * public one the files are restricted and re-keyed on the spot — an
- * organiser moves a handful, not thousands.
+ * the image (its id is the subject). Into a restricted gallery the files are
+ * restricted in the same transaction — the library stops serving them at
+ * once — and images whose keys were handed out (they leave a public gallery,
+ * or sit behind their old gallery's epoch) arrive on epoch 0, behind any
+ * gallery's epoch: the target counts as "moving" and `RekeyGalleryMedia`,
+ * queued after commit, moves them to fresh keys in bounded slices. Nothing
+ * is re-keyed inside the web request, however many images move.
  */
 final class MoveGalleryImages
 {
@@ -40,11 +45,9 @@ final class MoveGalleryImages
 
         // An image still behind its gallery's epoch is on keys that were public.
         $rekeyIds = $toPublic ? [] : $images->filter(fn (GalleryImage $image): bool => $fromPublic || $image->storage_epoch < $from->storage_epoch)->modelKeys();
+        $mediaIds = array_values($images->pluck('media_item_id')->map(static fn (mixed $id): string => (string) $id)->all());
 
-        // Images that must still be re-keyed move on epoch 0, stamped with the
-        // target's only after their rekey succeeded: a throw leaves them behind
-        // any epoch, so RekeyGalleryMedia of the target catches them later.
-        DB::transaction(function () use ($images, $from, $to, $rekeyIds): void {
+        DB::transaction(function () use ($images, $from, $to, $rekeyIds, $mediaIds, $fromPublic, $toPublic): void {
             foreach ($images as $image) {
                 $image->forceFill([
                     'gallery_id' => $to->id,
@@ -56,21 +59,16 @@ final class MoveGalleryImages
             if ($from->cover_image_id !== null && $images->contains('id', $from->cover_image_id)) {
                 $from->forceFill(['cover_image_id' => null])->save();
             }
+
+            if (! $toPublic) {
+                $this->media->restrict($mediaIds);
+            } elseif (! $fromPublic) {
+                $this->media->release($mediaIds);
+            }
         });
 
-        $mediaIds = array_values($images->pluck('media_item_id')->map(static fn (mixed $id): string => (string) $id)->all());
-
-        if (! $toPublic) {
-            $this->media->restrict($mediaIds);
-
-            foreach ($images as $image) {
-                if (in_array($image->id, $rekeyIds, true)) {
-                    $this->media->rekey($image->media_item_id);
-                    $image->forceFill(['storage_epoch' => $to->storage_epoch])->save();
-                }
-            }
-        } elseif (! $fromPublic) {
-            $this->media->release($mediaIds);
+        if ($rekeyIds !== []) {
+            RekeyGalleryMedia::dispatch($to->id)->afterCommit();
         }
 
         return $images->count();

@@ -73,13 +73,18 @@ restriction, and no bytes for a viewer who may not see the gallery.
    `storage_epoch`. Going from published-and-public to anything else bumps
    the gallery's epoch, restricts every image at once (the library stops
    serving it on the next request) and queues `RekeyGalleryMedia`, which
-   pages with `lazyById` and moves each image behind the epoch to a fresh
-   key segment, so URLs handed out while public, including bucket URLs, stop
-   working; the console shows "moving" meanwhile. Moving images into a
-   restricted gallery re-keys them on the spot when they leave a public
-   gallery or sit behind their old epoch. The rekey runs before the image's
-   epoch is stamped, so a failure leaves it behind the epoch and the job
-   catches it later. `ProcessGalleryImage` re-checks the epoch after
+   pages with `lazyById` and moves each image behind the epoch to fresh key
+   segments, so URLs handed out while public, including bucket URLs, stop
+   working; the console shows "moving" meanwhile. One run handles a bounded
+   slice (100 images or 40 seconds) and queues the next while images remain
+   behind the gallery's current epoch; runs for one gallery never overlap
+   (`WithoutOverlapping`). Moving images into a restricted gallery restricts
+   them in the move's transaction; those that leave a public gallery or sit
+   behind their old epoch arrive on epoch 0 and the move queues
+   `RekeyGalleryMedia` for the target after commit — nothing is re-keyed in
+   the web request. The rekey runs before the image's epoch is stamped, so
+   a failure leaves it behind the epoch and the next run catches it.
+   `ProcessGalleryImage` re-checks the epoch after
    rendering: an image processed while the gallery went restricted ends on
    the new epoch's keys and `protected`, never on the old public ones.
 
