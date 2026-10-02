@@ -24,7 +24,8 @@ use Konventix\Platform\Models\InteractionReport;
  * escapes `BrandScope` and names the brand.
  *
  * Order matters (controller ruling C6): the reports are closed first and the
- * module's `removeSubject()` runs last, with no recount after it. A module's
+ * module's `removeSubject()` runs last, with no recount after it (the recount
+ * before it keeps a non-purging module's counter row honest). A module's
  * purge deletes the subject's reports and counter row; closing or recounting
  * after it would resolve nothing and recreate an orphan counter row.
  */
@@ -75,7 +76,7 @@ final class ResolveReport
 
             if ($comment !== null) {
                 $this->counters->recountComment($comment->refresh());
-            } elseif (! $isComment && $resolution !== ReportResolution::SubjectRemoved) {
+            } elseif (! $isComment) {
                 $this->counters->recountSubject($module, $type, $id, $brandId);
             }
 

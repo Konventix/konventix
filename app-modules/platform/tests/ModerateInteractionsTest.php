@@ -80,7 +80,8 @@ it('removes the subject through its type when a report on it is upheld that way'
     app(ResolveReport::class)->handle((string) $brand->getKey(), 'fixture', 'thing', $id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) Str::ulid(), 'Illegal');
 
     expect($type->removed)->toBe([$id])
-        ->and(DB::table('interaction_reports')->where('subject_id', $id)->where('state', 'upheld')->where('resolution', 'subject_removed')->count())->toBe(1);
+        ->and(DB::table('interaction_reports')->where('subject_id', $id)->where('state', 'upheld')->where('resolution', 'subject_removed')->count())->toBe(1)
+        ->and(DB::table('interaction_subject_counters')->where('subject_id', $id)->value('open_report_count'))->toBe(0);
 });
 
 it('closes the reports before the module removes the subject and leaves no counter row behind', function (): void {
