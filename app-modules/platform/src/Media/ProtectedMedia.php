@@ -146,9 +146,10 @@ final class ProtectedMedia
 
     public function publicUrl(string $mediaId, string $variant): ?string
     {
+        // `value()` runs the enum cast, so compare the case, not its string.
         $access = MediaItem::withoutBrandScope()->whereKey($mediaId)->value('access');
 
-        return $access === MediaAccess::Public->value ? app(MediaLibrary::class)->urlFor($mediaId, $variant) : null;
+        return $access === MediaAccess::Public ? app(MediaLibrary::class)->urlFor($mediaId, $variant) : null;
     }
 
     public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse

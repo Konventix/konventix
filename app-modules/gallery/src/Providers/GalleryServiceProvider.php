@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Event;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Gallery\Access\GalleryAccess;
 use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -62,5 +63,14 @@ class GalleryServiceProvider extends ModuleServiceProvider
         Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
         Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+    }
+
+    /**
+     * Gallery visibility is memoised per request, so it is scoped, never a
+     * singleton that outlives one under Octane.
+     */
+    protected function registerBindings(): void
+    {
+        $this->app->scoped(GalleryAccess::class);
     }
 }

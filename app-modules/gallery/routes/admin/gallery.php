@@ -10,3 +10,11 @@ declare(strict_types=1);
  *
  * No `ensure-module` middleware: the admin host resolves no brand to gate on.
  */
+
+use Illuminate\Support\Facades\Route;
+use Konventix\Gallery\Http\Controllers\Admin\GalleryImagePreviewController;
+
+Route::get('/galleries/images/{image}/{variant}', GalleryImagePreviewController::class)
+    ->whereUlid('image')
+    ->whereIn('variant', ['thumb', 'large', 'original'])
+    ->name('admin.galleries.images.preview');

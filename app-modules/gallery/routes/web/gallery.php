@@ -14,3 +14,12 @@ declare(strict_types=1);
  * So: declare bare routes here. Do not re-apply `web` or the module gate, and
  * never register these routes from routes/web.php.
  */
+
+use Illuminate\Support\Facades\Route;
+use Konventix\Gallery\Http\Controllers\GalleryMediaController;
+use Konventix\Gallery\Media\GalleryVariants;
+
+Route::get('/gallery/media/{image}/{variant}', GalleryMediaController::class)
+    ->whereUlid('image')
+    ->whereIn('variant', [GalleryVariants::THUMB, GalleryVariants::LARGE])
+    ->name('gallery.media');
