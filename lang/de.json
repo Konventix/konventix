@@ -202,6 +202,7 @@
     "Password, two-factor authentication and your active sessions.": "Passwort, Zwei-Faktor-Authentifizierung und deine aktiven Sitzungen.",
     "Payment Required": "Zahlung erforderlich",
     "Per-brand features with no module behind them (ADR-0047) — switching one off hides its routes, navigation and UI contributions for this brand only, the data stays.": "Funktionen pro Brand ohne eigenes Modul (ADR-0047) — wird eine ausgeschaltet, verschwinden ihre Routen, Navigation und UI-Beiträge nur für diese Brand, die Daten bleiben erhalten.",
+    "Pick a date": "Datum wählen",
     "Pin :label": ":label anheften",
     "Platform": "Plattform",
     "Please confirm your email address to unlock every feature.": "Bitte bestätige deine E-Mail-Adresse, um alle Funktionen freizuschalten.",
