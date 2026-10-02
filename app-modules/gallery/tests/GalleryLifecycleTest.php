@@ -21,6 +21,7 @@ use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Exceptions\GalleryRefused;
+use Konventix\Gallery\Jobs\DeleteGalleryMedia;
 use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
@@ -156,6 +157,44 @@ it('deletes failed and pending images with their original file and media row, an
     expect(MediaItem::withoutBrandScope()->find($other->media_item_id))->toBeNull()
         ->and(Storage::disk('media')->exists($otherPath))->toBeFalse()
         ->and(GalleryImage::withoutBrandScope()->where('gallery_id', $gallery->id)->exists())->toBeFalse();
+});
+
+it('deletes a gallery\'s rows in one go and its files in queued slices, leaving nothing behind', function (): void {
+    $gallery = Gallery::factory()->published()->create();
+    $images = collect(range(1, 3))->map(fn () => galleryReadyImage($gallery));
+    $items = MediaItem::withoutBrandScope()->whereKey($images->pluck('media_item_id'))->get();
+    $keys = $items->flatMap(fn (MediaItem $item): array => [$item->path, ...array_values($item->variants)]);
+    Queue::fake();
+
+    app(DeleteGallery::class)->handle($gallery);
+
+    // The request did the rows only: the media is restricted, so nothing serves it meanwhile.
+    expect(Gallery::query()->find($gallery->id))->toBeNull()
+        ->and(GalleryImage::withoutBrandScope()->where('gallery_id', $gallery->id)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($items->modelKeys())->pluck('access')->map->value->unique()->all())->toBe(['protected']);
+    $this->get("/media/{$items[0]->id}/thumb")->assertNotFound();
+
+    $jobs = collect(Queue::pushedJobs()[DeleteGalleryMedia::class] ?? [])->pluck('job');
+
+    expect($jobs->flatMap->mediaIds->sort()->values()->all())->toBe(collect($items->modelKeys())->sort()->values()->all());
+
+    // Each slice runs to the end, and running it again is harmless.
+    $jobs->each(fn (DeleteGalleryMedia $job) => $job->handle(app(ProtectedMedia::class)));
+    $jobs->each(fn (DeleteGalleryMedia $job) => $job->handle(app(ProtectedMedia::class)));
+
+    expect(MediaItem::withoutBrandScope()->whereKey($items->modelKeys())->exists())->toBeFalse()
+        ->and($keys->filter(fn (string $key): bool => Storage::disk('media')->exists($key))->all())->toBe([]);
+});
+
+it('queues the file deletes of many images in bounded slices', function (): void {
+    Queue::fake();
+    $ids = collect(range(1, DeleteGalleryMedia::BATCH * 2 + 1))->map(fn (): string => (string) Str::ulid())->all();
+
+    DeleteGalleryMedia::queueFor($ids);
+
+    Queue::assertPushed(DeleteGalleryMedia::class, 3);
+    expect(collect(Queue::pushedJobs()[DeleteGalleryMedia::class])->map(fn (array $pushed): int => count($pushed['job']->mediaIds))->all())
+        ->toBe([DeleteGalleryMedia::BATCH, DeleteGalleryMedia::BATCH, 1]);
 });
 
 it('rekeys an image moved out of a gallery that has not finished moving', function (): void {
