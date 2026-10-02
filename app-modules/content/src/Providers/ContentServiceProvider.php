@@ -15,6 +15,7 @@ use Konventix\Content\Data\AnnouncementsCardData;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Gdpr\ContentGdprHandler;
 use Konventix\Content\Hub\AnnouncementsCard;
+use Konventix\Content\Interactions\EntrySubjectType;
 use Konventix\Content\Listeners\ProjectAuthor;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -22,6 +23,7 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -172,6 +174,15 @@ class ContentServiceProvider extends ModuleServiceProvider
             payload: static fn (ActiveEventData $event, Authenticatable $user): AnnouncementsCardData => app(AnnouncementsCard::class)($event, $user),
             order: 20,
         ));
+    }
+
+    /**
+     * News entries as comment subjects (ADR-0076), keeping their own
+     * comments-enabled switch and audience.
+     */
+    protected function registerSubjectTypes(): void
+    {
+        $this->app->make(SubjectTypeRegistry::class)->register(new EntrySubjectType);
     }
 
     /**
