@@ -20,8 +20,10 @@ use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Exceptions\GalleryRefused;
+use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
 beforeEach(function (): void {
@@ -171,4 +173,58 @@ it('trims captions and turns empty ones into null', function (): void {
     $updated = app(UpdateGalleryImage::class)->handle($image, '  Final  ', '   ');
 
     expect($updated->refresh()->caption)->toBe('Final')->and($updated->alt_text)->toBeNull();
+});
+
+it('answers slugTaken when another request wins the slug between the check and the insert', function (): void {
+    $brandId = (string) $this->brand->getKey();
+    Gallery::creating(function (Gallery $gallery) use ($brandId): void {
+        DB::table('galleries')->insert(['id' => (string) Str::ulid(), 'brand_id' => $brandId, 'name' => 'Racer', 'slug' => $gallery->slug, 'created_at' => now(), 'updated_at' => now()]);
+    });
+
+    expect(fn () => app(CreateGallery::class)->handle($brandId, galleryInput(['slug' => 'raced'])))->toThrow(GalleryRefused::class);
+
+    Gallery::flushEventListeners();
+});
+
+it('does not stamp the new epoch on an image whose rekey failed', function (): void {
+    $from = Gallery::factory()->published()->create();
+    $to = Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['storage_epoch' => 3]);
+    $image = galleryReadyImage($from);
+    MediaItem::withoutBrandScope()->whereKey($image->media_item_id)->update(['disk' => 'no-such-disk']);
+
+    expect(fn () => app(MoveGalleryImages::class)->handle($from, $to, [$image->id]))->toThrow(InvalidArgumentException::class)
+        ->and($image->refresh()->gallery_id)->toBe($to->id)
+        ->and($image->storage_epoch)->toBeLessThan($to->storage_epoch);
+});
+
+it('refuses to move images between brands and clears the source cover of moved images', function (): void {
+    $other = $this->withBrand(Brand::factory()->create(['operator_id' => $this->brand->operator_id, 'slug' => 'gal-lifecycle-other']));
+    $foreign = Gallery::withoutBrandScope()->forceCreate(['brand_id' => $other->getKey(), 'name' => 'Foreign', 'slug' => 'foreign']);
+    $this->withBrand($this->brand);
+    $from = Gallery::factory()->published()->create();
+    $to = Gallery::factory()->published()->create();
+    $image = galleryReadyImage($from);
+    $from->forceFill(['cover_image_id' => $image->id])->save();
+
+    expect(fn () => app(MoveGalleryImages::class)->handle($from, $foreign, [$image->id]))->toThrow(GalleryRefused::class);
+
+    app(MoveGalleryImages::class)->handle($from, $to, [$image->id]);
+
+    expect($from->refresh()->cover_image_id)->toBeNull();
+});
+
+it('refuses another brand\'s event and a cover that is not one of the gallery\'s images', function (): void {
+    $create = app(CreateGallery::class);
+    $brandId = (string) $this->brand->getKey();
+    $foreignEvent = (string) Str::ulid();
+    $other = Brand::factory()->create(['operator_id' => $this->brand->operator_id, 'slug' => 'gal-lifecycle-ev']);
+    EventSummary::withoutBrandScope()->forceCreate(['brand_id' => $other->getKey(), 'event_id' => $foreignEvent, 'name' => 'Theirs']);
+
+    expect(fn () => $create->handle($brandId, galleryInput(['eventId' => $foreignEvent])))->toThrow(GalleryRefused::class, 'not one of the brand')
+        ->and(fn () => $create->handle($brandId, galleryInput(['coverImageId' => (string) Str::ulid()])))->toThrow(GalleryRefused::class);
+
+    $gallery = Gallery::factory()->create();
+    $elsewhere = galleryReadyImage(Gallery::factory()->create());
+
+    expect(fn () => app(UpdateGallery::class)->handle($gallery, galleryInput(['slug' => $gallery->slug, 'coverImageId' => $elsewhere->id])))->toThrow(GalleryRefused::class, 'cover');
 });

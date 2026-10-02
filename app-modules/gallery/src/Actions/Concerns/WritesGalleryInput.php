@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions\Concerns;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Konventix\Gallery\Data\GalleryInput;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Exceptions\GalleryRefused;
@@ -48,7 +49,13 @@ trait WritesGalleryInput
             'visibility' => $input->visibility,
             'comment_mode' => $input->commentMode,
         ]);
-        $gallery->forceFill(['brand_id' => $brandId])->save();
+
+        try {
+            $gallery->forceFill(['brand_id' => $brandId])->save();
+        } catch (UniqueConstraintViolationException) {
+            // Lost a race for the slug between the check and the insert.
+            throw GalleryRefused::slugTaken();
+        }
 
         return $gallery;
     }
