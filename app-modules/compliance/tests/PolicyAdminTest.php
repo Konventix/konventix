@@ -531,3 +531,43 @@ it('defaults the policy list to the console selection and lets it deviate (#379)
         ->assertInertia(fn ($page) => $page
             ->where('policies.data', fn ($rows) => $names($rows) === ['Operator Terms', 'Other Privacy']));
 });
+
+it('lists the inherited operator-wide policy to a brand user read-only, and offers no operator-wide scope (#370)', function (): void {
+    [$operator, $admin] = complianceOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'inh-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'inh-b']);
+    $mine = Policy::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Mine', 'slug' => 'inh-mine']);
+    $inherited = Policy::factory()->operatorWide()->create(['name' => 'Operator Terms', 'slug' => 'inh-terms']);
+    Policy::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling', 'slug' => 'inh-sibling']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policies']);
+
+    $this->actingAs($user)
+        ->get('http://admin.compliance.test/admin/policies')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canManageOperatorWide', false)
+            ->where('policies.data', fn ($rows): bool => collect($rows)->pluck('name')->sort()->values()->all() === ['Mine', 'Operator Terms']
+                && collect($rows)->firstWhere('name', 'Operator Terms')['inherited'] === true
+                && collect($rows)->firstWhere('name', 'Mine')['inherited'] === false));
+
+    $this->actingAs($user)
+        ->get("http://admin.compliance.test/admin/policies/{$inherited->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('policy.inherited', true));
+
+    $this->actingAs($user)
+        ->get("http://admin.compliance.test/admin/policies/{$mine->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('policy.inherited', false));
+
+    $this->actingAs($user)
+        ->put("http://admin.compliance.test/admin/policies/{$inherited->id}", ['name' => 'Hijack', 'slug' => 'inh-terms'])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->get('http://admin.compliance.test/admin/policies')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canManageOperatorWide', true)
+            ->where('policies.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['inherited'] === false)));
+});

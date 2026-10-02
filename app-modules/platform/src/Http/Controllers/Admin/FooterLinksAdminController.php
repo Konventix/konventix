@@ -63,6 +63,9 @@ class FooterLinksAdminController
                 'id' => $candidate->getKey(),
                 'name' => $candidate->name,
             ])->all(),
+            // Only an operator user may replace the operator-wide footer; a
+            // brand user's save of it would be a 403, so the forms stay out (#370).
+            'canEditOperatorWide' => $scope->allBrandsAllowed(),
             'operatorLinks' => $this->linksOf($operator, null),
             'brand' => $brand === null ? null : ['id' => $brand->getKey(), 'name' => $brand->name],
             'brandLinks' => $brand === null ? null : $this->linksOf($operator, $brand->getKey()),

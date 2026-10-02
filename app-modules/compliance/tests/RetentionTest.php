@@ -378,3 +378,20 @@ it('defaults the retention list to the console selection and lets it deviate (#3
         ->assertInertia(fn ($page) => $page
             ->where('rules', fn ($rules) => $categories($rules) === ['sel.other']));
 });
+
+it('offers a brand user no operator-wide rule to create and marks the operator rules read-only (#370)', function (): void {
+    [$operator, $admin] = complianceRetentionOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ro-a']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.manage-retention-rules']);
+    RetentionRule::factory()->create(['brand_id' => null, 'data_category' => 'ro.operator']);
+
+    $this->actingAs($user)
+        ->get('http://admin.retention.test/admin/retention')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canManageOperatorWide', false));
+
+    $this->actingAs($admin)
+        ->get('http://admin.retention.test/admin/retention')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canManageOperatorWide', true));
+});

@@ -80,6 +80,8 @@ class RetentionRuleController
                         : null,
                 ])->all(),
             'brands' => $this->brandOptions(),
+            // Operator-wide rules are an operator user's to write (#370).
+            'canManageOperatorWide' => $scope->allBrandsAllowed(),
             'filters' => ['brand' => $brand],
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // How many events have concluded and are therefore counting.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -90,4 +91,20 @@ it('links Telescope only to a user who may read the request log', function (): v
             expect(in_array('/admin/telescope', $urls, true))->toBe($expected)
                 ->and($urls)->not->toContain('/admin/pulse');
         });
+});
+
+it('describes the dashboard by the brand for a brand user and by the operator for an operator user (#370)', function (): void {
+    [$operator, $admin] = platformDashboardOperator([]);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Brand Alpha']);
+    $user = brandConsoleUser($brand);
+
+    $this->actingAs($user)
+        ->get('http://admin.dashslot.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('brandName', 'Brand Alpha')->where('counts', null));
+
+    $this->actingAs($admin)
+        ->get('http://admin.dashslot.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('brandName', null));
 });

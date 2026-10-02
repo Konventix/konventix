@@ -353,3 +353,32 @@ it('defaults the inbox to the console selection and lets it deviate (#379)', fun
         ->assertInertia(fn ($page) => $page
             ->where('requests.data', fn ($rows) => $labels($rows) === ['Console']));
 });
+
+it('does not offer a brand user the console filter, and shows them their own console report (#370)', function (): void {
+    $other = Brand::factory()->for($this->operator)->create();
+    $user = brandConsoleUser($this->brand, ['platform.access-admin', Permission::ViewRequests->value]);
+    $operatorUser = supportConsoleUser($this->operator);
+
+    $mine = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $ownConsole = SupportRequest::factory()->byUser($user->id)->create();
+    $strangersConsole = SupportRequest::factory()->create();
+    SupportRequest::factory()->filedOnBrand($other->id)->byUser($user->id)->create();
+    $url = 'http://admin.support-console.test/admin/support-requests';
+
+    $this->actingAs($user)->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('offersConsoleFilter', false)
+            ->where('requests.data', fn ($rows): bool => collect($rows)->pluck('id')->sort()->values()->all()
+                === collect([$mine->id, $ownConsole->id])->sort()->values()->all()));
+
+    // The `console` option asks for nothing a brand user may see beyond
+    // their own report, and is not a known option for them.
+    $this->actingAs($user)->get($url.'?brand=console')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('filters.brand', $this->brand->id));
+
+    $this->actingAs($user)->get($url.'/'.$ownConsole->id)->assertOk();
+    $this->actingAs($user)->get($url.'/'.$strangersConsole->id)->assertNotFound();
+
+    $this->actingAs($operatorUser)->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page->where('offersConsoleFilter', true));
+});

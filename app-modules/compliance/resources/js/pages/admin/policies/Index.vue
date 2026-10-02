@@ -44,6 +44,8 @@ type PolicyRow = {
     slug: string;
     /** 'operator' when every brand inherits this text (GitLab #76). */
     scope: 'operator' | 'brand';
+    /** An operator-wide text a brand user reads but may not change (#370). */
+    inherited: boolean;
     brandName: string;
     /** Brands that override this operator text with one of their own. */
     shadowedByBrands: number;
@@ -78,6 +80,8 @@ type CheckoutGap = Konventix.Compliance.Data.CheckoutLegalTextGapData;
 const props = defineProps<{
     policies: PaginatedPolicies;
     brands: { id: string; name: string }[];
+    /** False for a brand user: the operator-wide scope is not theirs to write (#370). */
+    canManageOperatorWide: boolean;
     /** The slugs the checkout resolves, and what each one means (#200). */
     checkoutRoles: CheckoutRole[];
     /** Brands the checkout currently resolves nothing for (#200). */
@@ -189,6 +193,13 @@ const columns = computed<ColumnDef<PolicyRow>[]>(() => [
                               '{1} overridden by :count brand|[2,*] overridden by :count brands',
                               row.original.shadowedByBrands,
                           ),
+                      )
+                    : null,
+                row.original.inherited
+                    ? h(
+                          'span',
+                          { class: 'text-xs text-text-muted' },
+                          trans('inherited by your brand — read only'),
                       )
                     : null,
                 row.original.shadowsOperator
@@ -428,7 +439,10 @@ function submit(): void {
                                     class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     aria-describedby="policy-brand-hint"
                                 >
-                                    <option value="">
+                                    <option
+                                        v-if="props.canManageOperatorWide"
+                                        value=""
+                                    >
                                         {{ $t('Operator-wide (all brands)') }}
                                     </option>
                                     <option

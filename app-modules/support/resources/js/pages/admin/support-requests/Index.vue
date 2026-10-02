@@ -58,6 +58,7 @@ const props = defineProps<{
     states: Konventix.Support.Enums.SupportRequestState[];
     categories: Konventix.Support.Enums.SupportCategory[];
     brands: { id: string; name: string }[];
+    offersConsoleFilter: boolean;
     canTriage: boolean;
 }>();
 
@@ -84,7 +85,9 @@ const { selectionDefs, chips, onFilterChange, onReset } =
         selection,
         echoed: () => props.filters,
         brands: () => [
-            { id: 'console', name: trans('Console (no brand)') },
+            ...(props.offersConsoleFilter
+                ? [{ id: 'console', name: trans('Console (no brand)') }]
+                : []),
             ...props.brands,
         ],
         events: null,

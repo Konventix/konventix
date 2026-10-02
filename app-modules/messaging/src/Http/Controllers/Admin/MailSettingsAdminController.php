@@ -120,10 +120,15 @@ class MailSettingsAdminController
         ]);
     }
 
-    public function update(Brand $brand, MailSettingsData $data, UpdateBrandMailSettings $action): RedirectResponse
+    public function update(Request $request, Brand $brand, UpdateBrandMailSettings $action): RedirectResponse
     {
         Gate::authorize(Permission::ManageSenderIdentity->value);
         $this->ensureBrandVisible($brand);
+
+        // Validated only after the brand check: a data parameter would be
+        // validated first, and a sibling brand would answer a validation
+        // redirect instead of 404 — an existence oracle (#370).
+        $data = MailSettingsData::validateAndCreate($request->all());
 
         $action->handle((string) $brand->getKey(), $data);
 

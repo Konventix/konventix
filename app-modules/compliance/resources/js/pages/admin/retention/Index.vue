@@ -57,6 +57,8 @@ type RuleRow = {
 const props = defineProps<{
     rules: RuleRow[];
     brands: { id: string; name: string }[];
+    /** False for a brand user: operator-wide rules are read-only for them (#370). */
+    canManageOperatorWide: boolean;
     filters: { brand: string | null };
     clockStarts: Konventix.Compliance.Enums.RetentionClockStart[];
     clocks: number;
@@ -88,7 +90,9 @@ const { selectionDefs, chips, onFilterChange, onReset } =
     });
 
 const form = useForm({
-    brand_id: null as string | null,
+    brand_id: (props.canManageOperatorWide
+        ? null
+        : (props.brands[0]?.id ?? null)) as string | null,
     data_category: '',
     retention_months: 12,
     clock_start: 'record_age',
@@ -155,7 +159,10 @@ function toggleActive(rule: RuleRow): void {
                                 v-model="form.brand_id"
                                 class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
-                                <option :value="null">
+                                <option
+                                    v-if="props.canManageOperatorWide"
+                                    :value="null"
+                                >
                                     {{ $t('All brands (operator-wide)') }}
                                 </option>
                                 <option
@@ -298,6 +305,10 @@ function toggleActive(rule: RuleRow): void {
                     <label class="flex items-center gap-2 text-sm">
                         <Checkbox
                             :model-value="rule.active"
+                            :disabled="
+                                rule.brandId === null &&
+                                !props.canManageOperatorWide
+                            "
                             :aria-label="
                                 $t('Rule :category active', {
                                     category: rule.dataCategory,

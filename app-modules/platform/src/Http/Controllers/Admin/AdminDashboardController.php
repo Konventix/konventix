@@ -37,6 +37,9 @@ class AdminDashboardController
             'operator' => [
                 'name' => $context->current()?->name,
             ],
+            // A brand user's console is their one active brand, not the
+            // operator's whole estate: the page says so (#370).
+            'brandName' => $scope->isOperatorUser() ? null : array_values($scope->brandNames())[0] ?? null,
             // Operator-wide counts are an operator user's view; a brand
             // user's dashboard is the slots alone (#163).
             'counts' => $scope->isOperatorUser() ? [

@@ -69,6 +69,8 @@ type Props = {
         id: string;
         /** 'operator' when every brand inherits this text (GitLab #76). */
         scope: 'operator' | 'brand';
+        /** An operator-wide text a brand user reads but may not change (#370). */
+        inherited: boolean;
         brandName: string;
         slugFrozen: boolean;
     };
@@ -255,6 +257,18 @@ function openVersion(id: string): void {
             :policies-url="policiesIndex().url"
         />
 
+        <p
+            v-if="props.policy.inherited"
+            class="rounded-md bg-surface-muted p-3 text-sm text-text-muted"
+            role="status"
+        >
+            {{
+                $t(
+                    'The operator sets this text for every brand. Your brand inherits it and can read it here; only the operator can change it.',
+                )
+            }}
+        </p>
+
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="flex flex-col gap-6 lg:col-span-2">
                 <Card>
@@ -287,7 +301,10 @@ function openVersion(id: string): void {
                             @submit.prevent="saveVersion"
                         >
                             <p
-                                v-if="!props.selected.editable"
+                                v-if="
+                                    !props.selected.editable &&
+                                    !props.policy.inherited
+                                "
                                 class="rounded-md bg-warning/10 p-3 text-sm text-warning"
                                 role="status"
                             >
@@ -474,6 +491,7 @@ function openVersion(id: string): void {
                                 <Input
                                     id="policy-name"
                                     v-model="policyForm.name"
+                                    :disabled="props.policy.inherited"
                                 />
                                 <InputError :message="policyForm.errors.name" />
                             </div>
@@ -484,7 +502,10 @@ function openVersion(id: string): void {
                                 <Input
                                     id="policy-slug"
                                     v-model="policyForm.slug"
-                                    :disabled="props.policy.slugFrozen"
+                                    :disabled="
+                                        props.policy.slugFrozen ||
+                                        props.policy.inherited
+                                    "
                                 />
                                 <p
                                     v-if="props.policy.slugFrozen"
@@ -531,6 +552,7 @@ function openVersion(id: string): void {
                             </div>
                             <div class="flex items-center gap-3">
                                 <Button
+                                    v-if="!props.policy.inherited"
                                     type="submit"
                                     :disabled="policyForm.processing"
                                 >
@@ -613,7 +635,10 @@ function openVersion(id: string): void {
                             {{ $t('No versions yet.') }}
                         </p>
 
-                        <Dialog v-model:open="draftOpen">
+                        <Dialog
+                            v-if="!props.policy.inherited"
+                            v-model:open="draftOpen"
+                        >
                             <DialogTrigger as-child>
                                 <Button variant="outline">
                                     <Plus class="size-4" />

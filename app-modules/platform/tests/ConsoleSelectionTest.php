@@ -82,7 +82,7 @@ it('refuses a brand that does not exist', function (): void {
     $this->actingAs($admin)
         ->from('http://admin.selection.test/admin')
         ->put('http://admin.selection.test/admin/selection', ['brandId' => '01JZZZZZZZZZZZZZZZZZZZZZZ1'])
-        ->assertSessionHasErrors('brandId');
+        ->assertSessionHasErrors(['brandId' => 'That brand is not one you hold a role on.']);
 });
 
 it('offers the events a module registered, narrowed to the selected brand', function (): void {

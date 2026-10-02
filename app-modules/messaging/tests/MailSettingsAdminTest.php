@@ -257,3 +257,20 @@ it('preselects the console selection by listing its brand first (#379)', functio
             ->where('selectedBrandId', null)
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
 });
+
+it('404s a sibling brand\'s mail settings update before validating the payload (#370)', function (): void {
+    mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-inv-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-inv-b']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    // An invalid payload must not leak that the sibling exists.
+    $this->actingAs($user)
+        ->put("http://admin.mailset.test/admin/mail-settings/{$b->getKey()}", ['fromAddress' => 'not-an-address', 'replyTo' => 'nope'])
+        ->assertNotFound();
+
+    $this->actingAs($user)
+        ->put("http://admin.mailset.test/admin/mail-settings/{$a->getKey()}", ['fromAddress' => 'not-an-address'])
+        ->assertSessionHasErrors('fromAddress');
+});
