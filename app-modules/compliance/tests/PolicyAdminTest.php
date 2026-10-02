@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Events\PolicyPublished;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -570,4 +573,76 @@ it('lists the inherited operator-wide policy to a brand user read-only, and offe
         ->assertInertia(fn ($page) => $page
             ->where('canManageOperatorWide', true)
             ->where('policies.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['inherited'] === false)));
+});
+
+it('answers 404 to a brand user for a sibling brand\'s policy on every read and write route (#370)', function (): void {
+    [$operator] = complianceOperator([
+        'platform.access-admin',
+        'compliance.view-policies',
+        'compliance.manage-policies',
+        'compliance.publish-policy',
+        'compliance.manage-policy-bindings',
+    ]);
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sib-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sib-b']);
+    $own = Policy::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Own', 'slug' => 'sib-own']);
+    $operatorText = Policy::factory()->operatorWide()->create(['name' => 'Operator Text', 'slug' => 'sib-op']);
+    $sibling = Policy::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling', 'slug' => 'sib-sibling']);
+    $draft = PolicyVersion::factory()->for($sibling)->create(['brand_id' => $b->getKey()]);
+    $binding = PolicyBinding::factory()->for($sibling)->create(['brand_id' => $b->getKey()]);
+    $user = brandConsoleUser($a, [
+        'platform.access-admin',
+        'compliance.view-policies',
+        'compliance.manage-policies',
+        'compliance.publish-policy',
+        'compliance.manage-policy-bindings',
+    ]);
+    $base = 'http://admin.compliance.test/admin';
+
+    $this->actingAs($user)->get("{$base}/policies/{$sibling->id}/edit")->assertNotFound();
+    $this->actingAs($user)->put("{$base}/policies/{$sibling->id}", ['name' => 'X', 'slug' => 'sib-sibling'])->assertNotFound();
+    $this->actingAs($user)->post("{$base}/policies/{$sibling->id}/versions", ['version' => '2026-01', 'content' => 'x'])->assertNotFound();
+    $this->actingAs($user)->put("{$base}/policy-versions/{$draft->id}", ['content' => 'x'])->assertNotFound();
+    $this->actingAs($user)->post("{$base}/policy-versions/{$draft->id}/publish", [])->assertNotFound();
+    $this->actingAs($user)->post("{$base}/policies/{$sibling->id}/bindings", ['kind' => 'event', 'target_key' => (string) Str::ulid()])->assertNotFound();
+    $this->actingAs($user)->delete("{$base}/policy-bindings/{$binding->id}")->assertNotFound();
+
+    // Neither the operator-wide text's writes nor the sibling's data moved.
+    $this->actingAs($user)->post("{$base}/policies/{$operatorText->id}/versions", ['version' => '2026-01', 'content' => 'x'])->assertNotFound();
+    expect($sibling->refresh()->name)->toBe('Sibling')
+        ->and(DB::table('policy_bindings')->count())->toBe(1);
+
+    // A list filter naming the sibling does not widen the brand user's view.
+    $this->actingAs($user)
+        ->get("{$base}/policies?brand={$b->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('policies.data', fn ($rows): bool => collect($rows)->pluck('name')->sort()->values()->all() === ['Operator Text', 'Own']));
+});
+
+it('hands a brand user no binding targets for an inherited operator-wide policy, and no sibling labels (#370)', function (): void {
+    [$operator, $admin] = complianceOperator([
+        'platform.access-admin',
+        'compliance.view-policies',
+        'compliance.manage-policy-bindings',
+    ]);
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'tgt-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'tgt-b']);
+    $siblingEvent = Konventix\Event\Models\Event::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling Party']);
+    $inherited = Policy::factory()->operatorWide()->create(['slug' => 'tgt-op']);
+    $own = Policy::factory()->create(['brand_id' => $a->getKey(), 'slug' => 'tgt-own']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policy-bindings']);
+
+    $json = fn ($response): string => json_encode($response->viewData('page')['props'] ?? []);
+
+    $response = $this->actingAs($user)->get("http://admin.compliance.test/admin/policies/{$inherited->id}/edit")->assertOk();
+    expect($json($response))->not->toContain('Sibling Party')->not->toContain($siblingEvent->getKey());
+    $response->assertInertia(fn ($page) => $page->where('bindingOptions', [])->where('canManageBindings', false));
+
+    // The operator user still gets the operator-wide set for the same text.
+    $response = $this->actingAs($admin)->get("http://admin.compliance.test/admin/policies/{$inherited->id}/edit")->assertOk();
+    expect($json($response))->toContain('Sibling Party');
+
+    // A brand user's own text offers only their own brand's targets.
+    $response = $this->actingAs($user)->get("http://admin.compliance.test/admin/policies/{$own->id}/edit")->assertOk();
+    expect($json($response))->not->toContain('Sibling Party');
 });

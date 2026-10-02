@@ -302,7 +302,10 @@ class PolicyAdminController
                 // An operator-wide policy carries no brand, and the registry
                 // then answers for the whole operator — which is exactly the
                 // set an operator-wide text may be bound to.
-                $targets->optionsFor($model->brand_id),
+                // An inherited text is read-only for a brand user, and the
+                // registry's answer for "no brand" spans every brand of the
+                // operator, siblings included: offer nothing (#370).
+                $inherited ? [] : $targets->optionsFor($model->brand_id),
             ),
             'bindingKinds' => array_map(fn (PolicyBindingKind $kind): array => [
                 'value' => $kind->value,
