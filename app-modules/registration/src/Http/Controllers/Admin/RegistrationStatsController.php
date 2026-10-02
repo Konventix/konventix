@@ -8,6 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Quota;
@@ -34,6 +36,7 @@ use Konventix\Registration\Models\RegistrationType;
  * only strips the scope from the builder it is called on, not from queries
  * relations build internally.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class RegistrationStatsController
 {
     /**

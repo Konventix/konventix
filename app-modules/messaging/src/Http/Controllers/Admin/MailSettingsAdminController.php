@@ -18,6 +18,8 @@ use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: each brand's sender identity and transport (ADR-0028).
@@ -27,6 +29,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * the application's default mailer — that is a legitimate state, shown as
  * such rather than as an error.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
 {
     use EnsuresBrandVisible;

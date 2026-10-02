@@ -13,6 +13,8 @@ use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the attendee list of one event (attendee-list design
@@ -25,6 +27,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
  * are read for the whole page in one go, on the event day that covers now —
  * the day a check-in from the dialog would land on.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AttendeeListController
 {
     use HasDataTableQuery;

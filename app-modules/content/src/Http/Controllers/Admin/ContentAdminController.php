@@ -29,6 +29,8 @@ use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -43,6 +45,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * including the comment count, which re-applies the scope on the related
  * model and would otherwise read 0 for every row (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class ContentAdminController
 {
     use HasDataTableQuery;

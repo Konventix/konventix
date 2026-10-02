@@ -27,6 +27,8 @@ use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Rooms\ModerationDesk;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: one event's shoutbox desk (design §8, ADR-0029) — the
@@ -56,6 +58,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * `{event}` is a plain ULID string: this module may not import Event's
  * model for implicit binding (ADR-0004).
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class ModerationController
 {
     public function show(string $event, ModerationDesk $desk): Response

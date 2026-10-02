@@ -31,7 +31,9 @@ use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
@@ -54,6 +56,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * that is the only channel the layout renders (`resources/js/lib/flashToast.ts`);
  * a `->with('success', …)` reaches nothing and reads like it worked.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class SettlementAccountAdminController
 {
     /**

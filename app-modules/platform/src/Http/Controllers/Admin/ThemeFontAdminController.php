@@ -17,6 +17,8 @@ use Konventix\Platform\Data\ThemeFontUpdateData;
 use Konventix\Platform\Data\ThemeFontUploadData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**
@@ -25,6 +27,7 @@ use Konventix\Platform\Theming\ThemeUsage;
  * cannot be granted on a brand role (#163). Route middleware already
  * requires the admin host, auth and platform.access-admin.
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 final class ThemeFontAdminController
 {
     public function index(ThemeUsage $usage): Response

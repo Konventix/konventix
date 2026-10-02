@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\CreditNote;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -17,6 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * the credit notes it lists on the order page, since Commerce has no
  * separate "view credit notes" capability.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class CreditNoteDocumentController
 {
     public function download(string $creditNote): StreamedResponse

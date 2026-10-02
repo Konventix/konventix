@@ -19,7 +19,9 @@ use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: a brand's topbar menu (ADR-0029). Route middleware
@@ -30,6 +32,7 @@ use Konventix\Platform\Operators\OperatorContext;
  * own, so the page is nothing until a brand is picked — on the page, else
  * the console's selection, the same default-not-scope the footer uses.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class BrandMenuAdminController
 {
     public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, ConsoleScope $scope): Response

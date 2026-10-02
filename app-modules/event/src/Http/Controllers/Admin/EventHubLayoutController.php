@@ -15,6 +15,8 @@ use Konventix\Event\Enums\Permission;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventHubLayout;
 use Konventix\Platform\Hub\HubCatalogue;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the live hub's composition for one event (design §6,
@@ -28,6 +30,7 @@ use Konventix\Platform\Hub\HubCatalogue;
  * Every query escapes BrandScope by id: the admin host hardens the scope
  * to nothing (ADR-0029).
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 class EventHubLayoutController
 {
     public function edit(string $event, HubCatalogue $catalogue): Response

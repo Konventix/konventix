@@ -13,6 +13,8 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Sponsoring\Actions\CreateSponsor;
 use Konventix\Sponsoring\Actions\DeleteSponsor;
@@ -31,6 +33,7 @@ use Konventix\Sponsoring\Support\SponsorReferences;
  * the usual brand filter defaulting to the console selection; the form works
  * on one brand, whose media library feeds both logo pickers.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SponsorAdminController
 {
     use HasDataTableQuery;

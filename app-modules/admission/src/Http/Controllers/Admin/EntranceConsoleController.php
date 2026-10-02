@@ -7,6 +7,8 @@ namespace Konventix\Admission\Http\Controllers\Admin;
 use Illuminate\Http\RedirectResponse;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Support\EntranceTabs;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the Einlass page of one event (entrance PWA design §4,
@@ -16,6 +18,7 @@ use Konventix\Admission\Support\EntranceTabs;
  * console controller); an event outside their scope, or one Admission has no
  * summary of, reads 404.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EntranceConsoleController
 {
     use ScopesToOperator;

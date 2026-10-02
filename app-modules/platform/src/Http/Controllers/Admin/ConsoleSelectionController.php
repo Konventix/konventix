@@ -10,6 +10,8 @@ use Konventix\Platform\Data\ConsoleSelectionData;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: which brand and event the operator is looking at
@@ -17,6 +19,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * the route group already requires — choosing what to look at is not an
  * operation on anything (ADR-0015).
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class ConsoleSelectionController
 {
     public function update(

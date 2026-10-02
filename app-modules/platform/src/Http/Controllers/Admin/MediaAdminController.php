@@ -21,6 +21,8 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -31,6 +33,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * so the index spans brands through the explicit `withoutBrandScope()`
  * escape hatch deliberately.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MediaAdminController
 {
     use HasDataTableQuery;

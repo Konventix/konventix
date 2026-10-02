@@ -19,6 +19,8 @@ use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the Checkpoints tab of the Einlass page (entrance PWA
@@ -26,6 +28,7 @@ use Konventix\Admission\Models\EntranceDevice;
  * Only doors are reachable: a URL naming the console checkpoint, or a
  * checkpoint of another event, reads 404 and is never confirmed to exist.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class CheckpointController
 {
     use ScopesToOperator;

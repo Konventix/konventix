@@ -26,6 +26,8 @@ use Konventix\Platform\Data\ThemeUsageData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -36,6 +38,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Route middleware already requires the admin host, auth and
  * platform.access-admin.
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 final class ThemeCatalogueAdminController
 {
     use ReadsThemeFile;

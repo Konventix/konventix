@@ -14,6 +14,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
@@ -64,6 +66,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Booking writes go only through the booking Actions (§10); this class
  * never touches `resource_bookings` directly.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class PlanAdminController
 {
     use HasDataTableQuery;

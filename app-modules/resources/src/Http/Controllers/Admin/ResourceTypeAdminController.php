@@ -12,6 +12,8 @@ use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Resources\Actions\CreateResourceType;
 use Konventix\Resources\Actions\UpdateResourceType;
@@ -42,6 +44,7 @@ use Konventix\Resources\Models\ResourceType;
  * (design §12b, #282), and a raw count would tell the operator to oversell
  * by however many places are still draft, blocked or unpublished.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class ResourceTypeAdminController
 {
     use HasDataTableQuery;

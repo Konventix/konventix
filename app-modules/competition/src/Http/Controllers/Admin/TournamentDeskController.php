@@ -28,6 +28,8 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\ManualSeedSource;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * The tournament desk (design §9, D-CMP-20, D-CMP-21): the page, and the
@@ -50,6 +52,7 @@ use Konventix\Competition\Seeding\ManualSeedSource;
  *
  * Console copy is English.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 class TournamentDeskController
 {
     use AnswersTheDesk;

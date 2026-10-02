@@ -10,6 +10,8 @@ use Inertia\Response;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Queries\TicketDetailQuery;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: one ticket (attendee-list design §4.4, D-ATT-05, #329)
@@ -18,6 +20,7 @@ use Konventix\Admission\Queries\TicketDetailQuery;
  * link and the same check-in / check-out actions as the list. The
  * capability first (403), then the operator (404).
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class TicketDetailController
 {
     use ScopesToOperator;

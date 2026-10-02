@@ -9,6 +9,8 @@ use Illuminate\Http\Response;
 use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -25,6 +27,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * its choosing (#329 final review I2). The capability check stays first, so an
  * account without it reads 403 whatever it asks for.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class BadgeController
 {
     use ScopesToOperator;

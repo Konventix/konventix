@@ -6,6 +6,7 @@ namespace Konventix\Platform\Http\Concerns;
 
 use Illuminate\Http\Request;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
  * Shared server-side data-table query handling for operator-console index
@@ -109,6 +110,29 @@ trait HasDataTableQuery
         $value = $request->string($name)->toString();
 
         return ($value === '' || $value === 'all') ? null : $value;
+    }
+
+    /**
+     * D-SEL-01: the brand filter of a brand-bound list — the selection unless
+     * the list says otherwise (`all` or another brand).
+     */
+    protected function resolveBrandFilter(Request $request): ?string
+    {
+        return $this->resolveSelectionFilter($request, 'brand', app(ConsoleSelection::class)->brandId());
+    }
+
+    /**
+     * The event filter of an event-bound list. It defaults from the selection
+     * only while the brand filter still agrees with the selection — an event
+     * of brand A is no default for a list showing brand B (the rule
+     * RegistrationAdminController::declaredFilters() introduced).
+     */
+    protected function resolveEventFilter(Request $request, ?string $brand): ?string
+    {
+        $selection = app(ConsoleSelection::class);
+        $default = ($brand === null || $brand === $selection->brandId()) ? $selection->eventId() : null;
+
+        return $this->resolveSelectionFilter($request, 'event', $default);
     }
 
     /**

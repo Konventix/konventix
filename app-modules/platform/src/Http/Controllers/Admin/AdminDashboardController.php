@@ -9,7 +9,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -22,6 +24,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * is: contributing modules decide what they show and compute their own props
  * from the viewing user, and this controller never learns what they are.
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class AdminDashboardController
 {
     public function __construct(private readonly SlotRegistry $slots) {}

@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\EventSummary;
@@ -23,6 +25,7 @@ use Konventix\Staffing\Models\Team;
  * every brand in scope there is nothing to choose from, and the page answers
  * 404 like any other screen of a switched-off module.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class StaffingIndexController
 {
     use ScopesToOperator;

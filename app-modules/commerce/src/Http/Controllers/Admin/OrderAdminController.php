@@ -37,6 +37,8 @@ use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use RuntimeException;
 
 /**
@@ -48,6 +50,7 @@ use RuntimeException;
  * nothing (ADR-0029), so the index spans every brand through the explicit
  * `withoutBrandScope()` escape hatch deliberately.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class OrderAdminController
 {
     use HasDataTableQuery;

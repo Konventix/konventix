@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -16,6 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * what the operator sends onward is byte-identical to what GoBD retention
  * holds.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class InvoiceDocumentController
 {
     public function download(string $invoice): StreamedResponse

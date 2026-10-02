@@ -25,6 +25,8 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: a brand's shop catalogue (ADR-0047, Task 7). Route
@@ -36,6 +38,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * deliberately — including the variants relation, which would otherwise
  * re-apply the scope and silently read empty (.ai/rules/app-modules-src.md).
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class ProductAdminController
 {
     use HasDataTableQuery;

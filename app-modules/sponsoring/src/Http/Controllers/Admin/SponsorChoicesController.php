@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Sponsoring\Data\SponsorOptionData;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -22,6 +24,7 @@ use Konventix\Sponsoring\Models\Sponsor;
  * a 404, because the editor only needs "nothing to pick". Inactive sponsors
  * are listed too, so the editor can say why a picked one shows nothing.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SponsorChoicesController
 {
     use ScopesToOperator;

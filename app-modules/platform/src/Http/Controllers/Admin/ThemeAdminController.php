@@ -23,6 +23,8 @@ use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -31,6 +33,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * middleware already requires the admin host, auth and
  * platform.access-admin; the theme-specific capability is checked here.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class ThemeAdminController
 {
     use EnsuresBrandVisible;

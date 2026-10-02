@@ -22,6 +22,8 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -39,6 +41,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * narrows them, every read and write is held to the admin host's own brands
  * (`ScopesToOperator`): another operator's discipline answers 404.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class DisciplineAdminController
 {
     use HasDataTableQuery;

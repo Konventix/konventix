@@ -16,6 +16,8 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -28,6 +30,7 @@ use Konventix\Platform\Storage\DiskResolver;
  * A brand without a row uses the deployment's media disk — the normal case,
  * shown as such rather than as something missing.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class StorageSettingsAdminController
 {
     use EnsuresBrandVisible;

@@ -15,6 +15,8 @@ use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateRegistrationType;
@@ -51,6 +53,7 @@ use Konventix\Registration\Models\RegistrationType;
  * context, because `SlotRegistry` gates a gateable module on that brand's
  * activation and the admin host resolves none.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class RegistrationTypeAdminController
 {
     use HasDataTableQuery;

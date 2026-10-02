@@ -11,6 +11,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Registration\Actions\ArchiveEntryCondition;
 use Konventix\Registration\Actions\CreateEntryCondition;
@@ -39,6 +41,7 @@ use Konventix\Registration\Models\RegistrationType;
  * blocking check is `approval: required` on the type (D-REG-22) — two
  * mechanisms for "a human decides first" would be one too many.
  */
+#[ConsoleSelectionClass(SelectionClass::EventBound)]
 class EntryConditionAdminController
 {
     use HasDataTableQuery;

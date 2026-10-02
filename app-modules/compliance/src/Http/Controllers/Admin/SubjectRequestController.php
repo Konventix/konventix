@@ -25,6 +25,8 @@ use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -42,6 +44,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * response rows included, which are read through their own model rather than
  * an eager-loaded relation for exactly that reason (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class SubjectRequestController
 {
     use HasDataTableQuery;

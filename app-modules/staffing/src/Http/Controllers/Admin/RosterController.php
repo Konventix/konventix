@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Queries\RosterQuery;
@@ -20,6 +22,7 @@ use Konventix\Staffing\Queries\RosterQuery;
  * event does not have is ignored by the query), `gaps` and `mine` are
  * switches that count as on for `1`, `true` or `on`.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class RosterController
 {
     use ScopesToOperator;

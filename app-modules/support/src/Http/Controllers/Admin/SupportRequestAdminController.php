@@ -15,6 +15,8 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
 use Konventix\Support\Actions\PostSupportMessage;
@@ -65,6 +67,7 @@ use Konventix\Support\Queries\TriageHolders;
  * records them explicitly through `AuditRecorder`, after the Action, where
  * an audit write can never take part in a rollback (Round 6, D-BATCH).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SupportRequestAdminController
 {
     use HasDataTableQuery;

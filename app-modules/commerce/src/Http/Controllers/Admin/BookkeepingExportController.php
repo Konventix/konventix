@@ -16,7 +16,9 @@ use Konventix\Commerce\Bookkeeping\DatevBuchungsstapelWriter;
 use Konventix\Commerce\Bookkeeping\JournalCsvWriter;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\BookkeepingSettings;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the monthly hand-over to the tax advisor (ADR-0040).
@@ -25,6 +27,7 @@ use Konventix\Platform\Operators\OperatorContext;
  * `commerce.export-bookkeeping`. The operator — the taxpayer, D-COM-05 —
  * comes from the admin host's context; the export spans all of its brands.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class BookkeepingExportController
 {
     public function index(OperatorContext $operator): Response

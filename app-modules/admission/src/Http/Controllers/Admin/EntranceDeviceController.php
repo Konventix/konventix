@@ -26,6 +26,8 @@ use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the Devices tab of the Einlass page (entrance PWA design
@@ -39,6 +41,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * next request, so it is shown once and gone, and it carries its event so
  * another event's tab never renders it.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EntranceDeviceController
 {
     use ScopesToOperator;

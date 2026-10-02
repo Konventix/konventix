@@ -18,7 +18,9 @@ use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Konventix\Platform\Users\UserDirectory;
 
@@ -29,6 +31,7 @@ use Konventix\Platform\Users\UserDirectory;
  * `UserDirectory` contract Identity binds — never an Identity model import,
  * ADR-0004/ADR-0013, #377).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class RoleAssignmentController
 {
     private const SEARCH_MIN_CHARACTERS = 2;

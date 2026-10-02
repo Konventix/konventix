@@ -31,6 +31,8 @@ use Konventix\Platform\Data\TargetOptionData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Targets\TargetDirectory;
 
@@ -49,6 +51,7 @@ use Konventix\Platform\Targets\TargetDirectory;
  * `BrandScope` to zero rows (ADR-0029), so every query here escapes it
  * deliberately — relation reads included (.ai/rules).
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class PolicyAdminController
 {
     use HasDataTableQuery;

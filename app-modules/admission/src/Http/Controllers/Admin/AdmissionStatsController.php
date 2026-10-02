@@ -10,6 +10,8 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\Admission;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: per-event admission numbers (ADR-0029), consumed by the
@@ -27,6 +29,7 @@ use Konventix\Admission\Models\Admission;
  * does an event this module has no summary of. The counts then read by the
  * summary's brand as well as the event.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AdmissionStatsController
 {
     use ScopesToOperator;

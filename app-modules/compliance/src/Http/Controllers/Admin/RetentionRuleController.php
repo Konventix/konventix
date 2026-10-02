@@ -14,6 +14,8 @@ use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -28,6 +30,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * would be two answers to one legal question, which the unique index refuses
  * at the database as well.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class RetentionRuleController
 {
     public function index(Request $request, ConsoleScope $scope): Response

@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\DeleteTeam;
 use Konventix\Staffing\Actions\UpdateTeam;
@@ -32,6 +34,7 @@ use Konventix\Staffing\Queries\RosterQuery;
  * (404), then the team pinned to that event's brand and event (404). A
  * refusal comes back as a validation error, success as a toast and `back()`.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class TeamController
 {
     use ScopesToOperator;

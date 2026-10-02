@@ -15,6 +15,8 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateQuota;
@@ -39,6 +41,7 @@ use Konventix\Registration\Models\RegistrationType;
  * `SlotRegistry` gates a gateable module on it and the admin host resolves
  * none.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class QuotaAdminController
 {
     use HasDataTableQuery;

@@ -16,6 +16,8 @@ use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console, "Einlass" → Door checks (#328, spec §4.4): the event-wide
@@ -23,6 +25,7 @@ use Konventix\Admission\Models\EntranceEventProfile;
  * capability comes first (403), then the operator scope (404); the list is
  * saved whole, and devices pick it up with their next delta.
  */
+#[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class DoorCheckController
 {
     use ScopesToOperator;

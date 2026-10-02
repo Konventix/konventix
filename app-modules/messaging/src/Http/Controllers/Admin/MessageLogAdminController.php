@@ -22,6 +22,8 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use LogicException;
 
 /**
@@ -33,6 +35,7 @@ use LogicException;
  * `MessageRecord` is brand-owned; the admin host hardens `BrandScope` to
  * zero rows (ADR-0029), so every query here escapes it deliberately.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MessageLogAdminController
 {
     use HasDataTableQuery;

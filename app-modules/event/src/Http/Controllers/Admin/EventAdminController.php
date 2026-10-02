@@ -22,6 +22,8 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
 
@@ -38,6 +40,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * modules through Platform's `SlotRegistry`; this controller never queries
  * Registration's or Admission's models.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class EventAdminController
 {
     use HasDataTableQuery;

@@ -20,7 +20,10 @@ use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 final class ApiTokenAdminController
 {
     public function index(Request $request, ConsoleScope $scope): Response

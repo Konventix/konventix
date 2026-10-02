@@ -27,7 +27,9 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
 use Laravel\Pennant\Feature;
 
 /**
@@ -35,6 +37,7 @@ use Laravel\Pennant\Feature;
  * requires the admin host, auth and platform.access-admin; per-operation
  * capabilities are checked here.
  */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class BrandAdminController
 {
     use EnsuresBrandVisible;

@@ -18,6 +18,8 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
@@ -29,6 +31,7 @@ use Konventix\Platform\Rules\VisibleBrand;
  * coordinates, arrival, parking, loading zones, seat plan, pictures) lives
  * on its own edit page, which is too much for a dialog.
  */
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class VenueAdminController
 {
     use HasDataTableQuery;
