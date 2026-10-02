@@ -56,22 +56,8 @@ const props = withDefaults(
         empty?: { message: string; action?: { label: string; href: Href } };
         /** The sorts the controller allows (`filters.sortable`); dev-only warning for a column that is not one of them. */
         allowedSorts?: string[];
-        /** @deprecated pass `empty`; removed in Task 29. */
-        emptyMessage?: string;
         pagination?: DataTablePagination;
         itemsLabel?: string;
-        /**
-         * @deprecated D-TBL-01: no row click handlers; removed in Task 29.
-         *
-         * Shows a pointer cursor when the parent
-         * listens for `rowClick`.
-         *
-         * The row click is a mouse convenience and never the only way in: a
-         * `<tr>` cannot take focus, so a page that sets this must also render
-         * a real link to the same destination in one of the row's cells, or
-         * the destination is unreachable by keyboard (WCAG 2.1.1).
-         */
-        rowClickable?: boolean;
     }>(),
     {
         sorting: () => [],
@@ -79,17 +65,14 @@ const props = withDefaults(
         getRowId: undefined,
         empty: undefined,
         allowedSorts: undefined,
-        emptyMessage: undefined,
         pagination: undefined,
         itemsLabel: undefined,
-        rowClickable: false,
     },
 );
 
 const emit = defineEmits<{
     (e: 'update:sorting', sorting: SortingState): void;
     (e: 'update:page', page: number): void;
-    (e: 'rowClick', row: TData): void;
 }>();
 
 const table = useVueTable({
@@ -224,12 +207,6 @@ function ariaSort(
                     <TableRow
                         v-for="row in table.getRowModel().rows"
                         :key="row.id"
-                        :class="rowClickable ? 'cursor-pointer' : ''"
-                        @click="
-                            rowClickable
-                                ? emit('rowClick', row.original)
-                                : undefined
-                        "
                     >
                         <TableCell
                             v-for="cell in row.getVisibleCells()"
@@ -251,11 +228,7 @@ function ariaSort(
                 <TableEmpty
                     v-else
                     :colspan="columns.length"
-                    :message="
-                        empty?.message ??
-                        emptyMessage ??
-                        $t('No results found.')
-                    "
+                    :message="empty?.message ?? $t('No results found.')"
                     :action="empty?.action"
                 />
             </TableBody>
