@@ -741,3 +741,30 @@ it('reports an incomplete new grant on its own row key', function (): void {
 
     expect($type->refresh()->grants->toCollection()->pluck('role')->all())->toBe($before);
 });
+
+it('shows a brand user only the registration types of their brand (#379)', function (): void {
+    [$operator] = registrationTypeOperator();
+    $own = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'own-379']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379']);
+    $ownEvent = registrationTypeEvent($own, 'Own 379');
+    $otherEvent = registrationTypeEvent($other, 'Other 379');
+    $ownType = RegistrationType::factory()->create(['brand_id' => $own->getKey(), 'event_id' => $ownEvent, 'name' => 'Own type']);
+    $foreignType = RegistrationType::factory()->create(['brand_id' => $other->getKey(), 'event_id' => $otherEvent, 'name' => 'Foreign type']);
+
+    $user = brandConsoleUser($own, ['platform.access-admin', 'registration.manage-registration-types']);
+
+    foreach (['', '?brand=all', '?brand='.$other->getKey()] as $query) {
+        $this->actingAs($user)
+            ->get('http://admin.regtypes.test/admin/registration-types'.$query)
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Own type']));
+    }
+
+    $this->actingAs($user)
+        ->get("http://admin.regtypes.test/admin/registration-types/{$ownType->id}/edit")
+        ->assertOk();
+    $this->actingAs($user)
+        ->get("http://admin.regtypes.test/admin/registration-types/{$foreignType->id}/edit")
+        ->assertNotFound();
+});
