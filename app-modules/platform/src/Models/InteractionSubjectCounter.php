@@ -6,7 +6,6 @@ namespace Konventix\Platform\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -28,7 +27,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 class InteractionSubjectCounter extends Model
 {
     use BelongsToBrand;
-    use HasFactory, HasUlids;
+    use HasUlids;
 
     protected $fillable = [];
 

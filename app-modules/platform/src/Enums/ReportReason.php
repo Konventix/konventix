@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Enums;
 
-use Spatie\LaravelTypeScript\Attributes\TypeScript;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 #[TypeScript]
 enum ReportReason: string
