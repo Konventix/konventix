@@ -81,6 +81,13 @@ what comes back (ADR-0004).
   live row of it in the brand. A subject is a ULID that may be a
   user or — for people who registered without an account — a subject key issued
   by Compliance.
+- **Bound texts stay out of signup and login** (#380, ADR-0066): the
+  required-version query behind signup (`requiredForSignup()`), the login
+  gate and the `require-consent` gate only reads policies with no binding
+  for the brand (a policy bound to a provider, event, type or condition can
+  never match a brand-only context, D-CPL-03). The bound text is still
+  asked and recorded at checkout through `PolicyResolver`. An unbound
+  `terms` is still asked at signup.
 - **The login and checkout re-consent gate** (#205): a narrower question
   than the `require-consent` route alias — `OutstandingConsents::
   subjectHasOutstandingContract()` adds `lawful_basis = contract` to the

@@ -10,6 +10,7 @@ use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
@@ -32,7 +33,8 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * is invisible to the scoped query (ADR-0010).
  *
  * "Outstanding" means: the currently published version of a policy the brand
- * reads, which requires consent, whose effective date has arrived, and for
+ * reads that has no binding for it (ADR-0066 — a bound text belongs to the
+ * act it binds to, not to signup or login, GitLab #380), which requires consent, whose effective date has arrived, and for
  * which the subject holds no consent that has not been withdrawn. A withdrawn
  * consent therefore makes the policy outstanding again — which is the point
  * of a required policy, and why the settings page warns before withdrawing
@@ -155,8 +157,8 @@ final class OutstandingConsents
     }
 
     /**
-     * The published, effective, consent-requiring versions of the policies
-     * this brand reads — or null when no brand is resolved at all (a console
+     * The published, effective, consent-requiring versions of the unbound
+     * policies this brand reads (see `unboundPolicyIds()`) — or null when no brand is resolved at all (a console
      * command, a queued job without brand context). Refusing to answer is
      * the safe default: "nothing is outstanding" and "we cannot tell" are
      * different facts, and only the caller knows which one is survivable.
@@ -174,13 +176,52 @@ final class OutstandingConsents
             return null;
         }
 
-        $policyIds = Policy::resolvedFor($brandId)->modelKeys();
+        $policyIds = $this->unboundPolicyIds($brandId);
 
         return PolicyVersion::withoutBrandScope()
             ->whereIn('policy_id', $policyIds)
             ->where('state', PolicyVersionState::Published)
             ->where('requires_consent', true)
             ->where('effective_at', '<=', now());
+    }
+
+    /**
+     * The ids of the policies this brand reads that carry no binding for it
+     * (GitLab #380).
+     *
+     * Signup, the login gate and the route gate have no act to name beyond
+     * the brand — in `PolicyResolver` terms a `BindingContext::forBrand()`.
+     * By its matching rule (D-CPL-03) a policy with any binding can never
+     * match such a context (a bound kind the context carries nothing for
+     * cannot match), and a policy without bindings always does. A text bound
+     * to a settlement provider or an event is for that checkout, so asking
+     * every account for it at signup or login would demand agreement to
+     * something that does not apply to them; it stays the checkout's to ask
+     * (`PolicyResolver::textsFor()`).
+     *
+     * Bindings are read the way the resolver reads them
+     * (`PolicyBinding::forPolicies()`): the brand's own plus the operator's
+     * null-brand ones, never another brand's — so an operator-wide text that
+     * only a different brand narrowed is still unbound here. There is no
+     * special case for any slug: an unbound `terms` is asked at signup.
+     *
+     * @return list<string>
+     */
+    private function unboundPolicyIds(string $brandId): array
+    {
+        $policyIds = array_values(array_map(strval(...), Policy::resolvedFor($brandId)->modelKeys()));
+
+        if ($policyIds === []) {
+            return [];
+        }
+
+        $bound = PolicyBinding::forPolicies($policyIds, $brandId)
+            ->distinct()
+            ->pluck('policy_id')
+            ->map(strval(...))
+            ->all();
+
+        return array_values(array_diff($policyIds, $bound));
     }
 
     /**
