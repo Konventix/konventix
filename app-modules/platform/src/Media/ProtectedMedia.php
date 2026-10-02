@@ -35,7 +35,14 @@ final class ProtectedMedia
     public function store(string $brandId, UploadedFile $file, MediaAccess $access, ?string $uploadedByUserId): string
     {
         $disk = $this->disks->mediaDiskNameFor($brandId);
-        $extension = strtolower($file->getClientOriginalExtension() ?: ($file->extension() ?? 'bin'));
+        // From the detected type, never the client's file name: a `public`
+        // item on a public_direct disk must not get a .svg/.html object key.
+        $extension = match ($file->getMimeType()) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => 'bin',
+        };
         $path = self::keyFor($brandId, $extension);
 
         $this->disks->filesystem($disk)->putFileAs(dirname($path), $file, basename($path));

@@ -21,11 +21,25 @@ use Throwable;
 class ImageRenderer
 {
     /**
+     * Decoded pixels cost ~4 bytes each in GD: 50 MP is ~200 MB, inside the
+     * worker's 512M; a 100 MP photo would exhaust it. Gallery uploads refuse
+     * above this before anything is stored; the renderer repeats the check
+     * because it is the last line (queue jobs, rekey, backfills).
+     */
+    public const int MAX_PIXELS = 50_000_000;
+
+    /**
      * @param  list<VariantSpec>  $specs
      * @return array<string, string>|null
      */
     public function render(string $bytes, array $specs): ?array
     {
+        $size = @getimagesizefromstring($bytes);
+
+        if ($size === false || $size[0] < 1 || $size[1] < 1 || $size[0] * $size[1] > self::MAX_PIXELS) {
+            return null;
+        }
+
         $source = @imagecreatefromstring($bytes);
 
         if ($source === false) {
@@ -102,6 +116,10 @@ class ImageRenderer
 
         if ($turned === false) {
             return $image;
+        }
+
+        if ($turned !== $image) {
+            imagedestroy($image);
         }
 
         if (in_array($orientation, [2, 5, 7], true)) {

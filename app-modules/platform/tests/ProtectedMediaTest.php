@@ -20,6 +20,23 @@ function platformStoreProtected(string $brandId, MediaAccess $access, string $by
     return app(ProtectedMedia::class)->store($brandId, new UploadedFile($path, 'photo.jpg', 'image/jpeg', null, true), $access, null);
 }
 
+/**
+ * The RIFF chunk fourccs of a WebP file.
+ *
+ * @return list<string>
+ */
+function platformWebpChunks(string $webp): array
+{
+    $chunks = [];
+
+    for ($offset = 12; $offset + 8 <= strlen($webp);) {
+        $chunks[] = substr($webp, $offset, 4);
+        $offset += 8 + (int) unpack('V', substr($webp, $offset + 4, 4))[1] + (int) (unpack('V', substr($webp, $offset + 4, 4))[1] % 2);
+    }
+
+    return $chunks;
+}
+
 beforeEach(fn () => Storage::fake('media'));
 
 it('reads the capture time and renders variants without any EXIF or GPS left', function (): void {
@@ -36,8 +53,83 @@ it('reads the capture time and renders variants without any EXIF or GPS left', f
 
     expect(getimagesizefromstring($thumb))->toMatchArray([0 => 360, 1 => 360])
         ->and(getimagesizefromstring($large))->toMatchArray([0 => 1200, 1 => 800])
-        ->and($thumb.$large)->not->toContain('Exif')
-        ->and($thumb.$large)->not->toContain('GPS');
+        ->and(platformWebpChunks($thumb))->not->toBeEmpty()
+        ->and(platformWebpChunks($thumb))->not->toContain('EXIF', 'XMP ', 'ICCP')
+        ->and(platformWebpChunks($large))->not->toContain('EXIF', 'XMP ', 'ICCP');
+
+    if (function_exists('exif_read_data')) {
+        // The fixture really carries GPS — otherwise the checks below prove nothing.
+        $source = fopen('php://memory', 'r+b');
+        fwrite($source, platformJpegWithExif(1200, 800));
+        rewind($source);
+        expect(@exif_read_data($source, null, true))->toHaveKey('GPS');
+
+        foreach ([$thumb, $large] as $variant) {
+            $stream = fopen('php://memory', 'r+b');
+            fwrite($stream, $variant);
+            rewind($stream);
+            $read = @exif_read_data($stream, null, true);
+
+            expect(is_array($read) ? array_keys($read) : [])->not->toContain('GPS')
+                ->and(is_array($read) ? $read['EXIF'] ?? [] : [])->not->toHaveKey('DateTimeOriginal');
+        }
+    }
+});
+
+it('refuses to decode an image above the pixel cap', function (): void {
+    // A valid 1x1 PNG header rewritten to claim 10000 x 10000 (100 MP): the size check must stop it before GD decodes.
+    $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    $huge = substr($png, 0, 16).pack('NN', 10000, 10000).substr($png, 24);
+
+    expect(getimagesizefromstring($huge)[0])->toBe(10000)
+        ->and(app(ImageRenderer::class)->render($huge, [new VariantSpec('thumb', VariantFit::Square, 360)]))->toBeNull();
+});
+
+it('derives the stored key extension from the detected type, not the client name', function (): void {
+    $brand = $this->withBrand();
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    file_put_contents($path, platformJpegWithExif(100, 100));
+    $id = app(ProtectedMedia::class)->store((string) $brand->getKey(), new UploadedFile($path, 'evil.svg', 'image/svg+xml', null, true), MediaAccess::Public, null);
+
+    expect(MediaItem::withoutBrandScope()->findOrFail($id)->path)->toEndWith('.jpg');
+});
+
+it('answers 404 for a protected item variant and keeps the year cache for library items', function (): void {
+    $brand = $this->withBrand();
+    $id = platformStoreProtected((string) $brand->getKey(), MediaAccess::Protected, platformJpegWithExif(600, 400));
+    app(ProtectedMedia::class)->renderVariants($id, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+
+    $this->get("/media/{$id}/thumb")->assertNotFound();
+
+    $library = platformStoreProtected((string) $brand->getKey(), MediaAccess::Library, platformJpegWithExif(600, 400));
+
+    $this->get("/media/{$library}")->assertOk();
+    expect($this->get("/media/{$library}")->headers->get('Cache-Control'))->toContain('max-age=31536000')->toContain('immutable');
+});
+
+it('gives no data URI for gallery media, whose originals carry GPS', function (): void {
+    $brand = $this->withBrand();
+    $protected = platformStoreProtected((string) $brand->getKey(), MediaAccess::Protected, platformJpegWithExif(600, 400));
+    $public = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    $library = platformStoreProtected((string) $brand->getKey(), MediaAccess::Library, platformJpegWithExif(600, 400));
+    $media = app(MediaLibrary::class);
+
+    expect($media->dataUriFor($protected))->toBeNull()
+        ->and($media->dataUriFor($public))->toBeNull()
+        ->and($media->dataUriForPreferring($protected, ['thumb']))->toBeNull()
+        ->and($media->dataUriForPreferring($public, ['thumb']))->toBeNull()
+        ->and($media->dataUriFor($library))->toStartWith('data:image/jpeg');
+});
+
+it('keeps gallery media out of the brand asset pickers and the variant backfill', function (): void {
+    $brand = $this->withBrand();
+    $protected = platformStoreProtected((string) $brand->getKey(), MediaAccess::Protected, platformJpegWithExif(600, 400));
+    $public = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+
+    $this->artisan('media:regenerate-variants')->assertSuccessful();
+
+    expect(MediaItem::withoutBrandScope()->findOrFail($protected)->variants)->toBe([])
+        ->and(MediaItem::withoutBrandScope()->findOrFail($public)->variants)->toBe([]);
 });
 
 it('turns an image the camera stored sideways upright', function (): void {

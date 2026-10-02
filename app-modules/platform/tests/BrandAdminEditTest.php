@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -169,4 +171,21 @@ it('requires the module-activation capability for the modules endpoint', functio
             'modules' => ['staffing' => true],
         ])
         ->assertForbidden();
+});
+
+it('keeps gallery media out of the brand asset pickers', function (): void {
+    [, $admin] = brandsEditOperator();
+    $brand = Brand::factory()->create(['slug' => 'sxlan-picker']);
+    $brand->domains()->create(['host' => 'sxlan-picker.test', 'is_primary' => true]);
+    $library = MediaItem::factory()->create(['brand_id' => $brand->getKey(), 'mime_type' => 'image/png']);
+    $gallery = MediaItem::factory()->create(['brand_id' => $brand->getKey(), 'mime_type' => 'image/jpeg']);
+    $gallery->forceFill(['access' => MediaAccess::Protected])->save();
+
+    $this->actingAs($admin)
+        ->get("http://admin.brandedit.test/admin/brands/{$brand->getKey()}/edit")
+        ->assertInertia(function (AssertableInertia $page) use ($library, $gallery): void {
+            $ids = collect($page->toArray()['props']['media'])->pluck('id')->all();
+
+            expect($ids)->toContain($library->getKey())->not->toContain($gallery->getKey());
+        });
 });

@@ -200,7 +200,8 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        // Gallery media's original carries EXIF incl. GPS (ADR-0077).
+        if ($item === null || $item->access !== MediaAccess::Library) {
             return null;
         }
 
@@ -239,7 +240,7 @@ class MediaLibrary
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
-        if ($item === null) {
+        if ($item === null || $item->access !== MediaAccess::Library) {
             return null;
         }
 
