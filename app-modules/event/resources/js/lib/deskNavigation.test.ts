@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { deskLinks } from './deskNavigation';
+
+const routes = Object.fromEntries(
+    [
+        'edit',
+        'hub',
+        'agenda',
+        'staffing',
+        'sponsors',
+        'shoutbox',
+        'attendees',
+        'entrance',
+    ].map((k) => [k, (id: string) => ({ url: `/${k}/${id}` })]),
+);
+const base = { eventId: 'e1', routes, labels: {}, icons: {} };
+
+describe('deskLinks', () => {
+    it('always offers edit and live hub', () => {
+        const keys = deskLinks({
+            ...base,
+            modules: {},
+            can: { attendees: false, entrance: false, sponsors: false },
+        }).map((l) => l.key);
+
+        expect(keys).toEqual(['edit', 'hub']);
+    });
+
+    it('follows module switches and capabilities', () => {
+        const keys = deskLinks({
+            ...base,
+            modules: {
+                agenda: true,
+                staffing: true,
+                sponsoring: true,
+                community: false,
+            },
+            can: { attendees: true, entrance: true, sponsors: false },
+        }).map((l) => l.key);
+
+        expect(keys).toEqual([
+            'edit',
+            'hub',
+            'agenda',
+            'staffing',
+            'attendees',
+            'entrance',
+        ]);
+    });
+
+    it('offers every area in the desk order and builds its href', () => {
+        const links = deskLinks({
+            ...base,
+            modules: {
+                agenda: true,
+                staffing: true,
+                sponsoring: true,
+                community: true,
+            },
+            can: { attendees: true, entrance: true, sponsors: true },
+        });
+
+        expect(links.map((l) => l.key)).toEqual([
+            'edit',
+            'hub',
+            'agenda',
+            'staffing',
+            'sponsors',
+            'shoutbox',
+            'attendees',
+            'entrance',
+        ]);
+        expect(links[2].href).toBe('/agenda/e1');
+    });
+
+    it('needs the sponsoring module and the capability for sponsors', () => {
+        const keys = deskLinks({
+            ...base,
+            modules: { sponsoring: false },
+            can: { attendees: false, entrance: false, sponsors: true },
+        }).map((l) => l.key);
+
+        expect(keys).not.toContain('sponsors');
+    });
+});
