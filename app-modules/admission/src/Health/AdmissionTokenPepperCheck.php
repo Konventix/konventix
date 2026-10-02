@@ -8,8 +8,8 @@ use Spatie\Health\Checks\Check;
 use Spatie\Health\Checks\Result;
 
 /**
- * ADR-0049 §12: warns while the ticket nonce pepper is still derived from
- * `APP_KEY`. `IssueAdmissionToken` and `VerifyAdmissionToken` both HMAC
+ * ADR-0061, GitLab #283: warns while the ticket nonce pepper is still
+ * derived from `APP_KEY`. `IssueAdmissionToken` and `VerifyAdmissionToken` both HMAC
  * the nonce with `config('admission.token_pepper')`; unpinned, that value
  * follows `APP_KEY`, so rotating the key would silently supersede every
  * ticket in circulation. A warning, not a failure: nothing is broken until

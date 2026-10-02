@@ -509,9 +509,9 @@ class ObservabilityServiceProvider extends ServiceProvider
             // draining its queue — WaitingRoomCheck reads the tick's own
             // heartbeat.
             WaitingRoomCheck::new(),
-            // §5: a ticket's nonce hash is peppered; unpinned, the pepper
-            // follows APP_KEY and an APP_KEY rotation supersedes every
-            // ticket in circulation.
+            // #283 (ADR-0061): a ticket's nonce hash is peppered;
+            // unpinned, the pepper follows APP_KEY and an APP_KEY rotation
+            // supersedes every ticket in circulation.
             AdmissionTokenPepperCheck::new(),
             // Debug mode in production leaks stack traces, environment and
             // query contents to whoever triggers an error.
