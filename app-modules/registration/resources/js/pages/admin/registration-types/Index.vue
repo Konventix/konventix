@@ -3,7 +3,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h, ref, watch } from 'vue';
+import { computed, h, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
@@ -226,6 +226,35 @@ watch(needsPrice, (priced) => {
 const eventsForBrand = computed(() =>
     props.events.filter((event) => event.brandId === form.brand_id),
 );
+
+/**
+ * `?create=1&event=<id>` (the event desk's "New registration type") opens the
+ * create dialog with that event and its brand preselected. `create` leaves
+ * the URL afterwards so a reload does not open the dialog again.
+ */
+onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    if (params.get('create') !== '1') {
+        return;
+    }
+
+    const event = props.events.find((e) => e.id === params.get('event'));
+
+    if (event !== undefined) {
+        form.brand_id = event.brandId;
+        form.eventId = event.id;
+    }
+
+    open.value = true;
+    params.delete('create');
+    const query = params.toString();
+    window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + (query === '' ? '' : `?${query}`),
+    );
+});
 
 function submit(): void {
     form.post(storeType().url, {

@@ -1,7 +1,23 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import { computed, onMounted, ref, watch } from 'vue';
 import StatCard from '@/components/admin/StatCard.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHead,
+    TableHeader,
+    TableLink,
+    TableNumber,
+    TableRow,
+} from '@/components/ui/table';
+import { index as typesIndex } from '@/routes/admin/registration-types';
+import { offerBadge } from '../lib/offerStatus';
 
 /**
  * Registration's contribution to the Event admin dashboard's
@@ -18,6 +34,9 @@ type RegistrationTypeRow = {
     sold: number;
     capacity: number | null;
     remaining: number | null;
+    offer: 'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
+    salesStart: string | null;
+    editUrl: string;
 };
 
 type RegistrationStats = {
@@ -29,6 +48,13 @@ const props = defineProps<{
     eventId: string;
     refreshToken?: number;
 }>();
+
+const manageUrl = computed(
+    () => typesIndex({ query: { event: props.eventId } }).url,
+);
+const createUrl = computed(
+    () => typesIndex({ query: { event: props.eventId, create: '1' } }).url,
+);
 
 const stats = ref<RegistrationStats | null>(null);
 const loading = ref(true);
@@ -90,61 +116,82 @@ watch(
                 />
             </div>
 
-            <div class="overflow-x-auto rounded-xl border border-border">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr
-                            class="border-b border-border text-left text-text-muted"
-                        >
-                            <th scope="col" class="p-3 font-medium">
-                                {{ $t('Registration type') }}
-                            </th>
-                            <th scope="col" class="p-3 text-right font-medium">
-                                {{ $t('Sold') }}
-                            </th>
-                            <th scope="col" class="p-3 text-right font-medium">
-                                {{ $t('Quota') }}
-                            </th>
-                            <th scope="col" class="p-3 text-right font-medium">
-                                {{ $t('Remaining') }}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <template v-if="stats.types.length">
-                            <tr
-                                v-for="type in stats.types"
-                                :key="type.id"
-                                class="border-b border-border last:border-0"
-                            >
-                                <td class="p-3 font-medium text-text">
-                                    {{ type.name }}
-                                </td>
-                                <td
-                                    class="p-3 text-right text-text-muted tabular-nums"
-                                >
-                                    {{ type.sold }}
-                                </td>
-                                <td
-                                    class="p-3 text-right text-text-muted tabular-nums"
-                                >
-                                    {{ type.capacity ?? '—' }}
-                                </td>
-                                <td
-                                    class="p-3 text-right text-text-muted tabular-nums"
-                                >
-                                    {{ type.remaining ?? '—' }}
-                                </td>
-                            </tr>
-                        </template>
-                        <tr v-else>
-                            <td class="p-3 text-text-muted" colspan="4">
-                                {{ $t('No registration types yet.') }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <Button as-child size="sm" variant="outline">
+                    <Link :href="manageUrl">{{ $t('Manage') }}</Link>
+                </Button>
+                <Button as-child size="sm">
+                    <Link :href="createUrl">{{
+                        $t('New registration type')
+                    }}</Link>
+                </Button>
             </div>
+
+            <Table sticky-first>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>{{ $t('Registration type') }}</TableHead>
+                        <TableHead align="right">{{ $t('Sold') }}</TableHead>
+                        <TableHead align="right">{{ $t('Quota') }}</TableHead>
+                        <TableHead align="right">{{
+                            $t('Remaining')
+                        }}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <template v-if="stats.types.length">
+                        <TableRow v-for="type in stats.types" :key="type.id">
+                            <TableCell>
+                                <span class="flex flex-wrap items-center gap-2">
+                                    <TableLink
+                                        variant="primary"
+                                        :href="type.editUrl"
+                                        >{{ type.name }}</TableLink
+                                    >
+                                    <Badge
+                                        v-if="
+                                            offerBadge(
+                                                type.offer,
+                                                type.salesStart,
+                                            )
+                                        "
+                                        :variant="
+                                            offerBadge(
+                                                type.offer,
+                                                type.salesStart,
+                                            )!.variant
+                                        "
+                                        >{{
+                                            offerBadge(
+                                                type.offer,
+                                                type.salesStart,
+                                            )!.text
+                                        }}</Badge
+                                    >
+                                </span>
+                            </TableCell>
+                            <TableCell align="right">
+                                <TableNumber :value="type.sold" />
+                            </TableCell>
+                            <TableCell align="right">
+                                <TableNumber :value="type.capacity" />
+                            </TableCell>
+                            <TableCell align="right">
+                                <TableNumber :value="type.remaining" />
+                            </TableCell>
+                        </TableRow>
+                    </template>
+                    <TableEmpty
+                        v-else
+                        :colspan="4"
+                        :message="$t('No registration types yet.')"
+                        :action="{
+                            label: $t('New registration type'),
+                            href: createUrl,
+                        }"
+                    />
+                </TableBody>
+            </Table>
         </template>
 
         <p v-else class="text-sm text-danger">
