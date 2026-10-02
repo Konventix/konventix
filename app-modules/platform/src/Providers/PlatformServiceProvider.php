@@ -126,7 +126,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
      */
     public function defaultRoles(): array
     {
-        return [DefaultRole::everything('platform.brand-admin', 'Brand Admin')];
+        return [
+            DefaultRole::everything('platform.brand-admin', 'Brand Admin'),
+            // D-INT-08: the person who works the moderation queue, and nothing else.
+            DefaultRole::of('platform.moderator', 'Moderator', Permission::ModerateInteractions),
+        ];
     }
 
     public function boot(): void
