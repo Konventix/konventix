@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingReleased;
@@ -565,4 +566,51 @@ it('refuses a brand user creating categories or plans under a sibling brand', fu
             'file' => UploadedFile::fake()->createWithContent('plan.json', '{}'),
         ])
         ->assertSessionHasErrors('brand_id');
+});
+
+/** Prefixed helper: Pest helpers are process-global (.ai/rules/tests.md). */
+function seatingSelectionPlan(string $name, string $eventId): Plan
+{
+    return Plan::factory()->create(['event_id' => $eventId, 'name' => $name]);
+}
+
+it('defaults the plans list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = seatingOperator();
+    $sx31 = $this->withBrand(Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sx31-379', 'name' => 'SX31']));
+    $sxEvent = seatingEventWindow($sx31, 'SX31 2027');
+    $sxNext = seatingEventWindow($sx31, 'SX31 2028');
+    seatingSelectionPlan('SX31 Main', $sxEvent);
+    seatingSelectionPlan('SX31 Next', $sxNext);
+    $other = $this->withBrand(Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379', 'name' => 'Other']));
+    $otherEvent = seatingEventWindow($other, 'Other 2027');
+    seatingSelectionPlan('Other Main', $otherEvent);
+    $url = 'http://admin.seating.test/admin/plans';
+    $names = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('plans.data', fn ($rows) => $names($rows) === ['SX31 Main', 'SX31 Next']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('plans.data', fn ($rows) => $names($rows) === ['Other Main', 'SX31 Main', 'SX31 Next']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('plans.data', fn ($rows) => $names($rows) === ['Other Main']));
+
+    $this->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => $sxNext]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $sxNext)
+            ->where('plans.data', fn ($rows) => $names($rows) === ['SX31 Next']));
+    $this->get($url.'?event=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', null)
+            ->where('plans.data', fn ($rows) => $names($rows) === ['SX31 Main', 'SX31 Next']));
+    $this->get($url.'?event='.$sxEvent)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('plans.data', fn ($rows) => $names($rows) === ['SX31 Main']));
 });

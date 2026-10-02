@@ -6,11 +6,13 @@ import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import DataTable from '@/components/admin/DataTable.vue';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
-import type {
-    DataTableFilterDef,
-    DataTableFilters,
-} from '@/composables/useDataTable';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import {
     edit as editType,
     index as typesIndex,
@@ -49,23 +51,52 @@ const props = defineProps<{
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: { mode: string[]; token: string[] };
-    filters: DataTableFilters & { event: string | null };
+    filters: DataTableFilters & {
+        brand: string | null;
+        event: string | null;
+    };
 }>();
 
-const { filters, setSearch, setFilter, toggleSort, setPerPage, setPage } =
-    useDataTable(() => typesIndex().url, props.filters);
+const selection = useConsoleSelection();
 
-const filterDefs = computed<DataTableFilterDef[]>(() => [
-    {
-        name: 'event',
-        label: trans('Events'),
-        value: props.filters.event,
-        options: props.events.map((event) => ({
-            value: event.id,
-            label: event.name,
-        })),
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => typesIndex().url,
+    seedSelectionFilters(props.filters, selection.value, true),
+);
+
+// D-SEL-01: brand and event default to the console selection. The event
+// options are the brand filter's events; the create dialogs keep all of them.
+const {
+    selectionDefs: filterDefs,
+    chips,
+    onFilterChange,
+    onReset,
+} = useSelectionListFilters({
+    table: { filters, setFilter, navigate },
+    selection,
+    echoed: () => props.filters,
+    brands: () => props.brands,
+    events: () =>
+        props.events.filter(
+            (event) =>
+                props.filters.brand === null ||
+                event.brandId === props.filters.brand,
+        ),
+    labels: {
+        brands: trans('Brands'),
+        events: trans('Events'),
+        allBrands: trans('All brands'),
+        allEvents: trans('All events'),
     },
-]);
+});
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -169,10 +200,12 @@ const columns: ColumnDef<TypeRow>[] = [
             :search="filters.search ?? ''"
             :per-page="filters.per_page ?? 15"
             :filters="filterDefs"
+            :chips="chips"
             :search-placeholder="$t('Search categories…')"
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="setFilter"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <ResourceTypeCreateDialog

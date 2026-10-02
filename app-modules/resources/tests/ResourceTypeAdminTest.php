@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Resources\Enums\CapacityMode;
 use Konventix\Resources\Enums\CategoryToken;
 use Konventix\Resources\Models\Resource;
@@ -260,4 +263,51 @@ it('contributes two admin navigation entries gated by capability', function (): 
         ->and($entries[1]->label)->toBe('Seating plans')
         ->and($entries[1]->url)->toBe('/admin/plans')
         ->and($entries[1]->permission)->toBe('resources.manage-plans');
+});
+
+/** Prefixed helper: Pest helpers are process-global (.ai/rules/tests.md). */
+function seatingSelectionCategory(string $name, string $eventId): ResourceType
+{
+    return ResourceType::factory()->forEvent($eventId)->create(['name' => $name, 'slug' => Str::slug($name)]);
+}
+
+it('defaults the resource types list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = seatingOperator();
+    $sx31 = $this->withBrand(Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sx31-379', 'name' => 'SX31']));
+    $sxEvent = seatingEventWindow($sx31, 'SX31 2027');
+    $sxNext = seatingEventWindow($sx31, 'SX31 2028');
+    seatingSelectionCategory('SX31 Main', $sxEvent);
+    seatingSelectionCategory('SX31 Next', $sxNext);
+    $other = $this->withBrand(Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379', 'name' => 'Other']));
+    $otherEvent = seatingEventWindow($other, 'Other 2027');
+    seatingSelectionCategory('Other Main', $otherEvent);
+    $url = 'http://admin.seating.test/admin/resource-types';
+    $names = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('types.data', fn ($rows) => $names($rows) === ['SX31 Main', 'SX31 Next']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('types.data', fn ($rows) => $names($rows) === ['Other Main', 'SX31 Main', 'SX31 Next']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => $names($rows) === ['Other Main']));
+
+    $this->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => $sxNext]);
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $sxNext)
+            ->where('types.data', fn ($rows) => $names($rows) === ['SX31 Next']));
+    $this->get($url.'?event=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', null)
+            ->where('types.data', fn ($rows) => $names($rows) === ['SX31 Main', 'SX31 Next']));
+    $this->get($url.'?event='.$sxEvent)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => $names($rows) === ['SX31 Main']));
 });

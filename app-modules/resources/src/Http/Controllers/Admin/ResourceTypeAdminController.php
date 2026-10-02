@@ -55,12 +55,18 @@ class ResourceTypeAdminController
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'sort_order', 'created_at'], default: 'name');
-        $filters = $this->resolveFilters($request, ['event' => null]);
+        // D-SEL-01: brand and event default from the console selection, `all`
+        // clears one, an explicit value wins.
+        $filters = [
+            'brand' => $this->resolveBrandFilter($request),
+        ];
+        $filters['event'] = $this->resolveEventFilter($request, $filters['brand']);
 
         $types = ResourceType::withoutBrandScope()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
+            ->when($filters['brand'] !== null, fn ($query) => $query->forBrand($filters['brand']))
             ->when($filters['event'] !== null, fn ($query) => $query->where('event_id', $filters['event']))
             ->orderBy($sort['column'], $sort['direction'])
             ->orderBy('name')
