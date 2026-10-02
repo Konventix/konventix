@@ -17,7 +17,17 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RowActions } from '@/components/ui/row-actions';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { formatDate, formatDateTime, toInstant } from '@/lib/datetime';
+import type { RowAction } from '@/lib/rowActions';
 import { revoke, roles as rolesRoute, store } from '@/routes/admin/api-tokens';
 
 type Row = Konventix.Extensibility.Data.ApiTokenRowData;
@@ -42,7 +52,6 @@ const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
 
 const copied = ref(false);
 const changing = ref<Row | null>(null);
-const revoking = ref<Row | null>(null);
 
 const form = useForm<{
     name: string;
@@ -114,17 +123,33 @@ function saveRoles(): void {
     });
 }
 
-function confirmRevoke(): void {
-    if (revoking.value === null) {
-        return;
-    }
-
-    revokeForm.delete(revoke({ token: revoking.value.id }).url, {
+function revokeToken(row: Row): void {
+    revokeForm.delete(revoke({ token: row.id }).url, {
         preserveScroll: true,
-        onSuccess: () => {
-            revoking.value = null;
-        },
     });
+}
+
+/** Revoking is final, so it sits in the menu behind a confirmation. */
+function tokenActions(row: Row): RowAction[] {
+    return [
+        {
+            label: trans('Change roles'),
+            inline: true,
+            onSelect: () => openRoles(row),
+        },
+        {
+            label: trans('Revoke'),
+            destructive: true,
+            confirm: {
+                title: trans('Revoke :token', { token: row.name }),
+                body: trans(
+                    'Every system using this token is refused with its next request. This cannot be undone.',
+                ),
+                confirmLabel: trans('Revoke'),
+            },
+            onSelect: () => revokeToken(row),
+        },
+    ];
 }
 
 /** Drops the secret from the page as well as from the screen. */
@@ -338,94 +363,58 @@ function statusLabel(status: Row['status']): string {
             {{ $t('No tokens yet.') }}
         </p>
 
-        <div v-else class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm" data-test="tokens-table">
-                <thead class="bg-subtle text-text-muted">
-                    <tr>
-                        <th scope="col" class="px-3 py-2">{{ $t('Name') }}</th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Issued by') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Roles') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Created') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Expires') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Last used') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            {{ $t('Status') }}
-                        </th>
-                        <th scope="col" class="px-3 py-2">
-                            <span class="sr-only">{{ $t('Actions') }}</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="row in tokens"
-                        :key="row.id"
-                        class="border-t border-border"
-                    >
-                        <th scope="row" class="px-3 py-2 font-medium">
-                            {{ row.name }}
-                        </th>
-                        <td class="px-3 py-2">{{ row.issuedBy ?? '—' }}</td>
-                        <td class="px-3 py-2">
-                            {{ row.roles.length ? row.roles.join(', ') : '—' }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{ formatDateTime(row.createdAt) }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{
-                                row.expiresAt === null
-                                    ? $t('Never')
-                                    : formatDateTime(row.expiresAt)
-                            }}
-                        </td>
-                        <td class="px-3 py-2">
-                            {{
-                                row.lastUsedAt === null
-                                    ? $t('Never used')
-                                    : formatDateTime(row.lastUsedAt)
-                            }}
-                        </td>
-                        <td class="px-3 py-2" :class="statusClass(row.status)">
-                            {{ statusLabel(row.status) }}
-                        </td>
-                        <td class="px-3 py-2 text-right">
-                            <div
-                                v-if="row.status !== 'revoked'"
-                                class="flex justify-end gap-2"
-                            >
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    @click="openRoles(row)"
-                                >
-                                    {{ $t('Change roles') }}
-                                    <span class="sr-only">{{ row.name }}</span>
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    @click="revoking = row"
-                                >
-                                    {{ $t('Revoke') }}
-                                    <span class="sr-only">{{ row.name }}</span>
-                                </Button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <Table v-else sticky-first data-test="tokens-table">
+            <TableHeader>
+                <TableRow>
+                    <TableHead>{{ $t('Name') }}</TableHead>
+                    <TableHead>{{ $t('Issued by') }}</TableHead>
+                    <TableHead>{{ $t('Roles') }}</TableHead>
+                    <TableHead>{{ $t('Created') }}</TableHead>
+                    <TableHead>{{ $t('Expires') }}</TableHead>
+                    <TableHead>{{ $t('Last used') }}</TableHead>
+                    <TableHead>{{ $t('Status') }}</TableHead>
+                    <TableHead align="right">
+                        <span class="sr-only">{{ $t('Actions') }}</span>
+                    </TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                <TableRow v-for="row in tokens" :key="row.id">
+                    <TableCell class="font-medium">{{ row.name }}</TableCell>
+                    <TableCell>{{ row.issuedBy ?? '—' }}</TableCell>
+                    <TableCell>
+                        {{ row.roles.length ? row.roles.join(', ') : '—' }}
+                    </TableCell>
+                    <TableCell class="whitespace-nowrap">
+                        {{ formatDateTime(row.createdAt) }}
+                    </TableCell>
+                    <TableCell class="whitespace-nowrap">
+                        {{
+                            row.expiresAt === null
+                                ? $t('Never')
+                                : formatDateTime(row.expiresAt)
+                        }}
+                    </TableCell>
+                    <TableCell class="whitespace-nowrap">
+                        {{
+                            row.lastUsedAt === null
+                                ? $t('Never used')
+                                : formatDateTime(row.lastUsedAt)
+                        }}
+                    </TableCell>
+                    <TableCell :class="statusClass(row.status)">
+                        {{ statusLabel(row.status) }}
+                    </TableCell>
+                    <TableCell align="right">
+                        <RowActions
+                            v-if="row.status !== 'revoked'"
+                            :actions="tokenActions(row)"
+                            :label="$t('More actions')"
+                        />
+                    </TableCell>
+                </TableRow>
+            </TableBody>
+        </Table>
 
         <Dialog
             :open="changing !== null"
@@ -502,44 +491,6 @@ function statusLabel(status: Row['status']): string {
                         @click="saveRoles"
                     >
                         {{ $t('Save changes') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-
-        <Dialog
-            :open="revoking !== null"
-            @update:open="(open: boolean) => !open && (revoking = null)"
-        >
-            <DialogContent v-if="revoking">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Revoke :token', { token: revoking.name }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                'Every system using this token is refused with its next request. This cannot be undone.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        :disabled="revokeForm.processing"
-                        @click="revoking = null"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        :disabled="revokeForm.processing"
-                        @click="confirmRevoke"
-                    >
-                        {{ $t('Revoke') }}
                     </Button>
                 </div>
             </DialogContent>
