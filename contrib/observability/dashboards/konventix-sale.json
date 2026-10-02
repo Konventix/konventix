@@ -1054,13 +1054,68 @@
       "id": 21
     },
     {
-      "id": 22,
+      "type": "timeseries",
+      "title": "Stripe webhooks refused per hour by reason",
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 52
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{reason}}",
+          "range": true
+        }
+      ],
+      "description": "Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. No alert yet.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 22
+    },
+    {
+      "id": 23,
       "type": "row",
       "title": "Messages",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 60,
         "w": 24,
         "h": 1
       },
@@ -1073,7 +1128,7 @@
         "w": 24,
         "h": 8,
         "x": 0,
-        "y": 53
+        "y": 61
       },
       "targets": [
         {
@@ -1119,7 +1174,7 @@
           "sort": "desc"
         }
       },
-      "id": 23
+      "id": 24
     },
     {
       "type": "timeseries",
@@ -1128,7 +1183,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 61
+        "y": 69
       },
       "targets": [
         {
@@ -1175,7 +1230,7 @@
           "sort": "desc"
         }
       },
-      "id": 24
+      "id": 25
     },
     {
       "type": "timeseries",
@@ -1184,7 +1239,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 61
+        "y": 69
       },
       "targets": [
         {
@@ -1230,16 +1285,16 @@
           "sort": "desc"
         }
       },
-      "id": 25
+      "id": 26
     },
     {
-      "id": 26,
+      "id": 27,
       "type": "row",
       "title": "Waiting room and stock",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 77,
         "w": 24,
         "h": 1
       },
@@ -1252,7 +1307,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 70
+        "y": 78
       },
       "targets": [
         {
@@ -1297,7 +1352,7 @@
           "sort": "desc"
         }
       },
-      "id": 27
+      "id": 28
     },
     {
       "type": "timeseries",
@@ -1306,7 +1361,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 70
+        "y": 78
       },
       "targets": [
         {
@@ -1351,7 +1406,7 @@
           "sort": "desc"
         }
       },
-      "id": 28
+      "id": 29
     },
     {
       "type": "timeseries",
@@ -1360,7 +1415,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 78
+        "y": 86
       },
       "targets": [
         {
@@ -1406,7 +1461,7 @@
           "sort": "desc"
         }
       },
-      "id": 29
+      "id": 30
     },
     {
       "type": "timeseries",
@@ -1415,7 +1470,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 78
+        "y": 86
       },
       "targets": [
         {
@@ -1461,7 +1516,7 @@
           "sort": "desc"
         }
       },
-      "id": 30
+      "id": 31
     },
     {
       "type": "timeseries",
@@ -1470,7 +1525,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 86
+        "y": 94
       },
       "targets": [
         {
@@ -1525,7 +1580,7 @@
           "sort": "desc"
         }
       },
-      "id": 31
+      "id": 32
     },
     {
       "type": "stat",
@@ -1534,7 +1589,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 86
+        "y": 94
       },
       "targets": [
         {
@@ -1584,7 +1639,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 32
+      "id": 33
     },
     {
       "type": "timeseries",
@@ -1593,7 +1648,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 94
+        "y": 102
       },
       "targets": [
         {
@@ -1639,16 +1694,16 @@
           "sort": "desc"
         }
       },
-      "id": 33
+      "id": 34
     },
     {
-      "id": 34,
+      "id": 35,
       "type": "row",
       "title": "Seating",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 102,
+        "y": 110,
         "w": 24,
         "h": 1
       },
@@ -1661,7 +1716,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1715,7 +1770,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 35
+      "id": 36
     },
     {
       "type": "stat",
@@ -1724,7 +1779,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1770,7 +1825,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 36
+      "id": 37
     },
     {
       "type": "stat",
@@ -1779,7 +1834,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1825,7 +1880,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 37
+      "id": 38
     },
     {
       "type": "stat",
@@ -1834,7 +1889,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1887,7 +1942,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 38
+      "id": 39
     },
     {
       "type": "stat",
@@ -1896,7 +1951,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1950,7 +2005,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 39
+      "id": 40
     },
     {
       "type": "timeseries",
@@ -1959,7 +2014,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 107
+        "y": 115
       },
       "targets": [
         {
@@ -2004,7 +2059,7 @@
           "sort": "desc"
         }
       },
-      "id": 40
+      "id": 41
     },
     {
       "type": "timeseries",
@@ -2013,7 +2068,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 107
+        "y": 115
       },
       "targets": [
         {
@@ -2058,7 +2113,7 @@
           "sort": "desc"
         }
       },
-      "id": 41
+      "id": 42
     },
     {
       "type": "timeseries",
@@ -2067,7 +2122,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 107
+        "y": 115
       },
       "targets": [
         {
@@ -2113,7 +2168,7 @@
           "sort": "desc"
         }
       },
-      "id": 42
+      "id": 43
     },
     {
       "type": "stat",
@@ -2122,7 +2177,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 115
+        "y": 123
       },
       "targets": [
         {
@@ -2168,7 +2223,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 43
+      "id": 44
     },
     {
       "type": "timeseries",
@@ -2177,7 +2232,7 @@
         "w": 8,
         "h": 8,
         "x": 4,
-        "y": 115
+        "y": 123
       },
       "targets": [
         {
@@ -2222,16 +2277,16 @@
           "sort": "desc"
         }
       },
-      "id": 44
+      "id": 45
     },
     {
-      "id": 45,
+      "id": 46,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 123,
+        "y": 131,
         "w": 24,
         "h": 1
       },
@@ -2244,7 +2299,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2290,7 +2345,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 46
+      "id": 47
     },
     {
       "type": "stat",
@@ -2299,7 +2354,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2345,7 +2400,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 47
+      "id": 48
     },
     {
       "type": "stat",
@@ -2354,7 +2409,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2400,7 +2455,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 48
+      "id": 49
     },
     {
       "type": "stat",
@@ -2409,7 +2464,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2454,7 +2509,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 49
+      "id": 50
     },
     {
       "type": "stat",
@@ -2463,7 +2518,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2508,7 +2563,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 50
+      "id": 51
     },
     {
       "type": "stat",
@@ -2517,7 +2572,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 124
+        "y": 132
       },
       "targets": [
         {
@@ -2567,7 +2622,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 51
+      "id": 52
     },
     {
       "type": "timeseries",
@@ -2576,7 +2631,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 128
+        "y": 136
       },
       "targets": [
         {
@@ -2621,7 +2676,7 @@
           "sort": "desc"
         }
       },
-      "id": 52
+      "id": 53
     },
     {
       "type": "timeseries",
@@ -2630,7 +2685,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 128
+        "y": 136
       },
       "targets": [
         {
@@ -2675,7 +2730,7 @@
           "sort": "desc"
         }
       },
-      "id": 53
+      "id": 54
     },
     {
       "type": "timeseries",
@@ -2684,7 +2739,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2729,7 +2784,7 @@
           "sort": "desc"
         }
       },
-      "id": 54
+      "id": 55
     },
     {
       "type": "stat",
@@ -2738,7 +2793,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2784,7 +2839,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 55
+      "id": 56
     },
     {
       "type": "timeseries",
@@ -2793,7 +2848,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2839,7 +2894,7 @@
           "sort": "desc"
         }
       },
-      "id": 56
+      "id": 57
     },
     {
       "type": "stat",
@@ -2848,7 +2903,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2894,7 +2949,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 57
+      "id": 58
     },
     {
       "type": "timeseries",
@@ -2903,7 +2958,7 @@
         "w": 12,
         "h": 8,
         "x": 4,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2948,16 +3003,16 @@
           "sort": "desc"
         }
       },
-      "id": 58
+      "id": 59
     },
     {
-      "id": 59,
+      "id": 60,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 152,
+        "y": 160,
         "w": 24,
         "h": 1
       },
@@ -2970,7 +3025,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 153
+        "y": 161
       },
       "targets": [
         {
@@ -3016,7 +3071,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 60
+      "id": 61
     },
     {
       "type": "stat",
@@ -3025,7 +3080,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 153
+        "y": 161
       },
       "targets": [
         {
@@ -3070,7 +3125,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 61
+      "id": 62
     },
     {
       "type": "stat",
@@ -3079,7 +3134,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 153
+        "y": 161
       },
       "targets": [
         {
@@ -3125,7 +3180,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 62
+      "id": 63
     },
     {
       "type": "timeseries",
@@ -3134,7 +3189,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 153
+        "y": 161
       },
       "targets": [
         {
@@ -3189,7 +3244,7 @@
           "sort": "desc"
         }
       },
-      "id": 63
+      "id": 64
     },
     {
       "type": "timeseries",
@@ -3198,7 +3253,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 161
+        "y": 169
       },
       "targets": [
         {
@@ -3243,7 +3298,7 @@
           "sort": "desc"
         }
       },
-      "id": 64
+      "id": 65
     }
   ]
 }

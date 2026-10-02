@@ -35,6 +35,7 @@ export default dashboard({
             timeseries('Webhooks per minute by provider and outcome', [prom(`sum by (provider, outcome) (rate(konventix_payment_webhooks_total{${J}}[5m])) * 60`, '{{provider}} {{outcome}}')]),
             timeseries('Webhook p95 duration', [prom(`histogram_quantile(0.95, sum by (le, provider) (rate(konventix_payment_webhook_duration_seconds_bucket{${J}}[5m])))`, '{{provider}}')], { unit: 's' }),
             timeseries('Seconds since last webhook', [prom(`time() - konventix_payment_webhook_last_received_timestamp_seconds{${J}}`, '{{provider}}')], { unit: 's', description: 'KonventixWebhookSilence fires at 900 s while payments are pending.' }),
+            timeseries('Stripe webhooks refused per hour by reason', [prom(`sum by (reason) (increase(konventix_stripe_webhook_rejected_total{${J}}[1h]))`, '{{reason}}')], { w: 24, description: 'Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. No alert yet.' }),
         ]),
         row('Messages', [
             timeseries('Messages per minute by channel and outcome', [prom(`sum by (channel, outcome) (rate(konventix_messages_total{${J}}[5m])) * 60`, '{{channel}} {{outcome}}')], { w: 24, description: 'failed is final; retry will be attempted again.' }),
