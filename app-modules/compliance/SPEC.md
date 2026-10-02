@@ -88,6 +88,19 @@ what comes back (ADR-0004).
   never match a brand-only context, D-CPL-03). The bound text is still
   asked and recorded at checkout through `PolicyResolver`. An unbound
   `terms` is still asked at signup.
+- **Act gates ask the act's bound contract texts** (#380): an act with no
+  consent slot of its own — accepting a claimed ticket (Admission), claiming
+  a waitlist offer (Registration) — names its binding context through
+  `Platform\Legal\ActBindingContext`, a scalar bag a module-owned
+  middleware attaches between `signed` and `require-contract-consent`.
+  The gate is then outstanding when the unbound contract check is true *or*
+  `PolicyResolver::outstandingContractFor()` answers for that context; it
+  parks the context in the session (`EnsureContractConsent::
+  CONTEXT_SESSION_KEY`) so `policies.required` lists those bound texts
+  beside `forSubject()` (`OutstandingConsents::forSubjectAndAct()`) and
+  `consents.store` accepts exactly them, recording the matched binding and
+  the context. A bound version outside the parked context is not recorded.
+  Without a bag the gate, the page and the store behave as before.
 - **The login and checkout re-consent gate** (#205): a narrower question
   than the `require-consent` route alias — `OutstandingConsents::
   subjectHasOutstandingContract()` adds `lawful_basis = contract` to the

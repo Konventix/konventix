@@ -94,7 +94,10 @@ final class PolicyController
     {
         $subjectId = (string) $request->user()?->getAuthIdentifier();
 
-        $versions = $outstanding->forSubject($subjectId);
+        // The act's own bound contract texts join the brand-wide list when
+        // the gate parked a context (GitLab #380) — the gate redirected on
+        // the union, so the page has to offer the union.
+        $versions = $outstanding->forSubjectAndAct($subjectId, EnsureContractConsent::parkedContext($request));
 
         if ($versions->isEmpty()) {
             return redirect()->intended('/');

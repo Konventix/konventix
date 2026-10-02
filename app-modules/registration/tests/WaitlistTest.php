@@ -7,6 +7,11 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Konventix\Compliance\Enums\LawfulBasis;
+use Konventix\Compliance\Models\Consent;
+use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Actions\CancelRegistration;
 use Konventix\Registration\Actions\ExpireWaitlistOffers;
@@ -359,4 +364,72 @@ it('schedules the offer sweep every fifteen minutes and never overlapping itself
     expect($entries)->toHaveCount(1)
         ->and($entries->first()->expression)->toBe('*/15 * * * *')
         ->and($entries->first()->withoutOverlapping)->toBeTrue();
+});
+
+/**
+ * A published contract text bound to one registration type (#380). The
+ * waitlist claim shows no consent slot, so its `require-contract-consent`
+ * gate is the only place the conversion can be agreed to under it.
+ */
+function waitlistGateTypeTerms(string $registrationTypeId): PolicyVersion
+{
+    $policy = Policy::factory()->create(['slug' => 'type-terms', 'name' => 'Type terms']);
+    PolicyBinding::factory()->for($policy, 'policy')->toRegistrationType($registrationTypeId)->create();
+
+    return PolicyVersion::factory()->for($policy)->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => LawfulBasis::Contract,
+    ]);
+}
+
+it('asks a contract text bound to the offered type before the offer converts', function (): void {
+    $this->withBrand();
+    [$type, $quota] = typeWithQuota(1);
+    $version = waitlistGateTypeTerms($type->id);
+    $user = User::factory()->create();
+
+    $entry = WaitlistEntry::factory()->forType($type)->offered()->create(['registrant_user_id' => $user->id]);
+    $quota->consume(1);
+
+    $url = URL::temporarySignedRoute('registration.waitlist.claim', $entry->offer_expires_at, ['entry' => $entry->id]);
+
+    // Gate before the act, and no POST replay: nothing is remembered.
+    $this->actingAs($user)
+        ->post($url)
+        ->assertRedirect(route('policies.required', absolute: false))
+        ->assertSessionMissing('url.intended');
+
+    expect($entry->refresh()->state)->toBe(WaitlistState::Offered);
+
+    $this->actingAs($user)
+        ->get('/policies-required')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('actLabel', 'claiming your waitlist offer')
+            ->has('versions', 1)
+            ->where('versions.0.id', $version->id));
+
+    $this->actingAs($user)->post('/consents', ['versionIds' => [$version->id]])->assertRedirect();
+
+    expect(Consent::query()->where('subject_id', $user->id)->where('policy_version_id', $version->id)->exists())->toBeTrue();
+
+    $this->actingAs($user)->post($url)->assertRedirect(route('registration.show', ['event_ulid' => $entry->event_id, 'type' => $type->id], absolute: false));
+
+    expect($entry->refresh()->state)->toBe(WaitlistState::Converted);
+});
+
+it('does not ask a contract text bound to another type on a waitlist claim', function (): void {
+    $this->withBrand();
+    [$type, $quota] = typeWithQuota(1);
+    waitlistGateTypeTerms((string) Str::ulid());
+    $user = User::factory()->create();
+
+    $entry = WaitlistEntry::factory()->forType($type)->offered()->create(['registrant_user_id' => $user->id]);
+    $quota->consume(1);
+
+    $url = URL::temporarySignedRoute('registration.waitlist.claim', $entry->offer_expires_at, ['entry' => $entry->id]);
+
+    $this->actingAs($user)->post($url)->assertRedirect();
+
+    expect($entry->refresh()->state)->toBe(WaitlistState::Converted);
 });

@@ -6,6 +6,8 @@ namespace Konventix\Compliance\Support;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Compliance\Bindings\BindingContext;
+use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
@@ -62,6 +64,59 @@ final class OutstandingConsents
             ->with(['policy' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
             ->orderBy('created_at')
             ->get();
+    }
+
+    /**
+     * `forSubject()` widened by the contract texts one act still owes
+     * agreement to (GitLab #380) — what the interstitial lists when the
+     * `require-contract-consent` gate was raised with an act's binding
+     * context (`EnsureContractConsent::parkedContext()`).
+     *
+     * The gate's own question is the OR of the two halves, so the page lists
+     * their union: a gate that redirects on something the page does not show
+     * is a loop with nothing to accept. Without a context this is
+     * `forSubject()` exactly. The unbound texts lead, in `forSubject()`'s
+     * order; the act's bound ones follow in the resolver's.
+     *
+     * @return Collection<int, PolicyVersion>
+     */
+    public function forSubjectAndAct(string $subjectId, ?BindingContext $context): Collection
+    {
+        $versions = $this->forSubject($subjectId);
+
+        if ($context === null) {
+            return $versions;
+        }
+
+        $listed = array_map(strval(...), $versions->modelKeys());
+        $actIds = [];
+
+        foreach (app(PolicyResolver::class)->outstandingContractTextsFor($subjectId, $context) as $text) {
+            if (! in_array($text->versionId, $listed, true)) {
+                $actIds[] = $text->versionId;
+            }
+        }
+
+        if ($actIds === []) {
+            return $versions;
+        }
+
+        $byId = PolicyVersion::withoutBrandScope()
+            ->whereIn('id', $actIds)
+            // Escapes the scope for the reason `forSubject()` gives.
+            ->with(['policy' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
+            ->get()
+            ->keyBy(fn (PolicyVersion $version): string => (string) $version->getKey());
+
+        foreach ($actIds as $id) {
+            $version = $byId->get($id);
+
+            if ($version !== null) {
+                $versions->push($version);
+            }
+        }
+
+        return $versions;
     }
 
     /**

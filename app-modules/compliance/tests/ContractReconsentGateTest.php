@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Events\ConsentPromptRaised;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Identity\Models\User;
 
@@ -165,6 +167,54 @@ it('forgets the act label once the agreement is recorded', function (): void {
     $this->actingAs($user)
         ->post('http://localhost/consents', ['versionIds' => [$version->id]])
         ->assertSessionMissing(EnsureContractConsent::ACT_SESSION_KEY);
+});
+
+/**
+ * A published contract text bound to one event (#380).
+ */
+function contractGateEventVersion(string $eventId, string $slug): PolicyVersion
+{
+    $policy = Policy::factory()->create(['slug' => $slug, 'name' => 'Event terms '.$slug]);
+    PolicyBinding::factory()->for($policy, 'policy')->toEvent($eventId)->create();
+
+    return PolicyVersion::factory()->for($policy)->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => LawfulBasis::Contract,
+    ]);
+}
+
+it('records a bound text only for the act the gate parked, never off the form alone', function (): void {
+    $this->withBrand();
+    $parkedEvent = (string) Str::ulid();
+    $parked = contractGateEventVersion($parkedEvent, 'parked-terms');
+    $elsewhere = contractGateEventVersion((string) Str::ulid(), 'elsewhere-terms');
+
+    $user = User::factory()->create();
+
+    // No parked act: a bound version id posted from the form records nothing.
+    $this->actingAs($user)->post('http://localhost/consents', ['versionIds' => [$parked->id]]);
+
+    expect(Consent::query()->where('subject_id', $user->id)->exists())->toBeFalse();
+
+    // With an act parked, the act's own text is recorded and another
+    // event's is not — and the parked context is cleared afterwards.
+    $this->actingAs($user)
+        ->withSession([EnsureContractConsent::CONTEXT_SESSION_KEY => ['event_id' => $parkedEvent]])
+        ->post('http://localhost/consents', ['versionIds' => [$parked->id, $elsewhere->id]])
+        ->assertSessionMissing(EnsureContractConsent::CONTEXT_SESSION_KEY);
+
+    expect(Consent::query()->where('subject_id', $user->id)->pluck('policy_version_id')->all())->toBe([$parked->id]);
+});
+
+it('lists no bound text on the interstitial without a parked act', function (): void {
+    $this->withBrand();
+    contractGateEventVersion((string) Str::ulid(), 'unparked-terms');
+
+    // Nothing unbound is outstanding, so the page sends the visitor on
+    // rather than offering a bound text no act asked for.
+    $this->actingAs(User::factory()->create())
+        ->get('http://localhost/policies-required')
+        ->assertRedirect('/');
 });
 
 it('carries the alias on every contract-creating route and on none of the escape hatches', function (): void {

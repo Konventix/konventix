@@ -23,6 +23,7 @@ use Konventix\Admission\Http\Controllers\InviteController;
 use Konventix\Admission\Http\Controllers\MyTicketsController;
 use Konventix\Admission\Http\Controllers\TicketDownloadController;
 use Konventix\Admission\Http\Controllers\TicketPageController;
+use Konventix\Admission\Http\Middleware\ProvideClaimBindingContext;
 use Konventix\Admission\Http\Middleware\RecordTicketRenderMetrics;
 
 /*
@@ -42,12 +43,14 @@ Route::middleware(['auth'])->group(function (): void {
     // module decides its own routes need it (ADR-0003), and the parameter
     // is the short label the interstitial prints. After `signed`, so a
     // dead link says so rather than asking for an agreement first.
+    // `ProvideClaimBindingContext` hands the gate the admission's event, so
+    // a contract text bound to that event is asked here too (#380).
     Route::get('/admissions/claim/{link}', [ClaimController::class, 'show'])
-        ->middleware(['signed', 'require-contract-consent:accepting your ticket'])
+        ->middleware(['signed', ProvideClaimBindingContext::class, 'require-contract-consent:accepting your ticket'])
         ->name('admission.claim.show');
 
     Route::post('/admissions/claim/{link}', [ClaimController::class, 'store'])
-        ->middleware(['signed', 'require-contract-consent:accepting your ticket'])
+        ->middleware(['signed', ProvideClaimBindingContext::class, 'require-contract-consent:accepting your ticket'])
         ->name('admission.claim');
 });
 

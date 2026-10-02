@@ -72,8 +72,14 @@ final class PrivacyController
                 'grantedAt' => $consent->granted_at->toIso8601String(),
                 'withdrawnAt' => $consent->withdrawn_at?->toIso8601String(),
                 'captureContext' => $consent->capture_context,
-                // Withdrawing a required policy's consent re-raises the gate;
-                // the page says so rather than surprising the person with it.
+                // Withdrawing a required policy's consent means being asked
+                // again; the page says so rather than surprising the person
+                // with it. For an unbound text that is the login and route
+                // gates; for a bound one it is the next act it binds to — the
+                // checkout and registration slots ask on every act, and the
+                // contract gate asks on a claim for that event (GitLab #380).
+                // Either way "asked again" is true, so the flag stays
+                // binding-blind.
                 'required' => $consent->policyVersion->requires_consent
                     && $consent->policyVersion->state === PolicyVersionState::Published,
                 // Art. 7(3) only applies where the basis really is consent
