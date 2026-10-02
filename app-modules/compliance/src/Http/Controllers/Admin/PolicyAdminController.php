@@ -296,7 +296,7 @@ class PolicyAdminController
             // means the target is gone, which the card renders as
             // `Unknown (event · 01HX…)` with a *Remove* button rather than
             // hiding it.
-            'bindings' => $this->bindingProps($model, $targets),
+            'bindings' => $this->bindingProps($model, $targets, $inherited ? $scope : null),
             'bindingOptions' => array_map(
                 fn (TargetOptionData $option): array => $option->toArray(),
                 // An operator-wide policy carries no brand, and the registry
@@ -359,15 +359,35 @@ class PolicyAdminController
      * operator-wide binding carries no `brand_id` at all (#76, D-CPL-05), and
      * the admin host hardens the scope to zero rows (ADR-0029).
      *
+     * For an inherited operator-wide text (`$restrictTo` set, a brand user) a
+     * binding is shown only when its target is one this user's own brands
+     * could bind: the operator-wide text is bound across every brand, and a
+     * sibling brand's event or registration type is neither theirs to see
+     * nor nameable without leaking it (#370).
+     *
      * @return list<array{id: string, kind: string, kindLabel: string, targetKey: string, label: string|null}>
      */
-    private function bindingProps(Policy $policy, TargetDirectory $targets): array
+    private function bindingProps(Policy $policy, TargetDirectory $targets, ?ConsoleScope $restrictTo = null): array
     {
+        $visible = null;
+
+        if ($restrictTo !== null) {
+            $visible = [];
+
+            foreach ($restrictTo->brands() as $brand) {
+                foreach ($targets->optionsFor((string) $brand->getKey()) as $option) {
+                    $visible[$option->kind.'|'.$option->id] = true;
+                }
+            }
+        }
+
         return array_values(PolicyBinding::query()->withoutGlobalScope(BrandScope::class)
             ->where('policy_id', $policy->getKey())
             ->orderBy('kind')
             ->orderBy('created_at')
             ->get()
+            ->filter(fn (PolicyBinding $binding): bool => $visible === null
+                || isset($visible[$binding->kind->value.'|'.$binding->target_key]))
             ->map(fn (PolicyBinding $binding): array => [
                 'id' => (string) $binding->getKey(),
                 'kind' => $binding->kind->value,

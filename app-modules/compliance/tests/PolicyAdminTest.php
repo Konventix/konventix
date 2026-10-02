@@ -12,6 +12,7 @@ use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Event\Models\Event as EventModel;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -627,7 +628,7 @@ it('hands a brand user no binding targets for an inherited operator-wide policy,
     ]);
     $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'tgt-a']);
     $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'tgt-b']);
-    $siblingEvent = Konventix\Event\Models\Event::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling Party']);
+    $siblingEvent = EventModel::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling Party']);
     $inherited = Policy::factory()->operatorWide()->create(['slug' => 'tgt-op']);
     $own = Policy::factory()->create(['brand_id' => $a->getKey(), 'slug' => 'tgt-own']);
     $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policy-bindings']);
@@ -645,4 +646,30 @@ it('hands a brand user no binding targets for an inherited operator-wide policy,
     // A brand user's own text offers only their own brand's targets.
     $response = $this->actingAs($user)->get("http://admin.compliance.test/admin/policies/{$own->id}/edit")->assertOk();
     expect($json($response))->not->toContain('Sibling Party');
+});
+
+it('hides an inherited operator-wide text\'s bindings to sibling brands from a brand user (#370)', function (): void {
+    [$operator, $admin] = complianceOperator([
+        'platform.access-admin',
+        'compliance.view-policies',
+        'compliance.manage-policies',
+    ]);
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bnd-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bnd-b']);
+    $this->withBrand($a);
+    $ownEvent = EventModel::factory()->create(['brand_id' => $a->getKey(), 'name' => 'Own Event']);
+    $siblingEvent = EventModel::factory()->create(['brand_id' => $b->getKey(), 'name' => 'Sibling Event']);
+    $policy = Policy::factory()->operatorWide()->create(['name' => 'Operator Terms', 'slug' => 'bnd-terms']);
+    PolicyBinding::factory()->for($policy)->toEvent((string) $ownEvent->getKey())->create();
+    PolicyBinding::factory()->for($policy)->toEvent((string) $siblingEvent->getKey())->create();
+    $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies']);
+    $url = "http://admin.compliance.test/admin/policies/{$policy->id}/edit";
+
+    $this->actingAs($user)->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page->where('bindings', fn ($rows): bool => collect($rows)->pluck('targetKey')->all() === [(string) $ownEvent->getKey()]
+            && ! str_contains(json_encode($rows), 'Sibling Event')));
+
+    $this->actingAs($admin)->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page->where('bindings', fn ($rows): bool => collect($rows)->pluck('targetKey')->sort()->values()->all()
+            === collect([(string) $ownEvent->getKey(), (string) $siblingEvent->getKey()])->sort()->values()->all()));
 });
