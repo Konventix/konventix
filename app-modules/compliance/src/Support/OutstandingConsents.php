@@ -34,11 +34,11 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  *
  * "Outstanding" means: the currently published version of a policy the brand
  * reads that has no binding for it (ADR-0066 — a bound text belongs to the
- * act it binds to, not to signup or login, GitLab #380), which requires consent, whose effective date has arrived, and for
- * which the subject holds no consent that has not been withdrawn. A withdrawn
- * consent therefore makes the policy outstanding again — which is the point
- * of a required policy, and why the settings page warns before withdrawing
- * one.
+ * act it binds to, not to signup or login, GitLab #380), which requires
+ * consent, whose effective date has arrived, and for which the subject
+ * holds no consent that has not been withdrawn. A withdrawn consent
+ * therefore makes the policy outstanding again — which is the point of a
+ * required policy, and why the settings page warns before withdrawing one.
  */
 final class OutstandingConsents
 {
@@ -158,10 +158,11 @@ final class OutstandingConsents
 
     /**
      * The published, effective, consent-requiring versions of the unbound
-     * policies this brand reads (see `unboundPolicyIds()`) — or null when no brand is resolved at all (a console
-     * command, a queued job without brand context). Refusing to answer is
-     * the safe default: "nothing is outstanding" and "we cannot tell" are
-     * different facts, and only the caller knows which one is survivable.
+     * policies this brand reads (see `unboundPolicyIds()`) — or null when no
+     * brand is resolved at all (a console command, a queued job without
+     * brand context). Refusing to answer is the safe default: "nothing is
+     * outstanding" and "we cannot tell" are different facts, and only the
+     * caller knows which one is survivable.
      *
      * @return Builder<PolicyVersion>|null
      */
