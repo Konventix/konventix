@@ -34,6 +34,7 @@ use Konventix\Platform\Actions\UpdateBrandThemeSettings;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Data\CatalogueThemeData;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
@@ -211,8 +212,11 @@ it('seeds the media library with referenced and unreferenced files', function ()
 
     $brand = seededDemoBrandForTest();
 
+    // The library only: the demo gallery's photos are media items too, but
+    // gallery-owned (`public`/`protected`, ADR-0077) and never in the picker.
     $media = MediaItem::withoutBrandScope()
         ->where('brand_id', $brand->getKey())
+        ->where('access', MediaAccess::Library)
         ->get()
         ->keyBy('original_filename');
 
@@ -243,8 +247,10 @@ it('seeds the media library with referenced and unreferenced files', function ()
     $home = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('slug', 'home');
     expect($home->blocks[0]->data['imageMediaId'])->toBe($media['sxlan-hero.jpg']->getKey());
 
-    $usages = MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($usages)->toHaveCount(4)
+    // Library usages only; the demo gallery's three photos carry their own.
+    $usages = MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('module', '!=', 'gallery')->get();
+    expect(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('module', 'gallery')->count())->toBe(3)
+        ->and($usages)->toHaveCount(4)
         ->and($usages->where('module', 'admission'))->toHaveCount(2)
         ->and($usages->firstWhere('module', 'platform')->entity_id)->toBe($home->getKey())
         // The LAN archetype runs Sponsoring, and its one seeded sponsor
@@ -255,12 +261,13 @@ it('seeds the media library with referenced and unreferenced files', function ()
         ->and($usages->pluck('media_item_id'))->not->toContain($media['sponsor-northwind.png']->getKey());
 
     // Re-running tops up rather than duplicating: media is idempotent per
-    // filename, the badge template on the event's fallback row.
+    // filename, the badge template on the event's fallback row, the gallery
+    // per brand (five library items and three gallery photos).
     seedDemoDataForTest($this, registrations: 2);
 
-    expect(MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(5)
+    expect(MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8)
         ->and(BadgeTemplate::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(1)
-        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4);
+        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(7);
 });
 
 /**
