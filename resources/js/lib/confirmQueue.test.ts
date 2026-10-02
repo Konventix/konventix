@@ -38,22 +38,50 @@ describe('createConfirmQueue', () => {
         await expect(second).resolves.toBe(true);
     });
 
-    it('refocuses the element that was focused when asked, once, if still connected', async () => {
+    it('resolves true when reka closes the dialog right after the confirm (settle(false) after settle(true))', async () => {
+        const queue = createConfirmQueue(() => null);
+        const answer = queue.ask(options);
+        queue.settle(true);
+        queue.settle(false);
+        await expect(answer).resolves.toBe(true);
+    });
+
+    it('settle does not move focus', async () => {
         const trigger = { isConnected: true, focus: vi.fn() };
         const queue = createConfirmQueue(() => trigger);
         const answer = queue.ask(options);
         queue.settle(false);
-        queue.settle(false);
         await answer;
+        expect(trigger.focus).not.toHaveBeenCalled();
+    });
+
+    it('restoreFocus focuses a connected target once', () => {
+        const trigger = { isConnected: true, focus: vi.fn() };
+        const queue = createConfirmQueue(() => trigger);
+        void queue.ask(options);
+        queue.settle(false);
+        queue.restoreFocus();
+        queue.restoreFocus();
         expect(trigger.focus).toHaveBeenCalledTimes(1);
     });
 
-    it('does not refocus an element that left the document', async () => {
+    it('restoreFocus skips a target that left the document', () => {
         const trigger = { isConnected: false, focus: vi.fn() };
         const queue = createConfirmQueue(() => trigger);
-        const answer = queue.ask(options);
+        void queue.ask(options);
         queue.settle(true);
-        await answer;
+        queue.restoreFocus();
         expect(trigger.focus).not.toHaveBeenCalled();
+    });
+
+    it('an explicit returnFocusTo wins over the active element', () => {
+        const active = { isConnected: true, focus: vi.fn() };
+        const explicit = { isConnected: true, focus: vi.fn() };
+        const queue = createConfirmQueue(() => active);
+        void queue.ask(options, explicit);
+        queue.settle(false);
+        queue.restoreFocus();
+        expect(explicit.focus).toHaveBeenCalledTimes(1);
+        expect(active.focus).not.toHaveBeenCalled();
     });
 });
