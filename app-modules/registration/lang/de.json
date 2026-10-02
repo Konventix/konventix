@@ -1,5 +1,4 @@
 {
-    ":amount net": ":amount netto",
     ":approved approved, :skipped skipped.": ":approved angenommen, :skipped übersprungen.",
     ":count declaration(s) made so far. Archiving keeps every one of them and takes the condition out of the type editor.": "Bisher :count Erklärung(en). Beim Archivieren bleiben alle erhalten, und die Bedingung verschwindet aus dem Editor für Anmeldearten.",
     ":event event page": "Veranstaltungsseite von :event",

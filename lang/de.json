@@ -408,8 +408,6 @@
     "The choice did not reach the server. Try again.": "Die Auswahl hat den Server nicht erreicht. Versuch es noch einmal.",
     "The choice could not be saved. Try again.": "Die Auswahl konnte nicht gespeichert werden. Versuch es noch einmal.",
     "Theming": "Theming",
-    "(opens in a new tab)": "(öffnet in neuem Tab)",
-    "Brand: :current (differs from :selected)": "Brand: :current (abweichend von :selected)",
-    "Event: :current (differs from :selected)": "Event: :current (abweichend von :selected)",
+    "(opens in a new tab)": "(öffnet in einem neuen Tab)",
     "reset": "zurücksetzen"
 }
