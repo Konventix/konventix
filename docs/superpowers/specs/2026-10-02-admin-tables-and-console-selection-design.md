@@ -146,8 +146,20 @@ Acceptance:
 - [ ] At 360 px the primary column and all actions of every admin list are reachable.
 - [ ] Every admin controller is classified; brand-bound and event-bound lists honour the selection, show the deviation chip, and event-addressed pages follow an event switch.
 - [ ] No `window.confirm()` left.
-- [ ] `.ai/rules/js.md` "Tables" and "Console selection" sections and ADR-0075 written.
+- [x] `.ai/rules/js.md` "Tables" and "Console selection" sections and ADR-0075 written.
 
 ## 9. Out of scope
 
 Bulk selection / bulk actions, column visibility toggles, saved views, card layouts for mobile (may be decided per page later, e.g. the entrance attendee list), server-driven column schemas.
+
+## 10. Amendments (as shipped)
+
+Where the text above differs, this is what 0.17.0 does (ADR-0075 records the reasons).
+
+- **Columns:** `col.date` styles `date` or `datetime`; `col.badge` requires its text; options take an optional `sortKey` (column id stays the accessor, `sortKey ?? id` is what sorting sends); a leading `col.select` checkbox column may precede `col.primary` (sticky-first then pins the select column); pure column metadata lives in `resources/js/lib/columnMeta.ts`, the `h()` cells in `components/admin/data-table/columns.ts`.
+- **RowAction:** the flag is `inline` (not `visible`); optional `ariaLabel`; `col.actions(…, { label })` names the menu per row; `ConfirmOptions` has `cancelLabel`.
+- **Row hover:** `tr` is `bg-surface` with `hover:bg-surface-muted` and no transition; the sticky first cell uses `bg-inherit`.
+- **Backend:** `resolveBrandFilter(Request)` and `resolveEventFilter(Request, ?string $brand)`. Classification is by `#[ConsoleSelectionClass]` attribute on each controller (Konventix namespace), not a provider list.
+- **Class moves:** orders, quotas and the staffing overview are brand-bound (no event column); entry conditions and products are event-bound (`event_id = X OR NULL`); the dashboard is brand-bound; the bookkeeping export is operator-level.
+- **Toolbar:** `DataTableToolbar` stays in `components/admin/`; the deviation chip and filter defs live in `lib/selectionFilters.ts` / `composables/useSelectionListFilters.ts`.
+- **Guards:** ESLint rules `no-raw-table`, `no-hand-rolled-cell-links` (a cell arrow returning `h(Link`) and `no-window-confirm`, tested in `resources/js/lib/konventixEslintPlugin.test.ts` (not `tests/js/catalogue.guard.test.ts`), which also scans the real sources for raw tables. The coarse underline guard (5) was not built.
