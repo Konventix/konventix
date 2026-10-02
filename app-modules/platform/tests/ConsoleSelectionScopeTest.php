@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
+use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 
@@ -111,4 +116,62 @@ it('lists every held brand in the bar while the data reach stays on the selected
         ->and($scope->brand($b->getKey()))->toBeNull()
         ->and($scope->brandNames())->toBe([$a->getKey() => 'Alpha'])
         ->and($scope->brandOptions())->toBe([['id' => $a->getKey(), 'name' => 'Alpha']]);
+});
+
+it('shares that the selection applies on the landing page', function (): void {
+    [, $admin] = operatorWithAdmin();
+
+    $this->actingAs($admin)
+        ->get('http://admin.op.test/admin')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('admin.selection.applies', true));
+});
+
+it('follows a brand user to an event of their second brand and never to one of a brand they do not hold', function (): void {
+    [$operator] = operatorWithAdmin();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sync-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sync-b']);
+    $c = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sync-c']);
+    $user = brandConsoleUser($a);
+    brandConsoleUser($b, user: $user);
+    $eventB = (string) Str::ulid();
+    $eventC = (string) Str::ulid();
+
+    app(ConsoleEventSources::class)->add(fn (?string $brandId): array => array_values(array_filter([
+        ['id' => $eventB, 'name' => 'B', 'brandId' => $b->getKey()],
+        ['id' => $eventC, 'name' => 'C', 'brandId' => $c->getKey()],
+    ], fn (array $event): bool => $brandId === null || $event['brandId'] === $brandId)));
+
+    Route::middleware(['web', 'auth', ResolveConsoleScope::class, SyncSelectionFromEventRoute::class])
+        ->get('/admin/events/{event}/__probe', fn () => 'x');
+
+    $this->actingAs($user)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $a->getKey(), ConsoleSelection::SESSION_EVENT => null])
+        ->get("http://admin.op.test/admin/events/{$eventB}/__probe");
+
+    expect(session(ConsoleSelection::SESSION_BRAND))->toBe($b->getKey())
+        ->and(session(ConsoleSelection::SESSION_EVENT))->toBe($eventB)
+        ->and(app(ConsoleScope::class)->activeBrandId())->toBe($b->getKey());
+
+    $this->actingAs($user)
+        ->get("http://admin.op.test/admin/events/{$eventC}/__probe");
+
+    expect(session(ConsoleSelection::SESSION_BRAND))->toBe($b->getKey())
+        ->and(session(ConsoleSelection::SESSION_EVENT))->toBe($eventB);
+});
+
+it('leaves the selection alone on a JSON request to an event-addressed route', function (): void {
+    [$operator, $admin] = operatorWithAdmin();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sync-json']);
+    $eventA = (string) Str::ulid();
+
+    app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [
+        ['id' => $eventA, 'name' => 'A', 'brandId' => $brand->getKey()],
+    ]);
+
+    Route::middleware(['web', 'auth', ResolveConsoleScope::class, SyncSelectionFromEventRoute::class])
+        ->get('/admin/events/{event}/__stats', fn () => ['ok' => true]);
+
+    $this->actingAs($admin)->getJson("http://admin.op.test/admin/events/{$eventA}/__stats")->assertOk();
+
+    expect(session(ConsoleSelection::SESSION_EVENT))->toBeNull();
 });

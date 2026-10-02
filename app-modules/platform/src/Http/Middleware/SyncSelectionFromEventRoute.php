@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * directly sets the console selection to that event and its brand, so the
  * bar never says one event while the page shows another. Runs after
  * `ResolveConsoleScope`: it needs the scope to know which events the user
- * may open, and it never selects one they may not.
+ * may open, and it never selects one they may not. JSON requests (polling
+ * from a stale tab) pass through untouched.
  */
 class SyncSelectionFromEventRoute
 {
@@ -36,6 +37,7 @@ class SyncSelectionFromEventRoute
 
         if (
             $request->isMethod('GET')
+            && ! $request->expectsJson()
             && is_string($eventId)
             && $this->scope->isResolved()
             && $this->selection->eventId() !== $eventId

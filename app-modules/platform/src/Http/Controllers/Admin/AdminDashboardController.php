@@ -24,7 +24,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * is: contributing modules decide what they show and compute their own props
  * from the viewing user, and this controller never learns what they are.
  */
-#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
+#[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class AdminDashboardController
 {
     public function __construct(private readonly SlotRegistry $slots) {}
