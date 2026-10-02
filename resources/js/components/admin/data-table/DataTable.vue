@@ -13,7 +13,7 @@ import type {
     SortingState,
     Updater,
 } from '@tanstack/vue-table';
-import { computed, onMounted } from 'vue';
+import { computed, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Table,
@@ -79,7 +79,9 @@ const table = useVueTable({
     get data() {
         return props.data;
     },
-    columns: props.columns,
+    get columns() {
+        return props.columns;
+    },
     getCoreRowModel: getCoreRowModel(),
     manualSorting: true,
     manualFiltering: true,
@@ -101,19 +103,23 @@ const table = useVueTable({
     },
 });
 
-onMounted(() => {
-    if (import.meta.env.DEV) {
-        assertColumns(props.columns);
+watch(
+    () => [props.columns, props.allowedSorts] as const,
+    ([columns, allowedSorts]) => {
+        if (import.meta.env.DEV) {
+            assertColumns(columns);
 
-        const bad = unsortableColumns(props.columns, props.allowedSorts);
+            const bad = unsortableColumns(columns, allowedSorts);
 
-        if (bad.length) {
-            console.warn(
-                `DataTable: sortable columns the server does not allow: ${bad.join(', ')}`,
-            );
+            if (bad.length) {
+                console.warn(
+                    `DataTable: sortable columns the server does not allow: ${bad.join(', ')}`,
+                );
+            }
         }
-    }
-});
+    },
+    { immediate: true },
+);
 
 const hasPagination = computed(() => props.pagination !== undefined);
 

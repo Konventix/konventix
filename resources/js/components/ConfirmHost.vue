@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { confirmQueue } from '@/composables/useConfirm';
+import type { ConfirmOptions } from '@/lib/confirmQueue';
 
 const open = computed({
     get: () => confirmQueue.current.value !== null,
@@ -20,6 +21,22 @@ const open = computed({
         }
     },
 });
+
+/**
+ * The queue empties the moment a question is answered, but the dialog
+ * animates out for a moment after: render the last question asked, so the
+ * title, body and buttons do not blank while it fades.
+ */
+const shown = ref<ConfirmOptions | null>(confirmQueue.current.value);
+
+watch(
+    () => confirmQueue.current.value,
+    (options) => {
+        if (options !== null) {
+            shown.value = options;
+        }
+    },
+);
 
 function restoreFocus(event: Event): void {
     event.preventDefault();
@@ -31,26 +48,20 @@ function restoreFocus(event: Event): void {
     <AlertDialog v-model:open="open">
         <AlertDialogContent @close-auto-focus="restoreFocus">
             <AlertDialogHeader>
-                <AlertDialogTitle>{{
-                    confirmQueue.current.value?.title
-                }}</AlertDialogTitle>
-                <AlertDialogDescription v-if="confirmQueue.current.value?.body">
-                    {{ confirmQueue.current.value?.body }}
+                <AlertDialogTitle>{{ shown?.title }}</AlertDialogTitle>
+                <AlertDialogDescription v-if="shown?.body">
+                    {{ shown?.body }}
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel>{{
-                    confirmQueue.current.value?.cancelLabel ?? $t('Cancel')
+                    shown?.cancelLabel ?? $t('Cancel')
                 }}</AlertDialogCancel>
                 <Button
-                    :variant="
-                        confirmQueue.current.value?.destructive
-                            ? 'destructive'
-                            : 'default'
-                    "
+                    :variant="shown?.destructive ? 'destructive' : 'default'"
                     @click="confirmQueue.settle(true)"
                 >
-                    {{ confirmQueue.current.value?.confirmLabel }}
+                    {{ shown?.confirmLabel }}
                 </Button>
             </AlertDialogFooter>
         </AlertDialogContent>
