@@ -88,6 +88,7 @@ it('returns status counts and per-type sold/quota data scoped to the event', fun
         ->assertOk();
 
     $response->assertJson([
+        'brandId' => $type->brand_id,
         'counts' => [
             'submitted' => 1,
             'approved' => 0,

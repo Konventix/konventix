@@ -40,6 +40,7 @@ type RegistrationTypeRow = {
 };
 
 type RegistrationStats = {
+    brandId: string | null;
     counts: Record<string, number>;
     types: RegistrationTypeRow[];
 };
@@ -49,14 +50,28 @@ const props = defineProps<{
     refreshToken?: number;
 }>();
 
+const stats = ref<RegistrationStats | null>(null);
+
+// The brand rides along so the links never lean on the session selection.
 const manageUrl = computed(
-    () => typesIndex({ query: { event: props.eventId } }).url,
+    () =>
+        typesIndex({
+            query: {
+                event: props.eventId,
+                ...(stats.value?.brandId ? { brand: stats.value.brandId } : {}),
+            },
+        }).url,
 );
 const createUrl = computed(
-    () => typesIndex({ query: { event: props.eventId, create: '1' } }).url,
+    () =>
+        typesIndex({
+            query: {
+                event: props.eventId,
+                ...(stats.value?.brandId ? { brand: stats.value.brandId } : {}),
+                create: '1',
+            },
+        }).url,
 );
-
-const stats = ref<RegistrationStats | null>(null);
 const loading = ref(true);
 
 async function load(): Promise<void> {

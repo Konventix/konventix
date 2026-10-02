@@ -12,6 +12,7 @@ use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -81,7 +82,14 @@ final class RegistrationStatsController
             ->get(['id', 'capacity', 'consumed'])
             ->keyBy('id');
 
+        // The event's brand, so the card's links never lean on the session
+        // selection: the summary knows it, a type's own brand covers an event
+        // whose summary has not arrived.
+        $brandId = EventSummary::withoutBrandScope()->where('event_id', $event)->value('brand_id')
+            ?? RegistrationType::withoutBrandScope()->where('event_id', $event)->value('brand_id');
+
         return response()->json([
+            'brandId' => $brandId,
             'counts' => $counts,
             'types' => $types->map(fn (RegistrationType $type): array => $this->typeRow(
                 $type,

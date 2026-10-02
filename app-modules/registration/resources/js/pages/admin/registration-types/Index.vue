@@ -144,6 +144,8 @@ const columns = [
     }),
     col.link<TypeRow>('eventName', {
         label: trans('Offered on'),
+        sortable: true,
+        sortKey: 'event',
         href: (row) => row.eventPageUrl,
         external: true,
         text: (row) =>

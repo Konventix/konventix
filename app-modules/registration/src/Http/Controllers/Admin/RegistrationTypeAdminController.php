@@ -67,9 +67,15 @@ class RegistrationTypeAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
-            allowedSorts: ['name', 'settlement', 'approval', 'created_at'],
-            default: 'name',
+            allowedSorts: ['event', 'name', 'settlement', 'approval', 'created_at'],
+            default: 'event',
         );
+
+        // The event sort defaults to newest first (#405); `resolveSort()`
+        // only knows ascending unless `dir=desc` is sent.
+        if ($sort['column'] === 'event' && ! $request->has('dir')) {
+            $sort['direction'] = 'desc';
+        }
 
         // D-SEL-01: brand and event default from the console selection, `all`
         // clears one, an explicit value wins.
@@ -82,7 +88,19 @@ class RegistrationTypeAdminController
             })
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($event !== null, fn ($query) => $query->where('event_id', $event))
-            ->orderBy($sort['column'], $sort['direction'])
+            ->when($sort['column'] === 'event', function ($query) use ($sort): void {
+                $startsAt = fn () => EventSummary::withoutBrandScope()
+                    ->whereColumn('event_id', 'registration_types.event_id')
+                    ->limit(1);
+
+                // Event-less types (summary not arrived) sort last in both
+                // directions: a "has no start" key first, the start second.
+                $query
+                    ->orderBy($startsAt()->selectRaw('starts_at is null'))
+                    ->orderBy($startsAt()->select('starts_at'), $sort['direction'])
+                    ->orderBy('name');
+            })
+            ->when($sort['column'] !== 'event', fn ($query) => $query->orderBy($sort['column'], $sort['direction']))
             ->paginate($perPage)
             ->withQueryString();
 

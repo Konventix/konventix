@@ -897,3 +897,47 @@ it('defaults the entry conditions list to the console selection, keeping event-l
     $this->get($url.'?event=all')->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->count('conditions.data', 3));
 });
+
+/**
+ * #405: the list reads by event, newest first, then by name. Two events whose
+ * start order differs from the order of the type names, and one type whose
+ * event summary never arrived (it sorts last whichever way).
+ */
+function registrationTypeSortFixture(Brand $brand): array
+{
+    [$operator, $admin] = registrationTypeOperator();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
+
+    $early = registrationTypeEvent($brand, 'Early');
+    $late = registrationTypeEvent($brand, 'Late');
+    EventSummary::withoutBrandScope()->where('event_id', $early)->update(['starts_at' => '2027-01-10 18:00:00', 'slug' => 'early']);
+    EventSummary::withoutBrandScope()->where('event_id', $late)->update(['starts_at' => '2028-01-10 18:00:00', 'slug' => 'late']);
+
+    RegistrationType::factory()->create(['event_id' => $early, 'name' => 'Alpha']);
+    RegistrationType::factory()->create(['event_id' => $early, 'name' => 'Beta']);
+    RegistrationType::factory()->create(['event_id' => $late, 'name' => 'Zulu']);
+    RegistrationType::factory()->create(['event_id' => $late, 'name' => 'Yankee']);
+    RegistrationType::factory()->create(['event_id' => (string) Str::ulid(), 'name' => 'Orphan']);
+
+    return [$admin];
+}
+
+it('lists registration types newest event first, then by name, with event-less types last', function (): void {
+    [$admin] = registrationTypeSortFixture($this->withBrand());
+
+    $this->actingAs($admin)
+        ->get('http://admin.regtypes.test/admin/registration-types')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Yankee', 'Zulu', 'Alpha', 'Beta', 'Orphan']));
+});
+
+it('sorts registration types by event ascending on request, event-less types still last', function (): void {
+    [$admin] = registrationTypeSortFixture($this->withBrand());
+
+    $this->actingAs($admin)
+        ->get('http://admin.regtypes.test/admin/registration-types?sort=event&dir=asc')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Alpha', 'Beta', 'Yankee', 'Zulu', 'Orphan']));
+});
