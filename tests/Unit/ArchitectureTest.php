@@ -490,3 +490,24 @@ it('keeps SendMessage the single funnel to the wire: no direct Mail, Notificatio
     expect($inspected)->toBeGreaterThan(100)
         ->and($violations)->toBe([]);
 });
+
+it('keeps Platform interactions and audience code free of every other module', function (): void {
+    $violations = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        if ($file['module'] !== 'Platform' || ! preg_match('#/src/(Interactions|Audience|Actions/Interactions|Data/Interactions|Http/Controllers/Interactions)/#', $file['path'])) {
+            continue;
+        }
+
+        foreach ($file['imports'] as $import) {
+            $module = explode('\\', $import)[1] ?? null;
+
+            // Compliance's audit contract is the one sanctioned door (ADR-0004 exceptions above).
+            if ($module !== 'Platform' && ! str_starts_with($import, 'Konventix\\Compliance\\Audit\\')) {
+                $violations[] = "{$file['path']} imports {$import}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], "Platform's interactions ask modules through SubjectType and EventAudience only (ADR-0076, D-INT-02):\n".implode("\n", $violations));
+});

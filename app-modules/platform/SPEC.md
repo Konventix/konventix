@@ -187,6 +187,16 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   through it — and by `resources/js/lib/datetime.ts` in the browser via the
   shared `dateTimeFormat` prop, so an invoice, a dunning mail and a console
   table never disagree about how a date is written.
+- **Interactions and the event audience** (ADR-0076, #408). Comments,
+  reactions and reports for every module, keyed by a subject triple and
+  stored in `interaction_comments`, `interaction_reactions`,
+  `interaction_reports` and `interaction_subject_counters`. Modules register
+  a `Interactions\SubjectType` (optionally `LimitsInteractions`,
+  `HasSubjectOwner`); Platform enforces visibility, comment mode, throttling,
+  counters (recounted, never incremented) and report resolution, and imports
+  no module. `Audience\EventAudience` answers "is this user part of this
+  event" from tagged contributors (Registration, Admission, Staffing), false
+  when none is bound.
 
 ## Does not own
 
