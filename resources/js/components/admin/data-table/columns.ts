@@ -22,6 +22,8 @@ export const col = {
         key: Key<T>,
         options: ColumnBaseOptions & {
             href: (row: T) => Href | null;
+            /** The link text when it is not the raw value (an enum's label). */
+            text?: (row: T) => string;
             sub?: (row: T) => string | null;
         },
     ): ColumnDef<T> {
@@ -37,7 +39,9 @@ export const col = {
                             href: options.href(row.original),
                             variant: 'primary',
                         },
-                        () => String(row.original[key] ?? ''),
+                        () =>
+                            options.text?.(row.original) ??
+                            String(row.original[key] ?? ''),
                     ),
                     sub
                         ? h('span', { class: 'text-xs text-text-muted' }, sub)

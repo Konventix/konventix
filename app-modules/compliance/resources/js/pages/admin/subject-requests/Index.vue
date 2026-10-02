@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans, transChoice } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import type { BadgeVariants } from '@/components/ui/badge';
 import {
     Select,
     SelectContent,
@@ -116,100 +117,65 @@ const pagination = computed(() => ({
     to: props.requests.to,
 }));
 
-const stateClasses: Record<
+const stateVariants: Record<
     Konventix.Compliance.Enums.DataSubjectRequestState,
-    string
+    BadgeVariants['variant']
 > = {
-    received: 'bg-accent/15 text-accent',
-    in_progress: 'bg-warning/15 text-warning',
-    fulfilled: 'bg-success/15 text-success',
-    refused: 'bg-subtle text-text-muted',
+    received: 'secondary',
+    in_progress: 'default',
+    fulfilled: 'outline',
+    refused: 'destructive',
 };
 
 // A computed, not a constant: `trans()` must run after the catalog is loaded.
 const columns = computed<ColumnDef<RequestRow>[]>(() => [
-    {
-        accessorKey: 'type',
-        header: trans('Type'),
-        enableSorting: true,
-        cell: ({ row }) =>
+    col.primary<RequestRow>('type', {
+        label: trans('Type'),
+        href: (request) => showRequest(request.id),
+        text: (request) => requestTypeLabel(request.type),
+        sortable: true,
+        sub: (request) => request.subjectId,
+    }),
+    col.badge<RequestRow>('state', {
+        label: trans('State'),
+        sortable: true,
+        variant: (request) => stateVariants[request.state],
+        text: (request) => requestStateLabel(request.state),
+    }),
+    col.text<RequestRow>('brandName', {
+        label: trans('Brand'),
+        muted: true,
+    }),
+    col.custom<RequestRow>('deadlineAt', {
+        label: trans('Deadline'),
+        sortable: true,
+        sortKey: 'deadline_at',
+        cell: (request) =>
             h('div', { class: 'flex flex-col' }, [
-                h(
-                    Link,
-                    {
-                        href: showRequest(row.original.id).url,
-                        class: 'font-medium hover:text-accent',
-                    },
-                    () => requestTypeLabel(row.original.type),
-                ),
-                h(
-                    'span',
-                    { class: 'text-xs text-text-muted' },
-                    row.original.subjectId,
-                ),
-            ]),
-    },
-    {
-        accessorKey: 'state',
-        header: trans('State'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${stateClasses[row.original.state]}`,
-                },
-                requestStateLabel(row.original.state),
-            ),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.brandName),
-    },
-    {
-        accessorKey: 'deadline_at',
-        header: trans('Deadline'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h('span', {}, formatCalendarDate(row.original.deadlineAt)),
+                h('span', {}, formatCalendarDate(request.deadlineAt)),
                 h(
                     'span',
                     {
                         class:
-                            row.original.daysLeft < 5
+                            request.daysLeft < 5
                                 ? 'text-xs text-danger'
                                 : 'text-xs text-text-muted',
                     },
-                    row.original.daysLeft < 0
+                    request.daysLeft < 0
                         ? transChoice(
                               '{1} :count day overdue|[2,*] :count days overdue',
-                              Math.abs(row.original.daysLeft),
+                              Math.abs(request.daysLeft),
                           )
                         : transChoice(
                               '{1} :count day left|[0,*] :count days left',
-                              row.original.daysLeft,
+                              request.daysLeft,
                           ),
                 ),
             ]),
-    },
-    {
-        id: 'modules',
-        header: trans('Modules open'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class:
-                        row.original.openModules > 0
-                            ? 'text-warning'
-                            : 'text-text-muted',
-                },
-                String(row.original.openModules),
-            ),
-    },
+    }),
+    col.number<RequestRow>('openModules', {
+        label: trans('Modules open'),
+    }),
 ]);
 </script>
 
@@ -299,7 +265,8 @@ const columns = computed<ColumnDef<RequestRow>[]>(() => [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('requests')"
-            :empty-message="$t('No data requests.')"
+            :empty="{ message: $t('No data requests.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
