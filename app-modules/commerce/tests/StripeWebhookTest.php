@@ -326,6 +326,29 @@ it('reports an undecodable body without event fields and truncates long ones (#2
         ->and($contexts[0]['reason'])->toBe('signature_mismatch');
 });
 
+it('refuses a payload signed with the empty key when no secret is configured (#268)', function (): void {
+    [$order, $payment] = stripeWebhookTestPending();
+    config(['services.stripe.webhook_secret' => null]);
+    Event::fake([OrderPaid::class, PaymentReceived::class]);
+
+    $payload = json_encode([
+        'id' => 'evt_forged', 'object' => 'event', 'type' => 'checkout.session.completed',
+        'data' => ['object' => ['object' => 'checkout.session', 'id' => 'cs_test_abc', 'payment_status' => 'paid']],
+    ], JSON_THROW_ON_ERROR);
+    $timestamp = time();
+    $signature = sprintf('t=%d,v1=%s', $timestamp, hash_hmac('sha256', $timestamp.'.'.$payload, ''));
+
+    $contexts = stripeWebhookTestRejected($payload, $signature);
+
+    expect($contexts[0]['reason'])->toBe('secret_missing')
+        ->and($contexts[0]['event_id'])->toBe('evt_forged')
+        ->and(stripeWebhookTestRejectedCount('secret_missing'))->toBeTrue()
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Pending)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
+    Event::assertNotDispatched(PaymentReceived::class);
+    Event::assertNotDispatched(OrderPaid::class);
+});
+
 it('reports a correctly signed but unparseable body as payload_invalid (#268)', function (): void {
     stripeWebhookTestPending();
     $payload = 'signed but not json';

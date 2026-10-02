@@ -77,14 +77,20 @@ class StripeWebhookController
     ): JsonResponse {
         $secret = $credentials->webhookSecret();
 
+        // An empty HMAC key is still a key, and one anyone knows: a payload
+        // signed with '' verifies against '', so no secret means refuse
+        // outright — never hand an empty secret to the verifier.
+        if ($secret === null || $secret === '') {
+            $this->rejected($request, null, $secret);
+
+            return response()->json(['error' => 'invalid signature'], 400);
+        }
+
         try {
             $event = Webhook::constructEvent(
                 $request->getContent(),
                 $request->header('Stripe-Signature', ''),
-                // No signing secret at all verifies nothing: an empty
-                // secret makes every signature invalid, which is the safe
-                // direction — a 400 Stripe retries, not a settled order.
-                $secret ?? '',
+                $secret,
             );
         } catch (SignatureVerificationException|UnexpectedValueException $e) {
             $this->rejected($request, $e, $secret);
@@ -118,7 +124,7 @@ class StripeWebhookController
      * `event_id` / `event_type` are read from the *unverified* body for
      * correlation only and truncated.
      */
-    private function rejected(Request $request, Throwable $e, ?string $secret): void
+    private function rejected(Request $request, ?Throwable $e, ?string $secret): void
     {
         $reason = match (true) {
             $secret === null || $secret === '' => 'secret_missing',
