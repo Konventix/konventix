@@ -31,6 +31,7 @@ use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
@@ -73,7 +74,7 @@ class SettlementAccountAdminController
         SettlementAccount::PROVIDER_ON_SITE,
     ];
 
-    public function index(StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope): Response
+    public function index(StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope, ConsoleSelection $selection): Response
     {
         Gate::authorize(Permission::ManageSettlementAccount->value);
 
@@ -109,7 +110,10 @@ class SettlementAccountAdminController
             // where it came from, and the webhook endpoint of *this*
             // instance with the seven events it has to be subscribed to.
             'stripeSetup' => StripeSetupData::ofCredentials($credentials)->toArray(),
-            'brands' => $scope->brands()
+            // D-SEL-01: one card per brand, so the selection preselects (the
+            // selected brand's card comes first) instead of filtering.
+            'selectedBrandId' => $selection->brandId(),
+            'brands' => $selection->selectedFirst($scope->brands())
                 ->map(function (Brand $brand) use ($accounts): array {
                     $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
 

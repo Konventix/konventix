@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -46,6 +47,8 @@ type Provider = 'stripe' | 'mollie' | 'unzer' | 'bank_transfer' | 'on_site';
 type DeferredProvider = 'bank_transfer' | 'on_site';
 
 type Props = {
+    /** The console selection: its card comes first and is marked (D-SEL-01). */
+    selectedBrandId: string | null;
     brands: {
         id: string;
         name: string;
@@ -212,7 +215,16 @@ function submitConnect(): void {
             class="border-border bg-surface"
         >
             <CardHeader>
-                <CardTitle>{{ brand.name }}</CardTitle>
+                <CardTitle>
+                    {{ brand.name }}
+                    <Badge
+                        v-if="brand.id === props.selectedBrandId"
+                        variant="outline"
+                        class="ml-2"
+                    >
+                        {{ $t('Selected') }}
+                    </Badge>
+                </CardTitle>
             </CardHeader>
 
             <CardContent class="flex flex-col gap-4">
