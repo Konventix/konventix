@@ -149,7 +149,7 @@ function actionsFor(row: Row): RowAction[] {
 
         return [
             {
-                label: trans('Approve'),
+                label: trans('Approve comment'),
                 ariaLabel: trans('Approve comment on :subject', { subject }),
                 inline: true,
                 onSelect: () => post(moderate([commentId, 'approve']).url),
@@ -233,12 +233,12 @@ function actionsFor(row: Row): RowAction[] {
 
 const columns = computed<ColumnDef<Row>[]>(() => [
     col.primary<Row>('subjectLabel', {
-        label: trans('Subject'),
+        label: trans('Reported item'),
         href: (row) => row.subjectUrl,
         external: true,
     }),
     col.custom<Row>('excerpt', {
-        label: trans('Content'),
+        label: trans('Comment text'),
         cell: (row) =>
             h('div', { class: 'flex items-start gap-3' }, [
                 row.thumbnailUrl

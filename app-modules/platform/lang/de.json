@@ -366,7 +366,6 @@
     "Queue": "Warteschlange",
     "Reports": "Meldungen",
     "Pending comments": "Kommentare zur Freigabe",
-    "Approve": "Annehmen",
     "Approve comment on :subject": "Kommentar zu :subject freigeben",
     "Remove comment on :subject": "Kommentar zu :subject entfernen",
     "Remove this comment?": "Diesen Kommentar entfernen?",
@@ -383,11 +382,13 @@
     "Remove :subject?": ":subject entfernen?",
     "The reports are closed and the content is taken down.": "Die Meldungen werden abgeschlossen und der Inhalt wird entfernt.",
     "Keep it": "Behalten",
-    "Subject": "Betreff",
     "Source": "Quelle",
     "Reasons": "Gründe",
     "Since": "Seit",
     "Actions for :subject": "Aktionen für :subject",
     "items": "Einträge",
-    "Nothing to moderate.": "Nichts zu moderieren."
+    "Nothing to moderate.": "Nichts zu moderieren.",
+    "Approve comment": "Freigeben",
+    "Reported item": "Gemeldeter Inhalt",
+    "Comment text": "Inhalt"
 }

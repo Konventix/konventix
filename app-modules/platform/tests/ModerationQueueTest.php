@@ -82,3 +82,40 @@ it('refuses a person without the capability and a brand outside the console scop
     $this->actingAs($editor)->get("http://{$operator->admin_host}/admin/moderation")->assertForbidden();
     $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/moderation/comments/{$foreignComment->id}/approve")->assertNotFound();
 });
+
+it('answers 404 for a foreign brand\'s report and does not list foreign reports or pending comments', function (): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = interactionsConsole($brand);
+    $foreignBrand = Brand::factory()->for(Operator::factory())->create();
+    $this->withBrand($foreignBrand);
+    $subject = interactionsSubject((string) Str::ulid());
+    $foreign = app(PostComment::class)->handle($subject, User::factory()->create(), 'Elsewhere');
+    app(Report::class)->onComment($foreign, $subject, User::factory()->create(), ReportReason::Spam, null);
+    $foreignPending = interactionsSubject((string) Str::ulid(), CommentMode::Premoderated);
+    app(PostComment::class)->handle($foreignPending, User::factory()->create(), 'Foreign waiting');
+    $this->withBrand($brand);
+
+    $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/moderation/targets/platform/comment/{$foreign->id}", [
+        'brand_id' => $foreignBrand->getKey(), 'decision' => 'dismissed', 'resolution' => 'none',
+    ])->assertNotFound();
+    expect(InteractionReport::withoutBrandScope()->where('state', 'open')->count())->toBe(1);
+
+    foreach (['reports', 'pending'] as $kind) {
+        $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/moderation?kind={$kind}&brand=all")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('rows.data', 0));
+    }
+});
+
+it('refuses moderating and resolving without the moderation capability', function (): void {
+    $brand = $this->withBrand();
+    [$operator] = interactionsConsole($brand);
+    [, $editor] = interactionsConsole($brand, ['platform.access-admin']);
+    $subject = interactionsSubject((string) Str::ulid());
+    $comment = app(PostComment::class)->handle($subject, User::factory()->create(), 'Rude');
+
+    $this->actingAs($editor)->post("http://{$operator->admin_host}/admin/moderation/comments/{$comment->id}/hide")->assertForbidden();
+    $this->actingAs($editor)->post("http://{$operator->admin_host}/admin/moderation/targets/platform/comment/{$comment->id}", [
+        'brand_id' => $brand->getKey(), 'decision' => 'dismissed', 'resolution' => 'none',
+    ])->assertForbidden();
+});
