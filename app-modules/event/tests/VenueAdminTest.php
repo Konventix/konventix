@@ -12,6 +12,7 @@ use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -356,4 +357,28 @@ it('refuses a brand user creating a venue under a sibling brand', function (): v
         ->from('http://admin.venuesadmin.test/admin/venues')
         ->post('http://admin.venuesadmin.test/admin/venues', ['brand_id' => $b->getKey(), 'name' => 'Leak'])
         ->assertSessionHasErrors('brand_id');
+});
+
+it('defaults the venue list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = venuesAdminOperator(['platform.access-admin', 'event.view-venues']);
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ven-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ven-oth']);
+    Venue::factory()->create(['brand_id' => $sx31->getKey(), 'name' => 'SX31 Hall', 'slug' => 'sx-hall']);
+    Venue::factory()->create(['brand_id' => $other->getKey(), 'name' => 'Other Hall', 'slug' => 'ot-hall']);
+    $url = 'http://admin.venuesadmin.test/admin/venues';
+    $names = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('venues.data', fn ($rows) => $names($rows) === ['SX31 Hall']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('venues.data', fn ($rows) => $names($rows) === ['Other Hall', 'SX31 Hall']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('venues.data', fn ($rows) => $names($rows) === ['Other Hall']));
 });

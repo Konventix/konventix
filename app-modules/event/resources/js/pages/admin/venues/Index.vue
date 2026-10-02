@@ -17,8 +17,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import {
     edit as editVenue,
     index as venuesIndex,
@@ -45,13 +50,39 @@ interface PaginatedVenues {
 const props = defineProps<{
     venues: PaginatedVenues;
     brands: { id: string; name: string }[];
-    filters: DataTableFilters;
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage } = useDataTable(
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
     () => venuesIndex().url,
-    props.filters,
+    seedSelectionFilters(props.filters, selection.value, false),
 );
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -151,7 +182,11 @@ const columns = computed(() => [
             :per-page="filters.per_page ?? 15"
             :search-placeholder="$t('Search venues…')"
             @update:search="setSearch"
+            :filters="selectionDefs"
+            :chips="chips"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Button @click="openCreate">
