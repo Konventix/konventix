@@ -89,7 +89,8 @@ final class ResolveReport
                 ReportResolution::None, ReportResolution::SubjectRemoved => null,
             };
 
-            $reportReasons = $open->map(static fn (InteractionReport $report): string => $report->reason->value)->unique()->sort()->values()->all();
+            $reportReasons = array_values(array_unique($open->map(static fn (InteractionReport $report): string => $report->reason->value)->all()));
+            sort($reportReasons);
             AfterCommit::dispatch(new ReportResolved($brandId, $module, $type, $id, $decision->value, $resolution->value, $moderatorUserId, $open->count(), $reason, $reportReasons));
 
             if ($resolution === ReportResolution::SubjectRemoved) {
