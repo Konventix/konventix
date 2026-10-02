@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Plus } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/composables/useConfirm';
 import { useFormField } from '@/composables/useFormField';
 import { index as rosterIndex } from '@/routes/admin/events/staffing';
 import { destroy } from '@/routes/admin/events/staffing/teams';
-import ConfirmDialog from '../../../components/roster/ConfirmDialog.vue';
 import TeamEditorDialog from '../../../components/teams/TeamEditorDialog.vue';
 
 type Team = Konventix.Staffing.Data.RosterTeamData;
@@ -31,8 +32,7 @@ const deleteField = useFormField('team', { scope: 'teams' });
 
 /** `'new'` opens the dialog empty. */
 const editing = ref<Team | 'new' | null>(null);
-const deleting = ref<Team | null>(null);
-const confirmingDelete = ref(false);
+const ask = useConfirm();
 
 const deleteError = computed(
     () => (page.props.errors as Record<string, string | undefined>).team,
@@ -43,20 +43,22 @@ function blockedHintId(team: Team): string {
     return useFormField('delete', { scope: team.id, hint: true }).hintId;
 }
 
-function askDelete(team: Team): void {
-    deleting.value = team;
-    confirmingDelete.value = true;
-}
-
-function remove(): void {
-    if (deleting.value === null) {
+async function askDelete(team: Team): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Delete :name?', { name: team.name }),
+            body: trans('The team is removed from this event.'),
+            confirmLabel: trans('Delete team'),
+            cancelLabel: trans('Keep'),
+            destructive: true,
+        }))
+    ) {
         return;
     }
 
-    router.delete(
-        destroy({ event: props.event.id, team: deleting.value.id }).url,
-        { preserveScroll: true },
-    );
+    router.delete(destroy({ event: props.event.id, team: team.id }).url, {
+        preserveScroll: true,
+    });
 }
 </script>
 
@@ -178,13 +180,6 @@ function remove(): void {
                     if (!open) editing = null;
                 }
             "
-        />
-        <ConfirmDialog
-            v-model:open="confirmingDelete"
-            :title="$t('Delete :name?', { name: deleting?.name ?? '' })"
-            :description="$t('The team is removed from this event.')"
-            :confirm-label="$t('Delete team')"
-            @confirm="remove"
         />
     </div>
 </template>

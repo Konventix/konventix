@@ -3,10 +3,10 @@ import { ChevronDown } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
+import { useConfirm } from '@/composables/useConfirm';
 import { cancel, publish } from '@/routes/admin/events/staffing/shifts';
 import { coverageTone, formatRange } from '../../lib/roster';
 import { rosterAction } from '../../lib/rosterActions';
-import ConfirmDialog from './ConfirmDialog.vue';
 import ShiftPanel from './ShiftPanel.vue';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
@@ -25,7 +25,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [Shift] }>();
 
 const expanded = ref(false);
-const confirmingCancel = ref(false);
+const ask = useConfirm();
 const panelId = computed(() => `shift-panel-${props.shift.id}`);
 
 const teamName = computed(
@@ -75,7 +75,26 @@ function onPublish(): void {
     );
 }
 
-function onCancel(): void {
+async function onCancel(): Promise<void> {
+    const description =
+        people.value.length > 0
+            ? trans(
+                  'Everyone on it is released. Their crew badge for this event is revoked where this was their only shift.',
+              )
+            : trans('Nobody is on this shift yet.');
+
+    if (
+        !(await ask({
+            title: trans('Cancel :title?', { title: props.shift.title }),
+            body: [description, ...people.value].join(' · '),
+            confirmLabel: trans('Cancel shift'),
+            cancelLabel: trans('Keep'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
     rosterAction(
         props.shift.id,
         cancel({ event: props.roster.event.id, shift: props.shift.id }).url,
@@ -138,23 +157,8 @@ function onCancel(): void {
                 :roster="roster"
                 @edit="emit('edit', shift)"
                 @publish="onPublish"
-                @cancel="confirmingCancel = true"
+                @cancel="onCancel"
             />
         </div>
-
-        <ConfirmDialog
-            v-model:open="confirmingCancel"
-            :title="$t('Cancel :title?', { title: shift.title })"
-            :description="
-                people.length > 0
-                    ? $t(
-                          'Everyone on it is released. Their crew badge for this event is revoked where this was their only shift.',
-                      )
-                    : $t('Nobody is on this shift yet.')
-            "
-            :confirm-label="$t('Cancel shift')"
-            :names="people"
-            @confirm="onCancel"
-        />
     </article>
 </template>
