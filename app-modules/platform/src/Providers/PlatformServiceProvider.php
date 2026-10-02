@@ -188,6 +188,14 @@ class PlatformServiceProvider extends ModuleServiceProvider
     {
         RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        // Spec §3: per user, every interactions write route is behind `auth`.
+        RateLimiter::for('interactions-comment', fn (Request $request): Limit => Limit::perMinute(10)
+            ->by('interactions-comment:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('interactions-react', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('interactions-react:'.$request->user()?->getAuthIdentifier()));
+        RateLimiter::for('interactions-report', fn (Request $request): Limit => Limit::perHour(10)
+            ->by('interactions-report:'.$request->user()?->getAuthIdentifier()));
     }
 
     /**

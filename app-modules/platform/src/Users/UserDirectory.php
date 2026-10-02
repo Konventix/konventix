@@ -41,4 +41,14 @@ interface UserDirectory
      * @return array<string, array{name: string, email: string}>
      */
     public function namesFor(array $ids, ?array $brandIds = null): array;
+
+    /**
+     * The public handle (ADR-0065) of each given account, keyed by id. An id
+     * whose account no longer exists is absent; the caller renders "deleted
+     * account". Handles only — a public page never receives a name.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    public function handlesFor(array $ids): array;
 }

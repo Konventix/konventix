@@ -2627,12 +2627,54 @@ declare namespace Konventix {
                     body: string;
                 };
             }
+            namespace Interactions {
+                export type CommentData = {
+                    readonly id: string;
+                    readonly parentId: string | null;
+                    readonly body: string | null;
+                    readonly state: Konventix.Platform.Enums.CommentState;
+                    readonly authorHandle: string | null;
+                    readonly authorProfileUrl: string | null;
+                    readonly authorDeleted: boolean;
+                    readonly postedAt: string;
+                    readonly isMine: boolean;
+                    readonly canDelete: boolean;
+                    readonly reactionCount: number;
+                    readonly hasReacted: boolean;
+                };
+                export type CommentPageData = {
+                    readonly comments: Konventix.Platform.Data.Interactions.CommentData[];
+                    readonly nextCursor: string | null;
+                    readonly mode: Konventix.Platform.Enums.CommentMode;
+                    readonly canComment: boolean;
+                    readonly signedIn: boolean;
+                    readonly total: number;
+                };
+                export type ReactionStateData = {
+                    readonly count: number;
+                    readonly reacted: boolean;
+                };
+                export type SubjectInteractionsData = {
+                    readonly module: string;
+                    readonly type: string;
+                    readonly id: string;
+                    readonly reactionCount: number;
+                    readonly hasReacted: boolean;
+                    readonly canReact: boolean;
+                    readonly canReport: boolean;
+                    readonly comments: Konventix.Platform.Data.Interactions.CommentPageData | null;
+                };
+            }
         }
         namespace Enums {
             export type BrandMenuItemKind = 'page' | 'url' | 'parent';
+            export type CommentMode = 'off' | 'open' | 'premoderated';
+            export type CommentState =
+                'visible' | 'pending' | 'hidden' | 'removed';
             export type CookieCategory = 'necessary' | 'functional';
             export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
             export type FooterLinkKind = 'url' | 'dialog';
+            export type InteractionKind = 'comment' | 'react' | 'report';
             export type PageVisibility = 'public' | 'members' | 'registrants';
             export type Permission =
                 | 'platform.access-admin'
@@ -2655,6 +2697,12 @@ declare namespace Konventix {
                 | 'platform.import-data'
                 | 'platform.view-diagnostics'
                 | 'platform.view-request-log';
+            export type ReactionTarget = 'subject' | 'comment';
+            export type ReportReason =
+                'spam' | 'abuse' | 'personal_rights' | 'illegal' | 'other';
+            export type ReportResolution =
+                'hidden' | 'removed' | 'subject_removed' | 'none';
+            export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h';
         }
     }
@@ -2847,6 +2895,8 @@ declare namespace Konventix {
                 | 'registration.issue-invitation-tokens'
                 | 'registration.export-registrations';
             export type PriceDisplay = 'net' | 'gross';
+            export type PublicOfferStatus =
+                'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
             export type QuantityReductionReason =
                 | 'registrant-request'
                 | 'duplicate-booking'
