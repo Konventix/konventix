@@ -12,9 +12,14 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Gallery\Http\Controllers\Admin\GalleryImageAdminController;
 use Konventix\Gallery\Http\Controllers\Admin\GalleryImagePreviewController;
 
 Route::get('/galleries/images/{image}/{variant}', GalleryImagePreviewController::class)
     ->whereUlid('image')
     ->whereIn('variant', ['thumb', 'large', 'original'])
     ->name('admin.galleries.images.preview');
+
+Route::post('/galleries/{gallery}/images', [GalleryImageAdminController::class, 'store'])
+    ->whereUlid('gallery')
+    ->name('admin.galleries.images.store');

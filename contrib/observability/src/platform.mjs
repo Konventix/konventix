@@ -100,6 +100,10 @@ export default dashboard({
             timeseries('Lines posted per hour by brand', [prom(`sum by (brand) (increase(konventix_community_messages_posted_total{${J}}[1h]))`, '{{brand}}')], { w: 8 }),
             timeseries('Broadcasts per minute by outcome', [prom(`sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{${J}}[5m])) * 60`, '{{brand}} {{outcome}}')], { w: 8, description: 'sent against failed. A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.' }),
         ]),
+        row('Gallery', [
+            stat('Gallery images failed', [prom(`sum(increase(konventix_gallery_images_processed_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Uploads GD could not decode (D-GAL-05). The console shows them as failed; the organiser re-exports and uploads again.' }),
+            timeseries('Gallery images processed by outcome', [prom(`sum by (brand, outcome) (increase(konventix_gallery_images_processed_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 8, description: 'ready against failed, per hour.' }),
+        ]),
         row('Tournaments', [
             stat('Open disputes', [prom(`sum(konventix_competition_disputes_open{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.' }),
             stat('Scores to verify', [prom(`sum(konventix_competition_score_entries_unverified{${J}})`)], { description: 'Leaderboard entries nobody has verified or rejected yet (§8.3). They do not count until the desk verifies them.' }),

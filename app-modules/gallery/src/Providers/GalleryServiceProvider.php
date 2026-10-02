@@ -10,10 +10,14 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Gallery\Access\GalleryAccess;
 use Konventix\Gallery\Enums\Permission;
+use Konventix\Gallery\Events\GalleryImageProcessed;
+use Konventix\Gallery\Listeners\Metrics\RecordGalleryMetrics;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
+use Konventix\Gallery\Metrics\GalleryMetrics;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 
 /**
@@ -31,6 +35,13 @@ class GalleryServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'gallery';
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->registerMetrics();
     }
 
     /**
@@ -63,6 +74,16 @@ class GalleryServiceProvider extends ModuleServiceProvider
         Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
         Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+        Event::listen(GalleryImageProcessed::class, RecordGalleryMetrics::class);
+    }
+
+    /**
+     * Gallery's metrics (ADR-0059): the catalogue entry here, the recorder in
+     * registerListeners().
+     */
+    protected function registerMetrics(): void
+    {
+        $this->app->make(MetricCatalog::class)->register(...GalleryMetrics::definitions());
     }
 
     /**

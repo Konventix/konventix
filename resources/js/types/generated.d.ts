@@ -1855,6 +1855,25 @@ declare namespace Konventix {
             export type Permission = 'extensibility.manage-api-tokens';
         }
     }
+    namespace Gallery {
+        namespace Data {
+            export type GalleryImageRowData = {
+                readonly id: string;
+                readonly thumbUrl: string | null;
+                readonly caption: string | null;
+                readonly altText: string | null;
+                readonly processingState: Konventix.Gallery.Enums.ImageProcessingState;
+                readonly capturedAt: string | null;
+                readonly originalFilename: string;
+            };
+        }
+        namespace Enums {
+            export type GalleryState = 'draft' | 'published';
+            export type GalleryVisibility = 'public' | 'members' | 'event';
+            export type ImageProcessingState = 'pending' | 'ready' | 'failed';
+            export type Permission = 'gallery.manage-galleries';
+        }
+    }
     namespace Identity {
         namespace Data {
             export type AccountMergedClosedMailData = {

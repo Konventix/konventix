@@ -1,5 +1,8 @@
 {
     "Event participants": "Teilnehmende der Veranstaltung",
     "Galleries": "Galerien",
-    "Gallery": "Galerie"
+    "Gallery": "Galerie",
+    "HEIC photos cannot be processed yet. Export them as JPEG and upload again.": "HEIC-Fotos können wir noch nicht verarbeiten. Exportiere sie als JPEG und lade sie erneut hoch.",
+    "Upload a JPEG, PNG or WebP image.": "Lade ein JPEG-, PNG- oder WebP-Bild hoch.",
+    "This image has more than 50 megapixels. Scale it down and upload again.": "Dieses Bild hat mehr als 50 Megapixel. Verkleinere es und lade es erneut hoch."
 }
