@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
@@ -322,4 +323,33 @@ it('shows a brand user only their brand\'s reports and never a sibling\'s', func
     $this->actingAs($user)
         ->get('http://admin.support-console.test/admin/support-requests/'.$theirs->id)
         ->assertNotFound();
+});
+
+it('defaults the inbox to the console selection and lets it deviate (#379)', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $other = Brand::factory()->for($this->operator)->create();
+
+    SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    SupportRequest::factory()->filedOnBrand($other->id)->create();
+    SupportRequest::factory()->create();
+    $url = 'http://admin.support-console.test/admin/support-requests';
+    $labels = fn ($rows) => collect($rows)->pluck('brandLabel')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $this->brand->id, ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $this->brand->id)
+            ->where('requests.data', fn ($rows) => $labels($rows) === [$this->brand->name]));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->has('requests.data', 3));
+    $this->get($url.'?brand='.$other->id)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('requests.data', fn ($rows) => $labels($rows) === [$other->name]));
+    // The console's own reports stay reachable through their option.
+    $this->get($url.'?brand=console')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('requests.data', fn ($rows) => $labels($rows) === ['Console']));
 });

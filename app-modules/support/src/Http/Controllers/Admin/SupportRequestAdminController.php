@@ -87,11 +87,11 @@ final class SupportRequestAdminController
      * `HasDataTableQuery::resolveSelectionFilter()` established, so the
      * cleared view survives the next sort instead of snapping back.
      *
-     * The brand filter deliberately does **not** default from the console
-     * selection the way Registration's does. A support inbox is read across
-     * brands — that is the whole reason the model is not brand-scoped — and
-     * a report filed on the console belongs to no brand at all, which a
-     * selection could not express.
+     * D-SEL-01: the brand filter defaults from the console selection, like
+     * every brand-bound list. The inbox is still readable across brands:
+     * `brand=all` clears the default, and the `console` option asks for the
+     * reports filed on the console itself, which belong to no brand and which
+     * a selection cannot express.
      */
     public function index(Request $request): Response
     {
@@ -106,13 +106,16 @@ final class SupportRequestAdminController
 
         $brands = app(ConsoleScope::class)->brands();
 
+        $brandFilter = $this->resolveBrandFilter($request);
+        $knownBrands = [self::CONSOLE_FILTER, ...array_map(strval(...), array_values($brands->pluck('id')->all()))];
+
         $filters = [
             'state' => $this->resolveStateFilter($request),
             ...$this->resolveFilters($request, [
                 'category' => SupportCategory::values(),
-                'brand' => [self::CONSOLE_FILTER, ...array_map(strval(...), array_values($brands->pluck('id')->all()))],
                 'known_issue' => ['yes', 'no'],
             ]),
+            'brand' => in_array($brandFilter, $knownBrands, true) ? $brandFilter : null,
         ];
 
         $requests = $this->filteredQuery($request, $filters)
