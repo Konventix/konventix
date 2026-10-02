@@ -115,6 +115,7 @@ export default defineConfigWithVueTs(
         },
         rules: {
             'konventix/no-palette-colors': 'error',
+            'konventix/no-link-wrapping-button': 'error',
         },
     },
     {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     BRAND_SHAPE_OPTIONS,
+    findLinkWrappingButton,
     findRawShapeUtilities,
     findUnthemedFilledControls,
     konventixPlugin,
@@ -76,6 +77,7 @@ describe('findRawShapeUtilities', () => {
 
     it('registers the rule beside the palette rule', () => {
         expect(Object.keys(konventixPlugin.rules)).toEqual([
+            'no-link-wrapping-button',
             'no-palette-colors',
             'no-raw-shape-utilities',
         ]);
@@ -238,5 +240,21 @@ describe('findRawShapeUtilities masking leaves real classes visible', () => {
         expect(hits('  // rounded-md is raw\n<div class="shadow-sm">')).toEqual(
             ['shadow-sm'],
         );
+    });
+});
+
+describe('findLinkWrappingButton', () => {
+    it('flags a Link whose first child is a Button', () => {
+        const text = `<Link :href="x">\n    <Button variant="outline" size="sm">Edit</Button>\n</Link>`;
+        expect(findLinkWrappingButton(text)).toHaveLength(1);
+    });
+
+    it('accepts Button as-child around a Link', () => {
+        const text = `<Button as-child variant="secondary"><Link :href="x">Hub</Link></Button>`;
+        expect(findLinkWrappingButton(text)).toEqual([]);
+    });
+
+    it('accepts text links and anchors around icons', () => {
+        expect(findLinkWrappingButton(`<Link :href="x"><Pencil class="size-4" /></Link>`)).toEqual([]);
     });
 });

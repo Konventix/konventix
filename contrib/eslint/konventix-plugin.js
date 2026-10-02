@@ -273,8 +273,64 @@ const forbiddenColorPatterns = [
     ],
 ];
 
+/**
+ * #402: `<Link><Button>` nests a button inside an anchor: invalid HTML,
+ * two tab stops, and the button's own cursor/hover fight the link's. The
+ * catalogue way is `<Button as-child><Link>`.
+ */
+const linkWrappingButton = /<(Link|a)\b[^>]*>\s*<Button\b/g;
+
+/**
+ * @param {string} text
+ * @returns {{ index: number, match: string }[]}
+ */
+export function findLinkWrappingButton(text) {
+    return [...text.matchAll(linkWrappingButton)].map((hit) => ({
+        index: hit.index,
+        match: hit[0],
+    }));
+}
+
 export const konventixPlugin = {
     rules: {
+        'no-link-wrapping-button': {
+            meta: {
+                type: 'problem',
+                docs: {
+                    description:
+                        'Disallow a Link or anchor whose first child is a Button; use <Button as-child><Link> (#402).',
+                },
+                schema: [],
+                messages: {
+                    linkWrapsButton:
+                        'Use <Button as-child><Link> instead of a Link wrapping a Button (#402).',
+                },
+            },
+            create(context) {
+                const sourceCode =
+                    context.sourceCode ?? context.getSourceCode();
+
+                return {
+                    Program() {
+                        for (const hit of findLinkWrappingButton(
+                            sourceCode.text,
+                        )) {
+                            context.report({
+                                loc: {
+                                    start: sourceCode.getLocFromIndex(
+                                        hit.index,
+                                    ),
+                                    end: sourceCode.getLocFromIndex(
+                                        hit.index + hit.match.length,
+                                    ),
+                                },
+                                messageId: 'linkWrapsButton',
+                            });
+                        }
+                    },
+                };
+            },
+        },
         'no-palette-colors': {
             meta: {
                 type: 'problem',

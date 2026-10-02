@@ -429,6 +429,18 @@ html [data-sonner-toast][data-styled='true']:focus-visible {
     :where(h1, h2, h3, h4, h5, h6) {
         font-family: var(--heading-font);
     }
+
+    /*
+      #402: Tailwind v4 dropped preflight's `cursor: pointer` on buttons. Every
+      control that acts on click shows the hand; disabled ones do not.
+    */
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    summary,
+    label[for],
+    select:not(:disabled) {
+        cursor: pointer;
+    }
 }
 
 /*

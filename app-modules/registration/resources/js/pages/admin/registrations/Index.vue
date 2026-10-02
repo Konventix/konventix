@@ -235,12 +235,12 @@ const columns = computed(() =>
                     <Check class="size-4" />
                     {{ $t('Approve :count', { count: String(selected.size) }) }}
                 </Button>
-                <a :href="exportHref">
-                    <Button variant="outline">
+                <Button as-child variant="outline">
+                    <a :href="exportHref">
                         <Download class="size-4" />
                         {{ 'CSV' }}
-                    </Button>
-                </a>
+                    </a>
+                </Button>
             </template>
         </DataTableToolbar>
 

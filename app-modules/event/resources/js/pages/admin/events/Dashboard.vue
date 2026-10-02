@@ -171,12 +171,12 @@ function refresh(): void {
                 >
                     {{ eventTransitionLabel(transition) }}
                 </Button>
-                <Link :href="`/admin/events/${props.event.id}/edit`">
-                    <Button variant="outline" size="sm">
+                <Button as-child variant="outline" size="sm">
+                    <Link :href="`/admin/events/${props.event.id}/edit`">
                         <Pencil class="size-4" />
                         {{ $t('Edit') }}
-                    </Button>
-                </Link>
+                    </Link>
+                </Button>
                 <Button as-child variant="secondary" size="sm">
                     <Link :href="editHubLayout(props.event.id).url">
                         <LayoutGrid class="size-4" />
