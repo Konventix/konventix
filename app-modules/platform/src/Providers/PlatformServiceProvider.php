@@ -37,6 +37,8 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Events\ReportFiled;
+use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
@@ -59,6 +61,7 @@ use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
+use Konventix\Platform\Listeners\Metrics\RecordInteractionMetrics;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -398,6 +401,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // way (design §6): Platform holds a copy of the operator's
         // composition and never reads Event's table.
         Event::listen(EventHubLayoutChanged::class, ProjectHubLayout::class);
+
+        Event::listen(ReportFiled::class, [RecordInteractionMetrics::class, 'filed']);
+        Event::listen(ReportResolved::class, [RecordInteractionMetrics::class, 'resolved']);
     }
 
     /**

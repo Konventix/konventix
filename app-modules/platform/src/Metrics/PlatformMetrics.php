@@ -27,6 +27,8 @@ final class PlatformMetrics
         return [
             new MetricDefinition('platform_hub_views_total', MetricKind::Counter, 'Live-hub page renders (/live and the home switch).', ['brand']),
             new MetricDefinition('platform_hub_card_failures_total', MetricKind::Counter, 'Live-hub cards and links dropped because the module\'s payload threw (D-HUB-05).', ['brand', 'module']),
+            new MetricDefinition('platform_interaction_reports_total', MetricKind::Counter, 'Reports filed on comments and subjects (ADR-0076), by owning module.', ['brand', 'module']),
+            new MetricDefinition('platform_interaction_reports_resolved_total', MetricKind::Counter, 'Moderation decisions on reported targets, by module and decision (upheld/dismissed).', ['brand', 'module', 'state']),
         ];
     }
 }

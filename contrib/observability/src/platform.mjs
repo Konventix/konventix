@@ -87,6 +87,13 @@ export default dashboard({
             timeseries('Open reports by brand', [prom(`konventix_support_requests_open{${J}}`, '{{brand}}')], { w: 8, description: 'The brand host the report came in on; `console` is a report filed on the operator console, which has no brand (ADR-0063).' }),
             timeseries('State changes per hour', [prom(`sum by (state) (increase(konventix_support_request_transitions_total{${J}}[1h]))`, 'into {{state}}')], { w: 8 }),
         ]),
+        row('Moderation', [
+            stat('Reports filed', [prom(`sum(increase(konventix_platform_interaction_reports_total{${J}}[$__range]))`)], { description: 'Reports on comments and subjects, all modules (ADR-0076). The moderation queue is /admin/moderation.' }),
+            timeseries('Reports by module and decision', [
+                prom(`sum by (module) (increase(konventix_platform_interaction_reports_total{${J}}[1h]))`, 'filed {{module}}'),
+                prom(`sum by (module, state) (increase(konventix_platform_interaction_reports_resolved_total{${J}}[1h]))`, '{{state}} {{module}}'),
+            ], { w: 8 }),
+        ]),
         row('Shoutbox', [
             stat('Lines posted (range)', [prom(`sum(increase(konventix_community_messages_posted_total{${J}}[$__range]))`)], { description: 'Shoutbox lines accepted (design §7). On event day it should move; flat while the hub is being viewed means nobody can post.' }),
             stat('Broadcasts failed (range)', [prom(`sum(increase(konventix_community_shoutbox_broadcasts_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Lines and removals that were saved but never reached the room live. The failure is swallowed so the post still succeeds, so this is the only place it shows. KonventixShoutboxBroadcastFailing fires on a failure rate over 20% for five minutes.' }),

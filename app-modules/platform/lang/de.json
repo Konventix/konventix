@@ -352,5 +352,6 @@
     "You have already reported this.": "Du hast das bereits gemeldet.",
     "The note may have at most :max characters.": "Die Notiz darf höchstens :max Zeichen haben.",
     "This comment is no longer available.": "Dieser Kommentar ist nicht mehr verfügbar.",
-    "You cannot react to your own comment.": "Du kannst nicht auf deinen eigenen Kommentar reagieren."
+    "You cannot react to your own comment.": "Du kannst nicht auf deinen eigenen Kommentar reagieren.",
+    "Removed after a report.": "Nach einer Meldung entfernt."
 }
