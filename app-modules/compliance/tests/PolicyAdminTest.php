@@ -11,6 +11,7 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
  * ADR-0029: Compliance's operator-console surface — the policy list, the
@@ -503,4 +504,30 @@ it('refuses a brand user creating a policy under a sibling brand or operator-wid
         ->post('http://admin.compliance.test/admin/policies', ['brand_id' => null, 'slug' => 'imprint', 'title' => 'Imprint'])
         ->assertSessionDoesntHaveErrors('brand_id')
         ->assertRedirect();
+});
+
+it('defaults the policy list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = complianceOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pol-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pol-oth']);
+    Policy::factory()->create(['brand_id' => $sx31->getKey(), 'name' => 'SX31 Privacy', 'slug' => 'sx-privacy']);
+    Policy::factory()->create(['brand_id' => $other->getKey(), 'name' => 'Other Privacy', 'slug' => 'ot-privacy']);
+    Policy::factory()->create(['brand_id' => null, 'name' => 'Operator Terms', 'slug' => 'op-terms']);
+    $url = 'http://admin.compliance.test/admin/policies';
+    $names = fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    // The operator-wide text applies to the selected brand too, so it stays.
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('policies.data', fn ($rows) => $names($rows) === ['Operator Terms', 'SX31 Privacy']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->where('policies.data', fn ($rows) => $names($rows) === ['Operator Terms', 'Other Privacy', 'SX31 Privacy']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('policies.data', fn ($rows) => $names($rows) === ['Operator Terms', 'Other Privacy']));
 });

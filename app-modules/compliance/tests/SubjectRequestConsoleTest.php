@@ -15,9 +15,11 @@ use Konventix\Compliance\Events\SubjectRequestRefused;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -327,4 +329,28 @@ it('shows a subject their own requests on the privacy page', function (): void {
             ->has('requests', 1)
             ->where('requests.0.type', 'export')
             ->where('openTypes', ['export']));
+});
+
+it('defaults the request queue to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = complianceRequestOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'dsr-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'dsr-oth']);
+    DataSubjectRequest::factory()->create(['subject_id' => null, 'subject_email' => 'sx31@example.test', 'filed_on_brand_id' => $sx31->getKey()]);
+    DataSubjectRequest::factory()->create(['subject_id' => null, 'subject_email' => 'other@example.test', 'filed_on_brand_id' => $other->getKey()]);
+    $url = 'http://admin.dsr.test/admin/subject-requests';
+    $subjects = fn ($rows) => collect($rows)->pluck('subjectId')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('requests.data', fn ($rows) => $subjects($rows) === ['sx31@example.test']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->where('requests.data', fn ($rows) => $subjects($rows) === ['other@example.test', 'sx31@example.test']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('requests.data', fn ($rows) => $subjects($rows) === ['other@example.test']));
 });

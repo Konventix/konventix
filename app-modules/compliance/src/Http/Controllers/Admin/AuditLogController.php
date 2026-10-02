@@ -45,7 +45,13 @@ class AuditLogController
             $sort['direction'] = 'desc';
         }
 
+        // D-SEL-01: the brand filter defaults from the console selection. An
+        // entry recorded on the operator host carries no brand and drops out
+        // of a brand's view.
+        $brand = $this->resolveBrandFilter($request);
+
         $entries = AuditLogEntry::query()
+            ->when($brand !== null, fn ($query) => $query->where('brand_id', $brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -86,8 +92,9 @@ class AuditLogController
                 ->orderBy('action')
                 ->pluck('action')
                 ->all(),
+            'brands' => $this->brandOptions(),
             'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
+                ...$this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
                 'action' => $request->string('action')->toString() ?: null,
             ],
         ]);

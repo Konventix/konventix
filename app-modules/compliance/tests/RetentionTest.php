@@ -23,6 +23,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -351,4 +352,29 @@ it('shows a brand user their own and the operator-wide rules, never a sibling\'s
             ->where('rules', fn ($rules): bool => collect($rules)->pluck('dataCategory')->contains('ri.mine')
                 && collect($rules)->pluck('dataCategory')->contains('ri.operator')
                 && ! collect($rules)->pluck('dataCategory')->contains('ri.sibling')));
+});
+
+it('defaults the retention list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = complianceRetentionOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ret-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'ret-oth']);
+    RetentionRule::factory()->create(['brand_id' => $sx31->getKey(), 'data_category' => 'sel.sx31']);
+    RetentionRule::factory()->create(['brand_id' => $other->getKey(), 'data_category' => 'sel.other']);
+    $url = 'http://admin.retention.test/admin/retention';
+    $categories = fn ($rules) => collect($rules)->pluck('dataCategory')->filter(fn ($c) => str_starts_with($c, 'sel.'))->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    // The operator-wide defaults apply to every brand, so they stay listed.
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('rules', fn ($rules) => $categories($rules) === ['sel.sx31'] && count($rules) === 3));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->where('rules', fn ($rules) => $categories($rules) === ['sel.other', 'sel.sx31']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('rules', fn ($rules) => $categories($rules) === ['sel.other']));
 });

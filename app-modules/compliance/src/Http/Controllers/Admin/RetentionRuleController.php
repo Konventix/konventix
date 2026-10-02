@@ -13,6 +13,7 @@ use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
+use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -33,11 +34,17 @@ use Konventix\Platform\Rules\VisibleBrand;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class RetentionRuleController
 {
+    use HasDataTableQuery;
+
     public function index(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ManageRetentionRules->value);
 
         $brandNames = $scope->brandNames();
+
+        // D-SEL-01: the brand filter defaults from the console selection; an
+        // operator-wide rule applies to every brand, so it stays listed.
+        $brand = $this->resolveBrandFilter($request);
 
         return Inertia::render('admin/retention/Index', [
             // A brand user sees their brand's rules and the operator-wide
@@ -47,6 +54,9 @@ class RetentionRuleController
             'rules' => RetentionRule::query()
                 ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
                     fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+                ))
+                ->when($brand !== null, fn ($query) => $query->where(
+                    fn ($inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brand),
                 ))
                 ->orderBy('data_category')
                 ->get()
@@ -69,7 +79,8 @@ class RetentionRuleController
                         ? now()->subMonths($rule->retention_months)->toDateString()
                         : null,
                 ])->all(),
-            'brands' => $scope->brandOptions(),
+            'brands' => $this->brandOptions(),
+            'filters' => ['brand' => $brand],
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // How many events have concluded and are therefore counting.
             'clocks' => RetentionClock::query()->count(),

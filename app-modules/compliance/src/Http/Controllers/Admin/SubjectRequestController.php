@@ -63,7 +63,12 @@ class SubjectRequestController
         $state = $this->filterValue($request, 'state', array_column(DataSubjectRequestState::cases(), 'value'));
         $type = $this->filterValue($request, 'type', array_column(DataSubjectRequestType::cases(), 'value'));
 
+        // D-SEL-01: the brand filter defaults from the console selection; it
+        // narrows by the brand the request was filed on.
+        $brand = $this->resolveBrandFilter($request);
+
         $requests = DataSubjectRequest::query()
+            ->when($brand !== null, fn ($query) => $query->where('filed_on_brand_id', $brand))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -106,8 +111,9 @@ class SubjectRequestController
             ]),
             'states' => array_column(DataSubjectRequestState::cases(), 'value'),
             'types' => array_column(DataSubjectRequestType::cases(), 'value'),
+            'brands' => $this->brandOptions(),
             'filters' => [
-                ...$this->currentFilters($request, $sort, $perPage),
+                ...$this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
                 'state' => $state,
                 'type' => $type,
             ],

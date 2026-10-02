@@ -63,7 +63,15 @@ class PolicyAdminController
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'created_at'], default: 'name');
 
+        // D-SEL-01: the brand filter defaults from the console selection. An
+        // operator-wide text stays listed under a brand filter, because every
+        // brand inherits it until it publishes its own.
+        $brandFilter = $this->resolveBrandFilter($request);
+
         $policies = Policy::withoutBrandScope()
+            ->when($brandFilter !== null, fn ($query) => $query->where(
+                fn ($inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brandFilter),
+            ))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -137,7 +145,7 @@ class PolicyAdminController
                     'effectiveAt' => $published?->effective_at?->toIso8601String(),
                 ];
             }),
-            'brands' => $scope->brandOptions(),
+            'brands' => $this->brandOptions(),
             // The convention `CheckoutLegalTexts::SLUGS` is (#200): which
             // two slugs the purchase path looks for, what each one means,
             // and which brands it currently finds nothing under. Until this
@@ -157,7 +165,7 @@ class PolicyAdminController
             // on this page would leave the operator to retype the very slug
             // getting it wrong caused the problem (#200).
             'createIntent' => $this->createIntent($request),
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandFilter]),
         ]);
     }
 

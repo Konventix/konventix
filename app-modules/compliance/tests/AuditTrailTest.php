@@ -13,9 +13,11 @@ use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Actions\ApproveRegistration;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Models\Registration;
@@ -179,4 +181,28 @@ it('lists entries newest first and filters by action', function (): void {
         ->get('http://admin.audit.test/admin/audit?action=compliance.policy.published')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('entries.data', 1));
+});
+
+it('defaults the audit log to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = complianceAuditOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'aud-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'aud-oth']);
+    AuditLogEntry::factory()->create(['action' => 'sel.sx31', 'brand_id' => $sx31->getKey()]);
+    AuditLogEntry::factory()->create(['action' => 'sel.other', 'brand_id' => $other->getKey()]);
+    $url = 'http://admin.audit.test/admin/audit';
+    $actions = fn ($rows) => collect($rows)->pluck('action')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('entries.data', fn ($rows) => $actions($rows) === ['sel.sx31']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->where('entries.data', fn ($rows) => $actions($rows) === ['sel.other', 'sel.sx31']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entries.data', fn ($rows) => $actions($rows) === ['sel.other']));
 });

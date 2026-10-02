@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,7 +18,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
 import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
+import {
+    index as indexRules,
     store as storeRule,
     update as updateRule,
 } from '@/routes/admin/retention';
@@ -48,11 +57,35 @@ type RuleRow = {
 const props = defineProps<{
     rules: RuleRow[];
     brands: { id: string; name: string }[];
+    filters: { brand: string | null };
     clockStarts: Konventix.Compliance.Enums.RetentionClockStart[];
     clocks: number;
 }>();
 
 const open = ref(false);
+
+const selection = useConsoleSelection();
+
+const { filters, setFilter, navigate } = useDataTable(
+    () => indexRules().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const form = useForm({
     brand_id: null as string | null,
@@ -207,6 +240,15 @@ function toggleActive(rule: RuleRow): void {
                 </DialogContent>
             </Dialog>
         </AdminPageHeader>
+
+        <DataTableToolbar
+            :show-search="false"
+            :show-per-page="false"
+            :filters="selectionDefs"
+            :chips="chips"
+            @update:filter="onFilterChange"
+            @reset="onReset"
+        />
 
         <p class="text-sm text-text-muted">
             {{

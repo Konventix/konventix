@@ -13,8 +13,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import {
+    seedSelectionFilters,
+    useSelectionListFilters,
+} from '@/composables/useSelectionListFilters';
 import { formatCalendarDate } from '@/lib/datetime';
 import {
     index as requestsIndex,
@@ -52,11 +57,40 @@ const props = defineProps<{
     requests: PaginatedRequests;
     states: Konventix.Compliance.Enums.DataSubjectRequestState[];
     types: Konventix.Compliance.Enums.DataSubjectRequestType[];
-    filters: DataTableFilters;
+    brands: { id: string; name: string }[];
+    filters: DataTableFilters & { brand: string | null };
 }>();
 
-const { filters, setSearch, toggleSort, setPerPage, setPage, navigate } =
-    useDataTable(() => requestsIndex().url, props.filters);
+const selection = useConsoleSelection();
+
+const {
+    filters,
+    setSearch,
+    setFilter,
+    toggleSort,
+    setPerPage,
+    setPage,
+    navigate,
+} = useDataTable(
+    () => requestsIndex().url,
+    seedSelectionFilters(props.filters, selection.value, false),
+);
+
+// D-SEL-01: the brand filter defaults to the console selection.
+const { selectionDefs, chips, onFilterChange, onReset } =
+    useSelectionListFilters({
+        table: { filters, setFilter, navigate },
+        selection,
+        echoed: () => props.filters,
+        brands: () => props.brands,
+        events: null,
+        labels: {
+            brands: trans('Brands'),
+            events: trans('Events'),
+            allBrands: trans('All brands'),
+            allEvents: trans('All events'),
+        },
+    });
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -69,7 +103,7 @@ function onSortingChange(next: SortingState): void {
 }
 
 /** 'all' is the absent filter — Select has no empty-value option. */
-function setFilter(key: 'state' | 'type', value: string): void {
+function setSelectFilter(key: 'state' | 'type', value: string): void {
     filters[key] = value === 'all' ? undefined : value;
     navigate({ page: undefined });
 }
@@ -197,13 +231,17 @@ const columns = computed<ColumnDef<RequestRow>[]>(() => [
             :per-page="filters.per_page ?? 15"
             :search-placeholder="$t('Search subject id or email…')"
             @update:search="setSearch"
+            :filters="selectionDefs"
+            :chips="chips"
             @update:per-page="setPerPage"
+            @update:filter="onFilterChange"
+            @reset="onReset"
         >
             <template #actions>
                 <Select
                     :model-value="(filters.state as string) ?? 'all'"
                     @update:model-value="
-                        (value) => setFilter('state', String(value))
+                        (value) => setSelectFilter('state', String(value))
                     "
                 >
                     <SelectTrigger
@@ -229,7 +267,7 @@ const columns = computed<ColumnDef<RequestRow>[]>(() => [
                 <Select
                     :model-value="(filters.type as string) ?? 'all'"
                     @update:model-value="
-                        (value) => setFilter('type', String(value))
+                        (value) => setSelectFilter('type', String(value))
                     "
                 >
                     <SelectTrigger
