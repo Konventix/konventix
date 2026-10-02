@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     preview as previewTemplate,
@@ -90,15 +91,19 @@ function save(): void {
     });
 }
 
-function resetOverride(): void {
+const ask = useConfirm();
+
+async function resetOverride(): Promise<void> {
     const locale = activeLocale.value;
 
     if (
-        !confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Reset this locale to the default text? Your override is deleted.',
             ),
-        )
+            confirmLabel: trans('Reset'),
+            destructive: true,
+        }))
     ) {
         return;
     }
