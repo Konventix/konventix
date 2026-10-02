@@ -21,6 +21,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
@@ -282,6 +283,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // signed-in member is admitted to (design §5.1), an answer that
         // belongs to one request's user and brand and to no other.
         $this->app->scoped(ActiveEventContext::class);
+
+        // D-AUD-01: contributors are tagged by Registration, Admission and Staffing;
+        // none bound answers "nobody" (fail closed). Scoped: the memo is per request.
+        $this->app->scoped(EventAudience::class, fn (Application $app): EventAudience => new EventAudience($app->tagged(EventAudience::TAG)));
 
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
