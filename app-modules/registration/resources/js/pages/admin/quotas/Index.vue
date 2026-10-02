@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import { Plus } from '@lucide/vue';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -168,82 +168,60 @@ function saveEdit(): void {
     });
 }
 
-const columns: ColumnDef<QuotaRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
+const columns = [
+    // The edit surface is the dialog, not a page, so the name is a button
+    // that reads as the table's links do (D-TBL-03) and opens it.
+    col.custom<QuotaRow>('name', {
+        label: trans('Name'),
+        sortable: true,
+        cell: (row) =>
             h('div', { class: 'flex flex-col' }, [
-                h('span', { class: 'font-medium' }, row.original.name),
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        class: 'self-start rounded-controls font-medium text-text underline decoration-border decoration-1 underline-offset-4 transition-colors hover:decoration-current focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                        onClick: () => startEdit(row),
+                    },
+                    row.name,
+                ),
                 h(
                     'span',
                     { class: 'text-xs text-text-muted' },
-                    row.original.typeNames.length > 0
-                        ? row.original.typeNames.join(', ')
+                    row.typeNames.length > 0
+                        ? row.typeNames.join(', ')
                         : trans('No type draws on this quota'),
                 ),
             ]),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.brandName),
-    },
-    {
-        id: 'category',
-        header: trans('Category'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                { class: 'text-text-muted' },
-                row.original.categoryName ?? '—',
-            ),
-    },
-    {
-        accessorKey: 'capacity',
-        header: trans('Capacity'),
-        enableSorting: true,
-        cell: ({ row }) => String(row.original.capacity),
-    },
-    {
-        accessorKey: 'consumed',
-        header: trans('Taken'),
-        enableSorting: true,
-        cell: ({ row }) => String(row.original.consumed),
-    },
-    {
-        id: 'remaining',
-        header: trans('Left'),
-        cell: ({ row }) =>
+    }),
+    col.text<QuotaRow>('brandName', { label: trans('Brand'), muted: true }),
+    col.text<QuotaRow>('categoryName', {
+        label: trans('Category'),
+        muted: true,
+    }),
+    col.number<QuotaRow>('capacity', {
+        label: trans('Capacity'),
+        sortable: true,
+    }),
+    col.number<QuotaRow>('consumed', {
+        label: trans('Taken'),
+        sortable: true,
+    }),
+    col.custom<QuotaRow>('remaining', {
+        label: trans('Left'),
+        align: 'right',
+        cell: (row) =>
             h(
                 'span',
                 {
-                    class:
-                        row.original.remaining === 0
-                            ? 'font-medium text-danger'
-                            : 'font-medium text-success',
+                    class: [
+                        'font-medium tabular-nums',
+                        row.remaining === 0 ? 'text-danger' : 'text-success',
+                    ],
                 },
-                String(row.original.remaining),
+                String(row.remaining),
             ),
-    },
-    {
-        id: 'actions',
-        header: '',
-        cell: ({ row }) =>
-            h('div', { class: 'flex justify-end' }, [
-                h(
-                    Button,
-                    {
-                        size: 'sm',
-                        variant: 'outline',
-                        onClick: () => startEdit(row.original),
-                    },
-                    () => [h(Pencil, { class: 'size-3.5' }), trans('Edit')],
-                ),
-            ]),
-    },
+    }),
 ];
 </script>
 
@@ -367,7 +345,8 @@ const columns: ColumnDef<QuotaRow>[] = [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('quotas')"
-            :empty-message="$t('No quotas yet.')"
+            :empty="{ message: $t('No quotas yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

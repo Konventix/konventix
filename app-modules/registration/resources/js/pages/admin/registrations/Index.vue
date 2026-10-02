@@ -5,7 +5,7 @@ import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
@@ -251,7 +251,8 @@ const columns = computed(() =>
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('registrations')"
-            :empty-message="$t('No registrations match.')"
+            :empty="{ message: $t('No registrations match.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

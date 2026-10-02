@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -112,71 +112,35 @@ const pagination = computed(() => ({
     to: props.conditions.to,
 }));
 
-const columns: ColumnDef<ConditionRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    Link,
-                    {
-                        href: editCondition(row.original.id).url,
-                        class: 'font-medium hover:text-accent',
-                    },
-                    () => row.original.name,
-                ),
-                h(
-                    'span',
-                    { class: 'text-xs text-text-muted' },
-                    row.original.brandName,
-                ),
-            ]),
-    },
-    {
-        accessorKey: 'key',
-        header: trans('Key'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'code',
-                { class: 'rounded bg-subtle px-1.5 py-0.5 text-xs' },
-                row.original.key,
-            ),
-    },
-    {
-        id: 'assertionText',
-        header: trans('What the registrant confirms'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.assertionText),
-    },
-    {
-        accessorKey: 'verification',
-        header: trans('Verification'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                },
-                verificationLabel(row.original.verification),
-            ),
-    },
-    {
-        id: 'types',
-        header: trans('On types'),
-        enableSorting: false,
-        cell: ({ row }) =>
-            h('div', { class: 'flex flex-col' }, [
-                h(
-                    'span',
-                    { class: 'tabular-nums' },
-                    String(row.original.types),
-                ),
-                row.original.archived
+const columns = [
+    col.primary<ConditionRow>('name', {
+        label: trans('Name'),
+        href: (row) => editCondition(row.id),
+        sortable: true,
+        sub: (row) => row.brandName,
+    }),
+    col.text<ConditionRow>('key', {
+        label: trans('Key'),
+        sortable: true,
+        mono: true,
+    }),
+    col.text<ConditionRow>('assertionText', {
+        label: trans('What the registrant confirms'),
+        muted: true,
+    }),
+    col.badge<ConditionRow>('verification', {
+        label: trans('Verification'),
+        sortable: true,
+        variant: () => 'outline',
+        text: (row) => verificationLabel(row.verification),
+    }),
+    col.custom<ConditionRow>('types', {
+        label: trans('On types'),
+        align: 'right',
+        cell: (row) =>
+            h('div', { class: 'flex flex-col items-end' }, [
+                h('span', { class: 'tabular-nums' }, String(row.types)),
+                row.archived
                     ? h(
                           'span',
                           { class: 'text-xs text-warning' },
@@ -184,7 +148,7 @@ const columns: ColumnDef<ConditionRow>[] = [
                       )
                     : null,
             ]),
-    },
+    }),
 ];
 
 const open = ref(false);
@@ -370,7 +334,8 @@ function submit(): void {
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('entry conditions')"
-            :empty-message="$t('No entry conditions yet.')"
+            :empty="{ message: $t('No entry conditions yet.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
