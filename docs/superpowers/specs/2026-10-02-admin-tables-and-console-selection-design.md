@@ -1,6 +1,6 @@
 # Admin tables, shared component catalogue and console selection — design
 
-Date: 2026-10-02 · Release 0.17.0 (milestone 83) · Issues #403 (tables, epic), console selection (new issue), touches #402, #404, #405, #406 · Modules: Platform (catalogue, `HasDataTableQuery`, `ConsoleSelection`) and every module with admin lists · New ADR (next free number, 0075)
+Date: 2026-10-02 · Release 0.17.0 (milestone 83) · Issues #403 (tables, epic), #379 (console selection, extended), touches #402 (with #389, #351), #404, #405, #406, #370 (brand-user UI part) · Modules: Platform (catalogue, `HasDataTableQuery`, `ConsoleSelection`) and every module with admin lists · New ADR (next free number, 0075)
 
 ## 1. Goal
 
@@ -78,7 +78,7 @@ Rules:
 
 ## 5. Migration
 
-Prerequisite: #402 (pointer, hover, light-theme contrast tokens), because the table pieces build on the new border/input/hover tokens.
+Prerequisite: #402 (pointer, hover, light-theme contrast tokens; carries #389 and #351), because the table pieces build on the new border/input/hover tokens.
 
 `develop` stays green and is pushed after every slice. The old `DataTable` API keeps working, deprecated, until S5.
 
@@ -86,7 +86,7 @@ Prerequisite: #402 (pointer, hover, light-theme contrast tokens), because the ta
 |---|---|
 | S1 Foundation + pilot | `ui/table`, `TableLink`, `TableNumber`, `TableEmpty`, `ui/row-actions`, `ui/alert-dialog` + `useConfirm`, `col`, `DataTable` on `ui/table`. Pilot page: `registration-types/Index` (also the #405 entry point). No hold point: S2 follows directly. |
 | S2 Core, Event, Registration | `brands`, `pages`, `users`, `events`, `venues`, `registrations`, `quotas`, `entry-conditions`; raw table `EventStatsCard`. |
-| S2b Console selection | Section 6: shared backend resolution, toolbar filter pieces and deviation chip, event-addressed redirect (D-SEL-04), classification list and its tests; brings every page migrated so far onto its class. |
+| S2b Console selection (#379) | First the tenant check: reproduce #379's suspicion (a brand user seeing other brands' registration types) and audit every admin controller that uses `withoutBrandScope()` without `$scope->brandIds()`. Then section 6: shared backend resolution, toolbar filter pieces and deviation chip, event-addressed redirect (D-SEL-04), classification list and its tests; brings every page migrated so far onto its class; the brand-user UI items taken over from #370 (operator-only controls hidden from brand users, dashboard wording, support filter, inherited operator policy, sibling-brand validation oracle). |
 | S3 Commerce, Admission, Messaging, Support | `orders`, `products`, `attendees`, `entrance/CheckIn`, `entrance/Log`, `messages`, `messages/templates`, `support-requests`; raw tables `orders/Show`, `Devices`, `Checkpoints`, `TicketHistory`, `mail-settings`. Each page gets its selection class in the same slice. |
 | S4 Compliance, Content, Competition, Platform, Resources, Sponsoring, public | `audit`, `policies`, `subject-requests`, `content`, `content/comments`, `competitions`, `disciplines`, `media`, `plans`, `resource-types`, `sponsors`; raw tables `api-tokens`, `storage-settings`, `StandingsTable`, `PeopleTab`; public `Standings`, `Programme`; grids adopt tokens + `TableLink`. |
 | S5 Cleanup + guard | Decide the 10 index pages without `DataTable` (mail-settings, retention, api-tokens, staffing, settlement-accounts, bookkeeping, theme-catalogue, theme-fonts, roles, storage-settings): real lists move to `DataTable`, settings pages stay. Replace the 6 `window.confirm()` calls. Remove `rowClickable` / `rowClick` / `emptyMessage`. Enable the guards (section 7). `.ai/rules/js.md` "Tables" section, ADR-0075. |
