@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Platform\Interactions;
+
+/**
+ * What the moderation queue shows about a subject and where it lives
+ * (spec §3 `describe()`): a label, a link, an optional thumbnail, the event
+ * it belongs to (stamped onto comments and reports for the queue's event
+ * filter) and whether "remove subject" is offered.
+ *
+ * `url` is a path on the brand's public origin (`/news/summer-lan`); the
+ * console prefixes the brand's base (`Brands\BrandUrl`). `thumbnailUrl` is a
+ * URL the operator console can load as it is — for protected media that is
+ * a console route, never the public gallery route a moderator may not pass.
+ */
+final readonly class SubjectDescription
+{
+    public function __construct(
+        public string $label,
+        public ?string $url,
+        public ?string $thumbnailUrl = null,
+        public ?string $eventId = null,
+        public bool $removable = false,
+    ) {}
+}

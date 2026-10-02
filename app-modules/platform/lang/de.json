@@ -345,5 +345,12 @@
     "Insult or harassment": "Beleidigung oder Belästigung",
     "Violates my personal rights": "Verletzt meine Persönlichkeitsrechte",
     "Illegal content": "Rechtswidriger Inhalt",
-    "Something else": "Etwas anderes"
+    "Something else": "Etwas anderes",
+    "A comment needs between 1 and :max characters.": "Ein Kommentar braucht zwischen 1 und :max Zeichen.",
+    "Comments are closed here.": "Hier sind die Kommentare geschlossen.",
+    "You cannot do that here.": "Das kannst du hier nicht tun.",
+    "You have already reported this.": "Du hast das bereits gemeldet.",
+    "The note may have at most :max characters.": "Die Notiz darf höchstens :max Zeichen haben.",
+    "This comment is no longer available.": "Dieser Kommentar ist nicht mehr verfügbar.",
+    "You cannot react to your own comment.": "Du kannst nicht auf deinen eigenen Kommentar reagieren."
 }

@@ -53,6 +53,7 @@ use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Imports\ImportContext;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\NoSignupLegalTexts;
 use Konventix\Platform\Legal\PublicLegalTexts;
@@ -291,6 +292,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
+        $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
         $this->app->singleton(HubRegistry::class);
 

@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Enums\CommentMode;
+use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Interactions\LimitsInteractions;
+use Konventix\Platform\Interactions\SubjectDescription;
+use Konventix\Platform\Interactions\SubjectType;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -266,4 +272,74 @@ function themeChoiceFor(Brand $brand, string $userId, Theme $theme, int $generat
     $choice->save();
 
     return $choice;
+}
+
+/**
+ * A subject type for Platform's own tests: module `fixture`, type `thing`.
+ * `$visible`/`$writable` are id lists; `$mode` applies to every id. Removal
+ * is recorded in `$removed`.
+ *
+ * @param  list<string>  $visible
+ * @param  list<string>  $writable
+ * @param  list<InteractionKind>|null  $allows
+ */
+function interactionsFakeSubjectType(array $visible, array $writable = [], CommentMode $mode = CommentMode::Open, ?array $allows = null, string $module = 'fixture', string $type = 'thing'): SubjectType
+{
+    return new class($visible, $writable, $mode, $allows, $module, $type) implements LimitsInteractions, SubjectType
+    {
+        /** @var list<string> */
+        public array $removed = [];
+
+        /**
+         * @param  list<string>  $visible
+         * @param  list<string>  $writable
+         * @param  list<InteractionKind>|null  $allows
+         */
+        public function __construct(private array $visible, private array $writable, private CommentMode $mode, private ?array $allows, private string $moduleName, private string $typeName) {}
+
+        public function module(): string
+        {
+            return $this->moduleName;
+        }
+
+        public function type(): string
+        {
+            return $this->typeName;
+        }
+
+        public function exists(string $id): bool
+        {
+            return in_array($id, $this->visible, true) || in_array($id, $this->writable, true);
+        }
+
+        public function canView(?Authenticatable $user, string $id): bool
+        {
+            return in_array($id, $this->visible, true);
+        }
+
+        public function canInteract(Authenticatable $user, string $id): bool
+        {
+            return in_array($id, $this->writable, true);
+        }
+
+        public function commentMode(string $id): CommentMode
+        {
+            return $this->mode;
+        }
+
+        public function describe(string $id): SubjectDescription
+        {
+            return new SubjectDescription('Thing '.$id, '/things/'.$id, null, null, true);
+        }
+
+        public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+        {
+            $this->removed[] = $id;
+        }
+
+        public function allows(InteractionKind $kind): bool
+        {
+            return $this->allows === null || in_array($kind, $this->allows, true);
+        }
+    };
 }
