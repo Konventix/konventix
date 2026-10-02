@@ -18,11 +18,22 @@ use Konventix\Platform\Operators\ConsoleScope;
 trait HasDataTableQuery
 {
     /**
+     * The sorts the last `resolveSort()` call allowed, echoed to the page by
+     * `currentFilters()` so the table can warn about a sortable column the
+     * controller would not honour (#403).
+     *
+     * @var array<int, string>
+     */
+    private array $dataTableSorts = [];
+
+    /**
      * @param  array<int, string>  $allowedSorts
      * @return array{column: string, direction: 'asc'|'desc'}
      */
     protected function resolveSort(Request $request, array $allowedSorts, string $default): array
     {
+        $this->dataTableSorts = $allowedSorts;
+
         $column = $request->string('sort')->toString();
 
         if (! in_array($column, $allowedSorts, true)) {
@@ -116,7 +127,7 @@ trait HasDataTableQuery
     /**
      * The query state the page echoes back to `useDataTable`: always
      * `search` (string|null), `sort` (string), `dir` (string) and
-     * `per_page` (int), plus whatever `$extra` carries — normally the
+     * `per_page` (int), `sortable` (the allowed sorts), plus whatever `$extra` carries — normally the
      * `resolveFilters()` result, merged last. The declared shape stays
      * prose because `$extra` widens it per caller.
      *
@@ -131,6 +142,7 @@ trait HasDataTableQuery
             'sort' => $sort['column'],
             'dir' => $sort['direction'],
             'per_page' => $perPage,
+            'sortable' => $this->dataTableSorts,
             ...$extra,
         ];
     }
