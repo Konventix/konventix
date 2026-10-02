@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     destroy as clearStripeSettings,
@@ -89,16 +90,22 @@ function submit(): void {
     });
 }
 
-function clear(): void {
+const ask = useConfirm();
+
+async function clear(): Promise<void> {
     if (
-        confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Clear the Stripe keys entered here? Payments then run on STRIPE_SECRET from the environment, or stop until a new key is entered.',
             ),
-        )
+            confirmLabel: trans('Clear'),
+            destructive: true,
+        }))
     ) {
-        router.delete(clearStripeSettings().url, { preserveScroll: true });
+        return;
     }
+
+    router.delete(clearStripeSettings().url, { preserveScroll: true });
 }
 </script>
 

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate } from '@/lib/datetime';
 import {
@@ -120,20 +121,26 @@ function saveLabel(): void {
     labelForm.put(updateLabel(props.account.id).url, { preserveScroll: true });
 }
 
-function disconnect(): void {
+const ask = useConfirm();
+
+async function disconnect(): Promise<void> {
     if (
-        confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Disconnect this account? The brand falls back to manual booking until a new one is connected.',
             ),
-        )
+            confirmLabel: trans('Disconnect'),
+            destructive: true,
+        }))
     ) {
-        router.post(
-            disconnectAccount(props.account.id).url,
-            {},
-            { preserveScroll: true },
-        );
+        return;
     }
+
+    router.post(
+        disconnectAccount(props.account.id).url,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 type OfferedStatus = {

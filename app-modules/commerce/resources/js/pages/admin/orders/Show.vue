@@ -21,6 +21,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
@@ -211,28 +212,34 @@ function submitBillingAddress(): void {
     });
 }
 
+const ask = useConfirm();
+
 /**
  * ADR-0057 point 4: the operator's manual "cancel now" for a reversed order
  * whose payment never came back — the deadline sweep does the same thing
  * automatically, this button lets the operator do it earlier. A credit note
  * corrects the invoice where one exists; the confirmation follows the same
- * plain-`confirm()` pattern the products page uses for its own destructive
- * action (`products/Edit.vue`).
+ * themed `useConfirm()` dialog the products page uses for its own
+ * destructive action (`products/Edit.vue`).
  */
-function submitCancelReversed(): void {
+async function submitCancelReversed(): Promise<void> {
     if (
-        confirm(
-            trans(
+        !(await ask({
+            title: trans(
                 'Cancel this order? Where an invoice exists it will be credited, and the reversed payment will no longer be chased.',
             ),
-        )
+            confirmLabel: trans('Cancel order'),
+            destructive: true,
+        }))
     ) {
-        router.post(
-            cancelReversed(props.order.id).url,
-            {},
-            { preserveScroll: true },
-        );
+        return;
     }
+
+    router.post(
+        cancelReversed(props.order.id).url,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 /**
