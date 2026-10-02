@@ -106,6 +106,16 @@ function dryRunSkippedRoutes(): array
         'entrance.signing-keys' => 'device-token API',
         'entrance.search' => 'device-token API',
 
+        // A JSON read addressed by a `{module}/{type}/{id}` subject (ADR-0076):
+        // the comment thread's "load more", not a page. The pages that host a
+        // thread embed its first page and are walked as screens;
+        // InteractionEndpointsTest pins the endpoint itself.
+        'interactions.comments.index' => 'subject-addressed JSON endpoint, not a page',
+
+        // A permanent redirect from the retired Content comment queue to the
+        // console's one moderation queue (ADR-0076); it answers 302 by design.
+        'admin.content.comments.index' => 'redirect to the moderation queue',
+
         // Monitoring, not a screen: outside the `web` group so it answers on
         // any host, and gated on a shared secret rather than a session.
         'health.json' => 'monitoring endpoint behind a shared secret',

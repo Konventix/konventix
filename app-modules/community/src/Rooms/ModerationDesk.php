@@ -5,23 +5,18 @@ declare(strict_types=1);
 namespace Konventix\Community\Rooms;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Konventix\Community\Data\ModerationLineData;
 use Konventix\Community\Data\ModerationMuteData;
-use Konventix\Community\Data\ModerationReportData;
 use Konventix\Community\Data\ModerationRoomData;
 use Konventix\Community\Data\ShoutboxModerationData;
-use Konventix\Community\Enums\ReportState;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 
 /**
- * The moderation console's read side (design §8): the open report queue,
- * the mute list, the lock switch and the latest lines of one event's wall.
+ * The moderation console's read side (design §8): the mute list, the lock switch and the latest lines of one event's wall.
  *
  * **This runs on the operator admin host**, which resolves no brand and
  * hardens `BrandScope` to zero rows (ADR-0029). Every query therefore
@@ -42,10 +37,9 @@ final class ModerationDesk
     public function for(string $eventId, ?Room $room): ShoutboxModerationData
     {
         if ($room === null) {
-            return new ShoutboxModerationData(eventId: $eventId, room: null, reports: [], mutes: [], lines: []);
+            return new ShoutboxModerationData(eventId: $eventId, room: null, mutes: [], lines: [], moderationUrl: $this->moderationUrl($eventId));
         }
 
-        $reports = $this->openReports($room);
         $mutes = $this->mutesInForce($room);
         $lines = Message::withoutBrandScope()
             ->forBrand($room->brand_id)
@@ -54,18 +48,8 @@ final class ModerationDesk
             ->limit(self::RECENT_LINES)
             ->get();
 
-        $reported = $reports->isEmpty()
-            ? collect()
-            : Message::withoutBrandScope()
-                ->forBrand($room->brand_id)
-                ->whereIn('id', $reports->pluck('message_id')->all())
-                ->get()
-                ->keyBy('id');
-
         $names = $this->displayNames([
             ...$lines->pluck('author_user_id')->all(),
-            ...$reported->pluck('author_user_id')->all(),
-            ...$reports->pluck('reporter_user_id')->all(),
             ...$mutes->pluck('user_id')->all(),
         ]);
 
@@ -77,27 +61,6 @@ final class ModerationDesk
                 lockedReason: $room->locked_reason,
                 closedAt: $room->closed_at?->toIso8601String(),
             ),
-            reports: $reports
-                ->map(function (MessageReport $report) use ($reported, $names): ModerationReportData {
-                    /** @var Message $message */
-                    $message = $reported->get($report->message_id);
-
-                    return new ModerationReportData(
-                        id: $report->id,
-                        messageId: $message->id,
-                        authorUserId: $message->author_user_id,
-                        authorDisplayName: $names[$message->author_user_id] ?? null,
-                        body: $message->body,
-                        removedAt: $message->deleted_at?->toIso8601String(),
-                        // Null once the reporter was erased (GDPR, design
-                        // §7): the report stays, the person does not.
-                        reporterDisplayName: $report->reporter_user_id === null ? null : ($names[$report->reporter_user_id] ?? null),
-                        note: $report->note,
-                        reportedAt: $report->created_at?->toIso8601String() ?? '',
-                    );
-                })
-                ->values()
-                ->all(),
             mutes: $mutes
                 ->map(fn (RoomMute $mute): ModerationMuteData => new ModerationMuteData(
                     userId: $mute->user_id,
@@ -119,26 +82,17 @@ final class ModerationDesk
                     removedReason: $message->deleted_reason,
                 ))
                 ->all(),
+            moderationUrl: $this->moderationUrl($eventId),
         );
     }
 
     /**
-     * The queue: open reports on this room's lines, oldest first — the one
-     * waiting longest is the one to work next.
-     *
-     * @return EloquentCollection<int, MessageReport>
+     * Reports left the desk with ADR-0076: they live in the console's one
+     * moderation queue, which this links to filtered by the event.
      */
-    private function openReports(Room $room): EloquentCollection
+    private function moderationUrl(string $eventId): string
     {
-        return MessageReport::withoutBrandScope()
-            ->forBrand($room->brand_id)
-            ->where('state', ReportState::Open)
-            ->whereIn('message_id', Message::withoutBrandScope()
-                ->forBrand($room->brand_id)
-                ->where('room_id', $room->id)
-                ->select('id'))
-            ->orderBy('id')
-            ->get();
+        return route('admin.moderation.index', ['event' => $eventId, 'kind' => 'reports'], absolute: false);
     }
 
     /**

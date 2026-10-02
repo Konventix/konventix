@@ -129,22 +129,17 @@ community history unless the projections are backfilled (see open questions).
 
 ## Rate limits
 
-Two named limiters, both configured in
+One named limiter, configured in
 `CommunityServiceProvider::configureRateLimiting()` and keyed on the account
 with the IP as the fallback:
 
 - `shoutbox-post` — the event shoutbox's coarse half of D-COM-09's budget
   (5 messages / 10 seconds per person; the per-room half lives in
   `PostMessage`).
-- `community-write` (#136) — the profile wall's `POST /u/{username}/comments`,
-  `DELETE /u/{username}/comments/{comment}`,
-  `POST /u/{username}/comments/{comment}/react` and
-  `DELETE /u/{username}/comments/{comment}/react` all carry
-  `throttle:community-write`: one shared budget of thirty writes a minute per
-  account, the same shape identity's public writes carry elsewhere on the
-  platform. A person writing comments and toggling reactions by hand never
-  reaches it; a script does in seconds. Comments and reactions are not
-  separately budgeted — one flood, one limiter.
+
+The profile wall and shoutbox reports run on Platform's interactions
+service (ADR-0076) and carry its limiters (`interactions-comment`,
+`interactions-report`); `community-write` went with the old wall endpoints.
 
 ## Open questions
 
@@ -173,7 +168,7 @@ with the IP as the fallback:
   `outcome=failed` metric, so the server side of an outage shows up without
   a metric query.
 - ~~Moderation obligations and retention~~ — settled for the shoutbox by
-  D-COM-05: messages, mutes and reports are deleted 30 days after
+  D-COM-05: messages, mutes and their reports are deleted 30 days after
   `EventConcluded`, the room row stays as a tombstone, and GDPR export and
   erasure apply regardless (`CommunityGdprHandler`, design §7).
 - Achievement rules: declarative definitions evaluated against incoming events,

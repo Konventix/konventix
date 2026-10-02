@@ -7,21 +7,17 @@ namespace Konventix\Community\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Community\Actions\LockRoom;
 use Konventix\Community\Actions\MuteParticipant;
 use Konventix\Community\Actions\RemoveMessage;
-use Konventix\Community\Actions\ResolveReport;
 use Konventix\Community\Actions\UnlockRoom;
 use Konventix\Community\Actions\UnmuteParticipant;
 use Konventix\Community\Data\MuteData;
 use Konventix\Community\Enums\Permission;
-use Konventix\Community\Enums\ReportState;
 use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Rooms\ModerationDesk;
@@ -32,7 +28,7 @@ use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: one event's shoutbox desk (design §8, ADR-0029) — the
- * open report queue, the mute list, the lock switch and the latest lines.
+ * mute list, the lock switch and the latest lines.
  * Console copy, so English (ADR-0001).
  *
  * **Capability, not admission** (D-COM-04, spec §6). Every method opens
@@ -155,33 +151,6 @@ final class ModerationController
         $unmuteParticipant->handle($this->room($event), $user);
 
         return $this->done($event, __('Mute lifted.'));
-    }
-
-    public function resolve(Request $request, string $event, string $report, ResolveReport $resolveReport): RedirectResponse
-    {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $room = $this->room($event);
-
-        $validated = $request->validate([
-            'state' => ['required', Rule::in([ReportState::Resolved->value, ReportState::Dismissed->value])],
-        ]);
-
-        $state = ReportState::from((string) $validated['state']);
-
-        $resolveReport->handle(
-            MessageReport::withoutBrandScope()
-                ->forBrand($room->brand_id)
-                ->whereIn('message_id', Message::withoutBrandScope()
-                    ->forBrand($room->brand_id)
-                    ->where('room_id', $room->id)
-                    ->select('id'))
-                ->findOrFail($report),
-            $this->moderatorId($request),
-            $state,
-        );
-
-        return $this->done($event, $state === ReportState::Resolved ? __('Report resolved.') : __('Report dismissed.'));
     }
 
     /**

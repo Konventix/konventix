@@ -11,11 +11,12 @@ import {
     watch,
 } from 'vue';
 import RoomController from '@/actions/Konventix/Community/Http/Controllers/RoomController';
+import ReportController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReportController';
 import Heading from '@/components/Heading.vue';
+import ReportDialog from '@/components/interactions/ReportDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { hub } from '@/routes/platform';
-import ReportDialog from '../../../components/shoutbox/ReportDialog.vue';
 import ShoutboxCompose from '../../../components/shoutbox/ShoutboxCompose.vue';
 import { useRoomPresence } from '../../../components/shoutbox/useRoomPresence';
 import { useShoutboxWall } from '../../../components/shoutbox/useShoutboxWall';
@@ -302,9 +303,17 @@ function statusLabel(
         </div>
 
         <ReportDialog
-            :line="reporting"
-            :report-url="(id) => RoomController.report(id).url"
-            :note-max-length="props.room.noteMaxLength"
+            :open="reporting !== null"
+            :url="
+                reporting
+                    ? ReportController.subject([
+                          'community',
+                          'message',
+                          reporting.id,
+                      ]).url
+                    : null
+            "
+            :excerpt="reporting?.body ?? null"
             @close="reporting = null"
         />
     </div>

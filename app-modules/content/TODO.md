@@ -21,15 +21,6 @@
 
 ## Backlog (Phase 2 — release scope)
 
-- [ ] Follow-ups from the moderation-queue review (2026-08-25), none
-      blocking: no test covers a comment whose author account has since been
-      anonymized (the link still resolves; Identity never hard-deletes); the
-      state filter's toolbar label reads "Comments" so the option says "All
-      comments" — "States" would name the control better but misdescribe the
-      `attention` option; `admin/policies/Index.vue` (Compliance) keeps a
-      native `<select>` in its dialog, the last of that idiom beside
-      Registration's type editor.
-
 - [ ] "Comments allowed" is per entry today; make it a per-brand default the
       entry can override, and decide where pre-moderation is switched on
       (the comment mode comes from the entry's subject type, ADR-0076).
@@ -46,9 +37,6 @@
 - [ ] Audience gate for entries — public or login-required, per decision log
       Round 6 (D-CNT-07). Participant-gating stays deferred; do not couple
       this to Registration state.
-- [ ] Slice 26: Community's gallery reactions reuse `content_reactions`'
-      triple — decide then whether the table moves or Community writes
-      through a Content Action.
 
 ## Done
 

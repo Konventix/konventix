@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Konventix\Community\Models\Message;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -81,4 +84,34 @@ function shoutboxActivationAdmitted(string $brandId, string $eventId): User
     event(hubAdmitted($brandId, $user->id, $eventId));
 
     return $user;
+}
+
+/**
+ * A report on a shoutbox line as the interactions service stores it
+ * (ADR-0076) — written to the table directly, as Platform's models are off
+ * limits to other modules. Returns the report's id.
+ */
+function communityReportOnLine(Message $message, ?string $reporterId = null, ?string $note = null, string $state = 'open', ?string $resolvedBy = null): string
+{
+    $id = (string) Str::ulid();
+
+    DB::table('interaction_reports')->insert([
+        'id' => $id,
+        'brand_id' => $message->brand_id,
+        'reporter_user_id' => $reporterId ?? (string) Str::ulid(),
+        'module' => 'community',
+        'subject_type' => 'message',
+        'subject_id' => $message->id,
+        'event_id' => null,
+        'reason' => 'other',
+        'note' => $note,
+        'state' => $state,
+        'resolution' => $state === 'open' ? null : 'none',
+        'resolved_by_user_id' => $resolvedBy,
+        'resolved_at' => $state === 'open' ? null : now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    return $id;
 }

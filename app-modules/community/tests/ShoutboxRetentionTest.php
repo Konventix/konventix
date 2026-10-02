@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Console\SweepExpiredRoomsCommand;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\ReportState;
 use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -30,13 +29,13 @@ use Konventix\Event\Events\EventConcluded;
  *   and so does `EventCancelled` (the cancellation instant) — a cancelled
  *   event never concludes; a closed room refuses every post.
  * - `community:sweep-shoutbox` deletes the room's messages, mutes and
- *   reports **30 days** after that instant and keeps the room row as a
+ *   reports (interactions) **30 days** after that instant and keeps the room row as a
  *   tombstone. Time is frozen explicitly around the boundary, and the day
  *   arithmetic is written out where it is used.
- * - GDPR export carries the subject's own lines and reports (plus their
- *   mutes and admission badges); erasure deletes their lines, anonymises
- *   the reports they filed, deletes their badges and mutes, and nulls their
- *   ULID in every moderator column on somebody else's row.
+ * - GDPR export carries the subject's own lines (plus their mutes and
+ *   admission badges); erasure deletes their lines and the reports on them,
+ *   their badges and mutes, and nulls their ULID in every moderator column
+ *   on somebody else's row. Reports they filed are Platform's to anonymise.
  *
  * Helpers are prefixed `shoutboxRetention*` — Pest helpers are
  * process-global across every module's suite (`.ai/rules/tests.md`).
@@ -46,7 +45,7 @@ use Konventix\Event\Events\EventConcluded;
  * A room holding one line, one report on it and one mute — the three
  * things the sweep deletes.
  *
- * @return array{room: Room, message: Message, report: MessageReport, mute: RoomMute}
+ * @return array{room: Room, message: Message, report: string, mute: RoomMute}
  */
 function shoutboxRetentionFilledRoom(?CarbonImmutable $closedAt): array
 {
@@ -56,18 +55,18 @@ function shoutboxRetentionFilledRoom(?CarbonImmutable $closedAt): array
     return [
         'room' => $room,
         'message' => $message,
-        'report' => MessageReport::factory()->for($message)->create(),
+        'report' => communityReportOnLine($message),
         'mute' => RoomMute::factory()->for($room)->create(),
     ];
 }
 
 /**
- * @param  array{room: Room, message: Message, report: MessageReport, mute: RoomMute}  $filled
+ * @param  array{room: Room, message: Message, report: string, mute: RoomMute}  $filled
  */
 function shoutboxRetentionStillHolds(array $filled): bool
 {
     return Message::withoutBrandScope()->whereKey($filled['message']->id)->exists()
-        && MessageReport::withoutBrandScope()->whereKey($filled['report']->id)->exists()
+        && DB::table('interaction_reports')->where('id', $filled['report'])->exists()
         && RoomMute::withoutBrandScope()->whereKey($filled['mute']->id)->exists();
 }
 
@@ -138,7 +137,7 @@ it('sweeps a closed room\'s messages, reports and mutes 30 days after it closed,
         ->assertSuccessful();
 
     expect(Message::withoutBrandScope()->where('room_id', $a['room']->id)->exists())->toBeFalse()
-        ->and(MessageReport::withoutBrandScope()->whereKey($a['report']->id)->exists())->toBeFalse()
+        ->and(DB::table('interaction_reports')->where('id', $a['report'])->exists())->toBeFalse()
         ->and(RoomMute::withoutBrandScope()->where('room_id', $a['room']->id)->exists())->toBeFalse()
         // The tombstone: a link to the wall opens onto an empty, closed
         // room rather than a 404, and its clock is untouched.
@@ -207,7 +206,7 @@ it('closes the room of a cancelled event at the cancellation instant, and the sw
         ->assertSuccessful();
 
     expect(Message::withoutBrandScope()->where('room_id', $filled['room']->id)->exists())->toBeFalse()
-        ->and(MessageReport::withoutBrandScope()->whereKey($filled['report']->id)->exists())->toBeFalse()
+        ->and(DB::table('interaction_reports')->where('id', $filled['report'])->exists())->toBeFalse()
         ->and(RoomMute::withoutBrandScope()->whereKey($filled['mute']->id)->exists())->toBeFalse()
         ->and(Room::withoutBrandScope()->find($filled['room']->id)?->closed_at?->toIso8601String())->toBe('2026-10-17T15:00:00+00:00');
 });
@@ -227,9 +226,8 @@ it('runs the sweep daily, without overlapping, and names the 30 days the spec gi
  * in every column a user ULID can occupy in the shoutbox's tables:
  *
  * - author of two lines, one of them removed by somebody else;
- * - reporter of somebody else's line, with a note;
  * - moderator: removed somebody else's line, locked a room, muted
- *   somebody, resolved somebody else's report;
+ *   somebody;
  * - muted by somebody else;
  * - holder of an admission badge.
  *
@@ -265,17 +263,9 @@ function shoutboxRetentionGdprScene(string $subjectId, string $otherId, string $
         'ownRemovedLine' => $ownRemovedLine,
         'othersLine' => $othersLine,
         // Somebody else's report on the subject's own line.
-        'reportOnOwnLine' => MessageReport::factory()->for($ownLine)->create(['reporter_user_id' => $otherId, 'note' => 'Nervt']),
-        // The subject's own report on somebody else's line.
-        'ownReport' => MessageReport::factory()->for($othersLine)->create(['reporter_user_id' => $subjectId, 'note' => 'Werbung']),
-        // A third person's report, resolved by the subject as moderator.
-        'resolvedBySubject' => MessageReport::factory()->for($othersLine)->create([
-            'reporter_user_id' => $thirdId,
-            'note' => null,
-            'state' => ReportState::Resolved,
-            'resolved_by_user_id' => $subjectId,
-            'resolved_at' => CarbonImmutable::parse('2026-10-17T21:31:00Z'),
-        ]),
+        'reportOnOwnLine' => communityReportOnLine($ownLine, $otherId, 'Nervt'),
+        // A report on somebody else's line, which stays.
+        'reportOnOthersLine' => communityReportOnLine($othersLine, $thirdId),
         'muteOnSubject' => RoomMute::factory()->for($room)->create([
             'user_id' => $subjectId,
             'muted_by_user_id' => $otherId,
@@ -293,7 +283,7 @@ function shoutboxRetentionGdprScene(string $subjectId, string $otherId, string $
     ];
 }
 
-it('exports the subject\'s own lines, reports, mutes and badge, and nobody else\'s ULID', function (): void {
+it('exports the subject\'s own lines, mutes and badge, and nobody else\'s ULID', function (): void {
     $brand = $this->withBrand();
 
     $subjectId = (string) Str::ulid();
@@ -315,11 +305,7 @@ it('exports the subject\'s own lines, reports, mutes and badge, and nobody else\
         ->and($messages[$scene['ownRemovedLine']->id]['body'])->toBe('Das war zu viel.')
         ->and($messages[$scene['ownRemovedLine']->id]['removed_at'])->toBe('2026-10-17T21:00:00+00:00');
 
-    expect($export['shoutbox_reports'])->toHaveCount(1)
-        ->and($export['shoutbox_reports'][0]['id'])->toBe($scene['ownReport']->id)
-        ->and($export['shoutbox_reports'][0]['message_id'])->toBe($scene['othersLine']->id)
-        ->and($export['shoutbox_reports'][0]['note'])->toBe('Werbung')
-        ->and($export['shoutbox_reports'][0]['state'])->toBe('open');
+    expect($export)->not->toHaveKey('shoutbox_reports');
 
     expect($export['shoutbox_mutes'])->toHaveCount(1)
         ->and($export['shoutbox_mutes'][0]['reason'])->toBe('Bitte kurz Pause')
@@ -337,7 +323,7 @@ it('exports the subject\'s own lines, reports, mutes and badge, and nobody else\
         ->and($encoded)->not->toContain($thirdId);
 });
 
-it('erases the subject\'s lines, anonymises their reports and moderator traces, and deletes their mutes and badge', function (): void {
+it('erases the subject\'s lines with the reports on them, clears their moderator traces, and deletes their mutes and badge', function (): void {
     $this->withBrand();
 
     $subjectId = (string) Str::ulid();
@@ -351,16 +337,9 @@ it('erases the subject\'s lines, anonymises their reports and moderator traces, 
     // 1. Their lines are gone outright, removed or not, and so is the
     //    report somebody else filed on one of them.
     expect(Message::withoutBrandScope()->whereKey([$scene['ownLine']->id, $scene['ownRemovedLine']->id])->exists())->toBeFalse()
-        ->and(MessageReport::withoutBrandScope()->whereKey($scene['reportOnOwnLine']->id)->exists())->toBeFalse();
-
-    // 2. The report they filed stays as a fact about the message, with
-    //    neither their ULID nor their words on it.
-    $ownReport = MessageReport::withoutBrandScope()->findOrFail($scene['ownReport']->id);
-
-    expect($ownReport->reporter_user_id)->toBeNull()
-        ->and($ownReport->note)->toBeNull()
-        ->and($ownReport->message_id)->toBe($scene['othersLine']->id)
-        ->and($ownReport->state)->toBe(ReportState::Open);
+        ->and(DB::table('interaction_reports')->where('id', $scene['reportOnOwnLine'])->exists())->toBeFalse()
+        // A report on somebody else's line is not the subject's to take down.
+        ->and(DB::table('interaction_reports')->where('id', $scene['reportOnOthersLine'])->exists())->toBeTrue();
 
     // 3. The badge goes with them; somebody else's stays.
     expect(EventPresence::withoutBrandScope()->whereKey($scene['ownBadge']->id)->exists())->toBeFalse()
@@ -368,10 +347,9 @@ it('erases the subject\'s lines, anonymises their reports and moderator traces, 
 
     // 4. Every moderator column that named them is nulled, and the row and
     //    the rest of its triple stay: the act happened to somebody else's
-    //    line, room or report.
+    //    line or room.
     $othersLine = Message::withoutBrandScope()->findOrFail($scene['othersLine']->id);
     $room = Room::withoutBrandScope()->findOrFail($scene['room']->id);
-    $resolved = MessageReport::withoutBrandScope()->findOrFail($scene['resolvedBySubject']->id);
     $muteBySubject = RoomMute::withoutBrandScope()->findOrFail($scene['muteBySubject']->id);
 
     expect($othersLine->deleted_by_user_id)->toBeNull()
@@ -380,10 +358,6 @@ it('erases the subject\'s lines, anonymises their reports and moderator traces, 
         ->and($room->locked_by_user_id)->toBeNull()
         ->and($room->locked_at?->toIso8601String())->toBe('2026-10-17T22:00:00+00:00')
         ->and($room->locked_reason)->toBe('Zu laut')
-        ->and($resolved->resolved_by_user_id)->toBeNull()
-        ->and($resolved->state)->toBe(ReportState::Resolved)
-        ->and($resolved->resolved_at?->toIso8601String())->toBe('2026-10-17T21:31:00+00:00')
-        ->and($resolved->reporter_user_id)->toBe($thirdId)
         ->and($muteBySubject->muted_by_user_id)->toBeNull()
         ->and($muteBySubject->user_id)->toBe($otherId)
         ->and($muteBySubject->reason)->toBe('Werbung');
@@ -394,7 +368,6 @@ it('erases the subject\'s lines, anonymises their reports and moderator traces, 
     // And the sweep of every user-ULID column in the shoutbox's tables:
     // the subject is nowhere.
     expect(Message::withoutBrandScope()->where('author_user_id', $subjectId)->orWhere('deleted_by_user_id', $subjectId)->exists())->toBeFalse()
-        ->and(MessageReport::withoutBrandScope()->where('reporter_user_id', $subjectId)->orWhere('resolved_by_user_id', $subjectId)->exists())->toBeFalse()
         ->and(RoomMute::withoutBrandScope()->where('user_id', $subjectId)->orWhere('muted_by_user_id', $subjectId)->exists())->toBeFalse()
         ->and(Room::withoutBrandScope()->where('locked_by_user_id', $subjectId)->exists())->toBeFalse()
         ->and(EventPresence::withoutBrandScope()->where('user_id', $subjectId)->exists())->toBeFalse();
@@ -402,6 +375,5 @@ it('erases the subject\'s lines, anonymises their reports and moderator traces, 
     // Idempotent: a second pass finds nothing and raises nothing.
     $handler->delete(SubjectRef::forUser($subjectId), DeletionMode::Erase);
 
-    expect(MessageReport::withoutBrandScope()->whereKey($scene['ownReport']->id)->exists())->toBeTrue()
-        ->and(Message::withoutBrandScope()->whereKey($scene['othersLine']->id)->exists())->toBeTrue();
+    expect(Message::withoutBrandScope()->whereKey($scene['othersLine']->id)->exists())->toBeTrue();
 });

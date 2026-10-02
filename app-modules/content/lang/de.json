@@ -2,7 +2,6 @@
     ":title — Content": ":title — Inhalte",
     ":total total, :pending awaiting moderation.": ":total insgesamt, :pending warten auf Moderation.",
     "About done at :time": "Voraussichtlich fertig um :time",
-    "Add a comment": "Kommentar schreiben",
     "All content": "Alle Inhalte",
     "All members of the brand": "Alle Mitglieder der Brand",
     "All news": "Alle News",
@@ -68,7 +67,6 @@
     "Page :current of :last": "Seite :current von :last",
     "Participant": "Teilnehmer:in",
     "Pending": "Ausstehend",
-    "Post comment": "Kommentar senden",
     "Public URL path. Changing it on a live entry breaks existing links.": "Öffentlicher URL-Pfad. Wenn du ihn bei einem veröffentlichten Eintrag änderst, funktionieren bestehende Links nicht mehr.",
     "Public page": "Öffentliche Seite",
     "Publication": "Veröffentlichung",
@@ -116,7 +114,6 @@
     "comments": "Kommentare",
     "entries": "Einträge",
     "you": "du",
-    "{1} Comment (:count)|[0,*] Comments (:count)": "{1} Kommentar (:count)|[0,*] Kommentare (:count)",
     "{1} Test mail queued for :count address.|[2,*] Test mail queued for :count addresses.": "{1} Testmail an :count Adresse eingereiht.|[2,*] Testmail an :count Adressen eingereiht.",
     "More actions for :name": "Weitere Aktionen für :name"
 }

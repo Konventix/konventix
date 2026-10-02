@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -12,11 +13,9 @@ use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Data\ReportData;
 use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Identity\Models\User;
@@ -110,7 +109,7 @@ it('lets an admitted participant post to the wall and read it, creating the room
             ->where('room.wall.notice', null)
             ->where('room.wall.mute', null)
             ->where('room.wall.maxLength', PostMessageData::MAX_BODY_LENGTH)
-            ->where('room.noteMaxLength', ReportData::MAX_NOTE_LENGTH));
+            ->missing('room.noteMaxLength'));
 });
 
 it('answers a member nobody admitted with a 404 on the page and on every endpoint the card uses', function (): void {
@@ -391,7 +390,7 @@ it('refuses the sixth post in ten seconds with the same refusal sentence and a c
     expect(Message::withoutBrandScope()->count())->toBe(PostMessage::MAX_PER_WINDOW);
 });
 
-it('files a report once per participant and enforces the note\'s length at the form', function (): void {
+it('files a report once per participant through the interactions endpoint', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
@@ -402,25 +401,19 @@ it('files a report once per participant and enforces the note\'s length at the f
     $this->actingAs($bob)->postJson('/live/shoutbox/messages', ['body' => 'Unfug'])->assertCreated();
     $line = Message::withoutBrandScope()->sole();
 
-    // A line of some other room is not this room's to report.
+    // A line of some other room is not this participant's to report.
     $elsewhere = Message::factory()->create(['room_id' => Room::factory()->create()->id]);
-    $this->actingAs($ada)->postJson("/live/shoutbox/messages/{$elsewhere->id}/report")->assertNotFound();
+    $this->actingAs($ada)->postJson("/interactions/community/message/{$elsewhere->id}/reports", ['reason' => 'abuse'])->assertNotFound();
 
-    $this->actingAs($ada)
-        ->postJson("/live/shoutbox/messages/{$line->id}/report", ['note' => str_repeat('x', ReportData::MAX_NOTE_LENGTH + 1)])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('note');
+    $url = "/interactions/community/message/{$line->id}/reports";
+    $this->actingAs($ada)->postJson($url, ['reason' => 'abuse', 'note' => 'Beleidigend'])->assertNoContent();
+    $this->actingAs($ada)->postJson($url, ['reason' => 'abuse'])->assertUnprocessable();
 
-    expect(MessageReport::withoutBrandScope()->count())->toBe(0);
+    $report = DB::table('interaction_reports')->where('subject_id', $line->id)->sole();
 
-    $this->actingAs($ada)->postJson("/live/shoutbox/messages/{$line->id}/report", ['note' => 'Beleidigend'])->assertNoContent();
-    $this->actingAs($ada)->postJson("/live/shoutbox/messages/{$line->id}/report")->assertNoContent();
-
-    $report = MessageReport::withoutBrandScope()->sole();
-
-    expect($report->message_id)->toBe($line->id)
-        ->and($report->reporter_user_id)->toBe($ada->id)
-        ->and($report->note)->toBe('Beleidigend');
+    expect($report->reporter_user_id)->toBe($ada->id)
+        ->and($report->note)->toBe('Beleidigend')
+        ->and($report->event_id)->toBe($eventId);
 });
 
 it('records the heartbeat and answers with who is here, the badge beside the dot', function (): void {

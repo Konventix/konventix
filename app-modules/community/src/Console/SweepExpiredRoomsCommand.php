@@ -9,9 +9,9 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Models\Message;
-use Konventix\Community\Models\MessageReport;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Platform\Interactions\SubjectPurger;
 
 /**
  * The shoutbox's retention clock (design §7, D-COM-05): **30 days after
@@ -31,10 +31,9 @@ use Konventix\Community\Models\RoomMute;
  * `withoutBrandScope()` — the scheduler resolves no brand, and `BrandScope`
  * would otherwise harden to nothing.
  *
- * Reports go first, then messages, then mutes, one room per transaction.
- * The report's foreign key would cascade from the message anyway; deleting
- * them by name keeps the order visible and does not lean on a constraint a
- * later migration could change. A room already swept has nothing left to
+ * The interactions on the messages (their reports, ADR-0076) go first, then
+ * the messages, then mutes, one room per transaction, through Platform's
+ * `SubjectPurger`. A room already swept has nothing left to
  * delete, so a second run — or an overlapping one, which
  * `withoutOverlapping()` in `CommunityServiceProvider::registerSchedule()`
  * prevents regardless — changes nothing.
@@ -60,9 +59,9 @@ final class SweepExpiredRoomsCommand extends Command
 
         foreach ($this->dueRoomIds($cutoff) as $roomId) {
             $messages += DB::transaction(function () use ($roomId): int {
-                $messageIds = Message::withoutBrandScope()->where('room_id', $roomId)->select('id');
+                $messageIds = array_values(array_map(strval(...), Message::withoutBrandScope()->where('room_id', $roomId)->pluck('id')->all()));
 
-                MessageReport::withoutBrandScope()->whereIn('message_id', $messageIds)->delete();
+                app(SubjectPurger::class)->purge('community', 'message', $messageIds);
                 $deleted = Message::withoutBrandScope()->where('room_id', $roomId)->delete();
                 RoomMute::withoutBrandScope()->where('room_id', $roomId)->delete();
 

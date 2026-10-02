@@ -882,17 +882,6 @@ declare namespace Konventix {
                 readonly expiresAt: string | null;
                 readonly mutedAt: string;
             };
-            export type ModerationReportData = {
-                readonly id: string;
-                readonly messageId: string;
-                readonly authorUserId: string;
-                readonly authorDisplayName: string | null;
-                readonly body: string;
-                readonly removedAt: string | null;
-                readonly reporterDisplayName: string | null;
-                readonly note: string | null;
-                readonly reportedAt: string;
-            };
             export type ModerationRoomData = {
                 readonly id: string;
                 readonly lockedAt: string | null;
@@ -905,9 +894,6 @@ declare namespace Konventix {
             };
             export type PostMessageData = {
                 readonly body: string;
-            };
-            export type ReportData = {
-                readonly note: string | null;
             };
             export type ShoutboxCardData = {
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
@@ -935,9 +921,9 @@ declare namespace Konventix {
             export type ShoutboxModerationData = {
                 readonly eventId: string;
                 readonly room: Konventix.Community.Data.ModerationRoomData | null;
-                readonly reports: Konventix.Community.Data.ModerationReportData[];
                 readonly mutes: Konventix.Community.Data.ModerationMuteData[];
                 readonly lines: Konventix.Community.Data.ModerationLineData[];
+                readonly moderationUrl: string;
                 readonly muteReasonMaxLength: number;
             };
             export type ShoutboxPresenceData = {
@@ -949,7 +935,6 @@ declare namespace Konventix {
                 readonly eventName: string | null;
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
                 readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
-                readonly noteMaxLength: number;
             };
             export type ShoutboxTombstoneData = {
                 readonly id: string;
@@ -973,7 +958,6 @@ declare namespace Konventix {
         namespace Enums {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
             export type Permission = 'community.moderate-community';
-            export type ReportState = 'open' | 'resolved' | 'dismissed';
             export type RoomSubject = 'event' | 'match' | 'competition';
             export type ShoutboxRefusal =
                 | 'room_locked'
@@ -981,8 +965,7 @@ declare namespace Konventix {
                 | 'muted'
                 | 'message_empty'
                 | 'message_too_long'
-                | 'too_many_messages'
-                | 'note_too_long';
+                | 'too_many_messages';
         }
     }
     namespace Competition {

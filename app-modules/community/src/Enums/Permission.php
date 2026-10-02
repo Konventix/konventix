@@ -18,6 +18,10 @@ namespace Konventix\Community\Enums;
  * table is a badge Community displays and never enforces (ADR-0067
  * decision 2).
  *
+ * Working the *reports* on shoutbox lines is not this capability: reports
+ * moved to the console's one queue and need `platform.moderate-interactions`
+ * (ADR-0076). Removing, muting and locking stay here.
+ *
  * Picked up by `permissions:sync` through `PermissionCatalog`; add a case
  * and re-sync — never create permission rows by hand.
  */

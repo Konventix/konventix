@@ -11,10 +11,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/admin/events';
 import MuteForm from '../../../components/moderation/MuteForm.vue';
-import ReportQueue from '../../../components/moderation/ReportQueue.vue';
 
 /**
- * One event's shoutbox desk (design §8): the open report queue, the people
+ * One event's shoutbox desk (design §8): the people
  * currently muted, the lock switch and the latest lines. Console copy, so
  * English (ADR-0001); what participants read — the mute reason — is typed
  * here but shown to them in the room.
@@ -69,17 +68,6 @@ function removeLine(messageId: string): void {
     });
 }
 
-function resolveReport(
-    reportId: string,
-    state: 'resolved' | 'dismissed',
-): void {
-    router.post(
-        ModerationController.resolve([eventId.value, reportId]).url,
-        { state },
-        { preserveScroll: true },
-    );
-}
-
 function lock(): void {
     const reason = window.prompt(
         trans(
@@ -113,7 +101,7 @@ function unlock(): void {
         <AdminPageHeader
             :title="$t('Shoutbox')"
             :description="
-                $t('Reports, mutes and the lock switch for this event\'s wall')
+                $t('Mutes and the lock switch for this event\'s wall')
             "
         >
             <Link
@@ -186,12 +174,12 @@ function unlock(): void {
                 @close="muteTarget = null"
             />
 
-            <ReportQueue
-                :reports="desk.reports"
-                @remove="removeLine"
-                @mute="openMute"
-                @resolve="resolveReport"
-            />
+            <p class="text-sm text-text-muted">
+                {{ $t('Reports on this wall are in the moderation queue.') }}
+                <Link :href="desk.moderationUrl" class="text-accent underline">
+                    {{ $t('Open the queue') }}
+                </Link>
+            </p>
 
             <Card class="border-border bg-surface">
                 <CardHeader

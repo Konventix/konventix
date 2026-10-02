@@ -18,8 +18,7 @@ class MessageFactory extends Factory
     protected $model = Message::class;
 
     /**
-     * `author_user_id` is a plain ULID, no cross-module factory (ADR-0014,
-     * `CommunityCommentFactory` precedent) — a caller arranging a specific
+     * `author_user_id` is a plain ULID, no cross-module factory (ADR-0014) — a caller arranging a specific
      * author overrides it with a real account id.
      *
      * @return array<string, mixed>
