@@ -26,6 +26,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editType,
     index as typesIndex,
@@ -170,8 +171,6 @@ const columns = [
     col.number<TypeRow>('price', {
         label: trans('Net price'),
         format: 'money',
-        sortable: true,
-        sortKey: 'settlement',
     }),
     col.custom<TypeRow>('registrations', {
         label: trans('Registrations'),
@@ -193,7 +192,7 @@ const columns = [
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     eventId: '',
     name: '',
     visibility: 'public',

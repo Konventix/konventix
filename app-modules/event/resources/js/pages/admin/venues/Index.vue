@@ -24,6 +24,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editVenue,
     index as venuesIndex,
@@ -112,7 +113,7 @@ const open = ref(false);
  * every key it validates, plus the brand the row is created in.
  */
 const form = useForm<VenueForm & { brand_id: string }>({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: null,
     description: null,

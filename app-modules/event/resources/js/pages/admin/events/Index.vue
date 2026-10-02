@@ -34,6 +34,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     index as eventsIndex,
     show as showEvent,
@@ -162,7 +163,7 @@ const columns = computed(() => [
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: '',
     description: null as string | null,

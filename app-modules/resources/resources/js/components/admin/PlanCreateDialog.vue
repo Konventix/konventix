@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import { store as storePlan } from '@/routes/admin/plans';
 
 /**
@@ -27,8 +29,10 @@ const props = defineProps<{
 
 const open = ref(false);
 
+const selection = useConsoleSelection();
+
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     eventId: '',
     name: '',
     floorLabel: '' as string | null,

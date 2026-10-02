@@ -97,3 +97,23 @@ export function selectionChips(input: {
 
     return chips;
 }
+
+/**
+ * The brand a create dialog opens on: the console selection's brand when the
+ * dialog offers it (D-SEL-01 — the selection is the list's default, so a
+ * record made from that list starts there), else the first option.
+ */
+export function preselectBrandId(
+    brands: { id: string }[],
+    selectionBrandId: string | null | undefined,
+): string {
+    if (
+        selectionBrandId !== null &&
+        selectionBrandId !== undefined &&
+        brands.some((brand) => brand.id === selectionBrandId)
+    ) {
+        return selectionBrandId;
+    }
+
+    return brands[0]?.id ?? '';
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     selectionChips,
     selectionDeviation,
+    preselectBrandId,
     selectionFilterDef,
 } from './selectionFilters';
 
@@ -104,5 +105,26 @@ describe('selectionChips', () => {
                 selectedLabel: 'B:b1',
             },
         ]);
+    });
+});
+
+describe('preselectBrandId', () => {
+    const brands = [{ id: 'b1' }, { id: 'b2' }];
+
+    it('opens on the console selection brand when the dialog offers it', () => {
+        expect(preselectBrandId(brands, 'b2')).toBe('b2');
+    });
+
+    it('falls back to the first brand without a selection', () => {
+        expect(preselectBrandId(brands, null)).toBe('b1');
+        expect(preselectBrandId(brands, undefined)).toBe('b1');
+    });
+
+    it('falls back when the selected brand is not an option', () => {
+        expect(preselectBrandId(brands, 'zz')).toBe('b1');
+    });
+
+    it('is empty with no brands at all', () => {
+        expect(preselectBrandId([], 'b1')).toBe('');
     });
 });

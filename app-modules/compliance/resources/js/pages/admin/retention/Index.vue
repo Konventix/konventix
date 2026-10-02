@@ -24,6 +24,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     index as indexRules,
     store as storeRule,
@@ -92,7 +93,8 @@ const { selectionDefs, chips, onFilterChange, onReset } =
 const form = useForm({
     brand_id: (props.canManageOperatorWide
         ? null
-        : (props.brands[0]?.id ?? null)) as string | null,
+        : preselectBrandId(props.brands, selection.value?.brandId) || null) as
+        string | null,
     data_category: '',
     retention_months: 12,
     clock_start: 'record_age',

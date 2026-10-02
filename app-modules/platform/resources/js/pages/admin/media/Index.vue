@@ -25,6 +25,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     destroy as destroyMedia,
     index as mediaIndex,
@@ -105,7 +106,7 @@ const form = useForm<{
     file: File | null;
     alt_text: string;
 }>({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     file: null,
     alt_text: '',
 });

@@ -32,6 +32,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editEntry,
     index as contentIndex,
@@ -209,7 +210,7 @@ const columns: ColumnDef<EntryRow>[] = [
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     type: 'news',
     title: '',
     slug: '',

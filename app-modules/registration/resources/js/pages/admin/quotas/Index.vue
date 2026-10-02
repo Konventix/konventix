@@ -25,6 +25,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     index as quotasIndex,
     store as storeQuota,
@@ -142,7 +143,7 @@ const pagination = computed(() => ({
 const createOpen = ref(false);
 
 const createForm = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     capacity: 100,
     resourceTypeId: null as string | null,

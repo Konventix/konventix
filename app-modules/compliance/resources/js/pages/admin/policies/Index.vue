@@ -26,6 +26,7 @@ import {
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
 import { formatDateTime, withZoneName } from '@/lib/datetime';
+import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     edit as editPolicy,
     index as policiesIndex,
@@ -250,7 +251,7 @@ const columns = computed<ColumnDef<PolicyRow>[]>(() => [
 const open = ref(false);
 
 const form = useForm({
-    brand_id: props.brands[0]?.id ?? '',
+    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: '',
 });
@@ -300,7 +301,8 @@ watch(checkoutRoleChoice, (slug) => {
  */
 function startCreating(slug: string, brandId: string | null): void {
     checkoutRoleChoice.value = slug;
-    form.brand_id = brandId ?? props.brands[0]?.id ?? '';
+    form.brand_id =
+        brandId ?? preselectBrandId(props.brands, selection.value?.brandId);
     open.value = true;
 }
 
