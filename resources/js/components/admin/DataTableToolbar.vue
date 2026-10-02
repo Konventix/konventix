@@ -146,15 +146,15 @@ const ALL = '__all__';
                 class="inline-flex items-center gap-2 rounded-controls-pill edge-controls border-border bg-surface-muted px-3 py-1 text-xs"
             >
                 {{
-                    $t(
-                        chip.name === 'brand'
-                            ? 'Brand: :current (differs from :selected)'
-                            : 'Event: :current (differs from :selected)',
-                        {
-                            current: chip.currentLabel,
-                            selected: chip.selectedLabel,
-                        },
-                    )
+                    chip.name === 'brand'
+                        ? $t('Brand: :current (differs from :selected)', {
+                              current: chip.currentLabel,
+                              selected: chip.selectedLabel,
+                          })
+                        : $t('Event: :current (differs from :selected)', {
+                              current: chip.currentLabel,
+                              selected: chip.selectedLabel,
+                          })
                 }}
                 <button
                     type="button"
