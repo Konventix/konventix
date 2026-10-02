@@ -4,9 +4,8 @@ import { Download } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
-import { h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,13 +27,9 @@ import {
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
-import {
-    bookPayment,
-    index as ordersIndex,
-    show as showOrder,
-} from '@/routes/admin/orders';
+import { bookPayment, index as ordersIndex } from '@/routes/admin/orders';
 import { orderColumns, reversalColumn } from './columns';
-import type { OrderRow } from './columns';
+import type { OrderListRow, OrderRow } from './columns';
 import { canBookPayment } from './reversals';
 
 interface PaginatedOrders {
@@ -132,8 +127,15 @@ const pagination = computed(() => ({
     to: props.orders.to,
 }));
 
+const rows = computed<OrderListRow[]>(() =>
+    props.orders.data.map((order) => ({
+        ...order,
+        number: order.invoice?.number ?? trans('Open order'),
+    })),
+);
+
 /** The order awaiting "really book this payment?" confirmation. */
-const bookingOrder = ref<OrderRow | null>(null);
+const bookingOrder = ref<OrderListRow | null>(null);
 const booking = ref(false);
 
 function confirmBooking(): void {
@@ -159,55 +161,29 @@ function confirmBooking(): void {
  * Actions live here rather than in columns.ts because they need the page's
  * dialog state and route helpers.
  */
-const columns = computed<ColumnDef<OrderRow>[]>(() => [
+const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     ...orderColumns(),
     // Only the reversals view renders it: on the ordinary list every cell
     // would be empty, and the status column already names a reversed order.
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
-    {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        cell: ({ row }) => {
-            const cells = [];
-
-            if (row.original.invoice?.documentReady) {
-                cells.push(
-                    h(
-                        'a',
-                        {
-                            href: invoiceDocument(row.original.invoice.id).url,
-                            class: 'inline-flex items-center gap-1 text-sm text-text-muted hover:text-text',
-                        },
-                        [h(Download, { class: 'size-4' }), 'PDF'],
-                    ),
-                );
-            }
-
-            if (
-                row.original.legacySource === null &&
-                canBookPayment(row.original.status)
-            ) {
-                cells.push(
-                    h(
-                        Button,
-                        {
-                            variant: 'secondary',
-                            size: 'sm',
-                            onClick: () => (bookingOrder.value = row.original),
-                        },
-                        () => trans('Book payment'),
-                    ),
-                );
-            }
-
-            return h(
-                'div',
-                { class: 'flex items-center justify-end gap-3' },
-                cells,
-            );
+    col.actions<OrderListRow>((row) => [
+        {
+            label: 'PDF',
+            icon: Download,
+            visible: row.invoice?.documentReady === true,
+            // A file download, not an Inertia visit.
+            onSelect: () => {
+                window.location.href = invoiceDocument(
+                    row.invoice?.id ?? '',
+                ).url;
+            },
         },
-    },
+        {
+            label: trans('Book payment'),
+            visible: row.legacySource === null && canBookPayment(row.status),
+            onSelect: () => (bookingOrder.value = row),
+        },
+    ]),
 ]);
 </script>
 
@@ -237,13 +213,12 @@ const columns = computed<ColumnDef<OrderRow>[]>(() => [
         <DataTable
             data-test="orders-table"
             :columns="columns"
-            :data="props.orders.data"
+            :data="rows"
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('orders')"
-            :empty-message="emptyMessage"
-            row-clickable
-            @row-click="(row: OrderRow) => router.visit(showOrder(row.id))"
+            :empty="{ message: emptyMessage }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

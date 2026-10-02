@@ -1,8 +1,10 @@
-import { Link } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import type { VNode } from 'vue';
 import { h } from 'vue';
+import { col } from '@/components/admin/data-table';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { show as showOrder } from '@/routes/admin/orders';
 import {
@@ -38,18 +40,21 @@ export type OrderRow = {
     } | null;
 };
 
-const statusClasses: Record<string, string> = {
-    pending: 'bg-warning/15 text-warning',
-    paid: 'bg-success/15 text-success',
-    cancelled: 'bg-danger/15 text-danger',
-    payment_reversed: 'bg-danger/15 text-danger',
+const statusVariants: Record<string, BadgeVariants['variant']> = {
+    pending: 'outline',
+    paid: 'secondary',
+    cancelled: 'destructive',
+    payment_reversed: 'destructive',
 };
 
-const reversalStatusClasses: Record<string, string> = {
-    open: 'bg-warning/15 text-warning',
-    final: 'bg-danger/15 text-danger',
-    withdrawn: 'bg-success/15 text-success',
+const reversalVariants: Record<string, BadgeVariants['variant']> = {
+    open: 'outline',
+    final: 'destructive',
+    withdrawn: 'secondary',
 };
+
+/** The list row: the order plus the text its primary column shows. */
+export type OrderListRow = OrderRow & { number: string };
 
 /**
  * Sort-eligible columns must stay in sync with the allowlist in
@@ -58,82 +63,51 @@ const reversalStatusClasses: Record<string, string> = {
  * A function, not a constant: the headers are catalog lookups, and the
  * catalog is loaded after this module is imported (ADR-0068).
  */
-export function orderColumns(): ColumnDef<OrderRow>[] {
+export function orderColumns(): ColumnDef<OrderListRow>[] {
     return [
-        {
-            id: 'invoice',
-            header: trans('Invoice'),
-            enableSorting: false,
-            // A link, not a span: the table's row click opens this same page,
-            // and a `<tr>` cannot take focus — without a real link here the
-            // order is unreachable by keyboard (WCAG 2.1.1). An order without an
-            // invoice yet still needs the way in, so the number falls back to the
-            // label the row would otherwise show nothing for.
-            cell: ({ row }) =>
-                h(
-                    Link,
-                    {
-                        href: showOrder(row.original.id).url,
-                        class: 'font-medium underline-offset-4 hover:underline',
-                    },
-                    () => row.original.invoice?.number ?? trans('Open order'),
-                ),
-        },
-        {
-            accessorKey: 'settlesId',
-            header: trans('Settles'),
-            enableSorting: false,
-            cell: ({ row }) =>
+        // An order without an invoice yet still needs the way in, so the
+        // number falls back to the label the row would otherwise lack.
+        col.primary<OrderListRow>('number', {
+            label: trans('Invoice'),
+            href: (row) => showOrder(row.id),
+        }),
+        col.custom<OrderListRow>('settlesId', {
+            label: trans('Settles'),
+            cell: (row) =>
                 h('span', { class: 'text-text-muted' }, [
-                    h(
-                        'span',
-                        {},
-                        `${settlesTypeLabel(row.original.settlesType)} `,
-                    ),
-                    h(
-                        'span',
-                        { class: 'font-mono text-xs' },
-                        row.original.settlesId,
-                    ),
+                    h('span', {}, `${settlesTypeLabel(row.settlesType)} `),
+                    h('span', { class: 'font-mono text-xs' }, row.settlesId),
                 ]),
-        },
-        {
-            accessorKey: 'status',
-            header: trans('Status'),
-            enableSorting: true,
-            cell: ({ row }) => {
-                const status = row.getValue<string>('status');
-                const deadline = repaymentDeadline(row.original.reversals);
+        }),
+        col.custom<OrderListRow>('status', {
+            label: trans('Status'),
+            sortable: true,
+            cell: (row) => {
+                const deadline = repaymentDeadline(row.reversals);
 
                 const badge = h(
-                    'span',
-                    {
-                        class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusClasses[status] ?? 'bg-subtle text-text-muted'}`,
-                    },
-                    orderStatusLabel(status),
+                    Badge,
+                    { variant: statusVariants[row.status] ?? 'outline' },
+                    () => orderStatusLabel(row.status),
                 );
 
                 // #295: a paid order copied in from a predecessor system —
                 // one small badge beside the status, the order page says
                 // the rest.
-                if (row.original.legacySource !== null) {
+                if (row.legacySource !== null) {
                     return h(
                         'span',
                         { class: 'flex flex-wrap items-baseline gap-1' },
                         [
                             badge,
-                            h(
-                                'span',
-                                {
-                                    class: 'inline-flex rounded-full bg-subtle px-2 py-0.5 text-xs font-medium text-text-muted',
-                                },
+                            h(Badge, { variant: 'outline' }, () =>
                                 trans('Legacy'),
                             ),
                         ],
                     );
                 }
 
-                if (status !== 'payment_reversed' || deadline === null) {
+                if (row.status !== 'payment_reversed' || deadline === null) {
                     return badge;
                 }
 
@@ -154,68 +128,46 @@ export function orderColumns(): ColumnDef<OrderRow>[] {
                     ],
                 );
             },
-        },
-        {
-            accessorKey: 'provider',
-            header: trans('Provider'),
-            enableSorting: false,
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    row.original.provider ?? '—',
-                ),
-        },
-        {
-            accessorKey: 'total_gross',
-            accessorFn: (row) => row.totalGross,
-            header: trans('Total'),
-            enableSorting: true,
-            cell: ({ row }) =>
+        }),
+        col.text<OrderListRow>('provider', {
+            label: trans('Provider'),
+            muted: true,
+        }),
+        col.custom<OrderListRow>('totalGross', {
+            label: trans('Total'),
+            sortable: true,
+            sortKey: 'total_gross',
+            align: 'right',
+            cell: (row) =>
                 h('span', { class: 'tabular-nums' }, [
-                    h(
-                        'span',
-                        {},
-                        `${row.original.totalGross} ${row.original.currency}`,
-                    ),
+                    h('span', {}, `${row.totalGross} ${row.currency}`),
                     h(
                         'span',
                         { class: 'ml-1 text-xs text-text-muted' },
-                        taxTreatmentLabel(row.original.taxTreatment),
+                        taxTreatmentLabel(row.taxTreatment),
                     ),
                 ]),
-        },
-        {
-            id: 'dueOn',
-            header: trans('Due'),
-            enableSorting: false,
-            cell: ({ row }) =>
+        }),
+        col.custom<OrderListRow>('dueOn', {
+            label: trans('Due'),
+            cell: (row) =>
                 h(
                     'span',
                     { class: 'text-text-muted' },
-                    row.original.paidAt !== null
+                    row.paidAt !== null
                         ? trans('paid :time', {
-                              time: formatDateTime(row.original.paidAt),
+                              time: formatDateTime(row.paidAt),
                           })
-                        : formatCalendarDate(row.original.invoice?.dueOn) ||
-                              '—',
+                        : formatCalendarDate(row.invoice?.dueOn) || '—',
                 ),
-        },
-        {
-            accessorKey: 'created_at',
-            accessorFn: (row) => row.createdAt,
-            header: trans('Placed'),
-            enableSorting: true,
-            // #238: the raw server string was UTC, so a reader in Berlin saw two
-            // hours too little. `formatDateTime()` is the shared answer (#208) —
-            // the instant arrives as ISO 8601 and the browser owns the zone.
-            cell: ({ row }) =>
-                h(
-                    'span',
-                    { class: 'text-text-muted' },
-                    formatDateTime(row.original.createdAt) || '—',
-                ),
-        },
+        }),
+        // #238: `col.date` renders through `formatDateTime()` — the instant
+        // arrives as ISO 8601 and the browser owns the zone.
+        col.date<OrderListRow>('createdAt', {
+            label: trans('Placed'),
+            sortable: true,
+            sortKey: 'created_at',
+        }),
     ];
 }
 
@@ -225,21 +177,22 @@ export function orderColumns(): ColumnDef<OrderRow>[] {
  * it. Only that view renders it — on the ordinary list every cell would be
  * empty, and the status column already carries the reversed orders.
  */
-export function reversalColumn(): ColumnDef<OrderRow> {
-    return {
-        id: 'reversal',
-        header: trans('Reversal'),
-        enableSorting: false,
-        cell: ({ row }) => {
-            const entries: VNode[] = row.original.reversals.map((reversal) =>
+export function reversalColumn(): ColumnDef<OrderListRow> {
+    return col.custom<OrderListRow>('reversal', {
+        label: trans('Reversal'),
+        cell: (row) => {
+            const entries: VNode[] = row.reversals.map((reversal) =>
                 h('div', { class: 'flex flex-col gap-0.5' }, [
                     h('div', { class: 'flex flex-wrap items-baseline gap-2' }, [
                         h(
-                            'span',
+                            Badge,
                             {
-                                class: `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${reversalStatusClasses[reversal.status] ?? 'bg-subtle text-text-muted'}`,
+                                variant:
+                                    reversalVariants[reversal.status] ??
+                                    'outline',
                             },
-                            `${reversalKindLabel(reversal.kind)} · ${reversalStatusLabel(reversal.status)}`,
+                            () =>
+                                `${reversalKindLabel(reversal.kind)} · ${reversalStatusLabel(reversal.status)}`,
                         ),
                         h(
                             'span',
@@ -271,7 +224,7 @@ export function reversalColumn(): ColumnDef<OrderRow> {
                 ]),
             );
 
-            const unapplied = row.original.unappliedPayment;
+            const unapplied = row.unappliedPayment;
 
             if (unapplied) {
                 entries.push(
@@ -280,11 +233,7 @@ export function reversalColumn(): ColumnDef<OrderRow> {
                             'div',
                             { class: 'flex flex-wrap items-baseline gap-2' },
                             [
-                                h(
-                                    'span',
-                                    {
-                                        class: 'inline-flex rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning',
-                                    },
+                                h(Badge, { variant: 'outline' }, () =>
                                     trans('Unapplied payment'),
                                 ),
                                 h(
@@ -313,5 +262,5 @@ export function reversalColumn(): ColumnDef<OrderRow> {
 
             return h('div', { class: 'flex flex-col gap-2' }, entries);
         },
-    };
+    });
 }

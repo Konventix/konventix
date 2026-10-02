@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,6 @@ import {
 } from '@/composables/useSelectionListFilters';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
-    edit as editProduct,
     index as productsIndex,
     store as createProduct,
 } from '@/routes/admin/products';
@@ -304,9 +303,8 @@ const brandError = computed(
             :pagination="pagination"
             :get-row-id="(row: ProductRow) => row.id"
             :items-label="$t('products')"
-            :empty-message="$t('No products found.')"
-            row-clickable
-            @row-click="(row: ProductRow) => router.visit(editProduct(row.id))"
+            :empty="{ message: $t('No products found.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
