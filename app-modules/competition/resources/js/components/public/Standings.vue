@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableEmpty,
+    TableHead,
+    TableHeader,
+    TableNumber,
+    TableRow,
+} from '@/components/ui/table';
 import { formatScore } from './scoreValue';
 
 /**
@@ -22,62 +32,57 @@ const grouped = computed(() =>
 </script>
 
 <template>
-    <p v-if="props.standings.length === 0" class="text-sm text-text-muted">
-        {{ $t('No standings yet.') }}
-    </p>
-
-    <div v-else class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-            <thead class="text-text-muted">
-                <tr>
-                    <th scope="col" class="py-1 pr-3">{{ $t('Place') }}</th>
-                    <th scope="col" class="py-1 pr-3">{{ $t('Team') }}</th>
-                    <th v-if="props.unit !== null" scope="col" class="py-1">
-                        {{ $t('Score') }}
-                    </th>
-                    <template v-else>
-                        <th v-if="grouped" scope="col" class="py-1 pr-3">
-                            {{ $t('Group') }}
-                        </th>
-                        <th scope="col" class="py-1 pr-3">
-                            <abbr :title="$t('Wins')">{{ $t('W') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1 pr-3">
-                            <abbr :title="$t('Losses')">{{ $t('L') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1 pr-3">
-                            <abbr :title="$t('Draws')">{{ $t('D') }}</abbr>
-                        </th>
-                        <th scope="col" class="py-1">{{ $t('Points') }}</th>
-                    </template>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-border text-text">
-                <tr v-for="row in props.standings" :key="row.entrantId">
-                    <td class="py-1 pr-3">{{ row.placement ?? '—' }}</td>
-                    <td class="py-1 pr-3">{{ row.teamName }}</td>
-                    <td v-if="props.unit !== null" class="py-1">
-                        {{
-                            formatScore(
-                                row.tiebreaker,
-                                props.unit,
-                                props.decimals ?? null,
-                            )
-                        }}
-                    </td>
-                    <template v-else>
-                        <td v-if="grouped" class="py-1 pr-3">
-                            {{
-                                row.group?.replace(/^group-/, '').toUpperCase()
-                            }}
-                        </td>
-                        <td class="py-1 pr-3">{{ row.wins }}</td>
-                        <td class="py-1 pr-3">{{ row.losses }}</td>
-                        <td class="py-1 pr-3">{{ row.draws }}</td>
-                        <td class="py-1">{{ row.points }}</td>
-                    </template>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    <Table>
+        <TableHeader>
+            <TableRow class="hover:bg-transparent">
+                <TableHead>{{ $t('Place') }}</TableHead>
+                <TableHead>{{ $t('Team') }}</TableHead>
+                <TableHead v-if="props.unit !== null">
+                    {{ $t('Score') }}
+                </TableHead>
+                <template v-else>
+                    <TableHead v-if="grouped">{{ $t('Group') }}</TableHead>
+                    <TableHead>
+                        <abbr :title="$t('Wins')">{{ $t('W') }}</abbr>
+                    </TableHead>
+                    <TableHead>
+                        <abbr :title="$t('Losses')">{{ $t('L') }}</abbr>
+                    </TableHead>
+                    <TableHead>
+                        <abbr :title="$t('Draws')">{{ $t('D') }}</abbr>
+                    </TableHead>
+                    <TableHead>{{ $t('Points') }}</TableHead>
+                </template>
+            </TableRow>
+        </TableHeader>
+        <TableBody>
+            <TableEmpty
+                v-if="props.standings.length === 0"
+                :colspan="props.unit !== null ? 3 : grouped ? 7 : 6"
+                :message="$t('No standings yet.')"
+            />
+            <TableRow v-for="row in props.standings" :key="row.entrantId">
+                <TableCell><TableNumber :value="row.placement" /></TableCell>
+                <TableCell>{{ row.teamName }}</TableCell>
+                <TableCell v-if="props.unit !== null">
+                    {{
+                        formatScore(
+                            row.tiebreaker,
+                            props.unit,
+                            props.decimals ?? null,
+                        )
+                    }}
+                </TableCell>
+                <template v-else>
+                    <TableCell v-if="grouped">
+                        {{ row.group?.replace(/^group-/, '').toUpperCase() }}
+                    </TableCell>
+                    <TableCell><TableNumber :value="row.wins" /></TableCell>
+                    <TableCell><TableNumber :value="row.losses" /></TableCell>
+                    <TableCell><TableNumber :value="row.draws" /></TableCell>
+                    <TableCell><TableNumber :value="row.points" /></TableCell>
+                </template>
+            </TableRow>
+        </TableBody>
+    </Table>
 </template>

@@ -288,7 +288,7 @@ const formatRoundTime = (iso: string | null): string =>
                 id="plan-notes"
                 v-model="form.notes"
                 rows="2"
-                class="rounded-md border border-border bg-surface p-2 text-sm"
+                class="rounded-controls edge-controls border-border bg-surface p-2 text-sm"
                 :disabled="!props.canManage"
             />
         </div>

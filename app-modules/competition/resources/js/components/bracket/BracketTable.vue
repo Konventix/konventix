@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import { TableLink } from '@/components/ui/table';
 import { page as matchPage } from '@/routes/competition/match';
 import { formatEventDateTime } from '../public/eventTime';
 import { matchStateLabel } from '../public/labels';
@@ -75,16 +75,13 @@ function href(matchId: string): string {
                     <tbody class="divide-y divide-border text-text">
                         <tr v-for="match in round.matches" :key="match.id">
                             <td class="py-2 pr-3 align-top">
-                                <Link
-                                    :href="href(match.id)"
-                                    class="underline underline-offset-4"
-                                >
+                                <TableLink :href="href(match.id)">
                                     {{
                                         $t('Match :position', {
                                             position: String(match.position),
                                         })
                                     }}
-                                </Link>
+                                </TableLink>
                             </td>
                             <td class="py-2 pr-3 align-top">
                                 <template
