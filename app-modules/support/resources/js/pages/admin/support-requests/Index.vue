@@ -4,7 +4,7 @@ import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
@@ -198,7 +198,8 @@ const columns = computed(() => supportRequestColumns());
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('support requests')"
-            :empty-message="$t('No reports match.')"
+            :empty="{ message: $t('No reports match.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
