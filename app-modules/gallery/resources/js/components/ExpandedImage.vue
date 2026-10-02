@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, Flag, X } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import ReactionController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReactionController';
 import ReportController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReportController';
 import CommentThread from '@/components/interactions/CommentThread.vue';
@@ -20,7 +20,12 @@ const props = defineProps<{
     expanded: Konventix.Gallery.Data.ExpandedImageData;
 }>();
 
-const emit = defineEmits<{ previous: []; next: []; close: [] }>();
+const emit = defineEmits<{
+    previous: [];
+    next: [];
+    close: [];
+    modal: [on: boolean];
+}>();
 
 const heading = ref<HTMLElement | null>(null);
 const reporting = ref(false);
@@ -37,9 +42,33 @@ const position = trans('Image :n of :total', {
     total: String(props.expanded.total),
 });
 
-onMounted(() => heading.value?.focus());
+const modal = ref(false);
+let query: MediaQueryList | null = null;
+
+function syncModal(): void {
+    modal.value = query?.matches ?? false;
+    document.body.style.overflow = modal.value ? 'hidden' : '';
+    emit('modal', modal.value);
+}
+
+onMounted(() => {
+    heading.value?.focus();
+    query = window.matchMedia('(max-width: 767px)');
+    query.addEventListener('change', syncModal);
+    syncModal();
+});
+
+onBeforeUnmount(() => {
+    query?.removeEventListener('change', syncModal);
+    document.body.style.overflow = '';
+    emit('modal', false);
+});
 
 function onDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse') {
+        return;
+    }
+
     start = { x: event.clientX, y: event.clientY };
 }
 
@@ -67,16 +96,15 @@ const navButton =
 
 <template>
     <section
+        data-gallery-panel
+        :role="modal ? 'dialog' : undefined"
+        :aria-modal="modal ? 'true' : undefined"
         :aria-label="position"
         class="fixed inset-0 z-50 overflow-y-auto bg-surface text-text md:static md:z-auto md:overflow-visible md:rounded-surfaces-panel md:edge-surfaces md:border-border"
     >
         <div class="mx-auto flex max-w-5xl flex-col gap-4 p-4">
-            <div class="flex items-center justify-between gap-2">
-                <h2
-                    ref="heading"
-                    tabindex="-1"
-                    class="text-sm text-text-muted focus:outline-none"
-                >
+            <div class="flex items-center justify-end gap-2">
+                <h2 ref="heading" tabindex="-1" class="sr-only">
                     {{ expanded.image.caption ?? position }}
                 </h2>
                 <div class="flex items-center gap-2">

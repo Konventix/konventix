@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Heart } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { columnsFor, rowEndIndex } from '../lib/gridRow';
+import { columnsFor, rowOf } from '../lib/gridRow';
 
 /**
  * The dense square grid (spec §6): every tile is a button; the panel slot
@@ -17,6 +17,8 @@ const GAP_PX = 4;
 const props = defineProps<{
     images: Image[];
     expandedId: string | null;
+    /** The panel is a modal on small screens: the tiles are not reachable. */
+    inertTiles?: boolean;
 }>();
 
 const emit = defineEmits<{ open: [id: string] }>();
@@ -45,20 +47,19 @@ const expandedIndex = computed(() =>
         : props.images.findIndex((image) => image.id === props.expandedId),
 );
 
-/** Where the panel row goes; -1 when the image is beyond what is loaded. */
-const panelAfter = computed(() =>
-    expandedIndex.value < 0
-        ? -1
-        : rowEndIndex(expandedIndex.value, columns.value, props.images.length),
+/**
+ * The panel's grid row: the one after the opened image's row. It is one
+ * element placed by CSS, so a changing column count moves it without
+ * unmounting it (a typed comment survives a resize). An image beyond what
+ * is loaded puts it on top.
+ */
+const panelRow = computed(() =>
+    expandedIndex.value < 0 ? 1 : rowOf(expandedIndex.value, columns.value) + 2,
 );
 </script>
 
 <template>
     <div class="flex flex-col gap-1">
-        <div v-if="expandedId !== null && expandedIndex < 0">
-            <slot name="panel" />
-        </div>
-
         <ul
             ref="list"
             class="grid gap-1"
@@ -66,8 +67,15 @@ const panelAfter = computed(() =>
                 grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
             "
         >
-            <template v-for="(image, index) in images" :key="image.id">
-                <li>
+            <li
+                v-if="expandedId !== null"
+                class="col-span-full"
+                :style="{ gridRow: String(panelRow) }"
+            >
+                <slot name="panel" />
+            </li>
+            <template v-for="image in images" :key="image.id">
+                <li :inert="inertTiles || undefined">
                     <button
                         :id="`thumb-${image.id}`"
                         type="button"
@@ -101,9 +109,6 @@ const panelAfter = computed(() =>
                             {{ image.likeCount }}
                         </span>
                     </button>
-                </li>
-                <li v-if="index === panelAfter" class="col-span-full">
-                    <slot name="panel" />
                 </li>
             </template>
         </ul>

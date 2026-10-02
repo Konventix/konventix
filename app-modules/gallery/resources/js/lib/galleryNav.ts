@@ -56,3 +56,36 @@ export function swipeAction(
 
     return dx < 0 ? 'next' : 'previous';
 }
+
+/**
+ * Whether a keydown belongs to the browser or to something else on the
+ * page rather than to the gallery: Alt/Ctrl/Meta chords (Alt+← is Back),
+ * Shift+arrows, and anything inside another dialog (the report dialog owns
+ * Esc and the arrows while it is open). The panel itself may be a dialog
+ * on small screens and is marked `data-gallery-panel`.
+ */
+export function keyBelongsElsewhere(
+    event: {
+        key: string;
+        altKey?: boolean;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        shiftKey?: boolean;
+        defaultPrevented?: boolean;
+    },
+    target?: { closest?: (selector: string) => unknown } | null,
+): boolean {
+    if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.shiftKey && event.key.startsWith('Arrow'))
+    ) {
+        return true;
+    }
+
+    return Boolean(
+        target?.closest?.('[role="dialog"]:not([data-gallery-panel])'),
+    );
+}
