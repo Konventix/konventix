@@ -13,8 +13,11 @@ use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Interactions\LimitsInteractions;
+use Konventix\Platform\Interactions\Subject;
 use Konventix\Platform\Interactions\SubjectDescription;
+use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Interactions\SubjectType;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -342,4 +345,16 @@ function interactionsFakeSubjectType(array $visible, array $writable = [], Comme
             return $this->allows === null || in_array($kind, $this->allows, true);
         }
     };
+}
+
+/**
+ * A resolved fixture subject anyone may see and write, under a type key of
+ * its own so one test can hold several with different comment modes.
+ */
+function interactionsSubject(string $id, CommentMode $mode = CommentMode::Open): Subject
+{
+    $type = 'thing-'.Str::lower(Str::random(8));
+    app(SubjectTypeRegistry::class)->register(interactionsFakeSubjectType([$id], [$id], $mode, type: $type));
+
+    return app(Subjects::class)->resolve('fixture', $type, $id, null);
 }
