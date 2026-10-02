@@ -16,6 +16,11 @@ return new class extends Migration
      * row gets `other`; states open→open, resolved→upheld (resolution
      * `none`), dismissed→dismissed. `event_id` is the room's event. Report
      * ULIDs are kept, so a second run inserts nothing.
+     *
+     * A report whose reporter was erased (0.18.0 anonymised it to a null
+     * `reporter_user_id`) cannot move: `interaction_reports.reporter_user_id`
+     * is NOT NULL and the one-report-per-person rule needs a person. Such
+     * rows are discarded and counted in the log line (D-INT-09 allows it).
      */
     public function up(): void
     {
@@ -26,6 +31,7 @@ return new class extends Migration
         DB::table('community_message_reports as r')
             ->leftJoin('community_messages as m', 'm.id', '=', 'r.message_id')
             ->leftJoin('community_rooms as room', 'room.id', '=', 'm.room_id')
+            ->whereNotNull('r.reporter_user_id')
             ->orderBy('r.id')
             ->select('r.*', 'room.subject_type as room_subject_type', 'room.subject_id as room_subject_id')
             ->chunk(500, function ($rows): void {
@@ -54,16 +60,22 @@ return new class extends Migration
 
         $this->rebuildCounters();
 
-        $missing = DB::table('community_message_reports')->whereNotIn('id', DB::table('interaction_reports')->select('id'))->count();
+        $missing = DB::table('community_message_reports')
+            ->whereNotNull('reporter_user_id')
+            ->whereNotIn('id', DB::table('interaction_reports')->select('id'))
+            ->count();
 
         if ($missing > 0) {
             throw new RuntimeException("{$missing} shoutbox reports did not reach interaction_reports.");
         }
 
+        $discarded = DB::table('community_message_reports')->whereNull('reporter_user_id')->count();
+
         Log::info('interactions.migrated', [
             'source' => 'community_message_reports',
-            'rows' => DB::table('community_message_reports')->count(),
-            'discarded' => 0,
+            'rows' => DB::table('community_message_reports')->count() - $discarded,
+            'discarded' => $discarded,
+            'discarded_reason' => 'anonymised reporter (erased account)',
         ]);
     }
 

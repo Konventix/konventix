@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Konventix\Community\Models\Message;
@@ -107,4 +108,28 @@ it('moves shoutbox reports onto the message subject with the room\'s event', fun
             ['state' => 'upheld', 'resolution' => 'none', 'reason' => 'other', 'note' => null, 'event_id' => $eventId],
         ])
         ->and(DB::table('interaction_subject_counters')->where('subject_id', $message->id)->value('open_report_count'))->toBe(1);
+});
+
+it('discards shoutbox reports whose reporter was erased instead of aborting, and logs how many', function (): void {
+    $brand = $this->withBrand();
+    $room = Room::factory()->create(['subject_id' => (string) Str::ulid()]);
+    $message = Message::factory()->for($room)->create();
+    interactionsMigration('app-modules/community/database/migrations/2026_09_23_110300_create_community_message_reports_table.php')->up();
+    // 0.18.0's shape: an erased reporter is anonymised to null.
+    Schema::table('community_message_reports', function (Blueprint $table): void {
+        $table->ulid('reporter_user_id')->nullable()->change();
+    });
+    $kept = (string) Str::ulid();
+    DB::table('community_message_reports')->insert([
+        ['id' => $kept, 'brand_id' => $brand->getKey(), 'message_id' => $message->id, 'reporter_user_id' => (string) Str::ulid(), 'note' => null, 'state' => 'open', 'created_at' => now(), 'updated_at' => now()],
+        ['id' => (string) Str::ulid(), 'brand_id' => $brand->getKey(), 'message_id' => $message->id, 'reporter_user_id' => null, 'note' => 'Anonymised', 'state' => 'open', 'created_at' => now(), 'updated_at' => now()],
+        ['id' => (string) Str::ulid(), 'brand_id' => $brand->getKey(), 'message_id' => $message->id, 'reporter_user_id' => null, 'note' => null, 'state' => 'resolved', 'created_at' => now(), 'updated_at' => now()],
+    ]);
+    Log::spy();
+
+    interactionsMigration('app-modules/community/database/migrations/2026_10_03_120100_move_shoutbox_reports_to_interactions.php')->up();
+
+    expect(DB::table('interaction_reports')->where('subject_id', $message->id)->pluck('id')->all())->toBe([$kept])
+        ->and(DB::table('interaction_subject_counters')->where('subject_id', $message->id)->value('open_report_count'))->toBe(1);
+    Log::shouldHaveReceived('info')->with('interactions.migrated', Mockery::on(fn (array $context): bool => $context['rows'] === 1 && $context['discarded'] === 2))->once();
 });
