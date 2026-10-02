@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Http\Controllers\Admin;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -28,17 +30,23 @@ use Konventix\Staffing\Models\Team;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class StaffingIndexController
 {
+    use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function __invoke(ConsoleScope $scope): Response
+    public function __invoke(Request $request, ConsoleScope $scope): Response
     {
         Gate::authorize(Permission::ViewRoster->value);
 
         $brandIds = $this->operatorBrandIds();
         abort_if($brandIds === [], 404);
 
+        // D-SEL-01: the brand filter defaults from the console selection.
+        // Events are what this list shows, so there is no event filter.
+        $brand = $this->resolveBrandFilter($request);
+
         $summaries = EventSummary::withoutBrandScope()
             ->whereIn('brand_id', $brandIds)
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->orderByDesc('starts_at')
             ->get();
 
@@ -78,6 +86,8 @@ final class StaffingIndexController
                 'teams' => $teams[$summary->event_id] ?? 0,
                 'shifts' => $shifts[$summary->event_id] ?? 0,
             ])->values()->all(),
+            'brands' => $this->brandOptions(),
+            'filters' => ['brand' => $brand],
         ]);
     }
 }

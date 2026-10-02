@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Konventix\Platform\Actions\UpdateBrandModules;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\Team;
 
@@ -43,4 +45,34 @@ it('403s without the capability', function (): void {
     [$operator, $admin] = staffingConsoleOperator($brand, ['platform.access-admin']);
 
     $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/staffing")->assertForbidden();
+});
+
+it('defaults the staffing event list to the console selection and lets it deviate (#379)', function (): void {
+    $sx31 = $this->withBrand();
+    $this->activateModule('staffing', $sx31);
+    [$operator, $admin] = staffingConsoleOperator($sx31);
+    $sx31Event = staffingSummary();
+    $sx31Event->update(['name' => 'SX31 Fest']);
+
+    $other = $this->withBrand(Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'other-379']));
+    $this->activateModule('staffing', $other);
+    $otherEvent = staffingSummary();
+    $otherEvent->update(['name' => 'Other Fest']);
+
+    $url = "http://{$operator->admin_host}/admin/staffing";
+    $names = fn ($events) => collect($events)->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('events', fn ($events) => $names($events) === ['SX31 Fest']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filters.brand', null)
+            ->where('events', fn ($events) => $names($events) === ['Other Fest', 'SX31 Fest']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('events', fn ($events) => $names($events) === ['Other Fest']));
 });
