@@ -27,7 +27,7 @@ use Konventix\Platform\Operators\SelectionClass;
  * `commerce.export-bookkeeping`. The operator — the taxpayer, D-COM-05 —
  * comes from the admin host's context; the export spans all of its brands.
  */
-#[ConsoleSelectionClass(SelectionClass::BrandBound)]
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class BookkeepingExportController
 {
     public function index(OperatorContext $operator): Response
