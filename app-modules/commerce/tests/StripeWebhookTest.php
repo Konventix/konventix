@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -29,6 +30,8 @@ use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeWebhookEvents;
 use Konventix\Platform\Models\Operator;
+use Prometheus\CollectorRegistry;
+use Prometheus\RenderTextFormat;
 
 /**
  * The Stripe webhook endpoint (ADR-0039): signature verification is real —
@@ -253,6 +256,94 @@ it('rejects a payload whose signature does not verify', function (): void {
 
     expect($payment->refresh()->status)->toBe(PaymentStatus::Pending)
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+/**
+ * Posts `$payload` raw with the given signature header and returns the
+ * contexts of every `Log::warning` the rejection wrote.
+ *
+ * @return list<array<string, mixed>>
+ */
+function stripeWebhookTestRejected(string $payload, string $signature = 't=1,v1=bad'): array
+{
+    Log::spy();
+
+    test()->call('POST', '/api/commerce/webhooks/stripe', server: [
+        'HTTP_STRIPE_SIGNATURE' => $signature,
+        'CONTENT_TYPE' => 'application/json',
+    ], content: $payload)->assertStatus(400)->assertExactJson(['error' => 'invalid signature']);
+
+    $contexts = [];
+    Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) use (&$contexts): bool {
+        $contexts[] = $context;
+
+        return true;
+    });
+
+    return $contexts;
+}
+
+function stripeWebhookTestRejectedCount(string $reason): bool
+{
+    $rendered = (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
+
+    return str_contains($rendered, 'konventix_stripe_webhook_rejected_total{reason="'.$reason.'"} 1');
+}
+
+it('logs one warning and counts a signature mismatch without leaking the body (#268)', function (): void {
+    stripeWebhookTestPending();
+    $payload = json_encode(['id' => 'evt_marker_1', 'type' => 'checkout.session.completed', 'note' => 'SECRET-MARKER-XYZ'], JSON_THROW_ON_ERROR);
+
+    $contexts = stripeWebhookTestRejected($payload);
+
+    expect($contexts)->toHaveCount(1)
+        ->and($contexts[0])->toMatchArray([
+            'reason' => 'signature_mismatch',
+            'payload_bytes' => strlen($payload),
+            'event_id' => 'evt_marker_1',
+            'event_type' => 'checkout.session.completed',
+        ])
+        ->and($contexts[0])->toHaveKey('ip')
+        ->and(json_encode($contexts))->not->toContain('SECRET-MARKER-XYZ')->not->toContain('v1=bad')
+        ->and(stripeWebhookTestRejectedCount('signature_mismatch'))->toBeTrue();
+});
+
+it('reports a missing signing secret as secret_missing (#268)', function (): void {
+    stripeWebhookTestPending();
+    config(['services.stripe.webhook_secret' => null]);
+
+    $contexts = stripeWebhookTestRejected('{"id":"evt_x","type":"charge.refunded"}');
+
+    expect($contexts[0]['reason'])->toBe('secret_missing')
+        ->and(stripeWebhookTestRejectedCount('secret_missing'))->toBeTrue();
+});
+
+it('reports an undecodable body without event fields and truncates long ones (#268)', function (): void {
+    stripeWebhookTestPending();
+
+    $contexts = stripeWebhookTestRejected('not json at all');
+    expect($contexts[0])->not->toHaveKeys(['event_id', 'event_type'])
+        ->and($contexts[0]['reason'])->toBe('signature_mismatch');
+});
+
+it('reports a correctly signed but unparseable body as payload_invalid (#268)', function (): void {
+    stripeWebhookTestPending();
+    $payload = 'signed but not json';
+    $timestamp = time();
+    $signature = sprintf('t=%d,v1=%s', $timestamp, hash_hmac('sha256', $timestamp.'.'.$payload, STRIPE_WEBHOOK_TEST_SECRET));
+
+    $contexts = stripeWebhookTestRejected($payload, $signature);
+
+    expect($contexts[0]['reason'])->toBe('payload_invalid')
+        ->and(stripeWebhookTestRejectedCount('payload_invalid'))->toBeTrue();
+});
+
+it('truncates a long event id and skips a non-string event type (#268)', function (): void {
+    stripeWebhookTestPending();
+
+    $long = str_repeat('a', 300);
+    $contexts = stripeWebhookTestRejected(json_encode(['id' => $long, 'type' => 5], JSON_THROW_ON_ERROR));
+    expect($contexts[0]['event_id'])->toHaveLength(100)->and($contexts[0])->not->toHaveKey('event_type');
 });
 
 it('acknowledges sessions and event types it does not know', function (): void {

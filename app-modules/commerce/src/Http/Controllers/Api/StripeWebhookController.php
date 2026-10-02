@@ -22,6 +22,7 @@ use Konventix\Commerce\Settlement\MinorUnits;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeWebhookEvents;
+use Konventix\Platform\Observability\Metrics;
 use Stripe\Event as StripeEvent;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Webhook;
@@ -74,6 +75,8 @@ class StripeWebhookController
         RecordPaymentFailure $recordFailure,
         RecordPaymentReversal $recordReversal,
     ): JsonResponse {
+        $secret = $credentials->webhookSecret();
+
         try {
             $event = Webhook::constructEvent(
                 $request->getContent(),
@@ -81,9 +84,11 @@ class StripeWebhookController
                 // No signing secret at all verifies nothing: an empty
                 // secret makes every signature invalid, which is the safe
                 // direction — a 400 Stripe retries, not a settled order.
-                $credentials->webhookSecret() ?? '',
+                $secret ?? '',
             );
-        } catch (SignatureVerificationException|UnexpectedValueException) {
+        } catch (SignatureVerificationException|UnexpectedValueException $e) {
+            $this->rejected($request, $e, $secret);
+
             return response()->json(['error' => 'invalid signature'], 400);
         }
 
@@ -101,6 +106,44 @@ class StripeWebhookController
             StripeWebhookEvents::ChargeRefunded => $this->chargeRefunded($event, $recordReversal),
             default => response()->json(['received' => true]),
         };
+    }
+
+    /**
+     * One warning and one counter tick per rejected delivery (#268), so a
+     * Stripe endpoint that answers 400 every time is no longer silent. The
+     * reason is bounded to three values: `secret_missing` (nothing to verify
+     * against), `signature_mismatch` (a secret, and the signature does not
+     * fit it — typically a rotated or wrong secret), `payload_invalid` (not
+     * a parseable event). The body and the signature header never go in;
+     * `event_id` / `event_type` are read from the *unverified* body for
+     * correlation only and truncated.
+     */
+    private function rejected(Request $request, Throwable $e, ?string $secret): void
+    {
+        $reason = match (true) {
+            $secret === null || $secret === '' => 'secret_missing',
+            $e instanceof SignatureVerificationException => 'signature_mismatch',
+            default => 'payload_invalid',
+        };
+
+        $body = $request->getContent();
+        $decoded = json_decode($body, true);
+        $context = [
+            'reason' => $reason,
+            'ip' => $request->ip(),
+            'payload_bytes' => strlen($body),
+        ];
+
+        if (is_array($decoded)) {
+            foreach (['event_id' => 'id', 'event_type' => 'type'] as $key => $field) {
+                if (is_string($decoded[$field] ?? null)) {
+                    $context[$key] = mb_substr($decoded[$field], 0, 100);
+                }
+            }
+        }
+
+        Log::warning('Stripe webhook rejected; the delivery did not verify.', $context);
+        app(Metrics::class)->increment('stripe_webhook_rejected_total', ['reason' => $reason]);
     }
 
     private function settled(

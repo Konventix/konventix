@@ -1612,6 +1612,16 @@ non-2xx status, and that the webhook URL and signing secret in the
 settlement console are current. `commerce:reconcile-payments --pending`
 settles what the provider knows about meanwhile.
 
+A Stripe delivery that fails verification answers 400 and, since #268, writes
+one `Stripe webhook rejected; the delivery did not verify.` warning and
+increments `stripe_webhook_rejected_total{reason}`. Read the reason:
+`secret_missing` means no signing secret is configured (console or
+environment), `signature_mismatch` a secret that does not match the
+endpoint's (rotated or copied from another endpoint), `payload_invalid` a
+body that is not a parseable event. The warning carries `ip`,
+`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
+the body or signature. There is no alert rule on it; it is for diagnosis.
+
 If the Orders list shows nothing pending for the brand the metric names,
 compare `konventix_payments_pending` on `/metrics` with
 `select brand_id, count(*) from orders where status = 'pending' group by 1`.
