@@ -358,3 +358,33 @@ function interactionsSubject(string $id, CommentMode $mode = CommentMode::Open):
 
     return app(Subjects::class)->resolve('fixture', $type, $id, null);
 }
+
+/**
+ * The operator owning `$brand`, an admin host, and a console user holding
+ * `$permissions` under the operator team — the moderation queue's tests.
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function interactionsConsole(Brand $brand, array $permissions = ['platform.access-admin', 'platform.moderate-interactions'], string $host = 'admin.interactions.test'): array
+{
+    $operator = Operator::query()->findOrFail($brand->operator_id);
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Moderation '.Str::lower(Str::random(6)), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $user];
+}

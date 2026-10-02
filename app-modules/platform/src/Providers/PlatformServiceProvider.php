@@ -533,6 +533,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
             ),
             new NavigationItem(
                 module: 'platform',
+                label: 'Moderation',
+                url: '/admin/moderation',
+                icon: 'shield-alert',
+                order: 22,
+                permission: Permission::ModerateInteractions->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            new NavigationItem(
+                module: 'platform',
                 label: 'Operator',
                 url: '/admin/settings/operator',
                 icon: 'building',

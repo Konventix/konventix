@@ -2650,6 +2650,26 @@ declare namespace Konventix {
                     readonly signedIn: boolean;
                     readonly total: number;
                 };
+                export type ModerationRowData = {
+                    readonly key: string;
+                    readonly kind: string;
+                    readonly brandId: string;
+                    readonly brandName: string;
+                    readonly source: string;
+                    readonly subjectLabel: string;
+                    readonly subjectUrl: string | null;
+                    readonly thumbnailUrl: string | null;
+                    readonly excerpt: string | null;
+                    readonly reasons: Konventix.Platform.Enums.ReportReason[];
+                    readonly reportCount: number;
+                    readonly since: string;
+                    readonly module: string;
+                    readonly type: string;
+                    readonly id: string;
+                    readonly commentId: string | null;
+                    readonly commentState: Konventix.Platform.Enums.CommentState | null;
+                    readonly removable: boolean;
+                };
                 export type ReactionStateData = {
                     readonly count: number;
                     readonly reacted: boolean;
@@ -2696,7 +2716,8 @@ declare namespace Konventix {
                 | 'platform.manage-theme-catalogue'
                 | 'platform.import-data'
                 | 'platform.view-diagnostics'
-                | 'platform.view-request-log';
+                | 'platform.view-request-log'
+                | 'platform.moderate-interactions';
             export type ReactionTarget = 'subject' | 'comment';
             export type ReportReason =
                 'spam' | 'abuse' | 'personal_rights' | 'illegal' | 'other';
