@@ -67,12 +67,14 @@ final class GallerySliderBlock implements BlockType, HasBlockEditor, ResolvesBlo
         $images = $gallery->readyImages()->limit(self::MAX_SLIDES)->get();
         $total = $images->count();
         $urls = GalleryImageUrls::forMany($gallery, $images, 'large');
-        $slides = array_values($images->values()->map(fn (GalleryImage $image, int $index): SlideData => new SlideData(
-            id: $image->id,
-            url: $urls[$image->id],
-            alt: $image->alt_text ?? $image->caption ?? __('Image :n of :total', ['n' => $index + 1, 'total' => $total]),
-            caption: $image->caption,
-        ))->all());
+        $slides = array_values($images->values()
+            ->filter(fn (GalleryImage $image): bool => isset($urls[$image->id]))
+            ->map(fn (GalleryImage $image, int $index): SlideData => new SlideData(
+                id: $image->id,
+                url: $urls[$image->id],
+                alt: $image->alt_text ?? $image->caption ?? __('Image :n of :total', ['n' => $index + 1, 'total' => $total]),
+                caption: $image->caption,
+            ))->all());
 
         return (new GallerySliderResolvedData(
             found: $slides !== [],

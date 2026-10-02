@@ -7,6 +7,7 @@ use Konventix\Gallery\Blocks\GalleriesBlock;
 use Konventix\Gallery\Blocks\GallerySliderBlock;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Models\Gallery;
+use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Identity\Models\User;
 
 beforeEach(function (): void {
@@ -87,4 +88,23 @@ it('resolves a slider of a visible gallery and hides it otherwise', function ():
         ->and($shown['slides'][0]['caption'])->toBe('Finals')
         ->and($shown['galleryUrl'])->toEndWith('/gallery/summer')
         ->and($block->resolve(['galleryId' => $members->id, ...$data])['found'])->toBeFalse();
+});
+
+it('caps a slider at sixty slides and passes the option flags through', function (): void {
+    $gallery = Gallery::factory()->published()->create(['slug' => 'big']);
+    GalleryImage::factory()->ready()->count(62)->create(['gallery_id' => $gallery->id, 'storage_epoch' => $gallery->storage_epoch]);
+
+    $shown = (new GallerySliderBlock)->resolve(['galleryId' => $gallery->id, 'autoplay' => true, 'intervalSeconds' => 'soon', 'showCaptions' => false, 'showGalleryLink' => false]);
+
+    expect($shown['slides'])->toHaveCount(60)
+        ->and($shown['intervalSeconds'])->toBe(6)
+        ->and($shown['autoplay'])->toBeTrue()
+        ->and($shown['showCaptions'])->toBeFalse()
+        ->and($shown['showGalleryLink'])->toBeFalse();
+});
+
+it('renders no slider for a gallery without ready images', function (): void {
+    $gallery = Gallery::factory()->published()->create(['slug' => 'empty']);
+
+    expect((new GallerySliderBlock)->resolve(['galleryId' => $gallery->id])['found'])->toBeFalse();
 });

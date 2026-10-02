@@ -21,7 +21,10 @@ export function dotWindow(
         return { start: 0, end: count - 1 };
     }
 
-    const current = Math.min(Math.max(Math.trunc(active), 0), count - 1);
+    const current = Math.min(
+        Math.max(Number.isFinite(active) ? Math.trunc(active) : 0, 0),
+        count - 1,
+    );
     const start = Math.min(
         Math.max(current - Math.floor(max / 2), 0),
         count - max,

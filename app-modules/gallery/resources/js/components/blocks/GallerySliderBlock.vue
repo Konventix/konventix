@@ -21,6 +21,7 @@ import {
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { createAutoplay } from '../../lib/autoplay';
 import { MAX_DOTS, dotWindow, stepSlide } from '../../lib/dotWindow';
 import { actionForKey, swipeAction } from '../../lib/galleryNav';
 
@@ -29,12 +30,11 @@ const props =
 
 const active = ref(0);
 const announcement = ref('');
-const hovered = ref(false);
-const focused = ref(false);
+const running = ref(false);
 const pausedByButton = ref(false);
 const reducedMotion = ref(false);
-let timer: ReturnType<typeof setInterval> | null = null;
 let motionQuery: MediaQueryList | null = null;
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
 
 const count = computed(() => props.slides.length);
 const slide = computed(() => props.slides[active.value] ?? null);
@@ -44,16 +44,24 @@ const visibleDots = computed(() => {
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 });
 const hasOverflow = computed(() => count.value > MAX_DOTS);
-const canAutoplay = computed(
-    () => props.autoplay && !reducedMotion.value && count.value > 1,
+
+const autoplayControl = createAutoplay(
+    () => {
+        active.value = stepSlide(active.value, count.value, 1);
+    },
+    (value) => {
+        running.value = value;
+    },
 );
-const running = computed(
-    () =>
-        canAutoplay.value &&
-        !pausedByButton.value &&
-        !hovered.value &&
-        !focused.value,
+
+watch(
+    [() => props.autoplay && count.value > 1, () => props.intervalSeconds],
+    ([enabled, intervalSeconds]) =>
+        autoplayControl.configure({ enabled, intervalSeconds }),
+    { immediate: true },
 );
+
+watch(pausedByButton, (value) => autoplayControl.setPaused(value));
 
 function label(index: number): string {
     return trans('Image :n of :total', {
@@ -62,50 +70,70 @@ function label(index: number): string {
     });
 }
 
+/** A visitor-initiated change: announced, then cleared once it was read. */
 function go(index: number): void {
     active.value = Math.min(Math.max(index, 0), count.value - 1);
     announcement.value = label(active.value);
+
+    if (clearTimer !== null) {
+        clearTimeout(clearTimer);
+    }
+
+    clearTimer = setTimeout(() => {
+        announcement.value = '';
+    }, 1500);
 }
 
 function step(delta: -1 | 1): void {
     go(stepSlide(active.value, count.value, delta));
 }
 
-function stop(): void {
-    if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
-    }
-}
-
-watch(
-    [running, () => props.intervalSeconds],
-    () => {
-        stop();
-
-        if (running.value) {
-            timer = setInterval(() => {
-                active.value = stepSlide(active.value, count.value, 1);
-            }, props.intervalSeconds * 1000);
-        }
-    },
-    { flush: 'post' },
-);
-
 function syncMotion(): void {
     reducedMotion.value = motionQuery?.matches ?? false;
+    autoplayControl.setReducedMotion(reducedMotion.value);
 }
 
 onMounted(() => {
     motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     syncMotion();
     motionQuery.addEventListener('change', syncMotion);
+    autoplayControl.mount();
 });
 
 onBeforeUnmount(() => {
-    stop();
+    autoplayControl.unmount();
     motionQuery?.removeEventListener('change', syncMotion);
+
+    if (clearTimer !== null) {
+        clearTimeout(clearTimer);
+    }
 });
+
+/** Only a real mouse hovers; a touch tap's emulated enter must not pause. */
+function onPointerEnter(event: PointerEvent): void {
+    if (event.pointerType === 'mouse') {
+        autoplayControl.setHovered(true);
+    }
+}
+
+function onPointerLeave(): void {
+    autoplayControl.setHovered(false);
+}
+
+/** Keyboard focus pauses; a focus a mouse click gave a button does not. */
+function onFocusin(event: FocusEvent): void {
+    let visible = true;
+
+    try {
+        visible = (event.target as HTMLElement).matches(':focus-visible');
+    } catch {
+        // Old engines: pause, the safe side.
+    }
+
+    if (visible) {
+        autoplayControl.setFocused(true);
+    }
+}
 
 function onKeydown(event: KeyboardEvent): void {
     if (
@@ -157,7 +185,7 @@ function onFocusout(event: FocusEvent): void {
     const section = event.currentTarget as HTMLElement;
 
     if (!section.contains(event.relatedTarget as Node | null)) {
-        focused.value = false;
+        autoplayControl.setFocused(false);
     }
 }
 </script>
@@ -169,9 +197,10 @@ function onFocusout(event: FocusEvent): void {
         :aria-label="galleryName ?? undefined"
         tabindex="0"
         class="flex flex-col gap-3 rounded-controls focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        @mouseenter="hovered = true"
-        @mouseleave="hovered = false"
-        @focusin="focused = true"
+        @pointerenter="onPointerEnter"
+        @pointerleave="onPointerLeave"
+        @pointercancel="onPointerLeave"
+        @focusin="onFocusin"
         @focusout="onFocusout"
         @keydown="onKeydown"
     >
@@ -287,7 +316,11 @@ function onFocusout(event: FocusEvent): void {
             {{ $t('Open the gallery') }}
         </a>
 
-        <p class="sr-only" aria-live="polite" aria-atomic="true">
+        <p
+            class="sr-only"
+            :aria-live="running ? 'off' : 'polite'"
+            aria-atomic="true"
+        >
             {{ announcement }}
         </p>
     </section>
