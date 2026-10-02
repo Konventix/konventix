@@ -16,7 +16,11 @@ use Konventix\Gallery\Jobs\ProcessGalleryImage;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Media\ProtectedMedia;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
     Storage::fake('media');
@@ -61,7 +65,8 @@ it('keeps only a bare, bounded client file name', function (): void {
     expect(UploadGalleryImage::sanitizeFilename('C:\\Users\\me\\..\\IMG 1.jpg'))->toBe('IMG 1.jpg')
         ->and(UploadGalleryImage::sanitizeFilename("a\0b\n.jpg"))->toBe('ab.jpg')
         ->and(UploadGalleryImage::sanitizeFilename(str_repeat('x', 400).'.jpg'))->toHaveLength(255)
-        ->and(UploadGalleryImage::sanitizeFilename('/'))->toBeNull();
+        ->and(UploadGalleryImage::sanitizeFilename('/'))->toBeNull()
+        ->and(UploadGalleryImage::sanitizeFilename('..'))->toBeNull();
 });
 
 it('refuses HEIC with a message even when renamed, and files over 30 MB', function (): void {
@@ -133,4 +138,92 @@ it('moves an image rendered after its gallery turned restricted onto fresh keys'
     expect($media->path)->not->toBe($before)
         ->and($media->access->value)->toBe('protected')
         ->and($image->refresh()->storage_epoch)->toBe(2);
+});
+
+it('refuses an SVG upload', function (): void {
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>';
+
+    $this->actingAs($this->editor)
+        ->post($this->url, ['file' => galleryUpload($svg, 'x.svg', 'image/svg+xml')], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', __('Upload a JPEG, PNG or WebP image.'));
+
+    expect(GalleryImage::withoutBrandScope()->count())->toBe(0);
+});
+
+it('does nothing when a ready image is processed again', function (): void {
+    Event::fake([GalleryImageProcessed::class]);
+    $image = galleryReadyImage($this->gallery);
+    $image->forceFill(['processing_state' => ImageProcessingState::Ready])->save();
+
+    (new ProcessGalleryImage($image->id))->handle(app(ProtectedMedia::class));
+
+    Event::assertNotDispatched(GalleryImageProcessed::class);
+});
+
+it('ends restricted on a retry after a throw between rendering and restricting', function (): void {
+    $this->gallery->forceFill(['state' => 'published', 'published_at' => now()])->save();
+    Queue::fake([ProcessGalleryImage::class]);
+    $row = $this->actingAs($this->editor)
+        ->post($this->url, ['file' => galleryUpload(platformJpegWithExif(800, 600), 'a.jpg', 'image/jpeg')], ['Accept' => 'application/json'])
+        ->json();
+    $image = GalleryImage::withoutBrandScope()->findOrFail($row['id']);
+    $this->gallery->forceFill(['visibility' => GalleryVisibility::Members, 'storage_epoch' => 2])->save();
+
+    $real = app(ProtectedMedia::class);
+    $armed = true;
+    DB::beforeExecuting(function (string $query) use (&$armed): void {
+        if ($armed && str_contains($query, 'update') && str_contains($query, 'media_items') && str_contains($query, 'access')) {
+            $armed = false;
+
+            throw new RuntimeException('disk hiccup');
+        }
+    });
+
+    expect(fn () => (new ProcessGalleryImage($image->id))->handle($real))->toThrow(RuntimeException::class)
+        ->and($image->refresh()->processing_state)->toBe(ImageProcessingState::Pending);
+
+    (new ProcessGalleryImage($image->id))->handle($real);
+
+    expect($image->refresh()->processing_state)->toBe(ImageProcessingState::Ready)
+        ->and($image->storage_epoch)->toBe(2)
+        ->and(MediaItem::withoutBrandScope()->findOrFail($image->media_item_id)->access->value)->toBe('protected');
+});
+
+it('marks a pending image failed and counts it when the job runs out of attempts', function (): void {
+    Event::fake([GalleryImageProcessed::class]);
+    $image = GalleryImage::factory()->create(['gallery_id' => $this->gallery->id, 'media_item_id' => (string) Str::ulid()]);
+
+    (new ProcessGalleryImage($image->id))->failed(new RuntimeException('gd'));
+
+    expect($image->refresh()->processing_state)->toBe(ImageProcessingState::Failed);
+    Event::assertDispatched(GalleryImageProcessed::class, fn (GalleryImageProcessed $event): bool => $event->outcome === 'failed');
+});
+
+it('keeps the upload route to the operator, the module and the capability', function (): void {
+    $file = fn () => galleryUpload(platformJpegWithExif(100, 100), 'a.jpg', 'image/jpeg');
+    $post = fn ($user, string $host, string $gallery) => $this->actingAs($user)->post("http://{$host}/admin/galleries/{$gallery}/images", ['file' => $file()], ['Accept' => 'application/json']);
+
+    // Without the capability: 403.
+    [, $viewer] = galleryConsole($this->brand, ['platform.access-admin']);
+    $post($viewer, $this->operator->admin_host, $this->gallery->id)->assertForbidden();
+
+    // A gallery of another operator's brand: 404.
+    $foreignOperator = Operator::factory()->create();
+    $foreignBrand = Brand::factory()->create(['operator_id' => $foreignOperator->getKey(), 'slug' => 'gal-upload-foreign']);
+    $this->withBrand($foreignBrand);
+    $this->activateModule('gallery', $foreignBrand);
+    $foreign = Gallery::factory()->create();
+    $this->withBrand($this->brand);
+    $post($this->editor, $this->operator->admin_host, $foreign->id)->assertNotFound();
+
+    // An operator Y console user on operator X's gallery: 404.
+    [$operatorY, $userY] = galleryConsole($foreignBrand, null, 'admin.gallery-y.test');
+    $post($userY, $operatorY->admin_host, $this->gallery->id)->assertNotFound();
+
+    // Gallery off for the brand: 404.
+    Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('gallery'));
+    $post($this->editor, $this->operator->admin_host, $this->gallery->id)->assertNotFound();
+
+    expect(GalleryImage::withoutBrandScope()->count())->toBe(0);
 });

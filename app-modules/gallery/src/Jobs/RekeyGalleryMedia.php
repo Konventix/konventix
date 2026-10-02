@@ -22,7 +22,11 @@ final class RekeyGalleryMedia implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public readonly string $galleryId) {}
+    /**
+     * @param  int  $chunk  rows per page; paging is by id because each
+     *                      handled row leaves the epoch filter
+     */
+    public function __construct(public readonly string $galleryId, public readonly int $chunk = 500) {}
 
     public function handle(ProtectedMedia $media): void
     {
@@ -35,7 +39,7 @@ final class RekeyGalleryMedia implements ShouldQueue
         GalleryImage::withoutBrandScope()
             ->where('gallery_id', $gallery->id)
             ->where('storage_epoch', '<', $gallery->storage_epoch)
-            ->orderBy('id')
+            ->lazyById($this->chunk)
             ->each(function (GalleryImage $image) use ($gallery, $media): void {
                 $media->rekey($image->media_item_id);
                 $image->forceFill(['storage_epoch' => $gallery->storage_epoch])->save();

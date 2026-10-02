@@ -33,7 +33,7 @@ final class UploadGalleryImage
         $base = basename(str_replace('\\', '/', $name));
         $clean = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $base));
 
-        return $clean === '' ? null : mb_substr($clean, 0, 255);
+        return trim($clean, '.') === '' ? null : mb_substr($clean, 0, 255);
     }
 
     public function handle(Gallery $gallery, UploadedFile $file, ?string $uploadedByUserId): GalleryImage
