@@ -40,7 +40,7 @@ const runningEvents = computed(() => selection.value?.running ?? []);
 
 <template>
     <header
-        class="flex h-16 shrink-0 items-center gap-2 border-b border-sidebar-border/70 px-6 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-4"
+        class="flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b border-sidebar-border/70 px-6 py-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:min-h-12 md:px-4"
     >
         <div class="flex items-center gap-2">
             <SidebarTrigger class="-ml-1" />
@@ -48,22 +48,30 @@ const runningEvents = computed(() => selection.value?.running ?? []);
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </template>
         </div>
-        <div class="ml-auto flex flex-wrap items-center gap-2">
-            <Link
-                v-for="event in runningEvents"
-                :key="event.id"
-                :href="showEvent(event.id).url"
-                :data-test="`live-pill-${event.id}`"
-                class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
+        <!-- Below md the group dissolves so the pills and bell share the first
+             row and the selection bar takes its own row (order-last). -->
+        <div
+            class="contents md:ml-auto md:flex md:flex-wrap md:items-center md:gap-2"
+        >
+            <div
+                class="ml-auto flex min-w-0 flex-wrap items-center gap-2 md:ml-0"
             >
-                <span
-                    class="size-2 shrink-0 rounded-full bg-success"
-                    aria-hidden="true"
-                />
-                <span class="max-w-[12rem] truncate">{{
-                    trans('Live: :name', { name: event.name })
-                }}</span>
-            </Link>
+                <Link
+                    v-for="event in runningEvents"
+                    :key="event.id"
+                    :href="showEvent(event.id).url"
+                    :data-test="`live-pill-${event.id}`"
+                    class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
+                >
+                    <span
+                        class="size-2 shrink-0 rounded-full bg-success"
+                        aria-hidden="true"
+                    />
+                    <span class="max-w-[8rem] truncate sm:max-w-[12rem]">{{
+                        trans('Live: :name', { name: event.name })
+                    }}</span>
+                </Link>
+            </div>
             <AdminSelectionBar />
             <component
                 :is="NotificationBell"
