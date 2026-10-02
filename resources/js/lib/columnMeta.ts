@@ -1,6 +1,14 @@
 import type { ColumnDef, RowData } from '@tanstack/vue-table';
 
-export type ColumnKind = 'primary' | 'link' | 'text' | 'number' | 'date' | 'badge' | 'actions' | 'custom';
+export type ColumnKind =
+    | 'primary'
+    | 'link'
+    | 'text'
+    | 'number'
+    | 'date'
+    | 'badge'
+    | 'actions'
+    | 'custom';
 export type ColumnAlign = 'left' | 'right';
 export type ColumnPriority = 'high' | 'low';
 
@@ -22,7 +30,11 @@ export type ColumnBaseOptions = {
     sortKey?: string;
 };
 
-function metaOf(kind: ColumnKind, align: ColumnAlign, options: Partial<ColumnBaseOptions>) {
+function metaOf(
+    kind: ColumnKind,
+    align: ColumnAlign,
+    options: Partial<ColumnBaseOptions>,
+) {
     return {
         kind,
         align,
@@ -56,7 +68,10 @@ export function actionsBase<T>(): ColumnDef<T> {
     } as ColumnDef<T>;
 }
 
-export function customBase<T>(id: string, options: ColumnBaseOptions & { align?: ColumnAlign }): ColumnDef<T> {
+export function customBase<T>(
+    id: string,
+    options: ColumnBaseOptions & { align?: ColumnAlign },
+): ColumnDef<T> {
     return {
         id,
         header: options.label,

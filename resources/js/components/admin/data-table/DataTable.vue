@@ -1,5 +1,11 @@
 <script setup lang="ts" generic="TData">
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp } from '@lucide/vue';
+import {
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronsUpDown,
+    ChevronUp,
+} from '@lucide/vue';
 import { FlexRender, getCoreRowModel, useVueTable } from '@tanstack/vue-table';
 import type {
     Column,
@@ -19,7 +25,11 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { assertColumns } from '@/lib/columnMeta';
-import { sortingFromServer, sortingToServer, unsortableColumns } from '@/lib/sortableColumns';
+import {
+    sortingFromServer,
+    sortingToServer,
+    unsortableColumns,
+} from '@/lib/sortableColumns';
 import type { Href } from '@/lib/tableLink';
 
 /**
@@ -115,7 +125,9 @@ onMounted(() => {
         const bad = unsortableColumns(props.columns, props.allowedSorts);
 
         if (bad.length) {
-            console.warn(`DataTable: sortable columns the server does not allow: ${bad.join(', ')}`);
+            console.warn(
+                `DataTable: sortable columns the server does not allow: ${bad.join(', ')}`,
+            );
         }
     }
 });
@@ -147,12 +159,19 @@ function ariaSort(
     <div class="flex flex-col">
         <Table :sticky-first="columns[0]?.meta?.kind === 'primary'">
             <TableHeader>
-                <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id">
+                <tr
+                    v-for="headerGroup in table.getHeaderGroups()"
+                    :key="headerGroup.id"
+                >
                     <TableHead
                         v-for="header in headerGroup.headers"
                         :key="header.id"
                         :align="header.column.columnDef.meta?.align"
-                        :class="header.column.columnDef.meta?.priority === 'low' ? 'hidden md:table-cell' : ''"
+                        :class="
+                            header.column.columnDef.meta?.priority === 'low'
+                                ? 'hidden md:table-cell'
+                                : ''
+                        "
                         :aria-sort="ariaSort(header.column)"
                     >
                         <template v-if="!header.isPlaceholder">
@@ -167,12 +186,31 @@ function ariaSort(
                                 class="inline-flex cursor-pointer items-center gap-1 select-none hover:text-text"
                                 @click="header.column.toggleSorting()"
                             >
-                                <FlexRender :render="header.column.columnDef.header" :props="header.getContext()" />
-                                <ChevronUp v-if="header.column.getIsSorted() === 'asc'" class="size-3.5 text-text" />
-                                <ChevronDown v-else-if="header.column.getIsSorted() === 'desc'" class="size-3.5 text-text" />
-                                <ChevronsUpDown v-else class="size-3.5 opacity-40" aria-hidden="true" />
+                                <FlexRender
+                                    :render="header.column.columnDef.header"
+                                    :props="header.getContext()"
+                                />
+                                <ChevronUp
+                                    v-if="header.column.getIsSorted() === 'asc'"
+                                    class="size-3.5 text-text"
+                                />
+                                <ChevronDown
+                                    v-else-if="
+                                        header.column.getIsSorted() === 'desc'
+                                    "
+                                    class="size-3.5 text-text"
+                                />
+                                <ChevronsUpDown
+                                    v-else
+                                    class="size-3.5 opacity-40"
+                                    aria-hidden="true"
+                                />
                             </button>
-                            <FlexRender v-else :render="header.column.columnDef.header" :props="header.getContext()" />
+                            <FlexRender
+                                v-else
+                                :render="header.column.columnDef.header"
+                                :props="header.getContext()"
+                            />
                         </template>
                     </TableHead>
                 </tr>
@@ -183,22 +221,37 @@ function ariaSort(
                         v-for="row in table.getRowModel().rows"
                         :key="row.id"
                         :class="rowClickable ? 'cursor-pointer' : ''"
-                        @click="rowClickable ? emit('rowClick', row.original) : undefined"
+                        @click="
+                            rowClickable
+                                ? emit('rowClick', row.original)
+                                : undefined
+                        "
                     >
                         <TableCell
                             v-for="cell in row.getVisibleCells()"
                             :key="cell.id"
                             :align="cell.column.columnDef.meta?.align"
-                            :class="cell.column.columnDef.meta?.priority === 'low' ? 'hidden md:table-cell' : ''"
+                            :class="
+                                cell.column.columnDef.meta?.priority === 'low'
+                                    ? 'hidden md:table-cell'
+                                    : ''
+                            "
                         >
-                            <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
+                            <FlexRender
+                                :render="cell.column.columnDef.cell"
+                                :props="cell.getContext()"
+                            />
                         </TableCell>
                     </TableRow>
                 </template>
                 <TableEmpty
                     v-else
                     :colspan="columns.length"
-                    :message="empty?.message ?? emptyMessage ?? $t('No results found.')"
+                    :message="
+                        empty?.message ??
+                        emptyMessage ??
+                        $t('No results found.')
+                    "
                     :action="empty?.action"
                 />
             </TableBody>

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createConfirmQueue } from './confirmQueue';
 
-const options = { title: 'Delete SX31?', confirmLabel: 'Delete', destructive: true };
+const options = {
+    title: 'Delete SX31?',
+    confirmLabel: 'Delete',
+    destructive: true,
+};
 
 describe('createConfirmQueue', () => {
     it('resolves true on confirm and clears the dialog', async () => {

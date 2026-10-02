@@ -13,7 +13,9 @@ export function numberLocale(active: string | null | undefined): string {
     }
 
     try {
-        return Intl.NumberFormat.supportedLocalesOf(tag).length > 0 ? tag : FALLBACK;
+        return Intl.NumberFormat.supportedLocalesOf(tag).length > 0
+            ? tag
+            : FALLBACK;
     } catch {
         return FALLBACK;
     }

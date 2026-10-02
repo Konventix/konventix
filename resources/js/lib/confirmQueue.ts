@@ -23,7 +23,9 @@ type Focusable = { isConnected: boolean; focus: () => void };
  */
 export function createConfirmQueue(
     activeElement: () => Focusable | null = () =>
-        typeof document === 'undefined' ? null : (document.activeElement as Focusable | null),
+        typeof document === 'undefined'
+            ? null
+            : (document.activeElement as Focusable | null),
 ) {
     const current: Ref<ConfirmOptions | null> = ref(null);
     let resolver: ((answer: boolean) => void) | null = null;
@@ -45,7 +47,10 @@ export function createConfirmQueue(
         }
     }
 
-    function ask(options: ConfirmOptions, returnFocusTo?: Focusable | null): Promise<boolean> {
+    function ask(
+        options: ConfirmOptions,
+        returnFocusTo?: Focusable | null,
+    ): Promise<boolean> {
         if (resolver !== null) {
             settle(false);
         }

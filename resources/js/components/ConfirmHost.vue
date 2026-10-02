@@ -31,7 +31,9 @@ function restoreFocus(event: Event): void {
     <AlertDialog v-model:open="open">
         <AlertDialogContent @close-auto-focus="restoreFocus">
             <AlertDialogHeader>
-                <AlertDialogTitle>{{ confirmQueue.current.value?.title }}</AlertDialogTitle>
+                <AlertDialogTitle>{{
+                    confirmQueue.current.value?.title
+                }}</AlertDialogTitle>
                 <AlertDialogDescription v-if="confirmQueue.current.value?.body">
                     {{ confirmQueue.current.value?.body }}
                 </AlertDialogDescription>
@@ -39,7 +41,11 @@ function restoreFocus(event: Event): void {
             <AlertDialogFooter>
                 <AlertDialogCancel>{{ $t('Cancel') }}</AlertDialogCancel>
                 <Button
-                    :variant="confirmQueue.current.value?.destructive ? 'destructive' : 'default'"
+                    :variant="
+                        confirmQueue.current.value?.destructive
+                            ? 'destructive'
+                            : 'default'
+                    "
                     @click="confirmQueue.settle(true)"
                 >
                     {{ confirmQueue.current.value?.confirmLabel }}

@@ -255,6 +255,10 @@ describe('findLinkWrappingButton', () => {
     });
 
     it('accepts text links and anchors around icons', () => {
-        expect(findLinkWrappingButton(`<Link :href="x"><Pencil class="size-4" /></Link>`)).toEqual([]);
+        expect(
+            findLinkWrappingButton(
+                `<Link :href="x"><Pencil class="size-4" /></Link>`,
+            ),
+        ).toEqual([]);
     });
 });
