@@ -13,6 +13,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Models\Registration;
 use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
@@ -143,4 +144,39 @@ it('serves the original as an uncached attachment, named even without an origina
     $image->forceFill(['original_filename' => null])->save();
     $unnamed = $this->get("http://admin.gallery-preview.test/admin/galleries/images/{$image->id}/original")->assertOk();
     expect($unnamed->headers->get('Content-Disposition'))->toContain('attachment')->toContain("image-{$image->id}.jpg");
+});
+
+it('404s the console preview of a sibling brand\'s image for a user whose role is bound to one brand', function (): void {
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.gallery-sibling.test'])->save();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'gal-sib-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'gal-sib-b']);
+
+    $images = [];
+
+    foreach ([$a, $b] as $brand) {
+        $this->withBrand($brand);
+        $this->activateModule('gallery', $brand);
+        $images[$brand->slug] = galleryReadyImage(Gallery::factory()->create());
+    }
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($a->getKey());
+    $capabilities = ['platform.access-admin', 'gallery.manage-galleries'];
+
+    foreach ($capabilities as $name) {
+        Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Brand A editor', 'guard_name' => 'web', 'brand_id' => $a->getKey()]);
+    $role->givePermissionTo($capabilities);
+    $user = User::factory()->create();
+    $user->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+    $registrar->forgetCachedPermissions();
+
+    $this->actingAs($user)->withSession([ConsoleSelection::SESSION_BRAND => $a->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get("http://admin.gallery-sibling.test/admin/galleries/images/{$images['gal-sib-a']->id}/thumb")->assertOk();
+    $this->get("http://admin.gallery-sibling.test/admin/galleries/images/{$images['gal-sib-b']->id}/thumb")->assertNotFound();
 });
