@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\ConsoleSelectionData;
 use Konventix\Platform\Operators\ConsoleEventSources;
@@ -12,6 +13,8 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Operator console: which brand and event the operator is looking at
@@ -70,8 +73,38 @@ class ConsoleSelectionController
             }
         }
 
+        $previousBrand = $selection->brandId();
+
         $selection->select($data->brandId, $eventId);
 
-        return back();
+        return $this->followSelection($previousBrand, $data->brandId, $eventId);
+    }
+
+    /**
+     * D-SEL-04: on an event-addressed page the URL names the event, so a
+     * switch has to move the page with it — otherwise the bar says SX32
+     * while the page still shows SX31. Lists stay where they are.
+     */
+    private function followSelection(?string $previousBrand, ?string $brandId, ?string $eventId): RedirectResponse
+    {
+        try {
+            $route = app('router')->getRoutes()->match(Request::create(url()->previous()));
+        } catch (NotFoundHttpException|MethodNotAllowedHttpException) {
+            return back();
+        }
+
+        if (! in_array('event', $route->parameterNames(), true)) {
+            return back();
+        }
+
+        if ($eventId === null || $brandId !== $previousBrand) {
+            return to_route('admin.events.index');
+        }
+
+        $name = $route->getName();
+
+        return $route->parameterNames() === ['event'] && $name !== null
+            ? to_route($name, ['event' => $eventId])
+            : to_route('admin.events.show', ['event' => $eventId]);
     }
 }

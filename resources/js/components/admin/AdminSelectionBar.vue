@@ -46,6 +46,7 @@ function pickEvent(value: unknown): void {
         <label for="console-brand" class="sr-only">{{ $t('Brand') }}</label>
         <Select
             :model-value="selection.brandId ?? ALL"
+            :disabled="selection.applies === false"
             @update:model-value="pickBrand"
         >
             <SelectTrigger id="console-brand" class="w-44">
@@ -69,6 +70,7 @@ function pickEvent(value: unknown): void {
             <label for="console-event" class="sr-only">{{ $t('Event') }}</label>
             <Select
                 :model-value="selection.eventId ?? ALL"
+                :disabled="selection.applies === false"
                 @update:model-value="pickEvent"
             >
                 <SelectTrigger id="console-event" class="w-52">
@@ -86,5 +88,11 @@ function pickEvent(value: unknown): void {
                 </SelectContent>
             </Select>
         </template>
+
+        <span
+            v-if="selection.applies === false"
+            class="text-xs text-text-muted"
+            >{{ $t('Applies to all brands') }}</span
+        >
     </div>
 </template>

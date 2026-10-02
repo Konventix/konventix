@@ -24,6 +24,9 @@ export type ConsoleSelection = {
     eventsAvailable: boolean;
     // The console header's live pill (#342): every event in `running` state
     // across all of the operator's brands, not narrowed to `brandId`.
+    // false on operator-level pages (D-SEL-04): the selection does not apply
+    // there, so the bar greys out.
+    applies: boolean;
     running: { id: string; name: string; brandId: string; slug: string }[];
 };
 

@@ -10,6 +10,7 @@ use Illuminate\Support\ServiceProvider;
 use InterNACHI\Modular\Support\ModuleRegistry;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
+use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Permissions\DefaultRole;
 
 /**
@@ -174,6 +175,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
             EnsureOperatorHost::class,
             'auth',
             ResolveConsoleScope::class,
+            SyncSelectionFromEventRoute::class,
             'can:platform.access-admin',
         ], prefix: 'admin');
 

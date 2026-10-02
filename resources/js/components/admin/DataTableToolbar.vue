@@ -143,7 +143,7 @@ const ALL = '__all__';
             <span
                 v-for="chip in chips"
                 :key="chip.name"
-                class="inline-flex items-center gap-2 rounded-controls edge-controls border-border bg-surface-muted px-3 py-1 text-xs"
+                class="inline-flex items-center gap-2 rounded-controls-pill edge-controls border-border bg-surface-muted px-3 py-1 text-xs"
             >
                 {{
                     $t(
