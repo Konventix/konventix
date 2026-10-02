@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     formatDateTime,
@@ -24,8 +25,6 @@ import {
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
 import StagesPanel from '../../../components/admin/StagesPanel.vue';
-import ConfirmDialog from '../../../components/confirm/ConfirmDialog.vue';
-import { useConfirmation } from '../../../components/confirm/useConfirmation';
 import {
     checkInModeLabel,
     consoleStatusLabel,
@@ -127,12 +126,7 @@ const transitionError = ref<string | undefined>(undefined);
  * terminal (`CompetitionStatus::isTerminal()`) — ask first, and cancelling is
  * styled as the destructive act it is (final review, part 3, I2).
  */
-const {
-    pending: pendingQuestion,
-    open: asking,
-    ask,
-    confirm,
-} = useConfirmation();
+const ask = useConfirm();
 
 function terminalQuestions(): Record<
     string,
@@ -154,7 +148,10 @@ function terminalQuestions(): Record<
     };
 }
 
-function choose(option: { status: string; label: string }): void {
+async function choose(option: {
+    status: string;
+    label: string;
+}): Promise<void> {
     const question = terminalQuestions()[option.status];
 
     if (question === undefined) {
@@ -163,13 +160,19 @@ function choose(option: { status: string; label: string }): void {
         return;
     }
 
-    ask({
-        ...question,
-        confirmLabel: option.label,
-        cancelLabel: trans('Keep it'),
-        destructive: option.status === 'cancelled',
-        run: () => move(option.status),
-    });
+    if (
+        !(await ask({
+            title: question.title,
+            body: question.description,
+            confirmLabel: option.label,
+            cancelLabel: trans('Keep it'),
+            destructive: option.status === 'cancelled',
+        }))
+    ) {
+        return;
+    }
+
+    move(option.status);
 }
 
 function move(status: string): void {
@@ -272,11 +275,6 @@ function move(status: string): void {
                     </span>
                 </div>
                 <InputError :message="transitionError" role="alert" />
-                <ConfirmDialog
-                    v-model:open="asking"
-                    :confirmation="pendingQuestion"
-                    @confirm="confirm"
-                />
             </CardContent>
         </Card>
 

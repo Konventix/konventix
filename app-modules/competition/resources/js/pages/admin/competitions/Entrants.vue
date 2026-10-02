@@ -6,6 +6,7 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useConfirm } from '@/composables/useConfirm';
 import { inviteCode } from '@/routes/admin/competition-teams';
 import {
     checkIn as competitionCheckIn,
@@ -18,8 +19,6 @@ import {
     withdraw as withdrawEntrant,
 } from '@/routes/admin/entrants';
 import TeamRosterEditor from '../../../components/admin/TeamRosterEditor.vue';
-import ConfirmDialog from '../../../components/confirm/ConfirmDialog.vue';
-import { useConfirmation } from '../../../components/confirm/useConfirmation';
 import {
     entrantStateLabel,
     withdrawalReasonLabel,
@@ -143,67 +142,69 @@ function fill(entrant: EntrantRow): void {
  * disqualification while the competition runs forfeits the team's bracket
  * position, so each asks first (final review, part 3, I2).
  */
-const {
-    pending: pendingQuestion,
-    open: asking,
-    ask,
-    confirm,
-} = useConfirmation();
+const ask = useConfirm();
 
-function decline(entrant: EntrantRow): void {
-    ask({
-        title: trans('Decline :team?', { team: entrant.teamName }),
-        description: trans(
-            'The entry is withdrawn as an incomplete roster, its members are notified, and the slot is freed. It cannot be undone.',
-        ),
-        confirmLabel: trans('Decline entry'),
-        cancelLabel: trans('Keep it'),
-        run: () =>
-            router.post(
-                declineEntrant(entrant.id).url,
-                {},
-                { preserveScroll: true },
+async function decline(entrant: EntrantRow): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Decline :team?', { team: entrant.teamName }),
+            body: trans(
+                'The entry is withdrawn as an incomplete roster, its members are notified, and the slot is freed. It cannot be undone.',
             ),
-    });
+            confirmLabel: trans('Decline entry'),
+            cancelLabel: trans('Keep it'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(declineEntrant(entrant.id).url, {}, { preserveScroll: true });
 }
 
-function withdraw(entrant: EntrantRow): void {
-    ask({
-        title: trans('Withdraw :team?', { team: entrant.teamName }),
-        description: trans(
-            'The team leaves this competition and its slot is freed. It cannot be undone.',
-        ),
-        confirmLabel: trans('Withdraw entry'),
-        cancelLabel: trans('Keep it'),
-        run: () =>
-            router.post(
-                withdrawEntrant(entrant.id).url,
-                {},
-                { preserveScroll: true },
+async function withdraw(entrant: EntrantRow): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Withdraw :team?', { team: entrant.teamName }),
+            body: trans(
+                'The team leaves this competition and its slot is freed. It cannot be undone.',
             ),
-    });
+            confirmLabel: trans('Withdraw entry'),
+            cancelLabel: trans('Keep it'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(withdrawEntrant(entrant.id).url, {}, { preserveScroll: true });
 }
 
-function disqualify(entrant: EntrantRow): void {
-    ask({
-        title: trans('Disqualify :team?', { team: entrant.teamName }),
-        description:
-            props.competition.status === 'running'
-                ? trans(
-                      'The team is taken out of every match it has still to play, and the bracket goes on without it. It cannot be undone.',
-                  )
-                : trans(
-                      'The team is out of this competition for good. It cannot be undone.',
-                  ),
-        confirmLabel: trans('Disqualify'),
-        cancelLabel: trans('Keep it'),
-        run: () =>
-            router.post(
-                disqualifyEntrant(entrant.id).url,
-                {},
-                { preserveScroll: true },
-            ),
-    });
+async function disqualify(entrant: EntrantRow): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Disqualify :team?', { team: entrant.teamName }),
+            body:
+                props.competition.status === 'running'
+                    ? trans(
+                          'The team is taken out of every match it has still to play, and the bracket goes on without it. It cannot be undone.',
+                      )
+                    : trans(
+                          'The team is out of this competition for good. It cannot be undone.',
+                      ),
+            confirmLabel: trans('Disqualify'),
+            cancelLabel: trans('Keep it'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(
+        disqualifyEntrant(entrant.id).url,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 function regenerate(entrant: EntrantRow): void {
@@ -441,11 +442,5 @@ function regenerate(entrant: EntrantRow): void {
                 </li>
             </ul>
         </section>
-
-        <ConfirmDialog
-            v-model:open="asking"
-            :confirmation="pendingQuestion"
-            @confirm="confirm"
-        />
     </div>
 </template>

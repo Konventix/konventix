@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/composables/useConfirm';
 import { page as matchPage } from '@/routes/competition/match';
 import { join } from '@/routes/competition/my';
 import {
@@ -12,8 +13,6 @@ import {
     withdraw as withdrawEntry,
 } from '@/routes/competition/my/entries';
 import { inviteCode, leave as leaveTeam } from '@/routes/competition/my/teams';
-import ConfirmDialog from '../../../components/confirm/ConfirmDialog.vue';
-import { useConfirmation } from '../../../components/confirm/useConfirmation';
 import { formatEventDateTime } from '../../../components/public/eventTime';
 import { usePollWhile } from '../../../components/public/usePollWhile';
 
@@ -166,29 +165,29 @@ const refusals = ref<Record<string, string | undefined>>({});
  * team needs the captain to share the code again, and a withdrawn slot may
  * be gone for good once the field fills or signup closes.
  */
-const {
-    pending: pendingQuestion,
-    open: asking,
-    ask,
-    confirm,
-} = useConfirmation();
+const ask = useConfirm();
 
-function leave(team: Team): void {
-    ask({
-        title: trans('Leave :team?', { team: team.name }),
-        description: team.isCaptain
-            ? trans(
-                  'This also hands over the captain role. You can only get back on the team with the invite code from the new captain.',
-              )
-            : trans(
-                  'You can only get back on the team with the invite code from the captain.',
-              ),
-        confirmLabel: trans('Leave team'),
-        cancelLabel: trans('Cancel'),
-        run: () =>
-            router.delete(leaveTeam(team.id).url, {
-                preserveScroll: true,
-            }),
+async function leave(team: Team): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Leave :team?', { team: team.name }),
+            body: team.isCaptain
+                ? trans(
+                      'This also hands over the captain role. You can only get back on the team with the invite code from the new captain.',
+                  )
+                : trans(
+                      'You can only get back on the team with the invite code from the captain.',
+                  ),
+            confirmLabel: trans('Leave team'),
+            cancelLabel: trans('Cancel'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.delete(leaveTeam(team.id).url, {
+        preserveScroll: true,
     });
 }
 
@@ -196,31 +195,35 @@ function regenerate(team: Team): void {
     router.post(inviteCode(team.id).url, {}, { preserveScroll: true });
 }
 
-function withdraw(entry: Entry): void {
-    ask({
-        title: trans('Withdraw from :competition?', {
-            competition: entry.competitionName,
-        }),
-        description: trans(
-            'Your slot becomes free. If the field is full or signup has closed by then, you cannot get back in.',
-        ),
-        confirmLabel: trans('Withdraw entry'),
-        cancelLabel: trans('Cancel'),
-        run: () => {
-            refusals.value = { ...refusals.value, [entry.id]: undefined };
+async function withdraw(entry: Entry): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Withdraw from :competition?', {
+                competition: entry.competitionName,
+            }),
+            body: trans(
+                'Your slot becomes free. If the field is full or signup has closed by then, you cannot get back in.',
+            ),
+            confirmLabel: trans('Withdraw entry'),
+            cancelLabel: trans('Cancel'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
 
-            router.delete(withdrawEntry(entry.id).url, {
-                preserveScroll: true,
-                // The controller answers a refused withdrawal on `entrant`
-                // (the competition started meanwhile); it lands on the
-                // entry like a refused check-in (final review, part 3, I3).
-                onError: (errors) => {
-                    refusals.value = {
-                        ...refusals.value,
-                        [entry.id]: errors.entrant,
-                    };
-                },
-            });
+    refusals.value = { ...refusals.value, [entry.id]: undefined };
+
+    router.delete(withdrawEntry(entry.id).url, {
+        preserveScroll: true,
+        // The controller answers a refused withdrawal on `entrant`
+        // (the competition started meanwhile); it lands on the
+        // entry like a refused check-in (final review, part 3, I3).
+        onError: (errors) => {
+            refusals.value = {
+                ...refusals.value,
+                [entry.id]: errors.entrant,
+            };
         },
     });
 }
@@ -487,11 +490,5 @@ function canWithdraw(entry: Entry): boolean {
                 }}</Button>
             </div>
         </section>
-
-        <ConfirmDialog
-            v-model:open="asking"
-            :confirmation="pendingQuestion"
-            @confirm="confirm"
-        />
     </div>
 </template>
