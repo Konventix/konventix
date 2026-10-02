@@ -19,7 +19,12 @@ type BrandRow = {
     itemsInOwnBucket: number;
 };
 
-defineProps<{ brands: BrandRow[]; deploymentDisk: string }>();
+defineProps<{
+    brands: BrandRow[];
+    deploymentDisk: string;
+    /** The console selection: its row comes first and is marked (D-SEL-01). */
+    selectedBrandId: string | null;
+}>();
 </script>
 
 <template>
@@ -65,7 +70,16 @@ defineProps<{ brands: BrandRow[]; deploymentDisk: string }>();
                             class="cursor-pointer border-b border-border last:border-0 hover:bg-surface-muted"
                             @click="router.visit(editStorageSettings(brand.id))"
                         >
-                            <td class="p-3 font-medium">{{ brand.name }}</td>
+                            <td class="p-3 font-medium">
+                                {{ brand.name }}
+                                <Badge
+                                    v-if="brand.id === selectedBrandId"
+                                    variant="outline"
+                                    class="ml-2"
+                                >
+                                    {{ $t('Selected') }}
+                                </Badge>
+                            </td>
                             <td class="p-3">
                                 <template v-if="brand.bucket">
                                     {{ brand.bucket }}

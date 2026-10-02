@@ -20,7 +20,6 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
-use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
@@ -38,7 +37,7 @@ class MediaAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, MediaLibrary $library, ConsoleScope $scope): Response
+    public function index(Request $request, MediaLibrary $library): Response
     {
         Gate::authorize(Permission::ViewMedia->value);
 
@@ -53,7 +52,11 @@ class MediaAdminController
             $sort['direction'] = 'desc';
         }
 
+        // D-SEL-01: the brand filter defaults from the console selection.
+        $brand = $this->resolveBrandFilter($request);
+
         $items = MediaItem::withoutBrandScope()
+            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             // The count subquery hits brand-scoped MediaUsage — without the
             // explicit escape it reads 0 on the brand-less admin host.
             ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
@@ -67,8 +70,8 @@ class MediaAdminController
 
         return Inertia::render('admin/media/Index', [
             'media' => $items->through(fn (MediaItem $item): MediaItemData => MediaItemData::fromModel($item, $library)),
-            'brands' => $scope->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage),
+            'brands' => $this->brandOptions(),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }
 

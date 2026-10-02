@@ -8,10 +8,12 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -252,4 +254,28 @@ it('tells the console shell whether the picker may upload', function (): void {
     $this->actingAs($viewer)
         ->get('http://admin.media.test/admin/media')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('admin.canManageMedia', false));
+});
+
+it('defaults the media list to the console selection and lets it deviate (#379)', function (): void {
+    [$operator, $admin] = mediaOperator();
+    $sx31 = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'med-sx31']);
+    $other = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'med-oth']);
+    MediaItem::factory()->create(['brand_id' => $sx31->getKey(), 'original_filename' => 'sx31.png']);
+    MediaItem::factory()->create(['brand_id' => $other->getKey(), 'original_filename' => 'other.png']);
+    $url = 'http://admin.media.test/admin/media';
+    $files = fn ($rows) => collect($rows)->pluck('originalFilename')->sort()->values()->all();
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $sx31->getKey(), ConsoleSelection::SESSION_EVENT => null]);
+
+    $this->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $sx31->getKey())
+            ->where('media.data', fn ($rows) => $files($rows) === ['sx31.png']));
+    $this->get($url.'?brand=all')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', null)
+            ->where('media.data', fn ($rows) => $files($rows) === ['other.png', 'sx31.png']));
+    $this->get($url.'?brand='.$other->getKey())->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('media.data', fn ($rows) => $files($rows) === ['other.png']));
 });

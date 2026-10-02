@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Operators;
 
+use Illuminate\Support\Collection;
+use Konventix\Platform\Models\Brand;
+
 /**
  * The operator's current pick of brand and event in the console shell,
  * held in the session on the admin host (ADR-0029 — the console has no
@@ -34,6 +37,24 @@ final class ConsoleSelection
         $value = session()->get(self::SESSION_EVENT);
 
         return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * The brands of a one-record-per-brand settings page with the selected
+     * brand first (D-SEL-01): such a page shows every brand's record, so the
+     * selection preselects rather than filters. With no selection, or a
+     * selection that is not among them, the order stays as it is.
+     *
+     * @param  Collection<int, Brand>  $brands
+     * @return Collection<int, Brand>
+     */
+    public function selectedFirst(Collection $brands): Collection
+    {
+        $selected = $this->brandId();
+
+        return $selected === null
+            ? $brands->values()
+            : $brands->sortBy(fn (Brand $brand): int => (string) $brand->getKey() === $selected ? 0 : 1)->values();
     }
 
     public function select(?string $brandId, ?string $eventId): void
