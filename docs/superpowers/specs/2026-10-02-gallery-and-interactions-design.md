@@ -136,7 +136,7 @@ Pure logic in `app-modules/gallery/resources/js/lib/`: `gridRow.ts` (row of an i
 ## 8. ADRs
 
 - **ADR-0076 Interactions are a platform service:** D-INT-01…09, the subject type contract, why one moderation queue.
-- **ADR-0077 Galleries and protected media:** D-GAL-02, D-GAL-05, D-GAL-06, D-AUD-01; reverses D-CNT-07 for galleries (participant-gated content), as ROADMAP slice 26 requires.
+- **ADR-0077 Galleries and protected media:** D-GAL-02, D-GAL-04, D-GAL-05, D-GAL-06 (D-AUD-01 lives in ADR-0076); reverses D-CNT-07 for galleries (participant-gated content), as ROADMAP slice 26 requires.
 
 ## 9. Tests and acceptance
 

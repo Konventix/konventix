@@ -511,3 +511,23 @@ it('keeps Platform interactions and audience code free of every other module', f
 
     expect($violations)->toBe([], "Platform's interactions ask modules through SubjectType and EventAudience only (ADR-0076, D-INT-02):\n".implode("\n", $violations));
 });
+
+it('keeps the gallery module to Platform and other modules\' events', function (): void {
+    $violations = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        if ($file['module'] !== 'Gallery') {
+            continue;
+        }
+
+        foreach ($file['imports'] as $import) {
+            $segments = explode('\\', $import);
+
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
+                $violations[] = "{$file['path']} imports {$import}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([], "Gallery reaches other modules through Platform contracts and events only (ADR-0077):\n".implode("\n", $violations));
+});

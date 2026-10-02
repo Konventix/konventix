@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Platform\Audience;
 
 /**
- * "Event users" as one Platform contract (D-AUD-01, ADR-0077): true for a
- * valid registration or ticket or an accepted shift. With no contributor
+ * "Event users" as one Platform contract (D-AUD-01, ADR-0076): true for a
+ * valid registration, a ticket or admission, or an accepted or completed shift. With no contributor
  * bound the answer is false — fail closed, the `RegistrantAudience` rule.
  *
  * Bound `scoped()`: the memo is per request and must not outlive it on an

@@ -357,6 +357,14 @@ regression, but they are a door-behaviour change nonetheless. Run
 `event:replay-details` before an event's doors open, never during one, for
 any event old enough to be missing this row.
 
+### Backfilling the gallery's event names — the post-deploy step for 0.19.0
+
+0.19.0 adds `gallery_event_summaries`, the event names the gallery console's
+event select reads. After the deploy, `vendor/bin/sail artisan
+event:replay-details` (cluster: the `kubectl exec` form in this file) fills it
+for every existing event; without it the gallery console's event select is
+empty until an event is edited. Safe to re-run.
+
 ### Backfilling Competition's linked accounts — the post-deploy step for 0.9.0
 
 A discipline can require a linked Steam account of everyone who enters or

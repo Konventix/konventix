@@ -27,6 +27,19 @@ restricted gallery's files are never reachable by a public URL.
 - Comments and reactions (Platform's interactions service).
 - Events and event membership (Event, Platform's `EventAudience`).
 
+- **Gallery blocks and the event section** — "Galleries" and "Gallery slider"
+  blocks and the event page's gallery section, each asking `GalleryAccess`.
+- **The gallery image interactions subject** — registered with Platform's
+  interactions service (ADR-0076); the gallery's visibility decides who
+  reads and writes.
+
+## Contracts used
+
+Platform's `EventAudience` (D-AUD-01, ADR-0076), `ProtectedMedia` and
+`ImageRenderer` (ADR-0077), and the interactions `SubjectType` (ADR-0076).
+`tests/Unit/ArchitectureTest.php` holds the module to Platform and other
+modules' events.
+
 ## Public contract (events)
 
 None yet.
@@ -49,4 +62,6 @@ event read model keeps projecting.
 
 ## Open questions
 
-None.
+None. Follow-ups (not in 0.19.0): community uploads (#407), reply
+notifications (#413), tags and people tagging (#414), ZIP download (#415),
+video in galleries (#43).
