@@ -1,0 +1,123 @@
+import type { ColumnDef } from '@tanstack/vue-table';
+import { trans } from 'laravel-vue-i18n';
+import type { VNode } from 'vue';
+import { h } from 'vue';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
+import { RowActions } from '@/components/ui/row-actions';
+import { TableLink, TableNumber } from '@/components/ui/table';
+import { actionsBase, columnBase, customBase } from '@/lib/columnMeta';
+import type { ColumnBaseOptions } from '@/lib/columnMeta';
+import { formatDate, formatDateTime } from '@/lib/datetime';
+import type { RowAction } from '@/lib/rowActions';
+import type { Href } from '@/lib/tableLink';
+
+export { assertColumns, sortKeyOf } from '@/lib/columnMeta';
+
+type Key<T> = Extract<keyof T, string>;
+
+/** Pages say what a column is; the table decides how it looks (D-TBL-08). */
+export const col = {
+    primary<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { href: (row: T) => Href | null; sub?: (row: T) => string | null },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('primary', key, options),
+            cell: ({ row }) => {
+                const sub = options.sub?.(row.original) ?? null;
+
+                return h('div', { class: 'flex flex-col' }, [
+                    h(TableLink, { href: options.href(row.original), variant: 'primary' }, () => String(row.original[key] ?? '')),
+                    sub ? h('span', { class: 'text-xs text-text-muted' }, sub) : null,
+                ]);
+            },
+        };
+    },
+
+    link<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { href: (row: T) => Href | null; text?: (row: T) => string; external?: boolean },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('link', key, options),
+            cell: ({ row }) =>
+                h(TableLink, { href: options.href(row.original), external: options.external ?? false }, () =>
+                    options.text?.(row.original) ?? String(row.original[key] ?? ''),
+                ),
+        };
+    },
+
+    text<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { muted?: boolean; mono?: boolean; text?: (row: T) => string },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('text', key, options),
+            cell: ({ row }) =>
+                h(
+                    'span',
+                    { class: [options.muted ? 'text-text-muted' : 'text-text', options.mono ? 'font-mono text-xs' : ''] },
+                    options.text?.(row.original) ?? String(row.original[key] ?? '—'),
+                ),
+        };
+    },
+
+    number<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { format?: 'int' | 'money' | 'percent'; currency?: string },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('number', key, options, 'right'),
+            cell: ({ row }) => {
+                const raw = row.original[key] as unknown;
+
+                return h(TableNumber, {
+                    value: raw === null || raw === undefined ? null : Number(raw),
+                    format: options.format ?? 'int',
+                    currency: options.currency ?? 'EUR',
+                });
+            },
+        };
+    },
+
+    date<T>(key: Key<T>, options: ColumnBaseOptions & { style?: 'date' | 'datetime' }): ColumnDef<T> {
+        return {
+            ...columnBase<T>('date', key, options),
+            cell: ({ row }) => {
+                const raw = (row.original[key] as unknown as string | null | undefined) ?? null;
+                const text = raw === null ? '—' : options.style === 'date' ? formatDate(raw) : formatDateTime(raw);
+
+                return h('span', { class: 'whitespace-nowrap tabular-nums text-text-muted' }, text);
+            },
+        };
+    },
+
+    badge<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { variant: (row: T) => BadgeVariants['variant']; text: (row: T) => string },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('badge', key, options),
+            cell: ({ row }) => h(Badge, { variant: options.variant(row.original) }, () => options.text(row.original)),
+        };
+    },
+
+    actions<T>(actions: (row: T) => RowAction[]): ColumnDef<T> {
+        return {
+            ...actionsBase<T>(),
+            header: () => h('span', { class: 'sr-only' }, trans('Actions')),
+            cell: ({ row }) => h(RowActions, { actions: actions(row.original), label: trans('More actions') }),
+        } as ColumnDef<T>;
+    },
+
+    custom<T>(
+        id: string,
+        options: ColumnBaseOptions & { cell: (row: T) => VNode | string; align?: 'left' | 'right' },
+    ): ColumnDef<T> {
+        return {
+            ...customBase<T>(id, options),
+            cell: ({ row }) => options.cell(row.original),
+        };
+    },
+};
