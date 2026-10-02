@@ -7,11 +7,13 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\Admission;
 use Konventix\Event\Models\Event;
 use Konventix\Gallery\Blocks\GalleriesBlock;
+use Konventix\Gallery\Blocks\GallerySliderBlock;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -26,7 +28,12 @@ dataset('gallery viewers', [
     'member' => ['member', ['public' => true, 'members' => true, 'event' => false]],
     'registrant' => ['registrant', ['public' => true, 'members' => true, 'event' => true]],
     'ticket holder' => ['holder', ['public' => true, 'members' => true, 'event' => true]],
-    'crew' => ['crew', ['public' => true, 'members' => true, 'event' => true]],
+    'crew (accepted)' => ['crew-accepted', ['public' => true, 'members' => true, 'event' => true]],
+    'crew (completed)' => ['crew-completed', ['public' => true, 'members' => true, 'event' => true]],
+    // Not (or no longer) on the crew: an unanswered offer, a declined or a released shift is no membership.
+    'crew (offered)' => ['crew-offered', ['public' => true, 'members' => true, 'event' => false]],
+    'crew (declined)' => ['crew-declined', ['public' => true, 'members' => true, 'event' => false]],
+    'crew (released)' => ['crew-released', ['public' => true, 'members' => true, 'event' => false]],
     'other brand\'s user' => ['foreigner', ['public' => true, 'members' => true, 'event' => false]],
 ]);
 
@@ -42,9 +49,10 @@ it('lets exactly the right people see each gallery on every surface', function (
     match ($who) {
         'registrant' => Registration::factory()->forType($type)->forRegistrant((string) $viewer->getKey())->confirmed()->create(),
         'holder' => Admission::factory()->assigned((string) $viewer->getKey())->create(['event_id' => $event->getKey()]),
-        'crew' => Assignment::factory()->create([
+        'crew-accepted', 'crew-completed', 'crew-offered', 'crew-declined', 'crew-released' => Assignment::factory()->create([
             'shift_role_id' => ShiftRole::factory()->forShift(Shift::factory()->create(['event_id' => $event->getKey()]))->create()->id,
             'user_id' => (string) $viewer->getKey(),
+            'state' => AssignmentState::from(substr($who, 5)),
         ]),
         // Confirmed for another event: EventAudience answers per event, so the brand of that event does not matter.
         'foreigner' => Registration::factory()->forRegistrant((string) $viewer->getKey())->confirmed()->create(),
@@ -71,6 +79,10 @@ it('lets exactly the right people see each gallery on every surface', function (
 
         $block = (new GalleriesBlock)->resolve(['mode' => 'pick', 'galleryIds' => [$gallery->id], 'latest' => 3, 'eventId' => null]);
         expect(count($block['galleries']))->toBe($see ? 1 : 0, "block, {$who}, {$key}");
+
+        $slider = (new GallerySliderBlock)->resolve(['galleryId' => $gallery->id]);
+        expect($slider['found'])->toBe($see, "slider, {$who}, {$key}")
+            ->and(count($slider['slides']))->toBe($see ? 1 : 0, "slider slides, {$who}, {$key}");
 
         app()->forgetScopedInstances();
         $this->withBrand($brand);
