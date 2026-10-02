@@ -5,7 +5,7 @@ import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import type {
@@ -96,79 +96,38 @@ const pagination = computed(() => ({
 }));
 
 const columns: ColumnDef<SponsorRow>[] = [
-    {
-        id: 'logo',
-        header: trans('Logo'),
-        cell: ({ row }) =>
-            row.original.logoUrl
+    col.primary<SponsorRow>('name', {
+        label: trans('Name'),
+        href: (sponsor) => editSponsor(sponsor.id),
+        sortable: true,
+    }),
+    col.custom<SponsorRow>('logo', {
+        label: trans('Logo'),
+        cell: (sponsor) =>
+            sponsor.logoUrl
                 ? h('img', {
-                      src: row.original.logoUrl,
+                      src: sponsor.logoUrl,
                       alt: '',
                       class: 'h-8 w-auto max-w-24 object-contain',
                   })
                 : h('span', { class: 'text-text-muted' }, '—'),
-    },
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editSponsor(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.original.name,
-            ),
-    },
-    {
-        id: 'brand',
-        header: trans('Brand'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.brandName),
-    },
-    {
-        id: 'url',
-        header: trans('Link'),
-        cell: ({ row }) =>
-            h(
-                'a',
-                {
-                    href: row.original.url,
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                    class: 'break-all text-text-muted underline-offset-4 hover:underline',
-                },
-                [
-                    row.original.url,
-                    h(
-                        'span',
-                        { class: 'sr-only' },
-                        trans('(opens in a new tab)'),
-                    ),
-                ],
-            ),
-    },
-    {
-        id: 'status',
-        header: trans('Status'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: row.original.active
-                        ? 'rounded-full bg-success/15 px-2 py-0.5 text-xs text-success'
-                        : 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                },
-                row.original.active ? trans('Active') : trans('Inactive'),
-            ),
-    },
-    {
-        id: 'events',
-        header: trans('Events'),
-        cell: ({ row }) => String(row.original.eventCount),
-    },
+    }),
+    col.text<SponsorRow>('brandName', {
+        label: trans('Brand'),
+        muted: true,
+    }),
+    col.link<SponsorRow>('url', {
+        label: trans('Link'),
+        href: (sponsor) => sponsor.url,
+        external: true,
+    }),
+    col.badge<SponsorRow>('active', {
+        label: trans('Status'),
+        variant: (sponsor) => (sponsor.active ? 'default' : 'outline'),
+        text: (sponsor) =>
+            sponsor.active ? trans('Active') : trans('Inactive'),
+    }),
+    col.number<SponsorRow>('eventCount', { label: trans('Events') }),
 ];
 </script>
 
@@ -211,7 +170,11 @@ const columns: ColumnDef<SponsorRow>[] = [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('sponsors')"
-            :empty-message="$t('No sponsors yet — add the first one.')"
+            :empty="{
+                message: $t('No sponsors yet — add the first one.'),
+                action: { label: $t('New sponsor'), href: createUrl },
+            }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
