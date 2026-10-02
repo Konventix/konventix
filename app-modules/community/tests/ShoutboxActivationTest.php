@@ -65,21 +65,6 @@ function shoutboxActivationMetricsRendered(): string
     return (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
 }
 
-/**
- * A member the door let in to `$eventId`, arranged the way production
- * arranges it: Admission's `ParticipantAdmitted` (Platform's shared
- * `hubAdmitted()`), which Platform projects into the hub's access and —
- * only where `community` is on — Community into its badge.
- */
-function shoutboxActivationAdmitted(string $brandId, string $eventId): User
-{
-    $user = User::factory()->create();
-
-    event(hubAdmitted($brandId, $user->id, $eventId));
-
-    return $user;
-}
-
 it('has no routes and no card for a brand with community off, and the hub still renders', function (): void {
     $brand = $this->withBrand();
 

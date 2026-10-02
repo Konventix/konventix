@@ -22,6 +22,8 @@ use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Hub\ShoutboxCard;
+use Konventix\Community\Interactions\ProfileSubjectType;
+use Konventix\Community\Interactions\ShoutboxMessageSubjectType;
 use Konventix\Community\Listeners\BroadcastToRoom;
 use Konventix\Community\Listeners\CloseRoomOnEventClosed;
 use Konventix\Community\Listeners\Metrics\RecordShoutboxMetrics;
@@ -40,6 +42,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Registration\Events\RegistrationCancelled;
@@ -232,6 +235,18 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(ShoutboxMessagePosted::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessageRemoved::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessagePosted::class, RecordShoutboxMetrics::class);
+    }
+
+    /**
+     * The profile wall and the shoutbox line as interactions subjects
+     * (ADR-0076): comments on a wall, reports on a line, both under the
+     * visibility rules each always had.
+     */
+    protected function registerSubjectTypes(): void
+    {
+        $registry = $this->app->make(SubjectTypeRegistry::class);
+        $registry->register(new ProfileSubjectType);
+        $registry->register(new ShoutboxMessageSubjectType);
     }
 
     /**

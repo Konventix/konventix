@@ -5,9 +5,7 @@ declare(strict_types=1);
 use Inertia\Testing\AssertableInertia;
 use Konventix\Community\Models\CommunityComment;
 use Konventix\Community\Models\CommunityReaction;
-use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
-use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 
 /**
@@ -31,62 +29,6 @@ use Konventix\Identity\Models\User;
  * from `ProfilePageTest`'s `communityPage*`) since Pest helper functions are
  * process-global.
  */
-function communityWallProfileUpdatedFor(string $userId, string $username, string $visibility = 'internal'): UserProfileUpdated
-{
-    return new UserProfileUpdated(
-        userId: $userId,
-        email: $username.'@example.test',
-        displayName: 'Ada Lovelace',
-        username: $username,
-        tagline: null,
-        statusEmoji: null,
-        socialLinks: [],
-        visibility: $visibility,
-        listedInAttendees: false,
-        locale: 'en',
-        updatedAt: now()->toIso8601String(),
-    );
-}
-
-function communityWallMembershipFor(string $userId, string $brandId): BrandMembershipProfileUpdated
-{
-    return new BrandMembershipProfileUpdated(
-        userId: $userId,
-        brandId: $brandId,
-        avatarUrl: null,
-        bannerUrl: null,
-        firstSeenAt: now()->subDays(3)->toIso8601String(),
-        updatedAt: now()->toIso8601String(),
-    );
-}
-
-/**
- * Registers the account (real `User` row for actingAs()), projects a
- * `CommunityProfile` at the given visibility, and projects a
- * `CommunityMember` row on the given brand — a fully resolvable member, so
- * a comment they post has an `authorUsername` the page can render.
- */
-function communityWallMakeAccount(string $brandId, ?string $username = null, string $visibility = 'internal'): User
-{
-    $user = $username === null ? User::factory()->create() : User::factory()->create(['username' => $username]);
-    $username ??= $user->username;
-
-    event(new UserRegistered(
-        userId: $user->getKey(),
-        brandId: $brandId,
-        email: $user->email,
-        displayName: 'Ada Lovelace',
-        username: $username,
-        locale: 'en',
-        registeredAt: now()->toIso8601String(),
-    ));
-
-    event(communityWallProfileUpdatedFor($user->getKey(), $username, $visibility));
-    event(communityWallMembershipFor($user->getKey(), $brandId));
-
-    return $user;
-}
-
 /**
  * The wall's subject, at the given visibility.
  */
