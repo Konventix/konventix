@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Gallery\Http\Controllers\GalleryController;
 use Konventix\Gallery\Http\Controllers\GalleryMediaController;
 use Konventix\Gallery\Media\GalleryVariants;
 
@@ -23,3 +24,7 @@ Route::get('/gallery/media/{image}/{variant}', GalleryMediaController::class)
     ->whereUlid('image')
     ->whereIn('variant', [GalleryVariants::THUMB, GalleryVariants::LARGE])
     ->name('gallery.media');
+
+Route::get('/gallery', [GalleryController::class, 'index'])->name('gallery.index');
+Route::get('/gallery/{slug}/images', [GalleryController::class, 'images'])->where('slug', '(?!media$)[a-z0-9-]+')->name('gallery.images');
+Route::get('/gallery/{slug}/{image?}', [GalleryController::class, 'show'])->where('slug', '(?!media$)[a-z0-9-]+')->whereUlid('image')->name('gallery.show');

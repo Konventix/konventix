@@ -1857,6 +1857,13 @@ declare namespace Konventix {
     }
     namespace Gallery {
         namespace Data {
+            export type ExpandedImageData = {
+                readonly image: Konventix.Gallery.Data.GalleryImageData;
+                readonly total: number;
+                readonly previousId: string | null;
+                readonly nextId: string | null;
+                readonly interactions: Konventix.Platform.Data.Interactions.SubjectInteractionsData;
+            };
             export type GalleryEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -1871,6 +1878,27 @@ declare namespace Konventix {
                 readonly publishedAt: string | null;
                 readonly moving: boolean;
                 readonly images: Konventix.Gallery.Data.GalleryImageRowData[];
+            };
+            export type GalleryHeaderData = {
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly eventName: string | null;
+                readonly eventUrl: string | null;
+                readonly imageCount: number;
+            };
+            export type GalleryImageData = {
+                readonly id: string;
+                readonly thumbUrl: string;
+                readonly largeUrl: string;
+                readonly alt: string;
+                readonly caption: string | null;
+                readonly likeCount: number;
+                readonly position: number;
+            };
+            export type GalleryImagePageData = {
+                readonly images: Konventix.Gallery.Data.GalleryImageData[];
+                readonly nextCursor: string | null;
             };
             export type GalleryImageRowData = {
                 readonly id: string;
@@ -1900,6 +1928,20 @@ declare namespace Konventix {
                 readonly imageCount: number;
                 readonly openReports: number;
                 readonly moving: boolean;
+            };
+            export type GalleryTileData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly eventName: string | null;
+                readonly imageCount: number;
+                readonly coverUrl: string | null;
+                readonly coverAlt: string;
+            };
+            export type OpenGraphData = {
+                readonly title: string;
+                readonly description: string | null;
+                readonly image: string | null;
+                readonly url: string;
             };
         }
         namespace Enums {

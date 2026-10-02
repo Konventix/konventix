@@ -32,6 +32,7 @@
     "Gallery saved.": "Galerie gespeichert.",
     "Gallery unpublished.": "Veröffentlichung der Galerie zurückgenommen.",
     "HEIC photos cannot be processed yet. Export them as JPEG and upload again.": "HEIC-Fotos können wir noch nicht verarbeiten. Exportiere sie als JPEG und lade sie erneut hoch.",
+    "Image :n of :total": "Bild :n von :total",
     "Image :number": "Bild :number",
     "Image in :gallery": "Bild in :gallery",
     "Image moved to position :position of :total.": "Bild auf Position :position von :total verschoben.",
