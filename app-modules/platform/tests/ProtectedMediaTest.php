@@ -179,3 +179,17 @@ it('moves an item to new keys so the old ones stop answering', function (): void
         ->and(Storage::disk('media')->exists($before->variants['thumb']))->toBeFalse()
         ->and(Storage::disk('media')->exists($after->variants['thumb']))->toBeTrue();
 });
+
+it('hands out a public URL only for public media', function (): void {
+    $brand = $this->withBrand();
+    $public = platformStoreProtected((string) $brand->getKey(), MediaAccess::Public, platformJpegWithExif(600, 400));
+    $protected = platformStoreProtected((string) $brand->getKey(), MediaAccess::Protected, platformJpegWithExif(600, 400));
+    $media = app(ProtectedMedia::class);
+
+    expect($media->publicUrl($public, 'thumb'))->toBeNull()
+        ->and($media->publicUrl($protected, 'thumb'))->toBeNull();
+
+    $media->renderVariants($public, [new VariantSpec('thumb', VariantFit::Square, 360)]);
+
+    expect($media->publicUrl($public, 'thumb'))->toBeString()->toEndWith('.thumb.webp');
+});

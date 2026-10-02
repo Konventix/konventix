@@ -163,6 +163,12 @@ final class ProtectedMedia
 
         abort_unless($disk->exists($path), 404);
 
+        // A name without an extension gets the stored file's, so a
+        // fallback like `image-<id>` still downloads as a usable file.
+        if ($downloadName !== null && pathinfo($downloadName, PATHINFO_EXTENSION) === '') {
+            $downloadName .= '.'.pathinfo($item->path, PATHINFO_EXTENSION);
+        }
+
         return $disk->response($path, $downloadName ?? $item->original_filename, [
             'Content-Type' => $variant === null ? $item->mime_type : 'image/webp',
             'Cache-Control' => $cacheControl,

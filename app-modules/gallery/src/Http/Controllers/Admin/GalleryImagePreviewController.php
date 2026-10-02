@@ -35,7 +35,7 @@ final class GalleryImagePreviewController
         abort_if($model === null || ! $scope->allows($model->brand_id) || ! $gate->isActiveForBrand('gallery', $model->brand_id), 404);
 
         if ($variant === 'original') {
-            return $media->respond($model->media_item_id, null, 'private, no-store', $model->original_filename);
+            return $media->respond($model->media_item_id, null, 'private, no-store', $model->original_filename ?? 'image-'.$model->id);
         }
 
         return $media->respond($model->media_item_id, $variant, GalleryVariants::CACHE);
