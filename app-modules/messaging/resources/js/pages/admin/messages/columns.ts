@@ -18,8 +18,8 @@ export type MessageRow = Konventix.Messaging.Data.MessageLogRowData;
 const statusVariants: Record<string, BadgeVariants['variant']> = {
     sent: 'secondary',
     failed: 'destructive',
-    queued: 'outline',
-    held: 'outline',
+    queued: 'default',
+    held: 'default',
     suppressed: 'outline',
     skipped: 'outline',
 };

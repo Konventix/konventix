@@ -92,7 +92,7 @@ function checkpointActions(row: Row): RowAction[] {
         {
             label: trans('Rename'),
             icon: Pencil,
-            visible: true,
+            inline: true,
             onSelect: () => openRename(row),
         },
         // A checkpoint in use cannot be deleted (the server refuses it too).

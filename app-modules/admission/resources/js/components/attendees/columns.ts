@@ -3,6 +3,7 @@ import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
 import type { BadgeVariants } from '@/components/ui/badge';
+import { TableLink } from '@/components/ui/table';
 import { show as showRegistration } from '@/routes/admin/registrations';
 import { show as showTicket } from '@/routes/admin/tickets';
 import { edit as editUser } from '@/routes/admin/users';
@@ -101,14 +102,27 @@ export function attendeeColumns(handlers: {
             label: trans('Ticket'),
             href: (row) => showTicket(row.admissionId),
         }),
-        col.link<AttendeeListRow>('registrationShortId', {
+        col.custom<AttendeeListRow>('registrationShortId', {
             label: trans('Registration'),
             priority: 'low',
-            href: (row) =>
-                row.registrationId !== null
-                    ? showRegistration(row.registrationId)
-                    : null,
-            text: registrationText,
+            cell: (row) =>
+                h(
+                    TableLink,
+                    {
+                        href:
+                            row.registrationId !== null
+                                ? showRegistration(row.registrationId)
+                                : null,
+                        ...(row.registrationId !== null
+                            ? {
+                                  'aria-label': trans('Registration :id', {
+                                      id: row.registrationShortId ?? '',
+                                  }),
+                              }
+                            : {}),
+                    },
+                    () => registrationText(row),
+                ),
         }),
         col.badge<AttendeeListRow>('state', {
             label: trans('State'),
@@ -128,7 +142,7 @@ export function attendeeColumns(handlers: {
                 ? [
                       {
                           label: trans('Check in'),
-                          visible: true,
+                          inline: true,
                           onSelect: () => handlers.onCheckIn(row),
                       },
                   ]
@@ -137,12 +151,20 @@ export function attendeeColumns(handlers: {
                 ? [
                       {
                           label: trans('Check out'),
-                          visible: true,
+                          inline: true,
                           onSelect: () => handlers.onCheckOut(row),
                       },
                   ]
                 : []),
             { label: trans('Show ticket'), href: showTicket(row.admissionId) },
+            ...(row.buyerUserId !== null
+                ? [
+                      {
+                          label: trans('Open buyer'),
+                          href: editUser(row.buyerUserId),
+                      },
+                  ]
+                : []),
         ]),
     ];
 }

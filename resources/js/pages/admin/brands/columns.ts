@@ -38,7 +38,7 @@ export function brandColumns() {
             {
                 label: trans('Theme'),
                 href: editBrandTheme(row.id),
-                visible: true,
+                inline: true,
             },
         ]),
     ];

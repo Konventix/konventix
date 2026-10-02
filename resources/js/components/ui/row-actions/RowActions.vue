@@ -24,7 +24,7 @@ function runFromMenu(action: RowAction): void {
 
 <template>
   <div class="flex items-center justify-end gap-1">
-    <template v-for="action in split.visible" :key="action.label">
+    <template v-for="action in split.inline" :key="action.label">
       <Button v-if="'href' in action" as-child variant="ghost" size="sm">
         <Link :href="hrefUrl(action.href)"><component :is="action.icon" v-if="action.icon" class="size-4" />{{ action.label }}</Link>
       </Button>

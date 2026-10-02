@@ -100,7 +100,7 @@ export function registrationColumns(options: {
                       {
                           label: trans('Reduce'),
                           onSelect: () => options.onReduce(row),
-                          visible: true,
+                          inline: true,
                       },
                   ]
                 : [],

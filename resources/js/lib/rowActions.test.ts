@@ -8,13 +8,13 @@ const a = (label: string, extra: Partial<RowAction> = {}): RowAction =>
 describe('splitRowActions', () => {
     it('shows at most two promoted actions, the rest go to the menu', () => {
         const actions = [
-            a('A', { visible: true }),
-            a('B', { visible: true }),
-            a('C', { visible: true }),
+            a('A', { inline: true }),
+            a('B', { inline: true }),
+            a('C', { inline: true }),
             a('D'),
         ];
-        const { visible, menu } = splitRowActions(actions);
-        expect(visible.map((x) => x.label)).toEqual(['A', 'B']);
+        const { inline, menu } = splitRowActions(actions);
+        expect(inline.map((x) => x.label)).toEqual(['A', 'B']);
         expect(menu.map((x) => x.label)).toEqual(['C', 'D']);
     });
 
@@ -23,10 +23,10 @@ describe('splitRowActions', () => {
             label: 'Delete',
             onSelect: vi.fn(),
             destructive: true,
-            visible: true,
+            inline: true,
             confirm: { title: 't', confirmLabel: 'Delete' },
         } as unknown as RowAction;
-        expect(splitRowActions([del]).visible).toEqual([]);
+        expect(splitRowActions([del]).inline).toEqual([]);
         expect(splitRowActions([del]).menu).toEqual([del]);
     });
 

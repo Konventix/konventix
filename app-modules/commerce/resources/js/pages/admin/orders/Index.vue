@@ -167,22 +167,30 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     // would be empty, and the status column already names a reversed order.
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
     col.actions<OrderListRow>((row) => [
-        {
-            label: 'PDF',
-            icon: Download,
-            visible: row.invoice?.documentReady === true,
-            // A file download, not an Inertia visit.
-            onSelect: () => {
-                window.location.href = invoiceDocument(
-                    row.invoice?.id ?? '',
-                ).url;
-            },
-        },
-        {
-            label: trans('Book payment'),
-            visible: row.legacySource === null && canBookPayment(row.status),
-            onSelect: () => (bookingOrder.value = row),
-        },
+        ...(row.invoice?.documentReady === true
+            ? [
+                  {
+                      label: 'PDF',
+                      icon: Download,
+                      inline: true,
+                      // A file download, not an Inertia visit.
+                      onSelect: () => {
+                          window.location.href = invoiceDocument(
+                              row.invoice?.id ?? '',
+                          ).url;
+                      },
+                  },
+              ]
+            : []),
+        ...(row.legacySource === null && canBookPayment(row.status)
+            ? [
+                  {
+                      label: trans('Book payment'),
+                      inline: true,
+                      onSelect: () => (bookingOrder.value = row),
+                  },
+              ]
+            : []),
     ]),
 ]);
 </script>

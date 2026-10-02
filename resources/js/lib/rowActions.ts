@@ -7,21 +7,24 @@ export type RowAction =
           label: string;
           href: Href;
           icon?: Component;
-          visible?: boolean;
+          /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
+          inline?: boolean;
           destructive?: false;
       }
     | {
           label: string;
           onSelect: () => void;
           icon?: Component;
-          visible?: boolean;
+          /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
+          inline?: boolean;
           destructive?: false;
       }
     | {
           label: string;
           onSelect: () => void;
           icon?: Component;
-          visible?: boolean;
+          /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
+          inline?: boolean;
           destructive: true;
           confirm: { title: string; body?: string; confirmLabel: string };
       };
@@ -30,18 +33,18 @@ const MAX_VISIBLE = 2;
 
 /** D-TBL-04: ≤2 promoted non-destructive actions; destructive always in the menu, last. */
 export function splitRowActions(actions: RowAction[]): {
-    visible: RowAction[];
+    inline: RowAction[];
     menu: RowAction[];
 } {
-    const visible = actions
+    const inline = actions
         .filter(
-            (action) => action.destructive !== true && action.visible === true,
+            (action) => action.destructive !== true && action.inline === true,
         )
         .slice(0, MAX_VISIBLE);
-    const rest = actions.filter((action) => !visible.includes(action));
+    const rest = actions.filter((action) => !inline.includes(action));
 
     return {
-        visible,
+        inline,
         menu: [
             ...rest.filter((action) => action.destructive !== true),
             ...rest.filter((action) => action.destructive === true),
