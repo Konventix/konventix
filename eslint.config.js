@@ -167,7 +167,7 @@ export default defineConfigWithVueTs(
           their own block below (plan slice 5b).
         */
         files: [
-            'resources/js/components/ui/{alert,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/**',
+            'resources/js/components/ui/{alert,alert-dialog,badge,button,card,checkbox,combobox,dialog,dropdown-menu,input,navigation-menu,select,sheet,sonner,textarea,tooltip}/**',
         ],
         plugins: {
             konventix: konventixPlugin,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppFooter from '@/components/AppFooter.vue';
 import AppTopbar from '@/components/AppTopbar.vue';
+import ConfirmHost from '@/components/ConfirmHost.vue';
 import EmailVerificationBanner from '@/components/EmailVerificationBanner.vue';
 import EnvironmentRibbon from '@/components/EnvironmentRibbon.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
@@ -44,6 +45,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         <AppFooter />
         <!-- Clears the feedback button while it is mounted (#319). -->
         <Toaster v-bind="toasterOffsets(supportLauncher !== null)" />
+        <ConfirmHost />
         <component :is="supportLauncher" v-if="supportLauncher" />
     </div>
 </template>

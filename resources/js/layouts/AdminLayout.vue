@@ -11,6 +11,7 @@ import { usePage } from '@inertiajs/vue3';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
 import AppContent from '@/components/AppContent.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import ConfirmHost from '@/components/ConfirmHost.vue';
 import EnvironmentRibbon from '@/components/EnvironmentRibbon.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -60,6 +61,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         </AppContent>
         <!-- Clears the feedback button while it is mounted (#319). -->
         <Toaster v-bind="toasterOffsets(supportLauncher !== null)" />
+        <ConfirmHost />
         <component
             :is="cookieSettingsDialog"
             v-if="cookieSettingsDialog"
