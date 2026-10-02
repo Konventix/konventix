@@ -76,6 +76,27 @@ class MediaLibrary
     }
 
     /**
+     * `urlFor()` for many items in one query. Ids that are unknown, protected
+     * (or, with `$only`, of another access) or lack the variant map to null.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string|null>
+     */
+    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null): array
+    {
+        $items = MediaItem::withoutBrandScope()->whereKey($mediaIds)->get()->keyBy('id');
+        $urls = [];
+
+        foreach ($mediaIds as $id) {
+            $item = $items->get($id);
+            $path = $item === null || $item->access === MediaAccess::Protected || ($only !== null && $item->access !== $only) ? null : $this->pathFor($item, $variant);
+            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant);
+        }
+
+        return $urls;
+    }
+
+    /**
      * Whether a media item belongs to the given brand — the ownership check
      * a module other than Platform needs before it lets a form reference a
      * media ULID (ADR-0035). A direct `MediaItem` query from outside this

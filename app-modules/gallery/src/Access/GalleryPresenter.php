@@ -7,6 +7,7 @@ namespace Konventix\Gallery\Access;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Konventix\Gallery\Data\ExpandedImageData;
 use Konventix\Gallery\Data\GalleryImageData;
 use Konventix\Gallery\Data\GalleryImagePageData;
@@ -19,6 +20,7 @@ use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Interactions\Subjects;
+use UnexpectedValueException;
 
 /**
  * Turns a visible gallery into page data (spec §6). The grid is ordered by
@@ -46,6 +48,7 @@ final class GalleryPresenter
         $events = EventSummary::query()->whereIn('event_id', $galleries->pluck('event_id')->filter()->all())->get()->keyBy('event_id');
         $covers = GalleryImage::query()
             ->whereIn('id', $galleries->pluck('cover_image_id')->filter()->all())
+            ->whereIn('gallery_id', $ids)
             ->where('processing_state', ImageProcessingState::Ready)
             ->get()
             ->keyBy('gallery_id');
@@ -57,15 +60,26 @@ final class GalleryPresenter
             ->get()
             ->keyBy('gallery_id');
 
-        return array_values($galleries->values()->map(function (Gallery $gallery) use ($events, $covers, $firsts): GalleryTileData {
-            $cover = $covers->get($gallery->id) ?? $firsts->get($gallery->id);
+        $coverOf = fn (Gallery $gallery): ?GalleryImage => $covers->get($gallery->id) ?? $firsts->get($gallery->id);
+        $pairs = [];
+
+        foreach ($galleries as $gallery) {
+            if (($cover = $coverOf($gallery)) !== null) {
+                $pairs[] = [$gallery, $cover];
+            }
+        }
+
+        $thumbs = GalleryImageUrls::forPairs($pairs, 'thumb');
+
+        return array_values($galleries->values()->map(function (Gallery $gallery) use ($events, $coverOf, $thumbs): GalleryTileData {
+            $cover = $coverOf($gallery);
 
             return new GalleryTileData(
                 slug: $gallery->slug,
                 name: $gallery->name,
                 eventName: $gallery->event_id === null ? null : $events->get($gallery->event_id)?->name,
                 imageCount: (int) $gallery->getAttribute('ready_count'),
-                coverUrl: $cover === null ? null : GalleryImageUrls::for($gallery, $cover, 'thumb'),
+                coverUrl: $cover === null ? null : $thumbs[$cover->id],
                 coverAlt: $cover === null ? $gallery->name : ($cover->alt_text ?? $cover->caption ?? $gallery->name),
             );
         })->all());
@@ -73,11 +87,11 @@ final class GalleryPresenter
 
     public function page(Gallery $gallery, ?string $cursor, int $size = self::PAGE): GalleryImagePageData
     {
-        $decoded = $cursor === null ? null : Cursor::fromEncoded($cursor);
+        $decoded = $this->validCursor($cursor);
         $query = $gallery->readyImages();
 
         if ($decoded !== null) {
-            $query->whereRaw('(sort_key, id) > (?, ?)', [$decoded->parameter('sort_key'), $decoded->parameter('id')]);
+            $query->whereRaw('(sort_key, id) > (?, ?)', [$decoded['sort_key'], $decoded['id']]);
         }
 
         $images = $query->limit($size + 1)->get();
@@ -89,6 +103,32 @@ final class GalleryPresenter
             images: $this->present($gallery, $images, $offset),
             nextCursor: $more ? (new Cursor(['sort_key' => $images->last()->sort_key, 'id' => $images->last()->id]))->encode() : null,
         );
+    }
+
+    /**
+     * @return array{sort_key: string, id: string}|null null for anything a
+     *                                                  cursor of ours could not have been
+     */
+    private function validCursor(?string $cursor): ?array
+    {
+        $decoded = $cursor === null ? null : Cursor::fromEncoded($cursor);
+
+        if ($decoded === null) {
+            return null;
+        }
+
+        try {
+            $sortKey = $decoded->parameter('sort_key');
+            $id = $decoded->parameter('id');
+        } catch (UnexpectedValueException) {
+            return null;
+        }
+
+        if (! is_string($sortKey) || ! is_string($id) || strlen($sortKey) > 48 || str_contains($sortKey, "\0") || ! Str::isUlid($id)) {
+            return null;
+        }
+
+        return ['sort_key' => $sortKey, 'id' => $id];
     }
 
     public function firstPageIncluding(Gallery $gallery, ?GalleryImage $image): GalleryImagePageData
@@ -137,7 +177,7 @@ final class GalleryPresenter
             return null;
         }
 
-        $cover = $image ?? $gallery->coverImage ?? $gallery->readyImages()->first();
+        $cover = $image ?? $gallery->readyImages()->whereKey($gallery->cover_image_id)->first() ?? $gallery->readyImages()->first();
 
         return new OpenGraphData(
             title: $image?->caption !== null ? "{$gallery->name}: {$image->caption}" : $gallery->name,
@@ -155,11 +195,13 @@ final class GalleryPresenter
     {
         $counts = $this->reader->counts('gallery', 'image', array_values(array_map(static fn (GalleryImage $image): string => $image->id, $images->all())));
         $total = $gallery->readyImages()->count();
+        $thumbs = GalleryImageUrls::forMany($gallery, $images, 'thumb');
+        $larges = GalleryImageUrls::forMany($gallery, $images, 'large');
 
         return array_values($images->values()->map(fn (GalleryImage $image, int $index): GalleryImageData => new GalleryImageData(
             id: $image->id,
-            thumbUrl: GalleryImageUrls::for($gallery, $image, 'thumb'),
-            largeUrl: GalleryImageUrls::for($gallery, $image, 'large'),
+            thumbUrl: $thumbs[$image->id],
+            largeUrl: $larges[$image->id],
             alt: $image->alt_text ?? $image->caption ?? __('Image :n of :total', ['n' => $offset + $index + 1, 'total' => $total]),
             caption: $image->caption,
             likeCount: $counts[$image->id]['reactions'] ?? 0,

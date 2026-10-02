@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Models\Gallery;
@@ -105,4 +106,64 @@ it('sets Open Graph tags for public galleries only', function (): void {
         ->where('openGraph.title', 'Open')
         ->where('openGraph.image', fn (string $url) => str_contains($url, '/storage/') && ! str_contains($url, '/gallery/media/')));
     $this->actingAs(User::factory()->create())->get("/gallery/closed/{$hidden->id}")->assertInertia(fn ($page) => $page->where('openGraph', null));
+});
+
+it('treats a forged cursor as the first page', function (string $payload): void {
+    $gallery = Gallery::factory()->published()->create(['slug' => 'big']);
+    GalleryImage::factory()->count(3)->ready()->create(['gallery_id' => $gallery->id]);
+    $cursor = rtrim(strtr(base64_encode($payload), '+/', '-_'), '=');
+
+    $this->getJson("/gallery/big/images?cursor={$cursor}")->assertOk()->assertJsonCount(3, 'images')->assertJsonPath('images.0.position', 1);
+})->with([
+    'missing keys' => '{"_pointsToNextItems":true}',
+    'array values' => '{"_pointsToNextItems":true,"sort_key":[1],"id":["x"]}',
+    'NUL string' => '{"_pointsToNextItems":true,"sort_key":"a\u0000b","id":"01K00000000000000000000000"}',
+    'not a ulid' => '{"_pointsToNextItems":true,"sort_key":"n1","id":"nope"}',
+    'overlong key' => '{"_pointsToNextItems":true,"sort_key":"'.str_repeat('a', 60).'","id":"01K00000000000000000000000"}',
+]);
+
+it('issues a bounded number of queries however many images the page shows', function (): void {
+    $queries = function (string $path): int {
+        $count = 0;
+        DB::listen(function () use (&$count): void {
+            $count++;
+        });
+        $this->get($path)->assertOk();
+
+        return $count;
+    };
+
+    $small = Gallery::factory()->published()->create(['slug' => 'small']);
+    GalleryImage::factory()->count(3)->ready()->create(['gallery_id' => $small->id]);
+    $big = Gallery::factory()->published()->create(['slug' => 'large']);
+    GalleryImage::factory()->count(60)->ready()->create(['gallery_id' => $big->id]);
+    $queries('/gallery/small'); // warm caches
+
+    expect($queries('/gallery/large'))->toBeLessThanOrEqual($queries('/gallery/small') + 2);
+
+    collect(range(1, 12))->each(fn (int $n) => galleryReadyImage(Gallery::factory()->published()->create(['slug' => "g{$n}"])));
+    $withTwelve = $queries('/gallery');
+    collect(range(13, 24))->each(fn (int $n) => galleryReadyImage(Gallery::factory()->published()->create(['slug' => "g{$n}"])));
+
+    expect($queries('/gallery'))->toBeLessThanOrEqual($withTwelve + 2);
+});
+
+it('caps the grown first page at 600 and still opens a deeper image', function (): void {
+    $gallery = Gallery::factory()->published()->create(['slug' => 'huge']);
+    $images = GalleryImage::factory()->count(610)->ready()->create(['gallery_id' => $gallery->id]);
+    $deep = $images->sortBy(fn (GalleryImage $image) => [$image->sort_key, $image->id])->values()[604];
+
+    $this->get("/gallery/huge/{$deep->id}")->assertInertia(fn ($page) => $page
+        ->has('images.images', 600)
+        ->whereNot('images.nextCursor', null)
+        ->where('expanded.image.position', 605));
+});
+
+it('answers 404 on the JSON page of a restricted gallery to an outsider', function (): void {
+    Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['slug' => 'closed']);
+    Gallery::factory()->create(['slug' => 'draft']);
+
+    $this->getJson('/gallery/closed/images')->assertNotFound();
+    $this->getJson('/gallery/draft/images')->assertNotFound();
+    $this->actingAs(User::factory()->create())->getJson('/gallery/closed/images')->assertOk();
 });

@@ -152,6 +152,17 @@ final class ProtectedMedia
         return $access === MediaAccess::Public ? app(MediaLibrary::class)->urlFor($mediaId, $variant) : null;
     }
 
+    /**
+     * `publicUrl()` for many items in one query.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string|null>
+     */
+    public function publicUrls(array $mediaIds, string $variant): array
+    {
+        return app(MediaLibrary::class)->urlsFor($mediaIds, $variant, MediaAccess::Public);
+    }
+
     public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
