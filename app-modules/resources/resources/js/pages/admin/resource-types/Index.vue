@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
@@ -117,69 +117,44 @@ const pagination = computed(() => ({
 }));
 
 const columns: ColumnDef<TypeRow>[] = [
-    {
-        accessorKey: 'name',
-        header: trans('Name'),
-        enableSorting: true,
-        cell: ({ row }) =>
-            h(
-                Link,
-                {
-                    href: editType(row.original.id).url,
-                    class: 'font-medium hover:text-accent',
-                },
-                () => row.original.name,
-            ),
-    },
-    {
-        id: 'event',
-        header: trans('Event'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.eventName),
-    },
-    {
-        id: 'token',
-        header: trans('Token'),
-        cell: ({ row }) =>
+    col.primary<TypeRow>('name', {
+        label: trans('Name'),
+        href: (type) => editType(type.id),
+        sortable: true,
+    }),
+    col.text<TypeRow>('eventName', {
+        label: trans('Event'),
+        muted: true,
+    }),
+    col.custom<TypeRow>('token', {
+        label: trans('Token'),
+        cell: (type) =>
             h('span', { class: 'inline-flex items-center gap-2' }, [
                 h('span', {
                     class: 'size-3 rounded-full border border-border',
-                    style: { backgroundColor: `var(--${row.original.token})` },
+                    style: { backgroundColor: `var(--${type.token})` },
                     'aria-hidden': 'true',
                 }),
-                h('span', { class: 'text-text-muted' }, row.original.token),
+                h('span', { class: 'text-text-muted' }, type.token),
             ]),
-    },
-    {
-        id: 'symbol',
-        header: trans('Symbol'),
-        cell: ({ row }) =>
-            h('span', { class: 'text-text-muted' }, row.original.symbol ?? '—'),
-    },
-    {
-        accessorKey: 'sort_order',
-        header: trans('Sort order'),
-        enableSorting: true,
-        cell: ({ row }) => String(row.original.sortOrder),
-    },
-    {
-        id: 'mode',
-        header: trans('Mode'),
-        cell: ({ row }) =>
-            h(
-                'span',
-                {
-                    class: 'rounded-full bg-subtle px-2 py-0.5 text-xs text-text-muted',
-                },
-                capacityModeLabel(row.original.mode),
-            ),
-    },
-    {
-        id: 'places',
-        // Bookable, not raw — see the module docblock above.
-        header: trans('Bookable places'),
-        cell: ({ row }) => String(row.original.places),
-    },
+    }),
+    col.text<TypeRow>('symbol', {
+        label: trans('Symbol'),
+        muted: true,
+        text: (type) => type.symbol ?? '—',
+    }),
+    col.number<TypeRow>('sortOrder', {
+        label: trans('Sort order'),
+        sortable: true,
+        sortKey: 'sort_order',
+    }),
+    col.badge<TypeRow>('mode', {
+        label: trans('Mode'),
+        variant: () => 'outline',
+        text: (type) => capacityModeLabel(type.mode),
+    }),
+    // Bookable, not raw — see the module docblock above.
+    col.number<TypeRow>('places', { label: trans('Bookable places') }),
 ];
 </script>
 
@@ -223,9 +198,12 @@ const columns: ColumnDef<TypeRow>[] = [
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('categories')"
-            :empty-message="
-                $t('No categories yet — create one per kind of place.')
-            "
+            :empty="{
+                message: $t(
+                    'No categories yet — create one per kind of place.',
+                ),
+            }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
