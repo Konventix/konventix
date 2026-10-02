@@ -3,9 +3,9 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import type {
@@ -15,8 +15,16 @@ import type {
 import { useDataTable } from '@/composables/useDataTable';
 import { show as showEvent } from '@/routes/admin/events';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
-import { attendeeColumns } from '../../../components/attendees/columns';
-import type { AttendeeRow } from '../../../components/attendees/columns';
+import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
+import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
+import {
+    attendeeColumns,
+    attendeeListRows,
+} from '../../../components/attendees/columns';
+import type {
+    AttendeeListRow,
+    AttendeeRow,
+} from '../../../components/attendees/columns';
 
 /**
  * The attendee list of one event (attendee-list design §4.1, §4.2, #329):
@@ -81,7 +89,17 @@ const emptyMessage = computed(() =>
         : trans('No tickets for this event yet.'),
 );
 
-const columns = attendeeColumns();
+// The two console writes open one dialog each, owned by the page: the row
+// menu (`col.actions`) only says which ticket.
+const checkingIn = ref<AttendeeListRow | null>(null);
+const checkingOut = ref<AttendeeListRow | null>(null);
+
+const columns = attendeeColumns({
+    onCheckIn: (row) => (checkingIn.value = row),
+    onCheckOut: (row) => (checkingOut.value = row),
+});
+
+const rows = computed(() => attendeeListRows(props.attendees.data));
 
 const sorting = computed<SortingState>(() =>
     filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [],
@@ -153,14 +171,28 @@ const pagination = computed(() => ({
         <DataTable
             data-test="attendees-table"
             :columns="columns"
-            :data="props.attendees.data"
-            :get-row-id="(row: AttendeeRow) => row.admissionId"
+            :data="rows"
+            :get-row-id="(row: AttendeeListRow) => row.admissionId"
             :sorting="sorting"
             :pagination="pagination"
             :items-label="$t('tickets')"
-            :empty-message="emptyMessage"
+            :empty="{ message: emptyMessage }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
+        />
+
+        <CheckInDialog
+            v-if="checkingIn !== null"
+            :open="true"
+            :ticket="checkingIn"
+            @update:open="checkingIn = null"
+        />
+        <CheckOutDialog
+            v-if="checkingOut !== null"
+            :open="true"
+            :ticket="checkingOut"
+            @update:open="checkingOut = null"
         />
     </div>
 </template>

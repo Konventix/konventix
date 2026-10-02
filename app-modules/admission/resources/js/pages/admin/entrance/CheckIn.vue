@@ -11,7 +11,7 @@ import {
     watch,
 } from 'vue';
 import EntranceCheckInController from '@/actions/Konventix/Admission/Http/Controllers/Admin/EntranceCheckInController';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,8 +29,14 @@ import type { Scanner } from '@/entrance/lib/camera';
 import type * as CameraNs from '@/entrance/lib/camera';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
-import { attendeeColumns } from '../../../components/attendees/columns';
-import type { AttendeeRow } from '../../../components/attendees/columns';
+import {
+    attendeeColumns,
+    attendeeListRows,
+} from '../../../components/attendees/columns';
+import type {
+    AttendeeListRow,
+    AttendeeRow,
+} from '../../../components/attendees/columns';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import { resolveScan } from '../../../components/entrance/resolveScan';
 
@@ -80,7 +86,17 @@ const pageUrl = (): string =>
 const { filters, setSearch, setPage } = useDataTable(pageUrl, {
     ...props.filters,
 });
-const columns = attendeeColumns();
+
+// The row menu's own check-in / check-out, next to the dialogs a scan opens.
+const menuCheckIn = ref<AttendeeListRow | null>(null);
+const menuCheckOut = ref<AttendeeListRow | null>(null);
+
+const columns = attendeeColumns({
+    sortable: false,
+    onCheckIn: (row) => (menuCheckIn.value = row),
+    onCheckOut: (row) => (menuCheckOut.value = row),
+});
+const rows = computed(() => attendeeListRows(props.attendees.data));
 
 const scanValue = ref('');
 const notice = ref<string | null>(null);
@@ -393,11 +409,11 @@ const pagination = computed(() => ({
             <DataTable
                 data-test="check-in-table"
                 :columns="columns"
-                :data="props.attendees.data"
-                :get-row-id="(row: AttendeeRow) => row.admissionId"
+                :data="rows"
+                :get-row-id="(row: AttendeeListRow) => row.admissionId"
                 :pagination="pagination"
                 :items-label="$t('tickets')"
-                :empty-message="emptyMessage"
+                :empty="{ message: emptyMessage }"
                 @update:page="setPage"
             />
         </div>
@@ -411,6 +427,19 @@ const pagination = computed(() => ({
             v-if="openRow !== null"
             v-model:open="checkOutOpen"
             :ticket="openRow"
+        />
+
+        <CheckInDialog
+            v-if="menuCheckIn !== null"
+            :open="true"
+            :ticket="menuCheckIn"
+            @update:open="menuCheckIn = null"
+        />
+        <CheckOutDialog
+            v-if="menuCheckOut !== null"
+            :open="true"
+            :ticket="menuCheckOut"
+            @update:open="menuCheckOut = null"
         />
 
         <Dialog v-model:open="cameraOpen">

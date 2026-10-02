@@ -3,7 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import { log as entranceLog } from '@/routes/admin/events/entrance';
@@ -97,7 +97,7 @@ const emptyMessage = computed(() =>
                 :get-row-id="(row: LogRow) => row.id"
                 :pagination="pagination"
                 :items-label="$t('check-ins')"
-                :empty-message="emptyMessage"
+                :empty="{ message: emptyMessage }"
                 @update:page="setPage"
             />
         </div>
