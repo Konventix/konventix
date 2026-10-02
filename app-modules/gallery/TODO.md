@@ -6,7 +6,7 @@
 
 ## Next
 
-- [ ] Public gallery pages and blocks (0.19.0, #411, #412).
+Nothing planned.
 
 ## Backlog
 
@@ -21,5 +21,6 @@
 
 ## Done
 
+- [x] Public gallery pages, interactions, two blocks, the event page section and the visibility matrix test (0.19.0, #411, #412).
 - [x] Module, tables, models, event read model, Gallery Editor role (#410).
 - [x] Console: gallery CRUD, bulk upload, processing, protected delivery (#410).

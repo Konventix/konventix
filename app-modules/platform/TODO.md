@@ -67,6 +67,7 @@ depends on brand resolution and gating working.
 - [x] Interactions as a platform service, slice #408 (ADR-0076): tables,
       subject registry, comment/react/report/moderation actions, endpoints,
       GDPR part, Vue components, `EventAudience`.
+- [x] Galleries as the first interactions subject, slice #412 (ADR-0077): gallery image subject type, `EventAudience` consumers, visibility matrix test.
 - [ ] Reply notifications for interaction comments (#413).
 
 ## Backlog

@@ -28,7 +28,8 @@ restricted gallery's files are never reachable by a public URL.
 - Events and event membership (Event, Platform's `EventAudience`).
 
 - **Gallery blocks and the event section** — "Galleries" and "Gallery slider"
-  blocks and the event page's gallery section, each asking `GalleryAccess`.
+  blocks and the `event.landing.after` slot (order 80) listing an ended
+  event's galleries, each asking `GalleryAccess` / `VisibleGalleries`.
 - **The gallery image interactions subject** — registered with Platform's
   interactions service (ADR-0076); the gallery's visibility decides who
   reads and writes.

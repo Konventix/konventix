@@ -604,7 +604,7 @@ in the owning module's `TODO.md` when it lands.
     `HandleInertiaRequests`, and both modules' GDPR handlers exercised by
     `GdprSweepTest`.
 
-26. **Galleries.** Platform for the storage, Community for the feed. The
+26. **Galleries.** *Gallery half delivered in 0.19.0 as its own module (ADR-0077); comments/likes moved to Platform (ADR-0076).* Platform for the storage, Community for the feed. The
     media library stores raster images up to 10 MB and generates
     thumbnails; it stores no video and generates no poster frame, so the
     first deliverable is media-library work with no gallery in sight: a

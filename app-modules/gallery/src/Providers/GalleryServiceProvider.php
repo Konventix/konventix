@@ -9,8 +9,11 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Gallery\Access\GalleryAccess;
+use Konventix\Gallery\Access\GalleryPresenter;
+use Konventix\Gallery\Access\VisibleGalleries;
 use Konventix\Gallery\Blocks\GalleriesBlock;
 use Konventix\Gallery\Blocks\GallerySliderBlock;
+use Konventix\Gallery\Data\GalleryTileData;
 use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Events\GalleryImageProcessed;
 use Konventix\Gallery\Interactions\GalleryImageSubjectType;
@@ -24,6 +27,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -97,6 +101,30 @@ class GalleryServiceProvider extends ModuleServiceProvider
     {
         $this->app->make(BlockRegistry::class)->register(new GalleriesBlock);
         $this->app->make(BlockRegistry::class)->register(new GallerySliderBlock);
+    }
+
+    /**
+     * Spec §7: an ended event's page lists its galleries the visitor may see.
+     * `static fn`, resolving its services inside: the registry is a boot-time
+     * singleton (`.ai/rules/providers.md`).
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.landing.after',
+            module: 'gallery',
+            component: 'gallery/EventGalleriesSection',
+            props: static function (array $context): array {
+                $viewerId = auth()->id() === null ? null : (string) auth()->id();
+                $galleries = app(VisibleGalleries::class)->forEndedEvent((string) $context['eventId'], $viewerId, now());
+
+                return ['galleries' => array_map(
+                    static fn (GalleryTileData $tile): array => $tile->toArray(),
+                    app(GalleryPresenter::class)->tiles($galleries),
+                )];
+            },
+            order: 80,
+        );
     }
 
     /**

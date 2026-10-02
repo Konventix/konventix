@@ -25,8 +25,25 @@ import { createAutoplay } from '../../lib/autoplay';
 import { MAX_DOTS, dotWindow, stepSlide } from '../../lib/dotWindow';
 import { actionForKey, swipeAction } from '../../lib/galleryNav';
 
-const props =
-    defineProps<Konventix.Gallery.Data.Blocks.GallerySliderResolvedData>();
+/**
+ * Spelled out because the Vue compiler cannot resolve the generated global
+ * `GallerySliderResolvedData` as a props type; `vue-tsc` keeps it in step
+ * through the assignment below.
+ */
+const props = defineProps<{
+    found: boolean;
+    galleryName: string | null;
+    galleryUrl: string | null;
+    slides: Konventix.Gallery.Data.Blocks.SlideData[];
+    autoplay: boolean;
+    intervalSeconds: number;
+    showCaptions: boolean;
+    showGalleryLink: boolean;
+}>();
+
+const _typeCheck: Konventix.Gallery.Data.Blocks.GallerySliderResolvedData =
+    props;
+void _typeCheck;
 
 const active = ref(0);
 const announcement = ref('');

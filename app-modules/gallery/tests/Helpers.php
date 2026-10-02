@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Models\Event;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Identity\Models\User;
@@ -17,6 +19,24 @@ use Konventix\Platform\Models\Operator;
  * Gallery's shared test helpers. Here rather than in a *Test.php because
  * Pest loads every module's `tests/Helpers.php` (tests/Pest.php).
  */
+
+/**
+ * Projects `$event` into Gallery's event read model the way Event's contract
+ * event does in production (a factory-made event announces nothing).
+ */
+function galleryProjectEvent(Brand $brand, Event $event): void
+{
+    event(new EventCreated(
+        eventId: (string) $event->getKey(),
+        brandId: (string) $brand->getKey(),
+        slug: $event->slug,
+        name: $event->name,
+        startsAt: $event->starts_at->utc()->format('Y-m-d H:i:s'),
+        endsAt: $event->ends_at->utc()->format('Y-m-d H:i:s'),
+        timezone: $event->timezone,
+        predecessorEventId: null,
+    ));
+}
 
 /**
  * A ready image of `$gallery`: a real JPEG stored through `ProtectedMedia`

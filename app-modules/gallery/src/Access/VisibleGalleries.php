@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
+use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Platform\Audience\EventAudience;
@@ -51,6 +52,8 @@ final class VisibleGalleries
     {
         $ended = EventSummary::query()->where('event_id', $eventId)->where('ends_at', '<', $now)->exists();
 
-        return $ended ? $this->query($viewerId)->where('event_id', $eventId)->orderByDesc('published_at')->get() : new Collection;
+        return $ended ? $this->query($viewerId)->where('event_id', $eventId)
+            ->withCount(['images as ready_count' => fn ($query) => $query->where('processing_state', ImageProcessingState::Ready)])
+            ->orderByDesc('published_at')->orderByDesc('id')->get() : new Collection;
     }
 }
