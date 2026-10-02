@@ -6,5 +6,5 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>()
 </script>
 
 <template>
-  <tr data-slot="table-row" :class="cn('border-b border-border transition-colors hover:bg-surface-muted', props.class)"><slot /></tr>
+  <tr data-slot="table-row" :class="cn('border-b border-border bg-surface hover:bg-surface-muted', props.class)"><slot /></tr>
 </template>

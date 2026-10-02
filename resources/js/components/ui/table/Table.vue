@@ -17,7 +17,7 @@ const props = defineProps<{
     <table
       data-slot="table"
       :data-sticky-first="stickyFirst ? '' : undefined"
-      :class="cn('w-full caption-bottom text-sm', stickyFirst && '[&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_tr>*:first-child]:z-10 [&_tr>*:first-child]:bg-surface [&_tbody_tr:hover>*:first-child]:bg-surface-muted', props.class)"
+      :class="cn('w-full caption-bottom text-sm', stickyFirst && '[&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_tr>*:first-child]:z-10 [&_tr>*:first-child]:bg-inherit', props.class)"
     >
       <slot />
     </table>
