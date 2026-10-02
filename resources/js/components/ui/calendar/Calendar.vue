@@ -52,12 +52,12 @@ const navButton =
     <CalendarHeader class="flex items-center justify-between gap-2 pb-2">
       <CalendarPrev :class="navButton">
         <ChevronLeft />
-        <span class="sr-only">{{ $t('Previous page') }}</span>
+        <span class="sr-only">{{ $t('Previous month') }}</span>
       </CalendarPrev>
       <CalendarHeading class="text-sm font-medium" />
       <CalendarNext :class="navButton">
         <ChevronRight />
-        <span class="sr-only">{{ $t('Next page') }}</span>
+        <span class="sr-only">{{ $t('Next month') }}</span>
       </CalendarNext>
     </CalendarHeader>
 

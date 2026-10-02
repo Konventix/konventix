@@ -7,6 +7,8 @@ import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import DateField from '@/components/datetime/DateField.vue';
+import TimeField from '@/components/datetime/TimeField.vue';
 import InputError from '@/components/InputError.vue';
 import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,6 +40,7 @@ import {
     store as storeEvent,
 } from '@/routes/admin/events';
 import { eventStateLabel } from '../../../lib/labels';
+import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 
 type EventRow = {
     id: string;
@@ -172,6 +175,47 @@ const form = useForm({
     days: [] as { date: string; label: string | null }[],
 });
 
+// ADR-0027 wall clock, two fields each, exactly as the edit page does it.
+const startsOn = computed({
+    get: () => wallClockParts(form.startsAt)[0],
+    set: (date: string) =>
+        (form.startsAt = joinWallClock(
+            form.startsAt,
+            date,
+            wallClockParts(form.startsAt)[1],
+        )),
+});
+
+const startsAtTime = computed({
+    get: () => wallClockParts(form.startsAt)[1],
+    set: (time: string) =>
+        (form.startsAt = joinWallClock(
+            form.startsAt,
+            wallClockParts(form.startsAt)[0],
+            time,
+        )),
+});
+
+const endsOn = computed({
+    get: () => wallClockParts(form.endsAt)[0],
+    set: (date: string) =>
+        (form.endsAt = joinWallClock(
+            form.endsAt,
+            date,
+            wallClockParts(form.endsAt)[1],
+        )),
+});
+
+const endsAtTime = computed({
+    get: () => wallClockParts(form.endsAt)[1],
+    set: (time: string) =>
+        (form.endsAt = joinWallClock(
+            form.endsAt,
+            wallClockParts(form.endsAt)[0],
+            time,
+        )),
+});
+
 function submit(): void {
     form.post(storeEvent().url, {
         onSuccess: () => {
@@ -253,31 +297,35 @@ function submit(): void {
                                 <Input id="event-slug" v-model="form.slug" />
                                 <InputError :message="form.errors.slug" />
                             </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div class="grid gap-2">
-                                    <Label for="event-starts">{{
-                                        $t('Starts (local)')
-                                    }}</Label>
-                                    <Input
-                                        id="event-starts"
-                                        v-model="form.startsAt"
-                                        :placeholder="'2027-05-14 18:00:00'"
-                                    />
-                                    <InputError
-                                        :message="form.errors.startsAt"
-                                    />
-                                </div>
-                                <div class="grid gap-2">
-                                    <Label for="event-ends">{{
-                                        $t('Ends (local)')
-                                    }}</Label>
-                                    <Input
-                                        id="event-ends"
-                                        v-model="form.endsAt"
-                                        :placeholder="'2027-05-16 14:00:00'"
-                                    />
-                                    <InputError :message="form.errors.endsAt" />
-                                </div>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <DateField
+                                    id="event-starts-date"
+                                    v-model="startsOn"
+                                    :label="$t('Starts on')"
+                                    :error="form.errors.startsAt"
+                                />
+                                <TimeField
+                                    id="event-starts-time"
+                                    v-model="startsAtTime"
+                                    :label="$t('Starts at')"
+                                    :hint="
+                                        $t('The event\'s own clock, not yours.')
+                                    "
+                                />
+                                <DateField
+                                    id="event-ends-date"
+                                    v-model="endsOn"
+                                    :label="$t('Ends on')"
+                                    :error="form.errors.endsAt"
+                                />
+                                <TimeField
+                                    id="event-ends-time"
+                                    v-model="endsAtTime"
+                                    :label="$t('Ends at')"
+                                    :hint="
+                                        $t('The event\'s own clock, not yours.')
+                                    "
+                                />
                             </div>
                             <div class="grid gap-2">
                                 <Label for="event-tz">{{
