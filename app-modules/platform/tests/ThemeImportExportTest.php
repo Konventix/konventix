@@ -144,11 +144,12 @@ it('writes an authoring guide naming every token and the contrast rule', functio
             'label' => 'On accent',
         ])
         ->and($guide['contrastRule']['minimumRatio'])->toBe(TokenCatalog::MIN_CONTRAST_RATIO)
+        // The export is JSON: a whole-number float (3.0) comes back as an int.
         ->and($guide['contrastRule']['pairs'])->toEqualCanonicalizing(
-            array_map(
-                static fn (array $pair): array => ['surface' => $pair['surface'], 'text' => $pair['text']],
+            json_decode((string) json_encode(array_map(
+                static fn (array $pair): array => ['minimum' => $pair['minimum'], 'surface' => $pair['surface'], 'text' => $pair['text']],
                 TokenCatalog::contrastPairs(),
-            ),
+            )), true),
         )
         ->and($guide['aboutThisFile'])->not->toBeEmpty();
 });

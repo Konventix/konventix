@@ -408,7 +408,7 @@ it('seeds a Retro 90s whose effective palettes pass every contrast pair', functi
     foreach (['light' => $light, 'dark' => $dark] as $mode => $map) {
         foreach (TokenCatalog::contrastPairs() as $pair) {
             expect(ContrastRatio::ratio($map[$pair['text']], $map[$pair['surface']]))
-                ->toBeGreaterThanOrEqual(TokenCatalog::MIN_CONTRAST_RATIO, "{$mode}: {$pair['text']} on {$pair['surface']}");
+                ->toBeGreaterThanOrEqual($pair['minimum'], "{$mode}: {$pair['text']} on {$pair['surface']}");
         }
     }
 

@@ -38,21 +38,33 @@ final class TokenCatalog
     private function __construct() {}
 
     /**
-     * Text/contrast-color tokens paired with the surface or fill token they
-     * render on. Every pair must reach the BFSG 4.5:1 contrast minimum
-     * (ADR-0008) once merged with the light defaults below.
+     * The minimum for control boundaries and the focus ring (WCAG 1.4.11).
+     */
+    public const float NON_TEXT_MIN_CONTRAST_RATIO = 3.0;
+
+    /**
+     * ADR-0055 pairs. Text pairs need 4.5:1 (WCAG 1.4.3); control boundaries
+     * and the focus ring need 3:1 (WCAG 1.4.11, #402). Decorative dividers
+     * (`border`) are deliberately not a pair: 3:1 on every table rule would
+     * turn the console into a grid of black lines.
      *
-     * @return array<int, array{text: string, surface: string}>
+     * @return list<array{text: string, surface: string, minimum: float}>
      */
     public static function contrastPairs(): array
     {
+        $text = self::MIN_CONTRAST_RATIO;
+        $nonText = self::NON_TEXT_MIN_CONTRAST_RATIO;
+
         return [
-            ['text' => 'text', 'surface' => 'surface'],
-            ['text' => 'text-muted', 'surface' => 'surface'],
-            ['text' => 'on-accent', 'surface' => 'accent'],
-            ['text' => 'danger-contrast', 'surface' => 'danger'],
-            ['text' => 'success-contrast', 'surface' => 'success'],
-            ['text' => 'warning-contrast', 'surface' => 'warning'],
+            ['text' => 'text', 'surface' => 'surface', 'minimum' => $text],
+            ['text' => 'text-muted', 'surface' => 'surface', 'minimum' => $text],
+            ['text' => 'on-accent', 'surface' => 'accent', 'minimum' => $text],
+            ['text' => 'danger-contrast', 'surface' => 'danger', 'minimum' => $text],
+            ['text' => 'success-contrast', 'surface' => 'success', 'minimum' => $text],
+            ['text' => 'warning-contrast', 'surface' => 'warning', 'minimum' => $text],
+            ['text' => 'danger', 'surface' => 'surface', 'minimum' => $text],
+            ['text' => 'input', 'surface' => 'surface', 'minimum' => $nonText],
+            ['text' => 'ring', 'surface' => 'surface', 'minimum' => $nonText],
         ];
     }
 
@@ -93,8 +105,8 @@ final class TokenCatalog
                 'key' => 'lines',
                 'label' => 'Lines & fields',
                 'tokens' => [
-                    ['name' => 'border', 'label' => 'Border', 'light' => 'hsl(0 0% 92.8%)', 'dark' => 'hsl(0 0% 14.9%)'],
-                    ['name' => 'input', 'label' => 'Input', 'light' => 'hsl(0 0% 89.8%)', 'dark' => 'hsl(0 0% 14.9%)'],
+                    ['name' => 'border', 'label' => 'Border', 'light' => 'hsl(0 0% 85%)', 'dark' => 'hsl(0 0% 22%)'],
+                    ['name' => 'input', 'label' => 'Input', 'light' => 'hsl(0 0% 56%)', 'dark' => 'hsl(0 0% 40%)'],
                     ['name' => 'ring', 'label' => 'Focus ring', 'light' => 'hsl(0 0% 3.9%)', 'dark' => 'hsl(0 0% 83.1%)'],
                 ],
             ],

@@ -67,6 +67,7 @@ const lightEffective = computed<Record<string, string>>(() => ({
 
 const darkEffective = computed<Record<string, string>>(() => ({
     ...defaultsFor('dark'),
+    ...tokens.value,
     ...darkTokens.value,
 }));
 

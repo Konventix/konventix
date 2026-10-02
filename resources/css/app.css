@@ -192,8 +192,8 @@
     --accent: hsl(0 0% 9%);
     --on-accent: hsl(0 0% 98%);
 
-    --border: hsl(0 0% 92.8%);
-    --input: hsl(0 0% 89.8%);
+    --border: hsl(0 0% 85%);
+    --input: hsl(0 0% 56%);
     --ring: hsl(0 0% 3.9%);
 
     --danger: hsl(0 72% 42%);
@@ -212,7 +212,7 @@
     --sidebar-on-accent: hsl(0 0% 98%);
     --sidebar-subtle: hsl(0 0% 94%);
     --sidebar-subtle-text: hsl(0 0% 30%);
-    --sidebar-border: hsl(0 0% 91%);
+    --sidebar-border: hsl(0 0% 85%);
     --sidebar-ring: hsl(217.2 91.2% 59.8%);
 
     --chart-1: hsl(12 76% 61%);
@@ -274,8 +274,8 @@
     --accent: hsl(0 0% 98%);
     --on-accent: hsl(0 0% 9%);
 
-    --border: hsl(0 0% 14.9%);
-    --input: hsl(0 0% 14.9%);
+    --border: hsl(0 0% 22%);
+    --input: hsl(0 0% 40%);
     --ring: hsl(0 0% 83.1%);
 
     --danger: hsl(0 84% 60%);
@@ -294,7 +294,7 @@
     --sidebar-on-accent: hsl(0 0% 9%);
     --sidebar-subtle: hsl(0 0% 15.9%);
     --sidebar-subtle-text: hsl(240 4.8% 95.9%);
-    --sidebar-border: hsl(0 0% 15.9%);
+    --sidebar-border: hsl(0 0% 22%);
     --sidebar-ring: hsl(217.2 91.2% 59.8%);
 
     --chart-1: hsl(220 70% 50%);
