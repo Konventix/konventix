@@ -27,14 +27,13 @@ final class RegistrationEventAudience implements EventAudienceContributor
 
     public function eventIdsFor(string $userId, string $brandId): array
     {
-        return Registration::withoutBrandScope()
+        return array_values(Registration::withoutBrandScope()
             ->forBrand($brandId)
             ->where('registrant_user_id', $userId)
             ->where('status', RegistrationStatus::Confirmed)
             ->distinct()
             ->pluck('event_id')
             ->map(static fn (mixed $id): string => (string) $id)
-            ->values()
-            ->all();
+            ->all());
     }
 }

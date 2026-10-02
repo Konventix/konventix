@@ -27,14 +27,13 @@ final class AdmissionEventAudience implements EventAudienceContributor
 
     public function eventIdsFor(string $userId, string $brandId): array
     {
-        return Admission::withoutBrandScope()
+        return array_values(Admission::withoutBrandScope()
             ->forBrand($brandId)
             ->where('holder_user_id', $userId)
             ->whereIn('state', [AdmissionState::Issued, AdmissionState::Assigned])
             ->distinct()
             ->pluck('event_id')
             ->map(static fn (mixed $id): string => (string) $id)
-            ->values()
-            ->all();
+            ->all());
     }
 }

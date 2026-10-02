@@ -30,7 +30,7 @@ final class StaffingEventAudience implements EventAudienceContributor
 
     public function eventIdsFor(string $userId, string $brandId): array
     {
-        return Shift::withoutBrandScope()
+        return array_values(Shift::withoutBrandScope()
             ->forBrand($brandId)
             ->whereIn('id', Assignment::withoutBrandScope()
                 ->where('user_id', $userId)
@@ -39,7 +39,6 @@ final class StaffingEventAudience implements EventAudienceContributor
             ->distinct()
             ->pluck('event_id')
             ->map(static fn (mixed $id): string => (string) $id)
-            ->values()
-            ->all();
+            ->all());
     }
 }
