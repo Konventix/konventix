@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,6 @@ import { Label } from '@/components/ui/label';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
-    edit as editBrand,
     index as brandsIndex,
     store as createBrand,
 } from '@/routes/admin/brands';
@@ -173,9 +172,8 @@ function submit(): void {
             :pagination="pagination"
             :get-row-id="(row: BrandRow) => row.id"
             :items-label="$t('brands')"
-            :empty-message="$t('No brands found.')"
-            row-clickable
-            @row-click="(row: BrandRow) => router.visit(editBrand(row.id))"
+            :empty="{ message: $t('No brands found.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
@@ -12,7 +12,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import { edit as editUser, index as usersIndex } from '@/routes/admin/users';
+import { index as usersIndex } from '@/routes/admin/users';
 import { userColumns } from './columns';
 import type { UserRow } from './columns';
 
@@ -112,9 +112,8 @@ const pagination = computed(() => ({
             :pagination="pagination"
             :get-row-id="(row: UserRow) => row.id"
             :items-label="$t('users')"
-            :empty-message="$t('No users found.')"
-            row-clickable
-            @row-click="(row: UserRow) => router.visit(editUser(row.id))"
+            :empty="{ message: $t('No users found.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />

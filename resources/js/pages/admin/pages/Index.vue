@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DataTable from '@/components/admin/DataTable.vue';
+import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -24,11 +24,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
-import {
-    edit as editPage,
-    index as pagesIndex,
-    store as createPage,
-} from '@/routes/admin/pages';
+import { index as pagesIndex, store as createPage } from '@/routes/admin/pages';
 import { pageColumns } from './columns';
 import type { PageRow } from './columns';
 
@@ -214,9 +210,8 @@ const slugHint = computed(() =>
             :pagination="pagination"
             :get-row-id="(row: PageRow) => row.id"
             :items-label="$t('pages')"
-            :empty-message="$t('No pages found.')"
-            row-clickable
-            @row-click="(row: PageRow) => router.visit(editPage(row.id))"
+            :empty="{ message: $t('No pages found.') }"
+            :allowed-sorts="filters.sortable"
             @update:sorting="onSortingChange"
             @update:page="setPage"
         />
