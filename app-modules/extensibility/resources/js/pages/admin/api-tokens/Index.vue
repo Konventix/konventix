@@ -134,6 +134,7 @@ function tokenActions(row: Row): RowAction[] {
     return [
         {
             label: trans('Change roles'),
+            ariaLabel: trans('Change roles of :token', { token: row.name }),
             inline: true,
             onSelect: () => openRoles(row),
         },
@@ -409,7 +410,9 @@ function statusLabel(status: Row['status']): string {
                         <RowActions
                             v-if="row.status !== 'revoked'"
                             :actions="tokenActions(row)"
-                            :label="$t('More actions')"
+                            :label="
+                                $t('More actions for :name', { name: row.name })
+                            "
                         />
                     </TableCell>
                 </TableRow>

@@ -154,6 +154,7 @@ async function move(row: CompetitionRow): Promise<void> {
                 'The standings become final and nothing moves from here. Open matches stay unplayed.',
             ),
             confirmLabel: row.nextLabel ?? trans('Finish'),
+            cancelLabel: trans('Keep it running'),
         });
 
         if (!confirmed) {

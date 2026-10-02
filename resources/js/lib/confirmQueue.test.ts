@@ -17,6 +17,14 @@ describe('createConfirmQueue', () => {
         expect(queue.current.value).toBeNull();
     });
 
+    it('passes a cancel label through to the dialog', () => {
+        const queue = createConfirmQueue();
+        const withCancel = { ...options, cancelLabel: 'Keep it running' };
+        void queue.ask(withCancel);
+        expect(queue.current.value).toEqual(withCancel);
+        expect(queue.current.value?.cancelLabel).toBe('Keep it running');
+    });
+
     it('resolves false on cancel or Esc', async () => {
         const queue = createConfirmQueue();
         const answer = queue.ask(options);

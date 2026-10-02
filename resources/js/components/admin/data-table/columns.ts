@@ -22,6 +22,7 @@ export const col = {
         key: Key<T>,
         options: ColumnBaseOptions & {
             href: (row: T) => Href | null;
+            external?: boolean;
             /** The link text when it is not the raw value (an enum's label). */
             text?: (row: T) => string;
             sub?: (row: T) => string | null;
@@ -37,6 +38,7 @@ export const col = {
                         TableLink,
                         {
                             href: options.href(row.original),
+                            external: options.external ?? false,
                             variant: 'primary',
                         },
                         () =>
@@ -164,14 +166,18 @@ export const col = {
         };
     },
 
-    actions<T>(actions: (row: T) => RowAction[]): ColumnDef<T> {
+    actions<T>(
+        actions: (row: T) => RowAction[],
+        options: { label?: (row: T) => string } = {},
+    ): ColumnDef<T> {
         return {
             ...actionsBase<T>(),
             header: () => h('span', { class: 'sr-only' }, trans('Actions')),
             cell: ({ row }) =>
                 h(RowActions, {
                     actions: actions(row.original),
-                    label: trans('More actions'),
+                    label:
+                        options.label?.(row.original) ?? trans('More actions'),
                 }),
         } as ColumnDef<T>;
     },

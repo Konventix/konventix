@@ -5,6 +5,7 @@ export type ConfirmOptions = {
     title: string;
     body?: string;
     confirmLabel: string;
+    cancelLabel?: string;
     destructive?: boolean;
 };
 

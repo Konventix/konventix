@@ -5,6 +5,8 @@ import type { Href } from './tableLink';
 export type RowAction =
     | {
           label: string;
+          /** Accessible name when the visible label lacks the row's context. */
+          ariaLabel?: string;
           href: Href;
           icon?: Component;
           /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
@@ -13,6 +15,8 @@ export type RowAction =
       }
     | {
           label: string;
+          /** Accessible name when the visible label lacks the row's context. */
+          ariaLabel?: string;
           onSelect: () => void;
           icon?: Component;
           /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */
@@ -21,6 +25,8 @@ export type RowAction =
       }
     | {
           label: string;
+          /** Accessible name when the visible label lacks the row's context. */
+          ariaLabel?: string;
           onSelect: () => void;
           icon?: Component;
           /** Promote to an inline button (max 2); a hidden action is simply left out of the array. */

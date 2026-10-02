@@ -39,7 +39,9 @@ function restoreFocus(event: Event): void {
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel>{{ $t('Cancel') }}</AlertDialogCancel>
+                <AlertDialogCancel>{{
+                    confirmQueue.current.value?.cancelLabel ?? $t('Cancel')
+                }}</AlertDialogCancel>
                 <Button
                     :variant="
                         confirmQueue.current.value?.destructive

@@ -135,6 +135,14 @@ function formatBytes(bytes: number): string {
 // A computed, not a constant: `trans()` must run after the catalog is
 // loaded, and again when the language changes.
 const columns = computed<ColumnDef<MediaRow>[]>(() => [
+    col.primary<MediaRow>('originalFilename', {
+        label: trans('File'),
+        sortable: true,
+        sortKey: 'original_filename',
+        href: (item) => item.url,
+        external: true,
+        sub: (item) => item.mimeType,
+    }),
     col.custom<MediaRow>('preview', {
         label: '',
         cell: (item) => {
@@ -156,19 +164,6 @@ const columns = computed<ColumnDef<MediaRow>[]>(() => [
                   })
                 : h('span', { class: 'text-text-muted text-xs' }, '—');
         },
-    }),
-    col.link<MediaRow>('originalFilename', {
-        label: trans('File'),
-        sortable: true,
-        sortKey: 'original_filename',
-        href: (item) => item.url,
-        external: true,
-    }),
-    col.text<MediaRow>('mimeType', {
-        label: trans('Type'),
-        muted: true,
-        mono: true,
-        priority: 'low',
     }),
     col.custom<MediaRow>('sizeBytes', {
         label: trans('Size'),
@@ -202,23 +197,32 @@ const columns = computed<ColumnDef<MediaRow>[]>(() => [
         sortKey: 'created_at',
     }),
     // A file something still uses cannot be deleted, so it has no action.
-    col.actions<MediaRow>((item) =>
-        item.usageCount === 0
-            ? [
-                  {
-                      label: trans('Delete'),
-                      destructive: true as const,
-                      confirm: {
-                          title: trans('Delete :file', {
-                              file: item.originalFilename,
-                          }),
-                          body: trans('The file leaves the library for good.'),
-                          confirmLabel: trans('Delete'),
+    col.actions<MediaRow>(
+        (item) =>
+            item.usageCount === 0
+                ? [
+                      {
+                          label: trans('Delete'),
+                          destructive: true as const,
+                          confirm: {
+                              title: trans('Delete :file', {
+                                  file: item.originalFilename,
+                              }),
+                              body: trans(
+                                  'The file leaves the library for good.',
+                              ),
+                              confirmLabel: trans('Delete'),
+                          },
+                          onSelect: () => deleteItem(item),
                       },
-                      onSelect: () => deleteItem(item),
-                  },
-              ]
-            : [],
+                  ]
+                : [],
+        {
+            label: (item) =>
+                trans('More actions for :name', {
+                    name: item.originalFilename,
+                }),
+        },
     ),
 ]);
 </script>
