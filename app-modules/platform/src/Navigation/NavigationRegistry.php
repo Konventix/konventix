@@ -66,13 +66,15 @@ class NavigationRegistry
 
         return Collection::make($this->items)
             ->filter(fn (NavigationItem $item): bool => $item->area === $area)
+            // Capability first: it is answered from memory, while the module
+            // check below reads brands and Pennant per scoped brand.
+            ->filter(fn (NavigationItem $item): bool => $item->permission === null
+                || auth()->user()?->can($item->permission) === true)
             ->filter(fn (NavigationItem $item): bool => $area === NavigationItem::AREA_ADMIN
                 ? $item->operatorLevel || app(ConsoleModuleActivation::class)->isActive($item->module)
                 : $this->gate->isActive($item->module))
             ->filter(fn (NavigationItem $item): bool => $item->feature === null
                 || ($brand !== null && Feature::for($brand)->active($item->feature)))
-            ->filter(fn (NavigationItem $item): bool => $item->permission === null
-                || auth()->user()?->can($item->permission) === true)
             // Equal-`order` entries tie-break on registration order, not the
             // label: `$key` is the position `add()` gave the item in
             // `$items`, which `filter()` preserves untouched (#338) — a
