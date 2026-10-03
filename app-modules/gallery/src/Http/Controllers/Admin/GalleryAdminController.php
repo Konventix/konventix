@@ -25,11 +25,13 @@ use Konventix\Gallery\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Gallery\Providers\GalleryServiceProvider;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -58,7 +60,7 @@ final class GalleryAdminController
         Gate::authorize(Permission::ManageGalleries->value);
 
         $brandIds = $this->operatorBrandIds();
-        abort_if($brandIds === [], 404);
+        throw_if($brandIds === [], new ModuleInactiveInConsole(GalleryServiceProvider::moduleName()));
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'published_at', 'created_at'], default: 'name');
@@ -124,7 +126,7 @@ final class GalleryAdminController
         Gate::authorize(Permission::ManageGalleries->value);
 
         $brandIds = $this->operatorBrandIds();
-        abort_if($brandIds === [], 404);
+        throw_if($brandIds === [], new ModuleInactiveInConsole(GalleryServiceProvider::moduleName()));
 
         $requested = $request->query('brand');
         $brandId = match (true) {

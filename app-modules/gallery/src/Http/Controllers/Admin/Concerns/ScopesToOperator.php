@@ -7,6 +7,7 @@ namespace Konventix\Gallery\Http\Controllers\Admin\Concerns;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Providers\GalleryServiceProvider;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 
 /**
@@ -39,7 +40,15 @@ trait ScopesToOperator
 
     private function ensureOperatorOwns(string $brandId): void
     {
-        abort_unless(in_array($brandId, $this->operatorBrandIds(), true), 404);
+        if (in_array($brandId, $this->operatorBrandIds(), true)) {
+            return;
+        }
+
+        // A brand this console user may see, with the module off: say so
+        // (#420). Any other brand stays a plain 404 — no existence leak.
+        throw_if(app(ConsoleScope::class)->allows($brandId), new ModuleInactiveInConsole(GalleryServiceProvider::moduleName()));
+
+        abort(404);
     }
 
     /**

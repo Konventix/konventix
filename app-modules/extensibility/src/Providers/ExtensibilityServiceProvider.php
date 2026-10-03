@@ -97,6 +97,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
                 order: 17,
                 permission: Permission::ManageApiTokens->value,
                 area: NavigationItem::AREA_ADMIN,
+                // The operator's tokens, not a brand's (ADR-0073): the
+                // console's module gate (#420) must not hide the entry.
+                operatorLevel: true,
             ),
         );
     }

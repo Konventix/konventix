@@ -22,6 +22,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Rooms\ModerationDesk;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -198,9 +199,11 @@ final class ModerationController
     {
         abort_unless(app(ConsoleScope::class)->allows($room->brand_id), 404);
 
-        abort_unless(
+        // In scope, but Community is off for the brand: the console's
+        // "module not enabled" page, still a 404 (#420).
+        throw_unless(
             app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $room->brand_id),
-            404,
+            new ModuleInactiveInConsole(CommunityServiceProvider::moduleName()),
         );
     }
 

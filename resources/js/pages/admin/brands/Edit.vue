@@ -330,7 +330,7 @@ const alwaysOnModuleNames = computed(() =>
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card id="modules" class="scroll-mt-20">
                 <CardHeader>
                     <CardTitle>{{ $t('Modules') }}</CardTitle>
                 </CardHeader>

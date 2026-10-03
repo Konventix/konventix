@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -25,6 +26,7 @@ use Konventix\Sponsoring\Data\SponsorRowData;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Sponsoring\Models\Sponsor;
+use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
 /**
@@ -44,7 +46,7 @@ final class SponsorAdminController
         Gate::authorize(Permission::ManageSponsors->value);
 
         $brandIds = $this->operatorBrandIds();
-        abort_if($brandIds === [], 404);
+        throw_if($brandIds === [], new ModuleInactiveInConsole(SponsoringServiceProvider::moduleName()));
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'created_at'], default: 'name');
@@ -92,7 +94,7 @@ final class SponsorAdminController
         Gate::authorize(Permission::ManageSponsors->value);
 
         $brandIds = $this->operatorBrandIds();
-        abort_if($brandIds === [], 404);
+        throw_if($brandIds === [], new ModuleInactiveInConsole(SponsoringServiceProvider::moduleName()));
 
         $requested = $request->query('brand');
         $brandId = match (true) {

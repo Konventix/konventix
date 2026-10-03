@@ -7,6 +7,7 @@ namespace Konventix\Platform\Navigation;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Laravel\Pennant\Feature;
 
 /**
@@ -46,23 +47,28 @@ class NavigationRegistry
 
     /**
      * Entries visible for the current context, in display order. Brand- and
-     * account-area entries gate on module activation; admin-area entries
-     * (ADR-0029) skip the brand gate — there is no brand on the admin host —
-     * and rely on their capability.
+     * account-area entries gate on module activation for the current brand.
+     * Admin-area entries (ADR-0029) have no brand on the admin host to gate
+     * on, so a gateable module's entry asks `ConsoleModuleActivation`
+     * instead (#420): on for the console selection's brand, or for at least
+     * one brand of the console scope when nothing is selected. Entries of
+     * non-gateable modules and operator-level pages (`operatorLevel`) rely
+     * on their capability alone.
      *
      * @return Collection<int, NavigationItem>
      */
     public function visible(string $area = NavigationItem::AREA_BRAND): Collection
     {
-        // Resolved here, not captured in the constructor: BrandContext is
-        // scoped per request, and this registry is a singleton that outlives
-        // it under Octane.
+        // Resolved here, not captured in the constructor: BrandContext (and
+        // ConsoleModuleActivation below) are scoped per request, and this
+        // registry is a singleton that outlives them under Octane.
         $brand = app(BrandContext::class)->current();
 
         return Collection::make($this->items)
             ->filter(fn (NavigationItem $item): bool => $item->area === $area)
             ->filter(fn (NavigationItem $item): bool => $area === NavigationItem::AREA_ADMIN
-                || $this->gate->isActive($item->module))
+                ? $item->operatorLevel || app(ConsoleModuleActivation::class)->isActive($item->module)
+                : $this->gate->isActive($item->module))
             ->filter(fn (NavigationItem $item): bool => $item->feature === null
                 || ($brand !== null && Feature::for($brand)->active($item->feature)))
             ->filter(fn (NavigationItem $item): bool => $item->permission === null

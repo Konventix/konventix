@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -17,6 +18,7 @@ use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
+use Konventix\Staffing\Providers\StaffingServiceProvider;
 
 /**
  * Operator console: the Staffing entry (design §4.5) — the events of the
@@ -25,7 +27,8 @@ use Konventix\Staffing\Models\Team;
  *
  * Opens with the capability (403), then the scope: with the module off for
  * every brand in scope there is nothing to choose from, and the page answers
- * 404 like any other screen of a switched-off module.
+ * 404 like any other screen of a switched-off module — as the console's
+ * "module not enabled" page (`ModuleInactiveInConsole`, #420).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class StaffingIndexController
@@ -38,7 +41,7 @@ final class StaffingIndexController
         Gate::authorize(Permission::ViewRoster->value);
 
         $brandIds = $this->operatorBrandIds();
-        abort_if($brandIds === [], 404);
+        throw_if($brandIds === [], new ModuleInactiveInConsole(StaffingServiceProvider::moduleName()));
 
         // D-SEL-01: the brand filter defaults from the console selection.
         // Events are what this list shows, so there is no event filter.

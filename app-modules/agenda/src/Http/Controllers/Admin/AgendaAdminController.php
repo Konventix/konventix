@@ -29,6 +29,7 @@ use Konventix\Agenda\Models\EventSummary;
 use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -317,9 +318,11 @@ final class AgendaAdminController
 
         abort_unless(app(ConsoleScope::class)->allows($summary->brand_id), 404);
 
-        abort_unless(
+        // In scope, but Agenda is off for the brand: the console's
+        // "module not enabled" page, still a 404 (#420).
+        throw_unless(
             app(ModuleGate::class)->isActiveForBrand('agenda', $summary->brand_id),
-            404,
+            new ModuleInactiveInConsole('agenda'),
         );
 
         return $summary;
