@@ -349,8 +349,8 @@ it('renders the create and edit pages with the Data object and the arrows out of
 });
 
 it('contributes three admin navigation entries gated by capability', function (): void {
-    // Admin-area entries skip the brand gate (there is no brand on the admin
-    // host) and rely on their capability — `NavigationRegistry`.
+    // Admin-area entries gate on their capability and on the module being on
+    // for the console's brands (#420) — `NavigationRegistry`.
     $entries = app(NavigationRegistry::class)->all()
         ->filter(fn (NavigationItem $item): bool => $item->module === 'competition' && $item->area === NavigationItem::AREA_ADMIN)
         ->values();

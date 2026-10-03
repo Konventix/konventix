@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Sponsoring\Http\Controllers\Admin\Concerns;
 
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
@@ -57,7 +58,15 @@ trait ScopesToOperator
 
     private function ensureOperatorOwns(string $brandId): void
     {
-        abort_unless(in_array($brandId, $this->operatorBrandIds(), true), 404);
+        if (in_array($brandId, $this->operatorBrandIds(), true)) {
+            return;
+        }
+
+        // A brand this console user may see, with the module off: say so
+        // (#420). Any other brand stays a plain 404 — no existence leak.
+        throw_if(app(ConsoleScope::class)->allows($brandId), new ModuleInactiveInConsole(SponsoringServiceProvider::moduleName()));
+
+        abort(404);
     }
 
     /**

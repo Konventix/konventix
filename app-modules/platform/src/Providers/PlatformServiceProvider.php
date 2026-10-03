@@ -74,6 +74,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
@@ -294,6 +295,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
         $this->app->scoped(ConsoleScope::class);
+        $this->app->scoped(ConsoleModuleActivation::class);
 
         // Scoped for the same reason: it memoises which running event the
         // signed-in member is admitted to (design §5.1), an answer that

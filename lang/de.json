@@ -446,5 +446,10 @@
     "The comment disappears for everyone.": "Der Kommentar verschwindet für alle.",
     "A moderator sees this content and your note. Whoever wrote it will not learn that you reported it.": "Die Moderation sieht diesen Inhalt und deinen Hinweis. Wer ihn geschrieben hat, erfährt nicht, dass du ihn gemeldet hast.",
     "Why are you reporting this?": "Warum meldest du das?",
-    "Your note (optional)": "Dein Hinweis (optional)"
+    "Your note (optional)": "Dein Hinweis (optional)",
+    ":module is not enabled for this brand.": ":module ist für diese Brand nicht aktiviert.",
+    "Module not enabled": "Modul nicht aktiviert",
+    "Switch it on in the brand settings to use this page.": "Schalte es in den Brand-Einstellungen ein, um diese Seite zu nutzen.",
+    "Ask an administrator to switch it on for this brand.": "Bitte jemanden mit Admin-Rechten, es für diese Brand einzuschalten.",
+    "Open module settings": "Moduleinstellungen öffnen"
 }

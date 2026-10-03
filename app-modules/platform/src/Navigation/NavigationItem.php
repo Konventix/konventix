@@ -49,6 +49,8 @@ class NavigationItem
      * @param  string|null  $group  the console sidebar group the entry sits in, when it is not the owning
      *                              module's own ("Roles" under Identity, "Themes" under Theming); visibility
      *                              still follows `$module`
+     * @param  bool  $operatorLevel  an admin entry of a gateable module whose page is the operator's, not a
+     *                               brand's (API tokens): the console's module gate (#420) leaves it alone
      */
     public function __construct(
         public readonly string $module,
@@ -62,6 +64,7 @@ class NavigationItem
         public readonly bool $external = false,
         public readonly ?Closure $badge = null,
         public readonly ?string $group = null,
+        public readonly bool $operatorLevel = false,
     ) {}
 
     /**

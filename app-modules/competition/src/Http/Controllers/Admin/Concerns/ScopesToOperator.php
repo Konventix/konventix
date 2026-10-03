@@ -6,6 +6,7 @@ namespace Konventix\Competition\Http\Controllers\Admin\Concerns;
 
 use Konventix\Competition\Providers\CompetitionServiceProvider;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -32,10 +33,11 @@ use Konventix\Platform\Operators\ConsoleScope;
  * counts as a stranger's: its rows answer 404, the lists leave it out, and the
  * brand pickers do not offer it. That is Agenda's reading
  * (`ModuleGate::isActiveForBrand()` in `AgendaAdminController`), applied in
- * the one place every console controller of this module already asks. The
- * console's navigation entries stay, filtered by capability only, because
- * Platform's admin area has no brand to gate an entry on (ADR-0029). With the
- * module off for every brand they lead to empty lists (design §14).
+ * the one place every console controller of this module already asks. A
+ * row of a brand in scope with `competition` off renders the console's
+ * "module not enabled" page (`ModuleInactiveInConsole`, still a 404, #420);
+ * the navigation entries hide while the module is off for the selected
+ * brand, or for every brand in scope (`ConsoleModuleActivation`).
  */
 trait ScopesToOperator
 {
@@ -45,7 +47,15 @@ trait ScopesToOperator
      */
     private function ensureOperatorOwns(string $brandId): void
     {
-        abort_unless(in_array($brandId, $this->operatorBrandIds(), true), 404);
+        if (in_array($brandId, $this->operatorBrandIds(), true)) {
+            return;
+        }
+
+        // A brand this console user may see, with the module off: say so
+        // (#420). Any other brand stays a plain 404 — no existence leak.
+        throw_if(app(ConsoleScope::class)->allows($brandId), new ModuleInactiveInConsole(CompetitionServiceProvider::moduleName()));
+
+        abort(404);
     }
 
     /**

@@ -6,7 +6,9 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
@@ -89,10 +91,14 @@ it('moves images to another gallery of the brand', function (): void {
 
 it('answers 404 for a gallery of another operator', function (): void {
     $foreign = Gallery::factory()->create();
-    $foreign->forceFill(['brand_id' => Brand::factory()->create()->getKey()])->save();
+    // Of another operator for real: the factory's default reuses this one.
+    $foreign->forceFill(['brand_id' => Brand::factory()->create(['operator_id' => Operator::factory()])->getKey()])->save();
 
-    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$foreign->id}/edit")->assertNotFound();
+    // A plain 404, never the "module not enabled" page (#420): the hint
+    // would confirm that the row exists.
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$foreign->id}/edit")->assertNotFound()->assertDontSee('ModuleInactive');
     $this->actingAs($this->editor)->getJson("{$this->admin}/galleries/{$foreign->id}/images")->assertNotFound();
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/01J0000000000000000000NONE/edit")->assertNotFound()->assertDontSee('ModuleInactive');
 });
 
 it('keeps the console to users with the gallery capability', function (): void {
@@ -118,12 +124,36 @@ it('renders the edit page with the gallery\'s images in grid order and offers mo
         ->assertInertia(fn ($page) => $page->where('canModerate', true));
 });
 
-it('answers 404 when the brand has the Gallery module off', function (): void {
+it('answers 404 with the "module not enabled" page when the brand has the Gallery module off', function (): void {
     $gallery = Gallery::factory()->create();
     Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('gallery'));
 
-    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$gallery->id}/edit")->assertNotFound();
-    $this->actingAs($this->editor)->get("{$this->admin}/galleries")->assertNotFound();
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries/{$gallery->id}/edit")
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page->component('admin/ModuleInactive')->where('module', 'gallery'));
+    $this->app->forgetScopedInstances();
+    $this->actingAs($this->editor)->get("{$this->admin}/galleries")
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/ModuleInactive')
+            ->where('module', 'gallery')
+            ->where('moduleLabel', 'Gallery')
+            // No module-activation capability, no settings link (#420).
+            ->where('settingsUrl', null));
+    $this->getJson("{$this->admin}/galleries/{$gallery->id}/images")->assertNotFound();
+});
+
+it('links the selected brand\'s module settings for an account that may switch modules on', function (): void {
+    Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('gallery'));
+    [, $manager] = galleryConsole($this->brand, ['platform.access-admin', 'gallery.manage-galleries', 'platform.manage-module-activation']);
+
+    $this->actingAs($manager)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $this->brand->getKey(), ConsoleSelection::SESSION_EVENT => null])
+        ->get("{$this->admin}/galleries")
+        ->assertNotFound()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/ModuleInactive')
+            ->where('settingsUrl', "/admin/brands/{$this->brand->getKey()}/edit#modules"));
 });
 
 it('treats an image of another gallery as unknown on update, remove and reorder', function (): void {
