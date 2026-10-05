@@ -18,9 +18,27 @@ use Normalizer;
  *    `.,!?:()+-_/'#@&%*=<>[]`; everything else goes — `"`, `;`, `\`,
  *    control and format characters, combining marks, emoji;
  * 3. collapse runs of spaces and trim;
- * 4. cut to `game-ops.chat.max_line` (120) graphemes, the last one `…`.
+ * 4. cut to `game-ops.chat.max_line` (120) graphemes, the last one `…`,
+ *    and then to as many code points: a grapheme has no length bound (a
+ *    run of Hangul jamo `ᄀ` or of prepend letters `ൎ` is one grapheme
+ *    however long), so a grapheme cap alone would let one "character"
+ *    carry kilobytes into the server.
  *
  * Null when nothing is left: an empty line is never sent.
+ *
+ * Two assumptions the guard rests on:
+ *
+ * - The line reaches the server as UTF-8. TMT2's rcon client encodes the
+ *   command with `Buffer.from(cmd, 'utf-8')`; a client that wrote latin1
+ *   (one byte per code point, truncated) would turn allowed letters into
+ *   the very bytes this removes: `Ļ` (U+013B) into `;`, `Ģ` (U+0122) into
+ *   `"`, `Ċ` (U+010A) into a line feed. Never send the result any other
+ *   way than as UTF-8.
+ * - `#` and `%` are allowed, which is harmless only because no caller sends
+ *   a bare line: the relay (Task 4.3) always prefixes `[Web] <handle>: ` or
+ *   `[Orga] <handle>: `, so the line never starts with a console comment or
+ *   a `%`-expansion the server could read as anything but text after
+ *   `say`.
  *
  * The same line passes here up to three times (the relay listener's body,
  * its full `[Web] …` line, `say()`), so the result is a fixed point:
@@ -58,8 +76,16 @@ final class ChatLineSanitizer
 
         $max = max(2, (int) config('game-ops.chat.max_line', 120));
 
-        if ((int) grapheme_strlen($collapsed) > $max) {
-            $collapsed = rtrim((string) grapheme_substr($collapsed, 0, $max - 1)).self::ELLIPSIS;
+        if ((int) grapheme_strlen($collapsed) > $max || mb_strlen($collapsed) > $max) {
+            // Graphemes first, so ordinary text is never cut inside a
+            // character; then code points, which bound the length for real.
+            $head = (string) grapheme_substr($collapsed, 0, $max - 1);
+
+            if (mb_strlen($head) > $max - 1) {
+                $head = mb_substr($head, 0, $max - 1);
+            }
+
+            $collapsed = rtrim($head).self::ELLIPSIS;
         }
 
         return $collapsed;

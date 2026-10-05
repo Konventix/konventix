@@ -74,6 +74,22 @@ it('cuts a long line to 120 graphemes ending in an ellipsis', function (string $
     'multi-byte letters' => [str_repeat('ü', 200), str_repeat('ü', 119).'…'],
     'no space before the ellipsis' => ['xy'.str_repeat('ab ', 70), rtrim(mb_substr('xy'.str_repeat('ab ', 70), 0, 119)).'…'],
     'exactly 120 stays' => [str_repeat('a', 120), str_repeat('a', 120)],
+    'a Hangul jamo run is one grapheme' => [str_repeat("\u{1100}", 1000), str_repeat("\u{1100}", 119).'…'],
+    'prepend letters glue onto one grapheme' => [str_repeat("\u{0D4E}", 500).'a', str_repeat("\u{0D4E}", 119).'…'],
+]);
+
+it('caps the line by code points too, so one huge grapheme cannot carry kilobytes', function (string $input): void {
+    $cut = (string) ChatLineSanitizer::forRcon($input);
+
+    expect(mb_strlen($cut))->toBeLessThanOrEqual(120)
+        ->and(str_ends_with($cut, '…'))->toBeTrue()
+        ->and(ChatLineSanitizer::forRcon($cut))->toBe($cut);
+})->with([
+    'jamo run' => [str_repeat("\u{1100}", 1000)],
+    'jamo run after text' => ['gg '.str_repeat("\u{1100}", 1000)],
+    'jamo L V T runs' => [str_repeat("\u{1100}", 300).str_repeat("\u{1161}", 300).str_repeat("\u{11A8}", 300)],
+    'prepend letters' => [str_repeat("\u{0D4E}", 500).'a'],
+    'prepend letters between words' => ['a '.str_repeat("\u{0D4E}", 500).'b c'],
 ]);
 
 it('gives the same answer when a sanitised line is sanitised again', function (string $input): void {
@@ -89,6 +105,9 @@ it('gives the same answer when a sanitised line is sanitised again', function (s
     ["\u{1100};\u{1161}"],
     ['[Web] alpha1: "; quit'],
     ['wait… what'],
+    [str_repeat("\u{1100}", 1000)],
+    [str_repeat("\u{0D4E}", 500).'a'],
+    ['gg '.str_repeat("\u{1100}", 300).str_repeat("\u{1161}", 300)],
 ]);
 
 it('never leaves a quote, a semicolon, a backslash, a line break or a control or format character in anything it returns', function (string $input): void {
@@ -155,6 +174,7 @@ it('sends exactly the sanitised command whatever the line tries', function (stri
     'fullwidth quote and semicolon' => ['[Web] a: ＂；quit', 'say [Web] a: quit'],
     '400 emoji' => ['[Web] a: '.str_repeat('😀', 400), 'say [Web] a:'],
     'too long' => ['[Web] a: '.str_repeat('x', 300), 'say [Web] a: '.str_repeat('x', 110).'…'],
+    'one 3000-byte jamo grapheme' => ['[Web] a: '.str_repeat("\u{1100}", 1000), 'say [Web] a: '.str_repeat("\u{1100}", 110).'…'],
 ]);
 
 it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', function (string $answer): void {
@@ -172,6 +192,7 @@ it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', 
         ], 500)],
         'token refused' => ['*' => Http::response(['message' => 'Unauthorized tmt2-test-token'], 401)],
         'unreachable' => fn () => throw new ConnectionException('cURL error 7: Failed to connect, token tmt2-test-token'),
+        'unexpected error' => fn () => throw new RuntimeException('TLS handshake failed, token tmt2-test-token'),
     });
 
     expect(app(Tmt2MatchHandler::class)->say($session, 'gg; quit'))->toBe(SayOutcome::Failed);
@@ -181,7 +202,7 @@ it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', 
     foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug', 'log'] as $level) {
         Log::shouldNotHaveReceived($level);
     }
-})->with(['server error', 'token refused', 'unreachable']);
+})->with(['server error', 'token refused', 'unreachable', 'unexpected error']);
 
 it('answers Unsupported without calling TMT2 when there is no connection or no TMT2 match', function (): void {
     Http::fake();

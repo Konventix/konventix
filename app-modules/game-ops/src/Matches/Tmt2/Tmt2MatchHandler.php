@@ -205,8 +205,13 @@ final class Tmt2MatchHandler implements MatchHandler
      * other call. The line is sanitised here too, whatever the caller did:
      * this is the last place before rcon. Neither the line nor TMT2's answer
      * reaches a log or an exception: `send()` names method, path and status
-     * only, and its exceptions end here as `Failed`, unlogged and unreported
-     * (the relay job counts them).
+     * only, and every failure — those and anything else the client throws,
+     * whose message may quote the request — ends here as `Failed`, unlogged
+     * and unreported (the relay job counts it). So it never throws.
+     *
+     * The guard holds because TMT2 sends the command as UTF-8 and because
+     * every caller prefixes `[Web]`/`[Orga] <handle>: ` (see
+     * `ChatLineSanitizer` for why `#` and `%` are harmless only then).
      */
     public function say(MatchSession $session, string $line): SayOutcome
     {
@@ -224,7 +229,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
         try {
             $this->send($connection, 'POST', '/api/matches/'.rawurlencode($session->handler_match_id).'/server/rcon', ['say '.$safe]);
-        } catch (HandlerUnavailable|HandlerRejected) {
+        } catch (Throwable) {
             return SayOutcome::Failed;
         }
 
