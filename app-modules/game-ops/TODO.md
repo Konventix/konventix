@@ -56,8 +56,8 @@ Found while building, not yet done:
 - [ ] `KonventixGameOpsWebhookRejected` fires on one scanner probe; the
       gauge decrypts every Spawnpoint connection on each scrape.
 - [ ] A connection's `base_url` may name any `*.svc.cluster.local` Service
-      (design §8.4 behaviour); narrow it if a console role without
-      infrastructure trust ever gets `manage-connections`.
+      (design §8.4 behaviour); `manage-connections` is operator-only since
+      the final review (M1), so only operator-scope roles can point it.
 - [ ] Authentik's token request records the client id in Telescope.
 
 ## Done

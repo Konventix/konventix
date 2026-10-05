@@ -1561,8 +1561,11 @@ listeners do anything for it.
    Modules). `competition` must be on too — every trigger comes from it.
 2. Give the desk the role `GameOps Operator` (or a role with
    `game-ops.view-sessions` and `game-ops.operate-sessions`); the
-   connections page needs `game-ops.manage-connections`, the catalogue
-   `game-ops.manage-catalogue`.
+   catalogue needs `game-ops.manage-catalogue`. The connections page needs
+   `game-ops.manage-connections`, which is operator-only: only an
+   operator-scope role holds it, never a brand role. Changing a
+   connection's base URL or token URL clears the stored password, webhook
+   secret or TMT2 token unless you type it in again in the same save.
 3. **Connections** (`/admin/game-ops/connections`):
    - **Spawnpoint**: the base URL is Spawnpoint's internal ingress (TLS,
      reachable from 10.0.0.0/8 only, `/v1/...` routed, contract

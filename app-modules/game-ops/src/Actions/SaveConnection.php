@@ -18,9 +18,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Creates or updates a brand's connection of one kind (design §4.2). Only
  * the kind's own keys are kept. A blank write-only secret keeps the stored
  * value — the console never had it to send back (`MailSettingsData`'s rule,
- * ADR-0028) — while a blank configuration field clears it, and
- * `clearWebhookHmac` drops the webhook secret on purpose. Any change to the URL or a secret forgets the last connection
- * test, which tested something else.
+ * ADR-0028) — unless the base URL or the token URL changes: a stored secret
+ * belongs to the endpoint it was entered for, so a moved endpoint never
+ * inherits it (#114, final review M1). A blank configuration field clears
+ * it, and `clearWebhookHmac` drops the webhook secret on purpose. Any change
+ * to the URL or a secret forgets the last connection test, which tested
+ * something else.
  *
  * The row is locked for the read-merge-write, so two saves of the same
  * connection cannot lose one of their secrets.
@@ -46,8 +49,21 @@ final class SaveConnection implements AuthorizesRows, AuthorizingAction
 
             $stored = $connection->secrets ?? [];
             $secrets = $stored;
+            $baseUrl = rtrim($input->baseUrl, '/');
 
             $writeOnly = $kind->writeOnlyKeys();
+
+            // A stored secret belongs to the endpoint it was entered for. When
+            // the base URL or the token URL moves, a blank write-only field
+            // clears it instead of keeping it, so nobody can repoint the
+            // connection at their own host and have "Test connection" send it
+            // there: the new endpoint gets the secret only when it is typed in
+            // again.
+            $endpointMoved = $connection->exists && (
+                $connection->base_url !== $baseUrl
+                || (array_key_exists('token_url', $kind->secretKeys())
+                    && $this->endpointValue($stored['token_url'] ?? null) !== $this->endpointValue($input->tokenUrl))
+            );
 
             foreach ($kind->secretKeys() as $key => $property) {
                 $value = $input->{$property};
@@ -55,9 +71,11 @@ final class SaveConnection implements AuthorizesRows, AuthorizingAction
 
                 if (in_array($key, $writeOnly, true)) {
                     // The browser never had a write-only secret to send back:
-                    // blank keeps the stored one.
+                    // blank keeps the stored one, unless the endpoint moved.
                     if (! $blank) {
                         $secrets[$key] = $value;
+                    } elseif ($endpointMoved) {
+                        unset($secrets[$key]);
                     }
 
                     continue;
@@ -75,7 +93,6 @@ final class SaveConnection implements AuthorizesRows, AuthorizingAction
                 unset($secrets['webhook_hmac']);
             }
 
-            $baseUrl = rtrim($input->baseUrl, '/');
             $changed = ! $connection->exists || $connection->base_url !== $baseUrl || $secrets !== $stored;
 
             $connection->forceFill([
@@ -93,5 +110,11 @@ final class SaveConnection implements AuthorizesRows, AuthorizingAction
 
             return $connection;
         });
+    }
+
+    /** A URL field as stored for comparison: blank is "not set". */
+    private function endpointValue(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 }

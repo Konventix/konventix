@@ -129,16 +129,23 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
     /**
      * One starting role (design §10): the people who run the servers during
-     * an event need every GameOps capability, and a brand that wants to keep
-     * connections to fewer hands builds a narrower role from the same enum.
-     * Materialised on activation and by `permissions:sync` (ADR-0045).
+     * an event need every GameOps capability a brand may hold. Connections
+     * are operator-only (`Permission::operatorOnly()`, final review M1), so
+     * the role leaves them out. Materialised on activation and by
+     * `permissions:sync` (ADR-0045).
      *
      * @return list<DefaultRole>
      */
     public function defaultRoles(): array
     {
         return [
-            DefaultRole::of('game-ops.operator', 'GameOps Operator', ...Permission::cases()),
+            DefaultRole::of(
+                'game-ops.operator',
+                'GameOps Operator',
+                Permission::ManageCatalogue,
+                Permission::ViewSessions,
+                Permission::OperateSessions,
+            ),
         ];
     }
 

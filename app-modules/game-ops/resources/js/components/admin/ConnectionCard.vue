@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,6 +60,29 @@ const form = useForm(seed());
 useUnsavedChanges(() => form.isDirty);
 
 const testing = ref(false);
+
+/**
+ * A stored secret belongs to the endpoint it was entered for: when the base
+ * URL or the token URL changes, a blank secret field clears it on save
+ * (`SaveConnection`), so the form says so before the operator presses Save.
+ */
+const endpointMoved = computed(() => {
+    if (!props.card.configured) {
+        return false;
+    }
+
+    const anySecretSet =
+        props.card.passwordSet ||
+        props.card.webhookHmacSet ||
+        props.card.tokenSet;
+    const baseMoved =
+        form.baseUrl.trim().replace(/\/+$/, '') !== (props.card.baseUrl ?? '');
+    const tokenMoved =
+        props.card.kind === 'spawnpoint' &&
+        form.tokenUrl.trim() !== (props.card.tokenUrl ?? '');
+
+    return anySecretSet && (baseMoved || tokenMoved);
+});
 
 function testConnection(): void {
     testing.value = true;
@@ -140,7 +163,7 @@ function submit(): void {
                         :placeholder="
                             props.card.kind === 'spawnpoint'
                                 ? 'https://spawnpoint-api.example.org'
-                                : 'http://tmt2.cs2.svc.cluster.local:8080'
+                                : 'http://tmt2.tmt2.svc.cluster.local:8080'
                         "
                     />
                     <InputError :message="form.errors.baseUrl" />
@@ -272,6 +295,18 @@ function submit(): void {
                         }}
                     </span>
                 </div>
+
+                <p
+                    v-if="endpointMoved"
+                    role="status"
+                    class="text-sm text-warning"
+                >
+                    {{
+                        $t(
+                            'The URL changed: stored secrets you leave empty are removed on save. Enter them again for the new address.',
+                        )
+                    }}
+                </p>
 
                 <div class="flex items-center gap-3">
                     <Button type="submit" :disabled="form.processing">

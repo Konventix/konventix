@@ -20,20 +20,20 @@ it('declares the four capabilities of design §10', function (): void {
     ]);
 });
 
-it('materialises GameOps Operator with every capability when the module is switched on', function (): void {
+it('materialises GameOps Operator with every brand-grantable capability when the module is switched on', function (): void {
     $brand = $this->withBrand();
 
     app(UpdateBrandModules::class)->handle($brand, ['game-ops' => true]);
 
     $role = Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'game-ops.operator')->firstOrFail();
 
-    // Derivation: the four GameOps capabilities plus the
+    // Derivation: the GameOps capabilities minus the operator-only
+    // `manage-connections` (final review M1), plus the
     // `platform.access-admin` Platform appends to every brand default
     // (ADR-0045, amendment 2026-09-25), sorted as strings.
     expect($role->name)->toBe('GameOps Operator')
         ->and($role->permissions->pluck('name')->sort()->values()->all())->toBe([
             'game-ops.manage-catalogue',
-            'game-ops.manage-connections',
             'game-ops.operate-sessions',
             'game-ops.view-sessions',
             'platform.access-admin',

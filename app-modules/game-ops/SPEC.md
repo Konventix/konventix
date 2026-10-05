@@ -292,11 +292,16 @@ Telescope (`config/telescope.php`, `ObservabilityServiceProvider`).
 ## Capabilities
 
 `src/Enums/Permission.php`; roles are per-brand data (ADR-0013). Default role
-`game-ops.operator` ("GameOps Operator") holds all four.
+`game-ops.operator` ("GameOps Operator") holds the three a brand may hold.
 
 - `game-ops.manage-catalogue` — games and modes.
 - `game-ops.manage-connections` — Spawnpoint and TMT2 connections; the most
-  sensitive capability in the module.
+  sensitive capability in the module and **operator-only** (#163,
+  D-CON-05): never in a brand role, because a holder could repoint a
+  connection at their own host and have the stored secret sent there. On
+  top of that, a stored write-only secret belongs to its endpoint: when the
+  base URL or the token URL changes, a blank secret field clears it rather
+  than keeping it (`SaveConnection`).
 - `game-ops.view-sessions` — sessions, deployments, connection details.
 - `game-ops.operate-sessions` — start now, retry, attach a manual server,
   configure anyway, release, abandon.

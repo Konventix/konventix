@@ -148,6 +148,7 @@
     "The match is live. Players on this server are disconnected.": "Das Match läuft. Spieler auf diesem Server werden getrennt.",
     "The server ran out of time": "Die Serverzeit ist abgelaufen",
     "The server was lost": "Der Server ist weggefallen",
+    "The URL changed: stored secrets you leave empty are removed on save. Enter them again for the new address.": "Die URL hat sich geändert: gespeicherte Geheimnisse, die du leer lässt, werden beim Speichern entfernt. Gib sie für die neue Adresse erneut ein.",
     "This session has moved on. Reload and try again.": "Diese Session hat sich inzwischen geändert. Lade neu und versuch es noch einmal.",
     "Timeline": "Verlauf",
     "Trying again with a new server.": "Neuer Versuch mit einem neuen Server.",
