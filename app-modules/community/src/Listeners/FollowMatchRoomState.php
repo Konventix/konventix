@@ -60,14 +60,19 @@ final class FollowMatchRoomState
             return;
         }
 
-        $room = app(RoomResolver::class)->find(RoomSubjectKind::MatchRoom, $matchId, $brandId);
+        // Runs inside the after-commit callback of the transition it follows:
+        // a failure here is reported, never thrown at that transition or at
+        // the listeners behind this one.
+        rescue(function () use ($brandId, $matchId, $at): void {
+            $room = app(RoomResolver::class)->find(RoomSubjectKind::MatchRoom, $matchId, $brandId);
 
-        // Idempotent: a redelivery must not move the instant.
-        if ($room === null || $room->subject_closed_at !== null) {
-            return;
-        }
+            // Idempotent: a redelivery must not move the instant.
+            if ($room === null || $room->subject_closed_at !== null) {
+                return;
+            }
 
-        $room->forceFill(['subject_closed_at' => CarbonImmutable::parse($at)->utc()])->save();
+            $room->forceFill(['subject_closed_at' => CarbonImmutable::parse($at)->utc()])->save();
+        });
     }
 
     private function active(string $brandId): bool

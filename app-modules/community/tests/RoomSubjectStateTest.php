@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Konventix\Community\Models\Room;
 use Konventix\Competition\Events\CompetitionCancelled;
@@ -100,4 +101,42 @@ it('creates no room for an end and does nothing while community is off', functio
 
     expect(Room::withoutBrandScope()->count())->toBe(1)
         ->and($room->refresh()->subject_closed_at)->toBeNull();
+});
+
+it('reports a failing room write and leaves the transition and the listeners behind it alone', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    Exceptions::fake();
+
+    $matchId = (string) Str::ulid();
+    $competitionId = (string) Str::ulid();
+    $match = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'subject_id' => $matchId]);
+    $competition = Room::factory()->create(['subject_type' => RoomSubjectKind::Competition, 'subject_id' => $competitionId]);
+
+    // The write the listener makes fails (a database hiccup, slice 3's observer).
+    Room::updating(static fn () => throw new RuntimeException('The room write failed.'));
+
+    $later = [];
+    Event::listen(MatchFinished::class, function () use (&$later): void {
+        $later[] = 'match';
+    });
+    Event::listen(CompetitionFinished::class, function () use (&$later): void {
+        $later[] = 'competition';
+    });
+
+    event(subjectStateFinished($brand->getKey(), $matchId, '2026-11-20T15:00:00+00:00'));
+    event(new CompetitionFinished(
+        competitionId: $competitionId,
+        eventId: (string) Str::ulid(),
+        disciplineId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        status: 'finished',
+        at: '2026-11-22T18:00:00+00:00',
+    ));
+
+    expect($later)->toBe(['match', 'competition'])
+        ->and($match->refresh()->subject_closed_at)->toBeNull()
+        ->and($competition->refresh()->subject_closed_at)->toBeNull();
+
+    Exceptions::assertReportedCount(2);
 });

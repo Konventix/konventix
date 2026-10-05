@@ -37,12 +37,16 @@ final class FollowCompetitionRoomState
             return;
         }
 
-        $room = app(RoomResolver::class)->find(RoomSubjectKind::Competition, $competitionId, $brandId);
+        // Runs inside the after-commit callback of the transition it follows:
+        // reported, never thrown at that transition or the listeners behind.
+        rescue(function () use ($brandId, $competitionId, $at): void {
+            $room = app(RoomResolver::class)->find(RoomSubjectKind::Competition, $competitionId, $brandId);
 
-        if ($room === null || $room->subject_closed_at !== null) {
-            return;
-        }
+            if ($room === null || $room->subject_closed_at !== null) {
+                return;
+            }
 
-        $room->forceFill(['subject_closed_at' => CarbonImmutable::parse($at)->utc()])->save();
+            $room->forceFill(['subject_closed_at' => CarbonImmutable::parse($at)->utc()])->save();
+        });
     }
 }

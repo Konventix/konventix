@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Community\Actions\PostMessage;
+use Konventix\Community\Actions\RecordSystemLine;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Events\RoomLineRecorded;
@@ -215,4 +218,30 @@ it('renders a system line without an author in an event room, on the wall, over 
     expect($desk->lines)->toHaveCount(1)
         ->and($desk->lines[0]->authorUserId)->toBeNull()
         ->and($desk->lines[0]->authorDisplayName)->toBeNull();
+});
+
+it('stores no second line, event or count when a concurrent writer wins the unique index after the exists-check', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    Event::fake([RoomLineRecorded::class]);
+
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'event_id' => (string) Str::ulid()]);
+    $racing = true;
+
+    // The other writer slips its line in right after this one asked "seen?".
+    DB::listen(function (QueryExecuted $query) use (&$racing, $room): void {
+        if ($racing && str_contains($query->sql, 'community_messages') && str_contains($query->sql, 'exists')) {
+            $racing = false;
+            Message::factory()->for($room)->system('recorded')->create(['dedupe_key' => 'history:raced']);
+        }
+    });
+
+    $result = app(RecordSystemLine::class)->handle($room, 'recorded', [], 'history:raced');
+
+    expect($result)->toBeNull()
+        ->and($racing)->toBeFalse()
+        ->and(Message::withoutBrandScope()->where('room_id', $room->id)->count())->toBe(1)
+        ->and(roomLinesMetricsRendered())->not->toContain('konventix_community_room_lines_total{kind="match",source="system"}');
+
+    Event::assertNotDispatched(RoomLineRecorded::class);
 });
