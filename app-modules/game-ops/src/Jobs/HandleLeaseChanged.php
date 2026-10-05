@@ -61,9 +61,10 @@ final class HandleLeaseChanged implements ShouldBeUniqueUntilProcessing, ShouldQ
 
         // A webhook that outran the 202 (Review Focus 2): the lease id lands
         // with RecordLeaseRequested a moment later. Look again in five
-        // seconds; a deployment that never gets one is the resync's business.
+        // seconds, until the attempts are used up; a deployment that never gets
+        // one is left quietly to the reconcile and resync (no failed job).
         if ($deployment->lease_id === null) {
-            if ($deployment->state === DeploymentState::Requested) {
+            if ($deployment->state === DeploymentState::Requested && $this->attempts() < $this->tries) {
                 $this->release(5);
             }
 

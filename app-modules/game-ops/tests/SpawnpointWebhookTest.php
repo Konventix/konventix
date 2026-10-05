@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Konventix\GameOps\Enums\DeploymentProvider;
@@ -72,8 +73,8 @@ it('verifies the guide fixture exactly as documented', function (): void {
     $this->connection->forceFill(['secrets' => [...$this->connection->secrets, 'webhook_hmac' => 'example-secret']])->save();
 
     expect(spawnpointSign(SPAWNPOINT_WEBHOOK_GUIDE_BODY, 'example-secret'))->toBe(SPAWNPOINT_WEBHOOK_GUIDE_SIGNATURE)
-        ->and(app(SpawnpointWebhookInbox::class)->brandFor(SPAWNPOINT_WEBHOOK_GUIDE_BODY, SPAWNPOINT_WEBHOOK_GUIDE_SIGNATURE))
-        ->toBe($this->brand->getKey());
+        ->and(app(SpawnpointWebhookInbox::class)->brandsFor(SPAWNPOINT_WEBHOOK_GUIDE_BODY, SPAWNPOINT_WEBHOOK_GUIDE_SIGNATURE))
+        ->toBe([$this->brand->getKey()]);
 });
 
 it('accepts a signed event for a known lease, records it and queues the lease check', function (): void {
@@ -206,6 +207,7 @@ it('looks again in five seconds at a deployment without a lease id yet, and does
     $this->deployment->forceFill(['lease_id' => null, 'state' => DeploymentState::Requested])->save();
 
     $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(1);
     $queueJob->shouldReceive('release')->once()->with(5);
     $job = new HandleLeaseChanged($this->deployment->getKey());
     $job->setJob($queueJob);
@@ -221,6 +223,7 @@ it('does not wait for a lease id on a deployment that is no longer requested', f
     $this->deployment->forceFill(['lease_id' => null, 'state' => DeploymentState::Failed])->save();
 
     $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(1);
     $queueJob->shouldReceive('release')->never();
     $job = new HandleLeaseChanged($this->deployment->getKey());
     $job->setJob($queueJob);
@@ -236,4 +239,62 @@ it('answers 401 to every webhook while no brand has a webhook secret', function 
     $this->connection->forceFill(['secrets' => array_diff_key($this->connection->secrets, ['webhook_hmac' => 1])])->save();
 
     spawnpointPostWebhook($raw, $signature)->assertUnauthorized();
+});
+
+it('gives up quietly, without a failed job, once the attempts are used up', function (): void {
+    Http::fake();
+    $this->deployment->forceFill(['lease_id' => null, 'state' => DeploymentState::Requested])->save();
+
+    $queueJob = Mockery::mock(Job::class);
+    $queueJob->shouldReceive('attempts')->andReturn(3);
+    $queueJob->shouldReceive('release')->never();
+    $job = new HandleLeaseChanged($this->deployment->getKey());
+    $job->setJob($queueJob);
+
+    app()->call([$job, 'handle']);
+
+    Http::assertNothingSent();
+});
+
+it('accepts events for either of two brands that share Spawnpoint’s one secret, and refuses a third brand’s label', function (): void {
+    $second = Brand::factory()->create();
+    $this->activateModule('game-ops', $second);
+    spawnpointConnection($second, ['webhook_hmac' => $this->secret]);
+    $secondSession = MatchSession::factory()->create(['brand_id' => $second->getKey()]);
+    $secondDeployment = Deployment::factory()->create([
+        'brand_id' => $second->getKey(),
+        'match_session_id' => $secondSession->getKey(),
+        'provider' => DeploymentProvider::Spawnpoint,
+        'attempt' => 1,
+        'lease_id' => 'lease-2222222222222222',
+        'state' => DeploymentState::Allocating,
+    ]);
+    $third = Brand::factory()->create();
+    spawnpointConnection($third, ['webhook_hmac' => 'a-different-secret']);
+
+    $first = spawnpointWebhookTestBody('lease.ready', 'lease-d74377905d39a64b', spawnpointWebhookTestLabels($this->brand, $this->session), 'evt-00000000000000a1');
+    $other = spawnpointWebhookTestBody('lease.ready', 'lease-2222222222222222', spawnpointWebhookTestLabels($second, $secondSession), 'evt-00000000000000a2');
+    $foreign = spawnpointWebhookTestBody('lease.ready', 'lease-d74377905d39a64b', [
+        ...spawnpointWebhookTestLabels($this->brand, $this->session),
+        'konventix.brand-id' => $third->getKey(),
+    ], 'evt-00000000000000a3');
+
+    spawnpointPostWebhook($first, spawnpointSign($first, $this->secret))->assertOk();
+    spawnpointPostWebhook($other, spawnpointSign($other, $this->secret))->assertOk();
+    spawnpointPostWebhook($foreign, spawnpointSign($foreign, $this->secret))->assertUnauthorized();
+
+    Queue::assertPushed(HandleLeaseChanged::class, 2);
+    Queue::assertPushed(HandleLeaseChanged::class, fn (HandleLeaseChanged $job): bool => $job->deploymentId === $secondDeployment->getKey());
+    expect(WebhookReceipt::query()->count())->toBe(2);
+});
+
+it('skips a connection whose secrets cannot be decrypted instead of failing for every brand', function (): void {
+    $broken = Brand::factory()->create();
+    $brokenConnection = spawnpointConnection($broken);
+    DB::table('game_ops_connections')->where('id', $brokenConnection->getKey())->update(['secrets' => 'not-a-payload']);
+    $raw = spawnpointWebhookTestBody('lease.ready', 'lease-d74377905d39a64b', spawnpointWebhookTestLabels($this->brand, $this->session));
+
+    spawnpointPostWebhook($raw, spawnpointSign($raw, $this->secret))->assertOk();
+
+    Queue::assertPushed(HandleLeaseChanged::class, 1);
 });

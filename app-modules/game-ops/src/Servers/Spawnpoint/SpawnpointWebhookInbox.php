@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Servers\Spawnpoint;
 
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use JsonException;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
@@ -16,12 +19,14 @@ use Konventix\GameOps\Servers\LeaseKeys;
  * The lookups behind Spawnpoint's webhook (spec §8.1), kept out of the
  * controller (D-GOP-15: controllers never query models).
  *
- * `brandFor()`: Spawnpoint signs every event with one secret and posts to
- * one URL, and each brand's connection row holds a copy of that secret
- * (D-GOP-07). The raw body is checked against every configured brand
- * secret with `hash_equals`; the first match names the brand. An empty
- * secret is skipped, never compared: an HMAC keyed with '' is one anyone
- * can compute.
+ * `brandsFor()`: Spawnpoint signs every event with one secret per install
+ * and posts to one URL, and each brand's connection row holds a copy of
+ * that secret (D-GOP-07), so several brands usually share it. The raw body
+ * is checked against every configured brand secret with `hash_equals` and
+ * the result is every brand that verifies; the controller then picks the
+ * one the lease's label names. An empty secret is skipped, never compared:
+ * an HMAC keyed with '' is one anyone can compute. A row that cannot be
+ * decrypted is logged (id only) and skipped.
  *
  * `deploymentFor()`: the deployment carrying the event's lease id. When
  * the event outruns `RecordLeaseRequested` (Review Focus 2), the lease id
@@ -34,29 +39,38 @@ use Konventix\GameOps\Servers\LeaseKeys;
  */
 final class SpawnpointWebhookInbox
 {
-    public function brandFor(string $raw, string $signature): ?string
+    /**
+     * @return list<string> every brand whose webhook secret verifies the signature
+     */
+    public function brandsFor(string $raw, string $signature): array
     {
         if (preg_match('/^sha256=[0-9a-f]{64}$/', $signature) !== 1) {
-            return null;
+            return [];
         }
 
-        $connections = GameOpsConnection::withoutBrandScope()
-            ->where('kind', ConnectionKind::Spawnpoint->value)
-            ->lazyById();
+        $brands = [];
 
-        foreach ($connections as $connection) {
-            $secret = $connection->secret('webhook_hmac');
+        foreach (GameOpsConnection::withoutBrandScope()->where('kind', ConnectionKind::Spawnpoint->value)->lazyById() as $connection) {
+            try {
+                $secret = $connection->secret('webhook_hmac');
+            } catch (DecryptException|JsonException) {
+                // One unreadable row must not take the endpoint down for
+                // every other brand (Spawnpoint would retry for an hour).
+                Log::warning('A GameOps connection could not be decrypted while verifying a Spawnpoint webhook.', ['connection_id' => $connection->id]);
+
+                continue;
+            }
 
             if ($secret === null || $secret === '') {
                 continue;
             }
 
             if (hash_equals('sha256='.hash_hmac('sha256', $raw, $secret), $signature)) {
-                return (string) $connection->brand_id;
+                $brands[] = (string) $connection->brand_id;
             }
         }
 
-        return null;
+        return $brands;
     }
 
     /**

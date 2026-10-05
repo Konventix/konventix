@@ -16,12 +16,13 @@ use Konventix\Platform\Authorization\Actor;
  * Spawnpoint's webhook (spec §8.1, guide §6), answered in milliseconds:
  *
  * 1. Verify `X-Spawnpoint-Signature` over the raw body against every
- *    brand's secret. No match → 401.
+ *    brand's secret (brands share Spawnpoint's one secret, so several
+ *    can match). No match → 401.
  * 2. Parse. Not an event, or the header id differs from the body id →
  *    400 (Spawnpoint's bug; it retries and gives up after an hour).
  *    `build.*` → 200, informational only (guide §10).
  * 3. A `lease.*` event without our brand label is not ours → 200. A brand
- *    label that is not the brand whose secret matched → 401: a valid
+ *    label that is not one of the brands whose secret matched → 401: a valid
  *    signature never lets one brand move another brand's lease.
  * 4. No deployment for the lease → 200; the resync (Task 20) and the
  *    one-minute reconcile own strangers. Otherwise record the receipt and
@@ -37,9 +38,9 @@ final class SpawnpointWebhookController
     public function __invoke(Request $request, SpawnpointWebhookInbox $inbox, ActionDispatcher $dispatcher): JsonResponse
     {
         $raw = $request->getContent();
-        $brandId = $inbox->brandFor($raw, (string) $request->header('X-Spawnpoint-Signature', ''));
+        $brandIds = $inbox->brandsFor($raw, (string) $request->header('X-Spawnpoint-Signature', ''));
 
-        if ($brandId === null) {
+        if ($brandIds === []) {
             return $this->rejected($request, 'signature', 401);
         }
 
@@ -66,9 +67,13 @@ final class SpawnpointWebhookController
             return $this->received();
         }
 
-        if (! is_string($labelledBrand) || ! hash_equals($brandId, $labelledBrand)) {
+        // Brands share Spawnpoint's one secret, so the signature proves only
+        // a set of brands; the label must name one of them.
+        if (! is_string($labelledBrand) || ! in_array($labelledBrand, $brandIds, true)) {
             return $this->rejected($request, 'brand', 401);
         }
+
+        $brandId = $labelledBrand;
 
         $target = $inbox->deploymentFor($brandId, $event['lease'], $labels);
 
