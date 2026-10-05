@@ -32,7 +32,8 @@ it('emits one SocialIdentityAnnounced per linked identity carrying its user, pro
         SocialIdentityAnnounced::class,
         fn (SocialIdentityAnnounced $event): bool => $event->userId === $first->user_id
             && $event->provider === 'steam'
-            && $event->linkedAt === $first->linked_at->toIso8601String(),
+            && $event->linkedAt === $first->linked_at->toIso8601String()
+            && $event->providerUserId === $first->provider_user_id,
     );
     Event::assertDispatched(
         SocialIdentityAnnounced::class,

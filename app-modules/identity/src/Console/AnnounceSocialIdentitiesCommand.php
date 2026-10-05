@@ -41,6 +41,7 @@ final class AnnounceSocialIdentitiesCommand extends Command
                         userId: $identity->user_id,
                         provider: $identity->provider,
                         linkedAt: $identity->linked_at->toIso8601String(),
+                        providerUserId: $identity->provider_user_id,
                     ));
                     $announced++;
                 }

@@ -4,8 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Illuminate\Support\Facades\Event;
+use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
+use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
+use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\SocialIdentityAnnounced;
+use Konventix\Identity\Events\SocialIdentityLinked;
+use Konventix\Identity\Events\SocialIdentityUnlinked;
+use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -87,5 +97,29 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Registered explicitly — modular's event discovery is off and must stay
+     * off (.ai/rules/listeners.md).
+     *
+     * The player-account projection is ungated: Identity's events carry no
+     * brand to gate on, and a brand switching GameOps on must find the
+     * accounts already there. `identity:announce-social-identities` is the
+     * backfill. Slice 2 adds the gated `MatchScheduled` / `MatchFinished` /
+     * `MatchCancelled` listeners here.
+     */
+    protected function registerListeners(): void
+    {
+        Event::listen(SocialIdentityLinked::class, [ProjectPlayerAccount::class, 'handleLinked']);
+        Event::listen(SocialIdentityUnlinked::class, [ProjectPlayerAccount::class, 'handleUnlinked']);
+        Event::listen(SocialIdentityAnnounced::class, [ProjectPlayerAccount::class, 'handleAnnounced']);
+        Event::listen(AccountsMerged::class, [ProjectPlayerAccount::class, 'handleAccountsMerged']);
+        Event::listen(UserAnonymized::class, [ForgetPlayerAccounts::class, 'handle']);
+    }
+
+    protected function registerGdprExporters(): void
+    {
+        $this->app->make(GdprHandlerRegistry::class)->register(new PlayerAccountsExporter);
     }
 }
