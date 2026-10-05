@@ -10,10 +10,12 @@
       tests; the game catalogue and its console; connections; player game
       accounts; Competition's picker, widened `MatchScheduled`,
       `MatchCancelled`.
-- [ ] Slice 2 (#114): sessions and deployments against the fake provider
+- [x] Slice 2 (#114): sessions and deployments against the fake provider
       and handler, the lead tick, reconcile.
 - [ ] Slice 3 (#114): `SpawnpointDriver`, the signed Spawnpoint webhook,
-      resync and renewal.
+      the `game-ops:resync` command (list-based, every 5 min) and the
+      template-maximum cap on renewal (`ReconcileCommand::renewalTotal()`,
+      which must also stop renewing a lease already at its cap).
 - [ ] Slice 4 (#115): `Tmt2MatchHandler`, the TMT2 webhook, Competition's
       consumers and connection details.
 - [ ] Slice 5 (#114, #115): the sessions console, metrics, alerts, runbook,
@@ -31,5 +33,20 @@
 
 ## Done
 
+- [x] Contracts `Servers\ServerProvider` (+ `RenewsLeases`) and
+      `Matches\MatchHandler` with in-memory fakes and engine/kind-keyed
+      resolvers — slice 2 (#114)
+- [x] Migrations for `match_sessions` and `deployments` (the catalogue,
+      connections and player-account tables are slice 1's) — slice 2 (#114)
+- [x] The `MatchScheduled` listener and the provisioning pipeline: lead tick,
+      lease, configure, live — slice 2 (#114)
+- [x] The teardown path on `MatchFinished`, `MatchCancelled`, a handler stop,
+      a lost or expired lease and the desk's abandon — slice 2 (#114)
+- [x] Reconcile every minute: liveness, lease phases (incl. `releasing`),
+      renewal, reclaim of never-live failed sessions — slice 2 (#114)
+- [x] GDPR for session rosters: the export lists a person's sessions and an
+      erasure strips the ULID from every snapshot — slice 2 (#114)
+- [x] End-to-end lifecycle test on the fakes (`LifecycleTest`) — slice 2
+      (#114)
 - [x] Write `SPEC.md` — purpose, ownership boundary, event contract.
 - [x] Rewrite `SPEC.md` for Spawnpoint and TMT2 (#179, 2026-10-05).

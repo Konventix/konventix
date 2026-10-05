@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Event;
 use Konventix\Competition\Events\MatchCancelled;
@@ -11,11 +12,14 @@ use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
+use Konventix\GameOps\Console\LeadTickCommand;
+use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
 use Konventix\GameOps\Listeners\EndSessionOnMatchFinished;
 use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
+use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
@@ -49,7 +53,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
     /**
      * The base provider's wiring, then the module's own commands: the
-     * catalogue backfill (design §9.1).
+     * catalogue backfill (design §9.1), the lead tick and the reconcile net.
      */
     public function boot(): void
     {
@@ -57,7 +61,23 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
         $this->commands([
             AnnounceCatalogueCommand::class,
+            LeadTickCommand::class,
+            ReconcileCommand::class,
         ]);
+    }
+
+    /**
+     * The lead tick and the reconcile net (spec §6.2, §6.6), every minute.
+     * `withoutOverlapping(10)`, not the default 24 h, so a killed run cannot
+     * block the next ones for a day. The module gate is asked per brand
+     * inside the commands: the scheduler has no brand.
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(LeadTickCommand::class)->everyMinute()->withoutOverlapping(10);
+            $schedule->command(ReconcileCommand::class)->everyMinute()->withoutOverlapping(10);
+        });
     }
 
     /**
@@ -141,6 +161,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityAnnounced::class, [ProjectPlayerAccount::class, 'handleAnnounced']);
         Event::listen(AccountsMerged::class, [ProjectPlayerAccount::class, 'handleAccountsMerged']);
         Event::listen(UserAnonymized::class, [ForgetPlayerAccounts::class, 'handle']);
+        Event::listen(UserAnonymized::class, [ForgetSessionMembers::class, 'handle']);
         Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);

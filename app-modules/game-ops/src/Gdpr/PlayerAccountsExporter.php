@@ -7,7 +7,11 @@ namespace Konventix\GameOps\Gdpr;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\GameOps\Actions\ForgetSessionMember;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * GameOps' contribution to GDPR export and deletion (design §4.3). The one
@@ -17,8 +21,9 @@ use Konventix\GameOps\Models\PlayerGameAccount;
  * projection of Identity's data that nothing in GameOps needs to survive
  * the person.
  *
- * Match sessions hold rosters as user ULIDs inside the session snapshot;
- * the session tasks extend this handler when that table exists. Each data
+ * Match sessions hold rosters as user ULIDs inside the session snapshot:
+ * the export lists the sessions the person was on (match, time, state, no
+ * names, no secrets) and deletion removes the id from every roster. Each data
  * set is one method returning its export key's payload (`exportFor` merges
  * them) and one deletion step (`delete` calls them), so a new data set is
  * one method and one line in each.
@@ -38,6 +43,7 @@ final class PlayerAccountsExporter implements GdprHandler
 
         return [
             'player_accounts' => $this->playerAccounts((string) $subject->userId),
+            'match_sessions' => $this->matchSessions((string) $subject->userId),
         ];
     }
 
@@ -48,6 +54,7 @@ final class PlayerAccountsExporter implements GdprHandler
         }
 
         $this->deletePlayerAccounts((string) $subject->userId);
+        $this->deleteSessionMemberships((string) $subject->userId);
     }
 
     /**
@@ -70,5 +77,28 @@ final class PlayerAccountsExporter implements GdprHandler
     private function deletePlayerAccounts(string $userId): void
     {
         PlayerGameAccount::query()->where('user_id', $userId)->delete();
+    }
+
+    /**
+     * @return list<array{competition_match_id: string, scheduled_at: string, state: string}>
+     */
+    private function matchSessions(string $userId): array
+    {
+        return array_values(MatchSession::withoutBrandScope()
+            ->havingMember($userId)
+            ->orderBy('scheduled_at')
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (MatchSession $session): array => [
+                'competition_match_id' => $session->competition_match_id,
+                'scheduled_at' => $session->scheduled_at->toIso8601String(),
+                'state' => $session->state->value,
+            ])
+            ->all());
+    }
+
+    private function deleteSessionMemberships(string $userId): void
+    {
+        app(ActionDispatcher::class)->as(Actor::system('game-ops:gdpr'))->dispatch(ForgetSessionMember::class, $userId);
     }
 }

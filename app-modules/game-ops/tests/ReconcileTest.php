@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Konventix\GameOps\Enums\DeploymentState;
+use Konventix\GameOps\Enums\FailureReason;
+use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\SessionRecovered;
+use Konventix\GameOps\Events\SessionUnhealthy;
+use Konventix\GameOps\Jobs\ConfigureMatch;
+use Konventix\GameOps\Jobs\ReleaseLease;
+use Konventix\GameOps\Matches\HandlerState;
+use Konventix\GameOps\Matches\HandlerUnavailable;
+use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\Testing\FakeServerProvider;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
+
+beforeEach(function (): void {
+    $this->brand = $this->withBrand();
+    $this->activateModule('game-ops', $this->brand);
+    ['game' => $this->game, 'mode' => $this->mode] = gameOpsStage();
+    $this->provider = gameOpsFakeProvider();
+    $this->handler = gameOpsFakeHandler();
+    $this->live = MatchSession::factory()->live()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+    $this->inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->live->id]);
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $this->inUse->allocated_at));
+    Event::fake([SessionUnhealthy::class, SessionRecovered::class]);
+});
+
+it('stamps a live session seen when TMT2 still knows its match', function (): void {
+    $this->live->forceFill(['last_handler_seen_at' => now()->subMinutes(5)])->save();
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->handler->stateCalls)->toBe([$this->live->handler_match_id])
+        ->and($this->live->refresh()->last_handler_seen_at?->diffInSeconds(now(), true))->toBeLessThan(5.0);
+});
+
+it('flags a session unhealthy after ten silent minutes and clears it on the next sign', function (): void {
+    $this->live->forceFill(['last_handler_seen_at' => now()->subMinutes(11)])->save();
+    $this->handler->failNext(new HandlerUnavailable('TMT2 timed out.'));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->live->refresh()->unhealthy_since)->not->toBeNull()
+        ->and($this->live->state)->toBe(MatchSessionState::Live);
+    Event::assertDispatchedTimes(SessionUnhealthy::class, 1);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->live->refresh()->unhealthy_since)->toBeNull();
+    Event::assertDispatchedTimes(SessionRecovered::class, 1);
+});
+
+it('hands a match to the desk when TMT2 lost it on two ticks in a row, and keeps the server', function (): void {
+    $this->handler->setState((string) $this->live->handler_match_id, new HandlerState(false, null));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    expect($this->live->refresh()->state)->toBe(MatchSessionState::Live)
+        ->and($this->live->handler_misses)->toBe(1);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    expect($this->live->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($this->live->failure_reason)->toBe(FailureReason::HandlerLost)
+        ->and($this->inUse->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($this->provider->released)->toBe([]);
+});
+
+it('renews a lease that runs out within thirty minutes to the time used plus the mode TTL', function (): void {
+    $allocated = now()->subMinutes(100)->toImmutable();
+    $this->inUse->forceFill(['allocated_at' => $allocated, 'expires_at' => now()->addMinutes(20)])->save();
+    // The lease-status pass runs first and keeps what Spawnpoint says, so
+    // Spawnpoint has to agree that this lease runs out in twenty minutes.
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    [$leaseId, $total] = $this->provider->renewed[0];
+    expect($leaseId)->toBe($this->inUse->lease_id)
+        ->and($total)->toBeGreaterThanOrEqual(6000 + 7200)->toBeLessThan(6000 + 7200 + 5)
+        ->and($this->inUse->refresh()->expires_at?->getTimestamp())->toBe($allocated->addSeconds($total)->getTimestamp());
+});
+
+it('leaves a lease with time to spare alone', function (): void {
+    $this->inUse->forceFill(['expires_at' => now()->addMinutes(90)])->save();
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->provider->renewed)->toBe([]);
+});
+
+it('returns the server of a session that failed before it ever went live, after thirty minutes', function (): void {
+    $stuck = MatchSession::factory()->failed(FailureReason::ConfigureFailed)->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'failed_at' => now()->subMinutes(31),
+    ]);
+    $held = Deployment::factory()->ready()->create(['match_session_id' => $stuck->id]);
+    $fresh = MatchSession::factory()->failed(FailureReason::ConfigureFailed)->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'failed_at' => now()->subMinutes(5),
+    ]);
+    $kept = Deployment::factory()->ready()->create(['match_session_id' => $fresh->id]);
+    foreach ([$held, $kept] as $deployment) {
+        $this->provider->setStatus((string) $deployment->lease_id, FakeServerProvider::readyLease((string) $deployment->lease_id));
+    }
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($held->refresh()->state)->toBe(DeploymentState::Released)
+        ->and($kept->refresh()->state)->toBe(DeploymentState::Ready);
+});
+
+it('applies the phase it reads for every deployment that holds or awaits a server', function (): void {
+    Queue::fake([ConfigureMatch::class]);
+    $session = MatchSession::factory()->provisioning()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+    $allocating = Deployment::factory()->create(['match_session_id' => $session->id]);
+    $this->provider->setStatus((string) $allocating->lease_id, FakeServerProvider::readyLease((string) $allocating->lease_id));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($allocating->refresh()->state)->toBe(DeploymentState::Ready)
+        ->and($session->refresh()->state)->toBe(MatchSessionState::Configuring);
+    Queue::assertPushed(ConfigureMatch::class);
+});
+
+it('queues the return of a releasing deployment again while Spawnpoint still holds the lease', function (): void {
+    Queue::fake([ReleaseLease::class]);
+    $session = MatchSession::factory()->create(['state' => MatchSessionState::Ended, 'game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+    $releasing = Deployment::factory()->ready()->create(['match_session_id' => $session->id, 'state' => DeploymentState::Releasing]);
+    $this->provider->setStatus((string) $releasing->lease_id, FakeServerProvider::readyLease((string) $releasing->lease_id));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($releasing->refresh()->state)->toBe(DeploymentState::Releasing);
+    Queue::assertPushed(ReleaseLease::class, fn (ReleaseLease $job): bool => $job->deploymentId === $releasing->id);
+});
+
+it('ends a releasing deployment whose lease is gone', function (): void {
+    Event::fake([DeploymentDestroyed::class, SessionUnhealthy::class, SessionRecovered::class]);
+    $session = MatchSession::factory()->create(['state' => MatchSessionState::Ended, 'game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+    $releasing = Deployment::factory()->ready()->create(['match_session_id' => $session->id, 'state' => DeploymentState::Releasing]);
+    $this->provider->setStatus((string) $releasing->lease_id, null);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($releasing->refresh()->state)->toBe(DeploymentState::Released);
+    Event::assertDispatched(DeploymentDestroyed::class, fn (DeploymentDestroyed $event): bool => $event->competitionMatchId === $session->competition_match_id);
+});
+
+it('leaves a brand alone that switched the module off', function (): void {
+    $this->live->forceFill(['last_handler_seen_at' => now()->subMinutes(30)])->save();
+    $this->inUse->forceFill(['expires_at' => now()->addMinutes(5)])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, null);
+    Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('game-ops'));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->handler->stateCalls)->toBe([])
+        ->and($this->provider->statusCalls)->toBe([])
+        ->and($this->provider->renewed)->toBe([])
+        ->and($this->live->refresh()->state)->toBe(MatchSessionState::Live)
+        ->and($this->inUse->refresh()->state)->toBe(DeploymentState::InUse);
+});

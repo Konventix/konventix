@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -142,6 +143,25 @@ class MatchSession extends Model
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * Sessions whose snapshot lists the user on either side (GDPR export and
+     * erasure). A ULID has no characters JSON or LIKE would treat specially,
+     * so the text match on the quoted id is exact; anything else matches
+     * nothing.
+     *
+     * @param  Builder<MatchSession>  $query
+     */
+    public function scopeHavingMember(Builder $query, string $userId): void
+    {
+        if (preg_match('/^[0-9A-Za-z]{26}$/', $userId) !== 1) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereRaw('sides::text like ?', ['%"'.$userId.'"%']);
     }
 
     /**
