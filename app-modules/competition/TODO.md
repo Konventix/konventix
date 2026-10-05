@@ -337,10 +337,7 @@ Found on the way and not built. Each one is still true as of #302.
       `DeploymentDestroyed` (0.20.0 slice 4, #115): `competition_match_servers`,
       the desk badge, direct result recording (D-CMP-11); a result for a
       voided, finished or cancelled match becomes a history note (§9.4).
-- [ ] A GameOps session that recovers `failed -> waiting` emits no event, so
-      `session_state` keeps the failure reason until the next
-      `MatchSessionLive` (the badge clears when the match goes live). Accepted
-      in #115; a GameOps `SessionReopened` event would close it.
+- [x] A GameOps session that recovers `failed -> waiting` (and one that is abandoned or cancelled) emits `MatchSessionClosed`; `ProjectSessionState` clears `session_state` on it, on `MatchFinished` and on `MatchCancelled` (#423, 0.21.0).
 - [ ] Reverb broadcasting for the desk and the public bracket; polling is
       the contract until then (D-CMP-22).
 - [ ] OBS overlay with a public `share_token` route surviving brand

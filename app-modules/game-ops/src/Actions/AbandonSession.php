@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Actions;
 use BackedEnum;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -28,6 +29,6 @@ final class AbandonSession implements AuthorizesRows, AuthorizingAction
 
     public function handle(MatchSession $session): void
     {
-        app(CancelSession::class)->handle($session);
+        app(CancelSession::class)->handle($session, MatchSessionClosed::ABANDONED);
     }
 }

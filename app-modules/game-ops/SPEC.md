@@ -122,14 +122,14 @@ after commit, timestamps ISO-8601.
 | `MatchSessionFailed` | The session entered `failed` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`provisioning_failed`, `configure_failed`, `missing_game_accounts`, `lease_expired`, `server_lost`, `handler_lost`), `failedAt` |
 | `SessionUnhealthy` | No handler sign for longer than the threshold while `live` | `matchSessionId`, `competitionMatchId`, `brandId`, `lastSeenAt`, `detectedAt` |
 | `SessionRecovered` | The next handler sign after `SessionUnhealthy` | `matchSessionId`, `competitionMatchId`, `brandId`, `recoveredAt` |
+| `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
 | `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
 
 `tvPort` and `serverPassword` are nullable (an empty server password is
 sent as `null`). A failed session that goes live again announces itself with
 a new `MatchSessionLive`, not `SessionRecovered`. A failed session that goes
-back to `waiting` (a re-announcement) emits nothing; Competition's badge
-keeps the failure until the next `MatchSessionLive` (a tracked gap).
+back to `waiting` (a re-announcement) emits `MatchSessionClosed` with reason `reset`, so Competition's badge drops the failure (#423).
 
 `MatchSessionResultReported` is deliberately not called `MatchResultReported`:
 Competition already owns an event of that name, a participant's claim.

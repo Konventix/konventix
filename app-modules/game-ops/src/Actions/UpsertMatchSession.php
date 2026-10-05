@@ -12,12 +12,14 @@ use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Sessions\SessionSnapshot;
 use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -86,6 +88,15 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
             if ($problem === null && $this->failedOnItsPool($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);
                 $session->forceFill(['failure_reason' => null, 'failure_detail' => null, 'failed_at' => null]);
+
+                // The failure the desk badge shows is over (#423).
+                AfterCommit::dispatch(new MatchSessionClosed(
+                    matchSessionId: $session->id,
+                    competitionMatchId: $session->competition_match_id,
+                    brandId: $session->brand_id,
+                    reason: MatchSessionClosed::RESET,
+                    at: now()->toIso8601String(),
+                ));
             }
 
             $this->refresh($session, $snapshot, $game, $mode);
