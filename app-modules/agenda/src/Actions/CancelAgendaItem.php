@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Enums\ItemState;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Models\AgendaItem;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Calls a programme entry off (design §4.2, D-AGD-08).
@@ -33,8 +39,20 @@ use Konventix\Agenda\Models\AgendaItem;
  * is the bug the guard on `PublishAgendaItem` avoids in the other
  * direction.
  */
-final class CancelAgendaItem
+final class CancelAgendaItem implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(AgendaItem $item, ?string $reason): AgendaItem
     {
         $wasPublished = $item->state === ItemState::Published;

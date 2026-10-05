@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\TrackData;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\Track;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Replaces an event's whole track set with the one the editor posted
@@ -50,8 +56,20 @@ use Konventix\Agenda\Models\Track;
  *
  * @see SaveLocations for the same shape applied to places.
  */
-final class SaveTracks
+final class SaveTracks implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''));
+    }
+
     /**
      * @param  list<TrackData>  $tracks
      */

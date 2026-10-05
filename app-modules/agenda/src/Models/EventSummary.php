@@ -94,6 +94,17 @@ class EventSummary extends Model
     }
 
     /**
+     * The states `hasPublicProgramme()` answers yes for, for the one reader
+     * that has to put the same rule into a query: `ProgrammeEventsQuery`.
+     *
+     * @return list<string>
+     */
+    public static function publicProgrammeStates(): array
+    {
+        return self::PUBLIC_STATES;
+    }
+
+    /**
      * The event's own zone, or the application's while Event has not said
      * one yet. Never the reader's: a programme is promised in the
      * organizer's clock (ADR-0027).

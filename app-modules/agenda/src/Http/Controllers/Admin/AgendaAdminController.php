@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Http\Controllers\Admin;
 
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Agenda\Actions\CancelAgendaItem;
+use Konventix\Agenda\Actions\DeleteAgendaItem;
 use Konventix\Agenda\Actions\PublishAgendaItem;
 use Konventix\Agenda\Actions\SaveAgendaItem;
 use Konventix\Agenda\Actions\SaveCompetitionSelection;
@@ -22,12 +20,17 @@ use Konventix\Agenda\Data\CompetitionEntryData;
 use Konventix\Agenda\Data\CompetitionSelectionRowData;
 use Konventix\Agenda\Data\LocationData;
 use Konventix\Agenda\Data\TrackData;
-use Konventix\Agenda\Enums\ItemState;
-use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\EventSummary;
 use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
+use Konventix\Agenda\Queries\AgendaItemsQuery;
+use Konventix\Agenda\Queries\CompetitionEntriesQuery;
+use Konventix\Agenda\Queries\EventSummariesQuery;
+use Konventix\Agenda\Queries\LocationsQuery;
+use Konventix\Agenda\Queries\ProgrammeCompetitionsQuery;
+use Konventix\Agenda\Queries\TracksQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -37,37 +40,30 @@ use Konventix\Platform\Operators\SelectionClass;
 /**
  * Operator console: the programme editor (design §6, ADR-0029).
  *
- * Every method opens with `Gate::authorize(ManageAgenda)` — one capability
- * covers items, tracks and places, because composing a programme is one
- * job (design §8). Reading the published programme needs none;
- * `ProgrammeController` is the surface that proves it.
+ * Dispatcher-only (ADR-0015, spec Part D): every read is a Query
+ * (`EventSummariesQuery` first — it is the capability check, the scope and
+ * the event lookup in one), every write an Action whose capability and row
+ * rule the dispatcher checks. One capability covers items, tracks and places
+ * (design §8). Nothing here checks a gate or names a model's query builder —
+ * `tests/AuthorizationArchitectureTest.php` reads this file for exactly that.
  *
- * Two things the admin host forces on every query here. `BrandScope`
- * hardens to zero rows on it (ADR-0029), so every read escapes it
- * explicitly and filters the brand by hand — the brand being the one on
- * the event's own summary row, never ambient context. And the module gate
- * cannot be route middleware, because this host resolves no brand to gate
- * on: `ModuleGate::isActiveForBrand()` is the explicit-brand form written
- * for exactly this, and a brand that has Agenda switched off finds no
- * editor (ADR-0003).
+ * The module gate cannot be route middleware, because the admin host
+ * resolves no brand to gate on: `summary()` asks
+ * `ModuleGate::isActiveForBrand()` with the event's own brand (ADR-0003).
  *
  * The event is a **string id, not a bound model** — Agenda may not import
- * Event's Eloquent model (ADR-0004), so the id is resolved against this
- * module's own read model, kept current by `Listeners\ProjectEventSummary`.
- *
- * Writes are one Action each (ADR-0015). Tracks and places are saved as
- * whole sets by the page's single form; items are written one at a time,
- * because publishing and calling one off are separate acts with separate
+ * Event's Eloquent model (ADR-0004); it is resolved against this module's own
+ * read model. Writes are one Action each; tracks and places are saved as
+ * whole sets by the page's single form, items one at a time because
+ * publishing and calling one off are separate acts with separate
  * announcements behind them (design §7).
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AgendaAdminController
 {
-    public function edit(string $event): Response
+    public function edit(string $event, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageAgenda->value);
-
-        $summary = $this->summary($event);
+        $summary = $this->summary($dispatcher, $event);
 
         return Inertia::render('admin/agenda/Edit', [
             'event' => [
@@ -78,18 +74,18 @@ final class AgendaAdminController
             ],
             'tracks' => array_map(
                 static fn (Track $track): array => TrackData::fromModel($track)->toArray(),
-                $this->tracks($summary)->all(),
+                $dispatcher->query(TracksQuery::class, $summary)->get()->all(),
             ),
             'locations' => array_map(
                 static fn (Location $location): array => LocationData::fromModel($location)->toArray(),
-                $this->locations($summary)->all(),
+                $dispatcher->query(LocationsQuery::class, $summary)->get()->all(),
             ),
             // The raw rows, not the grid: the editor edits items, and
             // `ProgrammeBuilder`'s output is a rendering of published ones.
             // `state` and `cancelledReason` ride along because the two
             // buttons per row need them and `AgendaItemData` deliberately
             // carries neither (see its docblock).
-            'items' => $this->items($summary)->map(static fn (AgendaItem $item): array => [
+            'items' => $dispatcher->query(AgendaItemsQuery::class, $summary)->get()->map(static fn (AgendaItem $item): array => [
                 ...AgendaItemData::fromModel($item)->toArray(),
                 'state' => $item->state->value,
                 'cancelledReason' => $item->cancelled_reason,
@@ -100,7 +96,10 @@ final class AgendaAdminController
             // `CompetitionSelectionRowData`.
             'competitions' => array_map(
                 static fn (CompetitionSelectionRowData $row): array => $row->toArray(),
-                CompetitionSelectionRowData::ofEvent($summary->event_id, $summary->brand_id),
+                CompetitionSelectionRowData::ofRows(
+                    $dispatcher->query(CompetitionEntriesQuery::class, $summary)->get(),
+                    $dispatcher->query(ProgrammeCompetitionsQuery::class, $summary)->get(),
+                ),
             ),
         ]);
     }
@@ -110,11 +109,9 @@ final class AgendaAdminController
      * `SaveTracks`/`SaveLocations` take the whole desired state and derive
      * the creates, renames and deletions from it.
      */
-    public function update(Request $request, string $event, SaveTracks $saveTracks, SaveLocations $saveLocations): RedirectResponse
+    public function update(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
-
-        $summary = $this->summary($event);
+        $summary = $this->summary($dispatcher, $event);
 
         // The per-row rules come from the Data classes themselves (ADR-0009)
         // rather than being restated here; prefixing them is what keeps the
@@ -135,12 +132,12 @@ final class AgendaAdminController
 
         $validated = $request->validate($rules);
 
-        $saveTracks->handle($summary->event_id, $summary->brand_id, array_map(
+        $dispatcher->dispatch(SaveTracks::class, $summary->event_id, $summary->brand_id, array_map(
             static fn (array $track): TrackData => TrackData::from($track),
             array_values((array) ($validated['tracks'] ?? [])),
         ));
 
-        $saveLocations->handle($summary->event_id, $summary->brand_id, array_map(
+        $dispatcher->dispatch(SaveLocations::class, $summary->event_id, $summary->brand_id, array_map(
             static fn (array $location): LocationData => LocationData::from($location),
             array_values((array) ($validated['locations'] ?? [])),
         ));
@@ -153,19 +150,14 @@ final class AgendaAdminController
     /**
      * Which of the event's competitions the programme shows, under which
      * track and in what order (design §4.5, D-AGD-02) — a whole set, like
-     * tracks and places, but its own form and endpoint: the selection is
-     * the half of the editor that reads Competition's announcements, and
-     * a refused competition must not cost the operator a track rename.
-     *
-     * The rules are `CompetitionEntryData`'s, lifted onto `competitions.*.`
-     * exactly as `update()` lifts `TrackData`'s. Whether the ids belong to
-     * *this* event is the Action's check, keyed the same way.
+     * tracks and places, but its own form and endpoint: a refused competition
+     * must not cost the operator a track rename. The rules are
+     * `CompetitionEntryData`'s lifted onto `competitions.*.`; whether the ids
+     * belong to *this* event is the Action's check, keyed the same way.
      */
-    public function updateCompetitions(Request $request, string $event, SaveCompetitionSelection $saveCompetitionSelection): RedirectResponse
+    public function updateCompetitions(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
-
-        $summary = $this->summary($event);
+        $summary = $this->summary($dispatcher, $event);
 
         $rules = [
             'competitions' => ['present', 'array'],
@@ -177,7 +169,7 @@ final class AgendaAdminController
 
         $validated = $request->validate($rules);
 
-        $saveCompetitionSelection->handle($summary->event_id, $summary->brand_id, array_map(
+        $dispatcher->dispatch(SaveCompetitionSelection::class, $summary->event_id, $summary->brand_id, array_map(
             static fn (array $entry): CompetitionEntryData => CompetitionEntryData::from($entry),
             array_values((array) ($validated['competitions'] ?? [])),
         ));
@@ -187,13 +179,12 @@ final class AgendaAdminController
         return to_route('admin.events.agenda.edit', $summary->event_id);
     }
 
-    public function storeItem(Request $request, string $event, SaveAgendaItem $saveAgendaItem): RedirectResponse
+    public function storeItem(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
+        $summary = $this->summary($dispatcher, $event);
 
-        $summary = $this->summary($event);
-
-        $saveAgendaItem->handle(
+        $dispatcher->dispatch(
+            SaveAgendaItem::class,
             $summary->event_id,
             $summary->brand_id,
             AgendaItemData::validateAndCreate($request->all()),
@@ -204,17 +195,16 @@ final class AgendaAdminController
         return to_route('admin.events.agenda.edit', $summary->event_id);
     }
 
-    public function updateItem(Request $request, string $event, string $item, SaveAgendaItem $saveAgendaItem): RedirectResponse
+    public function updateItem(Request $request, string $event, string $item, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
+        $summary = $this->summary($dispatcher, $event);
 
-        $summary = $this->summary($event);
-
-        $saveAgendaItem->handle(
+        $dispatcher->dispatch(
+            SaveAgendaItem::class,
             $summary->event_id,
             $summary->brand_id,
             AgendaItemData::validateAndCreate($request->all()),
-            $this->item($summary, $item),
+            $this->item($dispatcher, $summary, $item),
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Item saved.')]);
@@ -223,18 +213,16 @@ final class AgendaAdminController
     }
 
     /**
-     * Publishing is its own endpoint rather than a `state` field on the
-     * item form, because it is the moment `AgendaItemPublished` is
-     * announced — and a form field that could set it would announce
-     * nothing (see `AgendaItemData`).
+     * Publishing is its own endpoint rather than a `state` field on the item
+     * form, because it is the moment `AgendaItemPublished` is announced — and
+     * a form field that could set it would announce nothing (see
+     * `AgendaItemData`).
      */
-    public function publishItem(string $event, string $item, PublishAgendaItem $publishAgendaItem): RedirectResponse
+    public function publishItem(string $event, string $item, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
+        $summary = $this->summary($dispatcher, $event);
 
-        $summary = $this->summary($event);
-
-        $publishAgendaItem->handle($this->item($summary, $item));
+        $dispatcher->dispatch(PublishAgendaItem::class, $this->item($dispatcher, $summary, $item));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Item published.')]);
 
@@ -246,11 +234,9 @@ final class AgendaAdminController
      * through and carrying the reason — which is why the reason is a field
      * here and not an afterthought.
      */
-    public function cancelItem(Request $request, string $event, string $item, CancelAgendaItem $cancelAgendaItem): RedirectResponse
+    public function cancelItem(Request $request, string $event, string $item, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
-
-        $summary = $this->summary($event);
+        $summary = $this->summary($dispatcher, $event);
 
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:200'],
@@ -258,7 +244,7 @@ final class AgendaAdminController
 
         $reason = $validated['reason'] ?? null;
 
-        $cancelAgendaItem->handle($this->item($summary, $item), is_string($reason) ? $reason : null);
+        $dispatcher->dispatch(CancelAgendaItem::class, $this->item($dispatcher, $summary, $item), is_string($reason) ? $reason : null);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Item cancelled.')]);
 
@@ -266,33 +252,15 @@ final class AgendaAdminController
     }
 
     /**
-     * Deleting is for the item that should never have been there. An item
-     * somebody has already seen is *cancelled*, not deleted — the editor
-     * says so, and D-AGD-08 is why.
-     *
-     * Final review, I2 (option b): a *published* item refuses the delete
-     * outright rather than leaving it to the confirm dialog's advice. A
-     * flagged, published item deleted straight (rather than called off)
-     * left a board pause `GuardsPauseWrites` refuses to let anyone remove
-     * and `agenda:announce-items` cannot restate away, because the item it
-     * pointed at was gone — only database surgery cleared it. The refusal
-     * lands on the same error bag the page already reads for this form.
+     * Deleting is for the item that should never have been there; an item
+     * somebody has already seen is *cancelled*. `DeleteAgendaItem` refuses a
+     * published item on the `item` error key this page reads.
      */
-    public function destroyItem(string $event, string $item): RedirectResponse
+    public function destroyItem(string $event, string $item, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAgenda->value);
+        $summary = $this->summary($dispatcher, $event);
 
-        $summary = $this->summary($event);
-
-        $found = $this->item($summary, $item);
-
-        if ($found->state === ItemState::Published) {
-            throw ValidationException::withMessages([
-                'item' => __('Call it off first.'),
-            ]);
-        }
-
-        $found->delete();
+        $dispatcher->dispatch(DeleteAgendaItem::class, $this->item($dispatcher, $summary, $item));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Item removed.')]);
 
@@ -301,25 +269,21 @@ final class AgendaAdminController
 
     /**
      * The event as this module knows it, or a 404 — for an event nobody
-     * projected, for one on a brand this console user may not see, and for
-     * one whose brand has Agenda switched off.
-     *
-     * The summary is found by event id across the whole installation, so
-     * the scope check is what keeps this editor to the brands this console
-     * user may see (`ConsoleScope`, #163): every brand of the admin host's
-     * operator for an operator user, the brands they hold a role on for a
-     * brand user. Without it a programme editor of operator Y, or of one
-     * brand, who knew another brand's event id could rewrite its programme.
+     * projected, for one on a brand this console user may not see (the Query
+     * is narrowed to the console scope, #163), and for one whose brand has
+     * Agenda switched off (the console's "module not enabled" page, #420).
+     * The Query is asked first: a person without the capability is told 403,
+     * not 404.
      */
-    private function summary(string $event): EventSummary
+    private function summary(ActionDispatcher $dispatcher, string $event): EventSummary
     {
-        /** @var EventSummary $summary */
-        $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->firstOrFail();
+        /** @var EventSummary|null $summary */
+        $summary = $dispatcher->query(EventSummariesQuery::class, app(ConsoleScope::class)->brandIds())
+            ->where('event_id', $event)
+            ->first();
 
-        abort_unless(app(ConsoleScope::class)->allows($summary->brand_id), 404);
+        abort_if($summary === null, 404);
 
-        // In scope, but Agenda is off for the brand: the console's
-        // "module not enabled" page, still a 404 (#420).
         throw_unless(
             app(ModuleGate::class)->isActiveForBrand('agenda', $summary->brand_id),
             new ModuleInactiveInConsole('agenda'),
@@ -329,54 +293,12 @@ final class AgendaAdminController
     }
 
     /**
-     * @return Collection<int, Track>
+     * Scoped to this event *and* this brand by the Query: an id from another
+     * event is not this editor's to publish, cancel or delete.
      */
-    private function tracks(EventSummary $summary): Collection
-    {
-        return Track::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->orderBy('position')
-            ->orderBy('name')
-            ->get();
-    }
-
-    /**
-     * @return Collection<int, Location>
-     */
-    private function locations(EventSummary $summary): Collection
-    {
-        return Location::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->orderBy('position')
-            ->orderBy('name')
-            ->get();
-    }
-
-    /**
-     * @return Collection<int, AgendaItem>
-     */
-    private function items(EventSummary $summary): Collection
-    {
-        return AgendaItem::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->orderByRaw('coalesce(starts_at, ends_at) asc nulls last')
-            ->orderBy('id')
-            ->get();
-    }
-
-    /**
-     * Scoped to this event *and* this brand: an id from another event is
-     * not this editor's to publish, cancel or delete.
-     */
-    private function item(EventSummary $summary, string $item): AgendaItem
+    private function item(ActionDispatcher $dispatcher, EventSummary $summary, string $item): AgendaItem
     {
         /** @var AgendaItem */
-        return AgendaItem::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->findOrFail($item);
+        return $dispatcher->query(AgendaItemsQuery::class, $summary)->findOrFail($item);
     }
 }

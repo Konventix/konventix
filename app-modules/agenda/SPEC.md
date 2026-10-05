@@ -165,6 +165,17 @@ The default role `agenda.programme-editor` ("Programme Editor", ADR-0045)
 carries it, materialized per brand by `permissions:sync` and on activation.
 Platform's `platform.brand-admin` is `everything` and therefore holds it too.
 
+**Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
+is an `AuthorizingAction` (with a row rule: the console scope plus the module
+switched on for the brand) reached through `ActionDispatcher`; every console
+and public read is a `Query`; Agenda controllers never call `Gate::authorize`
+and never query a model. The public programme reads as the named `agenda:public`
+actor for a visitor and under `Capability::Authenticated` for a signed-in
+person (ADR-0015 amendment, participant operations); `ProgrammeEventsQuery`
+itself carries the public-state rule, because a system actor passes every
+capability check.
+An architecture test in `tests/` enforces it.
+
 ## Activation
 
 Pennant feature **`agenda`**; the module is gateable. Registration happens at

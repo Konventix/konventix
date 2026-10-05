@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Data;
 
+use Illuminate\Database\Eloquent\Collection;
 use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
@@ -48,32 +49,21 @@ final class CompetitionSelectionRowData extends Data
      * organizer's order, then the unselected competitions by start (those
      * without one last) and name.
      *
-     * Two queries, both escaping `BrandScope` and naming the brand by hand:
-     * the editor runs on the operator admin host, where the scope hardens
-     * to zero rows (ADR-0029).
+     * Fed by `CompetitionEntriesQuery` and `ProgrammeCompetitionsQuery`, which
+     * already carry the order and the brand escape (ADR-0029); this only
+     * merges the two sets.
      *
      * Named `of*` rather than `from*` on purpose — laravel-data treats any
      * public static `from*` as a magic creator (`.ai/rules/data.md`).
      *
+     * @param  Collection<int, CompetitionEntry>  $entries
+     * @param  Collection<int, ProgrammeCompetition>  $competitions
      * @return list<self>
      */
-    public static function ofEvent(string $eventId, string $brandId): array
+    public static function ofRows(Collection $entries, Collection $competitions): array
     {
-        $entries = CompetitionEntry::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->where('event_id', $eventId)
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get()
-            ->keyBy('competition_id');
-
-        $competitions = ProgrammeCompetition::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->where('event_id', $eventId)
-            ->orderByRaw('starts_at asc nulls last')
-            ->orderBy('name')
-            ->get()
-            ->keyBy('competition_id');
+        $entries = $entries->keyBy('competition_id');
+        $competitions = $competitions->keyBy('competition_id');
 
         $selected = [];
 
