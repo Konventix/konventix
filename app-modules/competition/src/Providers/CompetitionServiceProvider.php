@@ -39,6 +39,7 @@ use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionFinished;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
@@ -516,6 +517,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             EntrantCheckedIn::class,
             CompetitionPublished::class,
             CompetitionRescheduled::class,
+            CompetitionDetailsChanged::class,
             CompetitionStarted::class,
             CompetitionFinished::class,
             CompetitionCancelled::class,

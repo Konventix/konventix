@@ -7,12 +7,14 @@ namespace Konventix\Competition\Board\Listeners;
 use Konventix\Competition\Actions\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\BoardPingCoalescer;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 
 /**
  * Forget and ping (board design §6, #374): one listener for every input of
- * the board. It forgets the event's cached boards at once and records the
+ * the board. A competition's name, slug or event changing
+ * (`CompetitionDetailsChanged`) is one of the inputs. It forgets the event's cached boards at once and records the
  * event in the request-scoped `BoardPingCoalescer`, which queues one
  * `CompetitionBoardChanged` per event after commit, when the request or job
  * ends. The console's `useBoardFeed.ts` refetches on that ping and keeps its
@@ -47,6 +49,12 @@ final class RefreshBoard
 
         if ($event instanceof CompetitionRescheduled) {
             $this->reannounceProjectedEnd($event);
+        }
+
+        // An event move leaves the old event's board stale too (#332).
+        if ($event instanceof CompetitionDetailsChanged && $event->previousEventId !== null) {
+            app(BoardCache::class)->forget($event->previousEventId);
+            app(BoardPingCoalescer::class)->touch($event->previousEventId);
         }
 
         app(BoardPingCoalescer::class)->touch($eventId);

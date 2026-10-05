@@ -10,6 +10,7 @@ use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Agenda\Models\Track;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Platform\Brands\BrandContext;
@@ -432,4 +433,72 @@ it('leaves a selection untracked when its track is deleted', function (): void {
 
     expect($entry->fresh()?->track_id)->toBeNull()
         ->and($entry->fresh()?->position)->toBe(3);
+});
+
+function agendaDetailsChanged(string $brandId, string $competitionId, string $eventId, ?string $previousEventId, string $name, string $slug): CompetitionDetailsChanged
+{
+    return new CompetitionDetailsChanged(
+        competitionId: $competitionId,
+        brandId: $brandId,
+        eventId: $eventId,
+        previousEventId: $previousEventId,
+        name: $name,
+        slug: $slug,
+        status: 'published',
+        startsAt: '2026-11-25T10:00:00+01:00',
+        at: '2026-10-01T09:00:00+00:00',
+    );
+}
+
+it('renames and re-slugs an existing block when Competition says its details changed (#332)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $eventId);
+
+    event(agendaDetailsChanged($brand->getKey(), $competitionId, $eventId, null, 'Rocket League 3v3', 'rocket-league-3v3'));
+
+    $row = agendaProjectedCompetition($competitionId);
+
+    expect($row?->name)->toBe('Rocket League 3v3')
+        ->and($row?->slug)->toBe('rocket-league-3v3')
+        ->and($row?->event_id)->toBe($eventId)
+        // The start is `CompetitionRescheduled`'s to move, whatever this event carries.
+        ->and($row?->starts_at?->utc()->toIso8601String())->toBe('2026-11-20T13:00:00+00:00');
+});
+
+it('moves the block to the new event and deletes the selection in the old programme (#332)', function (): void {
+    $brand = $this->withBrand();
+    $oldEvent = (string) Str::ulid();
+    $newEvent = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $oldEvent);
+    $otherId = agendaPublishedCompetition($brand, $oldEvent, ['slug' => 'other-cup', 'name' => 'Other Cup']);
+    $track = Track::factory()->forEvent($oldEvent)->create(['name' => 'Turniere']);
+    $moved = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $competitionId, 'track_id' => $track->id, 'position' => 1]);
+    $stays = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $otherId, 'track_id' => $track->id, 'position' => 2]);
+
+    event(agendaDetailsChanged($brand->getKey(), $competitionId, $newEvent, $oldEvent, 'Rocket League 2v2', 'rocket-league-2v2'));
+
+    expect(agendaProjectedCompetition($competitionId)?->event_id)->toBe($newEvent)
+        ->and(CompetitionEntry::withoutBrandScope()->find($moved->id))->toBeNull()
+        ->and(CompetitionEntry::withoutBrandScope()->find($stays->id))->not->toBeNull()
+        ->and(agendaProjectedCompetition($otherId)?->event_id)->toBe($oldEvent);
+});
+
+it('never creates a block from a details change, and replays idempotently (#332)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+
+    event(agendaDetailsChanged($brand->getKey(), (string) Str::ulid(), $eventId, null, 'Ghost Cup', 'ghost-cup'));
+
+    expect(ProgrammeCompetition::withoutBrandScope()->count())->toBe(0);
+
+    $competitionId = agendaPublishedCompetition($brand, $eventId);
+    $details = agendaDetailsChanged($brand->getKey(), $competitionId, $eventId, null, 'Renamed', 'renamed');
+
+    event($details);
+    $once = agendaProjectedCompetition($competitionId)?->only(['name', 'slug', 'event_id', 'state']);
+    event($details);
+
+    expect(agendaProjectedCompetition($competitionId)?->only(['name', 'slug', 'event_id', 'state']))->toBe($once)
+        ->and(ProgrammeCompetition::withoutBrandScope()->count())->toBe(1);
 });

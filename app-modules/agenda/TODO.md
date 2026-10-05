@@ -18,11 +18,7 @@ module or a follow-up issue.
 Left out of the competition half (#331), each waiting on something outside
 Agenda:
 
-- [ ] **A renamed, re-slugged or moved competition** — no contract event
-      carries a name, slug or event change, so the block keeps the old name
-      (or a dead link) until `competition:announce-competitions` runs again.
-      Closing it needs a new Competition event, e.g. a details-updated one
-      for announced competitions (#332).
+- [x] **A renamed, re-slugged or moved competition** — `CompetitionDetailsChanged` (0.21.0, #332) updates the block and, on an event move, deletes the old programme's selection.
 - [ ] **Following `CompetitionStarted` / `CompetitionFinished`** for a truer
       "Jetzt": a block now closes once Competition has projected an end
       (#364, below), but until then it still reads "now" the way an

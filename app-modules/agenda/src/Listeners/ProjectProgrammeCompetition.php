@@ -6,9 +6,11 @@ namespace Konventix\Agenda\Listeners;
 
 use Carbon\CarbonImmutable;
 use Konventix\Agenda\Enums\CompetitionBlockState;
+use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
@@ -17,7 +19,7 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 /**
  * Keeps `agenda_competitions`, Agenda's read model of the event's publicly
  * announced competitions (timetable design §4.5, D-AGD-03), in step with
- * Competition's six contract events. Every
+ * Competition's seven contract events. Every
  * `Konventix\Competition\Events\*` import is the one sanctioned
  * cross-module dependency (ADR-0004); nothing past this line sees
  * Competition's models.
@@ -99,6 +101,40 @@ final class ProjectProgrammeCompetition
         }
 
         $row->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt])->save();
+    }
+
+    /**
+     * Competition renamed, re-slugged or moved an announced competition
+     * (#332). Updates an existing block only — the event is not a lifecycle
+     * event, so an unknown competition is the backfill's to learn — and
+     * leaves the start to `CompetitionRescheduled`.
+     *
+     * An event move deletes the organizer's selection in the old programme
+     * rather than re-keying it: a move is possible only before anybody
+     * entered, and the new programme's organizer decides placement. A replay
+     * rewrites the same row and finds no selection left to delete.
+     */
+    public function handleDetailsChanged(CompetitionDetailsChanged $event): void
+    {
+        $row = $this->find($event->brandId, $event->competitionId);
+
+        if ($row === null) {
+            return;
+        }
+
+        $row->forceFill([
+            'event_id' => $event->eventId,
+            'name' => $event->name,
+            'slug' => $event->slug,
+        ])->save();
+
+        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
+            CompetitionEntry::withoutBrandScope()
+                ->where('brand_id', $event->brandId)
+                ->where('competition_id', $event->competitionId)
+                ->where('event_id', $event->previousEventId)
+                ->delete();
+        }
     }
 
     /**

@@ -18,6 +18,7 @@ use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\StageEntrySource;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\MatchFinished;
@@ -60,6 +61,7 @@ dataset('board triggers', [
     'match scheduled' => [fn (Competition $c): object => new MatchScheduled((string) Str::ulid(), $c->id, $c->event_id, $c->brand_id, null, null, 1, now()->toIso8601String(), [])],
     'match finished' => [fn (Competition $c): object => new MatchFinished((string) Str::ulid(), $c->id, $c->brand_id, null, [], now()->toIso8601String())],
     'result corrected' => [fn (Competition $c): object => new MatchResultCorrected((string) Str::ulid(), $c->id, $c->brand_id, null, null, [], null, now()->toIso8601String())],
+    'details changed' => [fn (Competition $c): object => new CompetitionDetailsChanged($c->id, $c->brand_id, $c->event_id, null, $c->name, $c->slug, 'published', null, now()->toIso8601String())],
     'checked in' => [fn (Competition $c): object => new EntrantCheckedIn((string) Str::ulid(), $c->id, (string) Str::ulid(), $c->event_id, $c->brand_id, [], now()->toIso8601String(), false)],
 ]);
 
@@ -194,4 +196,24 @@ it('re-announces the projected end when a stage is added', function (): void {
     ]));
 
     Event::assertDispatched(CompetitionEndProjected::class, fn (CompetitionEndProjected $e): bool => $e->competitionId === $competition->id);
+});
+
+it('forgets and pings the old event\'s board as well when a competition moves to another event (#332)', function (): void {
+    $this->withBrand();
+    Event::fake([CompetitionBoardChanged::class]);
+    $competition = Competition::factory()->create();
+    $previous = (string) Str::ulid();
+    Cache::put(BoardCache::key($previous, 30), 'stale', 300);
+    Cache::put(BoardCache::key($competition->event_id, 30), 'stale', 300);
+
+    event(new CompetitionDetailsChanged($competition->id, $competition->brand_id, $competition->event_id, $previous, $competition->name, $competition->slug, 'published', null, now()->toIso8601String()));
+
+    expect(Cache::has(BoardCache::key($previous, 30)))->toBeFalse()
+        ->and(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
+
+    app(DeferredCallbackCollection::class)->invoke();
+
+    Event::assertDispatchedTimes(CompetitionBoardChanged::class, 2);
+    Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $previous);
+    Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $competition->event_id);
 });

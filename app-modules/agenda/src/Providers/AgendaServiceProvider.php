@@ -17,6 +17,7 @@ use Konventix\Agenda\Listeners\ProjectProgrammeCompetition;
 use Konventix\Agenda\Metrics\AgendaMetrics;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
@@ -145,6 +146,9 @@ class AgendaServiceProvider extends ModuleServiceProvider
         Event::listen(CompetitionPublished::class, [ProjectProgrammeCompetition::class, 'handlePublished']);
         Event::listen(CompetitionRescheduled::class, [ProjectProgrammeCompetition::class, 'handleRescheduled']);
         Event::listen(CompetitionCancelled::class, [ProjectProgrammeCompetition::class, 'handleCancelled']);
+        // A rename, a new slug or an event move of an announced competition
+        // (#332): the block follows without the backfill.
+        Event::listen(CompetitionDetailsChanged::class, [ProjectProgrammeCompetition::class, 'handleDetailsChanged']);
         Event::listen(CompetitionUnpublished::class, [ProjectProgrammeCompetition::class, 'handleUnpublished']);
         Event::listen(CompetitionAnnounced::class, [ProjectProgrammeCompetition::class, 'handleAnnounced']);
 
