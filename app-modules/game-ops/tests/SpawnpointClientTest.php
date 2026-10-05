@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
@@ -40,6 +41,33 @@ it('sends the bearer token and returns a successful answer', function (): void {
     Http::assertSent(fn (Request $request): bool => $request->url() === SPAWNPOINT_TEST_BASE_URL.'/v1/templates'
         && $request->hasHeader('Authorization', 'Bearer token-1'));
     expect(spawnpointAssertContract())->toBe(1);
+});
+
+it('marks its requests as Spawnpoint calls and counts the outcomes', function (): void {
+    spawnpointClientTestFake([
+        SPAWNPOINT_TEST_BASE_URL.'/v1/templates' => Http::response(['items' => []]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases' => spawnpointProblemResponse(422, 'validation', 'Request body invalid'),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-down' => Http::failedConnection('cURL error 7'),
+    ]);
+
+    $this->client->send($this->connection, 'templates', 'GET', '/v1/templates');
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/v1/templates')
+        && ($request->attributes()[GameOpsMetrics::PROVIDER_ATTRIBUTE] ?? null) === 'spawnpoint');
+
+    try {
+        $this->client->send($this->connection, 'acquire', 'POST', '/v1/leases', json: ['template' => 'x'], headers: ['Idempotency-Key' => 'konventix-x-1']);
+    } catch (ProviderRejected) {
+    }
+
+    try {
+        $this->client->send($this->connection, 'status', 'GET', '/v1/leases/lease-down');
+    } catch (ProviderUnavailable) {
+    }
+
+    expect(gameOpsMetricsRendered())
+        ->toContain('konventix_game_ops_provider_calls_total{provider="spawnpoint",outcome="ok"} 1')
+        ->toContain('konventix_game_ops_provider_calls_total{provider="spawnpoint",outcome="client_error"} 1')
+        ->toContain('konventix_game_ops_provider_calls_total{provider="spawnpoint",outcome="unreachable"}');
 });
 
 it('refreshes the token once on a 401 and retries', function (): void {

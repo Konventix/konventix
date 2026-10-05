@@ -237,7 +237,7 @@ groups:
 
       - alert: KonventixGameOpsSpawnpointSilent
         expr: |
-          (time() - konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"}) > 1800
+          (time() - max by (source) (konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"})) > 1800
           and on ()
           (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
         for: 5m

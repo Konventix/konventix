@@ -16,6 +16,7 @@ use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Tmt2\ElectionSteps;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Matches\WebhookTarget;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
 
@@ -145,6 +146,24 @@ it('refuses a rejected token and a rejected body without retrying, and says neit
         expect((string) $exception)->not->toContain(TMT2_RCON)
             ->and($exception->getMessage())->toContain('400');
     }
+});
+
+it('marks its requests as TMT2 calls and counts a refusal and an outage', function (): void {
+    $connection = gameOpsTmt2Connection();
+    Http::fake([TMT2_BASE.'/api/matches?*' => Http::response([], 200), TMT2_BASE.'/api/matches' => Http::response(['message' => 'bad'], 400)]);
+
+    expect(fn () => app(Tmt2MatchHandler::class)->configure($connection, ...tmt2HandlerArguments()))->toThrow(HandlerRejected::class);
+
+    Http::assertSent(fn (Request $request): bool => ($request->attributes()[GameOpsMetrics::PROVIDER_ATTRIBUTE] ?? null) === 'tmt2');
+    Http::assertNotSent(fn (Request $request): bool => ($request->attributes()[GameOpsMetrics::PROVIDER_ATTRIBUTE] ?? null) !== 'tmt2');
+
+    Http::fake(['*' => Http::failedConnection('cURL error 7')]);
+
+    expect(fn () => app(Tmt2MatchHandler::class)->configure($connection, ...tmt2HandlerArguments()))->toThrow(HandlerUnavailable::class);
+
+    expect(gameOpsMetricsRendered())
+        ->toContain('konventix_game_ops_provider_calls_total{provider="tmt2",outcome="client_error"} 1')
+        ->toContain('konventix_game_ops_provider_calls_total{provider="tmt2",outcome="unreachable"}');
 });
 
 it('reports an unreachable TMT2 as unavailable', function (): void {

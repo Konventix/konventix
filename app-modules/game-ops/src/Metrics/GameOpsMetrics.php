@@ -33,7 +33,7 @@ final class GameOpsMetrics
     public static function definitions(): array
     {
         return [
-            new MetricDefinition('game_ops_leases_total', MetricKind::Counter, 'Game servers by what became of them: live (a match went live on it), failed (provisioning gave up), expired (its time ran out mid-match), lost (Spawnpoint lost it mid-match), destroyed (given back).', ['brand', 'outcome']),
+            new MetricDefinition('game_ops_leases_total', MetricKind::Counter, 'Game servers by what became of them: live (a match went live on it), failed (provisioning gave up), expired (its time ran out mid-match), lost (Spawnpoint lost it mid-match), destroyed (a deployment ended, whatever the reason; it overlaps expired and lost).', ['brand', 'outcome']),
             new MetricDefinition('game_ops_provider_calls_total', MetricKind::Counter, 'Calls GameOps made to Spawnpoint, Authentik and TMT2, by outcome: ok, client_error (4xx), server_error (5xx), unreachable (no answer).', ['provider', 'outcome']),
             new MetricDefinition('game_ops_webhooks_total', MetricKind::Counter, 'Spawnpoint and TMT2 webhooks by outcome: accepted (2xx), rejected (401/403: bad signature or token), gone (410: the session had ended), invalid (other 4xx), throttled (429), error (5xx).', ['source', 'outcome']),
             new MetricDefinition('game_ops_sessions_failed_total', MetricKind::Counter, 'Match sessions handed to the desk, by reason (spec §6).', ['brand', 'reason']),

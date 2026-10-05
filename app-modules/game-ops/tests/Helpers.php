@@ -32,6 +32,8 @@ use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
 use League\OpenAPIValidation\PSR7\ValidatorBuilder;
+use Prometheus\CollectorRegistry;
+use Prometheus\RenderTextFormat;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -436,4 +438,10 @@ function gameOpsTmt2Connection(array $overrides = []): GameOpsConnection
         ],
         ...$overrides,
     ]);
+}
+
+/** Everything in the shared Prometheus registry, rendered as the exposition text. */
+function gameOpsMetricsRendered(): string
+{
+    return (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
 }

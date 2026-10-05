@@ -4135,7 +4135,7 @@
           "range": true
         }
       ],
-      "description": "live: a match went live on it; failed: provisioning gave up; expired: ran out mid-match; destroyed: given back.",
+      "description": "live: a match went live on it; failed: provisioning gave up; expired: ran out mid-match; lost: Spawnpoint lost it mid-match; destroyed: a deployment ended, whatever the reason (overlaps expired and lost).",
       "fieldConfig": {
         "defaults": {
           "unit": "short",

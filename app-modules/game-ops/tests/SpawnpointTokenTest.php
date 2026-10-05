@@ -8,6 +8,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointToken;
@@ -41,6 +42,23 @@ it('asks Authentik with the service account and both scopes, then caches the tok
         && $request['username'] === 'spawnpoint-konventix'
         && $request['password'] === 'app-password-secret'
         && $request['scope'] === 'spawnpoint:leases spawnpoint:credentials');
+});
+
+it('marks the Authentik call as such and counts a refusal and an outage', function (): void {
+    Http::fake([SPAWNPOINT_TEST_TOKEN_URL => Http::sequence()
+        ->push(['error' => 'invalid_grant'], 400)
+        ->pushFailedConnection('cURL error 7')]);
+    $tokens = app(SpawnpointToken::class);
+
+    foreach ([ProviderMisconfigured::class, ProviderUnavailable::class] as $exception) {
+        expect(fn () => $tokens->token($this->connection))->toThrow($exception);
+    }
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === SPAWNPOINT_TEST_TOKEN_URL
+        && ($request->attributes()[GameOpsMetrics::PROVIDER_ATTRIBUTE] ?? null) === 'authentik');
+    expect(gameOpsMetricsRendered())
+        ->toContain('konventix_game_ops_provider_calls_total{provider="authentik",outcome="client_error"} 1')
+        ->toContain('konventix_game_ops_provider_calls_total{provider="authentik",outcome="unreachable"} 1');
 });
 
 it('fetches a new token after forget() and after the secrets change', function (): void {

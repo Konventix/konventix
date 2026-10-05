@@ -617,7 +617,7 @@ tests:
         groupname: konventix.app
         alertname: KonventixGameOpsSpawnpointSilent
         exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, source: spawnpoint, severity: warning, team: konventix}
+          - exp_labels: {source: spawnpoint, severity: warning, team: konventix}
             exp_annotations:
               summary: "No Spawnpoint webhook for 30 minutes while matches are live"
               runbook: "docs/operations.md#konventixgameopsspawnpointsilent"

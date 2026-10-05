@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Client\Events\ConnectionFailed;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
+use Konventix\GameOps\Http\Middleware\RecordGameOpsWebhookMetrics;
 use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
 use Konventix\GameOps\Listeners\EndSessionOnMatchFinished;
 use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
@@ -101,6 +103,12 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->app->make(MetricCatalog::class)->register(...GameOpsMetrics::definitions());
 
         Prometheus::registerCollectorClasses([GameOpsGauges::class]);
+
+        // The router sorts middleware by its priority list, and the throttle
+        // is on it: unlisted, the recorder would run inside the throttle and
+        // never see a 429. Listed first, it wraps the throttle as the route
+        // file reads.
+        $this->app->make(HttpKernel::class)->prependToMiddlewarePriority(RecordGameOpsWebhookMetrics::class);
     }
 
     /**

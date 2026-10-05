@@ -27,7 +27,8 @@ use Spatie\Prometheus\Facades\Prometheus;
  * webhook secret: an instance that runs on reconcile alone (spec §8.4) never
  * receives a webhook, and a seeded row there would trip the silence alert
  * forever. Where it reports, a source not heard from since the deploy reads
- * as the first scrape (`Cache::add`, set once).
+ * as the first scrape (the seed, refreshed by each scrape and
+ * expiring a day after the gauge last reported).
  */
 final class GameOpsGauges implements Collector
 {
@@ -92,8 +93,11 @@ final class GameOpsGauges implements Collector
                     return [];
                 }
 
-                Cache::add(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY, now()->getTimestamp());
-                $seededAt = (int) Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY);
+                // Kept alive by every scrape, so it lapses only a day after the
+                // gauge stopped reporting (the HMAC was removed): re-adding one
+                // months later starts a fresh clock instead of an ancient one.
+                $seededAt = (int) (Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY) ?? now()->getTimestamp());
+                Cache::put(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY, $seededAt, now()->addDay());
 
                 return [[(float) (Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY) ?? $seededAt), ['spawnpoint']]];
             });

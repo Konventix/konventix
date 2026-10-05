@@ -4,20 +4,25 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\DeploymentProvider;
+use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\GameOps\Http\GameOpsWebhookThrottle;
+use Konventix\GameOps\Jobs\HandleLeaseChanged;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
+use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
-use Prometheus\CollectorRegistry;
-use Prometheus\RenderTextFormat;
 
 /**
  * ADR-0059 for GameOps (spec §12). Counters from this module's own events,
@@ -25,12 +30,8 @@ use Prometheus\RenderTextFormat;
  * scrape time with a zero row for every brand.
  *
  * Helper names prefixed: Pest helpers are process-global (.ai/rules/tests.md).
+ * `gameOpsMetricsRendered()` lives in Helpers.php: the driver tests use it too.
  */
-function gameOpsMetricsRendered(): string
-{
-    return (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
-}
-
 function gameOpsMetricsScrape(object $test): string
 {
     config()->set('health.endpoint_secret', 'game-ops-metrics-secret');
@@ -133,4 +134,80 @@ it('reports the Spawnpoint webhook timestamp only where a webhook secret is conf
 
     expect(gameOpsMetricsScrape($this))
         ->toContain('konventix_game_ops_webhook_last_received_timestamp_seconds{source="spawnpoint"} 1700000000');
+});
+
+it('counts an accepted Spawnpoint webhook and stamps the time the silence alert watches', function (): void {
+    Queue::fake([HandleLeaseChanged::class]);
+    $brand = $this->withBrand();
+    $this->activateModule('game-ops', $brand);
+    $connection = spawnpointConnection($brand);
+    $session = MatchSession::factory()->create(['brand_id' => $brand->getKey()]);
+    Deployment::factory()->create([
+        'brand_id' => $brand->getKey(),
+        'match_session_id' => $session->getKey(),
+        'provider' => DeploymentProvider::Spawnpoint,
+        'attempt' => 1,
+        'lease_id' => 'lease-d74377905d39a64b',
+        'state' => DeploymentState::Allocating,
+    ]);
+    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
+    $this->freezeTime();
+
+    $raw = json_encode([
+        'id' => 'evt-0000000000000001',
+        'type' => 'lease.ready',
+        'occurredAt' => '2026-10-04T18:00:03Z',
+        'lease' => 'lease-d74377905d39a64b',
+        'labels' => [
+            'konventix.match-id' => $session->competition_match_id,
+            'konventix.session-id' => $session->getKey(),
+            'konventix.brand-id' => $brand->getKey(),
+        ],
+    ], JSON_THROW_ON_ERROR);
+
+    spawnpointPostWebhook($raw, spawnpointSign($raw, (string) $connection->secret('webhook_hmac')), 'evt-0000000000000001')->assertOk();
+
+    expect(gameOpsMetricsRendered())
+        ->toContain('konventix_game_ops_webhooks_total{source="spawnpoint",outcome="accepted"} 1')
+        ->and((int) Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBe(now()->getTimestamp());
+});
+
+it('counts a refused webhook as throttled, because the metrics sit before the throttle', function (): void {
+    $this->withBrand();
+    // The limiter's own key: md5(limiter name . "source|address").
+    $key = md5(GameOpsWebhookThrottle::LIMITER.'spawnpoint|127.0.0.1');
+    RateLimiter::increment($key, 60, GameOpsWebhookThrottle::PER_MINUTE);
+
+    $this->postJson('/api/game-ops/webhooks/spawnpoint', ['id' => 'evt-0000000000000002'])->assertTooManyRequests();
+
+    expect(gameOpsMetricsRendered())
+        ->toContain('konventix_game_ops_webhooks_total{source="spawnpoint",outcome="throttled"} 1')
+        ->and(Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
+});
+
+it('keeps the webhook silence seed while scraped and lets it lapse a day after the gauge stopped reporting', function (): void {
+    $this->withBrand();
+    GameOpsConnection::factory()->create([
+        'kind' => ConnectionKind::Spawnpoint,
+        'base_url' => 'https://spawnpoint-api-dev.example.org',
+        'secrets' => ['token_url' => 'https://idp.example/token/', 'client_id' => 'c', 'username' => 'u', 'password' => 'p', 'webhook_hmac' => 'example-secret'],
+    ]);
+    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
+    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY);
+    $this->freezeTime();
+    $seededAt = now()->getTimestamp();
+    $row = fn (int $at): string => 'konventix_game_ops_webhook_last_received_timestamp_seconds{source="spawnpoint"} '.$at;
+
+    expect(gameOpsMetricsScrape($this))->toContain($row($seededAt));
+
+    // Scraped every few hours, the seed stays the first scrape's time.
+    $this->travel(20)->hours();
+    expect(gameOpsMetricsScrape($this))->toContain($row($seededAt));
+    $this->travel(20)->hours();
+    expect(gameOpsMetricsScrape($this))->toContain($row($seededAt));
+
+    // Nobody scrapes a row for two days (the HMAC was gone meanwhile): the seed lapses and the next one starts fresh.
+    $this->travel(2)->days();
+
+    expect(gameOpsMetricsScrape($this))->toContain($row(now()->getTimestamp()));
 });
