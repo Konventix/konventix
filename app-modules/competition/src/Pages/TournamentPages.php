@@ -222,6 +222,7 @@ final class TournamentPages
 
         $bracketMatch = $this->bracketMatches($competition, new Collection([$match]))[0];
         $viewer = $this->matchViewer($competition, $match, $bracketMatch, $userId);
+        $server = MatchServer::query()->where('match_id', $match->id)->first();
 
         return new MatchPageData(
             event: $this->eventRef($event),
@@ -240,7 +241,14 @@ final class TournamentPages
                 || ! in_array($match->state, [MatchState::Pending, MatchState::Scheduled, MatchState::Live], true)
                 || ! $this->playsInMatch($match, $userId)
                 ? null
-                : MatchConnectData::ofServer(MatchServer::query()->where('match_id', $match->id)->first()),
+                : MatchConnectData::ofServer($server),
+            // 0.21.0 spec A4.2: what is written in the room is also said in
+            // the game while GameOps' session is live on TMT2 (`unhealthy` is
+            // only a missing handler sign; the session is still live).
+            gameChatBridged: $server !== null
+                && $server->match_session_id !== null
+                && in_array($server->session_state, ['live', 'unhealthy'], true)
+                && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true),
         );
     }
 

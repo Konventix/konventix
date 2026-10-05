@@ -143,7 +143,12 @@ function teamHref(teamId: string): string {
             <component
                 :is="resolveRegisteredComponent(slot.component)"
                 v-if="resolveRegisteredComponent(slot.component)"
-                v-bind="slot.props"
+                v-bind="{
+                    ...slot.props,
+                    composerHint: props.page.gameChatBridged
+                        ? $t('Also shown in the game server')
+                        : null,
+                }"
             />
         </template>
 

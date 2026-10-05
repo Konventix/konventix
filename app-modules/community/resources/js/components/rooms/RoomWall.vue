@@ -34,8 +34,10 @@ const props = withDefaults(
         viewerId: string;
         sideNames?: Record<string, string>;
         reportable?: boolean;
+        /** A line under the composer while the viewer can write (A4.2). */
+        composerHint?: string | null;
     }>(),
-    { sideNames: () => ({}), reportable: false },
+    { sideNames: () => ({}), reportable: false, composerHint: null },
 );
 
 const emit = defineEmits<{ report: [line: WallLine] }>();
@@ -259,6 +261,13 @@ onBeforeUnmount(() => {
             :max-length="props.wall.maxLength"
             :send="post"
         />
+
+        <p
+            v-if="props.composerHint && canWrite"
+            class="text-xs text-text-muted"
+        >
+            {{ props.composerHint }}
+        </p>
 
         <p
             v-if="pushState === 'down'"

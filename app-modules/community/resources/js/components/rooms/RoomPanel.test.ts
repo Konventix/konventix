@@ -67,7 +67,7 @@ function snapshot(fields: Record<string, unknown> = {}) {
 
 const fetchMock = vi.fn<typeof fetch>();
 
-function render() {
+function render(extra: { composerHint?: string | null } = {}) {
     return mount(RoomPanel, {
         props: {
             kind: 'match',
@@ -76,6 +76,7 @@ function render() {
             postUrl: '/live/rooms/match/m-1/messages',
             readUrl: '/live/rooms/match/m-1/read',
             sideNames: { '1': 'Team Rot', '2': 'Team Blau' },
+            ...extra,
         },
         global: { mocks: { $t: (key: string) => key } },
         attachTo: document.body,
@@ -132,6 +133,49 @@ describe('RoomPanel', () => {
         expect(wrapper.text()).toContain('This chat is read-only.');
         expect(wrapper.find('textarea').exists()).toBe(false);
 
+        wrapper.unmount();
+    });
+
+    it('shows the composer hint under the composer while the viewer can write, and never without one', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true,
+            json: () => Promise.resolve(snapshot()),
+        } as unknown as Response);
+
+        const hinted = render({
+            composerHint: 'Also shown in the game server',
+        });
+        await flushPromises();
+
+        expect(hinted.text()).toContain('Also shown in the game server');
+        hinted.unmount();
+
+        const plain = render();
+        await flushPromises();
+
+        expect(plain.text()).not.toContain('Also shown in the game server');
+        plain.unmount();
+    });
+
+    it('shows no composer hint where the viewer cannot write', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true,
+            json: () =>
+                Promise.resolve(
+                    snapshot({
+                        canWrite: false,
+                        readOnlyReason: 'read_only',
+                        notice: 'This chat is read-only.',
+                    }),
+                ),
+        } as unknown as Response);
+
+        const wrapper = render({
+            composerHint: 'Also shown in the game server',
+        });
+        await flushPromises();
+
+        expect(wrapper.text()).not.toContain('Also shown in the game server');
         wrapper.unmount();
     });
 

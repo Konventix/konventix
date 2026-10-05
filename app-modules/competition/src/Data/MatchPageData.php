@@ -32,5 +32,12 @@ final class MatchPageData extends Data
         public readonly MatchViewerData $viewer,
         public readonly ?int $pollSeconds,
         public readonly ?MatchConnectData $connect = null,
+        /**
+         * The match room is bridged to the game's all-chat (0.21.0 spec
+         * A4.2): a GameOps session for this match is live (or live and
+         * unhealthy) on TMT2. Drives the composer hint "Also shown in the
+         * game server"; false for everybody who has no composer anyway.
+         */
+        public readonly bool $gameChatBridged = false,
     ) {}
 }

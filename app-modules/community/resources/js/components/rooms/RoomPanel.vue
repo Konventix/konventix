@@ -23,6 +23,8 @@ type Props = {
     sideNames: Record<string, string>;
     /** False where the host already names the panel (a tab labelled "Chat"). */
     showHeading?: boolean;
+    /** Shown under the composer while the viewer can write. */
+    composerHint?: string | null;
 };
 
 const props = withDefaults(defineProps<Props>(), { showHeading: true });
@@ -78,6 +80,7 @@ onMounted(async () => {
             :viewer-id="viewerId"
             :side-names="props.sideNames"
             reportable
+            :composer-hint="props.composerHint ?? null"
             @report="reporting = $event"
         />
         <p v-else-if="failed" class="text-sm text-text-muted" role="status">

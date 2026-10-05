@@ -1470,6 +1470,7 @@ declare namespace Konventix {
                 readonly viewer: Konventix.Competition.Data.MatchViewerData;
                 readonly pollSeconds: number | null;
                 readonly connect: Konventix.Competition.Data.MatchConnectData | null;
+                readonly gameChatBridged: boolean;
             };
             export type MatchViewerData = {
                 readonly position: number | null;
