@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Actions;
+
+use BackedEnum;
+use Illuminate\Support\Facades\DB;
+use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
+use Konventix\GameOps\Actions\Concerns\LocksSessions;
+use Konventix\GameOps\Enums\DeploymentProvider;
+use Konventix\GameOps\Enums\DeploymentState;
+use Konventix\GameOps\Enums\FailureReason;
+use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Jobs\AbortHandlerMatch;
+use Konventix\GameOps\Jobs\ReleaseLease;
+use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeasePhase;
+use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+
+/**
+ * The single place a lease phase changes GameOps state (spec §6.2–6.6).
+ * Webhooks (slice 3), the reconcile tick and `RequestLease` all end here,
+ * with whatever phase they found: Spawnpoint delivers only the current phase,
+ * at least once, unordered (its guide §6), so every branch is idempotent and
+ * judged against the rows as they are now.
+ *
+ * - `null` (404): `releasing` → released; a server in use → expired, live
+ *   match to the desk; still allocating → a failed allocation.
+ * - `Pending`/`Allocating`: `requested` → `allocating`.
+ * - `Ready`: the endpoint and expiry are kept. The session's current
+ *   deployment of a provisioning session moves it to `configuring`. A lease
+ *   for a terminal session or a deployment that is no longer current is
+ *   released, never configured (Review Focus 2).
+ * - `Released`/`Expired`, and `Failed` for a server already `ready` or
+ *   `in_use` (a lost server, Spawnpoint guide §4.6): the deployment ends
+ *   (`DeploymentDestroyed`). If a configuring or live match ran on it, its
+ *   TMT2 match is stopped by `AbortHandlerMatch` after commit and the session
+ *   goes to the desk: `lease_expired` for an expired lease, `server_lost`
+ *   otherwise. The lease record is removed by `ReleaseLease`.
+ * - `Failed` while still allocating: `RecordAllocationFailed`.
+ *
+ * A lease seen for a deployment already terminal or `releasing` goes back
+ * again, so a lost release is repaired by the next look.
+ */
+final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
+{
+    use AuthorizesBrandRows, LocksSessions;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::OperateSessions;
+    }
+
+    public function handle(Deployment $deployment, ?Lease $lease): void
+    {
+        DB::transaction(function () use ($deployment, $lease): void {
+            [$session, $deployment] = $this->lockDeployment($deployment);
+
+            if ($deployment->provider === DeploymentProvider::Manual) {
+                return;
+            }
+
+            if ($lease !== null) {
+                $this->record($deployment, $lease);
+            }
+
+            $leaseHeld = $lease !== null && ! $lease->phase->isTerminal();
+
+            if ($deployment->state->isTerminal() || ($deployment->state === DeploymentState::Releasing && $leaseHeld)) {
+                $deployment->save();
+
+                if ($leaseHeld) {
+                    ReleaseLease::dispatch($deployment->id)->afterCommit();
+                }
+
+                return;
+            }
+
+            $deployment->save();
+
+            if ($lease === null) {
+                $this->vanished($session, $deployment);
+
+                return;
+            }
+
+            match ($lease->phase) {
+                LeasePhase::Pending, LeasePhase::Allocating => $this->allocating($deployment),
+                LeasePhase::Ready => $this->ready($session, $deployment),
+                LeasePhase::Released => $this->ended($session, $deployment, DeploymentState::Released),
+                LeasePhase::Expired => $this->ended($session, $deployment, DeploymentState::Expired),
+                LeasePhase::Failed => in_array($deployment->state, [DeploymentState::Ready, DeploymentState::InUse], true)
+                    ? $this->ended($session, $deployment, DeploymentState::Failed)
+                    : app(RecordAllocationFailed::class)->handle($deployment, $lease->message ?? 'Spawnpoint could not allocate a server in time.'),
+            };
+        });
+    }
+
+    private function record(Deployment $deployment, Lease $lease): void
+    {
+        $deployment->lease_id ??= $lease->id;
+
+        if ($lease->endpoint !== null) {
+            $deployment->forceFill([
+                'host' => $lease->endpoint->host,
+                'port' => $lease->endpoint->port,
+                'tv_port' => $lease->endpoint->tvPort,
+            ]);
+        }
+
+        if ($lease->allocatedAt !== null) {
+            $deployment->allocated_at = $lease->allocatedAt;
+        }
+
+        if ($lease->expiresAt !== null) {
+            $deployment->expires_at = $lease->expiresAt;
+        }
+    }
+
+    private function allocating(Deployment $deployment): void
+    {
+        if ($deployment->state === DeploymentState::Requested) {
+            $deployment->forceFill(['state' => DeploymentState::Allocating])->save();
+        }
+    }
+
+    private function ready(MatchSession $session, Deployment $deployment): void
+    {
+        if ($deployment->state === DeploymentState::Requested || $deployment->state === DeploymentState::Allocating) {
+            $deployment->forceFill(['state' => DeploymentState::Ready])->save();
+        }
+
+        $isCurrent = $session->currentDeployment()?->is($deployment) ?? false;
+
+        if (! $isCurrent || $session->state->isTerminal()) {
+            app(ReleaseDeployment::class)->handle($deployment);
+
+            return;
+        }
+
+        if ($session->state === MatchSessionState::Provisioning) {
+            SessionTransitions::move($session, MatchSessionState::Configuring);
+            $session->save();
+        }
+    }
+
+    private function ended(MatchSession $session, Deployment $deployment, DeploymentState $final): void
+    {
+        $wasCurrent = $session->currentDeployment()?->is($deployment) ?? false;
+
+        app(RecordDeploymentReleased::class)->handle($deployment, $final);
+
+        if ($final !== DeploymentState::Released && $deployment->lease_id !== null) {
+            ReleaseLease::dispatch($deployment->id)->afterCommit();
+        }
+
+        if (! $wasCurrent || ! in_array($session->state, [MatchSessionState::Live, MatchSessionState::Configuring], true)) {
+            return;
+        }
+
+        if ($session->handler_match_id !== null) {
+            AbortHandlerMatch::dispatch($session->id, $session->handler_match_id)->afterCommit();
+        }
+
+        [$reason, $detail] = match ($final) {
+            DeploymentState::Expired => [FailureReason::LeaseExpired, 'The server lease ran out.'],
+            DeploymentState::Failed => [FailureReason::ServerLost, 'Spawnpoint lost the server.'],
+            default => [FailureReason::ServerLost, 'The server was released outside Konventix.'],
+        };
+
+        app(FailSession::class)->handle($session, $reason, $detail);
+    }
+
+    private function vanished(MatchSession $session, Deployment $deployment): void
+    {
+        match ($deployment->state) {
+            DeploymentState::Releasing => app(RecordDeploymentReleased::class)->handle($deployment, DeploymentState::Released),
+            DeploymentState::Ready, DeploymentState::InUse => $this->ended($session, $deployment, DeploymentState::Expired),
+            default => app(RecordAllocationFailed::class)->handle($deployment, 'The lease no longer exists.'),
+        };
+    }
+}
