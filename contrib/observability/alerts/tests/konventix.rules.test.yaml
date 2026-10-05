@@ -673,7 +673,8 @@ tests:
 
   # Spec A4.2: a relay that fails twice is dropped and counted, never
   # retried again, so the desk sees nothing in the room. Half or more failing
-  # fires; a single failure with nothing else stays under the five-line floor.
+  # with at least five attempts in 10 minutes fires; fewer than five stay
+  # silent whatever the ratio (next case).
   - interval: 1m
     input_series:
       - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
@@ -693,6 +694,24 @@ tests:
             exp_annotations:
               summary: "Most match-room lines did not reach the game servers in 10 minutes"
               runbook: "docs/operations.md#konventixgameopschatrelayfailing"
+
+  # Under the five-attempt floor: every line fails, but only 3 in 15 minutes
+  # (1 a 5 min), so the ratio is 100 % and the alert stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
+        values: '0 0 0 0 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 3 3'
+      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        groupname: konventix.app
+        alertname: KonventixGameOpsChatRelayFailing
+        exp_alerts: []
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixGameOpsChatRelayFailing
+        exp_alerts: []
 
   # Two instances share the release name (dev `konventix` in namespace
   # konventix, staging `konventix` in its own namespace) and therefore the

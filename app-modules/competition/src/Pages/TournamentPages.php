@@ -52,6 +52,7 @@ use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Rooms\MatchRoomSubject;
 
 /**
  * The read side of the public and participant pages (design §10, D-CMP-22).
@@ -244,12 +245,30 @@ final class TournamentPages
                 : MatchConnectData::ofServer($server),
             // 0.21.0 spec A4.2: what is written in the room is also said in
             // the game while GameOps' session is live on TMT2 (`unhealthy` is
-            // only a missing handler sign; the session is still live).
+            // only a missing handler sign; the session is still live) — told
+            // only to somebody who can write in the room (a side or the
+            // desk, while the match is not over: pending, scheduled or live),
+            // never to a guest, who must not learn session liveness.
             gameChatBridged: $server !== null
                 && $server->match_session_id !== null
                 && in_array($server->session_state, ['live', 'unhealthy'], true)
-                && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true),
+                && $this->mayWriteInMatchRoom($match, $userId),
         );
+    }
+
+    /**
+     * Whether the signed-in viewer can post in the match's room: the room's
+     * own answer (a side or the desk, the match not finished or cancelled,
+     * the competition not ended).
+     */
+    private function mayWriteInMatchRoom(CompetitionMatch $match, ?string $userId): bool
+    {
+        $user = auth()->user();
+
+        return $userId !== null
+            && $user !== null
+            && (string) $user->getAuthIdentifier() === $userId
+            && (new MatchRoomSubject)->canWrite($user, $match->id);
     }
 
     /**

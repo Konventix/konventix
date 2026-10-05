@@ -24,12 +24,24 @@ const props = defineProps<{
     remaining: number | null;
     maxLength: number;
     send: (text: string) => Promise<boolean>;
+    /** Id of a paragraph that describes the field (the bridge hint). */
+    describedBy?: string;
 }>();
 
 const draft = ref('');
 const sending = ref(false);
 const fieldId = useId();
 const errorId = useId();
+
+/** The hint's id and the refusal's, in reading order, or none at all. */
+const describedByIds = computed(() => {
+    const ids = [
+        props.describedBy,
+        props.refusal !== null ? errorId : undefined,
+    ].filter((id): id is string => id !== undefined && id !== '');
+
+    return ids.length === 0 ? undefined : ids.join(' ');
+});
 
 const tooLong = computed(() => draft.value.trim().length > props.maxLength);
 
@@ -79,7 +91,7 @@ function onEnter(event: KeyboardEvent): void {
                 :maxlength="maxLength"
                 :disabled="!canWrite"
                 :aria-invalid="refusal !== null || tooLong ? 'true' : undefined"
-                :aria-describedby="refusal !== null ? errorId : undefined"
+                :aria-describedby="describedByIds"
                 :placeholder="$t('Write something to everyone …')"
                 class="w-full resize-none rounded-controls edge-controls border-border bg-surface px-3 py-2 text-sm text-text shadow-controls-flat focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50"
                 @keydown.enter="onEnter"

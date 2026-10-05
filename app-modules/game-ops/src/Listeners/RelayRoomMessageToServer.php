@@ -90,18 +90,29 @@ final class RelayRoomMessageToServer
         RelayChatLine::dispatch((string) $session->getKey(), $event->messageId, $line);
     }
 
+    /**
+     * Hit first, compare the count the hit returned: the increment is the
+     * only atomic step, so two workers can never both read "one left" and
+     * both say a line. A line one window refuses hands back what it took
+     * from the other, so a throttled line spends nothing of either budget.
+     */
     private function withinBudget(string $sessionId): bool
     {
         $short = 'game-ops:chat-relay:2s:'.$sessionId;
         $minute = 'game-ops:chat-relay:60s:'.$sessionId;
 
-        if (RateLimiter::tooManyAttempts($short, (int) config('game-ops.chat.relay_per_2s', 1))
-            || RateLimiter::tooManyAttempts($minute, (int) config('game-ops.chat.relay_per_minute', 20))) {
+        if (RateLimiter::hit($short, 2) > (int) config('game-ops.chat.relay_per_2s', 1)) {
+            RateLimiter::decrement($short, 2);
+
             return false;
         }
 
-        RateLimiter::hit($short, 2);
-        RateLimiter::hit($minute, 60);
+        if (RateLimiter::hit($minute, 60) > (int) config('game-ops.chat.relay_per_minute', 20)) {
+            RateLimiter::decrement($minute, 60);
+            RateLimiter::decrement($short, 2);
+
+            return false;
+        }
 
         return true;
     }

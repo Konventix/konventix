@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Flag } from '@lucide/vue';
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import LiveAnnouncer from './LiveAnnouncer.vue';
 import RoomCompose from './RoomCompose.vue';
@@ -50,6 +50,8 @@ const props = withDefaults(
         composerHint: null,
     },
 );
+
+const hintId = useId();
 
 const emit = defineEmits<{ report: [line: WallLine] }>();
 
@@ -274,10 +276,12 @@ onBeforeUnmount(() => {
             :remaining="remaining"
             :max-length="props.wall.maxLength"
             :send="post"
+            :described-by="props.composerHint && canWrite ? hintId : undefined"
         />
 
         <p
             v-if="props.composerHint && canWrite"
+            :id="hintId"
             class="text-xs text-text-muted"
         >
             {{ props.composerHint }}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import RoomCompose from './RoomCompose.vue';
 import RoomWall from './RoomWall.vue';
 import type { WallEntry } from './wall';
 
@@ -92,7 +93,11 @@ const fetchMock = vi.fn<typeof fetch>();
 
 function render(
     lines: WallEntry[],
-    props: { reportable?: boolean; read?: string } = {},
+    props: {
+        reportable?: boolean;
+        read?: string;
+        composerHint?: string;
+    } = {},
 ) {
     return mount(RoomWall, {
         props: {
@@ -105,10 +110,17 @@ function render(
             viewerId: 'u-1',
             sideNames: { '1': 'Team Rot', '2': 'Team Blau' },
             reportable: props.reportable ?? true,
+            ...(props.composerHint === undefined
+                ? {}
+                : { composerHint: props.composerHint }),
         },
         global: { mocks: { $t: interpolate } },
         attachTo: document.body,
     });
+}
+
+function errorIdOf(wrapper: ReturnType<typeof mount>): string {
+    return wrapper.get('p.text-danger').attributes('id') ?? '';
 }
 
 function readWrites(): string[] {
@@ -207,6 +219,56 @@ describe('RoomWall', () => {
                 .find('[tabindex="0"][aria-label="Message history"]')
                 .exists(),
         ).toBe(true);
+
+        wrapper.unmount();
+    });
+
+    it('ties the composer hint to the textarea, so a screen reader reads it with the field', () => {
+        const wrapper = render([], {
+            composerHint: 'Also shown in the game server',
+        });
+        const hint = wrapper
+            .findAll('p')
+            .find((p) => p.text() === 'Also shown in the game server');
+        const describedBy = wrapper
+            .get('textarea')
+            .attributes('aria-describedby');
+
+        expect(hint?.attributes('id')).toBeTruthy();
+        expect(describedBy).toBe(hint?.attributes('id'));
+
+        wrapper.unmount();
+    });
+
+    it('describes the textarea by nothing without a hint', () => {
+        const wrapper = render([]);
+
+        expect(wrapper.get('textarea').attributes('aria-describedby')).toBe(
+            undefined,
+        );
+
+        wrapper.unmount();
+    });
+
+    it('joins the hint and the refusal in aria-describedby when both exist', () => {
+        const wrapper = mount(RoomCompose, {
+            props: {
+                canWrite: true,
+                notice: null,
+                refusal: 'Slow down.',
+                remaining: null,
+                maxLength: 500,
+                send: () => Promise.resolve(true),
+                describedBy: 'hint-1',
+            },
+            global: { mocks: { $t: interpolate } },
+        });
+        const error = wrapper.get('p#' + CSS.escape(errorIdOf(wrapper)));
+        const ids = (
+            wrapper.get('textarea').attributes('aria-describedby') ?? ''
+        ).split(' ');
+
+        expect(ids).toEqual(['hint-1', error.attributes('id')]);
 
         wrapper.unmount();
     });

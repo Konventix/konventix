@@ -12,8 +12,10 @@ use Konventix\GameOps\Chat\ChatLineMetrics;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Matches\SayOutcome;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Modules\ModuleGate;
 use RuntimeException;
 use Throwable;
 
@@ -21,6 +23,10 @@ use Throwable;
  * One match-room line to say in the server (spec A4.2). Carries the session
  * id, the message id and the sanitised line — nothing else of the room.
  * Unique per session and message, so a line announced twice is said once.
+ *
+ * The module gate is checked again here for the session's brand (the line
+ * may have waited in the queue while GameOps was switched off), and the
+ * session lookup is inside the same guard as the call.
  *
  * A `Failed` answer is retried once after three seconds, then dropped and
  * counted; a session that stopped being live by now is skipped. Anything
@@ -49,17 +55,21 @@ final class RelayChatLine implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function handle(ActionDispatcher $dispatcher): void
     {
-        $session = MatchSession::withoutBrandScope()->find($this->sessionId);
-
-        if ($session === null || $session->state !== MatchSessionState::Live) {
-            ChatLineMetrics::count('out', 'skipped_not_live');
-
-            return;
-        }
-
         $started = hrtime(true);
 
         try {
+            $session = MatchSession::withoutBrandScope()->find($this->sessionId);
+
+            // The module may have been switched off for the brand since the
+            // line was queued: a gated line is not said.
+            if ($session === null
+                || $session->state !== MatchSessionState::Live
+                || ! app(ModuleGate::class)->isActiveForBrand(GameOpsServiceProvider::moduleName(), (string) $session->brand_id)) {
+                ChatLineMetrics::count('out', 'skipped_not_live');
+
+                return;
+            }
+
             /** @var SayOutcome $outcome */
             $outcome = $dispatcher->as(Actor::system('game-ops:chat-relay'))->dispatch(SayInMatch::class, $session, $this->line);
         } catch (Throwable $exception) {
@@ -69,7 +79,6 @@ final class RelayChatLine implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
             return;
         }
-
         if ($outcome === SayOutcome::Sent) {
             ChatLineMetrics::count('out', 'relayed');
             ChatLineMetrics::observeRelay((hrtime(true) - $started) / 1e9);

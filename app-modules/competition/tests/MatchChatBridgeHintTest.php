@@ -77,3 +77,38 @@ it('says nothing once the session failed', function (): void {
     $this->actingAs($this->sides[1])->get($this->url)
         ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', false));
 });
+
+it('says it for a match that is still pending, where the room is writable and the relay works', function (): void {
+    matchChatBridgeHintLive($this->match);
+    $this->match->forceFill(['state' => MatchState::Pending])->save();
+
+    $this->actingAs($this->sides[1])->get($this->url)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', true));
+});
+
+it('says it to the desk as well', function (): void {
+    matchChatBridgeHintLive($this->match);
+
+    $this->actingAs(chatBridgeStaff($this->brand))->get($this->url)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', true));
+});
+
+it('says nothing for a finished or cancelled match, whatever the session projection still says', function (MatchState $state): void {
+    matchChatBridgeHintLive($this->match);
+    $this->match->forceFill(['state' => $state])->save();
+
+    $this->actingAs($this->sides[1])->get($this->url)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', false));
+})->with([MatchState::Finished, MatchState::Cancelled]);
+
+it('does not tell a guest or a non-reader that a game session is live', function (): void {
+    matchChatBridgeHintLive($this->match);
+
+    $this->get($this->url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', false));
+
+    $this->actingAs(communityWallMakeAccount((string) $this->brand->getKey(), 'bystander'))->get($this->url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.gameChatBridged', false));
+});

@@ -35,8 +35,10 @@ final class MatchPageData extends Data
         /**
          * The match room is bridged to the game's all-chat (0.21.0 spec
          * A4.2): a GameOps session for this match is live (or live and
-         * unhealthy) on TMT2. Drives the composer hint "Also shown in the
-         * game server"; false for everybody who has no composer anyway.
+         * unhealthy) on TMT2 and the viewer can write in the room (a side or
+         * the desk, the match pending, scheduled or live). Drives the
+         * composer hint "Also shown in the game server"; false for everybody
+         * else, so a guest never learns that a session is live.
          */
         public readonly bool $gameChatBridged = false,
     ) {}

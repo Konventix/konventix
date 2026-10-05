@@ -114,7 +114,7 @@ Rules per source:
 
 ### A4.2 Web → game (D-CHT-07)
 
-- `MatchHandler::say(MatchSession $session, string $line): SayOutcome` — TMT2: `POST /api/matches/{handler_match_id}/server/rcon` with `["say <line>"]`, bearer token from the brand's TMT2 connection, same timeouts and no-redirect client as the other calls. Manual servers have no handler: no relay.
+- `MatchHandler::say(MatchSession $session, string $line): SayOutcome` — TMT2: `POST /api/matches/{handler_match_id}/server/rcon` with `["say <line>"]`, bearer token from the brand's TMT2 connection, same timeouts and no-redirect client as the other calls. A session without a TMT2 match (configure failed, not yet configured) has no relay; manual servers are configured through TMT2 (`AttachManualServer` → TMT2 match), so the relay and the hint apply to them.
 - Listener `RelayRoomMessageToServer` on `MatchRoomMessagePosted` queues `RelayChatLine` on `game-ops` when a session for the match is `live` with a TMT2 match; otherwise skip (counted `skipped_not_live`).
 - **Format:** `[Web] <handle>: <text>`, staff as `[Orga] <handle>: <text>`.
 - **Injection guard** (`ChatLineSanitizer`, unit-tested table): Unicode-normalise (NFKC), drop every character outside letters, digits, spaces and `.,!?:()+-_/'#@&%*=<>[]` — which removes `"`, `;`, `\`, newlines, control and format characters; collapse whitespace; cut to 120 characters on a grapheme boundary with `…`. An empty result is not sent. Rationale: rcon executes `;`-separated commands and a quote ends the `say` argument (`"; quit`).
