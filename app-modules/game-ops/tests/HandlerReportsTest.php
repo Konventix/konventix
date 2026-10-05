@@ -207,3 +207,58 @@ it('does nothing for a report of an unknown session', function (): void {
 
     Event::assertNotDispatched(MatchSessionResultReported::class);
 });
+
+it('keeps two same-kind reports that differ only in microseconds distinct', function (): void {
+    $first = new HandleHandlerWebhook($this->session->id, gameOpsReport(HandlerReportKind::MapEnd, at: CarbonImmutable::parse('2026-10-05T20:00:00.123456Z')));
+    $second = new HandleHandlerWebhook($this->session->id, gameOpsReport(HandlerReportKind::MapEnd, at: CarbonImmutable::parse('2026-10-05T20:00:00.654321Z')));
+
+    expect($first->uniqueId())->not->toBe($second->uniqueId())
+        ->and($first->uniqueId())->toContain('.123456');
+});
+
+it('does not stack middleware that could burn a match end retry', function (): void {
+    expect(method_exists(HandleHandlerWebhook::class, 'middleware'))->toBeFalse();
+});
+
+it('drops a progress report of a session that is not live', function (): void {
+    $this->session->forceFill(['state' => MatchSessionState::Ended])->save();
+
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::Progress));
+
+    expect($this->session->refresh()->result)->toBeNull();
+});
+
+it('lists a replayed map end once', function (): void {
+    $map = ['name' => 'de_nuke', 'scores' => [$this->a => 13, $this->b => 11]];
+
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MapEnd, maps: [$map], at: CarbonImmutable::parse('2026-10-05T20:00:00Z')));
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MapEnd, maps: [$map], at: CarbonImmutable::parse('2026-10-05T20:00:01Z')));
+
+    expect($this->session->refresh()->result['maps'])->toBe([$map]);
+});
+
+it('does not announce a recovery right before the match ends', function (): void {
+    $this->session->forceFill(['unhealthy_since' => now()->subMinutes(3)])->save();
+
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a));
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Ended)
+        ->and($this->session->unhealthy_since)->toBeNull();
+    Event::assertNotDispatched(SessionRecovered::class);
+});
+
+it('reports the result once when a match end is replayed', function (): void {
+    $report = gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, [['name' => 'de_mirage', 'scores' => [$this->a => 13, $this->b => 9]]], CarbonImmutable::parse('2026-10-05T20:00:00Z'));
+
+    HandleHandlerWebhook::dispatch($this->session->id, $report);
+    $result = $this->session->refresh()->result;
+    HandleHandlerWebhook::dispatch($this->session->id, $report);
+
+    $this->session->refresh();
+    expect($this->session->state)->toBe(MatchSessionState::Ended)
+        ->and(array_diff_key($this->session->result, ['late_reports' => 1]))->toBe($result)
+        ->and($this->provider->released)->toBe([$this->deployment->lease_id])
+        ->and($this->session->result['late_reports'])->toHaveCount(1);
+    Event::assertDispatchedTimes(MatchSessionResultReported::class, 1);
+    Event::assertDispatchedTimes(DeploymentDestroyed::class, 1);
+});

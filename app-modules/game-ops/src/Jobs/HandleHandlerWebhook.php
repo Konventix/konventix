@@ -7,7 +7,6 @@ namespace Konventix\GameOps\Jobs;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Konventix\GameOps\Actions\RecordHandlerReport;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Models\MatchSession;
@@ -22,10 +21,10 @@ use Konventix\Platform\Authorization\Actor;
  * (spec §8.2, "parsed report only").
  *
  * Unique per report (session, kind, `occurredAt`), so a queued `MAP_END`
- * cannot swallow the `MATCH_END` behind it. Reports of one session never run
- * side by side (`WithoutOverlapping`): nothing dispatches this job from
- * inside another job of the same session, so the sync-queue trap of slice
- * deviation 1 does not apply.
+ * cannot swallow the `MATCH_END` behind it. No `WithoutOverlapping`: an
+ * overlap release would consume `$tries` and could fail a `MATCH_END` under
+ * contention. Reports of one session serialise on the row locks and state
+ * re-checks inside `RecordHandlerReport`.
  */
 final class HandleHandlerWebhook implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -45,9 +44,9 @@ final class HandleHandlerWebhook implements ShouldBeUniqueUntilProcessing, Shoul
 
     public function uniqueId(): string
     {
-        $report = HandlerReport::ofArray($this->report);
-
-        return $this->sessionId.':'.$report->kind->value.':'.$report->occurredAt->toIso8601String();
+        // Verbatim: `occurredAt` keeps its microseconds, so two reports of one
+        // kind that differ only there stay distinct.
+        return $this->sessionId.':'.(string) $this->report['kind'].':'.(string) $this->report['occurredAt'];
     }
 
     /**
@@ -56,14 +55,6 @@ final class HandleHandlerWebhook implements ShouldBeUniqueUntilProcessing, Shoul
     public function backoff(): array
     {
         return [5, 20, 60];
-    }
-
-    /**
-     * @return list<WithoutOverlapping>
-     */
-    public function middleware(): array
-    {
-        return [(new WithoutOverlapping('game-ops:session:'.$this->sessionId))->releaseAfter(5)->expireAfter(60)];
     }
 
     public function handle(ActionDispatcher $dispatcher): void

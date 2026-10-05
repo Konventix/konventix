@@ -31,7 +31,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `match_end` stores `scores`, `winner_entrant_id`, `maps` and
  * `reported_at`, ends the session, reports the result to Competition and
  * returns the server at once (Spawnpoint guide §4.5). A report for a session
- * that is not live is kept under `late_reports` and changes nothing else;
+ * that is not live is kept under `late_reports` (progress reports are dropped) and changes nothing else;
  * replaying a `MATCH_END` therefore does nothing a second time.
  */
 final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
@@ -63,21 +63,33 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
             }
 
             if ($session->state !== MatchSessionState::Live) {
-                $result['late_reports'] = [...($result['late_reports'] ?? []), $report->toArray()];
-                $session->forceFill(['result' => $result])->save();
+                // A progress report of a session that is not live says nothing
+                // worth keeping.
+                if ($report->kind !== HandlerReportKind::Progress) {
+                    $result['late_reports'] = [...($result['late_reports'] ?? []), $report->toArray()];
+                    $session->forceFill(['result' => $result])->save();
+                }
 
                 return;
             }
 
-            app(MarkHandlerSeen::class)->handle($session, CarbonImmutable::now());
-            $session->refresh();
+            if ($report->kind !== HandlerReportKind::MatchEnd) {
+                // The end clears `unhealthy_since` itself: marking the session
+                // seen first would announce a recovery right before it ends.
+                app(MarkHandlerSeen::class)->handle($session, CarbonImmutable::now());
+                $session->refresh();
+            }
 
             if ($report->kind === HandlerReportKind::Progress) {
                 return;
             }
 
             if ($report->kind === HandlerReportKind::MapEnd) {
-                $result['maps'] = [...($result['maps'] ?? []), ...$report->maps];
+                // A replayed `MAP_END` must not list its map twice.
+                $known = $result['maps'] ?? [];
+                $seen = array_map($this->mapKey(...), $known);
+                $fresh = array_values(array_filter($report->maps, fn (array $map): bool => ! in_array($this->mapKey($map), $seen, true)));
+                $result['maps'] = [...$known, ...$fresh];
                 $session->forceFill(['result' => $result])->save();
 
                 return;
@@ -111,5 +123,19 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
                 app(ReleaseDeployment::class)->handle($current);
             }
         });
+    }
+
+    /**
+     * A finished map's identity: its name and round scores, whatever order
+     * the JSON column returns the entrant keys in.
+     *
+     * @param  array{name: string, scores: array<string, int>}  $map
+     */
+    private function mapKey(array $map): string
+    {
+        $scores = $map['scores'];
+        ksort($scores);
+
+        return json_encode([$map['name'], $scores], JSON_THROW_ON_ERROR);
     }
 }
