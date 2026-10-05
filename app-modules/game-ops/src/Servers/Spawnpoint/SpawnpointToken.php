@@ -31,6 +31,17 @@ final class SpawnpointToken
 
     private const int EARLY_SECONDS = 60;
 
+    /** Connect timeout for every call to Authentik and Spawnpoint. */
+    public const int CONNECT_TIMEOUT_SECONDS = 3;
+
+    private const int LOCK_MARGIN_SECONDS = 10;
+
+    /** The request timeout from config, never below one second. */
+    public static function timeoutSeconds(): int
+    {
+        return max(1, (int) config('game-ops.http_timeout', 10));
+    }
+
     public function token(GameOpsConnection $connection): string
     {
         $key = $this->cacheKey($connection);
@@ -41,7 +52,7 @@ final class SpawnpointToken
         }
 
         try {
-            return Cache::lock($key.':lock', 10)->block(5, function () use ($connection, $key): string {
+            return Cache::lock($key.':lock', self::timeoutSeconds() + self::CONNECT_TIMEOUT_SECONDS + self::LOCK_MARGIN_SECONDS)->block(5, function () use ($connection, $key): string {
                 $cached = Cache::get($key);
 
                 if (is_string($cached) && $cached !== '') {
@@ -87,8 +98,8 @@ final class SpawnpointToken
         try {
             $response = Http::asForm()
                 ->acceptJson()
-                ->timeout((int) config('game-ops.http_timeout', 10))
-                ->connectTimeout(3)
+                ->timeout(self::timeoutSeconds())
+                ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
                 ->post((string) $fields['token_url'], [
                     'grant_type' => 'client_credentials',
                     'client_id' => $fields['client_id'],

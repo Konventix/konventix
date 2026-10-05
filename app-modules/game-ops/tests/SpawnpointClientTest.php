@@ -156,3 +156,36 @@ it('keeps an echoing 500 body and the transport message out of the exception and
     Log::shouldNotHaveReceived('error');
     Log::shouldNotHaveReceived('warning');
 });
+
+it('cleans control characters and newlines out of a problem title', function (): void {
+    spawnpointClientTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases' => Http::response(json_encode([
+        'type' => 'https://spawnpoint.sxcs.de/problems/validation',
+        'title' => "Bad\nrequest\r\x07 \u{202E}ok",
+        'status' => 422,
+    ], JSON_THROW_ON_ERROR), 422, ['Content-Type' => 'application/problem+json'])]);
+
+    expect(fn () => $this->client->send($this->connection, 'acquire', 'POST', '/v1/leases', json: ['template' => 'cs2-competitive'], headers: ['Idempotency-Key' => 'konventix-x-1']))
+        ->toThrow(ProviderRejected::class, 'Spawnpoint acquire failed: 422 validation (Bad request ok)');
+});
+
+it('treats a problem name that is not a plain slug as about:blank', function (string $name): void {
+    spawnpointClientTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases' => Http::response(json_encode([
+        'type' => 'https://spawnpoint.sxcs.de/problems/'.$name,
+        'title' => 'Injected title',
+        'status' => 422,
+    ], JSON_THROW_ON_ERROR), 422, ['Content-Type' => 'application/problem+json'])]);
+
+    try {
+        $this->client->send($this->connection, 'acquire', 'POST', '/v1/leases', json: ['template' => 'cs2-competitive'], headers: ['Idempotency-Key' => 'konventix-x-1']);
+        $this->fail('Expected ProviderRejected.');
+    } catch (ProviderRejected $e) {
+        expect($e->getMessage())->toBe('Spawnpoint acquire failed: 422 about:blank');
+    }
+})->with([
+    'path traversal' => ['validation/../../x'],
+    'upper case' => ['Validation'],
+    'newline' => ["validation\nfake: 200"],
+    'too long' => [str_repeat('a', 65)],
+    'empty' => [''],
+    'space' => ['a b'],
+]);

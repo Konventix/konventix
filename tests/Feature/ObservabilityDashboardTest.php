@@ -256,3 +256,13 @@ it('scrubs every credential field this application accepts from Telescope reques
         'private_key',
     );
 });
+
+it('scrubs GameOps server secrets and tokens from Telescope client requests and responses', function (): void {
+    // The ClientRequestWatcher stores outgoing bodies verbatim: Authentik's
+    // access token, Spawnpoint's credentials answer and TMT2's create body
+    // (gameServer.rconPassword, webhookHeaders with the session token) must
+    // never reach telescope_entries (#114).
+    expect(Telescope::$hiddenResponseParameters)->toContain('access_token', 'rconPassword', 'serverPassword', 'gameServer.rconPassword')
+        ->and(Telescope::$hiddenRequestParameters)->toContain('rconPassword', 'gameServer.rconPassword', 'webhookHeaders')
+        ->and(Telescope::$hiddenRequestHeaders)->toContain('authorization', 'x-konventix-session-token');
+});

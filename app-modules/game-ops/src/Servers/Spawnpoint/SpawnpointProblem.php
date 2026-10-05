@@ -44,8 +44,8 @@ final readonly class SpawnpointProblem
     {
         $json = $response->json();
         $type = is_array($json) && is_string($json['type'] ?? null) ? $json['type'] : 'about:blank';
-        $title = is_array($json) && is_string($json['title'] ?? null) && str_starts_with($type, self::PREFIX)
-            ? mb_substr($json['title'], 0, 120)
+        $title = is_array($json) && is_string($json['title'] ?? null) && self::nameOf($type) !== 'about:blank'
+            ? self::cleanTitle($json['title'])
             : '';
         $retryAfter = $response->header('Retry-After');
 
@@ -60,7 +60,32 @@ final readonly class SpawnpointProblem
     /** The problem's short name (`lease-releasing`), or `about:blank`. */
     public function name(): string
     {
-        return str_starts_with($this->type, self::PREFIX) ? substr($this->type, strlen(self::PREFIX)) : 'about:blank';
+        return self::nameOf($this->type);
+    }
+
+    /**
+     * The name under Spawnpoint's prefix, only when it is a plain slug
+     * (`^[a-z0-9-]{1,64}$`): anything else (a path, a query, control
+     * characters) is treated as `about:blank`, because the name ends up in
+     * an exception message.
+     */
+    private static function nameOf(string $type): string
+    {
+        if (! str_starts_with($type, self::PREFIX)) {
+            return 'about:blank';
+        }
+
+        $name = substr($type, strlen(self::PREFIX));
+
+        return preg_match('/^[a-z0-9-]{1,64}$/D', $name) === 1 ? $name : 'about:blank';
+    }
+
+    /** Control and format characters (newlines included) and runs of whitespace become one space; the title is capped at 120 characters. */
+    private static function cleanTitle(string $title): string
+    {
+        $clean = preg_replace('/[\p{C}\s]+/u', ' ', $title);
+
+        return trim(mb_substr(is_string($clean) ? $clean : '', 0, 120));
     }
 
     public function exception(string $operation): RuntimeException

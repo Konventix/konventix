@@ -157,6 +157,21 @@ class ObservabilityServiceProvider extends ServiceProvider
     }
 
     /**
+     * Body keys GameOps' outgoing calls and the TMT2 payloads carry: the
+     * server's RCON and join passwords, TMT2's create body
+     * (`gameServer.rconPassword`) and the headers TMT2 echoes back to the
+     * webhook (`webhookHeaders` holds `X-Konventix-Session-Token`; the whole
+     * key is hidden because its shape is TMT2's, not ours).
+     */
+    private const array GAME_SERVER_SECRETS = [
+        'rconPassword',
+        'serverPassword',
+        'gameServer.rconPassword',
+        'gameServer.serverPassword',
+        'webhookHeaders',
+    ];
+
+    /**
      * Telescope's published provider does this only outside `local`, on the
      * reasoning that a developer's own machine holds nothing worth hiding.
      * That reasoning does not survive contact with this application: local
@@ -189,9 +204,26 @@ class ObservabilityServiceProvider extends ServiceProvider
             'publishable_key',
             'api_key',
             'private_key',
+            ...self::GAME_SERVER_SECRETS,
         ]);
 
-        Telescope::hideRequestHeaders(['cookie', 'x-csrf-token', 'x-xsrf-token', 'authorization']);
+        // The ClientRequestWatcher also records outgoing responses: Authentik's
+        // token answer and Spawnpoint's credentials answer carry the secrets
+        // GameOps handles (#114). Keys are matched with dot notation, as the
+        // request ones are.
+        Telescope::hideResponseParameters([
+            'access_token',
+            'refresh_token',
+            ...self::GAME_SERVER_SECRETS,
+        ]);
+
+        Telescope::hideRequestHeaders([
+            'cookie',
+            'x-csrf-token',
+            'x-xsrf-token',
+            'authorization',
+            'x-konventix-session-token',
+        ]);
     }
 
     public function boot(): void

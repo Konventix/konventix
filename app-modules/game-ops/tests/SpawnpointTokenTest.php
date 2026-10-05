@@ -100,3 +100,14 @@ it('refuses a connection that lacks a credential before calling anyone', functio
     expect(fn () => app(SpawnpointToken::class)->token($this->connection->refresh()))->toThrow(ProviderMisconfigured::class);
     Http::assertNothingSent();
 });
+
+it('shares one connect timeout and never asks for less than a second', function (): void {
+    config()->set('game-ops.http_timeout', 0);
+
+    expect(SpawnpointToken::timeoutSeconds())->toBe(1)
+        ->and(SpawnpointToken::CONNECT_TIMEOUT_SECONDS)->toBe(3);
+
+    config()->set('game-ops.http_timeout', 25);
+
+    expect(SpawnpointToken::timeoutSeconds())->toBe(25);
+});

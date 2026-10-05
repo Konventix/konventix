@@ -82,8 +82,8 @@ final class SpawnpointClient
                 ->withToken($this->tokens->token($connection))
                 ->acceptJson()
                 ->withHeaders($headers)
-                ->timeout((int) config('game-ops.http_timeout', 10))
-                ->connectTimeout(3)
+                ->timeout(SpawnpointToken::timeoutSeconds())
+                ->connectTimeout(SpawnpointToken::CONNECT_TIMEOUT_SECONDS)
                 ->send($method, $path, $options);
         } catch (ConnectionException) {
             throw new ProviderUnavailable("Spawnpoint {$operation}: connection failed.");
