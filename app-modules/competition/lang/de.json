@@ -659,6 +659,7 @@
     "{1} Team (:count)|[0,*] Teams (:count)": "{1} Team (:count)|[0,*] Teams (:count)",
     "Ø match minutes": "Ø Spielminuten",
     "— every roster member must have been scanned at the event door.": "— alle im Team müssen am Einlass der Veranstaltung gescannt worden sein.",
+    "The game server reported a draw, which this stage cannot have. It was not recorded.": "Der Gameserver hat ein Unentschieden gemeldet, das es in dieser Phase nicht geben kann. Es wurde nicht übernommen.",
     "The game server reported a result for a match that was not running. It was not recorded.": "Der Gameserver hat ein Ergebnis für ein Match gemeldet, das nicht lief. Es wurde nicht übernommen.",
     "No game server could be allocated.": "Es konnte kein Gameserver bereitgestellt werden.",
     "The match could not be set up on the game server.": "Das Match konnte auf dem Gameserver nicht eingerichtet werden.",

@@ -430,3 +430,27 @@ it('does not ping the board when a recovery changes nothing visible', function (
 
     Event::assertNotDispatched(BoardInputChanged::class);
 });
+
+it('notes a reported draw on an elimination stage for the desk instead of recording it', function (): void {
+    Event::fake([MatchFinished::class]);
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a, $b] = array_values($sides);
+    event(gameOpsConsumersLive($match));
+
+    $report = new MatchSessionResultReported('01JSESSION0000000000000000', $match->id, $match->brand_id, [$a => 1, $b => 1], null, [], '2026-11-21T19:42:10+00:00');
+
+    event($report);
+    event($report);
+
+    $note = MatchHistoryEntry::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->where('kind', MatchHistoryKind::SessionFailed->value)
+        ->sole();
+
+    expect($match->refresh()->state)->toBe(MatchState::Live)
+        ->and($match->winner_entrant_id)->toBeNull()
+        ->and(gameOpsConsumersHistory($match))->not->toContain('recorded')
+        ->and($note->payload['scores'] ?? null)->toBe([1 => 1, 2 => 1])
+        ->and($note->payload['note'] ?? null)->toBe('The game server reported a draw, which this stage cannot have. It was not recorded.');
+    Event::assertNotDispatched(MatchFinished::class);
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Listeners;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
 use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Data\MatchHistoryPayload;
@@ -12,6 +13,7 @@ use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
+use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
@@ -32,10 +34,15 @@ use Konventix\Platform\Modules\ModuleGate;
  * the desk sees what the server said without it becoming the result. A
  * redelivery of a result already recorded, or of a note already written,
  * is recognised and does nothing. A winner who is neither side is refused
- * the same way.
+ * the same way, and so is a draw (no winner) where the stage cannot carry
+ * one — every elimination bracket — through the same guard as every other
+ * result path (`GuardsMatchOutcome`, final review M4): the bracket would
+ * otherwise dead-end with nobody to send on.
  */
 final class RecordReportedResult
 {
+    use GuardsMatchOutcome;
+
     public function handle(MatchSessionResultReported $event): void
     {
         if (! app(ModuleGate::class)->isActiveForBrand('competition', $event->brandId)) {
@@ -70,13 +77,19 @@ final class RecordReportedResult
             return;
         }
 
+        $note = __('The game server reported a result for a match that was not running. It was not recorded.');
+
         if ($sameSides && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {
             try {
+                $this->guardDrawIsPossible($match, $event->winnerEntrantId);
+
                 app(ActionDispatcher::class)
                     ->as(Actor::system('competition:game-ops'))
                     ->dispatch(RecordMatchResult::class, $match, $scores, $event->winnerEntrantId);
 
                 return;
+            } catch (ResultSubmissionException) {
+                $note = __('The game server reported a draw, which this stage cannot have. It was not recorded.');
             } catch (CompetitionLifecycleException|IllegalMatchStateTransitionException) {
                 // Finished or closed between the read and the lock: a note.
             }
@@ -93,7 +106,7 @@ final class RecordReportedResult
         $payload = new MatchHistoryPayload(
             scores: $byPosition === [] ? null : $byPosition,
             winnerEntrantId: $event->winnerEntrantId,
-            note: __('The game server reported a result for a match that was not running. It was not recorded.'),
+            note: $note,
         );
 
         DB::transaction(function () use ($match, $payload): void {
