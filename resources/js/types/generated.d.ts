@@ -2026,6 +2026,7 @@ declare namespace Konventix {
                 readonly webhookHmac: string | null;
                 readonly token: string | null;
                 readonly webhookBaseUrl: string | null;
+                readonly clearWebhookHmac: boolean;
             };
             export type GameEditData = {
                 readonly id: string;

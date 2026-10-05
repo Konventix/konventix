@@ -60,12 +60,13 @@ class GameOpsConnection extends Model
     /**
      * Changes whenever the base URL or a secret changes, for cache keys
      * (slice 3's token cache): a rotated password must not keep using the
-     * token fetched with the old one. A hash, so the key itself reveals
-     * nothing.
+     * token fetched with the old one. A keyed hash (the application key), so
+     * the cache key reveals nothing and a short secret cannot be guessed
+     * offline from a fingerprint that reached a log.
      */
     public function secretsFingerprint(): string
     {
-        return hash('sha256', $this->base_url."\n".json_encode($this->secrets ?? [], JSON_THROW_ON_ERROR));
+        return hash_hmac('sha256', $this->base_url."\n".json_encode($this->secrets ?? [], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     /**

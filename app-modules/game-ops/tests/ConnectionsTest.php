@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Konventix\GameOps\Actions\SaveConnection;
+use Konventix\GameOps\Data\ConnectionCardData;
 use Konventix\GameOps\Data\ConnectionInput;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Models\GameOpsConnection;
@@ -146,6 +147,18 @@ it('accepts https everywhere and http only in the cluster or on localhost', func
     'public http' => ['http://spawnpoint.sxcs.de', false],
     'no scheme' => ['spawnpoint-api.cs2.svc.cluster.local', false],
     'ftp' => ['ftp://spawnpoint.sxcs.de', false],
+    'localhost as a subdomain of a public host' => ['http://localhost.attacker.com', false],
+    'cluster suffix as a subdomain of a public host' => ['http://evil.svc.cluster.local.attacker.com', false],
+    'localhost as userinfo' => ['http://localhost@attacker.com', false],
+    'cluster host as userinfo' => ['http://x.svc.cluster.local@attacker.com', false],
+    'backslash before userinfo' => ['http://attacker.com\\@localhost', false],
+    'https with credentials' => ['https://user:pass@spawnpoint-api.example.org', false],
+    'https with a token as the user' => ['https://token@spawnpoint-api.example.org', false],
+    'in-cluster with a query' => ['http://x.svc.cluster.local/?k=v', false],
+    'https with a fragment' => ['https://spawnpoint-api.example.org/#frag', false],
+    'https with an empty query' => ['https://spawnpoint-api.example.org/?', false],
+    'real dev host' => ['https://spawnpoint-api-dev.example.org', true],
+    'in-cluster TMT2 with a port and path' => ['http://tmt2.cs2.svc.cluster.local:8080/api', true],
 ]);
 
 it('never flashes a secret back into the session on a validation failure', function (): void {
@@ -252,4 +265,92 @@ it('refuses to write a connection for a brand with GameOps off, another operator
     }
 
     expect(GameOpsConnection::withoutBrandScope()->count())->toBe(0);
+});
+
+it('applies the URL rule to the token URL and the Konventix URL too', function (string $field, string $url, bool $accepted): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = gameOpsConsole($brand);
+
+    $response = $this->actingAs($admin)
+        ->put("http://{$operator->admin_host}/admin/game-ops/connections/{$brand->getKey()}/spawnpoint", connectionsTestSpawnpoint([$field => $url]));
+
+    $accepted ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors($field);
+})->with([
+    'public http token URL' => ['tokenUrl', 'http://idp.example.org', false],
+    'token URL with credentials' => ['tokenUrl', 'https://client:secret@idp.example.org/application/o/token/', false],
+    'https token URL' => ['tokenUrl', 'https://idp.example.org/application/o/token/', true],
+    'public http Konventix URL' => ['webhookBaseUrl', 'http://konventix.example.org', false],
+    'Konventix URL with a query' => ['webhookBaseUrl', 'https://konventix.example.org/?key=1', false],
+    'in-cluster Konventix URL' => ['webhookBaseUrl', 'http://konventix-web.konventix.svc.cluster.local:8000', true],
+]);
+
+it('lets a configuration field be cleared but keeps a blank write-only secret', function (): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = gameOpsConsole($brand);
+    $url = "http://{$operator->admin_host}/admin/game-ops/connections/{$brand->getKey()}/spawnpoint";
+
+    $this->actingAs($admin)->put($url, connectionsTestSpawnpoint())->assertSessionHasNoErrors();
+
+    $this->actingAs($admin)
+        ->put($url, connectionsTestSpawnpoint(['clientId' => '', 'username' => null, 'password' => '', 'webhookHmac' => null]))
+        ->assertSessionHasNoErrors();
+
+    $connection = GameOpsConnection::withoutBrandScope()->forBrand((string) $brand->getKey())->where('kind', 'spawnpoint')->sole();
+
+    expect($connection->secret('client_id'))->toBeNull()
+        ->and($connection->secret('username'))->toBeNull()
+        ->and($connection->secret('password'))->toBe('app-password-1234567890')
+        ->and($connection->hasSecret('webhook_hmac'))->toBeTrue();
+});
+
+it('drops the webhook secret only when asked to, and a new one wins over the flag', function (): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = gameOpsConsole($brand);
+    $url = "http://{$operator->admin_host}/admin/game-ops/connections/{$brand->getKey()}/spawnpoint";
+
+    $this->actingAs($admin)->put($url, connectionsTestSpawnpoint())->assertSessionHasNoErrors();
+
+    $this->actingAs($admin)
+        ->put($url, connectionsTestSpawnpoint(['password' => null, 'webhookHmac' => null, 'clearWebhookHmac' => true]))
+        ->assertSessionHasNoErrors();
+
+    $connection = GameOpsConnection::withoutBrandScope()->forBrand((string) $brand->getKey())->where('kind', 'spawnpoint')->sole();
+
+    expect($connection->hasSecret('webhook_hmac'))->toBeFalse()
+        ->and($connection->hasSecret('password'))->toBeTrue();
+
+    $this->actingAs($admin)
+        ->put($url, connectionsTestSpawnpoint(['webhookHmac' => 'replacement-hmac', 'clearWebhookHmac' => true]))
+        ->assertSessionHasNoErrors();
+
+    expect($connection->refresh()->secret('webhook_hmac'))->toBe('replacement-hmac');
+});
+
+it('derives the set flags from the kind\'s write-only keys', function (): void {
+    $brand = $this->withBrand();
+    $connection = GameOpsConnection::factory()->tmt2()->create(['secrets' => ['token' => 't', 'password' => 'stray', 'webhook_hmac' => 'stray']]);
+
+    $card = ConnectionCardData::ofConnection((string) $brand->getKey(), $brand->name, ConnectionKind::Tmt2, $connection);
+
+    expect($card->tokenSet)->toBeTrue()
+        ->and($card->passwordSet)->toBeFalse()
+        ->and($card->webhookHmacSet)->toBeFalse();
+});
+
+it('fingerprints the URL and secrets with a keyed hash that changes with either', function (): void {
+    $this->withBrand();
+    $connection = GameOpsConnection::factory()->spawnpoint()->create();
+    $material = $connection->base_url."\n".json_encode($connection->secrets, JSON_THROW_ON_ERROR);
+
+    expect($connection->secretsFingerprint())
+        ->toBe(hash_hmac('sha256', $material, (string) config('app.key')))
+        ->not->toBe(hash('sha256', $material));
+
+    $before = $connection->secretsFingerprint();
+    $connection->forceFill(['secrets' => [...$connection->secrets, 'password' => 'rotated']])->save();
+    $afterSecret = $connection->secretsFingerprint();
+    $connection->forceFill(['base_url' => 'https://spawnpoint-api.example.org'])->save();
+
+    expect($afterSecret)->not->toBe($before)
+        ->and($connection->secretsFingerprint())->not->toBe($afterSecret);
 });

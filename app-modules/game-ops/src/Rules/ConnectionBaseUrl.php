@@ -23,8 +23,24 @@ final class ConnectionBaseUrl implements ValidationRule
             return;
         }
 
-        $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
-        $host = strtolower((string) parse_url($value, PHP_URL_HOST));
+        $parts = parse_url($value);
+
+        // Userinfo, a query or a fragment would carry a credential or an
+        // access key into the clear-text `base_url` the browser is sent; a
+        // backslash or `@` is how `http://localhost@attacker.test` fakes a host.
+        if ($parts === false
+            || array_key_exists('user', $parts)
+            || array_key_exists('pass', $parts)
+            || array_key_exists('query', $parts)
+            || array_key_exists('fragment', $parts)
+            || preg_match('/[@?#\\\\\s]/', $value) === 1) {
+            $fail(__('The URL must not contain credentials, a query or a fragment.'));
+
+            return;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
 
         if ($scheme === 'https') {
             return;

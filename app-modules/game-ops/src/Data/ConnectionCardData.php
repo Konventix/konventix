@@ -45,11 +45,22 @@ final class ConnectionCardData extends Data
             clientId: $connection?->secret('client_id'),
             username: $connection?->secret('username'),
             webhookBaseUrl: $connection?->secret('webhook_base_url'),
-            passwordSet: $connection?->hasSecret('password') ?? false,
-            webhookHmacSet: $connection?->hasSecret('webhook_hmac') ?? false,
-            tokenSet: $connection?->hasSecret('token') ?? false,
+            passwordSet: self::writeOnlySet($kind, $connection, 'password'),
+            webhookHmacSet: self::writeOnlySet($kind, $connection, 'webhook_hmac'),
+            tokenSet: self::writeOnlySet($kind, $connection, 'token'),
             lastTestedAt: $connection?->last_tested_at?->toIso8601String(),
             lastTestOutcome: $connection?->last_test_outcome,
         );
+    }
+
+    /**
+     * Whether a write-only secret of this kind is stored: only the kind's own
+     * `writeOnlyKeys()` count, so a stray key in `secrets` never shows as set.
+     */
+    private static function writeOnlySet(ConnectionKind $kind, ?GameOpsConnection $connection, string $key): bool
+    {
+        return $connection !== null
+            && in_array($key, $kind->writeOnlyKeys(), true)
+            && $connection->hasSecret($key);
     }
 }

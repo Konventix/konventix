@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -30,6 +31,7 @@ function seed() {
         webhookHmac: '',
         token: '',
         webhookBaseUrl: props.card.webhookBaseUrl ?? '',
+        clearWebhookHmac: false,
     };
 }
 
@@ -130,6 +132,29 @@ function submit(): void {
                         :is-set="props.card.webhookHmacSet"
                         :error="form.errors.webhookHmac"
                     />
+                    <div
+                        v-if="props.card.webhookHmacSet"
+                        class="flex items-start gap-2"
+                    >
+                        <Checkbox
+                            :id="`${prefix}-clear-webhook-hmac`"
+                            class="mt-0.5"
+                            :model-value="form.clearWebhookHmac"
+                            @update:model-value="
+                                (value: boolean | 'indeterminate') =>
+                                    (form.clearWebhookHmac = value === true)
+                            "
+                        />
+                        <Label
+                            :for="`${prefix}-clear-webhook-hmac`"
+                            class="text-sm font-normal"
+                            >{{
+                                $t(
+                                    'Remove the webhook secret (this installation does not receive Spawnpoint webhooks)',
+                                )
+                            }}</Label
+                        >
+                    </div>
                 </template>
 
                 <template v-else>

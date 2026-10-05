@@ -16,9 +16,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates or updates a brand's connection of one kind (design §4.2). Only
- * the kind's own keys are kept, and a blank field keeps the stored value —
- * the console never had a secret to send back (`MailSettingsData`'s rule,
- * ADR-0028). Any change to the URL or a secret forgets the last connection
+ * the kind's own keys are kept. A blank write-only secret keeps the stored
+ * value — the console never had it to send back (`MailSettingsData`'s rule,
+ * ADR-0028) — while a blank configuration field clears it, and
+ * `clearWebhookHmac` drops the webhook secret on purpose. Any change to the URL or a secret forgets the last connection
  * test, which tested something else.
  *
  * The row is locked for the read-merge-write, so two saves of the same
@@ -46,12 +47,32 @@ final class SaveConnection implements AuthorizesRows, AuthorizingAction
             $stored = $connection->secrets ?? [];
             $secrets = $stored;
 
+            $writeOnly = $kind->writeOnlyKeys();
+
             foreach ($kind->secretKeys() as $key => $property) {
                 $value = $input->{$property};
+                $blank = ! is_string($value) || trim($value) === '';
 
-                if (is_string($value) && trim($value) !== '') {
+                if (in_array($key, $writeOnly, true)) {
+                    // The browser never had a write-only secret to send back:
+                    // blank keeps the stored one.
+                    if (! $blank) {
+                        $secrets[$key] = $value;
+                    }
+
+                    continue;
+                }
+
+                // Configuration is shown, so a blank field means "clear it".
+                if ($blank) {
+                    unset($secrets[$key]);
+                } else {
                     $secrets[$key] = $value;
                 }
+            }
+
+            if ($input->clearWebhookHmac && $kind === ConnectionKind::Spawnpoint && trim((string) $input->webhookHmac) === '') {
+                unset($secrets['webhook_hmac']);
             }
 
             $baseUrl = rtrim($input->baseUrl, '/');
