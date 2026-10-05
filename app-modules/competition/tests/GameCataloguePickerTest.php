@@ -248,3 +248,38 @@ it('creates a discipline with a mode and a map pool through the dispatcher, and 
 
     expect($discipline->refresh()->name)->toBe('CS2 Wingman');
 });
+
+it('stores no map pool without a game mode, and a retired game keeps its mode on save', function (): void {
+    $brand = $this->withBrand();
+    $gameId = pickerTestAnnounce((string) $brand->getKey());
+    $discipline = Discipline::factory()->videoGame($gameId)->create(['slug' => 'cs2-nomode', 'team_size' => 5]);
+    $discipline->forceFill(['game_mode' => 'competitive', 'map_pool' => ['de_mirage']])->save();
+    [, $admin] = competitionOperator();
+
+    $payload = [
+        'kind' => 'video_game', 'name' => 'CS2', 'slug' => 'cs2-nomode', 'teamSize' => 5,
+        'avgMatchMinutes' => 45, 'allowDraws' => false, 'gameId' => $gameId,
+    ];
+
+    // The game is retired since: the stored mode stays valid on save.
+    event(new GameRetired(gameId: $gameId, brandId: (string) $brand->getKey()));
+
+    $this->actingAs($admin)
+        ->put("http://admin.tournaments.test/admin/disciplines/{$discipline->getKey()}", [
+            ...$payload, 'gameMode' => 'competitive', 'mapPool' => ['de_mirage', 'de_nuke'],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($discipline->refresh()->game_mode)->toBe('competitive')
+        ->and($discipline->map_pool)->toBe(['de_mirage', 'de_nuke']);
+
+    // Clearing the mode drops the pool, even if the client still sends it.
+    $this->actingAs($admin)
+        ->put("http://admin.tournaments.test/admin/disciplines/{$discipline->getKey()}", [
+            ...$payload, 'gameMode' => null, 'mapPool' => ['de_mirage'],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($discipline->refresh()->game_mode)->toBeNull()
+        ->and($discipline->map_pool)->toBeNull();
+});

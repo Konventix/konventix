@@ -17,13 +17,15 @@ use Konventix\Competition\Models\GameCatalogueEntry;
 trait GuardsDisciplineGame
 {
     /**
-     * Trimmed, empty entries dropped, first occurrence kept; null for none.
+     * Trimmed, empty entries dropped, first occurrence kept; null for none,
+     * and always null without a game mode: a map pool belongs to a mode, so
+     * one the form can no longer show must not stay stored.
      *
      * @return list<string>|null
      */
     private function normalisedMapPool(DisciplineData $data): ?array
     {
-        if ($data->mapPool === null) {
+        if ($data->gameMode === null || $data->mapPool === null) {
             return null;
         }
 

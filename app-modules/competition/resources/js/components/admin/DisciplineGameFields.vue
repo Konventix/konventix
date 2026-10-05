@@ -43,6 +43,7 @@ watch(gameId, () => {
         !selectedGame.value?.modes.some((mode) => mode.key === gameMode.value)
     ) {
         gameMode.value = null;
+        mapPool.value = [];
     }
 });
 
@@ -50,6 +51,11 @@ const modeKey = computed<string | null>({
     get: () => gameMode.value,
     set: (key) => {
         gameMode.value = key;
+
+        if (key === null) {
+            mapPool.value = [];
+        }
+
         const mode = selectedGame.value?.modes.find((m) => m.key === key);
 
         if (mode) {
