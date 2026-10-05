@@ -16,9 +16,10 @@ use Konventix\Platform\Enums\Permission;
 
 /**
  * Blocks a profile (#110): nobody can open it until it is unblocked, its
- * owner included. Reached from the console's moderation queue — a profile
- * report resolved as "subject removed" — so the capability is Platform's
- * `moderate-interactions`, the one the queue itself needs.
+ * owner included. Reachable only through `ResolveReport` (a profile report
+ * resolved as "subject removed"), which dispatches it as a system actor after
+ * its own `moderate-interactions` gate; the capability below is Platform's
+ * `moderate-interactions` for the audit and for any other caller.
  *
  * Idempotent: a second block keeps the first moderator, reason and time and
  * notifies nobody. The block is per person AND brand: it hides the member row

@@ -13,6 +13,7 @@ use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
+use Konventix\Community\Profiles\ModerationReach;
 use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -26,6 +27,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 
 /**
  * #110 block: a moderator hides a reported profile through the console's
@@ -88,7 +90,7 @@ it('blocks a reported profile for everyone including the owner, and tells the ow
 
     $notice = InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->sole();
     expect($notice->topic_key)->toBe('community.profile-moderated')
-        ->and($notice->title)->toBeIn(['Your profile has been hidden', 'Dein Profil wurde ausgeblendet'])
+        ->and($notice->title)->toBeIn(['Your profile has been blocked', 'Dein Profil wurde gesperrt'])
         ->and($notice->body)->toContain('Insulting tagline');
 
     $audit = DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->sole();
@@ -334,4 +336,59 @@ it('emits the contract event once and refuses an unknown field or a plain actor'
     expect(fn () => app(ActionDispatcher::class)->as(Actor::fromPrincipal($plain))
         ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['banner'], 'Reason', (string) $plain->getKey()))
         ->toThrow(AuthorizationDenied::class);
+});
+
+it('keeps a real second brand out of the console reach: no listing, no unblock', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    // A brand of another operator: outside every console scope of operator A.
+    $brandB = Brand::factory()->for(Operator::factory()->create())->create();
+    $this->activateModule('community', $brandB);
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    expect($brandB->operator_id)->not->toBe($brandA->operator_id);
+
+    $ownerA = communityModeratedAccount($idA, 'ownera');
+    $ownerB = communityWallMakeAccount($idB, 'ownerb');
+    $moderator = (string) User::factory()->create()->getKey();
+    $system = app(ActionDispatcher::class)->as(Actor::system('test'));
+    $system->dispatch(HideProfile::class, (string) $ownerA->getKey(), $idA, 'Reason A', $moderator);
+    $system->dispatch(HideProfile::class, (string) $ownerB->getKey(), $idB, 'Reason B', $moderator);
+    [$operator, $admin] = interactionsConsole($brandA);
+
+    // The list holds brand A's block only.
+    $this->actingAs($admin)
+        ->get("http://{$operator->admin_host}/admin/community/profiles")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('profiles.data', 1)
+            ->where('profiles.data.0.brandId', $idA));
+
+    // And a real block on brand B is refused to this moderator, the row untouched.
+    $this->actingAs($admin)
+        ->delete("http://{$operator->admin_host}/admin/community/profiles/{$idB}/{$ownerB->getKey()}/hidden")
+        ->assertForbidden();
+
+    expect(profileModerationMember($ownerB, $idB)->hidden_at)->not->toBeNull();
+});
+
+it('fails closed when no console scope is resolved for a non-system caller', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $moderator = User::factory()->create();
+
+    expect(app(ModerationReach::class)->brandIds())->toBeNull()
+        ->and(app(ModerationReach::class)->allows($brandId))->toBeFalse();
+
+    // A system actor (the report resolution) still lifts a block; a plain actor does not.
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'Reason', (string) $moderator->getKey());
+    $lift = fn (Actor $actor) => app(ActionDispatcher::class)->as($actor)
+        ->dispatch(UnhideProfile::class, (string) $owner->getKey(), $brandId, (string) $moderator->getKey());
+
+    expect(fn () => $lift(Actor::fromPrincipal($moderator)))->toThrow(AuthorizationDenied::class)
+        ->and(profileModerationMember($owner, $brandId)->hidden_at)->not->toBeNull()
+        ->and($lift(Actor::system('test')))->toBeTrue();
 });

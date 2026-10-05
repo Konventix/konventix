@@ -363,19 +363,19 @@ class CommunityServiceProvider extends ModuleServiceProvider
         $registry->register(new MessageTemplate(
             key: 'community.profile-blocked',
             subjects: [
-                'de' => 'Dein Profil wurde ausgeblendet',
-                'en' => 'Your profile has been hidden',
+                'de' => 'Dein Profil wurde gesperrt',
+                'en' => 'Your profile has been blocked',
             ],
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>ein Moderator von {{ $brandName }} hat dein Profil nach einer Meldung ausgeblendet. Niemand kann die Seite im Moment öffnen.</p>
+                    <p>ein Moderator von {{ $brandName }} hat dein Profil nach einer Meldung gesperrt. Niemand kann die Seite im Moment öffnen.</p>
                     <p>{{ $reasonLineDe }}</p>
                     <p>Wenn du das für einen Irrtum hältst, wende dich bitte an die Veranstalter von <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>a moderator of {{ $brandName }} has hidden your profile after a report. Nobody can open the page for now.</p>
+                    <p>a moderator of {{ $brandName }} has blocked your profile after a report. Nobody can open the page for now.</p>
                     <p>{{ $reasonLineEn }}</p>
                     <p>If you think this is a mistake, please get in touch with the organisers of <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
                     BLADE,

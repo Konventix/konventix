@@ -120,6 +120,11 @@ non-suppressible topic `community.profile-moderated` (template
 `community.profile-blocked`); the audit entry records who and when, the reason
 stays on the row and in `ReportResolved`. The console lists blocked profiles at
 `admin/community/profiles` ("Blocked profiles") and unblocks them there.
+A blocked person still counts as a member of the brand for every other check
+(`ProfileAccess::viewerIsMember()` reads the row, blocked or not), so they keep
+reading and writing walls elsewhere; the block takes away their page, nothing
+else (intended). The words are "blocked" / "gesperrt" everywhere the owner or a
+moderator reads them (the notice, the profile settings card, the console).
 
 A report on a profile can also end in a field reset (`fields_reset`):
 `ProfileSubjectType::resetSubjectFields()` dispatches `RequestProfileFieldsReset`

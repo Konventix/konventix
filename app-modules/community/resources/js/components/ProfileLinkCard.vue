@@ -19,7 +19,7 @@ defineProps<{
         class="rounded-controls edge-controls border-danger bg-surface px-3 py-2 text-sm text-text"
         role="status"
     >
-        <strong>{{ $t('Your profile is hidden by moderation') }}</strong>
+        <strong>{{ $t('Your profile is blocked by moderation') }}</strong>
         <template v-if="hiddenReason"> — {{ hiddenReason }} </template>
     </p>
     <a
