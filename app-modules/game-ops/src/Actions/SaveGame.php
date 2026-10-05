@@ -148,7 +148,17 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
      */
     private function syncModes(Game $game, array $modes, array $existing): void
     {
-        $kept = [];
+        // Removed first: a mode dropped and a new one with the same key in one
+        // save would otherwise hit the (game_id, key) unique index.
+        $sentIds = array_values(array_filter(array_map(static fn (GameModeInput $mode): ?string => $mode->id, $modes)));
+        $removed = collect($existing)->keys()->diff($sentIds)->values();
+
+        if ($removed->isNotEmpty()) {
+            GameMode::withoutBrandScope()
+                ->where('game_id', $game->getKey())
+                ->whereIn('id', $removed->all())
+                ->delete();
+        }
 
         foreach (array_values($modes) as $position => $input) {
             $mode = $input->id !== null ? $existing[$input->id] : new GameMode;
@@ -164,14 +174,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
                 'lead_minutes' => $input->leadMinutes,
                 'sort_order' => $position,
             ])->save();
-
-            $kept[] = (string) $mode->getKey();
         }
-
-        GameMode::withoutBrandScope()
-            ->where('game_id', $game->getKey())
-            ->whereNotIn('id', $kept)
-            ->delete();
     }
 
     /**

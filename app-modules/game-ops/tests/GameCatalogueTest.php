@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\GameOps\Actions\AnnounceCatalogue;
 use Konventix\GameOps\Actions\RetireGame;
 use Konventix\GameOps\Actions\SaveGame;
 use Konventix\GameOps\Data\GameInput;
@@ -196,4 +197,47 @@ it('refuses an icon from another brand\'s media library', function (): void {
 
     expect(fn () => gameCatalogueSystem()->dispatch(SaveGame::class, (string) $brand->getKey(), gameOpsGameInput(['iconMediaId' => (string) Str::ulid()])))
         ->toThrow(ValidationException::class);
+});
+
+it('lets a save drop a mode and add the same key again, announcing it once', function (): void {
+    $brand = $this->withBrand();
+    $game = gameCatalogueSystem()->dispatch(SaveGame::class, (string) $brand->getKey(), gameOpsGameInput());
+    $wingman = GameMode::query()->where('game_id', $game->getKey())->where('key', 'wingman')->sole();
+
+    Event::fake([GameCatalogued::class, GameRetired::class]);
+
+    gameCatalogueSystem()->dispatch(SaveGame::class, (string) $brand->getKey(), gameOpsGameInput([], [
+        ['key' => 'wingman', 'name' => 'Wingman again', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10],
+    ]), $game);
+
+    $modes = GameMode::query()->where('game_id', $game->getKey())->get();
+
+    expect($modes)->toHaveCount(1)
+        ->and($modes[0]->key)->toBe('wingman')
+        ->and($modes[0]->getKey())->not->toBe($wingman->getKey())
+        ->and($modes[0]->name)->toBe('Wingman again');
+
+    Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->modes === [['key' => 'wingman', 'name' => 'Wingman again', 'teamSize' => 2]]);
+});
+
+it('refuses a person re-announcing the whole catalogue, and still lets the command do it', function (): void {
+    $brand = $this->withBrand();
+    Game::factory()->create();
+
+    $this->actingAs(User::factory()->create());
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch(AnnounceCatalogue::class, null))
+        ->toThrow(AuthorizationDenied::class);
+
+    [, $admin] = gameOpsConsoleOperator($brand);
+    $this->actingAs($admin);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch(AnnounceCatalogue::class, null))
+        ->toThrow(AuthorizationDenied::class);
+
+    Event::fake([GameCatalogued::class, GameRetired::class]);
+
+    $this->artisan('game-ops:announce-catalogue')->assertSuccessful();
+
+    Event::assertDispatchedTimes(GameCatalogued::class, 1);
 });
