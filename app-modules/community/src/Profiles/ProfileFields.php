@@ -38,6 +38,23 @@ final class ProfileFields
         return implode(', ', array_map(static fn (string $key): string => self::label($key, $locale), $keys));
     }
 
+    /**
+     * Every field a moderator may reset, key => label (the moderation queue's
+     * checklist).
+     *
+     * @return array<string, string>
+     */
+    public static function labels(?string $locale = null): array
+    {
+        $labels = [];
+
+        foreach (self::KEYS as $key) {
+            $labels[$key] = self::label($key, $locale);
+        }
+
+        return $labels;
+    }
+
     public static function label(string $key, ?string $locale = null): string
     {
         return match ($key) {

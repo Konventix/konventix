@@ -21,6 +21,7 @@ final class ModerationRowData extends Data
 {
     /**
      * @param  list<ReportReason>  $reasons
+     * @param  array<string, string>  $resettableFields  field key => label a moderator may reset
      */
     public function __construct(
         public readonly string $key,
@@ -42,5 +43,6 @@ final class ModerationRowData extends Data
         public readonly ?CommentState $commentState,
         public readonly bool $removable,
         public readonly ?string $removeLabel,
+        public readonly array $resettableFields,
     ) {}
 }

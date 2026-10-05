@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Identity\Actions;
+
+use Illuminate\Support\Facades\DB;
+use Konventix\Identity\Events\UserProfileUpdated;
+use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Models\Brand;
+
+/**
+ * Resets parts of an account's public profile on a moderator's request (#110).
+ * `tagline`, `status_emoji` and `social_links` are operator-wide columns on
+ * `users`; `avatar` and `banner` belong to the membership on `$brandId` and
+ * go through {@see UpdateMembershipImage::remove()}, which releases the media
+ * usage and announces `BrandMembershipProfileUpdated`. A changed column is
+ * announced with `UserProfileUpdated` so every projection converges — the
+ * same event a self-service save emits. Username and display name are never
+ * reset here (unique, NOT NULL; renaming someone is a support case).
+ */
+final class ResetProfileFields
+{
+    /** @var list<string> */
+    private const array COLUMNS = ['tagline', 'status_emoji', 'social_links'];
+
+    /**
+     * @param  list<string>  $fields
+     */
+    public function handle(User $user, array $fields, string $brandId): void
+    {
+        $columns = [];
+
+        foreach (self::COLUMNS as $column) {
+            if (in_array($column, $fields, true)) {
+                $columns[$column] = null;
+            }
+        }
+
+        if ($columns !== []) {
+            DB::transaction(fn () => $user->forceFill($columns)->save());
+
+            $updated = new UserProfileUpdated(
+                userId: (string) $user->getKey(),
+                email: $user->email,
+                displayName: $user->name,
+                username: $user->username,
+                tagline: $user->tagline,
+                statusEmoji: $user->status_emoji,
+                socialLinks: $user->social_links ?? [],
+                visibility: $user->profile_visibility->value,
+                listedInAttendees: $user->listed_in_attendees,
+                locale: $user->locale,
+                updatedAt: now()->toIso8601String(),
+            );
+            DB::afterCommit(static fn () => event($updated));
+        }
+
+        $kinds = array_values(array_intersect(['avatar', 'banner'], $fields));
+        $brand = $kinds === [] ? null : Brand::query()->find($brandId);
+
+        if ($brand === null) {
+            return;
+        }
+
+        app(BrandContext::class)->withBrand($brand, function () use ($user, $kinds): void {
+            // No membership on this brand: there is no image of theirs to reset.
+            if (! BrandMembership::query()->where('user_id', $user->getKey())->exists()) {
+                return;
+            }
+
+            foreach ($kinds as $kind) {
+                app(UpdateMembershipImage::class)->remove($user, $kind);
+            }
+        });
+    }
+}

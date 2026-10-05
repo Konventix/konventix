@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
@@ -45,6 +46,7 @@ use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
 use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
+use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
@@ -168,6 +170,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // `EnsureRecoveryCodesGrant` spends on the GET route below.
         Event::listen(TwoFactorAuthenticationConfirmed::class, MintRecoveryCodesGrant::class);
         Event::listen(RecoveryCodesGenerated::class, MintRecoveryCodesGrant::class);
+
+        // #110: a moderator's field reset on a profile; Identity owns the columns and images.
+        Event::listen(ProfileFieldsResetRequested::class, ApplyProfileFieldsReset::class);
     }
 
     /**

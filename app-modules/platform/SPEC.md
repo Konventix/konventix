@@ -194,7 +194,11 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   a `Interactions\SubjectType` (optionally `LimitsInteractions`,
   `HasSubjectOwner`); Platform enforces visibility, comment mode, throttling,
   counters (recounted, never incremented) and report resolution, and imports
-  no module. `Audience\EventAudience` answers "is this user part of this
+  no module. A reported subject's module may offer two moderation verbs
+  beyond comment hide/remove: `removeSubject` (optionally brand-aware through
+  `ModeratesSubjectInBrand`) and a field reset (`ResetsSubjectFields`,
+  resolution `fields_reset`, the choices from `SubjectDescription::$resettable`);
+  `ReportResolved` audits the field names. `Audience\EventAudience` answers "is this user part of this
   event" from tagged contributors (Registration, Admission, Staffing), false
   when none is bound.
 

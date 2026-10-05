@@ -99,6 +99,7 @@ Community is mostly a consumer. One row is proposed; the rest is undecided.
 | `AchievementAwarded` (proposed) | A participant earns an achievement | `award_id`, `achievement_id`, `user_id`, `awarded_at` |
 | `ProfileHidden` (0.21.0, #110; audited `community.profile.hidden`) | A moderator blocks a profile on one brand | `user_id`, `brand_id`, `hidden_by_user_id`, `hidden_at` |
 | `ProfileUnhidden` (0.21.0, #110; audited `community.profile.unhidden`) | The console lifts that block | `user_id`, `brand_id`, `unhidden_by_user_id`, `unhidden_at` |
+| `ProfileFieldsResetRequested` (0.21.0, #110; audited `community.profile.fields-reset`, field names only) | A moderator resets parts of a profile; Identity does the reset | `user_id`, `brand_id`, `fields` (⊆ tagline, status_emoji, social_links, avatar, banner), `moderator_user_id` |
 
 ### Profile moderation (#110)
 
@@ -113,11 +114,21 @@ including the owner, and stays visible on the person's other brands
 `UnhideProfile` is additionally limited to the brands of the moderator's
 console scope where Community is on (`ModerationReach`). The queue reaches
 `HideProfile` through `ProfileSubjectType::removeSubjectInBrand()`, dispatched
-as the moderating console user. The owner gets an in-app notice on the
+as the system actor `community:profile-moderation` (R8-D1; the moderator rides
+in the event and the audit entry). The owner gets an in-app notice on the
 non-suppressible topic `community.profile-moderated` (template
 `community.profile-blocked`); the audit entry records who and when, the reason
 stays on the row and in `ReportResolved`. The console lists blocked profiles at
 `admin/community/profiles` ("Blocked profiles") and unblocks them there.
+
+A report on a profile can also end in a field reset (`fields_reset`):
+`ProfileSubjectType::resetSubjectFields()` dispatches `RequestProfileFieldsReset`
+(same system actor, `platform.moderate-interactions`), which keeps only the
+vocabulary fields (tagline, status_emoji, social_links, avatar, banner), emits
+`ProfileFieldsResetRequested` after the commit and tells the owner (template
+`community.profile-fields-reset`, same topic). Community writes nothing:
+Identity resets the columns and images and announces them, so the projection
+converges. Username and display name are not resettable.
 
 ## Consumes
 

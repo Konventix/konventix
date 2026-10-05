@@ -20,6 +20,7 @@ final class ReportResolved implements AuditableEvent
 
     /**
      * @param  list<string>  $reportReasons  the reasons the closed reports were filed under
+     * @param  list<string>  $resetFields  the field names a reset named — names, never values
      */
     public function __construct(
         public readonly string $brandId,
@@ -32,6 +33,7 @@ final class ReportResolved implements AuditableEvent
         public readonly int $reportCount,
         public readonly ?string $reason = null,
         public readonly array $reportReasons = [],
+        public readonly array $resetFields = [],
     ) {}
 
     public function auditEntry(): AuditEntry
@@ -41,7 +43,7 @@ final class ReportResolved implements AuditableEvent
             subjectId: $this->subjectId,
             brandId: $this->brandId,
             actorUserId: $this->resolvedByUserId,
-            context: ['module' => $this->module, 'subject_type' => $this->subjectType, 'state' => $this->state, 'resolution' => $this->resolution, 'report_count' => $this->reportCount, 'report_reasons' => implode(',', $this->reportReasons), 'reason' => $this->reason],
+            context: ['module' => $this->module, 'subject_type' => $this->subjectType, 'state' => $this->state, 'resolution' => $this->resolution, 'report_count' => $this->reportCount, 'report_reasons' => implode(',', $this->reportReasons), 'reason' => $this->reason, 'reset_fields' => implode(',', $this->resetFields)],
         );
     }
 }

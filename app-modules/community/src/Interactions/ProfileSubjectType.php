@@ -6,6 +6,7 @@ namespace Konventix\Community\Interactions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Konventix\Community\Actions\HideProfile;
+use Konventix\Community\Actions\RequestProfileFieldsReset;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Community\Profiles\ProfileFields;
@@ -16,6 +17,7 @@ use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Interactions\HasSubjectOwner;
 use Konventix\Platform\Interactions\LimitsInteractions;
 use Konventix\Platform\Interactions\ModeratesSubjectInBrand;
+use Konventix\Platform\Interactions\ResetsSubjectFields;
 use Konventix\Platform\Interactions\SubjectDescription;
 use Konventix\Platform\Interactions\SubjectType;
 use LogicException;
@@ -26,9 +28,10 @@ use LogicException;
  * them already needs membership). Comments and reports; the wall's owner may
  * delete any comment on it, the rule the wall always had, and never reports
  * their own page (`Report::onSubject()`, via `ownerId()`). A moderator blocks
- * a reported profile per brand (#110, `HideProfile`).
+ * a reported profile per brand (#110, `HideProfile`) or resets chosen fields
+ * of it (`RequestProfileFieldsReset`, which asks Identity to do it).
  */
-final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, ModeratesSubjectInBrand, SubjectType
+final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, ModeratesSubjectInBrand, ResetsSubjectFields, SubjectType
 {
     public function module(): string
     {
@@ -82,6 +85,7 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, M
             // `describe()` runs with no brand; `HideProfile` is idempotent.
             removable: $profile !== null,
             removeLabel: __('Block profile'),
+            resettable: $profile === null ? [] : ProfileFields::labels(),
         );
     }
 
@@ -99,5 +103,16 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, M
         app(ActionDispatcher::class)
             ->as(Actor::system('community:profile-moderation'))
             ->dispatch(HideProfile::class, $id, $brandId, $reason, $moderatorUserId);
+    }
+
+    /**
+     * @param  list<string>  $fields
+     */
+    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): void
+    {
+        // Same as the block: a named system actor, the moderator rides in the event.
+        app(ActionDispatcher::class)
+            ->as(Actor::system('community:profile-moderation'))
+            ->dispatch(RequestProfileFieldsReset::class, $id, $brandId, $fields, $reason, $moderatorUserId);
     }
 }

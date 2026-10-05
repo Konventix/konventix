@@ -12,5 +12,6 @@ enum ReportResolution: string
     case Hidden = 'hidden';
     case Removed = 'removed';
     case SubjectRemoved = 'subject_removed';
+    case FieldsReset = 'fields_reset';
     case None = 'none';
 }

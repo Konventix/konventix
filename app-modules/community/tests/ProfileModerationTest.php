@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Community\Actions\HideProfile;
+use Konventix\Community\Actions\RequestProfileFieldsReset;
 use Konventix\Community\Actions\UnhideProfile;
+use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -248,4 +252,86 @@ it('blocks on one brand only: hidden on brand A, still visible on brand B', func
     expect(DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->sole()->brand_id)->toBe($idA);
     app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(UnhideProfile::class, (string) $owner->getKey(), $idB, $moderator);
     expect(profileModerationMember($owner, $idA)->hidden_at)->not->toBeNull();
+});
+
+it('resets the chosen profile fields through Identity and keeps the rest', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    [$owner] = profileModerationReported($this, $brandId);
+    [$operator, $admin] = interactionsConsole($brand);
+
+    $this->actingAs($admin)
+        ->post("http://{$operator->admin_host}/admin/moderation/targets/community/profile/{$owner->getKey()}", [
+            'brand_id' => $brandId,
+            'decision' => 'upheld',
+            'resolution' => 'fields_reset',
+            'reason' => 'Please keep it friendly',
+            'fields' => ['tagline', 'status_emoji'],
+        ])
+        ->assertRedirect();
+
+    $owner->refresh();
+    expect($owner->tagline)->toBeNull()
+        ->and($owner->status_emoji)->toBeNull()
+        ->and($owner->social_links)->toBe(['steam' => 'ada-steam']);
+
+    // Identity's own event converged Community's projection; the page is not blocked.
+    $profile = CommunityProfile::query()->findOrFail($owner->getKey());
+    expect($profile->tagline)->toBeNull()
+        ->and($profile->status_emoji)->toBeNull()
+        ->and($profile->social_links)->toBe(['steam' => 'ada-steam'])
+        ->and(profileModerationMember($owner, $brandId)->hidden_at)->toBeNull();
+
+    $notice = InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->sole();
+    expect($notice->topic_key)->toBe('community.profile-moderated')
+        ->and($notice->body)->toContain('Please keep it friendly')
+        ->and($notice->body)->toMatch('/Tagline|Motto/');
+
+    // The audit names the fields and never their values.
+    $audit = DB::table('audit_log_entries')->where('action', 'community.profile.fields-reset')->sole();
+    expect($audit->actor_user_id)->toBe((string) $admin->getKey())
+        ->and(json_decode($audit->context, true))->toMatchArray(['fields' => 'tagline,status_emoji'])
+        ->and($audit->context)->not->toContain('Hello there');
+});
+
+it('lists the resettable fields on the queue row of a profile report', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    profileModerationReported($this, $brandId);
+    [$operator, $admin] = interactionsConsole($brand);
+
+    $this->actingAs($admin)
+        ->get("http://{$operator->admin_host}/admin/moderation?brand={$brandId}")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('rows.data.0.resettableFields', 5)
+            ->where('rows.data.0.resettableFields.tagline', 'Tagline'));
+});
+
+it('emits the contract event once and refuses an unknown field or a plain actor', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $moderator = (string) User::factory()->create()->getKey();
+    Event::fake([ProfileFieldsResetRequested::class]);
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['banner', 'password'], 'Reason', $moderator);
+
+    // Only vocabulary fields travel; `password` never does.
+    Event::assertDispatched(ProfileFieldsResetRequested::class, fn (ProfileFieldsResetRequested $event): bool => $event->userId === (string) $owner->getKey()
+        && $event->brandId === $brandId
+        && $event->fields === ['banner']
+        && $event->moderatorUserId === $moderator);
+
+    expect(fn () => app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['password'], 'Reason', $moderator))
+        ->toThrow(InvalidArgumentException::class);
+
+    $plain = User::factory()->create();
+    expect(fn () => app(ActionDispatcher::class)->as(Actor::fromPrincipal($plain))
+        ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['banner'], 'Reason', (string) $plain->getKey()))
+        ->toThrow(AuthorizationDenied::class);
 });

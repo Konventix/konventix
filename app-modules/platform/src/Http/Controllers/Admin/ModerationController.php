@@ -119,6 +119,8 @@ final class ModerationController
             'decision' => ['required', Rule::in(['upheld', 'dismissed'])],
             'resolution' => ['required', Rule::enum(ReportResolution::class)],
             'reason' => ['nullable', 'string', 'max:255', 'regex:/\S/'],
+            'fields' => ['nullable', 'array'],
+            'fields.*' => ['string', 'max:32'],
         ]);
 
         // The middleware trims a blank note to null; a reason that was sent
@@ -138,6 +140,7 @@ final class ModerationController
                 ReportResolution::from((string) $validated['resolution']),
                 (string) $request->user()?->getKey(),
                 $validated['reason'] ?? null,
+                array_values($validated['fields'] ?? []),
             );
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['resolution' => __('That decision does not fit this report.')]);
@@ -273,6 +276,7 @@ final class ModerationController
             commentState: $comment?->state,
             removable: $comment === null && $description !== null && $description->removable,
             removeLabel: $description?->removeLabel,
+            resettableFields: $description->resettable ?? [],
         );
     }
 }

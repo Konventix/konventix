@@ -17,7 +17,9 @@ namespace Konventix\Platform\Interactions;
  * `excerpt` is what the console quotes for a reported subject that has no
  * comment text of its own (a profile's tagline and links). `removeLabel` is
  * the console's wording for "remove subject" when the generic "Remove
- * :subject" misleads — a profile is blocked, not removed.
+ * :subject" misleads — a profile is blocked, not removed. `resettable` names
+ * the fields a moderator may empty instead (key => translated label), for a
+ * type that implements {@see ResetsSubjectFields}.
  */
 final readonly class SubjectDescription
 {
@@ -29,5 +31,7 @@ final readonly class SubjectDescription
         public bool $removable = false,
         public ?string $excerpt = null,
         public ?string $removeLabel = null,
+        /** @var array<string, string> key => label of what a moderator may reset */
+        public array $resettable = [],
     ) {}
 }

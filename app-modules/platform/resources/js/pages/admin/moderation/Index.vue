@@ -146,13 +146,22 @@ function decide(
     });
 }
 
-const dialog = ref<{ row: Row; mode: 'block' } | null>(null);
+const dialog = ref<{ row: Row; mode: 'block' | 'reset' } | null>(null);
 
 function confirmDialog(payload: { reason: string; fields: string[] }): void {
     const current = dialog.value;
     dialog.value = null;
 
-    if (current !== null) {
+    if (current === null) {
+        return;
+    }
+
+    if (current.mode === 'reset') {
+        decide(current.row, 'upheld', 'fields_reset', {
+            reason: payload.reason,
+            fields: payload.fields,
+        });
+    } else {
         decide(current.row, 'upheld', 'subject_removed', {
             reason: payload.reason,
         });
@@ -229,6 +238,19 @@ function actionsFor(row: Row): RowAction[] {
             }),
             onSelect: () => decide(row, 'upheld', 'none'),
         },
+        ...(Object.keys(row.resettableFields).length > 0
+            ? [
+                  {
+                      label: trans('Reset fields…'),
+                      ariaLabel: trans('Reset fields on :subject', {
+                          subject,
+                      }),
+                      onSelect: () => {
+                          dialog.value = { row, mode: 'reset' };
+                      },
+                  } satisfies RowAction,
+              ]
+            : []),
         // A subject with its own wording (a profile is blocked, not removed)
         // asks for a reason in a dialog, which is its confirmation.
         ...(row.removable && row.removeLabel !== null
@@ -376,15 +398,33 @@ const columns = computed<ColumnDef<Row>[]>(() => [
 
         <ModerationActionDialog
             :open="dialog !== null"
-            :title="dialog?.row.removeLabel ?? ''"
-            :description="
-                $t(
-                    'The reports are closed. The person is told what you write here.',
-                )
+            :title="
+                dialog?.mode === 'reset'
+                    ? $t('Reset fields')
+                    : (dialog?.row.removeLabel ?? '')
             "
-            :confirm-label="dialog?.row.removeLabel ?? ''"
-            :fields="null"
-            :reason-required="true"
+            :description="
+                dialog?.mode === 'reset'
+                    ? $t(
+                          'The chosen fields are emptied and the reports are closed. The person is told what you write here.',
+                      )
+                    : $t(
+                          'The reports are closed. The person is told what you write here.',
+                      )
+            "
+            :confirm-label="
+                dialog?.mode === 'reset'
+                    ? $t('Reset fields')
+                    : (dialog?.row.removeLabel ?? '')
+            "
+            :fields="
+                dialog?.mode === 'reset'
+                    ? Object.entries(dialog.row.resettableFields).map(
+                          ([key, label]) => ({ key, label }),
+                      )
+                    : null
+            "
+            :reason-required="dialog?.mode !== 'reset'"
             @close="dialog = null"
             @confirm="confirmDialog"
         />

@@ -7,6 +7,7 @@ namespace Konventix\Platform\Interactions;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
+use LogicException;
 
 /**
  * A resolved subject: its type, its id and the brand it lives in. Built only
@@ -63,5 +64,20 @@ final readonly class Subject
         }
 
         $this->type->removeSubject($this->id, $reason, $moderatorUserId);
+    }
+
+    /**
+     * The moderation field reset (#110): the type does it, in the brand the
+     * report was filed on.
+     *
+     * @param  list<string>  $fields
+     */
+    public function resetFields(array $fields, string $reason, string $moderatorUserId): void
+    {
+        if (! $this->type instanceof ResetsSubjectFields) {
+            throw new LogicException('This subject type offers no field reset.');
+        }
+
+        $this->type->resetSubjectFields($this->id, $fields, $reason, $moderatorUserId, $this->brandId);
     }
 }

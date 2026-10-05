@@ -41,6 +41,9 @@ starting point for that phase.
 
 ## Done
 
+- [x] #110 report, block, reset: a moderator resets chosen profile fields
+      (`RequestProfileFieldsReset` → `ProfileFieldsResetRequested` → Identity's
+      `ResetProfileFields`) and the owner is told in-app (0.21.0 Task 9.3).
 - [x] A moderator blocks a reported profile per brand (`HideProfile`, via the
       moderation queue's `subject_removed` on a profile), the owner is told
       in-app, and the console's "Blocked profiles" page lists and unblocks
