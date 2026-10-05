@@ -32,6 +32,14 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('notifications/{notification}/read', [NotificationsController::class, 'read'])
         ->name('notifications.read');
 
+    // The archive (#315): a third state beside new and read.
+    Route::post('notifications/archive-read', [NotificationsController::class, 'archiveRead'])
+        ->name('notifications.archive-read');
+    Route::post('notifications/{notification}/archive', [NotificationsController::class, 'archive'])
+        ->name('notifications.archive');
+    Route::delete('notifications/{notification}/archive', [NotificationsController::class, 'unarchive'])
+        ->name('notifications.unarchive');
+
     // Web-push device subscriptions (ADR-0041 point 7): registered from
     // the notification settings page after the permission grant.
     Route::post('push-subscriptions', [PushSubscriptionsController::class, 'store'])

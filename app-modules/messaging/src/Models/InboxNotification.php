@@ -26,6 +26,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $body
  * @property string|null $url
  * @property Carbon|null $read_at
+ * @property Carbon|null $archived_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -53,6 +54,11 @@ class InboxNotification extends Model
         return $this->read_at === null;
     }
 
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -60,6 +66,7 @@ class InboxNotification extends Model
     {
         return [
             'read_at' => 'datetime',
+            'archived_at' => 'datetime',
         ];
     }
 

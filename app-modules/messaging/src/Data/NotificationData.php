@@ -24,6 +24,7 @@ final class NotificationData extends Data
         public readonly string $body,
         public readonly ?string $url,
         public readonly ?string $readAt,
+        public readonly ?string $archivedAt,
         public readonly string $createdAt,
     ) {}
 
@@ -36,6 +37,7 @@ final class NotificationData extends Data
             body: $notification->body,
             url: $notification->url,
             readAt: $notification->read_at?->toIso8601String(),
+            archivedAt: $notification->archived_at?->toIso8601String(),
             createdAt: $notification->created_at?->toIso8601String() ?? now()->toIso8601String(),
         );
     }

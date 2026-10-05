@@ -210,7 +210,15 @@ scalars and ULIDs, which is exactly what the rule asks for.
   retried envelope — the queue job retries three times on any exception —
   finds the row a previous attempt already wrote instead of duplicating it.
   The Reverb push is comfort, not the delivery: a failed broadcast is caught,
-  reported and logged, and never fails the job.
+  reported and logged, and never fails the job. Rows have a third state,
+  archived (`archived_at`, #315): archiving implies read, unarchiving stays
+  read; the feed, the page and the unread count read `InboxScope::for()`
+  (inbox only), the archive view `archivedFor()`, and the archive endpoints
+  find their row through `including()` (the same host scope, archived or
+  not). `ArchiveReadNotifications` archives what is already read; unread rows
+  are never touched. Archived rows age out with the rest (retention
+  unchanged). `inbox.changed` (ids only, on the recipient's private user
+  channel, brand hosts only) keeps other tabs in step.
 - **Delivery log**: attempts, provider message identifiers, deliveries, bounces
   and complaints, plus the suppression list built from hard bounces and spam
   complaints. Infrastructure, not a domain record — it exists so a support
@@ -313,6 +321,7 @@ one.
 | `RecipientSuppressionAdded` | An address or recipient joins the brand's suppression list | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `reason_code`, `suppressed_at` | implemented |
 | `RecipientSuppressionLifted` | A suppression is lifted | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
 | `NotificationRead` | An in-app notification is marked read (first read only — re-reads emit nothing) | `notification_id`, `recipient_id`, `read_at` | implemented |
+| `NotificationArchived` | An in-app notification is archived (first time only) | `notification_id`, `recipient_id`, `archived_at` | implemented |
 
 `MessageSuppressed` matters more than it looks: a module that believes it sent a
 confirmation needs a way to learn that the platform declined to.

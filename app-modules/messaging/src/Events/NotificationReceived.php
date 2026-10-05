@@ -52,6 +52,7 @@ final class NotificationReceived implements ShouldBroadcastNow
             'body' => $this->body,
             'url' => $this->url,
             'readAt' => null,
+            'archivedAt' => null,
             'createdAt' => $this->createdAt,
         ];
     }

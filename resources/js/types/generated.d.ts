@@ -2498,6 +2498,7 @@ declare namespace Konventix {
                 readonly body: string;
                 readonly url: string | null;
                 readonly readAt: string | null;
+                readonly archivedAt: string | null;
                 readonly createdAt: string;
             };
             export type SaveTemplateOverrideData = {

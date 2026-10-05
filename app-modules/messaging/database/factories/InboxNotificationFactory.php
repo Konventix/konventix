@@ -29,11 +29,17 @@ class InboxNotificationFactory extends Factory
             'body' => fake()->paragraph(),
             'url' => null,
             'read_at' => null,
+            'archived_at' => null,
         ];
     }
 
     public function read(): static
     {
         return $this->state(['read_at' => now()]);
+    }
+
+    public function archived(): static
+    {
+        return $this->state(['read_at' => now(), 'archived_at' => now()]);
     }
 }
