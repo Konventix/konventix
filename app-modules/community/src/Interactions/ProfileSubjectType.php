@@ -7,6 +7,7 @@ namespace Konventix\Community\Interactions;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Profiles\ProfileAccess;
+use Konventix\Community\Profiles\ProfileFields;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Interactions\HasSubjectOwner;
@@ -18,8 +19,9 @@ use LogicException;
 /**
  * A profile wall as an interactions subject (ADR-0076; ADR-0052 §2: wall
  * comments are internal-scope under every profile visibility, so reading
- * them already needs membership). Comments only; the wall's owner may
- * delete any comment on it, the rule the wall always had.
+ * them already needs membership). Comments and reports; the wall's owner may
+ * delete any comment on it, the rule the wall always had, and never reports
+ * their own page (`Report::onSubject()`, via `ownerId()`).
  */
 final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, SubjectType
 {
@@ -55,7 +57,7 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, S
 
     public function allows(InteractionKind $kind): bool
     {
-        return $kind === InteractionKind::Comment;
+        return in_array($kind, [InteractionKind::Comment, InteractionKind::Report], true);
     }
 
     public function ownerId(string $id): string
@@ -65,11 +67,12 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, S
 
     public function describe(string $id): SubjectDescription
     {
-        $username = CommunityProfile::query()->whereKey($id)->value('username');
+        $profile = CommunityProfile::query()->whereKey($id)->first();
 
         return new SubjectDescription(
-            label: $username === null ? __('Profile') : '@'.$username,
-            url: $username === null ? null : '/u/'.$username,
+            label: $profile === null ? __('Profile') : '@'.$profile->username,
+            url: $profile === null ? null : '/u/'.$profile->username,
+            excerpt: $profile === null ? null : ProfileFields::excerpt($profile),
         );
     }
 

@@ -172,3 +172,32 @@ function roomsGrant(User $user, string $brandId, string $permission): User
 
     return $user;
 }
+
+/**
+ * A projected member whose profile carries content a moderator reads: a
+ * tagline, a status emoji and one social link. Shared by the profile
+ * report and moderation tests (Pest helpers are process-global, and a
+ * helper a second file calls lives here, `.ai/rules/tests.md`).
+ */
+function communityModeratedAccount(string $brandId, string $username, string $tagline = 'Hello there', string $visibility = 'public'): User
+{
+    $user = communityWallMakeAccount($brandId, $username, $visibility);
+
+    $user->forceFill(['tagline' => $tagline, 'status_emoji' => '🚀', 'social_links' => ['steam' => 'ada-steam']])->save();
+
+    event(new UserProfileUpdated(
+        userId: (string) $user->getKey(),
+        email: $user->email,
+        displayName: 'Ada Lovelace',
+        username: $username,
+        tagline: $tagline,
+        statusEmoji: '🚀',
+        socialLinks: ['steam' => 'ada-steam'],
+        visibility: $visibility,
+        listedInAttendees: false,
+        locale: 'en',
+        updatedAt: now()->toIso8601String(),
+    ));
+
+    return $user;
+}

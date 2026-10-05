@@ -14,6 +14,8 @@ namespace Konventix\Platform\Interactions;
  * console prefixes the brand's base (`Brands\BrandUrl`). `thumbnailUrl` is a
  * URL the operator console can load as it is — for protected media that is
  * a console route, never the public gallery route a moderator may not pass.
+ * `excerpt` is what the console quotes for a reported subject that has no
+ * comment text of its own (a profile's tagline and links).
  */
 final readonly class SubjectDescription
 {
@@ -23,5 +25,6 @@ final readonly class SubjectDescription
         public ?string $thumbnailUrl = null,
         public ?string $eventId = null,
         public bool $removable = false,
+        public ?string $excerpt = null,
     ) {}
 }

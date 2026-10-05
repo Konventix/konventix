@@ -54,6 +54,8 @@ final class ProfileController
         $viewerId = $viewer?->getAuthIdentifier();
         $viewerId = $viewerId === null ? null : (string) $viewerId;
 
+        $canReport = $viewerIsMember && ! ($viewerId !== null && $profile->getKey() === $viewerId);
+
         return Inertia::render('community/Profile', [
             'profile' => [
                 'username' => $profile->username,
@@ -78,6 +80,11 @@ final class ProfileController
                 )->toArray()
                 : null,
             'commentSubjectId' => $viewerIsMember ? $profile->getKey() : null,
+            // A member reports someone else's page through Platform's endpoint;
+            // like the wall's id, the target's id goes out only to a member who
+            // may use it (ADR-0065). Never offered on one's own page.
+            'canReport' => $canReport,
+            'reportSubjectId' => $canReport ? $profile->getKey() : null,
         ]);
     }
 }

@@ -260,7 +260,9 @@ final class ModerationController
             subjectLabel: $description === null ? __('Unavailable subject') : $description->label,
             subjectUrl: $description !== null && $description->url !== null && $base !== null ? $base.$description->url : null,
             thumbnailUrl: $description?->thumbnailUrl,
-            excerpt: $comment !== null ? Str::limit($comment->body, 280) : null,
+            excerpt: $comment !== null
+                ? Str::limit($comment->body, 280)
+                : ($description?->excerpt === null ? null : Str::limit($description->excerpt, 280)),
             reasons: $reasons,
             reportCount: $reportCount,
             since: $since,

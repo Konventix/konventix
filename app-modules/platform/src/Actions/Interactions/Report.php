@@ -35,6 +35,13 @@ final class Report
             throw InteractionRefused::notAllowed();
         }
 
+        // The owner of a subject (a profile's person) never reports it. `canInteract`
+        // cannot carry this: it also gates the comments the owner may write on their
+        // own wall, so the refusal lives here, on the subject's declared owner.
+        if ($subject->ownerId() === (string) $reporter->getAuthIdentifier()) {
+            throw InteractionRefused::notAllowed();
+        }
+
         $this->file($subject->brandId, $reporter, $subject->module(), $subject->typeKey(), $subject->id, $subject->describe()->eventId, $reason, $note,
             fn () => $this->counters->recountSubject($subject->module(), $subject->typeKey(), $subject->id, $subject->brandId));
     }
