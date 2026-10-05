@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Actions\Concerns\GuardsSponsorLogos;
+use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
@@ -23,9 +29,20 @@ use Konventix\Sponsoring\Support\SponsorReferences;
  * saved at the same moment is not locked: it may keep a dangling id, which
  * renders nothing and shows as an unknown sponsor in the block editor.
  */
-final class DeleteSponsor
+final class DeleteSponsor implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsSponsorLogos;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSponsors;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly MediaLibrary $media,

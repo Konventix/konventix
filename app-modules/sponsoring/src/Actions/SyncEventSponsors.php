@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
@@ -23,8 +29,20 @@ use Konventix\Sponsoring\Models\Sponsor;
  * can never remove it unseen. The event's summary row is locked first, so two
  * saves of one event take turns instead of merging their rows.
  */
-final class SyncEventSponsors
+final class SyncEventSponsors implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::SelectEventSponsors;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     /**
      * @param  list<string>  $sponsorIds
      */
