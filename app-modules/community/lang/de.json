@@ -61,6 +61,7 @@
     "Why is this line removed? Only the desk sees this.": "Warum wird diese Nachricht entfernt? Das sieht nur die Moderation.",
     "Write something to everyone …": "Schreib etwas in die Runde …",
     "You are posting too fast. Try again in :span.": "Du schreibst zu schnell. Versuch es in :span noch einmal.",
+    "You can post here again.": "Du kannst hier wieder schreiben.",
     "You cannot post for :span: :reason": "Du kannst :span nicht schreiben: :reason",
     "You cannot post for the rest of the event: :reason": "Du kannst bis zum Ende der Veranstaltung nicht schreiben: :reason",
     "Your message could not be sent.": "Deine Nachricht konnte nicht gesendet werden.",

@@ -300,10 +300,14 @@ describe('useRoomWall — the client fallback (#340)', () => {
         const useRoomWall = await loadComposable();
         mountWall(useRoomWall);
 
-        expect(echoMock.privateFn).toHaveBeenCalledTimes(1);
-        expect(echoMock.privateFn).toHaveBeenCalledWith(
+        // The room channel once, plus the viewer's own user channel for
+        // `room.mute.changed` (#352) — the bell's, which is never left here.
+        const names = echoMock.privateFn.mock.calls.map(([name]) => name);
+
+        expect(names.filter((name) => name.startsWith('community.'))).toEqual([
             'community.room.room-1',
-        );
+        ]);
+        expect(names).toContain('Konventix.Identity.Models.User.u-1');
     });
 
     it('goes down and polls on a channel error, without freezing silently', async () => {

@@ -3,7 +3,15 @@ import { echo } from '@laravel/echo-vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
+import type { MuteEvent, RoomStateEvent } from './liveState';
+import {
+    announcementOf,
+    muteSentence,
+    noticeSentence,
+    secondsUntil,
+} from './liveState';
 import { createReadMarker } from './readMarker';
+import { roomRequest, withQuery } from './request';
 import type { PendingLine, WallEntry, WallLine, WallTombstone } from './wall';
 import {
     isTombstone,
@@ -13,6 +21,11 @@ import {
     remove,
     upsert,
 } from './wall';
+
+export { roomRequest };
+
+/** How many live announcements the screen-reader region keeps. */
+const MAX_ANNOUNCEMENTS = 3;
 
 /**
  * The live half of a room's wall (design §8, spec A6), shared by the hub
@@ -60,8 +73,19 @@ import {
  * **Only lines that arrive live are announced (#324).** `liveAnnouncement`
  * holds the sentence for the newest line that came in by broadcast and was
  * not on screen yet; the page the wall opened with, a catch-up batch, an
- * upward page and the viewer's own lines never land there. The caller
- * renders it in one `aria-live` region, and the list itself is not live.
+ * upward page and the viewer's own lines never land there. `announcements`
+ * is the same, plus live state changes (a lock, a mute), as the few newest
+ * messages with ids: the caller renders them in `LiveAnnouncer`, the one
+ * `aria-live` region, and the list itself is not live.
+ *
+ * **Room state is pushed (#352).** `room.locked|unlocked|closed|reopened` on
+ * the room channel carry the refusal now in force (`notice`, never a
+ * sentence) and `room.mute.changed` on the viewer's own user channel — the
+ * bell's channel, listened to but never left from here — carries the mute;
+ * the heartbeat's state (`applyServerState`) heals a push the socket
+ * dropped. A hold remembers its cause, so an unlock never releases a mute
+ * and a lifted mute never releases a lock. `options.readOnly` (a finished
+ * match or competition) is not live: no push or beat reopens that wall.
  *
  * **Read markers (spec A7.1).** With a `read` endpoint, `markSeen()` marks
  * the newest line that is not a tombstone as read — only while the tab is
@@ -80,6 +104,11 @@ export type RoomWallOptions = {
     announce?: (line: WallLine) => string;
     /** Whose lines are never announced; the signed-in account by default. */
     viewerId?: string;
+    /**
+     * The room's subject no longer takes lines (a finished match). Not live:
+     * an unlock push or a heartbeat that reports no notice must not open it.
+     */
+    readOnly?: boolean;
 };
 
 /**
@@ -88,15 +117,7 @@ export type RoomWallOptions = {
  * come from the wall. `RoomWall` adds the system lines' own sentences.
  */
 export function announceLine(line: WallLine): string {
-    const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
-
-    if (line.body === null) {
-        return '';
-    }
-
-    return line.source === 'game'
-        ? trans(':name said in the game: :body', { name, body: line.body })
-        : `${name}: ${line.body}`;
+    return announcementOf(line, '') ?? '';
 }
 
 type Feed = Konventix.Community.Data.ShoutboxFeedData;
@@ -115,7 +136,10 @@ const HOLDING: ReadonlyArray<Konventix.Community.Enums.ShoutboxRefusal> = [
     'too_many_messages',
     'room_locked',
     'room_closed',
+    'read_only',
 ];
+
+type Cause = Konventix.Community.Enums.ShoutboxRefusal;
 
 /** The smallest ULID: "everything" for a wall that held nothing yet. */
 const FIRST_ULID = '00000000000000000000000000';
@@ -145,43 +169,6 @@ function channelFor(roomId: string): string {
     return `community.room.${roomId}`;
 }
 
-/** The request shape every shoutbox call shares — the bell's `requestInit()`. */
-export function roomRequest(
-    method: 'get' | 'post' | 'delete',
-    body?: Record<string, unknown>,
-    keepalive = false,
-): RequestInit {
-    const xsrf = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('XSRF-TOKEN='))
-        ?.split('=')[1];
-
-    return {
-        method,
-        keepalive,
-        headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(body ? { 'Content-Type': 'application/json' } : {}),
-            ...(method !== 'get' && xsrf
-                ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
-                : {}),
-        },
-        credentials: 'same-origin',
-        ...(body ? { body: JSON.stringify(body) } : {}),
-    };
-}
-
-function withQuery(url: string, query: Record<string, string>): string {
-    const target = new URL(url, window.location.origin);
-
-    for (const [key, value] of Object.entries(query)) {
-        target.searchParams.set(key, value);
-    }
-
-    return target.toString();
-}
-
 export function useRoomWall(
     wall: Konventix.Community.Data.ShoutboxWallData,
     endpoints: RoomWallEndpoints,
@@ -208,6 +195,27 @@ export function useRoomWall(
     const remaining = ref<number | null>(wall.retryAfterSeconds);
 
     /**
+     * The room's own notice (locked, closed, read-only): the page's first
+     * answer, then every pushed change and every heartbeat's state (#352).
+     */
+    const notice = ref<string | null>(wall.notice);
+
+    /**
+     * What a screen reader hears: lines that arrive over the socket and live
+     * state changes — never a catch-up batch and never the viewer's own line
+     * (#324). Rendered by `LiveAnnouncer`, not by the list.
+     */
+    const announcements = ref<Array<{ id: number; text: string }>>([]);
+    let announced = 0;
+
+    /** Which refusal holds the compose box shut, so a lift releases only its own hold. */
+    let holdCause: Cause | null = wall.mute !== null ? 'muted' : null;
+
+    /** The viewer's own user channel — the notification bell's. */
+    const userChannel = `Konventix.Identity.Models.User.${viewerId ?? ''}`;
+    let listeningForMute = false;
+
+    /**
      * The client fallback (#340): a dropped socket must not freeze the wall
      * silently. This flips to `'down'` on a channel error, when `subscribed`
      * never fires within the grace window, or when the page carries no
@@ -221,7 +229,7 @@ export function useRoomWall(
     let countdown: ReturnType<typeof setInterval> | null = null;
     let sequence = 0;
 
-    const canWrite = computed(() => wall.notice === null && !held.value);
+    const canWrite = computed(() => notice.value === null && !held.value);
 
     function stopCountdown(): void {
         if (countdown !== null) {
@@ -230,10 +238,11 @@ export function useRoomWall(
         }
     }
 
-    function hold(seconds: number | null): void {
+    function hold(seconds: number | null, cause: Cause | null = null): void {
         stopCountdown();
         held.value = true;
         remaining.value = seconds;
+        holdCause = cause;
 
         if (seconds === null) {
             return;
@@ -243,12 +252,27 @@ export function useRoomWall(
             remaining.value = Math.max(0, (remaining.value ?? 0) - 1);
 
             if (remaining.value === 0) {
-                stopCountdown();
-                held.value = false;
-                remaining.value = null;
-                refusal.value = null;
+                lift();
             }
         }, 1000);
+    }
+
+    function lift(): void {
+        stopCountdown();
+        held.value = false;
+        remaining.value = null;
+        refusal.value = null;
+        holdCause = null;
+    }
+
+    /**
+     * Lifts the hold only when it is one of `causes`: an unlock must not
+     * release a mute, and a lifted mute must not release a lock.
+     */
+    function release(causes: ReadonlyArray<Cause>): void {
+        if (holdCause !== null && causes.includes(holdCause)) {
+            lift();
+        }
     }
 
     function refuse(body: Refusal | null): void {
@@ -261,7 +285,7 @@ export function useRoomWall(
         toast.error(message);
 
         if (body?.cause !== undefined && HOLDING.includes(body.cause)) {
-            hold(body.retryAfterSeconds ?? null);
+            hold(body.retryAfterSeconds ?? null, body.cause);
         }
     }
 
@@ -425,6 +449,18 @@ export function useRoomWall(
                 : sentence;
     }
 
+    /** One sentence for the live region: the newest few, each with its own id. */
+    function announce(text: string): void {
+        if (text === '') {
+            return;
+        }
+
+        announcements.value = [
+            ...announcements.value,
+            { id: ++announced, text },
+        ].slice(-MAX_ANNOUNCEMENTS);
+    }
+
     const marker =
         endpoints.read === undefined
             ? null
@@ -475,9 +511,76 @@ export function useRoomWall(
             !isTombstone(line) &&
             (viewerId === null || line.authorUserId !== viewerId)
         ) {
-            announceLive((options.announce ?? announceLine)(line));
+            const sentence = (options.announce ?? announceLine)(line);
+
+            announceLive(sentence);
+            announce(sentence);
         }
     };
+
+    /** `room.locked|unlocked|closed|reopened` (#352). */
+    const onRoomState = (event: RoomStateEvent): void => {
+        // A finished match stays read-only whatever happens to the lock.
+        if (!active || event.roomId !== wall.roomId || options.readOnly) {
+            return;
+        }
+
+        const sentence = noticeSentence(event.notice);
+
+        notice.value = sentence;
+
+        if (sentence === null) {
+            release(['room_locked', 'room_closed']);
+        }
+
+        announce(sentence ?? trans('You can post here again.'));
+    };
+
+    /** `room.mute.changed` on the viewer's own user channel (#324). */
+    const onMute = (event: MuteEvent): void => {
+        if (!active || event.roomId !== wall.roomId) {
+            return;
+        }
+
+        if (!event.muted) {
+            release(['muted']);
+            announce(trans('You can post here again.'));
+
+            return;
+        }
+
+        const seconds = secondsUntil(event.expiresAt, Date.now());
+        const sentence = muteSentence(event.reason ?? '', seconds);
+
+        refusal.value = sentence;
+        hold(seconds, 'muted');
+        announce(sentence);
+    };
+
+    /**
+     * What the heartbeat says is true right now (`RoomHeartbeatData::$state`).
+     * A push the socket dropped is healed here within a beat. A running mute
+     * countdown is left alone, so a beat does not restart it. Nothing is
+     * announced: the beat tells the wall what it missed, not what happened.
+     */
+    function applyServerState(
+        state: Konventix.Community.Data.RoomLiveStateData,
+    ): void {
+        if (!options.readOnly) {
+            notice.value = state.notice;
+
+            if (state.notice === null) {
+                release(['room_locked', 'room_closed']);
+            }
+        }
+
+        if (state.mute === null) {
+            release(['muted']);
+        } else if (holdCause !== 'muted') {
+            refusal.value = state.mute;
+            hold(state.retryAfterSeconds, 'muted');
+        }
+    }
 
     const onRemoved = (tombstone: WallTombstone): void => {
         entries.value = remove(entries.value, tombstone);
@@ -552,7 +655,7 @@ export function useRoomWall(
 
     onMounted(() => {
         if (remaining.value !== null) {
-            hold(remaining.value);
+            hold(remaining.value, 'muted');
         }
 
         const reverb = page.props.reverb as { key?: string | null } | undefined;
@@ -579,7 +682,11 @@ export function useRoomWall(
                     }
                 })
                 .listen('.shoutbox.message.posted', onPosted)
-                .listen('.shoutbox.message.removed', onRemoved);
+                .listen('.shoutbox.message.removed', onRemoved)
+                .listen('.room.locked', onRoomState)
+                .listen('.room.unlocked', onRoomState)
+                .listen('.room.closed', onRoomState)
+                .listen('.room.reopened', onRoomState);
             holders.set(name, (holders.get(name) ?? 0) + 1);
             subscribed = true;
 
@@ -604,6 +711,19 @@ export function useRoomWall(
             goDown(true);
         }
 
+        // The viewer's own user channel — the notification bell's. Only
+        // `listen`/`stopListening` here, never `leave`: the bell owns it.
+        if (viewerId !== null && viewerId !== '') {
+            try {
+                echo()
+                    .private(userChannel)
+                    .listen('.room.mute.changed', onMute);
+                listeningForMute = true;
+            } catch {
+                // No realtime on this page; the heartbeat's state still lands.
+            }
+        }
+
         if (alreadyHeld) {
             void catchUp();
         }
@@ -616,6 +736,16 @@ export function useRoomWall(
         stopCountdown();
         stopPolling();
         clearSubscribeTimeout();
+
+        if (listeningForMute) {
+            try {
+                echo()
+                    .private(userChannel)
+                    .stopListening('.room.mute.changed', onMute);
+            } catch {
+                // Nothing to stop.
+            }
+        }
 
         if (!subscribed) {
             return;
@@ -633,7 +763,11 @@ export function useRoomWall(
                 echo()
                     .private(name)
                     .stopListening('.shoutbox.message.posted', onPosted)
-                    .stopListening('.shoutbox.message.removed', onRemoved);
+                    .stopListening('.shoutbox.message.removed', onRemoved)
+                    .stopListening('.room.locked', onRoomState)
+                    .stopListening('.room.unlocked', onRoomState)
+                    .stopListening('.room.closed', onRoomState)
+                    .stopListening('.room.reopened', onRoomState);
             }
         } catch {
             // Nothing to leave.
@@ -648,10 +782,13 @@ export function useRoomWall(
         refusal,
         remaining,
         canWrite,
+        notice,
         pushState,
         post,
         loadOlder,
         liveAnnouncement,
+        announcements,
+        applyServerState,
         markSeen,
     };
 }

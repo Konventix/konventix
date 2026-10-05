@@ -80,6 +80,7 @@ onMounted(async () => {
             :viewer-id="viewerId"
             :side-names="props.sideNames"
             reportable
+            :read-only="snapshot.readOnlyReason === 'read_only'"
             :composer-hint="props.composerHint ?? null"
             @report="reporting = $event"
         />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import LiveAnnouncer from '../rooms/LiveAnnouncer.vue';
 import RoomCompose from '../rooms/RoomCompose.vue';
 import { useRoomWall } from '../rooms/useRoomWall';
 import WallLine from '../rooms/WallLine.vue';
@@ -15,8 +16,9 @@ import WallLine from '../rooms/WallLine.vue';
  * (`tests/Feature/HubComponentBoundaryTest.php`) — only the shared frontend
  * and its own module's `rooms/` pieces, which the room page uses too.
  *
- * Only lines that arrive live are announced, from one dedicated live region
- * (#324); the list is not live, so the hub opening is not read out.
+ * Only what arrives live — a line, a lock, a mute — is announced, from one
+ * dedicated live region (#324); the list is not live, so the hub opening is
+ * not read out.
  *
  * The card keeps only its last few lines as new ones arrive, so a busy
  * wall does not grow the hub.
@@ -41,7 +43,8 @@ const {
     canWrite,
     pushState,
     post,
-    liveAnnouncement,
+    notice,
+    announcements,
 } = useRoomWall(props.wall, {
     messages: props.messagesUrl,
     post: props.postUrl,
@@ -73,13 +76,11 @@ const {
             {{ $t("It's quiet here so far. Write the first message.") }}
         </p>
 
-        <div class="sr-only" aria-live="polite" aria-atomic="true">
-            {{ liveAnnouncement }}
-        </div>
+        <LiveAnnouncer :messages="announcements" />
 
         <RoomCompose
             :can-write="canWrite"
-            :notice="props.wall.notice"
+            :notice="notice"
             :refusal="refusal"
             :remaining="remaining"
             :max-length="props.wall.maxLength"

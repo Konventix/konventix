@@ -2,6 +2,7 @@
 import { Flag } from '@lucide/vue';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import LiveAnnouncer from './LiveAnnouncer.vue';
 import RoomCompose from './RoomCompose.vue';
 import { systemLineText } from './systemLines';
 import type { RoomWallEndpoints } from './useRoomWall';
@@ -17,10 +18,13 @@ import WallLineItem from './WallLine.vue';
  * no fixed `h-[60vh]`) — and keeps optimistic send, catch-up on
  * `subscribed`/reconnect and the 15 s poll fallback (`useRoomWall`).
  *
- * Screen readers hear only lines that arrive live, from one dedicated
- * `aria-live` region; the list itself is not live, so opening the wall or a
- * catch-up batch is never read out, and neither is the viewer's own line
- * (#324). The newest line is marked read only while the wall is on screen
+ * Screen readers hear only what arrives live — a line from somebody else, a
+ * lock, a mute — from one dedicated `aria-live` region (`LiveAnnouncer`);
+ * the list itself is not live, so opening the wall or a catch-up batch is
+ * never read out, and neither is the viewer's own line (#324). A lock, a
+ * close, a reopen and a mute switch the compose box without a reload
+ * (#352); the page that owns the presence heartbeat hands the beat's state
+ * to `applyServerState`, which heals a push the socket dropped. The newest line is marked read only while the wall is on screen
  * (an `IntersectionObserver` on the wall: a hidden tab panel or a panel
  * scrolled away does not count) and the browser tab is visible, at most
  * once per 10 s (A7.1). The scroll region is focusable so the keyboard can
@@ -34,10 +38,17 @@ const props = withDefaults(
         viewerId: string;
         sideNames?: Record<string, string>;
         reportable?: boolean;
+        /** The room's subject takes no lines (a finished match); not live. */
+        readOnly?: boolean;
         /** A line under the composer while the viewer can write (A4.2). */
         composerHint?: string | null;
     }>(),
-    { sideNames: () => ({}), reportable: false, composerHint: null },
+    {
+        sideNames: () => ({}),
+        reportable: false,
+        readOnly: false,
+        composerHint: null,
+    },
 );
 
 const emit = defineEmits<{ report: [line: WallLine] }>();
@@ -62,15 +73,20 @@ const {
     refusal,
     remaining,
     canWrite,
+    notice,
     pushState,
     post,
     loadOlder,
-    liveAnnouncement,
+    announcements,
+    applyServerState,
     markSeen,
 } = useRoomWall(props.wall, props.endpoints, {
     announce,
+    readOnly: props.readOnly,
     viewerId: props.viewerId === '' ? undefined : props.viewerId,
 });
+
+defineExpose({ applyServerState });
 
 /** The line a reader may report: somebody else's, with an author to report. */
 function reportableLine(entry: WallEntry): WallLine | null {
@@ -249,13 +265,11 @@ onBeforeUnmount(() => {
             </ul>
         </div>
 
-        <div class="sr-only" aria-live="polite" aria-atomic="true">
-            {{ liveAnnouncement }}
-        </div>
+        <LiveAnnouncer :messages="announcements" />
 
         <RoomCompose
             :can-write="canWrite"
-            :notice="props.wall.notice"
+            :notice="notice"
             :refusal="refusal"
             :remaining="remaining"
             :max-length="props.wall.maxLength"
