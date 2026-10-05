@@ -31,6 +31,11 @@ use Konventix\Identity\Events\SocialIdentityUnlinked;
  * this projection missed) moves to the newer statement: Identity holds
  * `(provider, provider_user_id)` unique, so there can be only one owner.
  *
+ * Only the providers a match handler uses are projected (`PROVIDERS`, spec
+ * §4.3): today Steam. Another provider's link is no business of GameOps, so
+ * it is not stored — cheap to skip, since the live listener runs inside
+ * Identity's transaction.
+ *
  * The provider account id is personal data: it is never logged here.
  *
  * Registered explicitly in `GameOpsServiceProvider::registerListeners()`
@@ -38,6 +43,9 @@ use Konventix\Identity\Events\SocialIdentityUnlinked;
  */
 final class ProjectPlayerAccount
 {
+    /** The providers a match handler needs an account of (spec §4.3). */
+    public const array PROVIDERS = ['steam'];
+
     public function handleLinked(SocialIdentityLinked $event): void
     {
         $this->upsert($event->userId, $event->provider, $event->providerUserId, null);
@@ -96,6 +104,10 @@ final class ProjectPlayerAccount
      */
     private function upsert(string $userId, string $provider, string $providerUserId, ?CarbonImmutable $linkedAt): void
     {
+        if (! in_array($provider, self::PROVIDERS, true)) {
+            return;
+        }
+
         DB::transaction(function () use ($userId, $provider, $providerUserId, $linkedAt): void {
             PlayerGameAccount::query()
                 ->where('provider', $provider)

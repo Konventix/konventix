@@ -50,9 +50,9 @@ Found while building, not yet done:
 - [ ] The reconcile's liveness pass runs first, so a long TMT2 outage can
       delay the lease, renewal and reclaim passes within a run; bound or
       reorder it.
-- [ ] `ProjectPlayerAccount` projects every provider into short columns;
-      project `steam` only (or widen) before a second provider with long
-      ids appears.
+- [x] `ProjectPlayerAccount` projects only `steam` (`PROVIDERS`), so a
+      second provider with long ids never reaches the short columns (final
+      review F-STEAM).
 - [ ] `KonventixGameOpsWebhookRejected` fires on one scanner probe; the
       gauge decrypts every Spawnpoint connection on each scrape.
 - [ ] A connection's `base_url` may name any `*.svc.cluster.local` Service

@@ -36,6 +36,16 @@ it('projects a link with its SteamID64, once however often it is heard', functio
         ->and(playerAccountsRow($userId)?->provider_user_id)->toBe('76561198000000001');
 });
 
+it('projects only Steam, live and from the backfill, because no handler needs another provider', function (): void {
+    $userId = (string) Str::ulid();
+
+    event(new SocialIdentityLinked(userId: $userId, provider: 'discord', providerUserId: '80351110224678912'));
+    event(new SocialIdentityAnnounced(userId: $userId, provider: 'github', linkedAt: '2026-01-02T03:04:05+00:00', providerUserId: '583231'));
+    event(new SocialIdentityLinked(userId: $userId, provider: 'steam', providerUserId: '76561198000000009'));
+
+    expect(PlayerGameAccount::query()->where('user_id', $userId)->pluck('provider')->all())->toBe(['steam']);
+});
+
 it('backfills from the widened SocialIdentityAnnounced, taking Identity\'s link time, and skips an announcement without an id', function (): void {
     $userId = (string) Str::ulid();
 
