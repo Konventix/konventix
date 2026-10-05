@@ -26,12 +26,21 @@ namespace Konventix\Competition\Events;
  * not with entrant ids, and resolving them would mean asking Competition,
  * which is the direction the dependency must never run. Still ULIDs only;
  * names stay behind `ParticipantProfile` in this module.
+ *
+ * `bestOf`, `mapPool` and `entrantNames` are **additive** (GameOps 0.20.0,
+ * D-GOP-08): the sporting rules stay Competition's — the stage's best-of,
+ * the discipline's map pool, empty unless the discipline has a GameOps mode
+ * — and GameOps only turns them into a veto. The names are the teams' (a
+ * solo entrant is a team of one, D-CMP-13), keyed by entrant ULID in
+ * `entrantIds` order, for the server's scoreboard. Still scalars only.
  */
 final readonly class MatchScheduled
 {
     /**
      * @param  list<string>  $entrantIds
      * @param  array<string, list<string>>  $memberUserIds  entrant ULID => roster, oldest member first
+     * @param  list<string>  $mapPool
+     * @param  array<string, string>  $entrantNames  entrant ULID => team name
      */
     public function __construct(
         public string $matchId,
@@ -44,5 +53,8 @@ final readonly class MatchScheduled
         public string $scheduledAt,
         public array $entrantIds,
         public array $memberUserIds = [],
+        public int $bestOf = 1,
+        public array $mapPool = [],
+        public array $entrantNames = [],
     ) {}
 }

@@ -14,9 +14,11 @@ use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\Stage;
 
 /**
  * Gives a match a time, and tells GameOps about it (ADR-0012).
@@ -40,7 +42,8 @@ use Konventix\Competition\Models\MatchSlot;
  * The game reference on the payload comes from the discipline and is null for
  * anything that is not a video game (ADR-0024). GameOps hearing a scheduled
  * quiz simply finds nothing to provision, which is the plugin-shaped
- * behaviour the ADR is after.
+ * behaviour the ADR is after. So do the mode and the map pool, and the best-of
+ * comes from the stage (GameOps 0.20.0, D-GOP-08).
  *
  * The rosters travel with it (#297): a server is configured with players, and
  * GameOps resolving entrant ids back into people would mean reading this
@@ -68,10 +71,9 @@ final class ScheduleMatch
     public function handle(
         CompetitionMatch $match,
         CarbonInterface $at,
-        ?string $gameMode = null,
         ?string $scheduledByUserId = null,
     ): CompetitionMatch {
-        return DB::transaction(function () use ($match, $at, $gameMode, $scheduledByUserId): CompetitionMatch {
+        return DB::transaction(function () use ($match, $at, $scheduledByUserId): CompetitionMatch {
             // Re-read under the lock: a match another desk lane finished a
             // moment ago must not flip back to `scheduled`.
             $this->lockMatchForPlay($match);
@@ -94,7 +96,7 @@ final class ScheduleMatch
                 $scheduledByUserId,
             );
 
-            $this->announceWith($match, $competition, $discipline, $at, $gameMode);
+            $this->announceWith($match, $competition, $discipline, $at);
 
             return $match->refresh();
         });
@@ -109,7 +111,7 @@ final class ScheduleMatch
      * commit (`.ai/rules/app-modules-src.md`), so a refusal later in the
      * caller's transaction takes the announcement back with it.
      */
-    public function announce(CompetitionMatch $match, ?string $gameMode = null): void
+    public function announce(CompetitionMatch $match): void
     {
         if ($match->state !== MatchState::Scheduled || $match->scheduled_at === null) {
             return;
@@ -118,7 +120,7 @@ final class ScheduleMatch
         $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
         $discipline = $competition->discipline()->withoutGlobalScopes()->firstOrFail();
 
-        $this->announceWith($match, $competition, $discipline, $match->scheduled_at, $gameMode);
+        $this->announceWith($match, $competition, $discipline, $match->scheduled_at);
     }
 
     private function announceWith(
@@ -126,7 +128,6 @@ final class ScheduleMatch
         Competition $competition,
         Discipline $discipline,
         CarbonInterface $at,
-        ?string $gameMode,
     ): void {
         $slots = MatchSlot::withoutBrandScope()
             ->where('competition_match_id', $match->id)
@@ -140,19 +141,29 @@ final class ScheduleMatch
 
         $entrantIds = array_values(array_map(strval(...), $slots->pluck('entrant_id')->all()));
 
+        // Null for every discipline that is not a video game, and no maps
+        // without a mode: the pool is the mode's veto (D-GOP-08).
+        $automatable = $discipline->kind->isAutomatable();
+        $gameMode = $automatable ? $discipline->game_mode : null;
+
         $scheduled = new MatchScheduled(
             matchId: $match->id,
             competitionId: $competition->id,
             eventId: $competition->event_id,
             brandId: $match->brand_id,
-            // Null for every discipline that is not a video game.
-            gameId: $discipline->kind->isAutomatable() ? $discipline->game_id : null,
-            gameMode: $discipline->kind->isAutomatable() ? $gameMode : null,
+            gameId: $automatable ? $discipline->game_id : null,
+            gameMode: $gameMode,
             round: $match->round,
             scheduledAt: $at->toIso8601String(),
             entrantIds: $entrantIds,
             memberUserIds: $this->rostersFor($entrantIds),
+            bestOf: $this->bestOfFor($match),
+            mapPool: $gameMode === null ? [] : ($discipline->map_pool ?? []),
+            entrantNames: $this->namesFor($entrantIds),
         );
+
+        // What `MatchCancelled` keys on (D-GOP-11): this match was announced.
+        $match->forceFill(['announced_at' => now()])->save();
 
         DB::afterCommit(static function () use ($scheduled): void {
             event($scheduled);
@@ -181,6 +192,49 @@ final class ScheduleMatch
         }
 
         return $rosters;
+    }
+
+    /**
+     * The stage's `settings.best_of` (every format's typed settings carry
+     * it, default 1). Outside the brand scope: a schedule may be written
+     * from a queue worker or the admin host (ADR-0029).
+     */
+    private function bestOfFor(CompetitionMatch $match): int
+    {
+        if ($match->stage_id === null) {
+            return 1;
+        }
+
+        $stage = Stage::withoutBrandScope()->whereKey($match->stage_id)->first(['id', 'settings']);
+
+        return $stage === null ? 1 : max(1, (int) (($stage->settings ?? [])['best_of'] ?? 1));
+    }
+
+    /**
+     * Each side's team name (a solo entrant is a team of one, D-CMP-13),
+     * keyed by entrant ULID in slot order — what the desk shows too
+     * (`TournamentDesk`'s `$nameOf`).
+     *
+     * @param  list<string>  $entrantIds
+     * @return array<string, string>
+     */
+    private function namesFor(array $entrantIds): array
+    {
+        $teamOf = Entrant::withoutBrandScope()
+            ->whereIn('id', $entrantIds)
+            ->pluck('competition_team_id', 'id');
+
+        $teamNames = CompetitionTeam::withoutBrandScope()
+            ->whereIn('id', $teamOf->values()->filter()->unique()->all())
+            ->pluck('name', 'id');
+
+        $names = [];
+
+        foreach ($entrantIds as $entrantId) {
+            $names[$entrantId] = (string) ($teamNames[$teamOf[$entrantId] ?? ''] ?? '—');
+        }
+
+        return $names;
     }
 
     private function guardTransition(CompetitionMatch $match): void

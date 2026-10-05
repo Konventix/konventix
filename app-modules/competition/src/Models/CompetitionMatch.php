@@ -23,6 +23,11 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * fires exactly once per match": a correction rewrites the score and
  * re-derives standings without re-emitting, so GameOps — which tears a
  * deployment down on `MatchFinished` — never tears the same one down twice.
+ *
+ * `announced_at` is when `MatchScheduled` last went out
+ * (`ScheduleMatch::announceWith()`), and null again once `MatchCancelled`
+ * took it back (`Concerns\RetractsAnnouncement`) — the retraction is owed only
+ * for what was announced.
  * It survives a void as well (design §8.5): a match a correction took the
  * result away from is played *again*, and that replay owes GameOps no second
  * teardown either. `RecordMatchResult` reads it, `CorrectMatchResult` leaves
@@ -53,6 +58,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property CarbonInterface|null $started_at
  * @property CarbonInterface|null $finished_at
  * @property CarbonInterface|null $finished_event_emitted_at
+ * @property CarbonInterface|null $announced_at
  * @property CarbonInterface|null $reported_at
  * @property CarbonInterface|null $disputed_at
  * @property CarbonInterface|null $dispute_resolved_at
@@ -137,6 +143,7 @@ class CompetitionMatch extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'finished_event_emitted_at' => 'datetime',
+            'announced_at' => 'datetime',
             'reported_at' => 'datetime',
             'disputed_at' => 'datetime',
             'dispute_resolved_at' => 'datetime',

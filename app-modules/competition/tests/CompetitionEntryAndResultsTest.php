@@ -226,12 +226,12 @@ it('emits MatchScheduled with the game reference for a video-game discipline', f
     $this->withBrand();
 
     $gameId = (string) Str::ulid();
-    $competition = compTestCompetition(Discipline::factory()->videoGame($gameId)->create());
+    $competition = compTestCompetition(Discipline::factory()->videoGame($gameId)->create(['game_mode' => 'competitive', 'map_pool' => ['de_mirage']]));
     $match = compTestMatchWithSlots($competition);
 
     Event::fake([MatchScheduled::class]);
 
-    app(ScheduleMatch::class)->handle($match, now()->addHour(), gameMode: 'competitive');
+    app(ScheduleMatch::class)->handle($match, now()->addHour());
 
     Event::assertDispatched(
         MatchScheduled::class,
@@ -246,16 +246,16 @@ it('emits MatchScheduled with no game for a discipline that is not a video game'
     // a scheduled quiz gives it nothing to provision.
     $this->withBrand();
 
-    $competition = compTestCompetition();
+    $competition = compTestCompetition(Discipline::factory()->create(['game_mode' => 'competitive']));
     $match = compTestMatchWithSlots($competition);
 
     Event::fake([MatchScheduled::class]);
 
-    app(ScheduleMatch::class)->handle($match, now()->addHour(), gameMode: 'ignored');
+    app(ScheduleMatch::class)->handle($match, now()->addHour());
 
     Event::assertDispatched(
         MatchScheduled::class,
-        fn (MatchScheduled $e): bool => $e->gameId === null && $e->gameMode === null,
+        fn (MatchScheduled $e): bool => $e->gameId === null && $e->gameMode === null && $e->mapPool === [],
     );
 });
 
