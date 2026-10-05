@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
+use Konventix\Community\Data\RoomLiveStateData;
 use Konventix\Community\Data\RoomSnapshotData;
 use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxLineData;
@@ -20,6 +21,7 @@ use Konventix\Community\Data\ShoutboxWallData;
 use Konventix\Community\Enums\ConnectionStatus;
 use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Enums\RoomReadOnlyReason;
+use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
@@ -28,6 +30,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Models\RoomRead;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Presence\PresenceRef;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Spatie\LaravelData\Optional;
 
@@ -38,7 +41,7 @@ use Spatie\LaravelData\Optional;
  * **Every method takes the builder `RoomMessagesQuery` answered — the read
  * is authorised there, and nothing here checks again** (spec 0.21.0 D1).
  * `presence()` takes the room alone and is only ever reached from a surface
- * that ran that Query or `EnterRoom` first; `ConnectionState::forRoom()`
+ * that ran that Query or `RecordPresenceBeat` first; `ConnectionState::forRoom()`
  * makes no room check of its own.
  *
  * **A removed line leaves here as a tombstone and nothing else.** The row
@@ -91,9 +94,10 @@ final class WallReader
      * The room as a panel opens it (`GET live/rooms/{kind}/{subject}/messages`
      * without a cursor): the wall, the channel, who is here, and the
      * viewer's affordances as the dispatcher answered them. The composer's
-     * state reads closed, then locked, then read-only — the subject no
-     * longer takes this viewer's lines (`$canWrite` false for a room that
-     * is neither closed nor locked).
+     * state is `RoomWriteState`'s: closed, then locked, then read-only — the
+     * subject has ended or no longer takes this viewer's lines (`$canWrite`
+     * false for a room that is neither closed nor locked). The heartbeat and
+     * the `room.*` push say the same thing.
      *
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
@@ -101,10 +105,11 @@ final class WallReader
     {
         $wall = $this->wall($room, $messages, $viewerId, self::PAGE_SIZE);
 
-        $reason = match (true) {
-            $room->closed_at !== null => RoomReadOnlyReason::Closed,
-            $room->locked_at !== null => RoomReadOnlyReason::Locked,
-            ! $canWrite => RoomReadOnlyReason::ReadOnly,
+        $refusal = RoomWriteState::refusal($room, $canWrite);
+        $reason = match ($refusal) {
+            ShoutboxRefusal::RoomClosed => RoomReadOnlyReason::Closed,
+            ShoutboxRefusal::RoomLocked => RoomReadOnlyReason::Locked,
+            ShoutboxRefusal::ReadOnly => RoomReadOnlyReason::ReadOnly,
             default => null,
         };
 
@@ -114,7 +119,7 @@ final class WallReader
             kind: $room->subject_type,
             lines: $wall->lines,
             hasOlder: $wall->hasOlder,
-            notice: $reason === RoomReadOnlyReason::ReadOnly ? ShoutboxWriteException::readOnly()->getMessage() : $wall->notice,
+            notice: $this->noticeOf($refusal),
             mute: $wall->mute,
             retryAfterSeconds: $wall->retryAfterSeconds,
             maxLength: $wall->maxLength,
@@ -235,8 +240,9 @@ final class WallReader
      * review (I1); whether absent people who opted in may appear, by
      * username, is the operator's open question (#324).
      *
-     * No account ULID leaves here either (ADR-0064 §3): the page renders a
-     * name, a dot and a badge, and needs nothing to address a row by.
+     * No account ULID leaves here either (ADR-0064 §3): a row is a name, a
+     * dot, a badge and `ref`, the opaque per-room handle a live delta is
+     * keyed by (`PresenceRef`).
      *
      * The badge is read from Community's own projection and only displayed
      * (ADR-0067 decision 2); nothing here decides anything on it.
@@ -247,7 +253,19 @@ final class WallReader
     {
         // Reported, not raised: Redis being unreachable empties the list,
         // never the page.
-        $connections = rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []);
+        return $this->presenceOf($room, rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []));
+    }
+
+    /**
+     * Rows for a set of connections the caller already read — the room's
+     * members, or the hub's visitors. Same badge and ordering rules for
+     * both; `ref` is the handle a live delta is keyed by.
+     *
+     * @param  array<string, ConnectionStatus>  $connections  account ULID => status
+     * @return list<ShoutboxPresenceData>
+     */
+    public function presenceOf(Room $room, array $connections): array
+    {
         $userIds = array_map(strval(...), array_keys($connections));
 
         if ($userIds === []) {
@@ -269,6 +287,7 @@ final class WallReader
             displayName: $names[$userId] ?? null,
             status: $connections[$userId],
             checkedIn: isset($badged[$userId]),
+            ref: PresenceRef::of($room->id, $userId),
         ), $userIds);
 
         $rank = [ConnectionStatus::Online->value => 0, ConnectionStatus::Away->value => 1, ConnectionStatus::Offline->value => 2];
@@ -277,6 +296,25 @@ final class WallReader
             <=> [$rank[$b->status->value], $b->displayName ?? '']);
 
         return $rows;
+    }
+
+    /**
+     * What stops this viewer posting right now — the room's notice and the
+     * viewer's mute, as the viewer's own sentences. The heartbeat carries it
+     * (`RoomHeartbeatData::$state`). Built from the same `RoomWriteState`
+     * and mute refusal as `wall()` and `snapshot()`, so a page, a push and a
+     * beat cannot disagree. `$canWrite` is the viewer's answer from the
+     * room's subject type; the default is "nothing but the room's own state".
+     */
+    public function liveState(Room $room, string $viewerId, bool $canWrite = true): RoomLiveStateData
+    {
+        $mute = $this->muteRefusal($room, $viewerId);
+
+        return new RoomLiveStateData(
+            notice: $this->roomNotice($room, $canWrite),
+            mute: $mute?->getMessage(),
+            retryAfterSeconds: $mute?->retryAfterSeconds,
+        );
     }
 
     /**
@@ -410,13 +448,19 @@ final class WallReader
 
     /**
      * The sentence a refused post would carry, told before anybody types:
-     * closed outranks locked, as it does in `PostMessage`.
+     * `RoomWriteState`'s answer, as a sentence.
      */
-    private function roomNotice(Room $room): ?string
+    private function roomNotice(Room $room, bool $canWrite = true): ?string
     {
-        return match (true) {
-            $room->closed_at !== null => ShoutboxWriteException::roomClosed()->getMessage(),
-            $room->locked_at !== null => ShoutboxWriteException::roomLocked()->getMessage(),
+        return $this->noticeOf(RoomWriteState::refusal($room, $canWrite));
+    }
+
+    private function noticeOf(?ShoutboxRefusal $refusal): ?string
+    {
+        return match ($refusal) {
+            ShoutboxRefusal::RoomClosed => ShoutboxWriteException::roomClosed()->getMessage(),
+            ShoutboxRefusal::RoomLocked => ShoutboxWriteException::roomLocked()->getMessage(),
+            ShoutboxRefusal::ReadOnly => ShoutboxWriteException::readOnly()->getMessage(),
             default => null,
         };
     }

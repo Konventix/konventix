@@ -41,6 +41,7 @@ use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Presence\RoomPresence;
 use Konventix\Community\Queries\OwnMembershipQuery;
 use Konventix\Community\Rooms\AnnounceRoomStateChanges;
 use Konventix\Community\Rooms\EventRoomSubject;
@@ -192,6 +193,12 @@ class CommunityServiceProvider extends ModuleServiceProvider
             ->response(static fn (Request $request, array $headers): JsonResponse => ShoutboxWriteException::tooManyMessages(
                 (int) ($headers['Retry-After'] ?? PostMessage::WINDOW_SECONDS),
             )->toJsonResponse(429)->withHeaders($headers)));
+
+        // The presence heartbeat: one a minute, plus a flip when a tab is
+        // hidden or shown (#324). Per account — two tabs and a hub card share
+        // the budget, and a 429 is something the client simply ignores.
+        RateLimiter::for('community-presence', fn (Request $request): Limit => Limit::perMinute(RoomPresence::MAX_BEATS_PER_MINUTE)
+            ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

@@ -16,7 +16,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * Only people active in the room have a row (`WallReader::presence()`,
  * ADR-0064), so `status` is `online` or `away` in practice. The row carries
- * no account ULID: the list is display only.
+ * no account ULID: the list is display only; `ref` is the opaque per-room
+ * handle a live delta is keyed by (`PresenceRef`).
  */
 #[TypeScript]
 final class ShoutboxPresenceData extends Data
@@ -25,5 +26,6 @@ final class ShoutboxPresenceData extends Data
         public readonly ?string $displayName,
         public readonly ConnectionStatus $status,
         public readonly bool $checkedIn,
+        public readonly string $ref,
     ) {}
 }

@@ -203,13 +203,16 @@ community history unless the projections are backfilled (see open questions).
 
 ## Rate limits
 
-One named limiter, configured in
+Two named limiters, configured in
 `CommunityServiceProvider::configureRateLimiting()` and keyed on the account
 with the IP as the fallback:
 
 - `shoutbox-post` — the event shoutbox's coarse half of D-COM-09's budget
   (5 messages / 10 seconds per person; the per-room half lives in
   `PostMessage`).
+- `community-presence` — the presence heartbeat, 6 per minute per account
+  (`RoomPresence::MAX_BEATS_PER_MINUTE`); the page beats once a minute and
+  again when its tab is hidden or shown, and a 429 is ignored by the client.
 
 The profile wall and shoutbox reports run on Platform's interactions
 service (ADR-0076) and carry its limiters (`interactions-comment`,

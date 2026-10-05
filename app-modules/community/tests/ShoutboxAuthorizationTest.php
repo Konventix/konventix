@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Konventix\Community\Actions\EnterRoom;
-use Konventix\Community\Actions\LeaveRoom;
 use Konventix\Community\Actions\LockRoom;
 use Konventix\Community\Actions\MuteParticipant;
 use Konventix\Community\Actions\PostMessage;
+use Konventix\Community\Actions\RecordPresenceBeat;
 use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Actions\UnlockRoom;
 use Konventix\Community\Actions\UnmuteParticipant;
@@ -110,18 +109,15 @@ it('lets a named system actor remove a line, as the moderation queue does', func
     expect($line->refresh()->isRemoved())->toBeTrue();
 });
 
-it('denies a heartbeat for a room the member may not read, and leaving somebody else\'s entry', function (): void {
+it('denies a heartbeat for a room the member may not read', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
     $room = Room::factory()->create();
     $stranger = User::factory()->create();
-    $other = User::factory()->create();
     $this->actingAs($stranger);
 
-    expect(fn () => shoutboxAuthDispatcher($stranger)->dispatch(EnterRoom::class, $room, $stranger, ConnectionStatus::Online))
-        ->toThrow(AuthorizationDenied::class)
-        ->and(fn () => shoutboxAuthDispatcher($stranger)->dispatch(LeaveRoom::class, $room, $other))
+    expect(fn () => shoutboxAuthDispatcher($stranger)->dispatch(RecordPresenceBeat::class, 'event', $room->subject_id, ConnectionStatus::Online))
         ->toThrow(AuthorizationDenied::class);
 });
 

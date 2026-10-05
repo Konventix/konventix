@@ -187,7 +187,8 @@ it('treats subject_closed_at as the other clock: closed when it is set, still cl
 
     expect($spy->sent)->toHaveCount(1)
         ->and($spy->sent[0]['event'])->toBe('room.closed')
-        ->and($spy->sent[0]['payload']['notice'])->toBe('room_closed');
+        // The subject ending alone is read-only; only the retention clock says closed.
+        ->and($spy->sent[0]['payload']['notice'])->toBe('read_only');
 
     // The retention clock starting while the subject has already ended
     // changes nothing the room's readers can see.
@@ -375,7 +376,7 @@ it('counts the room pushes under the room brand, sent and failed', function (): 
 
 // One answer to "what stops this viewer writing" for the push, the heartbeat
 // and the snapshot (S15-7); the observer asks it without a viewer.
-it('names what stops a writer: closed by either clock, then locked, then read-only', function (): void {
+it('names what stops a writer: closed by the retention clock, then locked, then read-only (an ended subject is read-only)', function (): void {
     $this->withBrand();
 
     $open = Room::factory()->create();
@@ -388,7 +389,8 @@ it('names what stops a writer: closed by either clock, then locked, then read-on
         ->and(RoomWriteState::refusal($open, canWrite: false))->toBe(ShoutboxRefusal::ReadOnly)
         ->and(RoomWriteState::refusal($locked, canWrite: false))->toBe(ShoutboxRefusal::RoomLocked)
         ->and(RoomWriteState::refusal($closed))->toBe(ShoutboxRefusal::RoomClosed)
-        ->and(RoomWriteState::refusal($subjectClosed, canWrite: false))->toBe(ShoutboxRefusal::RoomClosed)
+        ->and(RoomWriteState::refusal($subjectClosed, canWrite: false))->toBe(ShoutboxRefusal::ReadOnly)
+        ->and(RoomWriteState::refusal($subjectClosed))->toBe(ShoutboxRefusal::ReadOnly)
         ->and(RoomWriteState::isClosed($subjectClosed))->toBeTrue()
         ->and(RoomWriteState::isClosed($open))->toBeFalse();
 });

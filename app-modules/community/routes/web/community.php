@@ -42,7 +42,9 @@ Route::middleware('auth')->prefix('live/shoutbox')->name('community.shoutbox.')-
     Route::post('/messages', [RoomController::class, 'store'])
         ->middleware('throttle:shoutbox-post')
         ->name('messages.store');
-    Route::post('/presence', [RoomController::class, 'presence'])->name('presence');
+    Route::post('/presence', [RoomController::class, 'presence'])
+        ->middleware('throttle:community-presence')
+        ->name('presence');
     Route::delete('/presence', [RoomController::class, 'leave'])->name('presence.leave');
 });
 
@@ -60,7 +62,9 @@ Route::middleware('auth')
         Route::post('/messages', [RoomController::class, 'roomStore'])
             ->middleware('throttle:shoutbox-post')
             ->name('messages.store');
-        Route::post('/presence', [RoomController::class, 'roomPresence'])->name('presence');
+        Route::post('/presence', [RoomController::class, 'roomPresence'])
+            ->middleware('throttle:community-presence')
+            ->name('presence');
         Route::delete('/presence', [RoomController::class, 'roomLeave'])->name('presence.leave');
         Route::post('/read', [RoomController::class, 'roomRead'])->name('read');
     });

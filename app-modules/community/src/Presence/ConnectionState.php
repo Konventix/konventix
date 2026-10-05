@@ -81,6 +81,14 @@ final class ConnectionState
     public const int TTL_SECONDS = 300;
 
     /**
+     * How old a room member's last beat may be and still be listed. Two
+     * missed beats plus slack: someone whose tab closed without a `leave`,
+     * or whose access ended while no beat reached the room, is off the list
+     * within this window rather than at the key TTL (`TTL_SECONDS`).
+     */
+    public const int LISTED_SECONDS = 150;
+
+    /**
      * A heartbeat: this account has a live connection right now.
      */
     public function online(string $brandId, Authenticatable $user): void
@@ -154,36 +162,14 @@ final class ConnectionState
      * Someone whose connection key has expired is dropped rather than
      * listed as Offline: being active in a room means holding a connection,
      * so "in the room but offline" is not a state, it is a stale member.
+     * One `ZRANGE` and one `MGET` for the whole room, not a `GET` per member
+     * (#324).
      *
      * @return array<string, ConnectionStatus> account ULID => status
      */
     public function forRoom(Room $room): array
     {
-        $redis = $this->connection();
-        $key = self::roomKey($room->brand_id, $room->id);
-
-        $redis->zremrangebyscore($key, '-inf', (string) (CarbonImmutable::now()->getTimestamp() - self::TTL_SECONDS));
-
-        $members = $redis->zrange($key, 0, -1);
-
-        if (! is_array($members)) {
-            return [];
-        }
-
-        $state = [];
-
-        foreach ($members as $member) {
-            $userId = (string) $member;
-            $status = $this->statusFor($room->brand_id, $userId);
-
-            if ($status === ConnectionStatus::Offline) {
-                continue;
-            }
-
-            $state[$userId] = $status;
-        }
-
-        return $state;
+        return $this->snapshot(self::roomKey($room->brand_id, $room->id), $room->brand_id);
     }
 
     /**
@@ -226,6 +212,48 @@ final class ConnectionState
             self::TTL_SECONDS,
             $status->value.':'.CarbonImmutable::now()->getTimestamp(),
         );
+    }
+
+    /**
+     * One sorted set and the connection of everyone in it, in two round
+     * trips however many people there are — the per-member `GET` this
+     * replaced made a room of N people cost N reads per heartbeat, N² a
+     * minute (#324).
+     *
+     * @return array<string, ConnectionStatus> account ULID => status
+     */
+    private function snapshot(string $setKey, string $brandId): array
+    {
+        $redis = $this->connection();
+
+        $redis->zremrangebyscore($setKey, '-inf', (string) (CarbonImmutable::now()->getTimestamp() - self::LISTED_SECONDS));
+
+        $members = $redis->zrange($setKey, 0, -1);
+
+        if (! is_array($members) || $members === []) {
+            return [];
+        }
+
+        $userIds = array_map(strval(...), $members);
+        $values = $redis->mget(array_map(
+            static fn (string $userId): string => self::connectionKey($brandId, $userId),
+            $userIds,
+        ));
+
+        $state = [];
+
+        foreach ($userIds as $index => $userId) {
+            $value = is_array($values) ? ($values[$index] ?? null) : null;
+            $status = $this->decode(is_string($value) ? $value : null);
+
+            if ($status === ConnectionStatus::Offline) {
+                continue;
+            }
+
+            $state[$userId] = $status;
+        }
+
+        return $state;
     }
 
     /**

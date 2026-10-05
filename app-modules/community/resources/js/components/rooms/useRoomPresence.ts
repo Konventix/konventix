@@ -42,7 +42,11 @@ export function useRoomPresence(
             );
 
             if (response.ok) {
-                presence.value = (await response.json()) as Presence[];
+                // The heartbeat answers `RoomHeartbeatData`; this page only
+                // shows the list (the live panel reads the rest, Task 3.3).
+                presence.value = (
+                    (await response.json()) as Konventix.Community.Data.RoomHeartbeatData
+                ).presence;
             }
         } catch {
             // The list on screen stands until the next beat.

@@ -904,6 +904,17 @@ declare namespace Konventix {
             export type PostMessageData = {
                 readonly body: string;
             };
+            export type RoomHeartbeatData = {
+                readonly leave: boolean;
+                readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly hub: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly state: Konventix.Community.Data.RoomLiveStateData | null;
+            };
+            export type RoomLiveStateData = {
+                readonly notice: string | null;
+                readonly mute: string | null;
+                readonly retryAfterSeconds: number | null;
+            };
             export type RoomSnapshotData = {
                 readonly roomId: string;
                 readonly channel: string;
@@ -966,6 +977,7 @@ declare namespace Konventix {
                 readonly displayName: string | null;
                 readonly status: Konventix.Community.Enums.ConnectionStatus;
                 readonly checkedIn: boolean;
+                readonly ref: string;
             };
             export type ShoutboxRoomData = {
                 readonly eventName: string | null;
@@ -996,6 +1008,8 @@ declare namespace Konventix {
             export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
             export type RoomReadOnlyReason = 'closed' | 'locked' | 'read_only';
+            export type RoomTransition =
+                'locked' | 'unlocked' | 'closed' | 'reopened';
             export type ShoutboxRefusal =
                 | 'room_locked'
                 | 'room_closed'

@@ -5,8 +5,12 @@ declare(strict_types=1);
 use Illuminate\Contracts\Broadcasting\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
+use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
+use Konventix\Community\Models\Room;
+use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Rooms\EventRoomSubject;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\TeamRole;
@@ -377,4 +381,57 @@ function communityLiveSpy(): CommunityLiveSpyBroadcaster
     ]);
 
     return $spy;
+}
+
+/**
+ * A member admitted to `$eventId` on `$brand`, with a community profile so
+ * their lines and their presence row carry a name. Admission is arranged the
+ * way production arranges it (Platform's `hubAdmitted()`).
+ */
+function communityLiveAdmitted(Brand $brand, string $eventId, string $name): User
+{
+    $user = User::factory()->create();
+
+    CommunityProfile::query()->create([
+        'id' => $user->id,
+        'username' => Str::lower($name).'-'.Str::lower(Str::random(6)),
+        'display_name' => $name,
+    ]);
+
+    event(hubAdmitted($brand->getKey(), $user->id, $eventId));
+
+    return $user;
+}
+
+/**
+ * Presence is Redis-only; a test that needs it skips on an infrastructure gap
+ * (CI's `test:php` job runs Redis beside it, so there it must not skip).
+ */
+function communityLiveRedisReachable(): bool
+{
+    try {
+        Redis::connection()->ping();
+
+        return true;
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+/**
+ * Deletes exactly the keys `ConnectionState` wrote for these people and this
+ * room, through its own key builders (round-tripping `keys()` into `del()`
+ * double-prefixes and deletes nothing).
+ */
+function communityLiveRedisCleanup(string $brandId, ?Room $room, User ...$users): void
+{
+    $redis = Redis::connection();
+
+    foreach ($users as $user) {
+        $redis->del(ConnectionState::connectionKey($brandId, $user->id));
+    }
+
+    if ($room instanceof Room) {
+        $redis->del(ConnectionState::roomKey($brandId, $room->id));
+    }
 }
