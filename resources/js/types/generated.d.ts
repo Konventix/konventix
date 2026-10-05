@@ -1996,6 +1996,37 @@ declare namespace Konventix {
     }
     namespace GameOps {
         namespace Data {
+            export type ConnectionBrandData = {
+                readonly id: string;
+                readonly name: string;
+                readonly cards: Konventix.GameOps.Data.ConnectionCardData[];
+            };
+            export type ConnectionCardData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly kind: Konventix.GameOps.Enums.ConnectionKind;
+                readonly configured: boolean;
+                readonly baseUrl: string | null;
+                readonly tokenUrl: string | null;
+                readonly clientId: string | null;
+                readonly username: string | null;
+                readonly webhookBaseUrl: string | null;
+                readonly passwordSet: boolean;
+                readonly webhookHmacSet: boolean;
+                readonly tokenSet: boolean;
+                readonly lastTestedAt: string | null;
+                readonly lastTestOutcome: string | null;
+            };
+            export type ConnectionInput = {
+                readonly baseUrl: string;
+                readonly tokenUrl: string | null;
+                readonly clientId: string | null;
+                readonly username: string | null;
+                readonly password: string | null;
+                readonly webhookHmac: string | null;
+                readonly token: string | null;
+                readonly webhookBaseUrl: string | null;
+            };
             export type GameEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -2035,6 +2066,7 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
+            export type ConnectionKind = 'spawnpoint' | 'tmt2';
             export type GameEngine = 'cs2';
             export type Permission =
                 | 'game-ops.manage-catalogue'

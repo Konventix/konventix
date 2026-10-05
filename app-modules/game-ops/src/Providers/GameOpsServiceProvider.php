@@ -75,5 +75,17 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'GameOps connections',
+                url: '/admin/game-ops/connections',
+                icon: 'plug',
+                order: 41,
+                permission: Permission::ManageConnections->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 }

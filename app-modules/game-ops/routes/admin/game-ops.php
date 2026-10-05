@@ -18,6 +18,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
 
 Route::get('/game-ops/games', [GameAdminController::class, 'index'])->name('admin.game-ops.games.index');
@@ -25,3 +26,8 @@ Route::post('/game-ops/games', [GameAdminController::class, 'store'])->name('adm
 Route::get('/game-ops/games/{game}/edit', [GameAdminController::class, 'edit'])->name('admin.game-ops.games.edit');
 Route::put('/game-ops/games/{game}', [GameAdminController::class, 'update'])->name('admin.game-ops.games.update');
 Route::post('/game-ops/games/{game}/retire', [GameAdminController::class, 'retire'])->name('admin.game-ops.games.retire');
+
+// A brand's Spawnpoint and TMT2 connections (design §11 "Connections").
+// `{brand}` is the brand's ULID, `{kind}` `spawnpoint` or `tmt2`.
+Route::get('/game-ops/connections', [ConnectionAdminController::class, 'index'])->name('admin.game-ops.connections.index');
+Route::put('/game-ops/connections/{brand}/{kind}', [ConnectionAdminController::class, 'update'])->name('admin.game-ops.connections.update');

@@ -240,5 +240,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'publishable_key',
             'api_key',
             'private_key',
+            // GameOps' write-only connection and manual-server secrets
+            // (design §8.3): `password` is already above.
+            'webhookHmac',
+            'webhook_hmac',
+            'token',
+            'rconPassword',
+            'serverPassword',
         ]);
     })->create();

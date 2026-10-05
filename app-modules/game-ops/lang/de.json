@@ -25,5 +25,22 @@
     "Server lifetime (seconds)": "Server-Laufzeit (Sekunden)",
     "Lead time (minutes)": "Vorlauf (Minuten)",
     "Remove mode": "Modus entfernen",
-    "Add mode": "Modus hinzufügen"
+    "Add mode": "Modus hinzufügen",
+    "GameOps connections": "GameOps-Verbindungen",
+    "Connection saved.": "Verbindung gespeichert.",
+    "Enter a full URL, such as https://spawnpoint.example.org.": "Gib eine vollständige URL ein, etwa https://spawnpoint.example.org.",
+    "Use https, or http only for an in-cluster service (*.svc.cluster.local) or localhost.": "Nutze https — http nur für einen Dienst im Cluster (*.svc.cluster.local) oder localhost.",
+    "Set — leave empty to keep it": "Gesetzt — leer lassen, um es zu behalten",
+    "Stored.": "Gespeichert.",
+    "Not set.": "Nicht gesetzt.",
+    "Base URL": "Basis-URL",
+    "Token URL": "Token-URL",
+    "Client ID": "Client-ID",
+    "Service account": "Dienstkonto",
+    "App password": "App-Passwort",
+    "Webhook secret": "Webhook-Geheimnis",
+    "Admin token": "Admin-Token",
+    "Konventix URL for TMT2": "Konventix-URL für TMT2",
+    "Where TMT2 reaches this installation, in the cluster or on the public host.": "Wo TMT2 diese Installation erreicht, im Cluster oder über den öffentlichen Host.",
+    "Where each brand leases its game servers and runs its matches. Secrets are stored encrypted and never shown again.": "Wo jede Brand ihre Spielserver mietet und ihre Spiele laufen lässt. Geheimnisse werden verschlüsselt gespeichert und nie wieder angezeigt."
 }
