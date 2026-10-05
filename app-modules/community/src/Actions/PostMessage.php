@@ -54,14 +54,8 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * the room, so only the Action can hold a per-room budget, and only the
  * Action is reached by a caller who skipped the route.
  *
- * Before any of the four, one invariant: the room's subject must be an
- * **event**. `ShoutboxMessagePosted` publishes `eventId` on the module's
- * contract (spec §9) and this Action is what fills it, from
- * `$room->subject_id`. That is every room 0.9.0 creates — and the day
- * sub-project B creates a match room it would stop being true silently, a
- * `competition_matches` ULID travelling in a field named for an event, with
- * nothing raised and nothing logged. The guard makes that a decision B has
- * to take rather than a wrong value it inherits.
+ * `ShoutboxMessagePosted.eventId` is the room's `event_id` — the event its
+ * subject belongs to, for every kind (ADR-0078).
  */
 final class PostMessage implements AuthorizesRows, AuthorizingAction
 {
@@ -103,14 +97,14 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ShoutboxWriteException when the room, a mute, the length or
      *                                the rate limit refuses the post
-     * @throws InvalidArgumentException when the room's subject is not an
-     *                                  event, which `eventId` assumes
+     * @throws InvalidArgumentException when a room that is not an event room
+     *                                  has no `event_id`
      */
     public function handle(Room $room, string $authorUserId, PostMessageData $data): Message
     {
         $now = CarbonImmutable::now()->utc();
 
-        $this->guardRoomSubjectIsEvent($room);
+        $eventId = $this->eventIdOf($room);
         $this->guardRoomAcceptsPosts($room);
         $this->guardNotMuted($room, $authorUserId, $now);
         $body = $this->guardBody($data->body);
@@ -152,7 +146,7 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
             messageId: $message->id,
             roomId: $room->id,
             brandId: $room->brand_id,
-            eventId: $room->subject_id,
+            eventId: $eventId,
             authorUserId: $authorUserId,
             postedAt: $now->toIso8601String(),
         );
@@ -163,23 +157,30 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * The one invariant behind `ShoutboxMessagePosted.eventId` (spec §9).
-     * English and an `InvalidArgumentException`, because a room whose
-     * subject is not an event is a programmer's decision that has not been
-     * taken yet, not an answer a participant is owed (ADR-0001).
+     * `ShoutboxMessagePosted.eventId` is the room's event (spec §9, A3.3).
+     * Every room `RoomResolver` creates has one from its subject's
+     * `describe()`, and event rooms were backfilled. An event room an old pod
+     * created mid-rollout may still lack it: its event is its own subject, so
+     * that is the answer (`RoomResolver::find()` also writes it back). Any
+     * other room without one is a programmer's error, never a participant's
+     * (ADR-0001).
      */
-    private function guardRoomSubjectIsEvent(Room $room): void
+    private function eventIdOf(Room $room): string
     {
-        if ($room->subject_type !== RoomSubjectKind::Event) {
-            throw new InvalidArgumentException(sprintf(
-                'Room [%s] hangs off a %s, not an event, so `ShoutboxMessagePosted.eventId` would carry that '
-                .'id in a field named for an event (spec §9). Decide what the payload says for a %s room '
-                .'before this Action accepts a post in one.',
-                $room->id,
-                $room->subject_type->value,
-                $room->subject_type->value,
-            ));
+        if ($room->event_id !== null) {
+            return $room->event_id;
         }
+
+        if ($room->subject_type === RoomSubjectKind::Event) {
+            return $room->subject_id;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'Room [%s] (%s) has no event_id, so `ShoutboxMessagePosted.eventId` would carry nothing true. '
+            .'Rooms are created through RoomResolver::ensure(), which takes it from the subject\'s describe().',
+            $room->id,
+            $room->subject_type->value,
+        ));
     }
 
     /**

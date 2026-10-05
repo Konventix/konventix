@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Community\Rooms;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Brands\BrandContext;
@@ -73,58 +71,15 @@ final class EventRooms
     }
 
     /**
-     * An event's room on the resolved brand, created on first read. No
-     * access check — `authorised()` is the one callers want, and
-     * `ConnectionState::enterRoom()` makes its own.
-     *
-     * A concurrent first read by two participants meets the unique index;
-     * the loser reads the winner's row. The insert runs in its own
-     * transaction so that the violation rolls back a savepoint and not
-     * whatever the caller had open.
+     * An event's room on the resolved brand, created on first read by
+     * `RoomResolver::ensure()` (which owns the lazy creation, the unique-index
+     * race and the brand-keyed lookup). No access check — `authorised()` is
+     * the one callers want, and `ConnectionState::enterRoom()` makes its own.
      */
     public function ofEvent(string $eventId): ?Room
     {
         $brandId = app(BrandContext::class)->id();
 
-        if ($brandId === null) {
-            return null;
-        }
-
-        $room = $this->find($brandId, $eventId);
-
-        if ($room !== null) {
-            return $room;
-        }
-
-        try {
-            return DB::transaction(function () use ($brandId, $eventId): Room {
-                $room = new Room([
-                    'subject_type' => RoomSubjectKind::Event,
-                    'subject_id' => $eventId,
-                ]);
-
-                // The resolved brand, stamped explicitly rather than left to
-                // `BelongsToBrand`'s hook: the lookup above is keyed on it,
-                // and the row it creates has to be the row that lookup finds.
-                $room->forceFill(['brand_id' => $brandId]);
-                $room->save();
-
-                return $room;
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Either a concurrent first read won — its row is this brand's
-            // and the lookup finds it — or another brand holds this subject
-            // id, and the lookup finds nothing, which refuses.
-            return $this->find($brandId, $eventId);
-        }
-    }
-
-    private function find(string $brandId, string $eventId): ?Room
-    {
-        return Room::withoutBrandScope()
-            ->forBrand($brandId)
-            ->where('subject_type', RoomSubjectKind::Event)
-            ->where('subject_id', $eventId)
-            ->first();
+        return $brandId === null ? null : app(RoomResolver::class)->ensure(RoomSubjectKind::Event, $eventId, $brandId);
     }
 }

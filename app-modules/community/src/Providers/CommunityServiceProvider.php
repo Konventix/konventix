@@ -33,6 +33,7 @@ use Konventix\Community\Listeners\ProjectCommunityProfile;
 use Konventix\Community\Listeners\ProjectEventParticipation;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Rooms\EventRoomSubject;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
@@ -45,6 +46,7 @@ use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -235,6 +237,15 @@ class CommunityServiceProvider extends ModuleServiceProvider
         $registry = $this->app->make(SubjectTypeRegistry::class);
         $registry->register(new ProfileSubjectType);
         $registry->register(new ShoutboxMessageSubjectType);
+    }
+
+    /**
+     * The event shoutbox's room kind (ADR-0078): Community answers for
+     * `event`; Competition answers for `competition` and `match`.
+     */
+    protected function registerRoomSubjects(): void
+    {
+        $this->app->make(RoomSubjectRegistry::class)->register(new EventRoomSubject);
     }
 
     /**

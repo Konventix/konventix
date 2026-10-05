@@ -5,10 +5,16 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Models\Message;
+use Konventix\Community\Rooms\EventRoomSubject;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Rooms\RoomSubjectType;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Shared fixtures for this module's tests: a projected community account
@@ -114,4 +120,55 @@ function communityReportOnLine(Message $message, ?string $reporterId = null, ?st
     ]);
 
     return $id;
+}
+
+/**
+ * A fresh room registry with Community's own `event` kind plus the given
+ * fixture types, bound for the rest of the test. The application's registry
+ * already holds Competition's kinds (slice 2), which a fixture of the same
+ * kind would collide with; `RoomAccess` and `RoomResolver` resolve the
+ * registry per call, so they see this one.
+ */
+function roomsFreshRegistry(RoomSubjectType ...$types): RoomSubjectRegistry
+{
+    $registry = new RoomSubjectRegistry;
+    $registry->register(new EventRoomSubject);
+
+    foreach ($types as $type) {
+        $registry->register($type);
+    }
+
+    app()->instance(RoomSubjectRegistry::class, $registry);
+
+    return $registry;
+}
+
+/**
+ * Grants one brand-scoped capability the way production does: a role row on
+ * the brand's team and an assignment carrying the brand (ADR-0013), and the
+ * spatie team left on that brand the way `ResolveBrand` leaves it for a
+ * request. Without the team every permission check in the test runs on the
+ * null team and answers "no" — so the moderator the hard-gate tests expect
+ * to be refused would be refused for want of any permission at all, not by
+ * the gate (S15-1). This is the one grant helper the room tests use.
+ */
+function roomsGrant(User $user, string $brandId, string $permission): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($brandId);
+
+    PermissionModel::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+
+    $role = Role::query()->create([
+        'name' => 'Rooms '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $brandId,
+    ]);
+    $role->givePermissionTo([$permission]);
+
+    $user->assignRole($role);
+    $user->unsetRelation('roles');
+    $registrar->forgetCachedPermissions();
+
+    return $user;
 }
