@@ -394,7 +394,9 @@ logs its media id, and someone has to look at it by hand. With
 
 Until it has run, an old proof is still fetchable by its ULID. New proofs need
 no step. A proof an uploader attached to nothing stays as an unreferenced
-protected item; there is no sweep for those yet.
+protected item until its uploader is erased: erasure removes a person's loose
+proof uploads along with the proofs they filed. The time-based sweep for the
+rest is #426.
 
 ### Backfilling Competition's linked accounts — the post-deploy step for 0.9.0
 

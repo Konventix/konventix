@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Cache\Events\KeyForgotten;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,7 @@ use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
+use Konventix\Competition\Jobs\DeletePersonsProofsJob;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
@@ -404,7 +406,7 @@ it('also deletes the erased person\'s never-attached proof uploads, and nobody e
         ->and(MediaItem::withoutBrandScope()->whereKey($carriedByOther)->exists())->toBeTrue();
 });
 
-it('deletes the same proofs when the erasure arrives as Identity\'s UserAnonymized, and keeps the scores', function (): void {
+it('queues the proof deletion when the erasure arrives as Identity\'s UserAnonymized, and the job deletes the same proofs and keeps the scores', function (): void {
     $brand = $this->withBrand();
     Storage::fake('media');
     $brandId = (string) $brand->getKey();
@@ -425,7 +427,15 @@ it('deletes the same proofs when the erasure arrives as Identity\'s UserAnonymiz
     $othersUpload = competitionStoredProof($brandId, $members[$sides[2]]);
     $path = MediaItem::withoutBrandScope()->findOrFail($attached)->path;
 
+    Bus::fake([DeletePersonsProofsJob::class]);
+
     event(new UserAnonymized(userId: $subject, anonymizedAt: now()->toIso8601String()));
+
+    // Pushed, not run inline: nothing is deleted on the fan-out's own path.
+    Bus::assertDispatched(DeletePersonsProofsJob::class, fn (DeletePersonsProofsJob $job): bool => $job->userId === $subject);
+    expect(MediaItem::withoutBrandScope()->whereKey($attached)->exists())->toBeTrue();
+
+    (new DeletePersonsProofsJob($subject))->handle();
 
     expect(MediaItem::withoutBrandScope()->whereKey([$attached, $entryProof, $unattached])->exists())->toBeFalse()
         ->and(Storage::disk('media')->exists($path))->toBeFalse()
@@ -438,6 +448,6 @@ it('deletes the same proofs when the erasure arrives as Identity\'s UserAnonymiz
         // Somebody else's upload is untouched.
         ->and(MediaItem::withoutBrandScope()->whereKey($othersUpload)->exists())->toBeTrue();
 
-    // The handler running after the listener (the same fan-out) finds nothing and does not fail.
+    // The handler running after the job (the same fan-out) finds nothing and does not fail.
     (new CompetitionGdprHandler)->delete(SubjectRef::forUser($subject), DeletionMode::Erase);
 });
