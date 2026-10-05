@@ -12,7 +12,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `…/{competition}/matches/{match}` (design §10): sides, scores,
  * `scheduled_at` for everyone; the history (§8.6) and report / confirm /
  * dispute only for a member of a side — §8.6 shows the history "to the sides
- * and the desk".
+ * and the desk". `connect` only for a member of a side, like the history
+ * (GameOps spec §9.5).
  */
 #[TypeScript]
 final class MatchPageData extends Data
@@ -30,5 +31,6 @@ final class MatchPageData extends Data
         public readonly array $history,
         public readonly MatchViewerData $viewer,
         public readonly ?int $pollSeconds,
+        public readonly ?MatchConnectData $connect = null,
     ) {}
 }

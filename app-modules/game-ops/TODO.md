@@ -16,7 +16,7 @@
       the `game-ops:resync` command (list-based, every 5 min) and the
       template-maximum cap on renewal (`ReconcileCommand::renewalTotal()`,
       which must also stop renewing a lease already at its cap).
-- [ ] Slice 4 (#115): `Tmt2MatchHandler`, the TMT2 webhook, Competition's
+- [x] Slice 4 (#115): `Tmt2MatchHandler`, the TMT2 webhook, Competition's
       consumers and connection details.
 - [ ] Slice 5 (#114, #115): the sessions console, metrics, alerts, runbook,
       Helm.
@@ -26,7 +26,7 @@
 - [ ] Post the spec §16 answers and the public-endpoint proposal on the
       Spawnpoint side once the operator confirms (webhook URL, labels, key
       format, template).
-- [ ] A public CSTV link for spectators.
+- [ ] Public CSTV link for spectators (spec §15).
 - [ ] Reverb push for the sessions console (polling is the contract).
 - [ ] Restoring TMT2 round backups onto a replacement server after
       `lease_expired`.
@@ -36,6 +36,7 @@
 
 ## Done
 
+- [x] TMT2 handler, election steps, TMT2 webhook with per-session token, Competition consumers and connect details (#115, slice 4)
 - [x] `SpawnpointDriver` against the pinned contract `api-v0.2.2`, Authentik
       token cache, the signed Spawnpoint webhook with receipts, template
       list and cap on renewal, the five-minute `game-ops:resync` and receipt

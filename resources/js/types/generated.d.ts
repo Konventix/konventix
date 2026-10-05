@@ -1391,6 +1391,11 @@ declare namespace Konventix {
                 readonly displayName: string;
                 readonly note: string | null;
             };
+            export type MatchConnectData = {
+                readonly host: string;
+                readonly port: number;
+                readonly password: string | null;
+            };
             export type MatchHistoryRowData = {
                 readonly kind: Konventix.Competition.Enums.MatchHistoryKind;
                 readonly at: string | null;
@@ -1405,6 +1410,7 @@ declare namespace Konventix {
                 readonly history: Konventix.Competition.Data.MatchHistoryRowData[];
                 readonly viewer: Konventix.Competition.Data.MatchViewerData;
                 readonly pollSeconds: number | null;
+                readonly connect: Konventix.Competition.Data.MatchConnectData | null;
             };
             export type MatchViewerData = {
                 readonly position: number | null;
@@ -1446,6 +1452,7 @@ declare namespace Konventix {
                 readonly scheduledAt: string | null;
                 readonly nudge: Konventix.Competition.Enums.NextGameNudge | null;
                 readonly matchUrl: string;
+                readonly connect: Konventix.Competition.Data.MatchConnectData | null;
             };
             export type NextGamesCardData = {
                 readonly games: Konventix.Competition.Data.NextGameData[];

@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Competition\Data\BracketMatchData;
 use Konventix\Competition\Data\BracketSideData;
+use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\NextGameData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -21,6 +22,7 @@ use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Pages\MatchPowers;
 use Konventix\Competition\Pages\TournamentPages;
@@ -121,12 +123,19 @@ final class NextGamesCard
             ->get()
             ->groupBy('competition_match_id');
 
+        // GameOps' servers for these matches (spec §9.5). The ambient
+        // `BrandScope` filters, as for every read in this card.
+        $servers = MatchServer::query()
+            ->whereIn('match_id', $matches->modelKeys())
+            ->get()
+            ->keyBy('match_id');
+
         /** @var EventSummary|null $summary */
         $summary = EventSummary::query()->where('event_id', $event->eventId)->first();
         $slug = $this->eventSlug($summary, $event);
         $now = now();
 
-        $games = $matches->map(function (CompetitionMatch $match) use ($competitions, $entrants, $drawn, $reports, $slug, $now): NextGameData {
+        $games = $matches->map(function (CompetitionMatch $match) use ($competitions, $entrants, $drawn, $reports, $servers, $slug, $now): NextGameData {
             /** @var Competition $competition */
             $competition = $competitions->get($match->competition_id);
             $data = $drawn[$match->id];
@@ -168,6 +177,7 @@ final class NextGamesCard
                         'competition' => $competition->slug,
                         'match' => $match->id,
                     ], absolute: false),
+                connect: MatchConnectData::ofServer($servers->get($match->id)),
             );
         });
 

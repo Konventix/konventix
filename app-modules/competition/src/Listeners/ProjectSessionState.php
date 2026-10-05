@@ -69,7 +69,7 @@ final class ProjectSessionState
      */
     public static function noteFor(string $reason): ?string
     {
-        return match ($reason) {
+        $note = match ($reason) {
             'provisioning_failed' => __('No game server could be allocated.'),
             'configure_failed' => __('The match could not be set up on the game server.'),
             'missing_game_accounts' => __('Some players have no linked Steam account.'),
@@ -78,6 +78,9 @@ final class ProjectSessionState
             'handler_lost' => __('The match tracker stopped or lost the match.'),
             default => null,
         };
+
+        // `__()` may answer an array for a key that names a group.
+        return is_string($note) ? $note : null;
     }
 
     /**

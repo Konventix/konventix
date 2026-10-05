@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { sectionLabel } from '../bracket/bracketModel';
+import ConnectDetails from '../public/ConnectDetails.vue';
 import { formatEventDateTime } from '../public/eventTime';
 
 /**
@@ -191,6 +192,11 @@ function opponentLabel(game: Konventix.Competition.Data.NextGameData): string {
                         }}
                     </span>
                 </component>
+                <ConnectDetails
+                    v-if="game.connect"
+                    :connect="game.connect"
+                    class="mt-2 px-3"
+                />
             </li>
         </ul>
         <p v-else class="text-sm text-text-muted">

@@ -672,5 +672,8 @@
     "Steam accounts missing": "Steam-Konten fehlen",
     "Server time ran out": "Serverzeit abgelaufen",
     "Game server lost": "Gameserver ausgefallen",
-    "Match tracker stopped": "Match-Tracker gestoppt"
+    "Match tracker stopped": "Match-Tracker gestoppt",
+    "Game server": "Gameserver",
+    "Copy the connect command": "Connect-Befehl kopieren",
+    "Copied": "Kopiert"
 }

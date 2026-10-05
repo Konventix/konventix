@@ -5,6 +5,7 @@ import Heading from '@/components/Heading.vue';
 import { page as competitionPage } from '@/routes/competition';
 import { page as teamPage } from '@/routes/competition/team';
 import { sectionLabel, sideName } from '../../components/bracket/bracketModel';
+import ConnectDetails from '../../components/public/ConnectDetails.vue';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import { matchStateLabel } from '../../components/public/labels';
 import MatchHistory from '../../components/public/MatchHistory.vue';
@@ -118,6 +119,15 @@ function teamHref(teamId: string): string {
                     </span>
                 </li>
             </ul>
+        </section>
+
+        <section
+            v-if="props.page.connect"
+            class="rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+            aria-labelledby="server-heading"
+        >
+            <h2 id="server-heading" class="sr-only">{{ $t('Game server') }}</h2>
+            <ConnectDetails :connect="props.page.connect" />
         </section>
 
         <MatchResultPanel

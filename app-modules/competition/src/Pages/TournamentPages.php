@@ -19,6 +19,7 @@ use Konventix\Competition\Data\EnteredTeamData;
 use Konventix\Competition\Data\EventRefData;
 use Konventix\Competition\Data\EventTournamentsPageData;
 use Konventix\Competition\Data\InterestedPersonData;
+use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\MatchHistoryRowData;
 use Konventix\Competition\Data\MatchPageData;
 use Konventix\Competition\Data\MatchViewerData;
@@ -45,6 +46,7 @@ use Konventix\Competition\Models\LinkedIdentity;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
@@ -228,6 +230,12 @@ final class TournamentPages
             history: $viewer->position === null ? [] : $this->history($match),
             viewer: $viewer,
             pollSeconds: $this->pollFor($competition),
+            // GameOps spec §9.5: where to play, for the sides only, and only
+            // while the match can still be played.
+            connect: $viewer->position === null
+                || ! in_array($match->state, [MatchState::Pending, MatchState::Scheduled, MatchState::Live], true)
+                ? null
+                : MatchConnectData::ofServer(MatchServer::query()->where('match_id', $match->id)->first()),
         );
     }
 

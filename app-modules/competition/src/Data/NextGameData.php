@@ -18,7 +18,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * side's team name, several joined for a match with more than two sides;
  * null with `awaitingOpponent` while the slot waits on an undecided match,
  * null without it for a bye. `scheduledAt` is an ISO-8601 instant — this
- * module stores match times as instants (§10a "Time").
+ * module stores match times as instants (§10a "Time"). `connect` is the
+ * GameOps server of the match — the viewer's own, so always theirs to see —
+ * or null (spec §9.5).
  */
 #[TypeScript]
 final class NextGameData extends Data
@@ -33,5 +35,6 @@ final class NextGameData extends Data
         public readonly ?string $scheduledAt,
         public readonly ?NextGameNudge $nudge,
         public readonly string $matchUrl,
+        public readonly ?MatchConnectData $connect = null,
     ) {}
 }
