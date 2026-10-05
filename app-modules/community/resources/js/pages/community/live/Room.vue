@@ -204,6 +204,7 @@ function statusLabel(
                             <template
                                 v-if="
                                     !isTombstone(entry) &&
+                                    entry.authorUserId !== null &&
                                     entry.authorUserId !== viewerId
                                 "
                                 #actions

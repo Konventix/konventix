@@ -272,6 +272,7 @@ function unlock(): void {
                                 {{ $t('Remove') }}
                             </Button>
                             <Button
+                                v-if="line.authorUserId !== null"
                                 size="sm"
                                 variant="ghost"
                                 @click="

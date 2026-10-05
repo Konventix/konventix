@@ -75,7 +75,7 @@ final class ModerationDesk
                 ->map(fn (Message $message): ModerationLineData => new ModerationLineData(
                     id: $message->id,
                     authorUserId: $message->author_user_id,
-                    authorDisplayName: $names[$message->author_user_id] ?? null,
+                    authorDisplayName: $message->author_user_id === null ? null : ($names[$message->author_user_id] ?? null),
                     body: $message->body,
                     postedAt: $message->created_at?->toIso8601String() ?? '',
                     removedAt: $message->deleted_at?->toIso8601String(),

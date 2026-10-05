@@ -97,6 +97,27 @@ Community is mostly a consumer. One row is proposed; the rest is undecided.
 | Event | Emitted when | Payload |
 |---|---|---|
 | `AchievementAwarded` (proposed) | A participant earns an achievement | `award_id`, `achievement_id`, `user_id`, `awarded_at` |
+| `ProfileHidden` (0.21.0, #110; audited `community.profile.hidden`) | A moderator blocks a profile on one brand | `user_id`, `brand_id`, `hidden_by_user_id`, `hidden_at` |
+| `ProfileUnhidden` (0.21.0, #110; audited `community.profile.unhidden`) | The console lifts that block | `user_id`, `brand_id`, `unhidden_by_user_id`, `unhidden_at` |
+
+### Profile moderation (#110)
+
+Reports on a profile ride Platform's moderation queue (interactions service).
+A block is `community_members.hidden_at` / `hidden_by_user_id` / `hidden_reason`:
+per person AND brand — the member row of the brand the report was filed on.
+`ProjectCommunityMember` never writes those columns, so a replay of Identity's
+events cannot unhide. The page answers 404 on that brand for everyone,
+including the owner, and stays visible on the person's other brands
+(`ProfileAccess::gate()`, hence `ProfileQuery`). The only writers are
+`HideProfile` / `UnhideProfile`, both behind `platform.moderate-interactions`;
+`UnhideProfile` is additionally limited to the brands of the moderator's
+console scope where Community is on (`ModerationReach`). The queue reaches
+`HideProfile` through `ProfileSubjectType::removeSubjectInBrand()`, dispatched
+as the moderating console user. The owner gets an in-app notice on the
+non-suppressible topic `community.profile-moderated` (template
+`community.profile-blocked`); the audit entry records who and when, the reason
+stays on the row and in `ReportResolved`. The console lists blocked profiles at
+`admin/community/profiles` ("Blocked profiles") and unblocks them there.
 
 ## Consumes
 
@@ -114,6 +135,9 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | Match and result events (proposed) | Competition | Competition-based achievements |
 | Registration confirmation events (proposed) | Registration | Establish community membership for a brand's participants |
 | EventConcluded, EventCancelled | Event | close every room of the event (retention clock) |
+| MatchHistoryRecorded (0.21.0) | Competition | write one system line into the match room, idempotent on the entry (`RecordMatchTimeline`) |
+| MatchScheduled | Competition | ensure the match room exists and clear its `subject_closed_at` (`FollowMatchRoomState`) |
+| MatchFinished, MatchCancelled; CompetitionFinished, CompetitionCancelled | Competition | set `subject_closed_at` on an existing match or competition room — display and broadcast state; `canWrite()` of the subject refuses lines, `closed_at` stays the event's retention clock |
 
 ## Capabilities
 

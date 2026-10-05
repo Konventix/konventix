@@ -7,6 +7,7 @@ namespace Konventix\Community\Listeners;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Log;
+use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Platform\Brands\BrandContext;
@@ -53,16 +54,16 @@ use Throwable;
  * metric's brand label comes from the brand row the send already read, so
  * no cache round trip can throw after the send either.
  *
- * Registered first for both events in
+ * Registered first for the three events in
  * `CommunityServiceProvider::registerListeners()`, so the room hears about
  * a line before anything else reacts to it — the order the framework's own
- * broadcast-before-listeners dispatch gave. Not gated on `community`: both
+ * broadcast-before-listeners dispatch gave. Not gated on `community`: all three
  * events come only from Community's own Actions, which a brand with the
  * module off cannot reach.
  */
 final class BroadcastToRoom
 {
-    public function handle(ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
+    public function handle(ShoutboxMessagePosted|ShoutboxMessageRemoved|RoomLineRecorded $event): void
     {
         $brand = null;
 

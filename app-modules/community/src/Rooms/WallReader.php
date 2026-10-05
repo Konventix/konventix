@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Data\RoomSnapshotData;
@@ -17,6 +18,7 @@ use Konventix\Community\Data\ShoutboxPresenceData;
 use Konventix\Community\Data\ShoutboxTombstoneData;
 use Konventix\Community\Data\ShoutboxWallData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Enums\RoomReadOnlyReason;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\CommunityProfile;
@@ -26,6 +28,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Platform\Rooms\RoomSubjectKind;
+use Spatie\LaravelData\Optional;
 
 /**
  * The participant's read side of one room (design §8): the wall, the pages
@@ -73,7 +76,7 @@ final class WallReader
 
         return new ShoutboxWallData(
             roomId: $room->id,
-            lines: $this->present($rows->take($lines)->reverse()),
+            lines: $this->present($room, $rows->take($lines)->reverse()),
             hasOlder: $rows->count() > $lines,
             notice: $this->roomNotice($room),
             mute: $mute?->getMessage(),
@@ -159,7 +162,7 @@ final class WallReader
             ->all();
 
         return new ShoutboxFeedData(
-            lines: $this->present($rows->take(self::CATCH_UP_LIMIT)),
+            lines: $this->present($room, $rows->take(self::CATCH_UP_LIMIT)),
             hasMore: $rows->count() > self::CATCH_UP_LIMIT,
             removed: $removed,
             syncedAt: $syncedAt,
@@ -180,7 +183,7 @@ final class WallReader
             ->get();
 
         return new ShoutboxFeedData(
-            lines: $this->present($rows->take(self::PAGE_SIZE)->reverse()),
+            lines: $this->present($room, $rows->take(self::PAGE_SIZE)->reverse()),
             hasMore: $rows->count() > self::PAGE_SIZE,
             removed: [],
             syncedAt: $this->syncInstant(),
@@ -188,11 +191,28 @@ final class WallReader
     }
 
     /**
-     * The line a post just created, as its author's compose box receives it.
+     * The line a post or a listener just stored, as the room's channel and the
+     * author's compose box receive it.
      */
     public function line(Message $message): ShoutboxLineData
     {
-        return $this->lineOf($message, $this->displayNames([$message->author_user_id]));
+        $room = Room::withoutBrandScope()->find($message->room_id);
+        $authors = $message->author_user_id === null ? [] : [$message->author_user_id];
+
+        return $this->lineOf(
+            $message,
+            $this->displayNames($authors),
+            $room === null ? [] : $this->rolesIn($room, $authors),
+        );
+    }
+
+    /**
+     * The role label of one author in a room (`ShoutboxMessagePosted`'s
+     * broadcast asks this), or null in an event room and for nobody.
+     */
+    public function roleOfAuthor(Room $room, ?string $userId): ?string
+    {
+        return $userId === null ? null : ($this->rolesIn($room, [$userId])[$userId] ?? null);
     }
 
     /**
@@ -260,17 +280,22 @@ final class WallReader
      * @param  iterable<Message>  $messages
      * @return array<int, array<string, mixed>>
      */
-    private function present(iterable $messages): array
+    private function present(Room $room, iterable $messages): array
     {
         $messages = Collection::make($messages)->values();
-        $names = $this->displayNames($messages->reject(fn (Message $message): bool => $message->isRemoved())
+        $authors = $messages->reject(fn (Message $message): bool => $message->isRemoved())
             ->pluck('author_user_id')
-            ->all());
+            ->filter(static fn (mixed $id): bool => is_string($id))
+            ->unique()
+            ->values()
+            ->all();
+        $names = $this->displayNames($authors);
+        $roles = $this->rolesIn($room, $authors);
 
         return $messages
             ->map(fn (Message $message): array => ($message->isRemoved()
                 ? $this->tombstoneOf($message)
-                : $this->lineOf($message, $names))->toArray())
+                : $this->lineOf($message, $names, $roles))->toArray())
             ->all();
     }
 
@@ -298,17 +323,61 @@ final class WallReader
 
     /**
      * @param  array<string, string>  $names
+     * @param  array<string, string>  $roles
      */
-    private function lineOf(Message $message, array $names): ShoutboxLineData
+    private function lineOf(Message $message, array $names, array $roles): ShoutboxLineData
     {
+        $source = $message->source;
+        $author = $message->author_user_id;
+
         return new ShoutboxLineData(
             id: $message->id,
             roomId: $message->room_id,
-            authorUserId: $message->author_user_id,
-            authorDisplayName: $names[$message->author_user_id] ?? null,
-            body: $message->body,
+            authorUserId: $author,
+            authorDisplayName: $author === null ? null : ($names[$author] ?? null),
+            body: $source === MessageSource::System ? null : $message->body,
             postedAt: $message->created_at?->toIso8601String() ?? '',
+            source: $source === MessageSource::Web ? new Optional : $source,
+            authorRole: $author !== null && isset($roles[$author]) ? $roles[$author] : new Optional,
+            authorLabel: $source === MessageSource::Game ? $message->author_label : new Optional,
+            systemKind: $source === MessageSource::System ? $message->system_kind : new Optional,
+            params: $source === MessageSource::System ? ($message->params ?? []) : new Optional,
         );
+    }
+
+    /**
+     * Role labels of the given authors in this room, asked of the room's
+     * subject module (`roleOf()`), for competition and match rooms only —
+     * an event room has no roles. A label is a display fact, never a
+     * permission. One account read per distinct author on the page.
+     *
+     * @param  array<int, string>  $authorIds
+     * @return array<string, string>
+     */
+    private function rolesIn(Room $room, array $authorIds): array
+    {
+        if ($room->subject_type === RoomSubjectKind::Event || $authorIds === []) {
+            return [];
+        }
+
+        $type = app(RoomResolver::class)->typeFor($room);
+
+        if ($type === null) {
+            return [];
+        }
+
+        $roles = [];
+
+        foreach ($authorIds as $authorId) {
+            $author = Auth::getProvider()->retrieveById($authorId);
+            $role = $author === null ? null : $type->roleOf($author, $room->subject_id);
+
+            if ($role !== null) {
+                $roles[$authorId] = $role;
+            }
+        }
+
+        return $roles;
     }
 
     /**

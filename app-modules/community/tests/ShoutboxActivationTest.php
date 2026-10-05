@@ -213,5 +213,5 @@ it('declares every Community metric in the catalogue exactly once', function ():
     $declared = array_map(fn (MetricDefinition $d): string => $d->name, app(MetricCatalog::class)->all());
 
     expect(array_values(array_filter($declared, fn (string $name): bool => str_starts_with($name, 'community_'))))
-        ->toBe(['community_messages_posted_total', 'community_shoutbox_broadcasts_total']);
+        ->toBe(['community_messages_posted_total', 'community_shoutbox_broadcasts_total', 'community_room_lines_total']);
 });

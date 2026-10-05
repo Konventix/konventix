@@ -28,9 +28,10 @@ use Konventix\Platform\Rooms\RoomSubjectType;
  * Spectators and other entrants never see it. The role label is the side's
  * slot position (`side_a` = 1, `side_b` = 2), else `staff`.
  *
- * Writing follows the match's own state only (spec A3.2's table): a pending
- * match of a cancelled competition stays writable until the match itself is
- * cancelled.
+ * Writing follows the match's state and its competition's (controller
+ * ruling, 0.21.0): a finished or cancelled match is read-only, and so is
+ * every match of a finished or cancelled competition, whatever state the
+ * match itself was left in.
  *
  * `exists()`/`describe()`/`sideNames()` answer for any brand (listeners,
  * the sweep, the GDPR export and the console resolve none) and `describe()`
@@ -110,6 +111,7 @@ final class MatchRoomSubject implements RoomSubjectType
 
         return $match !== null
             && ! in_array($match->state, [MatchState::Finished, MatchState::Cancelled], true)
+            && ! $this->competitionEnded($match)
             && $this->canRead($user, $subjectId);
     }
 
@@ -163,6 +165,14 @@ final class MatchRoomSubject implements RoomSubjectType
         }
 
         return $sides;
+    }
+
+    private function competitionEnded(CompetitionMatch $match): bool
+    {
+        return Competition::withoutBrandScope()
+            ->whereKey($match->competition_id)
+            ->whereIn('status', [CompetitionStatus::Finished->value, CompetitionStatus::Cancelled->value])
+            ->exists();
     }
 
     /**

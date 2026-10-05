@@ -17,6 +17,7 @@ use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Console\SweepExpiredRoomsCommand;
 use Konventix\Community\Data\ShoutboxCardData;
+use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
@@ -26,25 +27,42 @@ use Konventix\Community\Interactions\ProfileSubjectType;
 use Konventix\Community\Interactions\RoomMessageSubjectType;
 use Konventix\Community\Listeners\BroadcastToRoom;
 use Konventix\Community\Listeners\CloseRoomOnEventClosed;
+use Konventix\Community\Listeners\FollowCompetitionRoomState;
+use Konventix\Community\Listeners\FollowMatchRoomState;
 use Konventix\Community\Listeners\Metrics\RecordShoutboxMetrics;
 use Konventix\Community\Listeners\ProjectAdmissionBadge;
 use Konventix\Community\Listeners\ProjectCommunityMember;
 use Konventix\Community\Listeners\ProjectCommunityProfile;
 use Konventix\Community\Listeners\ProjectEventParticipation;
+use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Rooms\EventRoomSubject;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\MatchCancelled;
+use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Events\MatchHistoryRecorded;
+use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Templates\MessageTemplate;
+use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Messaging\Topics\Topic;
+use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
@@ -207,7 +225,12 @@ class CommunityServiceProvider extends ModuleServiceProvider
      * would otherwise never be swept. `BroadcastToRoom` is registered
      * **first** for both shoutbox events, so the room hears about a change
      * before any other listener reacts to it — see its docblock for why it,
-     * and not the framework's `ShouldRescue`, sends the broadcast.
+     * and not the framework's `ShouldRescue`, sends the broadcast; the same
+     * listener sends `RoomLineRecorded`, a line a listener (not a person)
+     * stored. `RecordMatchTimeline`, `FollowMatchRoomState` and
+     * `FollowCompetitionRoomState` mirror Competition's match and
+     * competition events into the rooms (spec A3.4), each gating itself on
+     * the event's brand.
      */
     protected function registerListeners(): void
     {
@@ -226,6 +249,13 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(ShoutboxMessagePosted::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessageRemoved::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessagePosted::class, RecordShoutboxMetrics::class);
+        Event::listen(RoomLineRecorded::class, BroadcastToRoom::class);
+        Event::listen(MatchHistoryRecorded::class, RecordMatchTimeline::class);
+        Event::listen(MatchScheduled::class, [FollowMatchRoomState::class, 'handleScheduled']);
+        Event::listen(MatchFinished::class, [FollowMatchRoomState::class, 'handleFinished']);
+        Event::listen(MatchCancelled::class, [FollowMatchRoomState::class, 'handleCancelled']);
+        Event::listen(CompetitionFinished::class, [FollowCompetitionRoomState::class, 'handleFinished']);
+        Event::listen(CompetitionCancelled::class, [FollowCompetitionRoomState::class, 'handleCancelled']);
     }
 
     /**
@@ -247,6 +277,82 @@ class CommunityServiceProvider extends ModuleServiceProvider
     protected function registerRoomSubjects(): void
     {
         $this->app->make(RoomSubjectRegistry::class)->register(new EventRoomSubject);
+    }
+
+    /**
+     * The owner's notice that a moderator acted on their profile (#110). In-app
+     * only and not suppressible: it is the answer to "where did my page go".
+     */
+    protected function registerMessageTopics(): void
+    {
+        $this->app->make(TopicRegistry::class)->register(new Topic(
+            key: 'community.profile-moderated',
+            label: 'Moderation of my profile',
+            defaultChannels: [Channel::InApp],
+            suppressible: false,
+        ));
+    }
+
+    protected function registerMessageTemplates(): void
+    {
+        $registry = $this->app->make(TemplateRegistry::class);
+
+        $registry->register(new MessageTemplate(
+            key: 'community.profile-blocked',
+            subjects: [
+                'de' => 'Dein Profil wurde ausgeblendet',
+                'en' => 'Your profile has been hidden',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>ein Moderator von {{ $brandName }} hat dein Profil nach einer Meldung ausgeblendet. Niemand kann die Seite im Moment öffnen.</p>
+                    <p>{{ $reasonLineDe }}</p>
+                    <p>Wenn du das für einen Irrtum hältst, wende dich bitte an die Veranstalter von <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>a moderator of {{ $brandName }} has hidden your profile after a report. Nobody can open the page for now.</p>
+                    <p>{{ $reasonLineEn }}</p>
+                    <p>If you think this is a mistake, please get in touch with the organisers of <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: self::noticeSample(),
+        ));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function noticeSample(): array
+    {
+        return [
+            'brandName' => 'SXLan',
+            'brandUrl' => 'https://sxlan.example',
+            'url' => 'https://sxlan.example/settings/profile',
+            'reasonLineDe' => 'Grund: Beleidigung im Motto',
+            'reasonLineEn' => 'Reason: insulting tagline',
+            'fieldsDe' => 'Motto, Status-Emoji',
+            'fieldsEn' => 'Tagline, Status emoji',
+        ];
+    }
+
+    /**
+     * The console's list of blocked profiles (#110), for whoever moderates
+     * interactions — the capability the moderation queue itself needs.
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(new NavigationItem(
+            module: 'community',
+            label: 'Blocked profiles',
+            url: '/admin/community/profiles',
+            icon: 'ban',
+            order: 23,
+            permission: PlatformPermission::ModerateInteractions->value,
+            area: NavigationItem::AREA_ADMIN,
+        ));
     }
 
     /**

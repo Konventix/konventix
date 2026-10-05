@@ -13,6 +13,7 @@ use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
+use Konventix\Community\Metrics\RoomLineMetrics;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
@@ -152,6 +153,9 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         );
 
         DB::afterCommit(static fn () => event($posted));
+
+        $kind = $room->subject_type;
+        DB::afterCommit(static fn () => RoomLineMetrics::count($kind, MessageSource::Web));
 
         return $message;
     }

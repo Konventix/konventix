@@ -866,9 +866,18 @@ declare namespace Konventix {
     }
     namespace Community {
         namespace Data {
+            export type HiddenProfileData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly username: string;
+                readonly displayName: string;
+                readonly hiddenAt: string;
+                readonly hiddenReason: string | null;
+            };
             export type ModerationLineData = {
                 readonly id: string;
-                readonly authorUserId: string;
+                readonly authorUserId: string | null;
                 readonly authorDisplayName: string | null;
                 readonly body: string;
                 readonly postedAt: string;
@@ -933,10 +942,16 @@ declare namespace Konventix {
             export type ShoutboxLineData = {
                 readonly id: string;
                 readonly roomId: string;
-                readonly authorUserId: string;
+                readonly authorUserId: string | null;
                 readonly authorDisplayName: string | null;
                 readonly body: string | null;
                 readonly postedAt: string;
+                readonly source:
+                    Konventix.Community.Enums.MessageSource | undefined;
+                readonly authorRole: undefined | string | null;
+                readonly authorLabel: undefined | string | null;
+                readonly systemKind: undefined | string | null;
+                readonly params: Record<string, unknown> | null;
             };
             export type ShoutboxModerationData = {
                 readonly eventId: string;
@@ -3062,6 +3077,7 @@ declare namespace Konventix {
                     readonly commentId: string | null;
                     readonly commentState: Konventix.Platform.Enums.CommentState | null;
                     readonly removable: boolean;
+                    readonly removeLabel: string | null;
                 };
                 export type ReactionStateData = {
                     readonly count: number;
