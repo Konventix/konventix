@@ -34,7 +34,7 @@ of them.
 - **Community profile** — a per-brand read model of a participant (display name,
   avatar, member since), projected from Identity events. Identity's user stays
   slim (ADR-0004); the community-facing profile lives here.
-- **Chat** — channels, membership, messages, and their moderation state.
+- **Chat** — rooms per subject (event, competition, match — ADR-0078), their lines (web, game, system), moderation, read markers and retention.
 - **Presence** — the online/idle signal used in community surfaces. Ephemeral by
   nature.
 - **Achievements** — the per-brand catalog of achievements and the awards handed
@@ -105,6 +105,7 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | Check-in events (proposed) | Admission | Attendance-based achievements |
 | Match and result events (proposed) | Competition | Competition-based achievements |
 | Registration confirmation events (proposed) | Registration | Establish community membership for a brand's participants |
+| EventConcluded, EventCancelled | Event | close every room of the event (retention clock) |
 
 ## Capabilities
 

@@ -173,7 +173,7 @@ it('closes the room of a cancelled event at the cancellation instant, and the sw
 
     $eventId = (string) Str::ulid();
     $filled = shoutboxRetentionFilledRoom(null);
-    $filled['room']->forceFill(['subject_id' => $eventId])->save();
+    $filled['room']->forceFill(['subject_id' => $eventId, 'event_id' => $eventId])->save();
 
     event(new EventCancelled(eventId: $eventId, brandId: $brand->getKey(), reasonCode: 'venue_lost', cancelledAt: '2026-10-17T15:00:00+00:00'));
 
@@ -213,7 +213,7 @@ it('closes the room of a cancelled event at the cancellation instant, and the sw
 
 it('runs the sweep daily, without overlapping, and names the 30 days the spec gives', function (): void {
     $events = collect(app(Schedule::class)->events())
-        ->filter(fn ($e): bool => str_contains($e->command ?? '', 'community:sweep-shoutbox'));
+        ->filter(fn ($e): bool => str_contains($e->command ?? '', 'community:sweep-rooms'));
 
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('0 0 * * *')

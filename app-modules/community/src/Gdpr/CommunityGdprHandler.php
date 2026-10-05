@@ -15,6 +15,7 @@ use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Platform\Interactions\SubjectPurger;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 
 /**
  * Community's contribution to GDPR export and deletion: the profile-wall
@@ -56,6 +57,16 @@ use Konventix\Platform\Interactions\SubjectPurger;
  *   the subject's.
  * - **Mutes held against the subject are exported and deleted.** The row
  *   is about nobody else, and the account it silences is being erased.
+ *
+ * **Lines from every room kind are covered** (0.21.0, spec A7.4): the
+ * export keeps the key `shoutbox_messages` so earlier exports and tests stay
+ * stable, and each line now carries its `source` and the `room_title` its
+ * subject module gives it. Export and erasure are keyed on
+ * `author_user_id` only. `author_label` — the in-game name on a line the
+ * game relayed — is deliberately not a key: it holds the in-game names of
+ * players with no linked account (no user id on the line), so it cannot be
+ * tied to a person here, and a line that does carry an `author_user_id` is
+ * covered by that key already.
  *
  * The connection state — online, away, active in a room — is never on
  * disk (ADR-0067 decision 3), so there is nothing here for it: it is a
@@ -125,6 +136,8 @@ final class CommunityGdprHandler implements GdprHandler
      */
     private function exportShoutbox(string $subjectId): array
     {
+        $titles = $this->roomTitles(Message::withoutBrandScope()->where('author_user_id', $subjectId)->distinct()->pluck('room_id')->all());
+
         return [
             'shoutbox_messages' => Message::withoutBrandScope()
                 ->where('author_user_id', $subjectId)
@@ -134,6 +147,8 @@ final class CommunityGdprHandler implements GdprHandler
                     'id' => $message->id,
                     'brand_id' => $message->brand_id,
                     'room_id' => $message->room_id,
+                    'room_title' => $titles[$message->room_id] ?? null,
+                    'source' => $message->source->value,
                     'body' => $message->body,
                     'posted_at' => $message->created_at?->toIso8601String(),
                     'removed_at' => $message->deleted_at?->toIso8601String(),
@@ -164,6 +179,30 @@ final class CommunityGdprHandler implements GdprHandler
                 ])
                 ->all(),
         ];
+    }
+
+    /**
+     * Spec A7.4: "GDPR export includes lines from all rooms with the room's
+     * title" — the subject module's own words for it, `null` when nobody
+     * answers for the kind any more or the subject cannot be described.
+     *
+     * @param  array<int, mixed>  $roomIds
+     * @return array<string, string>
+     */
+    private function roomTitles(array $roomIds): array
+    {
+        $titles = [];
+
+        foreach (Room::withoutBrandScope()->whereIn('id', $roomIds)->get() as $room) {
+            $type = app(RoomSubjectRegistry::class)->find($room->subject_type);
+            $title = $type === null ? null : rescue(fn (): string => $type->describe($room->subject_id)->title, null, report: false);
+
+            if (is_string($title)) {
+                $titles[$room->id] = $title;
+            }
+        }
+
+        return $titles;
     }
 
     public function delete(SubjectRef $subject, DeletionMode $mode): void

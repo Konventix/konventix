@@ -16,10 +16,11 @@ starting point for that phase.
 
 - [ ] Slice 26 (galleries) is the next Community work in `docs/ROADMAP.md`;
       groups and clans come after it. Nothing else scheduled.
-- [ ] A shoutbox room is closed only by `EventConcluded` while `community` is
-      on for the brand (ADR-0003's listener gate), so a brand that switches
-      the module off between opening its wall and concluding the event keeps
-      that room open and outside the 30-day sweep. `docs/operations.md`
+- [ ] Every room of an event (shoutbox, competition, match) is closed only by
+      `EventConcluded` or `EventCancelled` while `community` is on for the
+      brand (ADR-0003's listener gate), so a brand that switches the module
+      off between opening its rooms and concluding the event keeps those
+      rooms open and outside the retention sweep. `docs/operations.md`
       ("Shoutbox") has the manual repair (a tinker line, since
       `event:replay-details --with-state` replays only the current lifecycle
       event and so cannot reach an archived event's conclusion); decide whether the close belongs
@@ -51,7 +52,7 @@ starting point for that phase.
 - [x] Shoutbox retention, gating, GDPR and observability (0.9.0 sub-project D
       Task 6, design §7 and §12 items 7-10, ADR-0059, ADR-0067).
       `CloseRoomOnEventClosed` sets `closed_at` from the conclusion or
-      cancellation instant (gated, idempotent); `community:sweep-shoutbox` runs daily without
+      cancellation instant (gated, idempotent); `community:sweep-shoutbox` (0.21: `community:sweep-rooms`, per-kind retention, closes every room of the event) runs daily without
       overlapping and deletes a room's messages, reports and mutes 30 days
       later, keeping the room tombstone. `CommunityGdprHandler` exports the
       subject's lines, reports, mutes and admission badges; erasure deletes

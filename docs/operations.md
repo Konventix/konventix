@@ -1114,13 +1114,12 @@ readable for participants: the same events end their hub access
 finds its room through the member's *running* event, so once that listener
 has run, the page and its feed answer 404 to every participant and the hub
 card is gone. Only the desk still reads a closed wall.
-`community:sweep-shoutbox` runs **daily** (`withoutOverlapping()`) and, for every room closed at least
-30 days ago, deletes its messages, the reports on them and its mutes. The
+`community:sweep-rooms` (alias `community:sweep-shoutbox` until 0.22) runs **daily** (`withoutOverlapping()`) and deletes the lines, the reports on them, the mutes and (from 0.21) the read markers of every room past its retention after it closed: event shoutbox and competition rooms 30 days, match rooms 90 days (`describe()->retentionDays` of the room's subject; a kind nobody registers keeps 90). Every room of an event — shoutbox, competition, match — closes when the event concludes or is cancelled. The
 room row stays as a tombstone, so the desk URL still opens onto an empty,
 closed room rather than a 404. No participant URL names a room, so for
 participants nothing changes at the sweep: the wall was already gone. The
 sweep runs across every brand and is not gated on `community`: switching
-the module off does not stop a closed wall's clock. It is safe to run by hand at any time (`php artisan community:sweep-shoutbox`
+the module off does not stop a closed wall's clock. It is safe to run by hand at any time (`php artisan community:sweep-rooms`
 in the scheduler or web pod); a room already swept has nothing left to
 delete. If the scheduler role was down for days, the next run catches up —
 there is no window it can miss.
@@ -1134,13 +1133,13 @@ lifecycle event, which for an archived event is `EventArchived`. Set the
 room's clock by hand from the event's own instant instead:
 
 ```
-kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("subject_type", "event")->where("subject_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
+kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("event_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
 ```
 
-It prints the number of rooms it closed (0 or 1), touches a room only while
+It prints the number of rooms it closed (one per room of the event: shoutbox, competition and match rooms), touches a room only while
 its `closed_at` is empty, and leaves it empty for an event that has neither
-concluded nor been cancelled. The next daily sweep deletes the room's
-contents once 30 days have passed since that instant — at once, if they
+concluded nor been cancelled. The next daily sweep deletes each room's
+contents once its kind's days (30 or 90) have passed since that instant — at once, if they
 already have.
 
 **A dropped push channel polls instead of freezing (#340).** The wall
