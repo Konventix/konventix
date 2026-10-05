@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Matches;
 
 use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
 
@@ -34,4 +35,11 @@ interface MatchHandler
      * @param  list<string>  $sideEntrantIds
      */
     public function parseWebhook(array $payload, array $sideEntrantIds): ?HandlerReport;
+
+    /**
+     * Says one line in the match's server chat (spec A4.2). The handler
+     * sanitises again (`ChatLineSanitizer`); it never throws — a refusal or
+     * an outage is `Failed`, nothing to say it through is `Unsupported`.
+     */
+    public function say(MatchSession $session, string $line): SayOutcome;
 }

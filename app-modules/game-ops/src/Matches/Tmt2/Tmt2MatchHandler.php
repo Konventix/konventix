@@ -10,6 +10,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use Konventix\GameOps\Chat\ChatLineSanitizer;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
@@ -18,11 +19,14 @@ use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandler;
 use Konventix\GameOps\Matches\MatchSide;
 use Konventix\GameOps\Matches\MatchSpec;
+use Konventix\GameOps\Matches\SayOutcome;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
+use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Throwable;
 
@@ -192,6 +196,39 @@ final class Tmt2MatchHandler implements MatchHandler
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void
     {
         $this->send($connection, 'DELETE', '/api/matches/'.rawurlencode($handlerMatchId), notFoundIsAnAnswer: true);
+    }
+
+    /**
+     * `POST /api/matches/{id}/server/rcon` with exactly one command,
+     * `say <line>` (TMT2 OpenAPI 2.0.0, operation `Rcon`), on the brand's
+     * TMT2 connection — same client, timeouts and no redirects as every
+     * other call. The line is sanitised here too, whatever the caller did:
+     * this is the last place before rcon. Neither the line nor TMT2's answer
+     * reaches a log or an exception: `send()` names method, path and status
+     * only, and its exceptions end here as `Failed`, unlogged and unreported
+     * (the relay job counts them).
+     */
+    public function say(MatchSession $session, string $line): SayOutcome
+    {
+        $safe = ChatLineSanitizer::forRcon($line);
+
+        if ($safe === null || $session->handler_match_id === null) {
+            return SayOutcome::Unsupported;
+        }
+
+        $connection = BrandConnections::tmt2($session->brand_id);
+
+        if ($connection === null) {
+            return SayOutcome::Unsupported;
+        }
+
+        try {
+            $this->send($connection, 'POST', '/api/matches/'.rawurlencode($session->handler_match_id).'/server/rcon', ['say '.$safe]);
+        } catch (HandlerUnavailable|HandlerRejected) {
+            return SayOutcome::Failed;
+        }
+
+        return SayOutcome::Sent;
     }
 
     /**
@@ -387,7 +424,10 @@ final class Tmt2MatchHandler implements MatchHandler
     }
 
     /**
-     * @param  array<string, mixed>|null  $body
+     * `$body` is a JSON object for most calls and a JSON array for rcon
+     * (`["say …"]`), hence the wide key type.
+     *
+     * @param  array<array-key, mixed>|null  $body
      * @param  array<string, string>  $query
      */
     private function send(

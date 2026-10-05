@@ -9,8 +9,10 @@ use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\MatchHandler;
 use Konventix\GameOps\Matches\MatchSpec;
+use Konventix\GameOps\Matches\SayOutcome;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
 use Throwable;
@@ -21,7 +23,8 @@ use Throwable;
  * abort and probe; can be scripted with the next call's exception, a state
  * per match, and a closure that runs in the middle of `configure()` to stage
  * a desk action while the job is in flight. `parseWebhook()` takes the
- * already-normalised `HandlerReport::toArray()` shape.
+ * already-normalised `HandlerReport::toArray()` shape. It also records every
+ * line it was asked to `say()` (scripted outcomes in `$sayOutcomes`).
  */
 final class FakeMatchHandler implements MatchHandler
 {
@@ -33,6 +36,12 @@ final class FakeMatchHandler implements MatchHandler
 
     /** @var list<string> */
     public array $stateCalls = [];
+
+    /** @var list<array{sessionId: string, line: string}> */
+    public array $said = [];
+
+    /** @var list<SayOutcome> scripted answers, one per `say()`; `Sent` once empty */
+    public array $sayOutcomes = [];
 
     /** @var array<string, HandlerState> */
     private array $states = [];
@@ -116,6 +125,13 @@ final class FakeMatchHandler implements MatchHandler
     public function parseWebhook(array $payload, array $sideEntrantIds): ?HandlerReport
     {
         return isset($payload['kind'], $payload['occurredAt']) ? HandlerReport::ofArray($payload) : null;
+    }
+
+    public function say(MatchSession $session, string $line): SayOutcome
+    {
+        $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line];
+
+        return array_shift($this->sayOutcomes) ?? SayOutcome::Sent;
     }
 
     private function throwIfScripted(): void

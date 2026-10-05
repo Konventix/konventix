@@ -504,3 +504,37 @@ function gameOpsBookStaticServer(StaticServer $server, MatchSession $session, De
         'port' => $server->port,
     ]);
 }
+
+/**
+ * Validates every recorded TMT2 rcon call against the vendored TMT2
+ * OpenAPI 2.0.0 (`tests/Fixtures/tmt2/tmt2-backend.json`, copied from
+ * LanCore's `docs/tmt2-backend.json`), request and response. Its only server
+ * is `/`, which the validator matches on any host. Returns how many
+ * exchanges were checked.
+ */
+function gameOpsTmt2AssertContract(): int
+{
+    $builder = (new ValidatorBuilder)->fromJsonFile(__DIR__.'/Fixtures/tmt2/tmt2-backend.json');
+    $requests = $builder->getRequestValidator();
+    $responses = $builder->getResponseValidator();
+    $checked = 0;
+
+    /** @var array{0: HttpRequest, 1: HttpResponse|null} $exchange */
+    foreach (Http::recorded() as $exchange) {
+        [$request, $response] = $exchange;
+
+        if (! str_contains($request->url(), '/server/rcon')) {
+            continue;
+        }
+
+        $operation = $requests->validate($request->toPsrRequest());
+
+        if ($response !== null) {
+            $responses->validate($operation, $response->toPsrResponse());
+        }
+
+        $checked++;
+    }
+
+    return $checked;
+}

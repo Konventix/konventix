@@ -16,6 +16,13 @@ return [
     'queue' => 'game-ops',
     'unhealthy_after_minutes' => (int) env('GAME_OPS_UNHEALTHY_AFTER_MINUTES', 10),
     'reclaim_after_minutes' => (int) env('GAME_OPS_RECLAIM_AFTER_MINUTES', 30),
+    // The match-room ↔ CS2 chat bridge (0.21.0 spec A4.2): relay budget per
+    // session and the longest line said in the server.
+    'chat' => [
+        'relay_per_2s' => (int) env('GAME_OPS_CHAT_RELAY_PER_2S', 1),
+        'relay_per_minute' => (int) env('GAME_OPS_CHAT_RELAY_PER_MINUTE', 20),
+        'max_line' => 120,
+    ],
     // A job lost with Valkey or a worker (#422) is pushed again by the
     // reconcile after this long: above the 30/120 s allocation retries and
     // the 5/20/60 s configure backoff, so a healthy retry is never doubled.
