@@ -179,6 +179,10 @@ final class ProjectSessionState
      */
     public static function noteFor(string $reason): ?string
     {
+        if (! MatchServer::isFailureState($reason)) {
+            return null;
+        }
+
         $note = match ($reason) {
             'provisioning_failed' => __('No game server could be allocated.'),
             'configure_failed' => __('The match could not be set up on the game server.'),

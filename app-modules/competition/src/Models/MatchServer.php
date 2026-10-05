@@ -44,6 +44,25 @@ class MatchServer extends Model
     use BelongsToBrand;
     use HasUlids;
 
+    /**
+     * GameOps' failure reasons, as `session_state` carries them.
+     *
+     * @var list<string>
+     */
+    public const array FAILURE_REASONS = [
+        'provisioning_failed', 'configure_failed', 'missing_game_accounts',
+        'lease_expired', 'server_lost', 'handler_lost',
+    ];
+
+    /**
+     * The states that keep a match from being played however free its people
+     * are (board design §8.4 point 3, #423): the failure reasons and
+     * `unhealthy`. `live` and "no session" are not among them.
+     *
+     * @var list<string>
+     */
+    public const array FAILURE_STATES = [...self::FAILURE_REASONS, 'unhealthy'];
+
     protected $table = 'competition_match_servers';
 
     protected $fillable = [
@@ -61,6 +80,14 @@ class MatchServer extends Model
 
     /** @var list<string> */
     protected $hidden = ['server_password'];
+
+    /**
+     * Whether a `session_state` is one of {@see self::FAILURE_STATES}.
+     */
+    public static function isFailureState(?string $sessionState): bool
+    {
+        return $sessionState !== null && in_array($sessionState, self::FAILURE_STATES, true);
+    }
 
     /**
      * Whether there is somewhere to connect to right now.

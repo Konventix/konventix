@@ -19,6 +19,7 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\StagePlan;
@@ -70,6 +71,10 @@ final class StageInputsLoader
             ->groupBy('competition_match_id')
             ->map(self::asSupportCollection(...))
             ->all());
+        $sessionStates = MatchServer::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
+            ->whereIn('match_id', $matches->flatten()->pluck('id')->all())
+            ->pluck('session_state', 'match_id');
         $registered = Entrant::withoutBrandScope()
             ->selectRaw('competition_id, count(*) as aggregate')
             ->whereIn('brand_id', $brandIds)
@@ -98,6 +103,7 @@ final class StageInputsLoader
                     $plans->get($stage->id),
                     $matches->get($stage->id) ?? collect(),
                     $slots,
+                    $sessionStates,
                     (int) ($registered[$competitionId] ?? 0),
                 );
 
@@ -112,6 +118,7 @@ final class StageInputsLoader
     /**
      * @param  Collection<int, CompetitionMatch>  $matches
      * @param  Collection<string, Collection<int, MatchSlot>>  $slots
+     * @param  Collection<string, string|null>  $sessionStates  match ULID => GameOps session state
      */
     private function inputsFor(
         Competition $competition,
@@ -121,6 +128,7 @@ final class StageInputsLoader
         ?StagePlan $plan,
         Collection $matches,
         Collection $slots,
+        Collection $sessionStates,
         int $registered,
     ): StageInputs {
         $format = $stage->stageFormat() ?? StageFormat::SingleElimination;
@@ -160,6 +168,7 @@ final class StageInputsLoader
                 finishedAt: self::immutable($match->finished_at),
                 scoreSum: (int) $matchSlots->sum('score'),
                 entrantIds: $entrantIds,
+                sessionState: $sessionStates->get($match->id),
             );
         }
 

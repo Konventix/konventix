@@ -11,6 +11,7 @@ use Konventix\Competition\Enums\MatchState;
  * One persisted match as the calculators see it (board design §5.2, §5.3).
  * `roundKey` is `RoundShape::keyFor()`; `scoreSum` is the sum of its slot
  * scores; `entrantIds` the known sides, for blocking and the lens.
+ * `sessionState` is `competition_match_servers.session_state`, for the blocked count (#423).
  */
 final readonly class MatchFact
 {
@@ -27,6 +28,7 @@ final readonly class MatchFact
         public ?CarbonImmutable $finishedAt,
         public int $scoreSum,
         public array $entrantIds = [],
+        public ?string $sessionState = null,
     ) {}
 
     public function isSettled(): bool
