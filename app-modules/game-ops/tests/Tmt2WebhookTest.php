@@ -113,7 +113,8 @@ it('counts chat as a sign of life: a progress report, nothing else from the body
 
         return $report->kind === HandlerReportKind::Progress
             && $report->scores === []
-            && ! str_contains(json_encode($job->report), 'glhf');
+            && ! str_contains(json_encode($job->report), 'glhf')
+            && abs($report->occurredAt->diffInSeconds(now(), false)) < 2;
     });
 });
 
@@ -195,3 +196,46 @@ it('takes a webhook on any host, with no brand and no session cookie', function 
 
     Queue::assertPushed(HandleHandlerWebhook::class, 1);
 });
+
+it('refuses a bad token before it says anything about the session or the body', function (
+    MatchSessionState $state,
+    ?string $token,
+    bool $wrongPassthrough,
+): void {
+    [$session, $replace] = tmt2WebhookSession($state);
+    $replace['__SESSION__'] = $wrongPassthrough ? '01JSOMEOTHERSESSION0000000' : $replace['__SESSION__'];
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', $replace), $token)->assertUnauthorized();
+
+    Queue::assertNothingPushed();
+})->with([
+    'ended session, wrong token' => [MatchSessionState::Ended, 'guessed-token', false],
+    'ended session, no header' => [MatchSessionState::Ended, null, false],
+    'live session, wrong token and wrong passthrough' => [MatchSessionState::Live, 'guessed-token', true],
+    'live session, empty header' => [MatchSessionState::Live, '', false],
+]);
+
+it('answers 410 for a finished session before it looks at the passthrough', function (): void {
+    [$session, $replace] = tmt2WebhookSession(MatchSessionState::Ended);
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', [...$replace, '__SESSION__' => '01JSOMEOTHERSESSION0000000']))
+        ->assertStatus(410);
+
+    Queue::assertNothingPushed();
+});
+
+it('refuses a body that is not a JSON object with 422', function (string $raw): void {
+    [$session] = tmt2WebhookSession();
+
+    $this->call(
+        'POST',
+        route('api.game-ops.webhooks.tmt2', ['session' => $session->getKey()], absolute: false),
+        server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_KONVENTIX_SESSION_TOKEN' => TMT2_WEBHOOK_TOKEN],
+        content: $raw,
+    )->assertStatus(422);
+
+    Queue::assertNothingPushed();
+})->with([
+    'invalid JSON' => ['{"type": "MATCH_END", '],
+    'a scalar' => ['"x"'],
+]);
