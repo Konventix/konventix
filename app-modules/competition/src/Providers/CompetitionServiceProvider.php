@@ -60,6 +60,7 @@ use Konventix\Competition\Listeners\ProjectAdmissionPresence;
 use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
+use Konventix\Competition\Listeners\ProjectGameCatalogue;
 use Konventix\Competition\Listeners\ProjectLinkedIdentity;
 use Konventix\Competition\Listeners\ProjectParticipantProfile;
 use Konventix\Competition\Metrics\CompetitionGauges;
@@ -84,6 +85,8 @@ use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
+use Konventix\GameOps\Events\GameCatalogued;
+use Konventix\GameOps\Events\GameRetired;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
@@ -416,6 +419,12 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityUnlinked::class, [ProjectLinkedIdentity::class, 'handleUnlinked']);
         Event::listen(SocialIdentityAnnounced::class, [ProjectLinkedIdentity::class, 'handleAnnounced']);
         Event::listen(AccountsMerged::class, [ProjectLinkedIdentity::class, 'handleAccountsMerged']);
+
+        // GameOps' catalogue, for the discipline editor's game and mode
+        // picker (ADR-0062, GameOps design §9.1). Ungated like the
+        // projections above; `game-ops:announce-catalogue` backfills it.
+        Event::listen(GameCatalogued::class, [ProjectGameCatalogue::class, 'handleCatalogued']);
+        Event::listen(GameRetired::class, [ProjectGameCatalogue::class, 'handleRetired']);
 
         // The event's slug and name for the public tournament pages (design
         // §10): `/events/{slug}/tournaments` resolves against this module's

@@ -13,12 +13,15 @@ use Konventix\Competition\Actions\CreateDiscipline;
 use Konventix\Competition\Actions\UpdateDiscipline;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Data\DisciplineRowData;
+use Konventix\Competition\Data\GameCatalogueOptionData;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\GameCatalogueEntry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -99,14 +102,14 @@ class DisciplineAdminController
         ]);
     }
 
-    public function store(Request $request, CreateDiscipline $createDiscipline): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageDisciplines->value);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
-        $discipline = $createDiscipline->handle($brandId, DisciplineData::validateAndCreate($request->all()));
+        $discipline = $dispatcher->dispatch(CreateDiscipline::class, $brandId, DisciplineData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Discipline created.')]);
 
@@ -128,6 +131,10 @@ class DisciplineAdminController
                 ...DisciplineData::fromModel($model)->toArray(),
             ],
             'options' => $this->kindOptions(),
+            // The game picker (ADR-0062): this brand's live games from
+            // GameOps' catalogue, plus the discipline's own game if it was
+            // retired since, so the form never silently drops it.
+            'catalogue' => $this->catalogueFor($model),
             // Why the team-size field may be frozen: `UpdateDiscipline` is
             // the authority and refuses the change server-side either way.
             'competitions' => Competition::withoutBrandScope()
@@ -137,17 +144,35 @@ class DisciplineAdminController
         ]);
     }
 
-    public function update(Request $request, string $discipline, UpdateDiscipline $updateDiscipline): RedirectResponse
+    public function update(Request $request, string $discipline, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageDisciplines->value);
 
         $model = $this->find($discipline);
 
-        $updateDiscipline->handle($model, DisciplineData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateDiscipline::class, $model, DisciplineData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Discipline saved.')]);
 
         return to_route('admin.disciplines.edit', $model->getKey());
+    }
+
+    /**
+     * @return list<GameCatalogueOptionData>
+     */
+    private function catalogueFor(Discipline $discipline): array
+    {
+        $options = GameCatalogueEntry::withoutBrandScope()
+            ->forBrand($discipline->brand_id)
+            ->where(fn ($query) => $query
+                ->whereNull('retired_at')
+                ->when($discipline->game_id !== null, fn ($inner) => $inner->orWhere('game_id', $discipline->game_id)))
+            ->orderBy('name')
+            ->get()
+            ->map(static fn (GameCatalogueEntry $entry): GameCatalogueOptionData => GameCatalogueOptionData::ofEntry($entry))
+            ->all();
+
+        return array_values($options);
     }
 
     private function find(string $discipline): Discipline

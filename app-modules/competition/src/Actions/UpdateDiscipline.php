@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
 use Konventix\Competition\Data\DisciplineData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Edits a discipline (design §9, ADR-0024/ADR-0062).
@@ -23,19 +27,30 @@ use Konventix\Competition\Models\Discipline;
  * switching it changes nothing that exists. No entrant or roster is
  * touched, and the rule applies at the next entry or join.
  */
-final class UpdateDiscipline
+final class UpdateDiscipline implements AuthorizingAction
 {
+    use GuardsDisciplineGame;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageDisciplines;
+    }
+
     public function handle(Discipline $discipline, DisciplineData $data): Discipline
     {
         return DB::transaction(function () use ($discipline, $data): Discipline {
             $this->guardSlug($discipline->brand_id, $data->slug, (string) $discipline->getKey());
             $this->guardTeamSize($discipline, $data);
+            $mapPool = $this->normalisedMapPool($data);
+            $this->guardGame($discipline->brand_id, $data, $mapPool);
 
             $discipline->forceFill([
                 'kind' => $data->kind,
                 'name' => $data->name,
                 'slug' => $data->slug,
                 'game_id' => $data->gameId,
+                'game_mode' => $data->gameMode,
+                'map_pool' => $mapPool,
                 'team_size' => $data->teamSize,
                 'avg_match_minutes' => $data->avgMatchMinutes,
                 'allow_draws' => $data->allowDraws,

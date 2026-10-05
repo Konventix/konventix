@@ -1343,6 +1343,8 @@ declare namespace Konventix {
                 readonly allowDraws: boolean;
                 readonly gameId: string | null;
                 readonly requiresLinkedProvider: Konventix.Competition.Enums.LinkedProvider | null;
+                readonly gameMode: string | null;
+                readonly mapPool: string[] | null;
             };
             export type DisciplineRowData = {
                 readonly id: string;
@@ -1372,6 +1374,18 @@ declare namespace Konventix {
                 readonly event: Konventix.Competition.Data.EventRefData;
                 readonly competitions: Konventix.Competition.Data.TournamentCardData[];
                 readonly pollSeconds: number | null;
+            };
+            export type GameCatalogueModeData = {
+                readonly key: string;
+                readonly name: string;
+                readonly teamSize: number;
+            };
+            export type GameCatalogueOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly engine: string;
+                readonly retired: boolean;
+                readonly modes: Konventix.Competition.Data.GameCatalogueModeData[];
             };
             export type InterestedPersonData = {
                 readonly displayName: string;

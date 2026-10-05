@@ -320,10 +320,11 @@ Found on the way and not built. Each one is still true as of #302.
 - [ ] Free-for-all heats as matches with N slots — a generator and a
       placement-points calculator. The leaderboard with heats covers Fall
       Guys and PUBG by hand until then.
-- [ ] GameOps catalogue picker read model (ADR-0062): `competition_game_
+- [x] GameOps catalogue picker read model (ADR-0062): `competition_game_
       catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, Task 7,
       #33). Not needed to run a tournament; needed to link a video-game
-      discipline to its game.
+      discipline to its game. Done in GameOps 0.20.0 slice 1 (Task 7):
+      `competition_game_catalogue`, the editor's game/mode/map-pool picker.
 - [ ] Consume GameOps' `MatchSessionLive`, `MatchResultReported` and
       `MatchSessionFailed` (0.20.0 slice 4, #115 — GameOps' event is
       `MatchSessionResultReported`); per D-CMP-11 a handler-reported score

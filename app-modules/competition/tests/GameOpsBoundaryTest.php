@@ -6,12 +6,10 @@ declare(strict_types=1);
  * Competition's TODO asks for this outright: "Add an arch test proving
  * Competition imports no GameOps class."
  *
- * It matters more than a usual boundary test, because GameOps does not exist
- * yet. The dependency between the two modules runs **one way** — Competition
- * emits `MatchScheduled` and `MatchFinished`, GameOps listens — and the only
- * thing keeping it that way while GameOps is unbuilt is this test. Without
- * it, the first person to build GameOps could quietly wire the reverse
- * direction and nothing would object.
+ * It matters more than a usual boundary test: GameOps is the one module
+ * Competition talks to in both directions, and only events may carry that.
+ * Competition emits `MatchScheduled` and `MatchFinished`, GameOps listens;
+ * GameOps emits its catalogue and session events, Competition listens.
  *
  * @return list<array{path: string, contents: string}>
  */
@@ -36,18 +34,21 @@ function competitionSourceFiles(): array
     return $files;
 }
 
-it('never imports a Konventix\GameOps class', function (): void {
+it('imports GameOps only through its Events namespace', function (): void {
+    // GameOps exists since 0.20.0, and Competition now hears its catalogue
+    // and session events (GameOps design §9). Events are the public
+    // contract (ADR-0004); anything else — a model, an Action, an enum —
+    // would couple Competition to GameOps' internals.
     $violations = [];
 
     foreach (competitionSourceFiles() as $file) {
-        if (preg_match('/^use\s+Konventix\\\\GameOps\\\\/m', $file['contents']) === 1) {
+        if (preg_match('/^use\s+Konventix\\\\GameOps\\\\(?!Events\\\\)/m', $file['contents']) === 1) {
             $violations[] = $file['path'];
         }
     }
 
     expect($violations)->toBe([], implode("\n", [
-        'Competition must never import a GameOps class. GameOps consumes',
-        'MatchScheduled/MatchFinished; the dependency runs one way (ADR-0012).',
+        'Competition may import GameOps only from Konventix\GameOps\Events\ (ADR-0004, ADR-0012).',
         '',
         ...$violations,
     ]));
