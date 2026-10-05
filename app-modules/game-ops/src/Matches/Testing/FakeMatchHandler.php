@@ -58,8 +58,6 @@ final class FakeMatchHandler implements MatchHandler
 
     public function configure(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, ServerCredentials $credentials, WebhookTarget $webhook): string
     {
-        $this->throwIfScripted();
-
         $this->configured[] = [
             'connectionId' => (string) $connection->getKey(),
             'spec' => $spec,
@@ -67,6 +65,10 @@ final class FakeMatchHandler implements MatchHandler
             'rconPassword' => $credentials->rconPassword(),
             'webhook' => $webhook,
         ];
+
+        // After recording, like every other fake method, so a retry test can
+        // count the attempts a failing configure took.
+        $this->throwIfScripted();
 
         // Numbered before the callback: a configure the callback triggers
         // (a manual server attached in flight) gets the next number.

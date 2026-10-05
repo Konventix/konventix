@@ -13,6 +13,10 @@ use SensitiveParameter;
  * `[redacted]`, and serializing throws, so the credentials can never ride in
  * a queued job's payload, a cache entry or a session by accident.
  * `#[SensitiveParameter]` keeps them out of stack traces.
+ *
+ * `print_r`, `var_dump`, `json_encode` and `serialize` are safe. `var_export`,
+ * an `(array)` cast and Symfony's VarDumper read the private properties
+ * directly and bypass `__debugInfo()`: never use them on this object.
  */
 final class ServerCredentials
 {

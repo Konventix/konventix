@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
 /**
  * One handler event, normalised (spec §5.2). Scores are maps won per entrant
  * ULID. `toArray()`/`ofArray()` are the only shape a queued job carries, so
- * no raw webhook body ever reaches the queue.
+ * no raw webhook body ever reaches the queue. `occurredAt` keeps its
+ * microseconds: a job's unique id is built from it.
  */
 final readonly class HandlerReport
 {
@@ -35,7 +36,7 @@ final readonly class HandlerReport
             'scores' => $this->scores,
             'winnerEntrantId' => $this->winnerEntrantId,
             'maps' => $this->maps,
-            'occurredAt' => $this->occurredAt->toIso8601String(),
+            'occurredAt' => $this->occurredAt->format('Y-m-d\TH:i:s.uP'),
         ];
     }
 

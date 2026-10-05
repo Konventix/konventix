@@ -8,6 +8,7 @@ use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
+use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
@@ -54,33 +55,48 @@ it('never shows or serializes server credentials, and maps an empty server passw
     expect($credentials->rconPassword())->toBe('rcon-very-secret')
         ->and($credentials->serverPassword())->toBeNull()
         ->and(print_r($credentials, true))->not->toContain('rcon-very-secret')
-        ->and(var_export((array) $credentials->__debugInfo(), true))->not->toContain('rcon-very-secret')
+        ->and(print_r($credentials, true))->not->toContain('rcon-very-secret')
+        ->and(json_encode($credentials))->toBe('{}')
         ->and(fn () => serialize($credentials))->toThrow(LogicException::class);
 
     expect((new ServerCredentials('r', 'join-me'))->serverPassword())->toBe('join-me');
 });
 
-it('round-trips a handler report through an array, the only shape a job may carry', function (): void {
+it('round-trips a handler report through an array, the only shape a job may carry', function (HandlerReportKind $kind): void {
     $report = new HandlerReport(
-        kind: HandlerReportKind::MatchEnd,
+        kind: $kind,
         scores: ['01ENTRANTA' => 2, '01ENTRANTB' => 1],
         winnerEntrantId: '01ENTRANTA',
         maps: [['name' => 'de_mirage', 'scores' => ['01ENTRANTA' => 13, '01ENTRANTB' => 7]]],
-        occurredAt: CarbonImmutable::parse('2026-10-05T18:00:00Z'),
+        occurredAt: CarbonImmutable::parse('2026-10-05T18:00:00.123456Z'),
     );
 
     $back = HandlerReport::ofArray($report->toArray());
 
-    expect($back->kind)->toBe(HandlerReportKind::MatchEnd)
+    expect($back->kind)->toBe($kind)
         ->and($back->scores)->toBe(['01ENTRANTA' => 2, '01ENTRANTB' => 1])
         ->and($back->winnerEntrantId)->toBe('01ENTRANTA')
         ->and($back->maps)->toBe($report->maps)
-        ->and($back->occurredAt->equalTo($report->occurredAt))->toBeTrue();
-});
+        ->and($back->occurredAt->equalTo($report->occurredAt))->toBeTrue()
+        ->and($back->occurredAt->format('u'))->toBe('123456')
+        ->and($back->toArray())->toBe($report->toArray());
+})->with(HandlerReportKind::cases());
+
+it('round-trips a report with no winner, no scores and no maps', function (HandlerReportKind $kind): void {
+    $report = new HandlerReport($kind, [], null, [], CarbonImmutable::parse('2026-10-05T18:00:00Z'));
+
+    $back = HandlerReport::ofArray($report->toArray());
+
+    expect($back->kind)->toBe($kind)
+        ->and($back->scores)->toBe([])
+        ->and($back->winnerEntrantId)->toBeNull()
+        ->and($back->maps)->toBe([])
+        ->and($back->toArray())->toBe($report->toArray());
+})->with(HandlerReportKind::cases());
 
 it('derives keys and lease ids the way Spawnpoint does, in one place', function (): void {
     expect(LeaseKeys::idempotencyKeyFor('01K6TESTSESSION0000000000A', 2))->toBe('konventix-01K6TESTSESSION0000000000A-2')
-        ->and(LeaseKeys::leaseIdFor('konventix-match-4711'))->toBe('lease-'.substr(hash('sha256', 'konventix-match-4711'), 0, 16))
+        ->and(LeaseKeys::leaseIdFor('konventix-match-4711'))->toBe('lease-d74377905d39a64b')
         ->and(FakeServerProvider::leaseIdFor('konventix-match-4711'))->toBe(LeaseKeys::leaseIdFor('konventix-match-4711'));
 });
 
@@ -150,4 +166,19 @@ it('derives the idempotency key of a session attempt and resolves its handler th
 
     $unknown = new MatchHandlerResolver(app());
     expect(fn () => $unknown->forSession($session))->toThrow(HandlerRejected::class);
+});
+
+it('records a configure attempt even when the scripted failure throws', function (): void {
+    $handler = new FakeMatchHandler;
+    $handler->failNext(new HandlerUnavailable('down'));
+    $connection = GameOpsConnection::factory()->create(['kind' => ConnectionKind::Tmt2]);
+    $spec = new MatchSpec('S', [], 1, ['de_mirage']);
+    $server = new ServerEndpoint('10.0.0.1', 27015, null);
+    $webhook = new WebhookTarget('http://x', []);
+
+    expect(fn () => $handler->configure($connection, $spec, $server, new ServerCredentials('r', ''), $webhook))
+        ->toThrow(HandlerUnavailable::class)
+        ->and($handler->configured)->toHaveCount(1);
+
+    expect($handler->configure($connection, $spec, $server, new ServerCredentials('r', ''), $webhook))->toBe('tmt-2');
 });
