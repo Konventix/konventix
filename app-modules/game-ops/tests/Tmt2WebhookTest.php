@@ -1,0 +1,197 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Jobs\HandleHandlerWebhook;
+use Konventix\GameOps\Matches\HandlerReport;
+use Konventix\GameOps\Matches\HandlerReportKind;
+use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\MatchSession;
+
+/**
+ * TMT2's webhooks (spec §8.2, D-GOP-14). TMT2 cannot sign, so each session
+ * gets a random token TMT2 sends back in `X-Konventix-Session-Token`; only
+ * its SHA-256 is stored. The session ULID in the URL authenticates nothing
+ * — that was LanCore's defect (inventory, competition-gameops.md).
+ *
+ * Order of refusals: unknown session 404, wrong token 401, finished session
+ * 410, wrong passthrough 422. The controller answers fast and queues the
+ * parsed report only — never the raw body.
+ */
+const TMT2_WEBHOOK_TOKEN = 'per-session-token-0123456789abcdef';
+
+beforeEach(function (): void {
+    $this->withBrand();
+    Queue::fake([HandleHandlerWebhook::class]);
+});
+
+/**
+ * @return array{0: MatchSession, 1: array<string, string>}
+ */
+function tmt2WebhookSession(MatchSessionState $state = MatchSessionState::Live): array
+{
+    $game = Game::factory()->create(['engine' => GameEngine::Cs2]);
+    $mode = GameMode::factory()->create(['game_id' => $game->getKey()]);
+
+    $entrantA = '01JENTRANTA000000000000000';
+    $entrantB = '01JENTRANTB000000000000000';
+
+    $session = MatchSession::factory()->create([
+        'game_id' => $game->getKey(),
+        'game_mode_id' => $mode->getKey(),
+        'state' => $state,
+        'handler_match_id' => 'tmt-7f3a9c',
+        'webhook_token_hash' => hash('sha256', TMT2_WEBHOOK_TOKEN),
+        'sides' => [
+            ['entrant_id' => $entrantA, 'name' => 'Alpha', 'member_user_ids' => []],
+            ['entrant_id' => $entrantB, 'name' => 'Bravo', 'member_user_ids' => []],
+        ],
+    ]);
+
+    return [$session, [
+        '__SESSION__' => (string) $session->getKey(),
+        '__ENTRANT_A__' => $entrantA,
+        '__ENTRANT_B__' => $entrantB,
+        '__NAME_A__' => 'Alpha',
+        '__NAME_B__' => 'Bravo',
+    ]];
+}
+
+function tmt2WebhookPost(object $test, MatchSession $session, array $payload, ?string $token = TMT2_WEBHOOK_TOKEN): TestResponse
+{
+    return $test->postJson(
+        route('api.game-ops.webhooks.tmt2', ['session' => $session->getKey()], absolute: false),
+        $payload,
+        $token === null ? [] : ['X-Konventix-Session-Token' => $token],
+    );
+}
+
+it('lives at the path ConfigureMatch hands TMT2', function (): void {
+    [$session] = tmt2WebhookSession();
+
+    expect(route('api.game-ops.webhooks.tmt2', ['session' => $session->getKey()], absolute: false))
+        ->toBe('/api/game-ops/webhooks/tmt2/'.$session->getKey());
+});
+
+it('queues a MATCH_END as a parsed report keyed by entrant', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', $replace))->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, function (HandleHandlerWebhook $job) use ($session, $replace): bool {
+        $report = HandlerReport::ofArray($job->report);
+
+        return $job->sessionId === $session->getKey()
+            && $report->kind === HandlerReportKind::MatchEnd
+            && $report->scores === [$replace['__ENTRANT_A__'] => 2, $replace['__ENTRANT_B__'] => 1]
+            && $report->winnerEntrantId === $replace['__ENTRANT_A__'];
+    });
+});
+
+it('queues a MAP_END and the MATCH_END right behind it, losing neither', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('map-end', $replace))->assertOk();
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', $replace))->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, 2);
+});
+
+it('counts chat as a sign of life: a progress report, nothing else from the body', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('chat', $replace))->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, function (HandleHandlerWebhook $job): bool {
+        $report = HandlerReport::ofArray($job->report);
+
+        return $report->kind === HandlerReportKind::Progress
+            && $report->scores === []
+            && ! str_contains(json_encode($job->report), 'glhf');
+    });
+});
+
+it('queues a MATCH_STOP as a stopped report, which releases the server (guide §4.6)', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-stop', $replace))->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, fn (HandleHandlerWebhook $job): bool => HandlerReport::ofArray($job->report)->kind === HandlerReportKind::Stopped);
+});
+
+it('never puts the raw TMT2 body into the job, even when TMT2 echoes the server', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+    $update = [
+        'timestamp' => '2026-11-21T18:20:00.000Z',
+        'matchId' => 'tmt-7f3a9c',
+        'matchPassthrough' => $replace['__SESSION__'],
+        'type' => 'MATCH_UPDATE',
+        'path' => [],
+        'value' => ['gameServer' => ['ip' => '10.99.142.111', 'port' => 27015, 'rconPassword' => 'rcon-secret-4711']],
+    ];
+
+    tmt2WebhookPost($this, $session, $update)->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, fn (HandleHandlerWebhook $job): bool => ! str_contains(serialize($job), 'rcon-secret-4711')
+        && array_keys($job->report) === array_keys(HandlerReport::ofArray($job->report)->toArray()));
+});
+
+it('refuses a missing or wrong token with 401 and never logs the token', function (): void {
+    Log::spy();
+    [$session, $replace] = tmt2WebhookSession();
+    $payload = gameOpsTmt2Fixture('match-end', $replace);
+
+    tmt2WebhookPost($this, $session, $payload, null)->assertUnauthorized();
+    tmt2WebhookPost($this, $session, $payload, 'guessed-token')->assertUnauthorized();
+
+    Queue::assertNothingPushed();
+    Log::shouldHaveReceived('warning')->withArgs(
+        fn (string $message, array $context = []): bool => ! str_contains(json_encode([$message, $context]), 'guessed-token')
+            && ! str_contains(json_encode([$message, $context]), TMT2_WEBHOOK_TOKEN),
+    );
+});
+
+it('answers 404 for an unknown session and for one that never got a token', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+    $payload = gameOpsTmt2Fixture('match-end', $replace);
+
+    $this->postJson('/api/game-ops/webhooks/tmt2/01JNOSUCHSESSION0000000000', $payload, ['X-Konventix-Session-Token' => TMT2_WEBHOOK_TOKEN])
+        ->assertNotFound();
+
+    $session->forceFill(['webhook_token_hash' => null])->save();
+    tmt2WebhookPost($this, $session, $payload)->assertNotFound();
+});
+
+it('answers 410 once the session is over, so a replayed token changes nothing', function (MatchSessionState $state): void {
+    [$session, $replace] = tmt2WebhookSession($state);
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', $replace))->assertStatus(410);
+
+    Queue::assertNothingPushed();
+})->with([MatchSessionState::Ended, MatchSessionState::Cancelled]);
+
+it('refuses a body whose passthrough names another session', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+
+    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('match-end', [...$replace, '__SESSION__' => '01JSOMEOTHERSESSION0000000']))
+        ->assertStatus(422);
+
+    Queue::assertNothingPushed();
+});
+
+it('takes a webhook on any host, with no brand and no session cookie', function (): void {
+    [$session, $replace] = tmt2WebhookSession();
+    $this->app->forgetScopedInstances();
+
+    $this->withServerVariables(['HTTP_HOST' => 'konventix-web.konventix.svc.cluster.local:8000'])
+        ->postJson('/api/game-ops/webhooks/tmt2/'.$session->getKey(), gameOpsTmt2Fixture('round-end', $replace), ['X-Konventix-Session-Token' => TMT2_WEBHOOK_TOKEN])
+        ->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, 1);
+});

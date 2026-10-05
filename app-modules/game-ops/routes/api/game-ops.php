@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Http\Controllers\Webhooks\SpawnpointWebhookController;
+use Konventix\GameOps\Http\Controllers\Webhooks\Tmt2WebhookController;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
 
 /*
@@ -21,4 +22,5 @@ Route::prefix('game-ops/webhooks')
     ->name('api.game-ops.webhooks.')
     ->group(function (): void {
         Route::post('spawnpoint', SpawnpointWebhookController::class)->name('spawnpoint');
+        Route::post('tmt2/{session}', Tmt2WebhookController::class)->name('tmt2');
     });
