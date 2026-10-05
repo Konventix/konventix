@@ -10,9 +10,12 @@ use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Events\MatchCancelled;
+use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchServer;
+use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
@@ -27,7 +30,10 @@ use Konventix\Platform\Modules\ModuleGate;
  *
  * A recovery only clears `unhealthy` — it never papers over a failure,
  * which is cleared by the next `MatchSessionLive` (the desk retried and the
- * server came back). Every change pings the board (`BoardInputChanged`)
+ * server came back). The badge also goes on `MatchSessionClosed` (abandon,
+ * cancel, reset) and on this module's own `MatchFinished` and `MatchCancelled`
+ * (#423). Every event is compared with the row's `match_session_id` as well as
+ * its `state_at`. Every change pings the board (`BoardInputChanged`)
  * after commit so the console shows it without a reload; a no-op writes and
  * pings nothing.
  *
@@ -42,7 +48,7 @@ final class ProjectSessionState
         $at = CarbonImmutable::parse($event->failedAt)->utc();
 
         $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server, CompetitionMatch $match) use ($event, $at): bool {
-            if ($this->isOlderThanRow($server, $at)) {
+            if ($this->isOlderThanRow($server, $at, $event->matchSessionId)) {
                 return false;
             }
 
@@ -75,8 +81,8 @@ final class ProjectSessionState
     {
         $at = CarbonImmutable::parse($event->detectedAt)->utc();
 
-        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server) use ($at): bool {
-            if ($this->isOlderThanRow($server, $at) || ! in_array($server->session_state, [null, 'live'], true)) {
+        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server) use ($event, $at): bool {
+            if ($this->isOlderThanRow($server, $at, $event->matchSessionId) || ! in_array($server->session_state, [null, 'live'], true)) {
                 return false;
             }
 
@@ -91,8 +97,8 @@ final class ProjectSessionState
         $at = CarbonImmutable::parse($event->recoveredAt)->utc();
 
         // No row, nothing to recover: never insert an empty one.
-        $this->apply($event->brandId, $event->competitionMatchId, false, function (MatchServer $server) use ($at): bool {
-            if ($this->isOlderThanRow($server, $at)) {
+        $this->apply($event->brandId, $event->competitionMatchId, false, function (MatchServer $server) use ($event, $at): bool {
+            if ($this->isOlderThanRow($server, $at, $event->matchSessionId)) {
                 return false;
             }
 
@@ -110,6 +116,59 @@ final class ProjectSessionState
             }
 
             return false;
+        });
+    }
+
+    /**
+     * GameOps stopped automating the session — abandoned, retracted or reset
+     * (#423): whatever badge it carried goes. Only the session the row
+     * belongs to may clear it; a late close of an earlier session leaves a
+     * newer session's badge alone.
+     */
+    public function handleClosed(MatchSessionClosed $event): void
+    {
+        $this->clear($event->brandId, $event->competitionMatchId, CarbonImmutable::parse($event->at)->utc(), $event->matchSessionId);
+    }
+
+    /**
+     * A finished match drops its badge (#423): the timeline keeps what
+     * happened. A failure of a session that GameOps announces *after* the
+     * finish for a match it never reported on cannot be recognised without a
+     * row, and GameOps emits its failures before the result, so none is
+     * expected.
+     */
+    public function handleFinished(MatchFinished $event): void
+    {
+        $this->clear($event->brandId, $event->matchId, CarbonImmutable::parse($event->finishedAt)->utc(), null);
+    }
+
+    public function handleCancelled(MatchCancelled $event): void
+    {
+        $this->clear($event->brandId, $event->matchId, CarbonImmutable::parse($event->cancelledAt)->utc(), null);
+    }
+
+    /**
+     * Clears `session_state` and stamps `state_at`, so a late older
+     * `Failed`/`Unhealthy` cannot re-badge. Stamps even when there was
+     * nothing visible to clear (a row with no state), for the same reason;
+     * pings the board only when a badge went away. Never inserts a row.
+     */
+    private function clear(string $brandId, string $matchId, CarbonImmutable $at, ?string $sessionId): void
+    {
+        $this->apply($brandId, $matchId, false, function (MatchServer $server) use ($at, $sessionId): bool {
+            if ($sessionId !== null && $server->match_session_id !== null && $server->match_session_id !== $sessionId) {
+                return false;
+            }
+
+            if ($server->state_at !== null && $at->lt($server->state_at)) {
+                return false;
+            }
+
+            $wasVisible = $server->session_state !== null;
+
+            $server->forceFill(['session_state' => null, 'state_at' => $at]);
+
+            return $wasVisible;
         });
     }
 
@@ -136,11 +195,23 @@ final class ProjectSessionState
 
     /**
      * An event older than the instant the row's state was set: a late one.
-     * An event at exactly that instant still applies.
+     * An event at exactly that instant still applies — unless it comes from
+     * another session than the row's (#423): after a replay the old session's
+     * late event must not win a tie against the new one's.
      */
-    private function isOlderThanRow(MatchServer $server, CarbonImmutable $at): bool
+    private function isOlderThanRow(MatchServer $server, CarbonImmutable $at, string $sessionId): bool
     {
-        return $server->state_at !== null && $at->lt($server->state_at);
+        if ($server->state_at === null) {
+            return false;
+        }
+
+        if ($at->lt($server->state_at)) {
+            return true;
+        }
+
+        return $at->equalTo($server->state_at)
+            && $server->match_session_id !== null
+            && $server->match_session_id !== $sessionId;
     }
 
     /**

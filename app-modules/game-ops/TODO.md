@@ -35,10 +35,10 @@ Product follow-ups (design §15):
 Found while building, not yet done:
 
 - [x] A session that goes `failed -> waiting` now emits `MatchSessionClosed` (reason `reset`), as do `AbandonSession` and `CancelSession`; Competition clears the badge on it (#423).
-- [ ] Competition compares no `match_session_id` on a late `Failed` /
-      `Unhealthy` after a replay, so an old session's event can badge the
-      new one; a `Destroyed` that arrives before its own `Live` leaves a
-      dead server's details.
+- [x] Competition compares the `match_session_id` of a late `Failed` /
+      `Unhealthy` / `Closed` with the row's (#423).
+- [ ] A `Destroyed` that arrives before its own `Live` leaves a dead
+      server's details.
 - [ ] A retry reuses an open TMT2 match on the same server (and stops
       others), but does not reconfigure it when the roster or pool changed
       inside the retry window, and a `PATCH` refusal on it leaves it with

@@ -47,6 +47,7 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Events\EntrantWithdrawn;
+use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchResultCorrected;
 use Konventix\Competition\Events\MatchScheduled;
@@ -92,6 +93,7 @@ use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\GameRetired;
+use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
@@ -541,6 +543,12 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(MatchSessionFailed::class, [ProjectSessionState::class, 'handleFailed']);
         Event::listen(SessionUnhealthy::class, [ProjectSessionState::class, 'handleUnhealthy']);
         Event::listen(SessionRecovered::class, [ProjectSessionState::class, 'handleRecovered']);
+
+        // The badge follows the session (#423): GameOps closing it, and this
+        // module's own end of the match, both clear what a failure left.
+        Event::listen(MatchSessionClosed::class, [ProjectSessionState::class, 'handleClosed']);
+        Event::listen(MatchFinished::class, [ProjectSessionState::class, 'handleFinished']);
+        Event::listen(MatchCancelled::class, [ProjectSessionState::class, 'handleCancelled']);
         Event::listen(DeploymentDestroyed::class, [ClearMatchServer::class, 'handle']);
     }
 

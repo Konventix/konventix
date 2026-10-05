@@ -10,12 +10,14 @@ use Konventix\Competition\Desk\TournamentDesk;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Listeners\ProjectSessionState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
@@ -453,4 +455,93 @@ it('notes a reported draw on an elimination stage for the desk instead of record
         ->and($note->payload['scores'] ?? null)->toBe([1 => 1, 2 => 1])
         ->and($note->payload['note'] ?? null)->toBe('The game server reported a draw, which this stage cannot have. It was not recorded.');
     Event::assertNotDispatched(MatchFinished::class);
+});
+
+it('clears the desk badge when GameOps closes the session, and pings the board once for it (#423)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    // Faked after the setup, whose own writes ping the board too.
+    Event::fake([BoardInputChanged::class]);
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+    $deskState = fn (): ?string => collect(app(TournamentDesk::class)->for($competition->fresh())->matches)
+        ->firstWhere('id', $match->id)?->sessionState;
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'server_lost', '2026-11-21T18:01:00+00:00'));
+    expect($deskState())->toBe('server_lost');
+
+    event(new MatchSessionClosed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'abandoned', '2026-11-21T18:10:00+00:00'));
+
+    expect($deskState())->toBeNull();
+    // The failure's ping and the clearing ping; a second Closed changes nothing.
+    Event::assertDispatchedTimes(BoardInputChanged::class, 2);
+
+    event(new MatchSessionClosed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'abandoned', '2026-11-21T18:11:00+00:00'));
+
+    Event::assertDispatchedTimes(BoardInputChanged::class, 2);
+});
+
+it('clears the badge when the match finishes or is cancelled, healthy or failed (#423)', function (string $how, string $state): void {
+    [$match] = gameOpsConsumersMatch();
+    $event = $how === 'finished'
+        ? new MatchFinished($match->id, $match->competition_id, $match->brand_id, null, [], '2026-11-21T18:20:00+00:00')
+        : new MatchCancelled($match->id, $match->competition_id, $match->brand_id, 'redrawn', '2026-11-21T18:20:00+00:00');
+
+    if ($state === 'live') {
+        event(gameOpsConsumersLive($match));
+    } else {
+        event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, $state, '2026-11-21T18:01:00+00:00'));
+    }
+
+    event($event);
+
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($server->session_state)->toBeNull()
+        ->and($server->state_at?->toIso8601String())->toBe('2026-11-21T18:20:00+00:00');
+})->with([
+    'finished while live' => ['finished', 'live'],
+    'finished after a failure' => ['finished', 'handler_lost'],
+    'cancelled while live' => ['cancelled', 'live'],
+    'cancelled after a failure' => ['cancelled', 'configure_failed'],
+]);
+
+it('does not let a late older failure re-badge a match whose session closed (#423)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'server_lost', '2026-11-21T18:01:00+00:00'));
+    event(new MatchSessionClosed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'abandoned', '2026-11-21T18:10:00+00:00'));
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'configure_failed', '2026-11-21T18:05:00+00:00'));
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:02:00+00:00', '2026-11-21T18:06:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBeNull()
+        ->and(array_count_values(gameOpsConsumersHistory($match))['session_failed'] ?? 0)->toBe(1);
+});
+
+it('compares the session id: another session\'s close clears nothing, and a same-instant event of another session is ignored (#423)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $newer = '01JSESSIONB000000000000000';
+
+    event(new MatchSessionFailed($newer, $match->id, $match->brand_id, 'server_lost', '2026-11-21T18:30:00+00:00'));
+    // The first session's abandon arrives late: it is not the badge's session.
+    event(new MatchSessionClosed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'abandoned', '2026-11-21T18:40:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('server_lost');
+
+    // Another session at exactly the row's instant does not override it; a
+    // strictly newer one does.
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'configure_failed', '2026-11-21T18:30:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('server_lost');
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'configure_failed', '2026-11-21T18:31:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('configure_failed');
+});
+
+it('creates no row for a close or a finish of a match GameOps never reported on (#423)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(new MatchSessionClosed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'cancelled', '2026-11-21T18:10:00+00:00'));
+    event(new MatchFinished($match->id, $match->competition_id, $match->brand_id, null, [], '2026-11-21T18:20:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->count())->toBe(0);
 });

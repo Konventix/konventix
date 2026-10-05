@@ -136,3 +136,22 @@ it('keeps every Competition contract event final and readonly', function (): voi
             ->toBeTrue("{$file->getFilename()} must declare a final readonly class.");
     }
 });
+
+it('keeps every GameOps contract event final, readonly and free of models, the session-closed one included (#423)', function (): void {
+    $directory = base_path('app-modules/game-ops/src/Events');
+    $found = [];
+
+    foreach (new DirectoryIterator($directory) as $file) {
+        if (! $file->isFile() || $file->getExtension() !== 'php') {
+            continue;
+        }
+
+        $source = (string) file_get_contents($file->getPathname());
+        $found[] = $file->getBasename('.php');
+
+        expect(str_contains($source, 'final readonly class'))->toBeTrue("{$file->getFilename()} must declare a final readonly class.")
+            ->and(str_contains($source, 'Konventix\\GameOps\\Models'))->toBeFalse("{$file->getFilename()} must carry no model.");
+    }
+
+    expect($found)->toContain('MatchSessionClosed', 'MatchSessionFailed', 'MatchSessionLive', 'SessionRecovered');
+});
