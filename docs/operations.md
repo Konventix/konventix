@@ -365,6 +365,30 @@ event:replay-details` (cluster: the `kubectl exec` form in this file) fills it
 for every existing event; without it the gallery console's event select is
 empty until an event is edited. Safe to re-run.
 
+### Protecting proof images — the post-deploy step for 0.21.0
+
+Proof images are protected media from 0.21.0 (#322, ADR-0077): `/media/{id}`
+answers 404 for them, and only the two teams of a match and the desk can open
+one, through Competition's own routes. Proofs uploaded before that are plain
+library media. **Every deploy runs `competition:protect-proofs`**, from
+`konventix:migrate` after `themes:backfill`: it restricts every media id a
+report or a score entry references and moves the file under the protected key
+prefix, so neither `/media/{id}` nor a public bucket's old key serves it any
+more. It is idempotent and quick on a second run; a proof that cannot be moved
+is reported (`Protected n proof image(s).` followed by a warning), logged by
+media id only, and tried again on the next deploy. A referenced item whose
+stored type is not an image (jpeg, png, gif, webp) is never protected or
+served by the proof routes: the command skips it, warns with the count and
+logs its media id, and someone has to look at it by hand. With
+`AUTO_MIGRATE=false`, run it by hand after the migrations:
+
+    vendor/bin/sail artisan competition:protect-proofs
+    kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:protect-proofs
+
+Until it has run, an old proof is still fetchable by its ULID. New proofs need
+no step. A proof an uploader attached to nothing stays as an unreferenced
+protected item; there is no sweep for those yet.
+
 ### Backfilling Competition's linked accounts — the post-deploy step for 0.9.0
 
 A discipline can require a linked Steam account of everyone who enters or

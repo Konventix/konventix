@@ -2,9 +2,18 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Competition\Data\LeaderboardSettings;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ScoreEntry;
+use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Theme;
 
@@ -77,4 +86,37 @@ test('konventix:migrate gives every brand its brand theme after migrating', func
 
     expect(Theme::query()->brandThemeOf((string) $brand->getKey())->first()?->document->tokens)
         ->toBe(['accent' => 'hsl(210 90% 45%)', 'on-accent' => '#ffffff']);
+});
+
+// #322: proofs written before 0.21.0 are library media anybody holding the
+// ULID can fetch; the migrator role restricts and re-keys them on the deploy.
+test('konventix:migrate protects the proof images a competition references', function () {
+    config()->set('database.auto_migrate', true);
+    Storage::fake('media');
+
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::disk('media')->put("{$brandId}/legacy-proof.png", 'proof-bytes');
+
+    $proof = (string) MediaItem::factory()->create(['path' => "{$brandId}/legacy-proof.png"])->getKey();
+    $competition = Competition::factory()->create();
+    $stage = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey()]);
+    $entrant = Entrant::factory()->create(['competition_id' => $competition->getKey()]);
+
+    (new ScoreEntry([
+        'stage_id' => $stage->getKey(),
+        'entrant_id' => $entrant->getKey(),
+        'value' => 41.9,
+        'proof_media_id' => $proof,
+    ]))->save();
+
+    app(BrandContext::class)->forget();
+
+    $this->artisan('konventix:migrate')->assertSuccessful();
+
+    $item = MediaItem::withoutBrandScope()->findOrFail($proof);
+
+    expect($item->access)->toBe(MediaAccess::Protected)
+        ->and($item->path)->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/legacy-proof\.png$#')
+        ->and(Storage::disk('media')->get($item->path))->toBe('proof-bytes');
 });

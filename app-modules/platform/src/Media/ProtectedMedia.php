@@ -141,6 +141,41 @@ final class ProtectedMedia
     }
 
     /**
+     * Make an item that was stored as plain library media fully protected:
+     * `protected` access, and the original and every variant moved under
+     * `{brand}/protected/{random}/…` in two different segments, so the key
+     * `/media` or a public bucket once handed out stops answering (#322). The
+     * access flips first: the library stops serving the item before its keys
+     * move, and a crash in between leaves it restricted at keys that still
+     * resolve, never public at keys that do not.
+     *
+     * Idempotent: an item that is already protected and keyed is left alone.
+     * Returns whether anything changed; an unknown id is false, not an error.
+     */
+    public function protect(string $mediaId): bool
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return false;
+        }
+
+        $keyed = self::segmentOf($item->path) !== null;
+
+        if ($item->access === MediaAccess::Protected && $keyed) {
+            return false;
+        }
+
+        $this->restrict([$mediaId]);
+
+        if (! $keyed) {
+            $this->rekey($mediaId);
+        }
+
+        return true;
+    }
+
+    /**
      * Copy the original and the variants to two fresh segments, point the row
      * there, then delete the old keys — a crash in between leaves the item
      * readable at its new keys and a stray old copy, never a row pointing at
@@ -270,7 +305,13 @@ final class ProtectedMedia
 
     private static function inSegment(string $key, string $segment): string
     {
-        return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+        if (preg_match('#/protected/[^/]+/#', $key) === 1) {
+            return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+        }
+
+        // An item stored as library media sits at `{brand}/{file}`: it enters
+        // the protected layout here (`protect()`, #322).
+        return (string) preg_replace('#^([^/]+)/#', '${1}/protected/'.$segment.'/', $key, 1);
     }
 
     private static function segmentOf(string $key): ?string

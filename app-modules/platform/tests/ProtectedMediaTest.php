@@ -322,3 +322,37 @@ it('says an item is an unclaimed protected upload of a user only when every cond
     app(MediaLibrary::class)->recordUsage($mine, 'gallery', 'image', (string) Str::ulid());
     expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeFalse();
 });
+
+it('protects a library item written before it was protected: restricts it and moves every key under the protected prefix, idempotently', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'original-bytes');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'thumb-bytes');
+    $item = MediaItem::factory()->create([
+        'path' => "{$brandId}/legacy.png",
+        'variants' => ['thumb' => "{$brandId}/legacy.thumb.webp"],
+    ]);
+    $media = app(ProtectedMedia::class);
+
+    $this->get("/media/{$item->id}")->assertOk();
+
+    expect($media->protect($item->id))->toBeTrue();
+
+    $moved = MediaItem::withoutBrandScope()->findOrFail($item->id);
+
+    expect($moved->access)->toBe(MediaAccess::Protected)
+        ->and($moved->path)->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/legacy\.png$#')
+        ->and($moved->variants['thumb'])->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/legacy\.thumb\.webp$#')
+        ->and(explode('/', $moved->variants['thumb'])[2])->not->toBe(explode('/', $moved->path)[2])
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.png"))->toBeFalse()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.thumb.webp"))->toBeFalse()
+        ->and(Storage::disk('media')->get($moved->path))->toBe('original-bytes')
+        ->and(Storage::disk('media')->get($moved->variants['thumb']))->toBe('thumb-bytes');
+
+    $this->get("/media/{$item->id}")->assertNotFound();
+
+    // A second run has nothing to do and leaves the keys alone; an unknown id is no error.
+    expect($media->protect($item->id))->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->findOrFail($item->id)->path)->toBe($moved->path)
+        ->and($media->protect((string) Str::ulid()))->toBeFalse();
+});

@@ -17,8 +17,9 @@ use Illuminate\Console\Command;
  * true on every release and is safe to assert twice: permission rows and
  * default roles (ADR-0013, ADR-0045), every brand's entrance signing
  * key (ADR-0033, #287), and every brand's theme files (ADR-0074,
- * `themes:backfill`). A new deploy step was deliberately not added for
- * the latter — it belongs behind the same gate, in the same Job, as the
+ * `themes:backfill`) and the proof images competitions reference (#322,
+ * `competition:protect-proofs`). A new deploy step was deliberately not
+ * added for the latter — it belongs behind the same gate, in the same Job, as the
  * thing it is a sibling of.
  */
 class MigrateOnStartCommand extends Command
@@ -67,6 +68,19 @@ class MigrateOnStartCommand extends Command
         // longer injects tokens, so every brand theme and every stylesheet
         // has to exist before the web role serves. Fills gaps only; a failing
         // theme is reported by the command, never fails the deploy.
-        return $this->call('themes:backfill');
+        $themes = $this->call('themes:backfill');
+
+        if ($themes !== self::SUCCESS) {
+            return $themes;
+        }
+
+        // #322: proofs written before 0.21.0 are library media anybody
+        // holding the ULID can fetch. Restricts and re-keys every media id a
+        // report or a score entry references; idempotent, and a proof that
+        // fails to move is reported and retried on the next deploy, never a
+        // failed deploy.
+        $this->call('competition:protect-proofs');
+
+        return self::SUCCESS;
     }
 }
