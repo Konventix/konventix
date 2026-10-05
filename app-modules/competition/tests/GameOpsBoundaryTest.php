@@ -69,7 +69,7 @@ it('references a GameOps game only as a plain ULID', function (): void {
 it('keeps the GameOps-facing events free of anything but scalars and ULIDs', function (): void {
     // GameOps is written against these payloads even though it does not exist
     // yet, so they must not drift into carrying models (ADR-0004).
-    foreach (['MatchScheduled', 'MatchFinished'] as $event) {
+    foreach (['MatchScheduled', 'MatchFinished', 'MatchCancelled'] as $event) {
         $source = (string) file_get_contents(
             base_path("app-modules/competition/src/Events/{$event}.php")
         );

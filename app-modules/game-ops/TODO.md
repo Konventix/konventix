@@ -6,7 +6,7 @@
 
 ## Next (0.20.0, plan `docs/superpowers/plans/2026-10-05-gameops.md`)
 
-- [ ] Slice 1 (#179, #33): permissions, role, config, queue, architecture
+- [x] Slice 1 (#179, #33): permissions, role, config, queue, architecture
       tests; the game catalogue and its console; connections; player game
       accounts; Competition's picker, widened `MatchScheduled`,
       `MatchCancelled`.

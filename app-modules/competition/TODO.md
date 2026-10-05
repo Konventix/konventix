@@ -183,10 +183,10 @@ Found on the way and not built. Each one is still true as of #302.
       the fact with the narrow, projection-only `CompetitionAnnounced`.
 - [x] **Two notices §12 names** (fix round): `competition.match-disputed`
       to the other side of a dispute, `competition.checked-in` to the roster.
-- [ ] **A retraction for `MatchScheduled`** before GameOps consumes it:
+- [x] **A retraction for `MatchScheduled`** before GameOps consumes it:
       redraws, a correction that empties a slot and a re-announced void all
       go unannounced today. GameOps 0.20.0 slice 1 (Task 9, #179) adds
-      `MatchCancelled` (design §14, "`MatchScheduled` has no retraction yet").
+      `MatchCancelled` (design §14, "`MatchScheduled` has no retraction yet"). Done in GameOps 0.20.0 slice 1 (Task 9): `MatchCancelled` on redraws, emptied slots, voids (before the re-announcement) and cancelled competitions, keyed on `announced_at`.
 - [ ] **A contact view** behind `ViewEntrantContacts`, once a read model
       carries contact data (design §14).
 - [ ] **The admin navigation's module gate**: the console entries stay

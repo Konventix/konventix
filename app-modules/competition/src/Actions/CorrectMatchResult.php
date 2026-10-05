@@ -10,7 +10,9 @@ use Konventix\Competition\Actions\Concerns\ClosesADispute;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
 use Konventix\Competition\Actions\Concerns\RecomputesStageStandings;
+use Konventix\Competition\Actions\Concerns\RetractsAnnouncement;
 use Konventix\Competition\Data\MatchHistoryPayload;
+use Konventix\Competition\Enums\MatchCancellationReason;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Events\MatchResultCorrected;
@@ -86,6 +88,7 @@ final class CorrectMatchResult
     use GuardsCompetitionLifecycle;
     use GuardsMatchOutcome;
     use RecomputesStageStandings;
+    use RetractsAnnouncement;
 
     public function __construct(
         private readonly RecordMatchHistory $history,
@@ -284,6 +287,16 @@ final class CorrectMatchResult
 
             $slot->forceFill(['entrant_id' => null])->save();
             $touched[] = $edge->target_match_id;
+
+            // An announced match that lost a side and was not played is off
+            // (D-GOP-11). A played one is voided by the cascade instead, and
+            // retracted there.
+            /** @var CompetitionMatch|null $target */
+            $target = CompetitionMatch::withoutBrandScope()->whereKey($edge->target_match_id)->first();
+
+            if ($target !== null && ! $this->hasRecordedResult($target)) {
+                $this->retractAnnouncement($target, MatchCancellationReason::SideRemoved);
+            }
         }
 
         return array_values(array_unique($touched));
@@ -366,6 +379,9 @@ final class CorrectMatchResult
         // still `finished`, which announces nothing, so it is announced here,
         // once its state says it will be played (design §14, "§12
         // reconciled"). With a side still to come it waits, as any match does.
+        // The old announcement is taken back first (D-GOP-11): whatever ran
+        // for the old pairing ends before the new one is announced.
+        $this->retractAnnouncement($match, MatchCancellationReason::Voided);
         app(ScheduleMatch::class)->announce($match);
     }
 

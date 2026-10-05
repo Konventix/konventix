@@ -24,14 +24,15 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * re-derives standings without re-emitting, so GameOps — which tears a
  * deployment down on `MatchFinished` — never tears the same one down twice.
  *
- * `announced_at` is when `MatchScheduled` last went out
- * (`ScheduleMatch::announceWith()`), and null again once `MatchCancelled`
- * took it back (`Concerns\RetractsAnnouncement`) — the retraction is owed only
- * for what was announced.
  * It survives a void as well (design §8.5): a match a correction took the
  * result away from is played *again*, and that replay owes GameOps no second
  * teardown either. `RecordMatchResult` reads it, `CorrectMatchResult` leaves
  * it alone, and nothing clears it.
+ *
+ * `announced_at` is when `MatchScheduled` last went out
+ * (`ScheduleMatch::announceWith()`), and null again once `MatchCancelled`
+ * took it back (`Concerns\RetractsAnnouncement`) — the retraction is owed only
+ * for what was announced.
  *
  * `reported_at`, `disputed_at` and `dispute_resolved_at` are §8.2's and
  * §8.4's marks on the match itself: a side has claimed a result, the sides
