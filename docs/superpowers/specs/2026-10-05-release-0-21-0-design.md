@@ -3,7 +3,7 @@
 Date: 2026-10-05. Status: written spec for review. Part A approved section by section in chat (operator, 2026-10-05); A8 and Part B scoped and decided by the operator the same day, remaining choices recorded as **Ruling** for the review.
 Release: one minor release (0.21.0) on top of GameOps 0.20.0, after all slices (§C) are green.
 Issues: Part A closes #116 (match chats) and #352 (live lock and presence), ticks the covered items of #324; A8 adds the game-server results setting (operator request 2026-10-05, no issue). Part B: #421, #422, #423, #424, #375, #322, #332, #285, #110, #413, #315.
-Touches: Platform (room-subject registry, private media read path, notification archive), Community (rooms generalised, live state, read markers, profile moderation), Competition (two room kinds, `MatchHistoryRecorded`, desk inbox, proofs, detail-change event, Board leftovers, replay `MatchFinished`), GameOps (chat bridge, hardening), Messaging (archive, reply topic), Identity consumers of `AccountsMerged` in every module that holds a person's rows.
+Touches (plus Part D, the ADR-0015 conversion of Community, Agenda, Sponsoring, Content and Gallery): Platform (room-subject registry, private media read path, notification archive), Community (rooms generalised, live state, read markers, profile moderation), Competition (two room kinds, `MatchHistoryRecorded`, desk inbox, proofs, detail-change event, Board leftovers, replay `MatchFinished`), GameOps (chat bridge, hardening), Messaging (archive, reply topic), Identity consumers of `AccountsMerged` in every module that holds a person's rows.
 Decisions this rests on: ADR-0003 (activation), ADR-0004 (events are the only coupling), ADR-0009 (typed Data), ADR-0010 (brand scope), ADR-0015 (authorizing Actions, dispatcher), ADR-0021/0025 (Reverb, one app per brand), ADR-0054 ("presence" = brand membership), ADR-0065 (handles on participant surfaces), ADR-0067 (Community owns event-scoped rooms), ADR-0068 (i18n), ADR-0076 (interactions are a platform service), ADR-0077 (protected media), D-COM-01..09, D-CMP-12, D-GOP-05..17.
 
 ---
@@ -285,6 +285,28 @@ Each item below lists the change, its tests, and the rulings taken while writing
 
 ---
 
+# Part D — ADR-0015 conversion (operator, 2026-10-05)
+
+Scope: **Community** (converted inside the chat slices, so the new code is born in the pattern) and **Agenda, Sponsoring, Content, Gallery** (slice 10). The other modules follow in later releases; an issue lists them in order (Messaging, Staffing, Support, Identity, Event, Resources, Registration, Compliance remainder, Admission, Commerce, Platform, Competition — smallest and least event-critical first).
+
+## D1. What "converted" means (the GameOps standard)
+
+- Every class in the module's `src/Actions` implements `AuthorizingAction` (plus `AuthorizesRows` when the subject is a row) and is reached only through `ActionDispatcher::dispatch()` or from another Action; jobs, listeners and commands dispatch as `Actor::system('<module>:<what>')`.
+- Every console and participant read the controllers make is a `Query` run through `$dispatcher->query()`; UI affordances come from `$dispatcher->can()`.
+- Controllers never call `Gate::authorize`, `->authorize(`, `->handle(` and never query a model directly. A per-module `tests/AuthorizationArchitectureTest.php` (copy of GameOps') pins it.
+- Read-model projection listeners keep writing their own read model directly (the established projection convention; not an Action).
+- Behaviour, routes, responses and permissions stay the same; the existing feature tests are the regression net, plus a denial test per Action (audited `authorization.denied`).
+
+## D2. Participant operations (amends ADR-0015, D-CHT-14)
+
+ADR-0015's capability check assumes a console permission; until now no participant-facing Action was converted. Participant writes (post a line, mark read, heartbeat) and reads (room history) have no permission a participant holds. **Ruling:** Platform adds `Konventix\Platform\Authorization\Capability::Authenticated = 'platform.authenticated'`; `Actor::can()` grants it to every `user`-type actor (system actors pass as today; `api_token` actors do not unless a later ADR says so). Participant Actions and Queries declare it and put the real rule in `authorize()` / `for()` — for rooms, the registry's `canRead`/`canWrite`/`canModerate`. A participant-surface denial answers **404** (the room and gallery rules already require it); console denials stay 403. Business refusals (muted, locked, rate-limited, too long) are not authorization denials and keep their own exceptions and messages. ADR-0015 gets a dated amendment paragraph recording this.
+
+## D3. Slice 10 — Agenda, Sponsoring, Content, Gallery
+
+One task per module (Agenda 6, Sponsoring 5, Content 8, Gallery 12 Actions, their controllers and console reads), each with its architecture test; then the push task. Gallery's protected-media reads (`GalleryMediaController`) become a participant Query under D2.
+
+---
+
 # Part C — Slices, testing, release
 
 ## C1. Slices (one release, pushed per slice)
@@ -300,6 +322,7 @@ Each item below lists the change, its tests, and the rulings taken while writing
 | 7 Protected proofs | #322 | B6 |
 | 8 Account merge | #285 | B8 |
 | 9 Profiles and notifications | #110, #413, #315 | B9–B11 |
+| 10 ADR-0015 conversion | Agenda, Sponsoring, Content, Gallery (Community is converted inside slices 1–5 and 9) | D |
 
 Slices 6–9 do not depend on 1–5 and may be ordered by risk; 8 touches every module and runs last before the final review.
 
