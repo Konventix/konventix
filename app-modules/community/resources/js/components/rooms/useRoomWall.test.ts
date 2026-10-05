@@ -35,6 +35,16 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => pageState,
 }));
 
+// The real `trans()` boots laravel-vue-i18n against `document`, which this
+// node-environment file only stubs: the key with its replacements is enough.
+vi.mock('laravel-vue-i18n', () => ({
+    trans: (key: string, replace: Record<string, string> = {}) =>
+        Object.entries(replace).reduce(
+            (text, [name, value]) => text.replace(`:${name}`, value),
+            key,
+        ),
+}));
+
 type ChannelHandlers = {
     subscribed: (() => void) | null;
     error: ((event: unknown) => void) | null;
@@ -407,7 +417,44 @@ describe('useRoomWall — the client fallback (#340)', () => {
             authorLabel: 'xX_Sniper_Xx',
         });
 
-        expect(api.liveAnnouncement.value).toBe('xX_Sniper_Xx: gg');
+        expect(api.liveAnnouncement.value).toBe(
+            'xX_Sniper_Xx said in the game: gg',
+        );
+    });
+
+    // A live region speaks only when its text changes: two lines that read
+    // the same ("gg" twice) must both be heard.
+    it('announces the same sentence again for the next line that reads the same', async () => {
+        const useRoomWall = await loadComposable();
+        const { api } = mountWall(useRoomWall);
+        const gg = (id: string) => ({
+            id,
+            roomId: 'room-1',
+            authorUserId: 'u-3',
+            authorDisplayName: 'Cleo',
+            body: 'gg',
+            postedAt: '2026-09-24T10:05:00+00:00',
+        });
+
+        listenerFor('.shoutbox.message.posted')?.(
+            gg('01J00000000000000000000005'),
+        );
+        const first = api.liveAnnouncement.value;
+
+        listenerFor('.shoutbox.message.posted')?.(
+            gg('01J00000000000000000000006'),
+        );
+        const second = api.liveAnnouncement.value;
+
+        listenerFor('.shoutbox.message.posted')?.(
+            gg('01J00000000000000000000007'),
+        );
+
+        expect(first).toBe('Cleo: gg');
+        expect(second).not.toBe(first);
+        expect(second.trim()).toBe('Cleo: gg');
+        expect(api.liveAnnouncement.value).not.toBe(second);
+        expect(api.liveAnnouncement.value.trim()).toBe('Cleo: gg');
     });
 
     // Spec A7.1: the newest line is marked read while the wall is visible,

@@ -184,8 +184,13 @@ final class NextGamesCard
                 ], absolute: false);
 
             // The match room exists once both sides are drawn
-            // (`MatchRoomSubject::exists()`'s rule, read from the same data).
-            $bothDrawn = collect($data->sides)->every(fn (BracketSideData $side): bool => $side->entrantId !== null);
+            // (`MatchRoomSubject::exists()`'s rule, read from the same data),
+            // and only while Community answers for the brand: its activity
+            // holds an entry for every match it was asked about, and none
+            // while it is off — then there is no chat to link to.
+            $bothDrawn = count($data->sides) >= 2
+                && collect($data->sides)->every(fn (BracketSideData $side): bool => $side->entrantId !== null);
+            $hasChat = $matchUrl !== '' && $bothDrawn && isset($activity[$match->id]);
 
             return new NextGameData(
                 matchId: $match->id,
@@ -198,8 +203,8 @@ final class NextGamesCard
                 nudge: self::nudgeFor($match, MatchPowers::of($competition, $match, $data, $own, $opposing), $own, $opposing, $now),
                 matchUrl: $matchUrl,
                 connect: MatchConnectData::ofServer($servers->get($match->id)),
-                chatUrl: $matchUrl !== '' && $bothDrawn ? $matchUrl.'#chat' : null,
-                unread: ($activity[$match->id] ?? null)?->unread > 0,
+                chatUrl: $hasChat ? $matchUrl.'#chat' : null,
+                unread: $hasChat && $activity[$match->id]->unread > 0,
             );
         });
 

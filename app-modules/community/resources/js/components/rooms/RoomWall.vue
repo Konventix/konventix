@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Flag } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import RoomCompose from './RoomCompose.vue';
 import { systemLineText } from './systemLines';
 import type { RoomWallEndpoints } from './useRoomWall';
-import { useRoomWall } from './useRoomWall';
+import { announceLine, useRoomWall } from './useRoomWall';
 import type { WallEntry, WallLine } from './wall';
 import { isTombstone, newestId } from './wall';
 import WallLineItem from './WallLine.vue';
@@ -50,9 +49,7 @@ function announce(line: WallLine): string {
         );
     }
 
-    const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
-
-    return `${name}: ${line.body ?? ''}`;
+    return announceLine(line);
 }
 
 const {
@@ -200,7 +197,7 @@ onBeforeUnmount(() => {
         <div
             ref="scroller"
             tabindex="0"
-            :aria-label="$t('Messages')"
+            :aria-label="$t('Message history')"
             class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
         >
             <div ref="sentinel" aria-hidden="true" />

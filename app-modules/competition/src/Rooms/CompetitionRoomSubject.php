@@ -47,10 +47,7 @@ final class CompetitionRoomSubject implements RoomSubjectType
 
     public function exists(string $subjectId): bool
     {
-        return Competition::withoutBrandScope()
-            ->whereKey($subjectId)
-            ->where('status', '!=', CompetitionStatus::Draft->value)
-            ->exists();
+        return $this->published($subjectId) !== null;
     }
 
     public function describe(string $subjectId): RoomSubjectDescription
@@ -82,12 +79,15 @@ final class CompetitionRoomSubject implements RoomSubjectType
             return false;
         }
 
-        return $this->isStaff($user) || Entrant::withoutBrandScope()
-            ->forBrand($competition->brand_id)
-            ->where('competition_id', $competition->id)
-            ->whereIn('state', $this->activeStates())
-            ->whereIn('competition_team_id', $this->teamsOf($user, $competition->brand_id))
-            ->exists();
+        return $this->isStaff($user) || $this->memo()->remember(
+            'entrant:'.$competition->id.':'.$this->userKey($user),
+            fn (): bool => Entrant::withoutBrandScope()
+                ->forBrand($competition->brand_id)
+                ->where('competition_id', $competition->id)
+                ->whereIn('state', $this->activeStates())
+                ->whereIn('competition_team_id', $this->teamsOf($user, $competition->brand_id))
+                ->exists(),
+        );
     }
 
     public function canWrite(Authenticatable $user, string $subjectId): bool
@@ -114,12 +114,16 @@ final class CompetitionRoomSubject implements RoomSubjectType
      */
     private function visible(string $subjectId): ?Competition
     {
-        /** @var Competition|null $competition */
-        $competition = Competition::withoutBrandScope()
-            ->whereKey($subjectId)
-            ->where('status', '!=', CompetitionStatus::Draft->value)
-            ->first();
+        $competition = $this->published($subjectId);
 
         return $competition !== null && $this->reachable($competition->brand_id) ? $competition : null;
+    }
+
+    /** The competition once it left `draft`, for any brand (`exists()`). */
+    private function published(string $subjectId): ?Competition
+    {
+        $competition = $this->competitionOf($subjectId);
+
+        return $competition !== null && $competition->status !== CompetitionStatus::Draft ? $competition : null;
     }
 }

@@ -26,6 +26,9 @@ use Konventix\Platform\Rooms\RoomSubjectType;
  * 80-character excerpt, counts and a role label. A handful of queries per
  * subject: Next games asks for at most its few rows; slice 5's desk inbox
  * may batch further.
+ *
+ * It does not check access: a caller passing a subject this viewer may not
+ * read gets that room's excerpt (see `RoomActivity`).
  */
 final class RoomActivityReader implements RoomActivity
 {
@@ -71,6 +74,12 @@ final class RoomActivityReader implements RoomActivity
 
         /** @var Message|null $newest */
         $newest = (clone $lines)->orderByDesc('id')->first();
+        // The preview names what somebody said: the newest line that is not
+        // the system's own (a removed line is never one of `$lines`).
+        /** @var Message|null $spoken */
+        $spoken = $newest === null || ! $newest->isSystemLine()
+            ? $newest
+            : (clone $lines)->where('source', '!=', MessageSource::System->value)->orderByDesc('id')->first();
         /** @var Message|null $newestWeb */
         $newestWeb = (clone $lines)->where('source', MessageSource::Web->value)->orderByDesc('id')->first();
 
@@ -85,7 +94,7 @@ final class RoomActivityReader implements RoomActivity
             subjectId: $room->subject_id,
             roomId: $room->id,
             lastLineAt: $newest?->created_at,
-            preview: $newest === null || $newest->isSystemLine() ? null : Str::limit($newest->body, 79, '…'),
+            preview: $spoken === null ? null : Str::limit($spoken->body, 79, '…'),
             unread: $unread,
             lastAuthorRole: match (true) {
                 $newest === null => null,

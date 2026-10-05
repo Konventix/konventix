@@ -70,16 +70,41 @@ it('links a drawn match to its chat and marks it unread from the room activity',
     expect(app(NextGamesCard::class)(nextGamesChatEvent($scene['competition']->event_id), $scene['sideA'])->games[0]->unread)->toBeFalse();
 });
 
-it('offers no chat while a side is still to come', function (): void {
+dataset('side to come', [
+    'an empty slot' => [fn (string $matchId) => MatchSlot::query()->where('competition_match_id', $matchId)->where('position', 2)->update(['entrant_id' => null])],
+    'a missing slot' => [fn (string $matchId) => MatchSlot::query()->where('competition_match_id', $matchId)->where('position', 2)->delete()],
+]);
+
+it('offers no chat while a side is still to come', function (Closure $leaveOpen): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $scene = competitionRoomMatch();
     competitionPublicEvent($brand->getKey(), $scene['competition']->event_id);
-    MatchSlot::query()->where('competition_match_id', $scene['match']->id)->where('position', 2)->update(['entrant_id' => null]);
+    $leaveOpen($scene['match']->id);
+    app()->instance(RoomActivity::class, nextGamesChatActivity($scene['match']->id, 0));
     $this->actingAs($scene['sideA']);
 
     $game = app(NextGamesCard::class)(nextGamesChatEvent($scene['competition']->event_id), $scene['sideA'])->games[0];
 
     expect($game->chatUrl)->toBeNull()
         ->and($game->unread)->toBeFalse();
+})->with('side to come');
+
+it('offers no chat while community is off for the brand: there is no room to link to', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    competitionPublicEvent($brand->getKey(), $scene['competition']->event_id);
+    $this->actingAs($scene['sideA']);
+
+    $game = app(NextGamesCard::class)(nextGamesChatEvent($scene['competition']->event_id), $scene['sideA'])->games[0];
+
+    expect($game->matchUrl)->not->toBe('')
+        ->and($game->chatUrl)->toBeNull()
+        ->and($game->unread)->toBeFalse();
+
+    $this->activateModule('community', $brand);
+
+    expect(app(NextGamesCard::class)(nextGamesChatEvent($scene['competition']->event_id), $scene['sideA'])->games[0]->chatUrl)
+        ->toBe($game->matchUrl.'#chat');
 });

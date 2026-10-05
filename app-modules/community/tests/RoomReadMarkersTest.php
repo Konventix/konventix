@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Actions\MarkRoomRead;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
@@ -58,6 +60,19 @@ it('moves a person\'s marker forward only, and ignores a line of another room', 
     $dispatcher->dispatch(MarkRoomRead::class, $room, $reader->id, $third->id);
 
     expect(RoomRead::withoutBrandScope()->sole()->last_read_message_id)->toBe($third->id);
+});
+
+it('accepts a removed line of the same room as the marker', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    [$room, $reader, [, $second]] = readMarkerRoom($brand->getKey());
+    $second->forceFill(['deleted_at' => CarbonImmutable::now()])->save();
+    $this->actingAs($reader);
+
+    app(ActionDispatcher::class)->as(Actor::fromPrincipal($reader))->dispatch(MarkRoomRead::class, $room, $reader->id, $second->id);
+
+    expect(RoomRead::withoutBrandScope()->sole()->last_read_message_id)->toBe($second->id);
 });
 
 it('refuses a marker for a room the person may not read, and in somebody else\'s name', function (): void {
@@ -120,6 +135,33 @@ it('exports and erases a person\'s markers, and the sweep takes them with the ro
     $this->artisan('community:sweep-rooms')->assertSuccessful();
 
     expect(RoomRead::withoutBrandScope()->count())->toBe(0);
+});
+
+it('exports every marker with its room\'s title, reading the rooms once', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    [$room, $reader, [$first]] = readMarkerRoom($brand->getKey());
+    $rooms = [$room, ...Room::factory()->count(2)->create(['subject_type' => RoomSubjectKind::MatchRoom, 'event_id' => (string) Str::ulid()])->all()];
+
+    foreach ($rooms as $each) {
+        $line = Message::factory()->for($each)->create(['author_user_id' => $reader->id]);
+        RoomRead::query()->forceCreate(['brand_id' => $each->brand_id, 'room_id' => $each->id, 'user_id' => $reader->id, 'last_read_message_id' => $line->id]);
+    }
+
+    $roomReads = 0;
+    DB::listen(function (QueryExecuted $query) use (&$roomReads): void {
+        if (str_contains($query->sql, 'from "community_rooms"')) {
+            $roomReads++;
+        }
+    });
+
+    $export = app(CommunityGdprHandler::class)->exportFor(SubjectRef::forUser($reader->id));
+
+    expect($export['room_reads'])->toHaveCount(3)
+        ->and(array_column($export['room_reads'], 'room_title'))->toBe(['Fixture match', 'Fixture match', 'Fixture match'])
+        ->and(array_column($export['shoutbox_messages'], 'room_title'))->toBe(['Fixture match', 'Fixture match', 'Fixture match'])
+        ->and($roomReads)->toBe(1);
 });
 
 it('sweeps a closed room that holds only read markers, without touching a room still open', function (): void {

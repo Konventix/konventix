@@ -143,13 +143,14 @@ final class CommunityGdprHandler implements GdprHandler
      */
     private function exportShoutbox(string $subjectId): array
     {
-        $titles = $this->roomTitles(Message::withoutBrandScope()->where('author_user_id', $subjectId)->distinct()->pluck('room_id')->all());
+        $messages = Message::withoutBrandScope()->where('author_user_id', $subjectId)->orderBy('id')->get();
+        $reads = RoomRead::withoutBrandScope()->where('user_id', $subjectId)->orderBy('id')->get();
+
+        // One read of the rooms for every line and marker, not one per marker.
+        $titles = $this->roomTitles($messages->pluck('room_id')->merge($reads->pluck('room_id'))->unique()->values()->all());
 
         return [
-            'shoutbox_messages' => Message::withoutBrandScope()
-                ->where('author_user_id', $subjectId)
-                ->orderBy('id')
-                ->get()
+            'shoutbox_messages' => $messages
                 ->map(fn (Message $message): array => [
                     'id' => $message->id,
                     'brand_id' => $message->brand_id,
@@ -173,14 +174,11 @@ final class CommunityGdprHandler implements GdprHandler
                     'expires_at' => $mute->expires_at?->toIso8601String(),
                 ])
                 ->all(),
-            'room_reads' => RoomRead::withoutBrandScope()
-                ->where('user_id', $subjectId)
-                ->orderBy('id')
-                ->get()
+            'room_reads' => $reads
                 ->map(fn (RoomRead $read): array => [
                     'brand_id' => $read->brand_id,
                     'room_id' => $read->room_id,
-                    'room_title' => $this->roomTitles([$read->room_id])[$read->room_id] ?? null,
+                    'room_title' => $titles[$read->room_id] ?? null,
                     'last_read_message_id' => $read->last_read_message_id,
                     'updated_at' => $read->updated_at?->toIso8601String(),
                 ])

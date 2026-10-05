@@ -74,6 +74,7 @@ use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Competition\Rooms\RoomAnswerMemo;
 use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
@@ -319,6 +320,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // Scoped, never singleton: under Octane a singleton would carry one
         // request's pending events into the next and skip its pings.
         $this->app->scoped(BoardPingCoalescer::class);
+
+        // The room subjects' per-request answers (#116). Scoped for the same
+        // reason: a singleton would answer one request's rooms in the next.
+        $this->app->scoped(RoomAnswerMemo::class);
     }
 
     /**

@@ -5,6 +5,11 @@
  * sent is never sent — the server is monotonic too, this only saves the
  * request. ULIDs order by time, so string order is reading order. After
  * `dispose()` nothing is sent any more.
+ *
+ * Fire-and-forget on purpose: `send` is not awaited and a failed write is
+ * not retried — the id still counts as sent. A lost marker only leaves the
+ * unread dot on until the next newer line is seen, which sends again; a
+ * retry queue would buy nothing the next sighting does not.
  */
 export type ReadMarker = {
     seen(messageId: string): void;

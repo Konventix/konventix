@@ -203,7 +203,9 @@ describe('RoomWall', () => {
             "It's quiet here so far. Write the first message.",
         );
         expect(
-            wrapper.find('[tabindex="0"][aria-label="Messages"]').exists(),
+            wrapper
+                .find('[tabindex="0"][aria-label="Message history"]')
+                .exists(),
         ).toBe(true);
 
         wrapper.unmount();

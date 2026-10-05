@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Rooms\RoomAnswerMemo;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -29,6 +31,9 @@ use Konventix\Platform\Operators\ConsoleScope;
  * a stranger and reads as "no such subject". The staff check is the
  * ambient Gate, whose permissions team is then the subject's brand (brand
  * host) or the console scope's team (admin host).
+ *
+ * Rows and a person's side are read once per request (`RoomAnswerMemo`);
+ * the reach and the Gate are asked on every call.
  */
 trait AnswersForCompetitionRooms
 {
@@ -47,6 +52,27 @@ trait AnswersForCompetitionRooms
         $scope = app(ConsoleScope::class);
 
         return $scope->isResolved() && $scope->allows($brandId);
+    }
+
+    /**
+     * The competition row, whatever its status or brand, read once per
+     * request — both kinds share it.
+     */
+    private function competitionOf(string $competitionId): ?Competition
+    {
+        return $this->memo()->remember('competition:'.$competitionId, fn (): ?Competition => Competition::withoutBrandScope()->whereKey($competitionId)->first());
+    }
+
+    private function memo(): RoomAnswerMemo
+    {
+        return app(RoomAnswerMemo::class);
+    }
+
+    private function userKey(Authenticatable $user): string
+    {
+        $id = $user->getAuthIdentifier();
+
+        return is_scalar($id) ? (string) $id : '';
     }
 
     private function isStaff(Authenticatable $user): bool

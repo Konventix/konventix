@@ -82,10 +82,21 @@ export type RoomWallOptions = {
     viewerId?: string;
 };
 
-function defaultAnnouncement(line: WallLine): string {
+/**
+ * The sentence for a spoken line: "name: body", and for a line from the
+ * game server "name said in the game: body", so a listener knows it did not
+ * come from the wall. `RoomWall` adds the system lines' own sentences.
+ */
+export function announceLine(line: WallLine): string {
     const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
 
-    return line.body === null ? '' : `${name}: ${line.body}`;
+    if (line.body === null) {
+        return '';
+    }
+
+    return line.source === 'game'
+        ? trans(':name said in the game: :body', { name, body: line.body })
+        : `${name}: ${line.body}`;
 }
 
 type Feed = Konventix.Community.Data.ShoutboxFeedData;
@@ -402,6 +413,18 @@ export function useRoomWall(
      */
     const liveAnnouncement = ref('');
 
+    /**
+     * A live region speaks only when its text changes, so a sentence equal
+     * to the one before it (two "gg" in a row) alternates a trailing
+     * no-break space, which a screen reader does not read out.
+     */
+    function announceLive(sentence: string): void {
+        liveAnnouncement.value =
+            sentence !== '' && sentence === liveAnnouncement.value
+                ? `${sentence}\u00A0`
+                : sentence;
+    }
+
     const marker =
         endpoints.read === undefined
             ? null
@@ -452,9 +475,7 @@ export function useRoomWall(
             !isTombstone(line) &&
             (viewerId === null || line.authorUserId !== viewerId)
         ) {
-            liveAnnouncement.value = (options.announce ?? defaultAnnouncement)(
-                line,
-            );
+            announceLive((options.announce ?? announceLine)(line));
         }
     };
 

@@ -220,7 +220,7 @@ service (ADR-0076) and carry its limiters (`interactions-comment`,
   per brand), as ADR-0067's consequences note; the shoutbox broadcasts on a
   private per-room channel.
 - A dropped socket freezing the wall (#340) — the client
-  (`useShoutboxWall.ts`) no longer waits on the channel forever: a
+  (`useRoomWall.ts`, formerly `useShoutboxWall.ts`) no longer waits on the channel forever: a
   `pusher:subscription_error`, ten seconds with no `subscribed`, or no
   Reverb key on the page at all each flip its `pushState` to `down` and
   start polling for new lines every 15 seconds while the tab is visible, and

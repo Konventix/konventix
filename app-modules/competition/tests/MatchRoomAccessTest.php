@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Enums\Permission as CommunityPermission;
@@ -132,6 +133,7 @@ it('answers RoomAccess::readableSubject before any room exists, for both kinds',
 });
 
 dataset('lost access', [
+    'back to incomplete' => [fn (array $scene) => $scene['entrantA']->forceFill(['state' => EntrantState::Incomplete])->save()],
     'withdrawn' => [fn (array $scene) => $scene['entrantA']->forceFill(['state' => EntrantState::Withdrawn])->save()],
     'disqualified' => [fn (array $scene) => $scene['entrantA']->forceFill(['state' => EntrantState::Disqualified])->save()],
     'left the roster' => [fn (array $scene) => CompetitionTeamMember::query()->where('user_id', $scene['sideA']->id)->delete()],
@@ -245,6 +247,28 @@ it('lets the competition\'s entrants into its room, nobody else, and makes it re
         ->assertJsonPath('readOnlyReason', 'read_only');
 });
 
+dataset('ended competition', [CompetitionStatus::Finished, CompetitionStatus::Cancelled]);
+
+it('refuses posts to the competition room as read-only once the competition finished or was cancelled', function (CompetitionStatus $status): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    $competitionId = $scene['competition']->id;
+
+    $this->actingAs($scene['sideA'])->postJson(matchRoomUrl('competition', $competitionId), ['body' => 'GG'])->assertCreated();
+
+    $scene['competition']->forceFill(['status' => $status])->save();
+
+    $this->actingAs($scene['sideA'])->getJson(matchRoomUrl('competition', $competitionId))
+        ->assertOk()
+        ->assertJsonPath('canWrite', false)
+        ->assertJsonPath('readOnlyReason', 'read_only');
+    $this->actingAs($scene['sideA'])->postJson(matchRoomUrl('competition', $competitionId), ['body' => 'Noch da?'])
+        ->assertStatus(422)
+        ->assertJsonPath('cause', 'read_only');
+})->with('ended competition');
+
 it('refuses a match of another brand, even to the desk of this one', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
@@ -262,6 +286,94 @@ it('refuses a match of another brand, even to the desk of this one', function ()
     matchRoomRefuses($desk, 'competition', $foreign['competition']->id);
 
     expect(Room::withoutBrandScope()->count())->toBe(0);
+});
+
+it('refuses another brand\'s match and competition to a community moderator of this brand', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $moderator = competitionRoomGrant(User::factory()->create(), $brand->getKey(), CommunityPermission::ModerateCommunity->value);
+
+    $other = Brand::factory()->create();
+    $this->withBrand($other);
+    $this->activateModule('community', $other);
+    $this->activateModule('competition', $other);
+    $foreign = competitionRoomMatch();
+    $this->withBrand($brand);
+
+    matchRoomRefuses($moderator, 'match', $foreign['match']->id);
+    matchRoomRefuses($moderator, 'competition', $foreign['competition']->id);
+
+    expect(Room::withoutBrandScope()->count())->toBe(0);
+});
+
+it('answers nobody for a match that has no room, even when asked directly', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $desk = competitionRoomGrant(User::factory()->create(), $brand->getKey(), 'competition.record-results');
+    $this->actingAs($desk);
+    $subject = new MatchRoomSubject;
+
+    $emptySlot = competitionRoomMatch();
+    MatchSlot::query()->where('competition_match_id', $emptySlot['match']->id)->where('position', 2)->update(['entrant_id' => null]);
+    $draft = competitionRoomMatch(CompetitionStatus::Draft);
+
+    foreach ([$emptySlot['match']->id, $draft['match']->id] as $matchId) {
+        expect($subject->canRead($desk, $matchId))->toBeFalse()
+            ->and($subject->canWrite($desk, $matchId))->toBeFalse()
+            ->and($subject->canModerate($desk, $matchId))->toBeFalse()
+            ->and($subject->roleOf($desk, $matchId))->toBeNull();
+    }
+
+    expect($subject->canModerate($desk, $draft['competition']->id))->toBeFalse()
+        ->and((new CompetitionRoomSubject)->canModerate($desk, $draft['competition']->id))->toBeFalse()
+        ->and((new CompetitionRoomSubject)->roleOf($desk, $draft['competition']->id))->toBeNull();
+});
+
+it('asks the database once per subject and person within one request', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    $matchId = $scene['match']->id;
+    $competitionId = $scene['competition']->id;
+    $this->actingAs($scene['sideA']);
+    $match = new MatchRoomSubject;
+    $competition = new CompetitionRoomSubject;
+
+    $ask = function () use ($match, $competition, $scene, $matchId, $competitionId): void {
+        foreach (['sideA', 'sideB'] as $side) {
+            $match->exists($matchId);
+            $match->canRead($scene[$side], $matchId);
+            $match->canWrite($scene[$side], $matchId);
+            $match->canModerate($scene[$side], $matchId);
+            $match->roleOf($scene[$side], $matchId);
+            $competition->exists($competitionId);
+            $competition->canRead($scene[$side], $competitionId);
+            $competition->canWrite($scene[$side], $competitionId);
+            $competition->roleOf($scene[$side], $competitionId);
+        }
+    };
+
+    $count = function (Closure $run): int {
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+        $run();
+
+        return $queries;
+    };
+
+    $first = $count($ask);
+    $again = $count($ask);
+
+    // The first round reads each subject once and each person's side once
+    // (9 queries; 40 before the memo);
+    // asking again inside the same request reads nothing.
+    expect($first)->toBeLessThanOrEqual(9)
+        ->and($again)->toBe(0);
 });
 
 it('refuses every kind while community is off for the brand', function (): void {
@@ -297,6 +409,24 @@ it('serves the event room on the generic routes too: an admitted member writes, 
         ->assertJsonPath('cause', 'read_only');
 
     matchRoomRefuses(User::factory()->create(), 'event', $eventId);
+});
+
+it('ties an event room to the event named on the route: admission to one event opens no other event\'s room', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $eventX = (string) Str::ulid();
+    $eventY = (string) Str::ulid();
+    $memberX = shoutboxActivationAdmitted($brand->getKey(), $eventX);
+    $memberY = shoutboxActivationAdmitted($brand->getKey(), $eventY);
+
+    // Y's room exists, so the channel is asked too.
+    $this->actingAs($memberY)->getJson(matchRoomUrl('event', $eventY))->assertOk();
+    $this->actingAs($memberX)->getJson(matchRoomUrl('event', $eventX))->assertOk()->assertJsonPath('canWrite', true);
+
+    matchRoomRefuses($memberX, 'event', $eventY);
+    $this->actingAs($memberX)->postJson(matchRoomUrl('event', $eventY, 'read'), ['message' => (string) Str::ulid()])->assertNotFound();
+
+    expect(Room::withoutBrandScope()->where('subject_type', 'event')->where('subject_id', $eventY)->sole()->messages()->count())->toBe(0);
 });
 
 it('lets anybody leave without creating a room, and knows no other kind', function (): void {

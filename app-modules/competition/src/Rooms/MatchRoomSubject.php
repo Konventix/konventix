@@ -58,21 +58,7 @@ final class MatchRoomSubject implements RoomSubjectType
 
     public function exists(string $subjectId): bool
     {
-        /** @var CompetitionMatch|null $match */
-        $match = CompetitionMatch::withoutBrandScope()->find($subjectId);
-
-        if ($match === null) {
-            return false;
-        }
-
-        $published = Competition::withoutBrandScope()
-            ->whereKey($match->competition_id)
-            ->where('status', '!=', CompetitionStatus::Draft->value)
-            ->exists();
-
-        $entrants = MatchSlot::withoutBrandScope()->where('competition_match_id', $match->id)->pluck('entrant_id');
-
-        return $published && $entrants->count() >= 2 && ! $entrants->contains(null);
+        return $this->roomMatch($subjectId) !== null;
     }
 
     public function describe(string $subjectId): RoomSubjectDescription
@@ -169,27 +155,57 @@ final class MatchRoomSubject implements RoomSubjectType
 
     private function competitionEnded(CompetitionMatch $match): bool
     {
-        return Competition::withoutBrandScope()
-            ->whereKey($match->competition_id)
-            ->whereIn('status', [CompetitionStatus::Finished->value, CompetitionStatus::Cancelled->value])
-            ->exists();
+        return in_array($this->competitionOf($match->competition_id)?->status, [CompetitionStatus::Finished, CompetitionStatus::Cancelled], true);
     }
 
     /**
-     * The match, when this request may answer for its brand.
+     * The match, when it has a room (its competition left `draft`, both
+     * slots hold an entrant) and this request may answer for its brand —
+     * so a direct caller (`RoomActivity`, the desk) is never answered for a
+     * room that cannot exist.
      */
     private function visible(string $subjectId): ?CompetitionMatch
     {
-        /** @var CompetitionMatch|null $match */
-        $match = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->first();
+        $match = $this->roomMatch($subjectId);
 
         return $match !== null && $this->reachable($match->brand_id) ? $match : null;
+    }
+
+    /**
+     * The match when it has a room, for any brand (`exists()`). Read once
+     * per request.
+     */
+    private function roomMatch(string $subjectId): ?CompetitionMatch
+    {
+        return $this->memo()->remember('match:'.$subjectId, function () use ($subjectId): ?CompetitionMatch {
+            /** @var CompetitionMatch|null $match */
+            $match = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->first();
+
+            if ($match === null) {
+                return null;
+            }
+
+            $competition = $this->competitionOf($match->competition_id);
+
+            if ($competition === null || $competition->status === CompetitionStatus::Draft) {
+                return null;
+            }
+
+            $entrants = MatchSlot::withoutBrandScope()->where('competition_match_id', $match->id)->pluck('entrant_id');
+
+            return $entrants->count() >= 2 && ! $entrants->contains(null) ? $match : null;
+        });
     }
 
     /**
      * The slot position of the active side whose roster this person is on.
      */
     private function positionOf(CompetitionMatch $match, Authenticatable $user): ?int
+    {
+        return $this->memo()->remember('position:'.$match->id.':'.$this->userKey($user), fn (): ?int => $this->readPositionOf($match, $user));
+    }
+
+    private function readPositionOf(CompetitionMatch $match, Authenticatable $user): ?int
     {
         /** @var MatchSlot|null $slot */
         $slot = MatchSlot::withoutBrandScope()

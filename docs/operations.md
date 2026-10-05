@@ -1143,7 +1143,7 @@ contents once its kind's days (30 or 90) have passed since that instant — at o
 already have.
 
 **A dropped push channel polls instead of freezing (#340).** The wall
-(`useShoutboxWall.ts`) marks its channel down — and starts asking for new
+(`useRoomWall.ts`, formerly `useShoutboxWall.ts`) marks its channel down — and starts asking for new
 lines every 15 seconds while the tab stays visible — on a
 `pusher:subscription_error`, on ten seconds with no `subscribed` at all, or
 outright when the page carries no Reverb key; it reverts and stops polling
