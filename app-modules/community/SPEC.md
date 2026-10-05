@@ -35,6 +35,14 @@ of them.
   avatar, member since), projected from Identity events. Identity's user stays
   slim (ADR-0004); the community-facing profile lives here.
 - **Chat** — rooms per subject (event, competition, match — ADR-0078), their lines (web, game, system), moderation, read markers and retention.
+  Every kind is served at `live/rooms/{kind}/{subject}` (`auth`, kind
+  `event|competition|match`): `GET …/messages` (`community.rooms.messages`,
+  `RoomSnapshotData` without a cursor, the shoutbox feed with `after`/`before`),
+  `POST …/messages` (`community.rooms.messages.store`, `throttle:shoutbox-post`),
+  `POST …/presence` (`community.rooms.presence`) and `DELETE …/presence`
+  (`community.rooms.presence.leave`). The room is created lazily through
+  `RoomQuery` only for a reader; every refusal is a 404, and a reader who may
+  not write gets the `read_only` refusal (422).
 - **Presence** — the online/idle signal used in community surfaces. Ephemeral by
   nature.
 - **Achievements** — the per-brand catalog of achievements and the awards handed

@@ -497,6 +497,17 @@ application (ADR-0025 amendment). The page joins through
 own three checks, refetches on every newer version and keeps its 60-second
 poll running; its header reads "Live" while connected and subscribed.
 
+**Chat rooms (0.21.0, #116, ADR-0078).** Competition answers for two room
+kinds through Platform's room-subject registry (`Rooms\CompetitionRoomSubject`,
+`Rooms\MatchRoomSubject`): a competition room for the members of its active
+entrants and the desk (`competition.record-results`), a match room for the two
+sides' rosters and the desk; read-only once the competition/match is finished
+or cancelled; retention 30/90 days after the event. Community owns the rooms.
+`exists()`/`describe()` answer brand-independently and always name the
+competition's event; the `can*()` answers read with `withoutBrandScope()` and
+the subject's own brand, reachable through the resolved brand or, on the
+admin host, the `ConsoleScope`.
+
 ## Observability
 
 ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four

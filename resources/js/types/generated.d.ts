@@ -895,6 +895,26 @@ declare namespace Konventix {
             export type PostMessageData = {
                 readonly body: string;
             };
+            export type RoomSnapshotData = {
+                readonly roomId: string;
+                readonly channel: string;
+                readonly kind: Konventix.Platform.Rooms.RoomSubjectKind;
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasOlder: boolean;
+                readonly notice: string | null;
+                readonly mute: string | null;
+                readonly retryAfterSeconds: number | null;
+                readonly maxLength: number;
+                readonly syncedAt: string;
+                readonly canWrite: boolean;
+                readonly canModerate: boolean;
+                readonly readOnlyReason: Konventix.Community.Enums.RoomReadOnlyReason | null;
+                readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly viewerRole: string | null;
+            };
             export type ShoutboxCardData = {
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
                 readonly roomUrl: string;
@@ -959,13 +979,15 @@ declare namespace Konventix {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
             export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
+            export type RoomReadOnlyReason = 'closed' | 'locked' | 'read_only';
             export type ShoutboxRefusal =
                 | 'room_locked'
                 | 'room_closed'
                 | 'muted'
                 | 'message_empty'
                 | 'message_too_long'
-                | 'too_many_messages';
+                | 'too_many_messages'
+                | 'read_only';
         }
     }
     namespace Competition {

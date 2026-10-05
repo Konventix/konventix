@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Competition\Rooms;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Providers\CompetitionServiceProvider;
+use Konventix\Competition\Rooms\Concerns\AnswersForCompetitionRooms;
+use Konventix\Platform\Rooms\RoomSubjectDescription;
+use Konventix\Platform\Rooms\RoomSubjectKind;
+use Konventix\Platform\Rooms\RoomSubjectType;
+
+/**
+ * A match's room (spec A3.2, ADR-0078): exists once the match's competition
+ * left `draft` and both slots hold an entrant; read by the rosters of the
+ * two sides' active entrants and by the desk; written while the match is
+ * neither finished nor cancelled — a voided and replayed match is writable
+ * again because its state leaves `finished`; moderated by the desk.
+ * Spectators and other entrants never see it. The role label is the side's
+ * slot position (`side_a` = 1, `side_b` = 2), else `staff`.
+ *
+ * Writing follows the match's own state only (spec A3.2's table): a pending
+ * match of a cancelled competition stays writable until the match itself is
+ * cancelled.
+ *
+ * `exists()`/`describe()`/`sideNames()` answer for any brand (listeners,
+ * the sweep, the GDPR export and the console resolve none) and `describe()`
+ * always names the competition's event, so the room closes on
+ * `EventConcluded` and is swept. The `can*()` answers are for the brand this
+ * request may reach (`AnswersForCompetitionRooms::reachable()`).
+ */
+final class MatchRoomSubject implements RoomSubjectType
+{
+    use AnswersForCompetitionRooms;
+
+    /** Spec A7.4: 90 days after the event concludes. */
+    public const int RETENTION_DAYS = 90;
+
+    public function module(): string
+    {
+        return CompetitionServiceProvider::moduleName();
+    }
+
+    public function kind(): RoomSubjectKind
+    {
+        return RoomSubjectKind::MatchRoom;
+    }
+
+    public function exists(string $subjectId): bool
+    {
+        /** @var CompetitionMatch|null $match */
+        $match = CompetitionMatch::withoutBrandScope()->find($subjectId);
+
+        if ($match === null) {
+            return false;
+        }
+
+        $published = Competition::withoutBrandScope()
+            ->whereKey($match->competition_id)
+            ->where('status', '!=', CompetitionStatus::Draft->value)
+            ->exists();
+
+        $entrants = MatchSlot::withoutBrandScope()->where('competition_match_id', $match->id)->pluck('entrant_id');
+
+        return $published && $entrants->count() >= 2 && ! $entrants->contains(null);
+    }
+
+    public function describe(string $subjectId): RoomSubjectDescription
+    {
+        /** @var CompetitionMatch $match */
+        $match = CompetitionMatch::withoutBrandScope()->findOrFail($subjectId);
+        /** @var Competition $competition */
+        $competition = Competition::withoutBrandScope()->findOrFail($match->competition_id);
+
+        $slug = EventSummary::withoutBrandScope()
+            ->forBrand($match->brand_id)
+            ->where('event_id', $competition->event_id)
+            ->value('slug');
+
+        return new RoomSubjectDescription(
+            brandId: $match->brand_id,
+            eventId: $competition->event_id,
+            title: __('Round :round', ['round' => (string) $match->round]).' · '.implode(' '.__('vs').' ', $this->sideNames($match)),
+            url: is_string($slug)
+                ? route('competition.match.page', ['slug' => $slug, 'competition' => $competition->slug, 'match' => $match->id], absolute: false).'#chat'
+                : null,
+            retentionDays: self::RETENTION_DAYS,
+        );
+    }
+
+    public function canRead(Authenticatable $user, string $subjectId): bool
+    {
+        $match = $this->visible($subjectId);
+
+        return $match !== null && ($this->isStaff($user) || $this->positionOf($match, $user) !== null);
+    }
+
+    public function canWrite(Authenticatable $user, string $subjectId): bool
+    {
+        $match = $this->visible($subjectId);
+
+        return $match !== null
+            && ! in_array($match->state, [MatchState::Finished, MatchState::Cancelled], true)
+            && $this->canRead($user, $subjectId);
+    }
+
+    public function canModerate(Authenticatable $user, string $subjectId): bool
+    {
+        return $this->visible($subjectId) !== null && $this->isStaff($user);
+    }
+
+    public function roleOf(Authenticatable $user, string $subjectId): ?string
+    {
+        $match = $this->visible($subjectId);
+
+        if ($match === null) {
+            return null;
+        }
+
+        return match ($this->positionOf($match, $user)) {
+            1 => 'side_a',
+            2 => 'side_b',
+            default => $this->isStaff($user) ? 'staff' : null,
+        };
+    }
+
+    /**
+     * Team names by slot position, as the page names the sides. Public: the
+     * page's chat slot hands them to the room so the timeline's system lines
+     * can say "Team Rot" rather than "side 1" (spec A3.4, S15-16).
+     *
+     * @return array<int, string>
+     */
+    public function sideNames(CompetitionMatch $match): array
+    {
+        $slots = MatchSlot::withoutBrandScope()
+            ->where('competition_match_id', $match->id)
+            ->orderBy('position')
+            ->get(['position', 'entrant_id']);
+
+        $teamIds = Entrant::withoutBrandScope()
+            ->whereIn('id', $slots->pluck('entrant_id')->filter()->all())
+            ->pluck('competition_team_id', 'id');
+
+        $names = CompetitionTeam::withoutBrandScope()
+            ->whereIn('id', $teamIds->values()->all())
+            ->pluck('name', 'id');
+
+        $sides = [];
+
+        foreach ($slots as $slot) {
+            $teamId = $slot->entrant_id === null ? null : ($teamIds[$slot->entrant_id] ?? null);
+            $sides[(int) $slot->position] = $teamId === null ? '—' : (string) ($names[$teamId] ?? '—');
+        }
+
+        return $sides;
+    }
+
+    /**
+     * The match, when this request may answer for its brand.
+     */
+    private function visible(string $subjectId): ?CompetitionMatch
+    {
+        /** @var CompetitionMatch|null $match */
+        $match = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->first();
+
+        return $match !== null && $this->reachable($match->brand_id) ? $match : null;
+    }
+
+    /**
+     * The slot position of the active side whose roster this person is on.
+     */
+    private function positionOf(CompetitionMatch $match, Authenticatable $user): ?int
+    {
+        /** @var MatchSlot|null $slot */
+        $slot = MatchSlot::withoutBrandScope()
+            ->forBrand($match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->whereIn('entrant_id', Entrant::withoutBrandScope()
+                ->forBrand($match->brand_id)
+                ->select('id')
+                ->whereIn('state', $this->activeStates())
+                ->whereIn('competition_team_id', $this->teamsOf($user, $match->brand_id)))
+            ->orderBy('position')
+            ->first();
+
+        return $slot === null ? null : (int) $slot->position;
+    }
+}
