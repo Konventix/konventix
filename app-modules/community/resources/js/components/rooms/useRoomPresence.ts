@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { shoutboxRequest } from './useShoutboxWall';
+import { roomRequest } from './useRoomWall';
 
 /**
  * The room page's heartbeat (design §5): "this account is connected and
@@ -34,11 +34,11 @@ export function useRoomPresence(
 
         try {
             // A browser fetch of a fixed same-origin Wayfinder route; see
-            // `useShoutboxWall.ts`.
+            // `useRoomWall.ts`.
             // gitlab-advanced-sast-exclude
             const response = await fetch(
                 endpoints.beat,
-                shoutboxRequest('post', { status }),
+                roomRequest('post', { status }),
             );
 
             if (response.ok) {
@@ -54,7 +54,7 @@ export function useRoomPresence(
         // gitlab-advanced-sast-exclude
         void fetch(
             endpoints.leave,
-            shoutboxRequest('delete', undefined, true),
+            roomRequest('delete', undefined, true),
         ).catch(() => undefined);
     }
 

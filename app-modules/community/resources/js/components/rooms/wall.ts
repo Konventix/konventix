@@ -3,7 +3,7 @@
  * holds, ordered by id, and the transitions the socket, the reconciliation
  * fetch and the compose box apply to them. Plain functions over plain
  * arrays, so the rules below are readable without Vue and the reactive
- * wrapper (`useShoutboxWall.ts`) only decides *when* they run.
+ * wrapper (`useRoomWall.ts`) only decides *when* they run.
  *
  * Both shapes are the generated ones — the same Data classes the server
  * sends over the socket and over HTTP — so a line that arrived by broadcast

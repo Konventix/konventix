@@ -3,12 +3,21 @@ import { echo } from '@laravel/echo-vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
+import { createReadMarker } from './readMarker';
 import type { PendingLine, WallEntry, WallLine, WallTombstone } from './wall';
-import { mergeAll, newestId, oldestId, remove, upsert } from './wall';
+import {
+    isTombstone,
+    mergeAll,
+    newestId,
+    oldestId,
+    remove,
+    upsert,
+} from './wall';
 
 /**
- * The live half of the shoutbox wall (design §8), shared by the hub card and
- * the room page: the private room channel, the reconciliation after a
+ * The live half of a room's wall (design §8, spec A6), shared by the hub
+ * card and `RoomWall` (the event room page, the competition and match
+ * panels): the private room channel, the reconciliation after a
  * dropped socket, the optimistic compose box and the refusal countdown.
  *
  * **The channel is the notification bell's path** (`useNotificationInbox`):
@@ -47,11 +56,37 @@ import { mergeAll, newestId, oldestId, remove, upsert } from './wall';
  * The URLs are handed in: the hub card may not import a route helper
  * (`tests/Feature/HubComponentBoundaryTest.php`), so the card takes them from
  * its payload and the room page from Wayfinder.
+ *
+ * **Only lines that arrive live are announced (#324).** `liveAnnouncement`
+ * holds the sentence for the newest line that came in by broadcast and was
+ * not on screen yet; the page the wall opened with, a catch-up batch, an
+ * upward page and the viewer's own lines never land there. The caller
+ * renders it in one `aria-live` region, and the list itself is not live.
+ *
+ * **Read markers (spec A7.1).** With a `read` endpoint, `markSeen()` marks
+ * the newest line that is not a tombstone as read — only while the tab is
+ * visible, at most one write per 10 s (`readMarker.ts`); the caller calls it
+ * only while the wall is on screen. Unmounting flushes what is pending.
  */
-export type WallEndpoints = {
+export type RoomWallEndpoints = {
     messages: string;
     post: string;
+    /** `community.rooms.read`; absent where nothing tracks reading (the event shoutbox). */
+    read?: string;
 };
+
+export type RoomWallOptions = {
+    /** The sentence a screen reader hears for a line that arrives live. */
+    announce?: (line: WallLine) => string;
+    /** Whose lines are never announced; the signed-in account by default. */
+    viewerId?: string;
+};
+
+function defaultAnnouncement(line: WallLine): string {
+    const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
+
+    return line.body === null ? '' : `${name}: ${line.body}`;
+}
 
 type Feed = Konventix.Community.Data.ShoutboxFeedData;
 
@@ -100,7 +135,7 @@ function channelFor(roomId: string): string {
 }
 
 /** The request shape every shoutbox call shares — the bell's `requestInit()`. */
-export function shoutboxRequest(
+export function roomRequest(
     method: 'get' | 'post' | 'delete',
     body?: Record<string, unknown>,
     keepalive = false,
@@ -136,11 +171,18 @@ function withQuery(url: string, query: Record<string, string>): string {
     return target.toString();
 }
 
-export function useShoutboxWall(
+export function useRoomWall(
     wall: Konventix.Community.Data.ShoutboxWallData,
-    endpoints: WallEndpoints,
+    endpoints: RoomWallEndpoints,
+    options: RoomWallOptions = {},
 ) {
     const page = usePage();
+    const auth = page.props.auth as { user?: { id?: unknown } | null } | null;
+    const viewerId =
+        options.viewerId ??
+        (auth?.user?.id === undefined || auth.user.id === null
+            ? null
+            : String(auth.user.id));
 
     const entries = ref<WallEntry[]>([...wall.lines]);
     const pending = ref<PendingLine[]>([]);
@@ -233,7 +275,7 @@ export function useShoutboxWall(
             // gitlab-advanced-sast-exclude
             const response = await fetch(
                 endpoints.post,
-                shoutboxRequest('post', { body }),
+                roomRequest('post', { body }),
             );
             const payload: unknown = await response.json().catch(() => null);
 
@@ -261,7 +303,7 @@ export function useShoutboxWall(
         // gitlab-advanced-sast-exclude
         const response = await fetch(
             withQuery(endpoints.messages, query),
-            shoutboxRequest('get'),
+            roomRequest('get'),
         );
 
         if (!response.ok) {
@@ -350,16 +392,75 @@ export function useShoutboxWall(
         }
     }
 
+    /** False once unmounted: a shared channel keeps this callback. */
+    let active = true;
+
+    /**
+     * #324: the sentence for the newest line that arrived **live** — by
+     * broadcast and not already on screen, and not the viewer's own. See
+     * the docblock above.
+     */
+    const liveAnnouncement = ref('');
+
+    const marker =
+        endpoints.read === undefined
+            ? null
+            : createReadMarker((messageId) => {
+                  // A browser fetch of a same-origin route the server handed
+                  // over; see `post()` above.
+                  // gitlab-advanced-sast-exclude
+                  void fetch(
+                      endpoints.read as string,
+                      roomRequest('post', { message: messageId }),
+                  ).catch(() => undefined);
+              });
+
+    /** The newest line a reader can have read: a removed one is not in the room any more. */
+    function newestLineId(): string | null {
+        for (let index = entries.value.length - 1; index >= 0; index--) {
+            const entry = entries.value[index];
+
+            if (entry !== undefined && !isTombstone(entry)) {
+                return entry.id;
+            }
+        }
+
+        return null;
+    }
+
+    /** Spec A7.1: the newest line counts as read only while the tab is visible. */
+    function markSeen(): void {
+        const id = newestLineId();
+
+        if (
+            marker !== null &&
+            active &&
+            id !== null &&
+            document.visibilityState === 'visible'
+        ) {
+            marker.seen(id);
+        }
+    }
+
     const onPosted = (line: WallLine): void => {
+        const known = entries.value.some((entry) => entry.id === line.id);
         entries.value = upsert(entries.value, line);
+
+        if (
+            active &&
+            !known &&
+            !isTombstone(line) &&
+            (viewerId === null || line.authorUserId !== viewerId)
+        ) {
+            liveAnnouncement.value = (options.announce ?? defaultAnnouncement)(
+                line,
+            );
+        }
     };
 
     const onRemoved = (tombstone: WallTombstone): void => {
         entries.value = remove(entries.value, tombstone);
     };
-
-    /** False once unmounted: a shared channel keeps this callback. */
-    let active = true;
 
     function stopPolling(): void {
         if (pollTimer !== null) {
@@ -488,6 +589,8 @@ export function useShoutboxWall(
     });
 
     onBeforeUnmount(() => {
+        marker?.flush();
+        marker?.dispose();
         active = false;
         stopCountdown();
         stopPolling();
@@ -527,5 +630,7 @@ export function useShoutboxWall(
         pushState,
         post,
         loadOlder,
+        liveAnnouncement,
+        markSeen,
     };
 }

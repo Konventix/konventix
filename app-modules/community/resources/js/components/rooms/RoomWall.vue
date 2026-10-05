@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { Flag } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Button } from '@/components/ui/button';
+import RoomCompose from './RoomCompose.vue';
+import { systemLineText } from './systemLines';
+import type { RoomWallEndpoints } from './useRoomWall';
+import { useRoomWall } from './useRoomWall';
+import type { WallEntry, WallLine } from './wall';
+import { isTombstone, newestId } from './wall';
+import WallLineItem from './WallLine.vue';
+
+/**
+ * One room's wall (spec A6, D-CHT-09): the event room page and the
+ * competition and match panels draw this one component. It fills the panel
+ * it is put in — the caller sizes the panel, the wall takes `h-full` (#324,
+ * no fixed `h-[60vh]`) — and keeps optimistic send, catch-up on
+ * `subscribed`/reconnect and the 15 s poll fallback (`useRoomWall`).
+ *
+ * Screen readers hear only lines that arrive live, from one dedicated
+ * `aria-live` region; the list itself is not live, so opening the wall or a
+ * catch-up batch is never read out, and neither is the viewer's own line
+ * (#324). The newest line is marked read only while the wall is on screen
+ * (an `IntersectionObserver` on the wall: a hidden tab panel or a panel
+ * scrolled away does not count) and the browser tab is visible, at most
+ * once per 10 s (A7.1). The scroll region is focusable so the keyboard can
+ * scroll it. A line without an author (game line of an unlinked player,
+ * system line) and the viewer's own line have no report button.
+ */
+const props = withDefaults(
+    defineProps<{
+        wall: Konventix.Community.Data.ShoutboxWallData;
+        endpoints: RoomWallEndpoints;
+        viewerId: string;
+        sideNames?: Record<string, string>;
+        reportable?: boolean;
+    }>(),
+    { sideNames: () => ({}), reportable: false },
+);
+
+const emit = defineEmits<{ report: [line: WallLine] }>();
+
+function announce(line: WallLine): string {
+    if (line.source === 'system') {
+        return systemLineText(
+            line.systemKind ?? '',
+            line.params ?? {},
+            props.sideNames,
+        );
+    }
+
+    const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
+
+    return `${name}: ${line.body ?? ''}`;
+}
+
+const {
+    entries,
+    pending,
+    hasOlder,
+    loadingOlder,
+    refusal,
+    remaining,
+    canWrite,
+    pushState,
+    post,
+    loadOlder,
+    liveAnnouncement,
+    markSeen,
+} = useRoomWall(props.wall, props.endpoints, {
+    announce,
+    viewerId: props.viewerId === '' ? undefined : props.viewerId,
+});
+
+/** The line a reader may report: somebody else's, with an author to report. */
+function reportableLine(entry: WallEntry): WallLine | null {
+    if (
+        !props.reportable ||
+        isTombstone(entry) ||
+        entry.source === 'system' ||
+        entry.authorUserId === null ||
+        entry.authorUserId === props.viewerId
+    ) {
+        return null;
+    }
+
+    return entry;
+}
+
+function report(entry: WallEntry): void {
+    const line = reportableLine(entry);
+
+    if (line !== null) {
+        emit('report', line);
+    }
+}
+
+const root = ref<HTMLElement | null>(null);
+const scroller = ref<HTMLElement | null>(null);
+const sentinel = ref<HTMLElement | null>(null);
+let olderObserver: IntersectionObserver | null = null;
+let viewportObserver: IntersectionObserver | null = null;
+
+/** Whether the wall is on screen; true where the browser cannot tell. */
+const onScreen = ref(false);
+
+function seeIfShown(): void {
+    if (onScreen.value) {
+        markSeen();
+    }
+}
+
+function nearBottom(): boolean {
+    const element = scroller.value;
+
+    return (
+        element === null ||
+        element.scrollHeight - element.scrollTop - element.clientHeight < 80
+    );
+}
+
+function toBottom(): void {
+    if (scroller.value !== null) {
+        scroller.value.scrollTop = scroller.value.scrollHeight;
+    }
+}
+
+/** Upward pages keep the reader where they were. */
+async function older(): Promise<void> {
+    const element = scroller.value;
+    const fromBottom =
+        element === null ? 0 : element.scrollHeight - element.scrollTop;
+
+    await loadOlder();
+    await nextTick();
+
+    if (element !== null) {
+        element.scrollTop = element.scrollHeight - fromBottom;
+    }
+}
+
+// A new line follows the reader down only if they were already at the
+// bottom; somebody scrolled up to read is left alone.
+watch(
+    () => [entries.value[entries.value.length - 1]?.id, pending.value.length],
+    async () => {
+        const follow = nearBottom();
+        await nextTick();
+
+        if (follow) {
+            toBottom();
+        }
+    },
+);
+
+watch(() => newestId(entries.value), seeIfShown);
+
+onMounted(() => {
+    toBottom();
+    document.addEventListener('visibilitychange', seeIfShown);
+
+    if (typeof IntersectionObserver === 'undefined') {
+        onScreen.value = true;
+        seeIfShown();
+
+        return;
+    }
+
+    if (root.value !== null) {
+        viewportObserver = new IntersectionObserver((seen) => {
+            onScreen.value = seen.some((entry) => entry.isIntersecting);
+            seeIfShown();
+        });
+        viewportObserver.observe(root.value);
+    }
+
+    if (sentinel.value !== null) {
+        olderObserver = new IntersectionObserver(
+            (seen) => {
+                if (seen.some((entry) => entry.isIntersecting)) {
+                    void older();
+                }
+            },
+            { root: scroller.value },
+        );
+        olderObserver.observe(sentinel.value);
+    }
+});
+
+onBeforeUnmount(() => {
+    olderObserver?.disconnect();
+    viewportObserver?.disconnect();
+    document.removeEventListener('visibilitychange', seeIfShown);
+});
+</script>
+
+<template>
+    <div ref="root" class="flex h-full min-h-0 flex-col gap-3">
+        <div
+            ref="scroller"
+            tabindex="0"
+            :aria-label="$t('Messages')"
+            class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+        >
+            <div ref="sentinel" aria-hidden="true" />
+            <Button
+                v-if="hasOlder"
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="self-center"
+                :disabled="loadingOlder"
+                @click="older"
+            >
+                {{ $t('Load older messages') }}
+            </Button>
+            <p
+                v-if="entries.length === 0 && pending.length === 0"
+                class="text-sm text-text-muted"
+            >
+                {{ $t("It's quiet here so far. Write the first message.") }}
+            </p>
+            <ul class="flex flex-col gap-3">
+                <WallLineItem
+                    v-for="entry in entries"
+                    :key="entry.id"
+                    :entry="entry"
+                    :side-names="props.sideNames"
+                >
+                    <template v-if="reportableLine(entry) !== null" #actions>
+                        <button
+                            type="button"
+                            class="ml-auto text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                            :aria-label="$t('Report message')"
+                            @click="report(entry)"
+                        >
+                            <Flag class="size-3.5" aria-hidden="true" />
+                        </button>
+                    </template>
+                </WallLineItem>
+                <li
+                    v-for="line in pending"
+                    :key="line.key"
+                    class="text-sm text-text-muted"
+                >
+                    {{ line.body }}
+                    <span class="text-xs">{{ $t('(sending …)') }}</span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="sr-only" aria-live="polite" aria-atomic="true">
+            {{ liveAnnouncement }}
+        </div>
+
+        <RoomCompose
+            :can-write="canWrite"
+            :notice="props.wall.notice"
+            :refusal="refusal"
+            :remaining="remaining"
+            :max-length="props.wall.maxLength"
+            :send="post"
+        />
+
+        <p
+            v-if="pushState === 'down'"
+            class="text-xs text-text-muted"
+            role="status"
+        >
+            {{
+                $t(
+                    'Live updates are paused; new messages appear every few seconds.',
+                )
+            }}
+        </p>
+    </div>
+</template>

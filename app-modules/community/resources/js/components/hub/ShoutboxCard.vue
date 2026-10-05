@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import ShoutboxCompose from '../shoutbox/ShoutboxCompose.vue';
-import { useShoutboxWall } from '../shoutbox/useShoutboxWall';
-import WallLine from '../shoutbox/WallLine.vue';
+import RoomCompose from '../rooms/RoomCompose.vue';
+import { useRoomWall } from '../rooms/useRoomWall';
+import WallLine from '../rooms/WallLine.vue';
 
 /**
  * The live hub's shoutbox card (design §8): the last few lines of the
@@ -13,7 +13,10 @@ import WallLine from '../shoutbox/WallLine.vue';
  * (`v-bind="card.payload"`). The three URLs arrive in the payload because a
  * hub component imports no route helper and nothing of another module's
  * (`tests/Feature/HubComponentBoundaryTest.php`) — only the shared frontend
- * and its own module's `shoutbox/` pieces, which the room page uses too.
+ * and its own module's `rooms/` pieces, which the room page uses too.
+ *
+ * Only lines that arrive live are announced, from one dedicated live region
+ * (#324); the list is not live, so the hub opening is not read out.
  *
  * The card keeps only its last few lines as new ones arrive, so a busy
  * wall does not grow the hub.
@@ -30,11 +33,19 @@ const props = defineProps<Props>();
 /** `WallReader::CARD_LINES` — what the server opened the card with. */
 const CARD_LINES = 5;
 
-const { entries, pending, refusal, remaining, canWrite, pushState, post } =
-    useShoutboxWall(props.wall, {
-        messages: props.messagesUrl,
-        post: props.postUrl,
-    });
+const {
+    entries,
+    pending,
+    refusal,
+    remaining,
+    canWrite,
+    pushState,
+    post,
+    liveAnnouncement,
+} = useRoomWall(props.wall, {
+    messages: props.messagesUrl,
+    post: props.postUrl,
+});
 </script>
 
 <template>
@@ -42,7 +53,6 @@ const { entries, pending, refusal, remaining, canWrite, pushState, post } =
         <ul
             v-if="entries.length > 0 || pending.length > 0"
             class="flex flex-col gap-3"
-            aria-live="polite"
             :aria-label="$t('Latest messages')"
         >
             <WallLine
@@ -63,7 +73,11 @@ const { entries, pending, refusal, remaining, canWrite, pushState, post } =
             {{ $t("It's quiet here so far. Write the first message.") }}
         </p>
 
-        <ShoutboxCompose
+        <div class="sr-only" aria-live="polite" aria-atomic="true">
+            {{ liveAnnouncement }}
+        </div>
+
+        <RoomCompose
             :can-write="canWrite"
             :notice="props.wall.notice"
             :refusal="refusal"

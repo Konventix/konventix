@@ -1,28 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { Flag } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    watch,
-} from 'vue';
+import { computed, ref } from 'vue';
 import RoomController from '@/actions/Konventix/Community/Http/Controllers/RoomController';
 import ReportController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReportController';
 import Heading from '@/components/Heading.vue';
 import ReportDialog from '@/components/interactions/ReportDialog.vue';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { hub } from '@/routes/platform';
-import ShoutboxCompose from '../../../components/shoutbox/ShoutboxCompose.vue';
-import { useRoomPresence } from '../../../components/shoutbox/useRoomPresence';
-import { useShoutboxWall } from '../../../components/shoutbox/useShoutboxWall';
-import type { WallLine } from '../../../components/shoutbox/wall';
-import { isTombstone } from '../../../components/shoutbox/wall';
-import WallLineItem from '../../../components/shoutbox/WallLine.vue';
+import RoomWall from '../../../components/rooms/RoomWall.vue';
+import { useRoomPresence } from '../../../components/rooms/useRoomPresence';
+import type { WallLine } from '../../../components/rooms/wall';
 
 /**
  * The event's room at `/live/shoutbox` (design §8): the full-height wall,
@@ -30,9 +18,10 @@ import WallLineItem from '../../../components/shoutbox/WallLine.vue';
  * participants only — the controller answers everyone else with a 404
  * before this renders. Speaks from the catalog (ADR-0068).
  *
- * The wall, the channel and the compose box are the same pieces the hub
- * card uses (`components/shoutbox/`); this page adds the older pages, the
- * report button and the presence heartbeat.
+ * The wall is `RoomWall` (`components/rooms/`), the same one the
+ * competition and match panels draw; it fills the section this page sizes
+ * to the viewport (#324). This page adds the presence heartbeat and the
+ * report dialog.
  */
 const props = defineProps<{
     room: Konventix.Community.Data.ShoutboxRoomData;
@@ -41,99 +30,12 @@ const props = defineProps<{
 const page = usePage();
 const viewerId = computed(() => String(page.props.auth?.user?.id ?? ''));
 
-const {
-    entries,
-    pending,
-    hasOlder,
-    loadingOlder,
-    refusal,
-    remaining,
-    canWrite,
-    pushState,
-    post,
-    loadOlder,
-} = useShoutboxWall(props.room.wall, {
-    messages: RoomController.messages().url,
-    post: RoomController.store().url,
-});
-
 const { presence } = useRoomPresence(props.room.presence, {
     beat: RoomController.presence().url,
     leave: RoomController.leave().url,
 });
 
 const reporting = ref<WallLine | null>(null);
-
-const scroller = ref<HTMLElement | null>(null);
-const sentinel = ref<HTMLElement | null>(null);
-let observer: IntersectionObserver | null = null;
-
-function nearBottom(): boolean {
-    const element = scroller.value;
-
-    return (
-        element === null ||
-        element.scrollHeight - element.scrollTop - element.clientHeight < 80
-    );
-}
-
-function toBottom(): void {
-    if (scroller.value !== null) {
-        scroller.value.scrollTop = scroller.value.scrollHeight;
-    }
-}
-
-/**
- * Upward pages keep the reader where they were: the lines above grow, the
- * one they were reading stays under their eyes.
- */
-async function older(): Promise<void> {
-    const element = scroller.value;
-    const fromBottom =
-        element === null ? 0 : element.scrollHeight - element.scrollTop;
-
-    await loadOlder();
-    await nextTick();
-
-    if (element !== null) {
-        element.scrollTop = element.scrollHeight - fromBottom;
-    }
-}
-
-// A new line follows the reader down only if they were already at the
-// bottom; somebody scrolled up to read is left alone.
-watch(
-    () => [entries.value[entries.value.length - 1]?.id, pending.value.length],
-    async () => {
-        const follow = nearBottom();
-        await nextTick();
-
-        if (follow) {
-            toBottom();
-        }
-    },
-);
-
-onMounted(() => {
-    toBottom();
-
-    if (
-        sentinel.value !== null &&
-        typeof IntersectionObserver !== 'undefined'
-    ) {
-        observer = new IntersectionObserver(
-            (seen) => {
-                if (seen.some((entry) => entry.isIntersecting)) {
-                    void older();
-                }
-            },
-            { root: scroller.value },
-        );
-        observer.observe(sentinel.value);
-    }
-});
-
-onBeforeUnmount(() => observer?.disconnect());
 
 function statusLabel(
     status: Konventix.Community.Enums.ConnectionStatus,
@@ -168,88 +70,20 @@ function statusLabel(
         </div>
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-[1fr_16rem]">
-            <section class="flex flex-col gap-4" :aria-label="$t('Messages')">
-                <div
-                    ref="scroller"
-                    class="flex h-[60vh] flex-col gap-3 overflow-y-auto rounded-surfaces-inset edge-surfaces border-border bg-surface p-4"
-                >
-                    <div ref="sentinel" aria-hidden="true" />
-                    <Button
-                        v-if="hasOlder"
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        class="self-center"
-                        :disabled="loadingOlder"
-                        @click="older"
-                    >
-                        {{ $t('Load older messages') }}
-                    </Button>
-                    <p
-                        v-if="entries.length === 0 && pending.length === 0"
-                        class="text-sm text-text-muted"
-                    >
-                        {{
-                            $t(
-                                "It's quiet here so far. Write the first message.",
-                            )
-                        }}
-                    </p>
-                    <ul class="flex flex-col gap-3" aria-live="polite">
-                        <WallLineItem
-                            v-for="entry in entries"
-                            :key="entry.id"
-                            :entry="entry"
-                        >
-                            <template
-                                v-if="
-                                    !isTombstone(entry) &&
-                                    entry.authorUserId !== null &&
-                                    entry.authorUserId !== viewerId
-                                "
-                                #actions
-                            >
-                                <button
-                                    type="button"
-                                    class="ml-auto text-text-muted hover:text-text"
-                                    :aria-label="$t('Report message')"
-                                    @click="reporting = entry"
-                                >
-                                    <Flag class="size-3.5" aria-hidden="true" />
-                                </button>
-                            </template>
-                        </WallLineItem>
-                        <li
-                            v-for="line in pending"
-                            :key="line.key"
-                            class="text-sm text-text-muted"
-                        >
-                            {{ line.body }}
-                            <span class="text-xs">{{ $t('(sending …)') }}</span>
-                        </li>
-                    </ul>
-                </div>
-
-                <ShoutboxCompose
-                    :can-write="canWrite"
-                    :notice="props.room.wall.notice"
-                    :refusal="refusal"
-                    :remaining="remaining"
-                    :max-length="props.room.wall.maxLength"
-                    :send="post"
+            <section
+                class="flex h-[calc(100dvh-14rem)] min-h-96 flex-col"
+                :aria-label="$t('Messages')"
+            >
+                <RoomWall
+                    :wall="props.room.wall"
+                    :endpoints="{
+                        messages: RoomController.messages().url,
+                        post: RoomController.store().url,
+                    }"
+                    :viewer-id="viewerId"
+                    reportable
+                    @report="reporting = $event"
                 />
-
-                <p
-                    v-if="pushState === 'down'"
-                    class="text-xs text-text-muted"
-                    role="status"
-                >
-                    {{
-                        $t(
-                            'Live updates are paused; new messages appear every few seconds.',
-                        )
-                    }}
-                </p>
             </section>
 
             <aside
