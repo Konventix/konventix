@@ -47,7 +47,7 @@ final class StaticServerOptionData extends Data
                 gameName: isset($attributes['game_name']) ? (string) $attributes['game_name'] : null,
                 inUse: isset($attributes['in_use_session_id']),
                 inUseBy: StaticServerUsage::label($attributes['in_use_sides'] ?? null),
-                hasRconPassword: $server->hasSecret('rcon_password'),
+                hasRconPassword: $server->has_rcon_password,
             );
         }
 

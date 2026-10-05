@@ -58,8 +58,8 @@ final class StaticServerRowData extends Data
             tvPort: $server->tv_port,
             isEnabled: $server->is_enabled,
             notes: $server->notes,
-            rconPasswordSet: $server->hasSecret('rcon_password'),
-            serverPasswordSet: $server->hasSecret('server_password'),
+            rconPasswordSet: $server->has_rcon_password,
+            serverPasswordSet: $server->has_server_password,
             inUseSessionId: isset($attributes['in_use_session_id']) ? (string) $attributes['in_use_session_id'] : null,
             inUseBy: StaticServerUsage::label($attributes['in_use_sides'] ?? null),
         );

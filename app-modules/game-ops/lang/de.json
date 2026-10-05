@@ -197,5 +197,6 @@
     "Catalogue server": "Katalog-Server",
     "Choose a server…": "Server wählen…",
     "In use by :match": "Belegt von :match",
-    "No RCON password stored": "Kein RCON-Passwort gespeichert"
+    "No RCON password stored": "Kein RCON-Passwort gespeichert",
+    "Server source": "Server-Quelle"
 }

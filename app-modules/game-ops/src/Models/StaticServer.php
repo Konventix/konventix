@@ -27,6 +27,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int $port
  * @property int|null $tv_port
  * @property array{rcon_password?: string, server_password?: string}|null $secrets
+ * @property bool $has_rcon_password
+ * @property bool $has_server_password
  * @property bool $is_enabled
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
@@ -46,6 +48,24 @@ class StaticServer extends Model
 
     /** @var list<string> */
     protected $hidden = ['secrets'];
+
+    /**
+     * `has_rcon_password` and `has_server_password` are the presence of each
+     * secret kept beside the encrypted blob, so a list can say "set" without
+     * decrypting every row. They are written here, on every save that
+     * touches the secrets, and nowhere else.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $server): void {
+            if ($server->exists && ! $server->isDirty('secrets')) {
+                return;
+            }
+
+            $server->has_rcon_password = $server->hasSecret('rcon_password');
+            $server->has_server_password = $server->hasSecret('server_password');
+        });
+    }
 
     /** One stored secret, or null when unset or blank. */
     public function secret(string $key): ?string
@@ -74,6 +94,8 @@ class StaticServer extends Model
             'port' => 'integer',
             'tv_port' => 'integer',
             'secrets' => 'encrypted:array',
+            'has_rcon_password' => 'boolean',
+            'has_server_password' => 'boolean',
             'is_enabled' => 'boolean',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

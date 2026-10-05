@@ -81,6 +81,20 @@ const brandGames = computed(() =>
     props.games.filter((game) => game.brandId === form.brand_id),
 );
 
+// A game belongs to one brand: a changed brand empties a game choice the new
+// brand does not have (the seed of an edit keeps its own).
+watch(
+    () => form.brand_id,
+    () => {
+        if (
+            form.gameId !== '' &&
+            !brandGames.value.some((game) => game.id === form.gameId)
+        ) {
+            form.gameId = '';
+        }
+    },
+);
+
 const endpointMoved = computed(
     () =>
         props.server !== null &&
@@ -221,16 +235,15 @@ function submit(): void {
                     </div>
                 </div>
                 <p
-                    v-if="endpointMoved"
                     role="status"
-                    class="text-sm text-warning"
+                    class="text-sm text-warning empty:hidden"
                     data-test="endpoint-moved"
                 >
-                    {{
+                    <template v-if="endpointMoved">{{
                         $t(
                             'Changing the address clears the stored passwords unless you type them in again.',
                         )
-                    }}
+                    }}</template>
                 </p>
                 <SecretField
                     id="static-server-rcon"

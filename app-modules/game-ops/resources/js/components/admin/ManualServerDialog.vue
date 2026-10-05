@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,8 +13,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useFormField } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { manualServer } from '@/routes/admin/game-ops/sessions';
+import type { ManualServerMode } from '../../lib/manualServerMode';
+import { effectiveMode, startMode } from '../../lib/manualServerMode';
 
 /**
  * Attach a hand-run server (spec §6.3, D-GOP-05): the fallback when
@@ -37,20 +40,23 @@ const hostExample = '10.99.1.5';
 
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
-function startMode(): 'catalogue' | 'details' {
-    return props.staticServers.length > 0 ? 'catalogue' : 'details';
-}
+const chosenMode = ref<ManualServerMode>(startMode(props.staticServers.length));
 
-const mode = ref<'catalogue' | 'details'>(startMode());
+/** What is rendered: the catalogue needs servers to pick from. */
+const mode = computed(() =>
+    effectiveMode(chosenMode.value, props.staticServers.length),
+);
 
 watch(
     () => props.open,
     (open) => {
         if (open) {
-            mode.value = startMode();
+            chosenMode.value = startMode(props.staticServers.length);
         }
     },
 );
+
+const catalogueField = useFormField('catalogue', { scope: 'manual' });
 
 const pick = useForm({ staticServerId: '' });
 
@@ -129,6 +135,7 @@ function submit(): void {
                 v-if="staticServers.length > 0"
                 class="flex flex-wrap gap-2"
                 role="group"
+                :aria-label="$t('Server source')"
                 data-test="manual-server-mode"
             >
                 <Button
@@ -136,7 +143,7 @@ function submit(): void {
                     size="sm"
                     :variant="mode === 'catalogue' ? 'default' : 'outline'"
                     :aria-pressed="mode === 'catalogue'"
-                    @click="mode = 'catalogue'"
+                    @click="chosenMode = 'catalogue'"
                 >
                     {{ $t('From catalogue') }}
                 </Button>
@@ -145,7 +152,7 @@ function submit(): void {
                     size="sm"
                     :variant="mode === 'details' ? 'default' : 'outline'"
                     :aria-pressed="mode === 'details'"
-                    @click="mode = 'details'"
+                    @click="chosenMode = 'details'"
                 >
                     {{ $t('Enter details') }}
                 </Button>
@@ -158,11 +165,15 @@ function submit(): void {
                 @submit.prevent="submitPick"
             >
                 <div class="grid gap-2">
-                    <Label for="manual-catalogue">{{
+                    <Label :for="catalogueField.id">{{
                         $t('Catalogue server')
                     }}</Label>
                     <select
-                        id="manual-catalogue"
+                        v-bind="
+                            catalogueField.inputAttrs(
+                                pick.errors.staticServerId,
+                            )
+                        "
                         v-model="pick.staticServerId"
                         class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         required
@@ -179,7 +190,10 @@ function submit(): void {
                             {{ optionLabel(option) }}
                         </option>
                     </select>
-                    <InputError :message="pick.errors.staticServerId" />
+                    <InputError
+                        :id="catalogueField.errorId"
+                        :message="pick.errors.staticServerId"
+                    />
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <Button

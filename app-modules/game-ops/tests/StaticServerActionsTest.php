@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\DeleteStaticServer;
 use Konventix\GameOps\Actions\ReleaseDeployment;
 use Konventix\GameOps\Actions\SaveStaticServer;
 use Konventix\GameOps\Actions\ToggleStaticServer;
+use Konventix\GameOps\Data\StaticServerRowData;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
@@ -117,6 +120,72 @@ it('refuses a second server of the same name in a brand, but not in another bran
     $copy = gameOpsDispatch(SaveStaticServer::class, (string) $other->getKey(), gameOpsStaticServerInput());
 
     expect($copy->brand_id)->toBe((string) $other->getKey());
+});
+
+it('turns a duplicate name that slips in between the check and the insert into the same refusal', function (): void {
+    $armed = true;
+    $brandId = $this->brandId;
+
+    // The concurrent create: another request lands the same name after
+    // `guardName` looked and before this insert runs.
+    StaticServer::creating(function () use (&$armed, $brandId): void {
+        if (! $armed) {
+            return;
+        }
+
+        $armed = false;
+
+        DB::table('game_ops_static_servers')->insert([
+            'id' => (string) Str::ulid(),
+            'brand_id' => $brandId,
+            'name' => 'Hall A',
+            'host' => '10.99.9.9',
+            'port' => 27015,
+            'is_enabled' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    try {
+        gameOpsDispatch(SaveStaticServer::class, $brandId, gameOpsStaticServerInput());
+        $this->fail('The duplicate was not refused.');
+    } catch (ValidationException $refused) {
+        expect($refused->errors())->toBe(['name' => ['This brand already has a server with that name.']]);
+    }
+});
+
+it('does not swallow a unique violation that is not the name', function (): void {
+    $violation = new UniqueConstraintViolationException('pgsql', 'insert into x', [], new RuntimeException('duplicate key value violates unique constraint "something_else"'));
+
+    expect(SaveStaticServer::isNameCollision($violation))->toBeFalse()
+        ->and(SaveStaticServer::isNameCollision(new UniqueConstraintViolationException('pgsql', 'insert into x', [], new RuntimeException('duplicate key value violates unique constraint "game_ops_static_servers_brand_id_name_unique"'))))->toBeTrue();
+});
+
+it('keeps the secret-set flags in step with the secrets, and a list needs no decryption', function (): void {
+    $server = gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput(['serverPassword' => null]));
+
+    expect(DB::table('game_ops_static_servers')->where('id', $server->getKey())->first(['has_rcon_password', 'has_server_password']))
+        ->has_rcon_password->toBeTrue()
+        ->has_server_password->toBeFalse();
+
+    gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput(['rconPassword' => '', 'serverPassword' => 'join-2', 'clearRconPassword' => true]), $server);
+
+    expect(DB::table('game_ops_static_servers')->where('id', $server->getKey())->first(['has_rcon_password', 'has_server_password']))
+        ->has_rcon_password->toBeFalse()
+        ->has_server_password->toBeTrue();
+
+    // A blob that cannot be decrypted proves the list never opens it.
+    DB::table('game_ops_static_servers')->where('id', $server->getKey())->update(['secrets' => 'not-a-payload']);
+
+    $row = app(ActionDispatcher::class)->as(Actor::system('game-ops:test'))
+        ->query(StaticServersQuery::class, [$this->brandId])
+        ->get()
+        ->map(fn (StaticServer $model): StaticServerRowData => StaticServerRowData::ofModel($model, []))
+        ->first();
+
+    expect($row->rconPasswordSet)->toBeFalse()
+        ->and($row->serverPasswordSet)->toBeTrue();
 });
 
 it('accepts a game of the brand and refuses a game of another brand', function (): void {

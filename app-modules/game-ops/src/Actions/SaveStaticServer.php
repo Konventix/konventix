@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Actions;
 
 use BackedEnum;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
@@ -31,6 +32,9 @@ use LogicException;
 final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
 {
     use AuthorizesBrandRows;
+
+    /** The unique index on (brand_id, name). */
+    private const string NAME_INDEX = 'game_ops_static_servers_brand_id_name_unique';
 
     public static function capability(): BackedEnum
     {
@@ -77,10 +81,35 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
                 'secrets' => $secrets === [] ? null : $secrets,
                 'notes' => $input->notes !== null && trim($input->notes) !== '' ? $input->notes : null,
                 ...($row->exists ? [] : ['is_enabled' => true]),
-            ])->save();
+            ]);
+
+            try {
+                $row->save();
+            } catch (UniqueConstraintViolationException $violation) {
+                // A concurrent save took the name between `guardName` and the
+                // write: the unique index answers, and the person is told the
+                // same thing the pre-check would have.
+                throw self::isNameCollision($violation) ? self::nameTaken() : $violation;
+            }
 
             return $row;
         });
+    }
+
+    /**
+     * Whether a unique violation is the (brand, name) index and not some
+     * other constraint, which must stay the error it is.
+     */
+    public static function isNameCollision(UniqueConstraintViolationException $violation): bool
+    {
+        return str_contains($violation->getMessage(), self::NAME_INDEX);
+    }
+
+    private static function nameTaken(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'name' => __('This brand already has a server with that name.'),
+        ]);
     }
 
     private function guardName(string $brandId, string $name, mixed $exceptId): void
@@ -92,9 +121,7 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
             ->exists();
 
         if ($taken) {
-            throw ValidationException::withMessages([
-                'name' => __('This brand already has a server with that name.'),
-            ]);
+            throw self::nameTaken();
         }
     }
 

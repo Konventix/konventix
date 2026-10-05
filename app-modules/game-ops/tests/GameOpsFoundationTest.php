@@ -43,6 +43,29 @@ it('materialises GameOps Operator with every brand-grantable capability when the
         ]);
 });
 
+it('gives an existing, untouched GameOps Operator the server catalogue on the next permissions:sync, and leaves a customised one alone', function (): void {
+    $brand = $this->withBrand();
+    app(UpdateBrandModules::class)->handle($brand, ['game-ops' => true]);
+
+    // The role as 0.20.x materialised it: no `manage-servers`.
+    $role = Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'game-ops.operator')->firstOrFail();
+    $role->revokePermissionTo('game-ops.manage-servers');
+
+    expect($role->refresh()->hasPermissionTo('game-ops.manage-servers'))->toBeFalse();
+
+    $this->artisan('permissions:sync')->assertSuccessful();
+
+    expect($role->refresh()->hasPermissionTo('game-ops.manage-servers'))->toBeTrue();
+
+    // An operator who edited the role keeps exactly what they chose (ADR-0045).
+    $role->revokePermissionTo('game-ops.manage-servers');
+    $role->forceFill(['customized_at' => now()])->save();
+
+    $this->artisan('permissions:sync')->assertSuccessful();
+
+    expect($role->refresh()->hasPermissionTo('game-ops.manage-servers'))->toBeFalse();
+});
+
 it('ships the tunables of design §6 with their spec defaults', function (): void {
     expect(config('game-ops.queue'))->toBe('game-ops')
         ->and(config('game-ops.unhealthy_after_minutes'))->toBe(10)

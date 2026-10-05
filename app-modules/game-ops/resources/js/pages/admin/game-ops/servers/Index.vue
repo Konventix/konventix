@@ -3,7 +3,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
@@ -66,7 +66,16 @@ function toggle(row: ServerRow): void {
     router.post(
         toggleServer(row.id).url,
         { enabled: !row.isEnabled },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onError: (errors) =>
+                toast.error(
+                    Object.values(errors)[0] ??
+                        trans(
+                            'Something went wrong on our side. Please try again.',
+                        ),
+                ),
+        },
     );
 }
 
@@ -116,7 +125,22 @@ const pagination = computed(() => ({
 }));
 
 const columns: ColumnDef<ServerRow>[] = [
-    col.text<ServerRow>('name', { label: trans('Name'), sortable: true }),
+    // The edit surface is the dialog, not a page, so the name is a button
+    // that reads as the table's links do (D-TBL-03) and opens it.
+    col.custom<ServerRow>('name', {
+        label: trans('Name'),
+        sortable: true,
+        cell: (row) =>
+            h(
+                'button',
+                {
+                    type: 'button',
+                    class: 'self-start rounded-controls font-medium text-text underline decoration-border decoration-1 underline-offset-4 transition-colors hover:decoration-current focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    onClick: () => openEdit(row),
+                },
+                row.name,
+            ),
+    }),
     col.text<ServerRow>('brandName', { label: trans('Brand'), muted: true }),
     col.text<ServerRow>('gameName', {
         label: trans('Game'),
@@ -134,7 +158,7 @@ const columns: ColumnDef<ServerRow>[] = [
         variant: (row) => (row.isEnabled ? 'default' : 'outline'),
         text: (row) => (row.isEnabled ? trans('Enabled') : trans('Disabled')),
     }),
-    col.primary<ServerRow>('inUseBy', {
+    col.link<ServerRow>('inUseBy', {
         label: trans('In use'),
         href: (row) =>
             row.inUseSessionId === null
