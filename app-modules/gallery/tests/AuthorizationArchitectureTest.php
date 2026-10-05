@@ -41,7 +41,7 @@ it('makes every Gallery action an authorizing action with a row rule', function 
             continue;
         }
 
-        if (preg_match('/^final\s+class\s+\w+[^{]*\bimplements\b[^{]*\bAuthorizesRows\b[^{]*\bAuthorizingAction\b/m', $source) !== 1) {
+        if (preg_match('/^final\s+class\s+\w+[^{]*\bimplements\b(?=[^{]*\bAuthorizesRows\b)(?=[^{]*\bAuthorizingAction\b)/m', $source) !== 1) {
             $violations[] = $path;
         }
     }

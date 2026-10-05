@@ -507,7 +507,7 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // The public programme resolves its slug against Agenda's own
             // read model (ADR-0004 — the route never sees Event's model) and
             // 404s for an event whose lifecycle state is not public, exactly
-            // as `EventSummary::hasPublicProgramme()` decides. A published
+            // as `ProgrammeEventsQuery` decides. A published
             // event of the brand is what makes this page a page; an empty
             // programme still renders, because having planned nothing yet is
             // not an error.

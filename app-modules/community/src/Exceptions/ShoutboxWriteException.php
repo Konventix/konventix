@@ -75,6 +75,17 @@ final class ShoutboxWriteException extends RuntimeException
     }
 
     /**
+     * The room is readable but its subject no longer takes lines — a
+     * finished or cancelled match or competition (spec A3.2, A6). Not a
+     * lock: nobody can lift it from the room. Also the answer to a person
+     * who may read a room but not write it (a moderator in an event room).
+     */
+    public static function readOnly(): self
+    {
+        return new self(ShoutboxRefusal::ReadOnly, __('This chat is read-only.'));
+    }
+
+    /**
      * Names the reason and the remaining time (D-COM-08).
      *
      * `$expiresAt` null is the indefinite mute of spec §4.3 — "for the rest

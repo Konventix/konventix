@@ -15,6 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Community\Actions\EnterRoom;
 use Konventix\Community\Actions\LeaveRoom;
+use Konventix\Community\Actions\LockRoom;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Data\ShoutboxFeedData;
@@ -25,11 +26,16 @@ use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Queries\RoomMessagesQuery;
+use Konventix\Community\Queries\RoomQuery;
+use Konventix\Community\Rooms\RoomAccess;
 use Konventix\Community\Rooms\EventRooms;
+use Konventix\Community\Rooms\RoomResolver;
 use Konventix\Community\Rooms\WallReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Hub\ActiveEventContext;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The participant's room at `/live/shoutbox` (design §8) and its JSON
@@ -38,8 +44,14 @@ use Konventix\Platform\Hub\ActiveEventContext;
  * refuses is a 404 (D2); the heartbeat keeps its 403 until slice 3 answers
  * it with "leave" (#352).
  *
- * The room is always derived from the member's running event, never named
- * by the client (D-COM-03).
+ * The shoutbox's room is always derived from the member's running event,
+ * never named by the client (D-COM-03).
+ *
+ * And the same for every room kind under `live/rooms/{kind}/{subject}`
+ * (spec A3, contract): the room is found or lazily created through
+ * `RoomQuery`, which asks the subject's module first, so a stranger never
+ * makes a room appear and every refusal is a 404. A person who may read a
+ * room but not write it is told so (`ShoutboxRefusal::ReadOnly`, 422).
  */
 final class RoomController
 {
@@ -121,6 +133,90 @@ final class RoomController
     }
 
     /**
+     * Without a cursor: the room as a panel opens it (`RoomSnapshotData`).
+     * With `after`/`before`: one page, exactly as the shoutbox's feed.
+     */
+    public function roomMessages(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $messages = $this->readable($dispatcher, $room);
+
+        $validated = $request->validate([
+            'after' => ['nullable', 'ulid'],
+            'before' => ['nullable', 'ulid'],
+            'since' => ['nullable', 'date'],
+        ]);
+
+        if (is_string($validated['after'] ?? null) || is_string($validated['before'] ?? null)) {
+            return new JsonResponse($this->feed($room, $messages, $validated)->toArray());
+        }
+
+        $viewerId = $this->viewerId($request);
+
+        return new JsonResponse($this->wall->snapshot(
+            $room,
+            $messages,
+            $viewerId,
+            canWrite: $dispatcher->can(PostMessage::class, $room, $viewerId),
+            canModerate: $dispatcher->can(LockRoom::class, $room, $viewerId),
+            viewerRole: app(RoomAccess::class)->roleOf($this->viewer($request), $room),
+        )->toArray());
+    }
+
+    /**
+     * `throttle:shoutbox-post` and `PostMessage`'s per-room budget, as
+     * `store()`.
+     */
+    public function roomStore(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $this->readable($dispatcher, $room);
+
+        return $this->post($request, $dispatcher, $room);
+    }
+
+    /**
+     * The heartbeat. A refusal is the 404 every participant surface answers
+     * (spec D2), and records nothing.
+     */
+    public function roomPresence(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([ConnectionStatus::Online->value, ConnectionStatus::Away->value])],
+        ]);
+
+        try {
+            $dispatcher->dispatch(EnterRoom::class, $room, $this->viewer($request), ConnectionStatus::from((string) $validated['status']));
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+
+        return new JsonResponse(array_map(
+            static fn (ShoutboxPresenceData $row): array => $row->toArray(),
+            $this->wall->presence($room),
+        ));
+    }
+
+    /**
+     * Leaving needs no read access and creates no room: an existing room's
+     * own entry is removed, otherwise there is nothing to leave.
+     */
+    public function roomLeave(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
+    {
+        $kindValue = RoomSubjectKind::tryFrom($kind) ?? abort(404);
+        $brandId = app(BrandContext::class)->id() ?? abort(404);
+        $room = app(RoomResolver::class)->find($kindValue, $subject, $brandId);
+
+        if ($room !== null) {
+            $dispatcher->dispatch(LeaveRoom::class, $room, $this->viewer($request));
+        }
+
+        return response()->noContent();
+    }
+
+    /**
      * @param  Builder<Message>  $messages
      * @param  array<string, mixed>  $validated
      */
@@ -144,7 +240,10 @@ final class RoomController
         } catch (ShoutboxWriteException $refusal) {
             throw $refusal->toValidationException();
         } catch (AuthorizationDenied) {
-            abort(404);
+            // Every caller ran `readable()` first: a write denial here is
+            // "may read, may not write" — the subject no longer takes this
+            // person's lines (spec A3.2) — not a stranger.
+            throw ShoutboxWriteException::readOnly()->toValidationException();
         }
 
         return new JsonResponse($this->wall->line($message)->toArray(), 201);
@@ -160,6 +259,24 @@ final class RoomController
         } catch (AuthorizationDenied) {
             abort(404);
         }
+    }
+
+    /**
+     * The room of `$kind/$subject` for a reader, created on first read
+     * (`RoomQuery`). 404 for an unknown kind and for every refusal.
+     */
+    private function subjectRoom(ActionDispatcher $dispatcher, string $kind, string $subject): Room
+    {
+        $kindValue = RoomSubjectKind::tryFrom($kind) ?? abort(404);
+
+        try {
+            /** @var Room|null $room */
+            $room = $dispatcher->query(RoomQuery::class, $kindValue, $subject)->first();
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+
+        return $room ?? abort(404);
     }
 
     /**

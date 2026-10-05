@@ -31,6 +31,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -172,6 +173,32 @@ it('lets a person with the capability act only inside a resolved console scope o
     app(ActionDispatcher::class)->dispatch(UpdateGalleryImage::class, $image, 'After', null);
 
     expect($image->fresh()->caption)->toBe('After');
+});
+
+it('refuses MoveGalleryImages into a gallery of a brand that does not run Gallery, both galleries being asked', function (): void {
+    [$operator, $editor] = galleryConsole($this->brand);
+    $from = Gallery::factory()->create(['slug' => 'from']);
+    $image = GalleryImage::factory()->ready()->create(['gallery_id' => $from->id]);
+
+    // A sibling brand of the same operator that does not run Gallery: the
+    // dispatcher's console-scope guard lets it through, so the row rule is
+    // what refuses it (a brand of another operator never gets that far: the
+    // dispatcher answers it with a 404 first).
+    $this->withBrand(Brand::factory()->create());
+    $foreign = Gallery::factory()->create(['slug' => 'foreign']);
+    $this->withBrand($this->brand);
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($editor->fresh());
+    app(ConsoleScope::class)->resolve($operator, $editor);
+
+    // `$from` is the person's own, `$to` is not: the row rule asks both.
+    expect(fn () => app(ActionDispatcher::class)->dispatch(MoveGalleryImages::class, $from, $foreign, [$image->id]))
+        ->toThrow(AuthorizationDenied::class);
+
+    expect($image->fresh()->gallery_id)->toBe($from->id);
 });
 
 it('lets a system actor through the row rule', function (): void {

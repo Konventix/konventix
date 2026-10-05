@@ -16,6 +16,16 @@ use Konventix\Gallery\Queries\ViewableGalleriesQuery;
 use Konventix\Gallery\Queries\ViewableImagesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
+/**
+ * The public gallery pages (spec §6). Everything a viewer may not see is a
+ * 404 (D-GAL-02) — a draft, a restricted gallery, another brand's, a
+ * pending image. `/gallery/{slug}/{image}` is the same page with the panel
+ * open, server-rendered so the link works without JavaScript.
+ *
+ * Since ADR-0015 the audience rule is not repeated here: every read goes
+ * through `ViewableGalleriesQuery` / `ViewableImagesQuery` as the viewer's
+ * actor, and "no row" is what the 404 answers.
+ */
 final class GalleryController
 {
     use ReadsAsViewer;

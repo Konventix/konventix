@@ -32,6 +32,13 @@ enum ShoutboxRefusal: string
     case TooManyMessages = 'too_many_messages';
 
     /**
+     * The room's subject no longer takes lines — a finished match, a
+     * finished competition (spec A3.2, A6). Not a lock: nobody can lift it
+     * from the room.
+     */
+    case ReadOnly = 'read_only';
+
+    /**
      * The submitted field this refusal belongs on, so that a controller can
      * write `ValidationException::withMessages([$cause->field() => [...]])`
      * without a match of its own.

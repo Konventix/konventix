@@ -22,8 +22,6 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * ("only an announcement") and the per-account address budget are the
  * controller's, before the dispatch: they are about the request, not the
  * entry.
- *
- * @return int the number of mails Messaging accepted (zero: every address was refused)
  */
 final class SendEntryTestMail implements AuthorizesRows, AuthorizingAction
 {
@@ -43,6 +41,7 @@ final class SendEntryTestMail implements AuthorizesRows, AuthorizingAction
 
     /**
      * @param  list<string>  $addresses
+     * @return int the number of mails Messaging accepted (zero: every address was refused)
      */
     public function handle(ContentEntry $entry, array $addresses): int
     {

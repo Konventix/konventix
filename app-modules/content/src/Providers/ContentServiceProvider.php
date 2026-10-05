@@ -72,14 +72,20 @@ class ContentServiceProvider extends ModuleServiceProvider
 
     /**
      * A scheduled entry goes live within a minute of its moment (ruling
-     * CN9). `withoutOverlapping()`: a slow announcement wave must not let a
-     * second run promote the same rows. `callAfterResolving` so the
-     * scheduler is only built in the role that runs it.
+     * CN9). `withoutOverlapping(10)`: a slow announcement wave must not let
+     * a second run start beside it, but the mutex only has to survive a
+     * genuinely stuck run — ten minutes, not the default day, or a run killed
+     * mid-way (OOM, pod eviction) would hold every later minute's promotion
+     * back until tomorrow (the `competition:board-tick` precedent). Two runs
+     * that do meet cannot announce a row twice either way: each row is
+     * promoted under a row lock with its state re-read.
+     * `callAfterResolving` so the scheduler is only built in the role that
+     * runs it.
      */
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(PublishScheduledEntriesCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(PublishScheduledEntriesCommand::class)->everyMinute()->withoutOverlapping(10);
         });
     }
 

@@ -58,7 +58,12 @@ final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''));
+        // The posted brand, and — for an existing item — the item's own: the
+        // brand a caller names must not be a way to edit somebody else's row.
+        $item = $arguments[3] ?? null;
+
+        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''))
+            && ($item === null || $this->mayActOnRows($actor, [$item]));
     }
 
     public function handle(string $eventId, string $brandId, AgendaItemData $data, ?AgendaItem $item = null): AgendaItem

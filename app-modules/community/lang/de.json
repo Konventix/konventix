@@ -76,5 +76,6 @@
     "Chat message": "Chat-Nachricht",
     "Reports on this wall are in the moderation queue.": "Meldungen zu dieser Wall findest du in der Moderationswarteschlange.",
     "Open the queue": "Warteschlange öffnen",
-    "Mutes and the lock switch for this event's wall": "Stummschaltungen und die Sperre für die Wall dieser Veranstaltung"
+    "Mutes and the lock switch for this event's wall": "Stummschaltungen und die Sperre für die Wall dieser Veranstaltung",
+    "This chat is read-only.": "Dieser Chat ist schreibgeschützt."
 }

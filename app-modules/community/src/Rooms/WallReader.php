@@ -8,13 +8,16 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxLineData;
+use Konventix\Community\Data\RoomSnapshotData;
 use Konventix\Community\Data\ShoutboxPresenceData;
 use Konventix\Community\Data\ShoutboxTombstoneData;
 use Konventix\Community\Data\ShoutboxWallData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\RoomReadOnlyReason;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
@@ -77,6 +80,46 @@ final class WallReader
             retryAfterSeconds: $mute?->retryAfterSeconds,
             maxLength: PostMessageData::MAX_BODY_LENGTH,
             syncedAt: $syncedAt,
+        );
+    }
+
+    /**
+     * The room as a panel opens it (`GET live/rooms/{kind}/{subject}/messages`
+     * without a cursor): the wall, the channel, who is here, and the
+     * viewer's affordances as the dispatcher answered them. The composer's
+     * state reads closed, then locked, then read-only — the subject no
+     * longer takes this viewer's lines (`$canWrite` false for a room that
+     * is neither closed nor locked).
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
+     */
+    public function snapshot(Room $room, Builder $messages, string $viewerId, bool $canWrite, bool $canModerate, ?string $viewerRole): RoomSnapshotData
+    {
+        $wall = $this->wall($room, $messages, $viewerId, self::PAGE_SIZE);
+
+        $reason = match (true) {
+            $room->closed_at !== null => RoomReadOnlyReason::Closed,
+            $room->locked_at !== null => RoomReadOnlyReason::Locked,
+            ! $canWrite => RoomReadOnlyReason::ReadOnly,
+            default => null,
+        };
+
+        return new RoomSnapshotData(
+            roomId: $room->id,
+            channel: RoomChannel::nameFor($room->id),
+            kind: $room->subject_type,
+            lines: $wall->lines,
+            hasOlder: $wall->hasOlder,
+            notice: $reason === RoomReadOnlyReason::ReadOnly ? ShoutboxWriteException::readOnly()->getMessage() : $wall->notice,
+            mute: $wall->mute,
+            retryAfterSeconds: $wall->retryAfterSeconds,
+            maxLength: $wall->maxLength,
+            syncedAt: $wall->syncedAt,
+            canWrite: $reason === null,
+            canModerate: $canModerate,
+            readOnlyReason: $reason,
+            presence: $this->presence($room),
+            viewerRole: $viewerRole,
         );
     }
 

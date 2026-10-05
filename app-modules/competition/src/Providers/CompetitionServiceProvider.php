@@ -72,6 +72,8 @@ use Konventix\Competition\Listeners\ProjectSessionState;
 use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
+use Konventix\Competition\Rooms\CompetitionRoomSubject;
+use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
@@ -118,6 +120,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -392,6 +395,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 order: 41,
             ),
         );
+    }
+
+    /**
+     * The competition and match rooms (spec A3.2, ADR-0078): Community owns
+     * the rooms; Competition answers who may read, write and moderate them.
+     */
+    protected function registerRoomSubjects(): void
+    {
+        $registry = $this->app->make(RoomSubjectRegistry::class);
+        $registry->register(new CompetitionRoomSubject);
+        $registry->register(new MatchRoomSubject);
     }
 
     protected function registerListeners(): void

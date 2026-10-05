@@ -7,10 +7,12 @@ use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\EventSummary;
 use Konventix\Competition\Events\CompetitionRescheduled;
+use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
+use Konventix\Identity\Models\User;
 
 /**
  * The public programme (design §6): the one surface of this module that
@@ -73,6 +75,35 @@ it('does not serve the programme of an event that is still a draft', function ()
     agendaPublishedItem($event->getKey(), 'Eröffnung', '2026-11-20T13:00:00Z', '2026-11-20T14:00:00Z');
 
     $this->get("/events/{$event->slug}/programm")->assertNotFound();
+});
+
+it('serves a signed-in reader the published programme and 404s the draft one', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda');
+    $published = agendaPublishedEvent($brand);
+    agendaPublishedItem($published->getKey(), 'Eröffnung', '2026-11-20T13:00:00Z', '2026-11-20T14:00:00Z');
+
+    $this->actingAs(User::factory()->create());
+
+    $this->get("/events/{$published->slug}/programm")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('agenda/Programme')->has('days', 1));
+
+    // A second event of the brand, still a draft: the signed-in reader is no
+    // more entitled to a workbench than a visitor is.
+    $draft = Event::factory()->create(['name' => 'Draft Testcon', 'slug' => 'draft-testcon']);
+    event(new EventCreated(
+        eventId: $draft->getKey(),
+        brandId: $brand->getKey(),
+        slug: 'draft-testcon',
+        name: 'Draft Testcon',
+        startsAt: '2026-12-20 10:00:00',
+        endsAt: '2026-12-21 18:00:00',
+        timezone: 'Europe/Berlin',
+        predecessorEventId: null,
+    ));
+
+    $this->get('/events/draft-testcon/programm')->assertNotFound();
 });
 
 it('serves it again once the event is published, and stops when it is unpublished', function (): void {

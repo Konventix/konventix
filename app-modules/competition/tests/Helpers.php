@@ -435,3 +435,61 @@ function competitionMatchWithProof(string $brandId, array $competitionAttributes
 
     return [$competition, $match->refresh(), $sides, $proof, $members];
 }
+
+/**
+ * A running two-entrant competition with its one generated match and a real
+ * account on each side — what the room tests act as (spec A3.2). Members are
+ * created with the roster's own ULIDs so `actingAs()` works.
+ *
+ * @return array{competition: Competition, match: CompetitionMatch, entrantA: Entrant, entrantB: Entrant, sideA: User, sideB: User}
+ */
+function competitionRoomMatch(CompetitionStatus $status = CompetitionStatus::Running): array
+{
+    [$competition, , $members] = competitionFieldWithRosters(2);
+    $stage = competitionGeneratedStage($competition);
+    $match = competitionMatchAt($stage, 1, 1);
+    $sides = competitionSidesOf($match);
+
+    $competition->forceFill(['status' => $status])->save();
+
+    return [
+        'competition' => $competition->refresh(),
+        'match' => $match->refresh(),
+        'entrantA' => Entrant::query()->findOrFail($sides[1]),
+        'entrantB' => Entrant::query()->findOrFail($sides[2]),
+        'sideA' => User::factory()->create(['id' => $members[$sides[1]]]),
+        'sideB' => User::factory()->create(['id' => $members[$sides[2]]]),
+    ];
+}
+
+/**
+ * Another active entrant of the competition, playing in none of the given
+ * match's slots — the spectator the match room must not let in. Returns the
+ * captain's account.
+ */
+function competitionRoomEntrant(Competition $competition): User
+{
+    $user = User::factory()->create();
+    $team = CompetitionTeam::factory()->forEvent($competition->event_id)->create();
+
+    $member = new CompetitionTeamMember([
+        'competition_team_id' => $team->getKey(),
+        'user_id' => $user->id,
+        'role' => TeamRole::Captain,
+    ]);
+    $member->forceFill(['brand_id' => $team->brand_id])->save();
+
+    Entrant::factory()->create(['competition_id' => $competition->getKey(), 'competition_team_id' => $team->getKey()]);
+
+    return $user;
+}
+
+/**
+ * One brand-scoped capability, granted the way production does (ADR-0013).
+ * Delegates to Community's `roomsGrant()` — the one grant helper the room
+ * tests share, which also sets the permissions team (pre-flight A6/S15-1).
+ */
+function competitionRoomGrant(User $user, string $brandId, string $permission): User
+{
+    return roomsGrant($user, $brandId, $permission);
+}

@@ -23,6 +23,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -120,6 +121,64 @@ it('lets a person with the capability act only inside a resolved console scope o
     app(ActionDispatcher::class)->dispatch(SaveTracks::class, $eventId, $brand->id, $tracks);
 
     expect(Track::query()->where('event_id', $eventId)->count())->toBe(1);
+});
+
+/**
+ * The row half with the capability held and the console scope resolved: the
+ * brand's own module switch (ADR-0003) is what refuses, and an item of a
+ * brand the person does not administer is never theirs to touch.
+ */
+it('refuses Cancel, Publish and Delete on an item of a brand with Agenda off, even with the capability held', function (): void {
+    $brand = $this->withBrand();
+    $item = AgendaItem::factory()->forEvent((string) Str::ulid())->published()->create();
+    [$operator, $admin] = agendaAdminOperator($brand);
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+
+    $dispatcher = app(ActionDispatcher::class);
+
+    expect(fn () => $dispatcher->dispatch(CancelAgendaItem::class, $item, 'Referent krank'))->toThrow(AuthorizationDenied::class);
+    expect(fn () => $dispatcher->dispatch(PublishAgendaItem::class, $item))->toThrow(AuthorizationDenied::class);
+    expect(fn () => $dispatcher->dispatch(DeleteAgendaItem::class, $item))->toThrow(AuthorizationDenied::class);
+
+    expect($item->fresh()->state)->toBe(ItemState::Published)
+        ->and(AgendaItem::query()->whereKey($item->id)->exists())->toBeTrue();
+
+    // Switched on, the same person may act: the refusal above was the switch.
+    $this->activateModule('agenda', $brand);
+
+    $dispatcher->dispatch(CancelAgendaItem::class, $item, 'Referent krank');
+
+    expect($item->fresh()->state)->toBe(ItemState::Cancelled);
+});
+
+it('refuses SaveAgendaItem on an item of another brand even when the posted brand is the person\'s own', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda', $brand);
+    [$operator, $admin] = agendaAdminOperator($brand);
+
+    // A sibling brand of the same operator that does not run Agenda: the
+    // dispatcher's console-scope guard lets it through, so the row rule is
+    // what refuses it (a brand of another operator never gets that far: the
+    // dispatcher answers it with a 404 first).
+    $other = $this->withBrand(Brand::factory()->create());
+    $foreign = AgendaItem::factory()->forEvent((string) Str::ulid())->create(['title' => 'Theirs']);
+    $this->withBrand($brand);
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch(SaveAgendaItem::class, (string) Str::ulid(), $brand->id, agendaItemData(['title' => 'Hijacked']), $foreign))
+        ->toThrow(AuthorizationDenied::class);
+
+    expect($foreign->fresh()->title)->toBe('Theirs');
 });
 
 it('lets a system actor through the row rule', function (): void {

@@ -23,6 +23,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -164,4 +165,27 @@ it('reads live entries for a signed-in person and only open ones for a visitor u
     $this->actingAs(User::factory()->create());
 
     expect(app(ActionDispatcher::class)->query(PublicEntriesQuery::class)->orderBy('slug')->pluck('slug')->all())->toBe(['members', 'open']);
+});
+
+it('does not show a visitor or a signed-in person an entry that is future-dated or another brand\'s', function (): void {
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->create(['slug' => 'open', 'audience' => Audience::Everyone]);
+    // Scheduled for later, and (the date alone) published but dated ahead.
+    ContentEntry::factory()->create(['slug' => 'scheduled-later', 'state' => PublicationState::Scheduled, 'published_at' => now()->addDay()]);
+    ContentEntry::factory()->published()->create(['slug' => 'dated-ahead', 'published_at' => now()->addDay()]);
+
+    $other = $this->withBrand(Brand::factory()->create());
+    ContentEntry::factory()->published()->create(['slug' => 'other-brands', 'audience' => Audience::Everyone]);
+
+    $this->withBrand($brand);
+
+    $visitor = app(ActionDispatcher::class)->as(Actor::system('content:public'));
+    expect($visitor->query(PublicEntriesQuery::class)->orderBy('slug')->pluck('slug')->all())->toBe(['open']);
+
+    $this->actingAs(User::factory()->create());
+    expect(app(ActionDispatcher::class)->query(PublicEntriesQuery::class)->orderBy('slug')->pluck('slug')->all())->toBe(['open']);
+
+    // The other brand's host reads only its own entry, and not this brand's.
+    $this->withBrand($other);
+    expect(app(ActionDispatcher::class)->query(PublicEntriesQuery::class)->pluck('slug')->all())->toBe(['other-brands']);
 });

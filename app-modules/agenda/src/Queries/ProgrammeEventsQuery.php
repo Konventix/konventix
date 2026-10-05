@@ -20,7 +20,7 @@ use Konventix\Platform\Authorization\Query;
  * `Capability::Authenticated`; a visitor reads as the named
  * `agenda:public` system actor, which passes every capability check — so
  * the builder itself carries the public rule, the same one
- * `EventSummary::hasPublicProgramme()` states: a draft event's schedule is a
+ * `EventSummary::publicProgrammeStates()` states: a draft event's schedule is a
  * workbench. A refusal is "no row", which the controller answers with 404.
  *
  * @implements Query<EventSummary>

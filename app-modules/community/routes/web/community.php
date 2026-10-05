@@ -45,3 +45,21 @@ Route::middleware('auth')->prefix('live/shoutbox')->name('community.shoutbox.')-
     Route::post('/presence', [RoomController::class, 'presence'])->name('presence');
     Route::delete('/presence', [RoomController::class, 'leave'])->name('presence.leave');
 });
+
+// Rooms of every kind (spec A3, ADR-0078), keyed by kind + subject because
+// rooms are created lazily (contract). `auth` only: who may be in the room is
+// the subject module's answer through `RoomQuery` — every refusal a 404
+// (#324). The shoutbox routes above are the same controller for kind
+// `event` with the subject taken from the member's running event.
+Route::middleware('auth')
+    ->prefix('live/rooms/{kind}/{subject}')
+    ->where(['kind' => 'event|competition|match', 'subject' => '[0-9A-Za-z]{26}'])
+    ->name('community.rooms.')
+    ->group(function (): void {
+        Route::get('/messages', [RoomController::class, 'roomMessages'])->name('messages');
+        Route::post('/messages', [RoomController::class, 'roomStore'])
+            ->middleware('throttle:shoutbox-post')
+            ->name('messages.store');
+        Route::post('/presence', [RoomController::class, 'roomPresence'])->name('presence');
+        Route::delete('/presence', [RoomController::class, 'roomLeave'])->name('presence.leave');
+    });
