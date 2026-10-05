@@ -212,6 +212,13 @@ function dryRunSkippedRoutes(): array
         'community.shoutbox.show' => 'room page for an admitted participant; 404s for anyone else by design',
         'community.shoutbox.messages' => 'JSON catch-up feed for an admitted participant; 404s for anyone else by design',
 
+        // The generic chat rooms (spec A3, ADR-0078) are addressed by
+        // `{kind}/{subject}`, and the one GET is the JSON wall catch-up, not a
+        // screen: it answers 404 to anyone the subject module does not admit.
+        // The pages that host a room are walked as screens. `RoomAccessTest`
+        // and `MatchRoomAccessTest` pin the endpoint itself.
+        'community.rooms.messages' => 'JSON wall endpoint keyed by kind+subject, not a screen; covered by RoomAccessTest / MatchRoomAccessTest',
+
         // The *Nächste Spiele* card's own refresh (competition design §10a)
         // uses the live hub's gate the same way: it answers only a member
         // admitted to the running event and 404s for anyone else. The
