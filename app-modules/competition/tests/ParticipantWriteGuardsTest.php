@@ -26,7 +26,6 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -302,7 +301,8 @@ it('keeps a reported result when recording the proof\'s usage fails with a datab
     ]);
     $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
     $sides = competitionSidesOf($match);
-    $proofId = (string) MediaItem::factory()->create()->getKey();
+    Storage::fake('media');
+    $proofId = competitionStoredProof((string) $competition->brand_id, $members[$sides[1]]);
 
     app()->bind(MediaLibrary::class, fn ($app): MediaLibrary => new class($app->make(DiskResolver::class)) extends MediaLibrary
     {

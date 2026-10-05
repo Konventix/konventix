@@ -630,9 +630,8 @@ describe('proofs (§8.1, §8.7)', function (): void {
             $members[$sides[1]],
         ))->toThrow(ValidationException::class);
 
-        // A real item of this brand's library: `ProofGate` refuses an id that
-        // names none (see the foreign-id test below).
-        $proofId = (string) MediaItem::factory()->create()->getKey();
+        Storage::fake('media');
+        $proofId = competitionStoredProof((string) $match->brand_id, $members[$sides[1]]);
 
         app(ReportMatchResult::class)->handle(
             $match->fresh(),

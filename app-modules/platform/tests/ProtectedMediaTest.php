@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Konventix\Platform\Media\ImageRenderer;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
@@ -288,4 +289,36 @@ it('stores a GIF under a .gif key, protected, with a neutral name', function ():
     expect($item->path)->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.gif$#')
         ->and($item->mime_type)->toBe('image/gif')
         ->and($item->original_filename)->toBe('image.gif');
+});
+
+it('says an item is an unclaimed protected upload of a user only when every condition holds', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    $media = app(ProtectedMedia::class);
+    $uploader = (string) Str::ulid();
+
+    $upload = static function (MediaAccess $access) use ($brandId, $uploader): string {
+        $path = tempnam(sys_get_temp_dir(), 'kvx');
+        file_put_contents($path, platformJpegWithExif(100, 100));
+
+        return app(ProtectedMedia::class)->store($brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $uploader);
+    };
+
+    $mine = $upload(MediaAccess::Protected);
+
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeTrue()
+        // Somebody else, another brand, an unknown id.
+        ->and($media->isUnclaimedUploadBy($mine, $brandId, (string) Str::ulid(), 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy($mine, (string) Str::ulid(), $uploader, 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy((string) Str::ulid(), $brandId, $uploader, 'competition'))->toBeFalse()
+        // Public and library items are not protected uploads.
+        ->and($media->isUnclaimedUploadBy($upload(MediaAccess::Public), $brandId, $uploader, 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy($upload(MediaAccess::Library), $brandId, $uploader, 'competition'))->toBeFalse();
+
+    // Another module's claim (a gallery image) rules it out; the asking module's own claim does not.
+    app(MediaLibrary::class)->recordUsage($mine, 'competition', 'score_entry', (string) Str::ulid());
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeTrue();
+
+    app(MediaLibrary::class)->recordUsage($mine, 'gallery', 'image', (string) Str::ulid());
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeFalse();
 });

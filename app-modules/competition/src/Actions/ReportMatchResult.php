@@ -109,7 +109,13 @@ final class ReportMatchResult
             // side to confirm a result that could never be recorded.
             $this->guardDrawIsPossible($match, $this->winnerFromScores($match, $scores));
 
-            $proofMediaId = $this->proofs->resolve($competition, $match->brand_id, $data->proofMediaId);
+            $proofMediaId = $this->proofs->resolve(
+                $competition,
+                $match->brand_id,
+                $data->proofMediaId,
+                actorUserId: $reportedByUserId,
+                replacing: $this->existingReport($match, $entrant),
+            );
 
             $report = $this->fileReport($match, $entrant, $scores, $proofMediaId, $reportedByUserId);
 
@@ -202,14 +208,7 @@ final class ReportMatchResult
         ?string $proofMediaId,
         string $reportedByUserId,
     ): MatchResultReport {
-        /** @var MatchResultReport|null $report */
-        $report = MatchResultReport::withoutBrandScope()
-            ->where('brand_id', $match->brand_id)
-            ->where('competition_match_id', $match->id)
-            ->where('entrant_id', $entrant->id)
-            ->first();
-
-        $report ??= new MatchResultReport;
+        $report = $this->existingReport($match, $entrant) ?? new MatchResultReport;
 
         $report->fill([
             'competition_match_id' => $match->id,
@@ -223,6 +222,18 @@ final class ReportMatchResult
         $report->forceFill(['brand_id' => $match->brand_id])->save();
 
         return $report->refresh();
+    }
+
+    private function existingReport(CompetitionMatch $match, Entrant $entrant): ?MatchResultReport
+    {
+        /** @var MatchResultReport|null $report */
+        $report = MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->where('entrant_id', $entrant->id)
+            ->first();
+
+        return $report;
     }
 
     /**

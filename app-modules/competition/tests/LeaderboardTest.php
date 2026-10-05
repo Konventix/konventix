@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\CalculateStandings;
@@ -497,15 +498,15 @@ describe('submitting and verifying (§8.3)', function (): void {
             ->handle($stage, $field[0], new ScoreEntryData(value: 1.0), (string) Str::ulid()))
             ->toThrow(ValidationException::class);
 
-        // A real item of this brand's library: `ProofGate` refuses an id that
-        // names none (see the next test).
-        $proofId = (string) MediaItem::factory()->create()->getKey();
+        Storage::fake('media');
+        $submitter = (string) Str::ulid();
+        $proofId = competitionStoredProof((string) $stage->brand_id, $submitter);
 
         $entry = app(SubmitScoreEntry::class)->handle(
             $stage,
             $field[0],
             new ScoreEntryData(value: 1.0, proofMediaId: $proofId),
-            (string) Str::ulid(),
+            $submitter,
         );
 
         expect($entry->proof_media_id)->toBe($proofId);

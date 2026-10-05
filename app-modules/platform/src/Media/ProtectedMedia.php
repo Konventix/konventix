@@ -190,6 +190,33 @@ final class ProtectedMedia
         return app(MediaLibrary::class)->urlsFor($mediaIds, $variant, MediaAccess::Public);
     }
 
+    /**
+     * Whether an item is a protected upload of this user that no other module
+     * has claimed — the shape of a proof a participant has just uploaded and
+     * not yet attached (#322). A module that lets a person reference a
+     * protected item by id, and then shows it to other people, asks this
+     * instead of trusting the id: protected, in this brand, uploaded by the
+     * asking user, and with no `MediaUsage` row from a module other than
+     * `$module` (a gallery image is claimed by `gallery`, so it never
+     * qualifies). One answer for every "no": the caller says nothing about
+     * which condition failed.
+     */
+    public function isUnclaimedUploadBy(string $mediaId, string $brandId, string $userId, string $module): bool
+    {
+        $item = MediaItem::withoutBrandScope()
+            ->whereKey($mediaId)
+            ->where('brand_id', $brandId)
+            ->where('uploaded_by_user_id', $userId)
+            ->first();
+
+        return $item !== null
+            && $item->access === MediaAccess::Protected
+            && ! MediaUsage::withoutBrandScope()
+                ->where('media_item_id', $mediaId)
+                ->where('module', '!=', $module)
+                ->exists();
+    }
+
     public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
