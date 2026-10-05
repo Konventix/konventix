@@ -179,6 +179,8 @@ sizes `terminationGracePeriodSeconds` from the largest timeout.
 declared timeout; `tests/Feature/HorizonQueueCoverageTest.php` scans the
 codebase for `onQueue(...)` literals and fails when one names a queue no
 Horizon supervisor works.
+GameOps (0.20.0) adds a fourth, `game-ops`, with `timeout: 60`; `messaging`'s
+75 stays the largest, so `terminationGracePeriodSeconds` does not move.
 
 ### B6 — Redis topology: three logical databases (decision D2)
 

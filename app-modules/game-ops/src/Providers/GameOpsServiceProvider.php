@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Konventix\GameOps\Enums\Permission;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Permissions\DefaultRole;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -21,5 +23,20 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'game-ops';
+    }
+
+    /**
+     * One starting role (design §10): the people who run the servers during
+     * an event need every GameOps capability, and a brand that wants to keep
+     * connections to fewer hands builds a narrower role from the same enum.
+     * Materialised on activation and by `permissions:sync` (ADR-0045).
+     *
+     * @return list<DefaultRole>
+     */
+    public function defaultRoles(): array
+    {
+        return [
+            DefaultRole::of('game-ops.operator', 'GameOps Operator', ...Permission::cases()),
+        ];
     }
 }
