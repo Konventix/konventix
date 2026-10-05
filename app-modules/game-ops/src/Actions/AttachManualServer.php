@@ -6,6 +6,8 @@ namespace Konventix\GameOps\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
 use Konventix\GameOps\Data\ManualServerInput;
@@ -17,6 +19,8 @@ use Konventix\GameOps\Jobs\AbortHandlerMatch;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Servers\StaticServerUsage;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\SessionTransitions;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -28,6 +32,16 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * the current deployment (ready, its passwords encrypted on the row), and
  * TMT2 is configured on it. Not on a live or finished session: a live match
  * that lost its server is `failed` first (lease expired, handler lost).
+ *
+ * The server is either typed (`$input`) or picked from the brand's catalogue
+ * (`$staticServerId`, spec B12): the catalogue's host, port, TV port and
+ * secrets are copied here, server-side — the browser sends only the id and
+ * never holds a password. A catalogue server that is disabled, of another
+ * brand or game, without an RCON password, or held by another match's
+ * non-terminal deployment is refused before anything is released, so a
+ * refusal leaves the session exactly as it was. The server row is locked
+ * after the session (the order `DeleteStaticServer` respects), which makes
+ * the check final; the partial unique index on deployments backs it.
  */
 final class AttachManualServer implements AuthorizesRows, AuthorizingAction
 {
@@ -38,14 +52,22 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
         return Permission::OperateSessions;
     }
 
-    public function handle(MatchSession $session, ManualServerInput $input): Deployment
+    public function handle(MatchSession $session, ?ManualServerInput $input = null, ?string $staticServerId = null): Deployment
     {
-        return DB::transaction(function () use ($session, $input): Deployment {
+        if (($input === null) === ($staticServerId === null)) {
+            throw new InvalidArgumentException('Attach either typed server details or one catalogue server.');
+        }
+
+        return DB::transaction(function () use ($session, $input, $staticServerId): Deployment {
             $session = $this->lockSession($session);
 
             if ($session->state === MatchSessionState::Live || $session->state->isTerminal()) {
                 throw IllegalSessionTransition::between($session->state, MatchSessionState::Configuring);
             }
+
+            $endpoint = $staticServerId !== null
+                ? $this->catalogueEndpoint($session, $staticServerId)
+                : $this->typedEndpoint($input);
 
             $current = $session->currentDeployment();
 
@@ -60,10 +82,7 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
                 'provider' => DeploymentProvider::Manual,
                 'attempt' => $session->attempt,
                 'state' => DeploymentState::Ready,
-                'host' => $input->host,
-                'port' => $input->port,
-                'tv_port' => null,
-                'manual_secrets' => ['rcon_password' => $input->rconPassword, 'server_password' => $input->serverPassword],
+                ...$endpoint,
             ])->save();
 
             if ($session->state !== MatchSessionState::Configuring) {
@@ -89,5 +108,71 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
 
             return $deployment;
         });
+    }
+
+    /**
+     * @return array{host: string, port: int, tv_port: int|null, manual_secrets: array<string, string|null>, static_server_id: null}
+     */
+    private function typedEndpoint(?ManualServerInput $input): array
+    {
+        assert($input !== null);
+
+        return [
+            'host' => $input->host,
+            'port' => $input->port,
+            'tv_port' => null,
+            'manual_secrets' => ['rcon_password' => $input->rconPassword, 'server_password' => $input->serverPassword],
+            'static_server_id' => null,
+        ];
+    }
+
+    /**
+     * The catalogue server's address and secrets, after the checks (see the
+     * class comment). Errors are on `staticServerId`, the desk dialog's field.
+     *
+     * @return array{host: string, port: int, tv_port: int|null, manual_secrets: array<string, string|null>, static_server_id: string}
+     */
+    private function catalogueEndpoint(MatchSession $session, string $staticServerId): array
+    {
+        /** @var StaticServer|null $server */
+        $server = StaticServer::withoutBrandScope()->lockForUpdate()->find($staticServerId);
+
+        if ($server === null
+            || $server->brand_id !== $session->brand_id
+            || ! $server->is_enabled
+            || ($server->game_id !== null && $server->game_id !== $session->game_id)) {
+            throw ValidationException::withMessages([
+                'staticServerId' => __('This server is not available for this match.'),
+            ]);
+        }
+
+        if (! $server->hasSecret('rcon_password')) {
+            throw ValidationException::withMessages([
+                'staticServerId' => __('This server has no RCON password stored. Add it under Game servers.'),
+            ]);
+        }
+
+        $busy = StaticServerUsage::busyDeployment((string) $server->getKey(), (string) $session->getKey());
+
+        if ($busy !== null) {
+            $holder = MatchSession::withoutBrandScope()->find($busy->match_session_id);
+
+            throw ValidationException::withMessages([
+                'staticServerId' => __('This server is in use by :match.', [
+                    'match' => $holder === null ? '—' : (StaticServerUsage::label($holder->sides) ?? '—'),
+                ]),
+            ]);
+        }
+
+        return [
+            'host' => $server->host,
+            'port' => $server->port,
+            'tv_port' => $server->tv_port,
+            'manual_secrets' => [
+                'rcon_password' => $server->secret('rcon_password'),
+                'server_password' => $server->secret('server_password'),
+            ],
+            'static_server_id' => (string) $server->getKey(),
+        ];
     }
 }
