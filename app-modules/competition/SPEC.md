@@ -52,8 +52,11 @@ the flows.
   **mandatory** note. A recorded result is changed only by a correction, and a
   correction **cascades**: downstream slots are re-routed through the
   progression graph and every downstream match that was played on the old
-  result is voided. `finished_event_emitted_at` survives a void, so a replayed
-  match emits no second `MatchFinished` (D-CMP-12).
+  result is voided. `finished_event_emitted_at` survives a void, and a replay
+  is owed a second `MatchFinished` only when the void announced the match again
+  (`announced_at` newer, #421): an unannounced void emits nothing, an announced
+  one lets GameOps end the session it reopened for the replay (D-CMP-12, once
+  per play-through).
 - **Match history** (`competition_match_history`, design §8.6) — an
   append-only timeline per match: scheduled, rescheduled, reported, confirmed,
   disputed, resolved, recorded, corrected, voided by correction, cancelled,
@@ -357,7 +360,7 @@ design's §12 and why.
 | Event | Emitted when | Payload |
 |---|---|---|
 | `MatchScheduled` | A match has a time **and** every slot holds a side: when the desk times a full match, when the bracket fills the last slot of a timed match, and when a correction voids a timed match that is then on again between new sides. Never for a bye. Again on a reschedule. Consumers upsert on `match_id`. | `match_id`, `competition_id`, `event_id`, `brand_id`, `game_id`, `game_mode` (both null unless the discipline is a video game; the mode is the discipline's `game_mode`), `round`, `scheduled_at`, `entrant_ids` (slot order), `member_user_ids` (entrant ULID => roster), `best_of` (the stage's `settings.best_of`, default 1), `map_pool` (the discipline's, empty unless it has a game mode), `entrant_names` (entrant ULID => team name). Stamps `competition_matches.announced_at`. |
-| `MatchFinished` | A result is recorded — **once per match**, even when a voided match is played again (D-CMP-12). Not sent for a match closed because nobody can reach it (no side, every feeder finished): nothing was played and nothing was announced | `match_id`, `competition_id`, `brand_id`, `winner_entrant_id`, `scores` (entrant ULID => score), `finished_at` |
+| `MatchFinished` | A result is recorded — **once per play-through** (D-CMP-12, amended #421): the first time a match finishes, and again when a void announced it again (`announced_at` newer than `finished_event_emitted_at`) and it finishes again. A correction emits `MatchResultCorrected` instead. Not sent for a match closed because nobody can reach it (no side, every feeder finished): nothing was played and nothing was announced | `match_id`, `competition_id`, `brand_id`, `winner_entrant_id`, `scores` (entrant ULID => score), `finished_at` |
 | `MatchCancelled` (GameOps 0.20.0, D-GOP-11) | An **announced** match (`announced_at` set) is taken back: a redraw deletes it (`redrawn`), a correction empties one of its slots before it was played (`side_removed`), a correction voids it and it is about to be announced again (`voided`, always before the new `MatchScheduled`), or its competition is cancelled while it is `scheduled` or `live` (`cancelled`). Once per announcement; clears `announced_at` | `match_id`, `competition_id`, `brand_id`, `reason`, `cancelled_at` |
 | `MatchResultCorrected` (D-CMP-12) | The desk corrects a recorded result | `match_id`, `competition_id`, `brand_id`, `previous_winner_entrant_id`, `winner_entrant_id`, `scores`, `corrected_by_user_id`, `corrected_at` |
 | `CompetitionPublished` (D-CMP-15) | A competition becomes publicly visible | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `name`, `slug` (0.9.1, #331), `status`, `starts_at`, `at` |

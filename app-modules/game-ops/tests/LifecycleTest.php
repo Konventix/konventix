@@ -98,6 +98,43 @@ it('leaves no server held, whichever way a running match ends', function (string
         ->and($session->refresh()->state)->toBeIn([MatchSessionState::Ended, MatchSessionState::Cancelled, MatchSessionState::Failed]);
 })->with(['match end', 'stopped in TMT2', 'finished by hand', 'retracted', 'abandoned', 'lease expired', 'server lost']);
 
+it('ends the reopened session of a replayed match when the desk records the replay (#421)', function (): void {
+    $event = gameOpsScheduled($this->brand->id, $this->game, $this->mode, ['scheduledAt' => now()->addMinutes(5)->toIso8601String()]);
+    [$a, $b] = $event->entrantIds;
+    $finished = fn (): MatchFinished => new MatchFinished($event->matchId, $event->competitionId, $this->brand->id, $a, [$a => 1, $b => 0], now()->toIso8601String());
+
+    event($event);
+    $session = MatchSession::withoutBrandScope()->sole();
+    $session->forceFill(['state' => MatchSessionState::Live, 'handler_match_id' => 'tmt-first', 'live_at' => now()])->save();
+    $first = Deployment::factory()->inUse()->create(['match_session_id' => $session->id, 'attempt' => 1]);
+
+    // The first play-through: the desk records the result before TMT2 does.
+    event($finished());
+
+    expect($session->refresh()->state)->toBe(MatchSessionState::Ended)
+        ->and($this->provider->released)->toBe([$first->lease_id]);
+
+    // A correction voids the match; Competition announces it again and
+    // GameOps reopens the session for the replay (D-GOP-11).
+    event($event);
+
+    expect($session->refresh()->state)->toBe(MatchSessionState::Waiting)
+        ->and($session->attempt)->toBe(2);
+
+    $session->forceFill(['state' => MatchSessionState::Live, 'handler_match_id' => 'tmt-second', 'live_at' => now()])->save();
+    $second = Deployment::factory()->inUse()->create(['match_session_id' => $session->id, 'attempt' => 2]);
+
+    // Since #421 Competition emits MatchFinished again for the hand-recorded
+    // replay, so the reopened session ends instead of holding its server to
+    // the template maximum.
+    event($finished());
+
+    expect($session->refresh()->state)->toBe(MatchSessionState::Ended)
+        ->and($second->refresh()->state)->toBe(DeploymentState::Released)
+        ->and($this->provider->released)->toBe([$first->lease_id, $second->lease_id])
+        ->and($this->handler->aborted)->toBe(['tmt-first', 'tmt-second']);
+});
+
 it('does nothing at all for a brand that never switched the module on', function (): void {
     Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('game-ops'));
 

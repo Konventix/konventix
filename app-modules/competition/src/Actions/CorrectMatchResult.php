@@ -67,11 +67,12 @@ use Konventix\Competition\Models\MatchSlot;
  * 4. The standings are recomputed at the end, once, for the whole stage —
  *    never row by row, for the reason `CalculateStandings` gives.
  *
- * **`finished_event_emitted_at` is never cleared by a void.** It is the whole
- * of D-CMP-12: a voided match that is played again records a new result and
- * advances the bracket, and emits **no** second `MatchFinished`, because
- * GameOps' teardown happened once and is not owed again. A sister module's
- * 0.10 work is built on that promise, and `CorrectionCascadeTest` pins it.
+ * **`finished_event_emitted_at` is never cleared by a void.** It is the
+ * record D-CMP-12 rests on: a voided match that is played again records a new
+ * result and advances the bracket, and emits **no** second `MatchFinished`
+ * unless the void announced it again (`announced_at` newer than this column,
+ * #421) — then GameOps reopened its session and the replay is a new
+ * play-through. `CorrectionCascadeTest` pins both halves.
  *
  * ## Why the note is checked mid-walk
  *
@@ -335,8 +336,9 @@ final class CorrectMatchResult
      * between other teams and confirming one of them afterwards would record
      * a result nobody played. `finished_event_emitted_at` stays, and it is the
      * only column here that does: D-CMP-12 is that GameOps hears
-     * `MatchFinished` once per match, and a replay of this match must not be a
-     * second teardown.
+     * `MatchFinished` once per play-through — a replay that is not announced
+     * again must not be a second teardown, and `RecordMatchResult` compares
+     * this column with `announced_at` to tell the two apart (#421).
      */
     private function void(CompetitionMatch $match, string $sourceMatchId, string $note, ?string $correctedByUserId): void
     {

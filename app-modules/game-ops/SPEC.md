@@ -139,7 +139,7 @@ Competition already owns an event of that name, a participant's claim.
 | Event | Owner | Gate | Effect |
 |---|---|---|---|
 | `MatchScheduled` (with `bestOf`, `mapPool`, `entrantNames`) | Competition | `game-ops` for the event's brand | Upsert the session |
-| `MatchFinished` | Competition | same | End the session; abort the handler and release if still running |
+| `MatchFinished` | Competition | same | End the session; abort the handler and release if still running. Emitted once per play-through (#421): a replay after an announced void emits again and ends the reopened session |
 | `MatchCancelled` | Competition | same | Cancel the session; abort and release. A terminal session is left alone (Competition also emits it for a voided match whose session ended); a following `MatchScheduled` reopens it |
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
 | `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
