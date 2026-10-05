@@ -17,6 +17,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
+use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
@@ -71,11 +72,13 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             AnnounceCatalogueCommand::class,
             LeadTickCommand::class,
             ReconcileCommand::class,
+            ResyncCommand::class,
         ]);
     }
 
     /**
-     * The lead tick and the reconcile net (spec §6.2, §6.6), every minute.
+     * The lead tick and the reconcile net (spec §6.2, §6.6), every minute,
+     * and the list-based lease resync every five minutes.
      * `withoutOverlapping(10)`, not the default 24 h, so a killed run cannot
      * block the next ones for a day. The module gate is asked per brand
      * inside the commands: the scheduler has no brand.
@@ -85,6 +88,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(LeadTickCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(ReconcileCommand::class)->everyMinute()->withoutOverlapping(10);
+            $schedule->command(ResyncCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
         });
     }
 

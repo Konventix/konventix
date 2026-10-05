@@ -12,7 +12,7 @@
       `MatchCancelled`.
 - [x] Slice 2 (#114): sessions and deployments against the fake provider
       and handler, the lead tick, reconcile.
-- [ ] Slice 3 (#114): `SpawnpointDriver`, the signed Spawnpoint webhook,
+- [x] Slice 3 (#114): `SpawnpointDriver`, the signed Spawnpoint webhook,
       the `game-ops:resync` command (list-based, every 5 min) and the
       template-maximum cap on renewal (`ReconcileCommand::renewalTotal()`,
       which must also stop renewing a lease already at its cap).
@@ -23,6 +23,9 @@
 
 ## Backlog
 
+- [ ] Post the spec §16 answers and the public-endpoint proposal on the
+      Spawnpoint side once the operator confirms (webhook URL, labels, key
+      format, template).
 - [ ] A public CSTV link for spectators.
 - [ ] Reverb push for the sessions console (polling is the contract).
 - [ ] Restoring TMT2 round backups onto a replacement server after
@@ -33,6 +36,10 @@
 
 ## Done
 
+- [x] `SpawnpointDriver` against the pinned contract `api-v0.2.2`, Authentik
+      token cache, the signed Spawnpoint webhook with receipts, template
+      list and cap on renewal, the five-minute `game-ops:resync` and receipt
+      pruning — slice 3 (#114)
 - [x] Contracts `Servers\ServerProvider` (+ `RenewsLeases`) and
       `Matches\MatchHandler` with in-memory fakes and engine/kind-keyed
       resolvers — slice 2 (#114)
