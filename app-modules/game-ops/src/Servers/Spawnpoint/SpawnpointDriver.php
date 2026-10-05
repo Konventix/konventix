@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Servers\Spawnpoint;
 
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Facades\Cache;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\Lease;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
+use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\RenewsLeases;
@@ -41,6 +43,9 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
     private const string LEASE_ID = '/^lease-[0-9a-f]{16}$/';
 
     private const int PAGE = 100;
+
+    /** A list that is still going after this many pages is a server repeating its token. */
+    private const int MAX_PAGES = 50;
 
     public function __construct(private readonly SpawnpointClient $client) {}
 
@@ -105,8 +110,13 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
         for ($restart = 0; $restart < 2; $restart++) {
             $leases = [];
             $continue = null;
+            $pages = 0;
 
             do {
+                if (++$pages > self::MAX_PAGES) {
+                    throw new ProviderUnavailable('Spawnpoint list: the lease list did not end.');
+                }
+
                 $query = ['label' => $key.'='.$value, 'limit' => self::PAGE] + ($continue === null ? [] : ['continue' => $continue]);
                 $response = $this->client->send($connection, 'list', 'GET', '/v1/leases', query: $query, accept: [410]);
 
@@ -166,7 +176,7 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
     {
         try {
             $templates = $this->templates($connection);
-        } catch (ProviderUnavailable) {
+        } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected) {
             return $request;
         }
 
@@ -215,6 +225,14 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
 
     private function time(mixed $value): ?CarbonImmutable
     {
-        return is_string($value) && $value !== '' ? CarbonImmutable::parse($value) : null;
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value);
+        } catch (InvalidFormatException) {
+            throw new ProviderRejected('Spawnpoint answered a lease with a timestamp that is not a date.');
+        }
     }
 }

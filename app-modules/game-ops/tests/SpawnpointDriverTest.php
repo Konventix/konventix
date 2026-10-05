@@ -195,3 +195,34 @@ it('refuses a lease id that is not a Spawnpoint lease id before calling anyone',
     expect(fn () => $this->driver->status($this->connection, '../templates'))->toThrow(ProviderRejected::class);
     Http::assertNothingSent();
 });
+
+it('acquires with the unclamped TTL when the template list is refused or missing', function (int $status): void {
+    spawnpointDriverTestFake([
+        SPAWNPOINT_TEST_BASE_URL.'/v1/templates' => spawnpointProblemResponse($status, 'about:blank', 'Refused'),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases' => Http::response(spawnpointLeaseJson(SPAWNPOINT_DRIVER_TEST_LEASE, 'Pending', $this->labels), 202),
+    ]);
+
+    $lease = $this->driver->acquire($this->connection, new LeaseRequest('konventix-s-4', 'cs2-competitive', 86400, $this->labels));
+
+    expect($lease->id)->toBe(SPAWNPOINT_DRIVER_TEST_LEASE);
+    Http::assertSent(fn (Request $sent): bool => $sent->method() === 'POST' && str_ends_with($sent->url(), '/v1/leases') && $sent->data()['ttlSeconds'] === 86400);
+})->with([403, 404]);
+
+it('stops listing leases when the server repeats its continue token forever', function (): void {
+    $item = spawnpointLeaseJson('lease-0000000000000001', 'Ready', $this->labels);
+    spawnpointDriverTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases*' => Http::response(['items' => [$item], 'continue' => 'eyJ2IjoxfQ'])]);
+
+    expect(fn () => $this->driver->leasesLabelled($this->connection, 'konventix.brand-id', $this->brand->getKey()))->toThrow(ProviderUnavailable::class, 'did not end');
+    Http::assertSentCount(51); // one token, fifty pages
+});
+
+it('refuses a lease whose timestamp is not a date without echoing the body', function (): void {
+    spawnpointDriverTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE => Http::response(spawnpointLeaseJson(SPAWNPOINT_DRIVER_TEST_LEASE, 'Ready', $this->labels, ['expiresAt' => 'soon-ish-secret']))]);
+
+    try {
+        $this->driver->status($this->connection, SPAWNPOINT_DRIVER_TEST_LEASE);
+        $this->fail('A malformed timestamp must not pass.');
+    } catch (ProviderRejected $exception) {
+        expect($exception->getMessage())->not->toContain('soon-ish-secret');
+    }
+});
