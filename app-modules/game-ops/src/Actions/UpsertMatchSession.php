@@ -42,7 +42,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * - Terminal: reopened for the next attempt (void-and-replay).
  * - A map pool that cannot carry the best-of fails a waiting session at
  *   once; a session that failed on it before ever holding a server returns to waiting when
- *   the match is announced again with a pool that can.
+ *   the match is announced again with a pool that can. The same goes for a
+ *   match without exactly two sides (#424).
  */
 final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
 {
@@ -83,7 +84,7 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 SessionTransitions::reopen($session);
             }
 
-            $problem = $snapshot->mapPoolProblem();
+            $problem = $snapshot->sidesProblem() ?? $snapshot->mapPoolProblem();
 
             if ($problem === null && $this->failedOnItsPool($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);

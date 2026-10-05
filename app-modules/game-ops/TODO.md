@@ -44,9 +44,7 @@ Found while building, not yet done:
       inside the retry window, and a `PATCH` refusal on it leaves it with
       the old token (the desk's configure anyway heals this); aborting a
       match on an old server runs TMT2's end commands there.
-- [ ] The reconcile's liveness pass runs first, so a long TMT2 outage can
-      delay the lease, renewal and reclaim passes within a run; bound or
-      reorder it.
+- [x] The reconcile's liveness pass now runs after the lease, renewal, reclaim and resume passes (#424).
 - [x] `ProjectPlayerAccount` projects only `steam` (`PROVIDERS`), so a
       second provider with long ids never reaches the short columns (final
       review F-STEAM).

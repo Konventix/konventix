@@ -20,6 +20,10 @@ return [
     // reconcile after this long: above the 30/120 s allocation retries and
     // the 5/20/60 s configure backoff, so a healthy retry is never doubled.
     'resume_after_minutes' => (int) env('GAME_OPS_RESUME_AFTER_MINUTES', 10),
+    // The lead tick leases no server for a session scheduled longer ago than
+    // this (#424): switching the module on late must not lease servers for
+    // matches that were due hours ago. The desk can still start them.
+    'lead_floor_minutes' => (int) env('GAME_OPS_LEAD_FLOOR_MINUTES', 60),
     'renew_below_minutes' => (int) env('GAME_OPS_RENEW_BELOW_MINUTES', 30),
     'acquire_retries' => (int) env('GAME_OPS_ACQUIRE_RETRIES', 2),
     'acquire_retry_delays' => [30, 120],

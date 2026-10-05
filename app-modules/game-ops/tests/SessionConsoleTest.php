@@ -313,3 +313,22 @@ it('asks a failing Spawnpoint for its templates once, not on every poll of the s
     expect($afterFirst)->toBeGreaterThan(0)
         ->and($templateCalls())->toBe($afterFirst);
 });
+
+it('tells the desk that a waiting session is too late for the automatic start, and still offers the start button (#424)', function (): void {
+    $late = gameOpsConsoleSession($this, ['scheduled_at' => now()->subMinutes(90)]);
+    $recent = gameOpsConsoleSession($this, ['scheduled_at' => now()->subMinutes(20)]);
+    $live = gameOpsConsoleSession($this, ['state' => MatchSessionState::Live, 'live_at' => now(), 'scheduled_at' => now()->subMinutes(90)]);
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$late->getKey()}")
+        ->assertInertia(fn ($page) => $page
+            ->where('session.tooLateForAutomaticStart', true)
+            ->where('can.start', true));
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$recent->getKey()}")
+        ->assertInertia(fn ($page) => $page->where('session.tooLateForAutomaticStart', false));
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$live->getKey()}")
+        ->assertInertia(fn ($page) => $page->where('session.tooLateForAutomaticStart', false));
+});

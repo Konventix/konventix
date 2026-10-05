@@ -113,6 +113,19 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
             </span>
         </div>
 
+        <p
+            v-if="session.tooLateForAutomaticStart"
+            role="status"
+            class="text-sm text-warning"
+            data-test="too-late"
+        >
+            {{ $t('Too late for automatic start') }}
+            <span class="text-text-muted">
+                —
+                {{ $t('Start the server by hand if the match is still on.') }}
+            </span>
+        </p>
+
         <div
             v-if="session.serverEndsAt"
             class="grid gap-1 text-sm"

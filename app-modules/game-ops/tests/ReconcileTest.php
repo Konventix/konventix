@@ -340,3 +340,20 @@ it('resumes sooner when the config key shortens the window', function (): void {
 
     Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $session->id);
 });
+
+it('runs the liveness probe after the lease, renewal and reclaim passes, so a slow TMT2 cannot delay them (#424)', function (): void {
+    $seen = null;
+    $this->handler->onState(function () use (&$seen): void {
+        $seen = ['statusReads' => count($this->provider->statusCalls), 'renewals' => count($this->provider->renewed)];
+    });
+    // The in-use lease runs out within thirty minutes, so renewal has work.
+    $allocated = now()->subMinutes(100)->toImmutable();
+    $this->inUse->forceFill(['allocated_at' => $allocated, 'expires_at' => now()->addMinutes(20)])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($seen)->not->toBeNull()
+        ->and($seen['statusReads'])->toBeGreaterThan(0)
+        ->and($seen['renewals'])->toBe(1);
+});

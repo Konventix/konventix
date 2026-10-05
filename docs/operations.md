@@ -1635,6 +1635,24 @@ needed it (provisioning, configuring or live) also fails the session with
 stopped in TMT2; **Retry** or **Attach manual server** then brings it back.
 On a session that has already failed, release only gives the server back.
 
+### Cloned instances and one Spawnpoint
+
+Never point two Konventix instances that share a cloned database at the same
+Spawnpoint (a restored staging copy next to production, a second dev built
+from a dump). `game-ops:resync` releases every lease labelled with the brand
+that no open deployment of *its own* database owns, so each instance would
+release the other's servers. Give the clone its own GameOps connection (or
+none) before its scheduler runs; an instance label that makes the resync
+ignore foreign leases is deferred (#424).
+
+### A match nobody leased a server for
+
+The lead tick leases no server for a session scheduled more than
+`GAME_OPS_LEAD_FLOOR_MINUTES` (60) ago, so switching GameOps on late does not
+lease servers for matches that were due hours ago. Such a session stays
+*Waiting* and its page says *Too late for automatic start*. If the match is
+still to be played, press **Start server now**; otherwise abandon it.
+
 ## Releasing a version
 
 A release is a tag on `main`; the tag pipeline consists of one job,

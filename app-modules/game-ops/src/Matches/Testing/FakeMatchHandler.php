@@ -41,6 +41,8 @@ final class FakeMatchHandler implements MatchHandler
 
     private ?Closure $onConfigure = null;
 
+    private ?Closure $onState = null;
+
     public function failNext(Throwable $exception): void
     {
         $this->nextFailure = $exception;
@@ -49,6 +51,15 @@ final class FakeMatchHandler implements MatchHandler
     public function setState(string $handlerMatchId, HandlerState $state): void
     {
         $this->states[$handlerMatchId] = $state;
+    }
+
+    /**
+     * A closure that runs on every `state()` probe, so a test can see what
+     * the reconcile had already done when the liveness pass reached TMT2.
+     */
+    public function onState(Closure $callback): void
+    {
+        $this->onState = $callback;
     }
 
     public function onConfigure(Closure $callback): void
@@ -86,6 +97,11 @@ final class FakeMatchHandler implements MatchHandler
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState
     {
         $this->stateCalls[] = $handlerMatchId;
+
+        if ($this->onState !== null) {
+            ($this->onState)();
+        }
+
         $this->throwIfScripted();
 
         return $this->states[$handlerMatchId] ?? new HandlerState(true, 'MATCH_MAP');

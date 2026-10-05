@@ -48,6 +48,8 @@ use Throwable;
  *    have shrunk while the server was provisioning); otherwise the session
  *    fails `configure_failed` with the announce-time detail, the handler is
  *    never called and the server waits for the desk or the reclaim rule.
+ * 0b. The session must still have exactly two sides (#424); otherwise it
+ *    fails the same way.
  * 1. Rosters → SteamID64s from `game_ops_player_accounts`; members without
  *    one fail the session (`missing_game_accounts`) unless the desk chose
  *    "configure anyway".
@@ -120,6 +122,14 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         if ($tmt2 === null) {
             $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'No TMT2 connection is configured for this brand.');
+
+            return;
+        }
+
+        $sidesProblem = SessionSnapshot::sidesProblemFor($session->sides);
+
+        if ($sidesProblem !== null) {
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $sidesProblem);
 
             return;
         }

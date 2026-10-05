@@ -156,5 +156,7 @@
     "Unsaved changes": "Ungespeicherte Änderungen",
     "Waiting": "Wartend",
     "sessions": "Sessions",
-    "Something went wrong on our side. Please try again.": "Bei uns ist etwas schiefgelaufen. Bitte versuch es noch einmal."
+    "Something went wrong on our side. Please try again.": "Bei uns ist etwas schiefgelaufen. Bitte versuch es noch einmal.",
+    "Too late for automatic start": "Zu spät für den automatischen Start",
+    "Start the server by hand if the match is still on.": "Starte den Server von Hand, wenn das Match noch läuft."
 }

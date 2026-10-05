@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Data;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
+use Konventix\GameOps\Sessions\LeadFloor;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -17,7 +18,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * stores (`scores`, `maps`, `late_reports`); anything else in it stays on
  * the server. `serverEndsAt` is when the server in hand runs out;
  * `serverTimeCapped` says its lease already is as long as the template
- * allows, so no renewal can add more (spec §6.6).
+ * allows, so no renewal can add more (spec §6.6). `tooLateForAutomaticStart`:
+ * a waiting session past the lead floor, which the tick no longer leases
+ * (#424).
  */
 #[TypeScript]
 final class SessionDetailData extends Data
@@ -53,6 +56,7 @@ final class SessionDetailData extends Data
         public readonly array $deployments,
         public readonly ?string $serverEndsAt,
         public readonly bool $serverTimeCapped,
+        public readonly bool $tooLateForAutomaticStart,
     ) {}
 
     public static function ofSession(MatchSession $session, ?string $eventName, ?Deployment $current, bool $serverTimeCapped): self
@@ -101,6 +105,7 @@ final class SessionDetailData extends Data
                 ->all()),
             serverEndsAt: $current !== null && $current->state->holdsServer() ? $current->expires_at?->toIso8601String() : null,
             serverTimeCapped: $serverTimeCapped,
+            tooLateForAutomaticStart: LeadFloor::passed($session),
         );
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\GameOps\Actions\AcquireServer;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
@@ -44,4 +45,28 @@ it('leaves a brand alone that switched the module off', function (): void {
 
     expect($session->refresh()->state)->toBe(MatchSessionState::Waiting)
         ->and($this->provider->acquired)->toBe([]);
+});
+
+it('leaves a session scheduled more than an hour ago waiting for the desk, which can still start it (#424)', function (): void {
+    $late = MatchSession::factory()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id, 'scheduled_at' => now()->subMinutes(61)]);
+    $recent = MatchSession::factory()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id, 'scheduled_at' => now()->subMinutes(30)]);
+
+    $this->artisan('game-ops:tick')->assertSuccessful();
+
+    expect($late->refresh()->state)->toBe(MatchSessionState::Waiting)
+        ->and($recent->refresh()->state)->toBe(MatchSessionState::Provisioning)
+        ->and($this->provider->acquired)->toHaveCount(1);
+
+    gameOpsDispatch(AcquireServer::class, $late);
+
+    expect($late->refresh()->state)->toBe(MatchSessionState::Provisioning);
+});
+
+it('moves the lead floor with the config key', function (): void {
+    config()->set('game-ops.lead_floor_minutes', 120);
+    $late = MatchSession::factory()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id, 'scheduled_at' => now()->subMinutes(90)]);
+
+    $this->artisan('game-ops:tick')->assertSuccessful();
+
+    expect($late->refresh()->state)->toBe(MatchSessionState::Provisioning);
 });

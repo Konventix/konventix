@@ -95,6 +95,31 @@ final readonly class SessionSnapshot
     }
 
     /**
+     * Why this snapshot can never become a TMT2 match, the other half
+     * (#424): GameOps configures exactly two sides. Checked at announce time
+     * beside the map pool, so the desk sees it hours ahead and a server is
+     * never leased for a match that cannot be set up.
+     */
+    public function sidesProblem(): ?string
+    {
+        return self::sidesProblemFor($this->sides);
+    }
+
+    /**
+     * The same rule for a stored session: a re-announcement can change the
+     * sides of a provisioning session, so `ConfigureMatch` asks again before
+     * it calls the handler.
+     *
+     * @param  array<array-key, mixed>  $sides
+     */
+    public static function sidesProblemFor(array $sides): ?string
+    {
+        return count($sides) === 2
+            ? null
+            : sprintf('A match needs exactly two sides; this one has %d.', count($sides));
+    }
+
+    /**
      * Always a JSON list when stored, whatever keys the event's array carries.
      *
      * @param  array<int|string, string>  $values

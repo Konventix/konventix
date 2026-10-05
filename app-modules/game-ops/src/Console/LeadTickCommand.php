@@ -11,6 +11,7 @@ use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
+use Konventix\GameOps\Sessions\LeadFloor;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
@@ -24,7 +25,9 @@ use Throwable;
  * passed. A lease's TTL counts from allocation, so earlier would burn lease
  * time and block servers. Gated per session brand (the scheduler has no
  * brand); each Action runs in its brand's context; one session's failure
- * never stops the rest. Every minute, `withoutOverlapping(10)`.
+ * never stops the rest. Every minute, `withoutOverlapping(10)`. A session
+ * scheduled more than `lead_floor_minutes` ago is left alone
+ * (`Sessions\LeadFloor`, #424).
  */
 final class LeadTickCommand extends Command
 {
@@ -46,6 +49,7 @@ final class LeadTickCommand extends Command
             ->join('game_ops_game_modes', 'game_ops_game_modes.id', '=', 'game_ops_match_sessions.game_mode_id')
             ->where('game_ops_match_sessions.state', MatchSessionState::Waiting)
             ->whereRaw("game_ops_match_sessions.scheduled_at - (game_ops_game_modes.lead_minutes * interval '1 minute') <= ?", [$now])
+            ->where('game_ops_match_sessions.scheduled_at', '>=', LeadFloor::cutoff($now))
             ->orderBy('game_ops_match_sessions.scheduled_at')
             ->get();
 

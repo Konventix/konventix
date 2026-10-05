@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Konventix\GameOps\Actions\UpsertMatchSession;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
@@ -253,4 +254,32 @@ it('does not resurrect a configure failure that once held a server', function ()
     $session->refresh();
     expect($session->state)->toBe(MatchSessionState::Failed)
         ->and($session->failure_reason)->toBe(FailureReason::ConfigureFailed);
+});
+
+it('fails a session at once when the match does not have exactly two sides, and recovers when it does (#424)', function (): void {
+    $solo = (string) Str::ulid();
+    $event = gameOpsScheduled($this->brand->id, $this->game, $this->mode, [
+        'entrantIds' => [$solo],
+        'memberUserIds' => [$solo => [(string) Str::ulid()]],
+        'entrantNames' => [$solo => 'Team Alpha'],
+    ]);
+
+    expect(SessionSnapshot::ofMatchScheduled($event)?->sidesProblem())->toBe('A match needs exactly two sides; this one has 1.');
+
+    event($event);
+
+    $session = MatchSession::withoutBrandScope()->sole();
+    expect($session->state)->toBe(MatchSessionState::Failed)
+        ->and($session->failure_reason)->toBe(FailureReason::ConfigureFailed)
+        ->and($session->failure_detail)->toBe('A match needs exactly two sides; this one has 1.');
+    Event::assertDispatched(MatchSessionFailed::class, fn (MatchSessionFailed $failed): bool => $failed->reason === 'configure_failed'
+        && $failed->competitionMatchId === $event->matchId);
+
+    // Announced again with both sides: back to waiting, like a fixed pool.
+    event(gameOpsScheduled($this->brand->id, $this->game, $this->mode, ['matchId' => $event->matchId]));
+
+    $session->refresh();
+    expect($session->state)->toBe(MatchSessionState::Waiting)
+        ->and($session->failure_reason)->toBeNull()
+        ->and(SessionSnapshot::ofMatchScheduled(gameOpsScheduled($this->brand->id, $this->game, $this->mode))?->sidesProblem())->toBeNull();
 });

@@ -169,7 +169,7 @@ Also legal: `waiting → configuring` (the desk attaches a manual server before
 the lead time) and `waiting → failed` / `failed → waiting` at announce time: a
 map pool that cannot carry the best-of fails the session `configure_failed`
 before any server exists, and a re-announcement with a pool that now fits
-puts it back to `waiting`.
+puts it back to `waiting`. A match that does not have exactly two sides fails the same way (`configure_failed`, "A match needs exactly two sides…") and recovers the same way (#424).
 
 - `ended` and `cancelled` are terminal. A new `MatchScheduled` for a
   terminal session reopens it to `waiting` with `attempt + 1`, a cleared
@@ -256,7 +256,7 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   `scheduled_at` is within the mode's lead minutes starts provisioning.
   Configuring takes the roster's Steam IDs from `game_ops_player_accounts`;
   a roster member without one fails the session `missing_game_accounts`
-  (the lease is kept) unless the desk configures anyway.
+  (the lease is kept) unless the desk configures anyway. A session scheduled more than `lead_floor_minutes` (60) ago is not leased; it stays `waiting`, the session page says "Too late for automatic start" and the desk can still start it (#424).
 - `game-ops:reconcile` (every minute): liveness probe of every `live`
   session (a known match that is still running is a sign of life — one TMT2
   lists as `FINISHED` or `isStopped` is not, because its `MATCH_END` or
@@ -269,7 +269,7 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   time used plus the mode's TTL **capped at the template's `maxTTLSeconds`**
   (a lease at the cap is not asked again, and the session page warns that
   server time cannot be extended); reclaim of a session that failed without
-  ever going live after `reclaim_after_minutes`. A lost job is resumed: a `requested` deployment with no lease id of a `provisioning` session gets its `RequestLease` pushed again, and a `configuring` session with a `ready` deployment its `ConfigureMatch`, each after `resume_after_minutes` (10; #422). `ConfigureMatch` runs under a per-session `WithoutOverlapping`, so a resume push can never start a second attempt beside a running one.
+  ever going live after `reclaim_after_minutes`. A lost job is resumed: a `requested` deployment with no lease id of a `provisioning` session gets its `RequestLease` pushed again, and a `configuring` session with a `ready` deployment its `ConfigureMatch`, each after `resume_after_minutes` (10; #422). `ConfigureMatch` runs under a per-session `WithoutOverlapping`, so a resume push can never start a second attempt beside a running one. The liveness probe runs after the other passes, so a slow TMT2 cannot delay the Spawnpoint work (#424).
 - `game-ops:resync` (every five minutes): lists every lease labelled with
   the brand, reconciles both ways (a live lease no open deployment owns is
   released; a deployment whose lease is missing is confirmed by a status

@@ -2139,6 +2139,7 @@ declare namespace Konventix {
                 readonly deployments: Konventix.GameOps.Data.DeploymentRowData[];
                 readonly serverEndsAt: string | null;
                 readonly serverTimeCapped: boolean;
+                readonly tooLateForAutomaticStart: boolean;
             };
             export type SessionRowData = {
                 readonly id: string;

@@ -44,26 +44,27 @@ use Throwable;
  * The one-minute safety net (spec §6.6). A lost webhook costs at most a
  * minute, and silence is noticed:
  *
- * 1. **Liveness.** Probe TMT2 for every live session. A known match that is
+ * 1. **Lease status.** Read every Spawnpoint deployment that holds, awaits
+ *    or is returning a server, and feed the phase to `ApplyLeasePhase`,
+ *    exactly as a webhook would. A `releasing` deployment whose lease is
+ *    still held gets its `ReleaseLease` queued again, one whose lease is gone
+ *    ends: this pass owns the retry of a release the provider could not take.
+ * 2. **Renewal.** A lease in use with less than `renew_below_minutes` left
+ *    grows to the time used plus the mode's TTL, capped at the template's
+ *    `maxTTLSeconds`. A lease already at the cap is not asked again.
+ * 3. **Reclaim.** A session that failed without ever going live gives its
+ *    server back after `reclaim_after_minutes`.
+ * 4. **Resume** (#422). A lost job is pushed again after
+ *    `resume_after_minutes`: `RequestLease` for a `requested` deployment with
+ *    no lease id of a `provisioning` session, `ConfigureMatch` for a
+ *    `configuring` session with a `ready` deployment.
+ * 5. **Liveness**, last so that a slow TMT2 cannot delay the passes above
+ *    (#424). Probe TMT2 for every live session. A known match that is
  *    still running is a sign of life; one TMT2 lists as `FINISHED` or
  *    stopped is not (its MATCH_END/MATCH_STOP was lost); an unknown one is a
  *    miss (two in a row: `handler_lost`).
  *    No sign for `unhealthy_after_minutes` gives `SessionUnhealthy`. Never a
  *    teardown (D-GOP-03).
- * 2. **Lease status.** Read every Spawnpoint deployment that holds, awaits
- *    or is returning a server, and feed the phase to `ApplyLeasePhase`,
- *    exactly as a webhook would. A `releasing` deployment whose lease is
- *    still held gets its `ReleaseLease` queued again, one whose lease is gone
- *    ends: this pass owns the retry of a release the provider could not take.
- * 3. **Renewal.** A lease in use with less than `renew_below_minutes` left
- *    grows to the time used plus the mode's TTL, capped at the template's
- *    `maxTTLSeconds`. A lease already at the cap is not asked again.
- * 4. **Reclaim.** A session that failed without ever going live gives its
- *    server back after `reclaim_after_minutes`.
- * 5. **Resume** (#422). A lost job is pushed again after
- *    `resume_after_minutes`: `RequestLease` for a `requested` deployment with
- *    no lease id of a `provisioning` session, `ConfigureMatch` for a
- *    `configuring` session with a `ready` deployment.
  *
  * External calls happen here, outside every transaction; Actions record the
  * answers. Gated per brand, run in the brand's context, one row's failure
@@ -88,12 +89,14 @@ final class ReconcileCommand extends Command
         $system = $dispatcher->as(Actor::system('game-ops:reconcile'));
         $this->active = [];
 
-        $this->eachActive($gate, $brands, $this->liveSessions(), fn (MatchSession $session) => $this->probe($system, $handlers, $session, $now));
         $this->eachActive($gate, $brands, $this->heldDeployments(), fn (Deployment $deployment) => $this->readLease($system, $providers, $deployment));
         $this->eachActive($gate, $brands, $this->expiringDeployments($now), fn (Deployment $deployment) => $this->renew($system, $providers, $deployment, $now));
         $this->eachActive($gate, $brands, $this->stuckSessions($now), fn (MatchSession $session) => $this->reclaim($system, $session));
         $this->eachActive($gate, $brands, $this->stalledLeaseRequests($now), fn (Deployment $deployment) => RequestLease::dispatch($deployment->id));
         $this->eachActive($gate, $brands, $this->stalledConfigurations($now), fn (MatchSession $session) => ConfigureMatch::dispatch($session->id));
+        // Last: TMT2 probes are the slow, outage-prone calls (#424); a long
+        // outage there must not delay the Spawnpoint work above by a minute.
+        $this->eachActive($gate, $brands, $this->liveSessions(), fn (MatchSession $session) => $this->probe($system, $handlers, $session, $now));
 
         return self::SUCCESS;
     }

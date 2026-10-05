@@ -478,3 +478,14 @@ function gameOpsAttachManualMidConfigure(MatchSession $session): void
     gameOpsDispatch(AttachManualServer::class, $session, new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'));
     Cache::lock(UniqueLock::getKey(new ConfigureMatch($session->id)))->forceRelease();
 }
+
+it('fails a configure whose session no longer has two sides, without calling TMT2 (#424)', function (): void {
+    $this->session->forceFill(['sides' => [array_values($this->session->sides)[0]]])->save();
+
+    ConfigureMatch::dispatch($this->session->id);
+
+    expect($this->handler->configured)->toBe([])
+        ->and($this->session->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($this->session->failure_reason)->toBe(FailureReason::ConfigureFailed)
+        ->and($this->session->failure_detail)->toContain('exactly two sides');
+});
