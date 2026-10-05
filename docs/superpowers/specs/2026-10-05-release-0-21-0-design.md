@@ -263,7 +263,7 @@ Each item below lists the change, its tests, and the rulings taken while writing
 ## B9. #110 — profile reports and moderation
 
 - **Report:** `ProfileSubjectType::allows()` permits `Report`; a "Report" button on `/u/{username}` for signed-in members who are not the owner (self-report refused in `canInteract`), reusing `ReportDialog`. Rows appear in the existing Platform moderation queue with label `@username`, link and an excerpt of the profile fields.
-- **Block profile:** `community_profiles.hidden_at`, `hidden_by_user_id`, `hidden_reason` (projection updates never touch them). `ProfileAccess` answers 404 for everyone, the owner's public view included; the owner's settings page shows "Your profile is hidden by moderation" with the reason. Implemented as `ProfileSubjectType::removeSubject()` (`describe()->removable = true`, queue label "Block profile"); unblock from the user's admin page. Wall comments are hidden with the page; the attendee-list entry stays (it is Registration's/Admission's opt-in, not the profile).
+- **Block profile (per brand, ruling 2026-10-05):** `community_members.hidden_at`, `hidden_by_user_id`, `hidden_reason` (projection updates never touch them). `ProfileAccess` answers 404 on that brand for everyone, the owner's public view included; the owner's settings page shows "Your profile is hidden by moderation" with the reason. Implemented as `ProfileSubjectType::removeSubject()` (`describe()->removable = true`, queue label "Block profile"); unblock from a Community console page "Blocked profiles" (ruling: the brandless user admin host cannot render module slots). Wall comments are hidden with the page; the attendee-list entry stays (it is Registration's/Admission's opt-in, not the profile).
 - **Reset fields:** new `ReportResolution::FieldsReset` with a field choice: tagline, status emoji, social links, avatar, banner. **Ruling:** username and display name are not resettable here (unique NOT NULL; renaming someone is a support case). Community emits `ProfileFieldsResetRequested { userId, brandId, fields[], moderatorUserId }`; Identity resets the columns and images and emits its existing profile events so the projections converge.
 - **Notify the owner** in-app on block or reset (Community topic `community.profile-moderated`, reason + where to appeal); reporters get no feedback. **Ruling.**
 - Audit: block, unblock and reset write audit entries with field names, never values; `ReportResolved` stays the report record.
@@ -282,6 +282,18 @@ Each item below lists the change, its tests, and the rulings taken while writing
 - Feed, page and unread count exclude archived rows; `GET /notifications?view=archive` lists them. Bell: per-row archive, "Archive read"; page: tabs Inbox/Archive, row and bulk actions. A broadcast on the user channel keeps other tabs in step.
 - Retention unchanged (archived rows age out with the rest).
 - Tests: archive/unarchive semantics, exclusions, archive view, other user's row 404, idempotence, bulk; Vitest reducers.
+
+## B12. Static server catalogue with a desk picker (operator, 2026-10-05)
+
+Today the desk types host, port, RCON password and join password into the manual-server dialog for every match (`AttachManualServer`, 0.20.0). The operator chose a catalogue plus a desk picker, without automatic leasing (Spawnpoint stays the only automatic provider).
+
+- **Table** `game_ops_static_servers` (GameOps, brand-scoped): `name` (unique per brand), `game_id` nullable (FK `game_ops_games`, null = any game), `host`, `port`, `tv_port` nullable, `secrets` `encrypted:array` (`rcon_password`, `server_password`), `is_enabled` bool, `notes` nullable, timestamps. Host rules as for manual servers today.
+- **Permission** `game-ops.manage-servers` (new, added to the GameOps operator default role, synced by `permissions:sync`). Using a catalogue server at the desk needs `game-ops.operate-sessions` as today.
+- **Console** "Servers" page under GameOps (list with name, game, address, enabled, "in use by" match; create, edit, enable/disable, delete). Secrets are write-only ("set" / "not set", clearable), like connection secrets. Delete is refused while the server is attached to a non-terminal deployment.
+- **Desk picker:** the manual-server dialog gains "From catalogue" — a select of enabled servers for the session's game (plus "any game" servers), each showing whether it is in use. Picking sends only the static server id; `AttachManualServer` gains an optional `staticServerId` and copies host, port and secrets server-side (secrets never reach the browser). The deployment records `static_server_id` (nullable column on `game_ops_deployments`).
+- **Double booking:** attaching a catalogue server that holds a non-terminal deployment of another session is refused with the other match named. **Ruling.**
+- ADR-0015: all new Actions (`SaveStaticServer`, `ToggleStaticServer`, `DeleteStaticServer`) and reads (`StaticServersQuery`) dispatcher-only like the rest of GameOps; GDPR: no personal data.
+- Tests: CRUD and permissions, secrets write-only, picker list filtering (game, enabled, in use), attach by id copies secrets server-side, double-booking refusal, delete refused while in use, architecture test unchanged.
 
 ---
 
@@ -303,7 +315,7 @@ ADR-0015's capability check assumes a console permission; until now no participa
 
 ## D3. Slice 10 — Agenda, Sponsoring, Content, Gallery
 
-One task per module (Agenda 6, Sponsoring 5, Content 8, Gallery 12 Actions, their controllers and console reads), each with its architecture test; then the push task. Gallery's protected-media reads (`GalleryMediaController`) become a participant Query under D2.
+One task per module (Agenda 7, Sponsoring 4, Content 7, Gallery 11 Actions after counting only real Actions and adding the missing `DeleteAgendaItem` / `SendEntryTestMail`, their controllers and console reads), each with its architecture test; then the push task. Gallery's protected-media reads (`GalleryMediaController`) become a participant Query under D2.
 
 ---
 
@@ -323,6 +335,7 @@ One task per module (Agenda 6, Sponsoring 5, Content 8, Gallery 12 Actions, thei
 | 8 Account merge | #285 | B8 |
 | 9 Profiles and notifications | #110, #413, #315 | B9–B11 |
 | 10 ADR-0015 conversion | Agenda, Sponsoring, Content, Gallery (Community is converted inside slices 1–5 and 9) | D |
+| 11 Static server catalogue | GameOps catalogue + desk picker | B12 |
 
 Slices 6–9 do not depend on 1–5 and may be ordered by risk; 8 touches every module and runs last before the final review.
 
