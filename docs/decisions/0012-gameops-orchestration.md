@@ -25,12 +25,17 @@ for all Konventix modules.
   GameOps references `competition_match_id` as a plain value — never an
   Eloquent relation.
 - **Provider abstraction:** `GameServerProvider` contract
-  (provision/destroy/getStatus); first driver: Pelican Panel.
+  (provision/destroy/getStatus); first driver: Pelican Panel. **Superseded
+  by D-GOP-05/06 (2026-10-05 amendment): the contract is now
+  `ServerProvider` and the driver Spawnpoint.**
 - **Handler abstraction:** `MatchHandler` contract
   (configure/start/getState/getResult); first driver: TMT2 via API client.
+  **Superseded by D-GOP-06: `start` and `getResult` are dropped, `state`,
+  `abort` and `parseWebhook` added; the driver stands.**
 - **Resolvers:** `MatchHandlerResolver` picks the handler per game/type;
   `DeploymentStrategyResolver` decides server-to-match cardinality (1:1 or
-  shared) per game and handler type.
+  shared) per game and handler type. **`DeploymentStrategyResolver`
+  superseded by D-GOP-06: it is dropped, always one server per match.**
 - **Event flow:** Competition emits `MatchScheduled` → GameOps creates
   MatchSession, provisions, configures, starts → emits `MatchSessionLive`.
   Competition emits `MatchFinished` → GameOps tears down → emits
@@ -39,6 +44,9 @@ for all Konventix modules.
   Signup / Auto Before Start / Static. Static pools are defined at Game level,
   scoped by GameMode. Auto pool sizing:
   `floor(max_participants / team_size / 2)` concurrent matches.
+  **Superseded by D-GOP-05/09 (2026-10-05 amendment): no per-competition
+  provisioning modes, no pools, no sizing formula; a server is leased per
+  match from Spawnpoint shortly before it starts.**
 - ~~Tournament trees/match logic remain in LanBrackets (external), integrated
   via webhooks.~~ **Superseded by ADR-0019.**
 
@@ -57,7 +65,10 @@ items:
    reset hook that returns the server to a clean state between matches —
    reuse mode is not available to a handler that cannot prove it can reset
    itself. `DeploymentStrategyResolver` (Decision, above) reads the pool's
-   configured mode; it does not infer one.
+   configured mode; it does not infer one. **Moot since 2026-10-05
+   (D-GOP-05/06): GameOps keeps no pools and no reuse mode, Spawnpoint
+   leases a fresh server per match, and the resolver and the reset hook
+   are gone.**
 2. ~~Fallback strategy for failed provisioning.~~ **Resolved (Round 6),
    D-GOP-02: bounded retries with backoff, then hand the match to the
    tournament desk via event.** No static-pool rescue tier exists — the
@@ -112,6 +123,10 @@ disagree, this amendment wins.
   and no node placement: Spawnpoint owns pooling, builds and storage. This
   supersedes the 2026-09-22 `StaticPoolProvider`/Pelican-first ruling, makes
   D-GOP-01 (pool reuse) moot, and supersedes #303.
+- **Supersedes the per-competition provisioning modes** (Auto Before Signup,
+  Auto During Signup, Auto Before Start, Static) **and the pool-sizing
+  formula** of the Decision section: servers are leased per match
+  (D-GOP-09). `GameServerProvider` is now `ServerProvider` (D-GOP-06).
 - **D-GOP-06 — Contracts.** `ServerProvider` (`acquire`, `status`,
   `credentials`, `release`, plus `leasesLabelled` and `templates` for resync
   and the console) with an optional `RenewsLeases`; `MatchHandler`
