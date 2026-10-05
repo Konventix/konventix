@@ -196,3 +196,38 @@ it('logs a handler that refuses the liveness probe, and stays silent about the p
 
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => ($context['problem'] ?? null) === 'TMT2 refused the token.' && $context['session_id'] === $this->live->id)->once();
 });
+
+it('caps a renewal at the template maximum, and never asks again once the lease sits at the cap', function (): void {
+    Carbon::setTestNow(now()->startOfSecond());
+    // Five hours in, twenty minutes left of 19 000 s; the mode would add 7 200 s
+    // to the 18 000 s used, but the template (21 600 s) stops it.
+    $allocated = now()->subHours(5)->toImmutable();
+    $this->inUse->forceFill(['allocated_at' => $allocated, 'expires_at' => $allocated->addSeconds(19200)])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated, 19200));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->provider->renewed)->toBe([[(string) $this->inUse->lease_id, 21600]])
+        ->and($this->inUse->refresh()->expires_at?->getTimestamp())->toBe($allocated->addSeconds(21600)->getTimestamp());
+
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated, 21600));
+    Carbon::setTestNow(now()->addHours(0)->addMinutes(40));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    Carbon::setTestNow(now()->addMinute());
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->provider->renewed)->toHaveCount(1);
+});
+
+it('makes no renewal call at all for a lease that already sits at the template maximum', function (): void {
+    Carbon::setTestNow(now()->startOfSecond());
+    $allocated = now()->subMinutes(350)->toImmutable();
+    $this->inUse->forceFill(['allocated_at' => $allocated, 'expires_at' => $allocated->addSeconds(21600)])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated, 21600));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    Carbon::setTestNow(now()->addMinute());
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->provider->renewed)->toBe([]);
+});

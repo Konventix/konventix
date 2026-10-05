@@ -2044,6 +2044,12 @@ declare namespace Konventix {
                 readonly webhookBaseUrl: string | null;
                 readonly clearWebhookHmac: boolean;
             };
+            export type ConnectionTestData = {
+                readonly ok: boolean;
+                readonly outcome: string;
+                readonly message: string;
+                readonly testedAt: string | null;
+            };
             export type GameEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -2086,6 +2092,14 @@ declare namespace Konventix {
                 readonly port: number;
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
+            };
+            export type TemplateOptionData = {
+                readonly name: string;
+                readonly readyServers: number;
+                readonly activeBuild: string | null;
+                readonly buildPolicy: string;
+                readonly defaultTtlSeconds: number;
+                readonly maxTtlSeconds: number;
             };
         }
         namespace Enums {

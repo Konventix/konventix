@@ -2,7 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { nextTick } from 'vue';
+import { nextTick, onMounted } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import MediaPicker from '@/components/admin/MediaPicker.vue';
 import InputError from '@/components/InputError.vue';
@@ -28,6 +28,8 @@ type Props = {
     game: Konventix.GameOps.Data.GameEditData;
     engines: string[];
     media: Konventix.Platform.Data.MediaItemData[];
+    /** The brand's live Spawnpoint templates; `null` when Spawnpoint is not there. */
+    templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
     can: { retire: boolean };
 };
 
@@ -47,12 +49,22 @@ function seed() {
 
 const form = useForm(seed());
 
+// Spawnpoint is an external call: the page renders first, the templates
+// follow. A save or retire redirects back without them, so they are asked
+// for again.
+function loadTemplates(): void {
+    router.reload({ only: ['templates'] });
+}
+
+onMounted(loadTemplates);
+
 // Save and retire redirect back to this page, which keeps the component (and
 // its form) alive: take ids, flags and values from the fresh props, so a
 // saved mode is a saved mode (read-only key, same id) and a retired game
 // stays retired on the next save. Only on success: a validation error keeps
 // the person's edits.
 function reseed(): void {
+    loadTemplates();
     void nextTick(() => {
         form.defaults(seed());
         form.reset();
@@ -61,6 +73,7 @@ function reseed(): void {
 
 // Retiring changes only the flag; other unsaved edits stay.
 function reseedActive(): void {
+    loadTemplates();
     void nextTick(() => {
         form.defaults('isActive', props.game.isActive);
         form.isActive = props.game.isActive;
@@ -175,6 +188,7 @@ async function retire(): Promise<void> {
                 <CardContent>
                     <ModeEditor
                         v-model="form.modes"
+                        :templates="props.templates"
                         :errors="form.errors as Record<string, string>"
                     />
                     <InputError :message="form.errors.modes" />

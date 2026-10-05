@@ -14,6 +14,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
@@ -24,6 +25,7 @@ use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
@@ -96,8 +98,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The driver maps of spec §5 (D-GOP-06). Slice 3 adds
-     * `ConnectionKind::Spawnpoint->value => SpawnpointDriver::class`, slice 4
+     * The driver maps of spec §5 (D-GOP-06): Spawnpoint connections get the
+     * `SpawnpointDriver`; slice 4 adds
      * `GameEngine::Cs2->value => Tmt2MatchHandler::class`. `bind`, not
      * `singleton`: the resolvers hold nothing, and tests swap them with
      * `app()->instance()`.
@@ -105,6 +107,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->bind(ServerProviderResolver::class, fn (Application $app): ServerProviderResolver => new ServerProviderResolver($app, [
+            ConnectionKind::Spawnpoint->value => SpawnpointDriver::class,
         ]));
 
         $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [

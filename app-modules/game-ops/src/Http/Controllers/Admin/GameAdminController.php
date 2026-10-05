@@ -17,6 +17,7 @@ use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Queries\GamesQuery;
+use Konventix\GameOps\Servers\TemplateCatalog;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
@@ -94,6 +95,9 @@ final class GameAdminController
             'game' => GameEditData::ofModel($model, $scope->brandNames()[$model->brand_id] ?? '—')->toArray(),
             'engines' => array_map(static fn (GameEngine $engine): string => $engine->value, GameEngine::cases()),
             'media' => $library->pickableImages($model->brand_id),
+            // The brand's live Spawnpoint templates for the mode picker, asked
+            // after the page is up; null when Spawnpoint is not there.
+            'templates' => Inertia::optional(fn (): ?array => app(TemplateCatalog::class)->forBrand($model->brand_id)),
             'can' => [
                 'retire' => $model->is_active && $dispatcher->can(RetireGame::class, $model),
             ],

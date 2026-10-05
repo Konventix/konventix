@@ -21,12 +21,14 @@ use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\RenewsLeases;
+use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -50,8 +52,8 @@ use Throwable;
  *    still held gets its `ReleaseLease` queued again, one whose lease is gone
  *    ends: this pass owns the retry of a release the provider could not take.
  * 3. **Renewal.** A lease in use with less than `renew_below_minutes` left
- *    grows to the time used plus the mode's TTL (`renewalTotal()`, where
- *    Task 18 adds the template maximum).
+ *    grows to the time used plus the mode's TTL, capped at the template's
+ *    `maxTTLSeconds`. A lease already at the cap is not asked again.
  * 4. **Reclaim.** A session that failed without ever going live gives its
  *    server back after `reclaim_after_minutes`.
  *
@@ -153,10 +155,16 @@ final class ReconcileCommand extends Command
         /** @var GameMode $mode */
         $mode = GameMode::withoutBrandScope()->findOrFail($session->game_mode_id);
         $total = $this->renewalTotal($deployment, $mode, $now);
+        $max = $this->templateMaximum($provider, $connection, $mode->spawnpoint_template);
+
+        if ($max !== null) {
+            $total = min($total, $max);
+        }
 
         // A renewal must buy real time. A mode TTL under the renewal window
-        // (or a lease at its cap) would otherwise ask every minute for a
-        // minute more, or for nothing.
+        // would otherwise ask every minute for a minute more, and a lease
+        // already at the template's cap (the total above is then the TTL it
+        // holds) must not be asked at all.
         if ($deployment->expires_at !== null && $deployment->allocated_at->addSeconds($total)->lessThanOrEqualTo($deployment->expires_at->addSeconds(self::RENEWAL_MIN_GAIN_SECONDS))) {
             return;
         }
@@ -174,13 +182,33 @@ final class ReconcileCommand extends Command
 
     /**
      * The new total TTL, counted from allocation (spec §6.6): the time the
-     * server has run plus the mode's TTL. Task 18 caps this at the template's
-     * `maxTTLSeconds` here, and must then stop renewing a lease that already
-     * sits at its cap, or this pass would ask every minute.
+     * server has run plus the mode's TTL, before the template's cap
+     * (`templateMaximum()`, applied in `renew()` next to the no-gain guard).
      */
     private function renewalTotal(Deployment $deployment, GameMode $mode, CarbonImmutable $now): int
     {
         return ($now->getTimestamp() - (int) $deployment->allocated_at?->getTimestamp()) + $mode->ttl_seconds;
+    }
+
+    /**
+     * Spec §6.6: a renewal never asks for more than the template allows
+     * (Spawnpoint answers 422 `ttl-exceeds-max` instead of capping). The
+     * driver caches the template list for ten minutes. Unknown template or
+     * no answer: no cap, and Spawnpoint's own answer decides.
+     */
+    private function templateMaximum(ServerProvider $provider, GameOpsConnection $connection, string $template): ?int
+    {
+        try {
+            foreach ($provider->templates($connection) as $info) {
+                if ($info->name === $template && $info->maxTtlSeconds > 0) {
+                    return $info->maxTtlSeconds;
+                }
+            }
+        } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected) {
+            return null;
+        }
+
+        return null;
     }
 
     private function reclaim(ActionDispatcher $system, MatchSession $session): void

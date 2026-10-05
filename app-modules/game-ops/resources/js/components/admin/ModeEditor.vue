@@ -4,6 +4,13 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 /**
  * A game's modes (design §4.1), edited as a list. A saved mode's key is
@@ -17,6 +24,8 @@ const modes = defineModel<Mode[]>({ required: true });
 
 const props = defineProps<{
     errors: Partial<Record<string, string>>;
+    /** Spawnpoint's live templates; `undefined` while loading, `null` when not reachable. */
+    templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
 }>();
 
 function add(): void {
@@ -81,10 +90,48 @@ function error(index: number, field: string): string | undefined {
                 <Label :for="`mode-${index}-template`">{{
                     $t('Spawnpoint template')
                 }}</Label>
+                <Select
+                    v-if="props.templates && props.templates.length > 0"
+                    v-model="mode.spawnpointTemplate"
+                >
+                    <SelectTrigger :id="`mode-${index}-template`">
+                        <SelectValue :placeholder="$t('Choose a template')" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem
+                            v-for="template in props.templates"
+                            :key="template.name"
+                            :value="template.name"
+                        >
+                            {{
+                                $t(':name (:ready ready, max :hours h)', {
+                                    name: template.name,
+                                    ready: String(template.readyServers),
+                                    hours: String(
+                                        Math.floor(
+                                            template.maxTtlSeconds / 3600,
+                                        ),
+                                    ),
+                                })
+                            }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
                 <Input
+                    v-else
                     :id="`mode-${index}-template`"
                     v-model="mode.spawnpointTemplate"
                 />
+                <p
+                    v-if="props.templates === null"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            'Spawnpoint is not connected or not answering; type the template name.',
+                        )
+                    }}
+                </p>
                 <InputError :message="error(index, 'spawnpointTemplate')" />
             </div>
             <div class="grid gap-1">

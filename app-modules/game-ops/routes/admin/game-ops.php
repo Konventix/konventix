@@ -18,6 +18,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
 
@@ -31,3 +32,9 @@ Route::post('/game-ops/games/{game}/retire', [GameAdminController::class, 'retir
 // `{brand}` is the brand's ULID, `{kind}` `spawnpoint` or `tmt2`.
 Route::get('/game-ops/connections', [ConnectionAdminController::class, 'index'])->name('admin.game-ops.connections.index');
 Route::put('/game-ops/connections/{brand}/{kind}', [ConnectionAdminController::class, 'update'])->name('admin.game-ops.connections.update');
+
+// "Test connection" for the kinds `TestConnection` supports (Spawnpoint now,
+// TMT2 once its handler lands): the constraint reads the Action's own list.
+Route::post('/game-ops/connections/{brand}/{kind}/test', [ConnectionAdminController::class, 'test'])
+    ->whereIn('kind', TestConnection::testableKinds())
+    ->name('admin.game-ops.connections.test');

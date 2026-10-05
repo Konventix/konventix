@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
+import { onMounted } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConnectionCard from '../../../../components/admin/ConnectionCard.vue';
 
@@ -10,7 +11,18 @@ import ConnectionCard from '../../../../components/admin/ConnectionCard.vue';
 defineProps<{
     brands: Konventix.GameOps.Data.ConnectionBrandData[];
     selectedBrandId: string | null;
+    /** The connection kinds "Test connection" supports. */
+    testable: string[];
+    /** Spawnpoint's templates per brand; absent until the reload answers. */
+    templates?: Record<
+        string,
+        Konventix.GameOps.Data.TemplateOptionData[] | null
+    >;
 }>();
+
+// Spawnpoint is an external call: the page renders first, the templates
+// follow.
+onMounted(() => router.reload({ only: ['templates'] }));
 </script>
 
 <template>
@@ -38,6 +50,8 @@ defineProps<{
                     v-for="card in brand.cards"
                     :key="card.kind"
                     :card="card"
+                    :can-test="card.configured && testable.includes(card.kind)"
+                    :templates="templates?.[card.brandId]"
                 />
             </div>
         </section>
