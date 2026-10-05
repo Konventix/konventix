@@ -11,6 +11,7 @@ use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
+use Konventix\Platform\Observability\UnrecordedBodies;
 
 /**
  * Every call to Spawnpoint's `/v1` API goes through here (guide §3, §9):
@@ -83,7 +84,7 @@ final class SpawnpointClient
                 ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'spawnpoint'])
                 ->withToken($this->tokens->token($connection))
                 ->acceptJson()
-                ->withHeaders($headers)
+                ->withHeaders([...UnrecordedBodies::headers(), ...$headers])
                 ->timeout(SpawnpointToken::timeoutSeconds())
                 ->connectTimeout(SpawnpointToken::CONNECT_TIMEOUT_SECONDS)
                 ->send($method, $path, $options);

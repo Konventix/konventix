@@ -295,7 +295,12 @@ brand's Spawnpoint templates and tests the connection.
 runbook entries in `docs/operations.md` (`KonventixGameOpsProvisioningFailing`,
 `…WebhookRejected`, `…SpawnpointSilent`, `…SessionsUnhealthy`) and a
 "GameOps" row on the platform dashboard. Secrets stay out of logs and
-Telescope (`config/telescope.php`, `ObservabilityServiceProvider`).
+Telescope (`config/telescope.php`, `ObservabilityServiceProvider`): every
+provider call (Authentik, Spawnpoint, TMT2) sends the Platform marker
+`Observability\UnrecordedBodies`, and Telescope records it without its
+request and response bodies — hidden keys alone miss list responses such as
+TMT2's `GET /api/matches` — while an event's password- or secret-named
+properties (`MatchSessionLive::$serverPassword`) are masked.
 
 ## Capabilities
 

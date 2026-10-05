@@ -12,6 +12,7 @@ use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
+use Konventix\Platform\Observability\UnrecordedBodies;
 
 /**
  * The Authentik access token for one Spawnpoint connection (guide §3):
@@ -106,6 +107,7 @@ final class SpawnpointToken
         try {
             $response = Http::asForm()
                 ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'authentik'])
+                ->withHeaders(UnrecordedBodies::headers())
                 ->acceptJson()
                 ->timeout(self::timeoutSeconds())
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)

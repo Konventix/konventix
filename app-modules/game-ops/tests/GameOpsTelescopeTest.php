@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Http;
+use Konventix\GameOps\Actions\TestConnection;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\Platform\Observability\UnrecordedBodies;
+use Laravel\Telescope\EntryType;
+use Laravel\Telescope\IncomingEntry;
+use Laravel\Telescope\Telescope;
+use Laravel\Telescope\Watchers\ClientRequestWatcher;
+use Laravel\Telescope\Watchers\EventWatcher;
+
+/**
+ * Telescope on dev and staging must not keep GameOps' secrets (#114, final
+ * review SEC-T). Hidden keys reach only known paths, so a list response —
+ * TMT2's `GET /api/matches`, every match's RCON password — and secrets under
+ * keys nobody listed slipped past them. Every GameOps provider call is marked
+ * `UnrecordedBodies` and recorded without its bodies, and an event's
+ * password-named properties are masked.
+ *
+ * `TELESCOPE_ENABLED=false` keeps the watchers off in the suite, so these
+ * tests register the two that matter and record for themselves, through the
+ * real watchers and the host's real filter.
+ */
+beforeEach(function (): void {
+    $this->brand = $this->withBrand();
+    $this->activateModule('game-ops', $this->brand);
+
+    foreach ([ClientRequestWatcher::class, EventWatcher::class] as $watcher) {
+        (new $watcher((array) config('telescope.watchers.'.$watcher)))->register(app());
+    }
+
+    Telescope::flushEntries();
+    Telescope::startRecording(loadMonitoredTags: false);
+});
+
+afterEach(function (): void {
+    Telescope::stopRecording();
+    Telescope::flushEntries();
+});
+
+/**
+ * @return list<IncomingEntry>
+ */
+function gameOpsTelescopeEntries(string $type): array
+{
+    return array_values(array_filter(Telescope::$entriesQueue, static fn (IncomingEntry $entry): bool => $entry->type === $type));
+}
+
+it('records TMT2\'s match list without its bodies, so no RCON password or TMT2 secret reaches Telescope', function (): void {
+    Http::fake(['tmt2.cs2.svc.cluster.local:8080/api/matches' => Http::response([[
+        'id' => 'tmt-7f3a9c',
+        'logSecret' => 'tmt2-log-secret-4711',
+        'tmtSecret' => 'tmt2-tmt-secret-4711',
+        'gameServer' => ['ip' => '10.99.142.111', 'port' => 27015, 'rconPassword' => 'rcon-secret-4711'],
+    ]], 200)]);
+
+    gameOpsDispatch(TestConnection::class, gameOpsTmt2Connection());
+
+    $requests = gameOpsTelescopeEntries(EntryType::CLIENT_REQUEST);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    expect($requests)->toHaveCount(1)
+        ->and($requests[0]->content['uri'])->toContain('/api/matches')
+        ->and($requests[0]->content['response_status'])->toBe(200)
+        ->and($requests[0]->content['response'])->toBe(UnrecordedBodies::OMITTED)
+        ->and($requests[0]->content['payload'])->toBe(UnrecordedBodies::OMITTED)
+        ->and($recorded)->not->toContain('rcon-secret-4711')
+        ->and($recorded)->not->toContain('tmt2-log-secret-4711')
+        ->and($recorded)->not->toContain('tmt2-tmt-secret-4711')
+        ->and($recorded)->not->toContain('tmt2-test-token');
+});
+
+it('records the Authentik login and Spawnpoint\'s answer without the app password or the token', function (): void {
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => Http::response(['access_token' => 'authentik-access-4711', 'token_type' => 'Bearer', 'expires_in' => 300]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/templates' => Http::response(['items' => [[
+            'name' => 'cs2-competitive', 'game' => 'cs2', 'buildPolicy' => 'manual',
+            'readyServers' => 2, 'defaultTTLSeconds' => 7200, 'maxTTLSeconds' => 21600,
+        ]]]),
+    ]);
+
+    gameOpsDispatch(TestConnection::class, spawnpointConnection($this->brand));
+
+    $requests = gameOpsTelescopeEntries(EntryType::CLIENT_REQUEST);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    expect($requests)->toHaveCount(2)
+        ->and(array_column(array_map(static fn (IncomingEntry $entry): array => $entry->content, $requests), 'response'))
+        ->each->toBe(UnrecordedBodies::OMITTED)
+        ->and($recorded)->not->toContain('app-password-secret')
+        ->and($recorded)->not->toContain('authentik-access-4711');
+});
+
+it('keeps recording the bodies of calls nobody marked', function (): void {
+    Http::fake(['status.example.test/*' => Http::response(['ok' => true])]);
+
+    Http::post('https://status.example.test/ping', ['probe' => 'kept']);
+
+    $requests = gameOpsTelescopeEntries(EntryType::CLIENT_REQUEST);
+
+    expect($requests)->toHaveCount(1)
+        ->and($requests[0]->content['payload'])->toBe(['probe' => 'kept'])
+        ->and($requests[0]->content['response'])->toBe(['ok' => true]);
+});
+
+it('masks the join password MatchSessionLive carries to Competition', function (): void {
+    event(new MatchSessionLive(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: '01JMATCH000000000000000000',
+        brandId: (string) $this->brand->getKey(),
+        deploymentId: '01JDEPLOYMENT0000000000000',
+        connectHost: '10.99.142.111',
+        connectPort: 27015,
+        tvPort: 27020,
+        serverPassword: 'join-me-secret-4711',
+        startedAt: '2026-11-21T18:05:00+00:00',
+    ));
+
+    $events = array_values(array_filter(
+        gameOpsTelescopeEntries(EntryType::EVENT),
+        static fn (IncomingEntry $entry): bool => $entry->content['name'] === MatchSessionLive::class,
+    ));
+
+    expect($events)->toHaveCount(1)
+        ->and($events[0]->content['payload']['serverPassword'])->toBe('********')
+        ->and($events[0]->content['payload']['connectHost'])->toBe('10.99.142.111')
+        ->and(json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR))->not->toContain('join-me-secret-4711');
+});

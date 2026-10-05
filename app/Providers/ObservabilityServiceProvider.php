@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Observability\CorrelationId;
 use App\Observability\RequestContext;
+use Closure;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -35,7 +36,10 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
 use Konventix\Platform\Observability\MetricKind;
 use Konventix\Platform\Observability\Metrics;
+use Konventix\Platform\Observability\UnrecordedBodies;
 use Laravel\Horizon\Horizon;
+use Laravel\Telescope\EntryType;
+use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\TelescopeServiceProvider;
 use Prometheus\CollectorRegistry;
@@ -156,6 +160,9 @@ class ObservabilityServiceProvider extends ServiceProvider
         return RedisNg::fromExistingConnection($client);
     }
 
+    /** The Telescope filter `scrubTelescopeEntries()` registers, once per process. */
+    private static ?Closure $telescopeRedaction = null;
+
     /**
      * Body keys GameOps' outgoing calls and the TMT2 payloads carry: the
      * server's RCON and join passwords, TMT2's create body
@@ -224,6 +231,63 @@ class ObservabilityServiceProvider extends ServiceProvider
             'authorization',
             'x-konventix-session-token',
         ]);
+
+        // Hidden keys reach only known paths: a list response (TMT2's
+        // `GET /api/matches`, every match's RCON password) or a secret
+        // under a key nobody listed (`logSecret`, `tmtSecret`) slips past
+        // them. So a call marked `UnrecordedBodies` keeps its method, URL,
+        // status and duration and loses both bodies, and an event's
+        // password- or secret-named properties (`MatchSessionLive`'s
+        // `serverPassword`) are masked at any depth (#114, SEC-T).
+        // Once per process: the provider registers again for every test's
+        // application, and Telescope keeps its filters in a static list.
+        self::$telescopeRedaction ??= static function (IncomingEntry $entry): bool {
+            self::redactTelescopeEntry($entry);
+
+            return true;
+        };
+
+        if (! in_array(self::$telescopeRedaction, Telescope::$filterUsing, true)) {
+            Telescope::filter(self::$telescopeRedaction);
+        }
+    }
+
+    private static function redactTelescopeEntry(IncomingEntry $entry): void
+    {
+        if ($entry->type === EntryType::CLIENT_REQUEST) {
+            $headers = is_array($entry->content['headers'] ?? null) ? $entry->content['headers'] : [];
+
+            if (array_key_exists(strtolower(UnrecordedBodies::HEADER), array_change_key_case($headers))) {
+                foreach (['payload', 'response'] as $body) {
+                    if (array_key_exists($body, $entry->content)) {
+                        $entry->content[$body] = UnrecordedBodies::OMITTED;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if ($entry->type === EntryType::EVENT && is_array($entry->content['payload'] ?? null)) {
+            $entry->content['payload'] = self::maskSecretKeys($entry->content['payload']);
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private static function maskSecretKeys(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && preg_match('/password|secret/i', $key) === 1 && $value !== null && $value !== '') {
+                $data[$key] = '********';
+            } elseif (is_array($value)) {
+                $data[$key] = self::maskSecretKeys($value);
+            }
+        }
+
+        return $data;
     }
 
     public function boot(): void

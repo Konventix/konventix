@@ -23,6 +23,7 @@ use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
+use Konventix\Platform\Observability\UnrecordedBodies;
 use Throwable;
 
 /**
@@ -398,6 +399,9 @@ final class Tmt2MatchHandler implements MatchHandler
     {
         return Http::baseUrl(rtrim($connection->base_url, '/'))
             ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'tmt2'])
+            // Bodies carry RCON passwords and TMT2's secrets, in lists too:
+            // never recorded (SEC-T).
+            ->withHeaders(UnrecordedBodies::headers())
             ->withToken((string) $connection->secret('token'))
             ->acceptJson()
             ->asJson()

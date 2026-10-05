@@ -58,7 +58,8 @@ Found while building, not yet done:
 - [ ] A connection's `base_url` may name any `*.svc.cluster.local` Service
       (design §8.4 behaviour); `manage-connections` is operator-only since
       the final review (M1), so only operator-scope roles can point it.
-- [ ] Authentik's token request records the client id in Telescope.
+- [x] Authentik's token request records the client id in Telescope (no
+      longer: GameOps' provider calls are recorded without bodies, SEC-T).
 
 ## Done
 
