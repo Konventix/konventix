@@ -214,9 +214,10 @@ final class SendMessage
     }
 
     /**
-     * The topic decides the channels (ADR-0041): its declared defaults,
-     * plus the opt-in channels the recipient enabled, minus what is structurally impossible — a channel that needs an
-     * account this recipient does not have, or one no driver serves yet.
+     * The topic decides the channels (ADR-0041): its declared defaults, plus
+     * the opt-in channels the recipient enabled, minus what is structurally
+     * impossible — a channel that needs an account this recipient does not
+     * have, or one no driver serves yet.
      * No topic means the pre-topic contract: exactly one mail envelope.
      * Refusals (preferences, suppression list) are NOT filtered here — they
      * produce a suppressed log row and `MessageSuppressed`, never silence.

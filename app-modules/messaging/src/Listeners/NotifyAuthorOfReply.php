@@ -78,7 +78,8 @@ final class NotifyAuthorOfReply
                     replierHandle: $handle,
                     subjectLabel: $notice->subjectLabel,
                     excerpt: $notice->excerpt,
-                    url: $notice->url === null ? null : ($base ?? '').$notice->url,
+                    // Absolute or nothing: a brand with no host has no origin a mail could resolve a path against.
+                    url: $notice->url === null || $base === null ? null : $base.$notice->url,
                 ),
                 brandId: $notice->brandId,
                 topicKey: 'interactions.replies',

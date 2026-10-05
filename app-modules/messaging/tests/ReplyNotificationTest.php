@@ -15,11 +15,14 @@ use Konventix\Messaging\Topics\Topic;
 use Konventix\Platform\Actions\Interactions\ApproveComment;
 use Konventix\Platform\Actions\Interactions\HideComment;
 use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Actions\Interactions\RemoveComment;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Events\CommentPosted;
 use Konventix\Platform\Interactions\Subject;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\InteractionComment;
 
 /**
@@ -193,3 +196,48 @@ it('shows the in-app row at once and leaves the opted-in mail to the digest wind
 it('refuses a topic that lists a channel as both default and opt-in', function (): void {
     new Topic(key: 'test.both', label: 'Both', defaultChannels: [Channel::InApp], optInChannels: [Channel::InApp]);
 })->throws(InvalidArgumentException::class);
+
+it('links with an absolute address, and with none when the brand answers on no host', function (): void {
+    $brand = $this->withBrand();
+    [, $subject, $rootAuthor, $replier, $root] = replyNoticeScene($brand);
+    BrandDomain::factory()->create(['brand_id' => $brand->getKey(), 'host' => 'sxlan.reply.test', 'is_primary' => true]);
+
+    app(PostComment::class)->handle($subject, $replier, 'With a host', $root);
+
+    $row = InboxNotification::withoutBrandScope()->where('recipient_id', (string) $rootAuthor->getKey())->sole();
+    expect($row->url)->toStartWith('http')->and($row->url)->toContain('sxlan.reply.test');
+
+    // The same brand with its domain gone: no relative link goes out (mail has no origin to resolve it).
+    BrandDomain::query()->where('brand_id', $brand->getKey())->delete();
+    InboxNotification::withoutBrandScope()->delete();
+
+    app(PostComment::class)->handle($subject, $replier, 'Without a host', $root);
+
+    expect(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $rootAuthor->getKey())->sole()->url)->toBeNull();
+});
+
+it('notifies when a console moderator approves the reply on the admin host, where no brand is resolved', function (): void {
+    [$brandId, $subject, $rootAuthor, $replier] = replyNoticeScene($this->withBrand(), CommentMode::Premoderated);
+    $moderator = (string) User::factory()->create()->getKey();
+    $root = app(PostComment::class)->handle($subject, replyNoticeMember($brandId), 'Waiting root');
+    app(ApproveComment::class)->handle($root, $moderator);
+    $reply = app(PostComment::class)->handle($subject, $replier, 'Pending reply', $root->refresh());
+
+    app(BrandContext::class)->forget();
+    app(ApproveComment::class)->handle($reply->refresh(), $moderator);
+
+    expect(InboxNotification::withoutBrandScope()->where('recipient_id', $root->author_user_id)->count())->toBe(1);
+});
+
+it('notifies nobody about a reply whose root comment was removed meanwhile', function (): void {
+    [$brandId, $subject, , $replier] = replyNoticeScene($this->withBrand(), CommentMode::Premoderated);
+    $moderator = (string) User::factory()->create()->getKey();
+    $root = app(PostComment::class)->handle($subject, replyNoticeMember($brandId), 'Waiting root');
+    app(ApproveComment::class)->handle($root, $moderator);
+    $reply = app(PostComment::class)->handle($subject, $replier, 'Pending reply', $root->refresh());
+
+    app(RemoveComment::class)->handle($root->refresh(), $moderator);
+    app(ApproveComment::class)->handle($reply->refresh(), $moderator);
+
+    expect(InboxNotification::withoutBrandScope()->count())->toBe(0);
+});
