@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
@@ -53,16 +54,23 @@ it('throws on an illegal move and leaves the state untouched', function (): void
     expect($session->state)->toBe(MatchSessionState::Provisioning);
 });
 
-it('reopens only a terminal session, with the next attempt and a clean slate', function (): void {
+it('reopens a terminal session with the next attempt and every per-cycle field cleared', function (MatchSessionState $terminal): void {
     $session = MatchSession::factory()->create([
-        'state' => MatchSessionState::Ended,
+        'state' => $terminal,
         'attempt' => 2,
+        'allocation_failures' => 2,
         'handler_match_id' => 'tmt-9',
         'webhook_token_hash' => str_repeat('a', 64),
-        'result' => ['scores' => ['A' => 1, 'B' => 0]],
+        'failure_reason' => FailureReason::HandlerLost,
+        'failure_detail' => 'the handler vanished',
         'allow_missing_accounts' => true,
-        'live_at' => now(),
+        'handler_misses' => 3,
+        'last_handler_seen_at' => now()->subMinutes(2),
+        'unhealthy_since' => now()->subMinute(),
+        'result' => ['scores' => ['A' => 1, 'B' => 0]],
+        'live_at' => now()->subHour(),
         'ended_at' => now(),
+        'failed_at' => now()->subMinutes(30),
     ]);
 
     SessionTransitions::reopen($session);
@@ -71,14 +79,52 @@ it('reopens only a terminal session, with the next attempt and a clean slate', f
 
     expect($session->state)->toBe(MatchSessionState::Waiting)
         ->and($session->attempt)->toBe(3)
+        ->and($session->allocation_failures)->toBe(0)
         ->and($session->handler_match_id)->toBeNull()
         ->and($session->webhook_token_hash)->toBeNull()
-        ->and($session->result)->toBeNull()
+        ->and($session->failure_reason)->toBeNull()
+        ->and($session->failure_detail)->toBeNull()
         ->and($session->allow_missing_accounts)->toBeFalse()
+        ->and($session->handler_misses)->toBe(0)
+        ->and($session->last_handler_seen_at)->toBeNull()
+        ->and($session->unhealthy_since)->toBeNull()
+        ->and($session->result)->toBeNull()
         ->and($session->live_at)->toBeNull()
-        ->and($session->ended_at)->toBeNull();
+        ->and($session->ended_at)->toBeNull()
+        ->and($session->failed_at)->toBeNull();
 
     expect(fn () => SessionTransitions::reopen($session))->toThrow(IllegalSessionTransition::class);
+})->with([
+    'ended' => [MatchSessionState::Ended],
+    'cancelled' => [MatchSessionState::Cancelled],
+]);
+
+it('checks the catalogue keys at statement end, not at once, so a brand delete may cascade games first', function (): void {
+    // Postgres fires a brand's cascades in trigger-name order, which is not
+    // creation order. RESTRICT checks the moment the games go and would fail
+    // the whole brand delete; NO ACTION checks after the cascades finished.
+    $actions = DB::table('pg_constraint')
+        ->whereIn('conname', ['game_ops_match_sessions_game_id_foreign', 'game_ops_match_sessions_game_mode_id_foreign'])
+        ->pluck('confdeltype', 'conname')
+        ->all();
+
+    expect($actions)->toBe([
+        'game_ops_match_sessions_game_id_foreign' => 'a',
+        'game_ops_match_sessions_game_mode_id_foreign' => 'a',
+    ]);
+});
+
+it('goes with its brand: deleting the brand removes sessions and deployments despite the catalogue keys', function (): void {
+    Queue::fake();
+    $session = MatchSession::factory()->create();
+    $deployment = Deployment::factory()->create(['match_session_id' => $session->id]);
+
+    $this->brand->delete();
+
+    expect(DB::table('game_ops_deployments')->where('id', $deployment->id)->exists())->toBeFalse()
+        ->and(DB::table('game_ops_match_sessions')->where('id', $session->id)->exists())->toBeFalse()
+        ->and(DB::table('game_ops_game_modes')->where('id', $session->game_mode_id)->exists())->toBeFalse()
+        ->and(DB::table('game_ops_games')->where('id', $session->game_id)->exists())->toBeFalse();
 });
 
 it('keeps one session per competition match', function (): void {

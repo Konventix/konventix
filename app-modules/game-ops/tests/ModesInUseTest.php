@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\SaveGame;
+use Konventix\GameOps\Events\GameCatalogued;
+use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -33,18 +36,27 @@ function gameOpsOnlyCompetitive(GameMode $competitive): array
     ]];
 }
 
-it('refuses to drop a mode a match session uses', function (): void {
+it('refuses to drop a mode a match session uses, and saves nothing of the form', function (): void {
     MatchSession::factory()->create(['game_id' => $this->game->getKey(), 'game_mode_id' => $this->modes['wingman']->getKey()]);
+    Event::fake([GameCatalogued::class]);
 
     try {
-        $this->system->dispatch(SaveGame::class, (string) $this->brand->getKey(), gameOpsGameInput(modes: gameOpsOnlyCompetitive($this->modes['competitive'])), $this->game);
+        $this->system->dispatch(
+            SaveGame::class,
+            (string) $this->brand->getKey(),
+            gameOpsGameInput(['name' => 'Renamed in the same save'], modes: gameOpsOnlyCompetitive($this->modes['competitive'])),
+            $this->game,
+        );
         $this->fail('SaveGame dropped a mode a session uses.');
     } catch (ValidationException $refused) {
         expect($refused->errors())->toHaveKey('modes');
     }
 
     expect(GameMode::withoutBrandScope()->where('game_id', $this->game->getKey())->pluck('key')->sort()->values()->all())
-        ->toBe(['competitive', 'wingman']);
+        ->toBe(['competitive', 'wingman'])
+        ->and(Game::withoutBrandScope()->whereKey($this->game->getKey())->value('name'))->toBe('Counter-Strike 2');
+
+    Event::assertNotDispatched(GameCatalogued::class);
 });
 
 it('still drops a mode no session uses', function (): void {

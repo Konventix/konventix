@@ -22,6 +22,11 @@ return new class extends Migration
      * provisioning cycle (D-GOP-02: two, then the desk); `failed_at` starts
      * the reclaim clock for a never-live failed session (spec §6.6).
      *
+     * `game_id`/`game_mode_id` are NO ACTION, not RESTRICT: both block a direct
+     * delete of a game or mode a session uses, but RESTRICT checks at once and
+     * Postgres cascades a brand's rows in an arbitrary order, so deleting a
+     * brand could fail while its games go before its sessions.
+     *
      * A deployment is one server a session used. `lease_id` is unique: the
      * provider derives it from our idempotency key, so the same id twice is a
      * bug. `manual_secrets` holds a hand-entered server's RCON and join
@@ -36,8 +41,8 @@ return new class extends Migration
             $table->ulid('competition_match_id')->unique();
             $table->ulid('competition_id');
             $table->ulid('event_id')->index();
-            $table->foreignUlid('game_id')->constrained('game_ops_games')->restrictOnDelete();
-            $table->foreignUlid('game_mode_id')->constrained('game_ops_game_modes')->restrictOnDelete();
+            $table->foreignUlid('game_id')->constrained('game_ops_games')->noActionOnDelete();
+            $table->foreignUlid('game_mode_id')->constrained('game_ops_game_modes')->noActionOnDelete();
             $table->string('state', 16);
             $table->timestampTz('scheduled_at');
             $table->unsignedSmallInteger('best_of')->default(1);

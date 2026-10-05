@@ -155,7 +155,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
         $removed = collect($existing)->keys()->diff($sentIds)->values();
 
         // A mode a match session points at stays: the session's foreign key is
-        // `restrictOnDelete()` and the session still needs the mode's template
+        // `noActionOnDelete()` and the session still needs the mode's template
         // and TTL. Refused here, inside the transaction, instead of letting the
         // delete end in a database error. Taking a game out of use is
         // `RetireGame`, not dropping its modes.
