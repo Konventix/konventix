@@ -4,35 +4,61 @@
 > what you completed, add follow-ups you discovered. Do not generate status
 > dashboards, percentages, or summary tables here.
 
-## Next (0.20.0, plan `docs/superpowers/plans/2026-10-05-gameops.md`)
+## Next
 
-- [x] Slice 1 (#179, #33): permissions, role, config, queue, architecture
-      tests; the game catalogue and its console; connections; player game
-      accounts; Competition's picker, widened `MatchScheduled`,
-      `MatchCancelled`.
-- [x] Slice 2 (#114): sessions and deployments against the fake provider
-      and handler, the lead tick, reconcile.
-- [x] Slice 3 (#114): `SpawnpointDriver`, the signed Spawnpoint webhook,
-      the `game-ops:resync` command (list-based, every 5 min) and the
-      template-maximum cap on renewal (`ReconcileCommand::renewalTotal()`,
-      which must also stop renewing a lease already at its cap).
-- [x] Slice 4 (#115): `Tmt2MatchHandler`, the TMT2 webhook, Competition's
-      consumers and connection details.
-- [ ] Slice 5 (#114, #115): the sessions console, metrics, alerts, runbook,
-      Helm.
+- [ ] Hand the drafted answers to the Spawnpoint side (design §16): webhook
+      URL, labels, key format, template, TMT2 network. The operator sends
+      them; the module needs nothing more from it.
+- [ ] Tournament lead's review of the desk hand-off paths on dev before
+      #179 is closed (retry, manual server, configure anyway, release,
+      abandon).
+- [ ] Verify TMT2's `POST /api/matches` bearer handling and an empty-body
+      `state` answer against a real TMT2 (the handler is tested against its
+      documented API only).
 
 ## Backlog
 
-- [ ] Post the spec §16 answers and the public-endpoint proposal on the
-      Spawnpoint side once the operator confirms (webhook URL, labels, key
-      format, template).
-- [ ] Public CSTV link for spectators (spec §15).
-- [ ] Reverb push for the sessions console (polling is the contract).
-- [ ] Restoring TMT2 round backups onto a replacement server after
+Product follow-ups (design §15):
+
+- [ ] Public CSTV link for spectators on the match page.
+- [ ] Reverb push for the sessions console; polling is the contract today.
+- [ ] Restore TMT2 round backups onto the replacement server after
       `lease_expired`.
 - [ ] In-game chat capture (LanCore's `SupportsChatFeature`), with Community.
-- [ ] More engines and handlers; reservations (Spawnpoint `placement`).
 - [ ] Per-stage map pools or veto schemes (a stage `settings` override).
+- [ ] Reservations / `placement` once Spawnpoint offers them (its §11
+      "second capability"); more engines and handlers.
+- [ ] A competition name on `MatchScheduled`, so the sessions console can
+      filter by competition (it filters by brand, event, state and team
+      search today).
+
+Found while building, not yet done:
+
+- [ ] A session that goes `failed -> waiting` emits no event, so
+      Competition's badge keeps the failure until the next
+      `MatchSessionLive` (a `SessionReopened` event would close it; also
+      tracked in Competition's TODO).
+- [ ] Competition compares no `match_session_id` on a late `Failed` /
+      `Unhealthy` after a replay, so an old session's event can badge the
+      new one; a `Destroyed` that arrives before its own `Live` leaves a
+      dead server's details.
+- [ ] A retry reuses an open TMT2 match on the same server (and stops
+      others), but does not reconfigure it when the roster or pool changed
+      inside the retry window, and a `PATCH` refusal on it leaves it with
+      the old token (the desk's configure anyway heals this); aborting a
+      match on an old server runs TMT2's end commands there.
+- [ ] The reconcile's liveness pass runs first, so a long TMT2 outage can
+      delay the lease, renewal and reclaim passes within a run; bound or
+      reorder it.
+- [ ] `ProjectPlayerAccount` projects every provider into short columns;
+      project `steam` only (or widen) before a second provider with long
+      ids appears.
+- [ ] `KonventixGameOpsWebhookRejected` fires on one scanner probe; the
+      gauge decrypts every Spawnpoint connection on each scrape.
+- [ ] A connection's `base_url` may name any `*.svc.cluster.local` Service
+      (design §8.4 behaviour); narrow it if a console role without
+      infrastructure trust ever gets `manage-connections`.
+- [ ] Authentik's token request records the client id in Telescope.
 
 ## Done
 
@@ -58,3 +84,15 @@
       (#114)
 - [x] Write `SPEC.md` — purpose, ownership boundary, event contract.
 - [x] Rewrite `SPEC.md` for Spawnpoint and TMT2 (#179, 2026-10-05).
+- [x] Slice 1 (#179, #33): permissions and the GameOps Operator role,
+      config, queue, architecture tests; the game catalogue and its console;
+      connections; player game accounts; Competition's picker, widened
+      `MatchScheduled`, `MatchCancelled`; the `GameCatalogued` /
+      `GameRetired` events (ADR-0062) and `game-ops:announce-catalogue`
+- [x] Slice 5 (#114, #115): the sessions console (list, page, start, retry,
+      manual server, configure anyway, release, abandon, confirmations for a
+      live match), the template list and the server-time cap warning,
+      metrics, the platform dashboard row, four alerts with their runbook,
+      the `game-ops` queue and the chart's NetworkPolicy ingress
+- [x] `SPEC.md`, this file, Competition's TODO and the module map describe
+      the module as shipped (#114, #115, #179)

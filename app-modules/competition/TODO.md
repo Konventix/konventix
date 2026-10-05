@@ -183,10 +183,12 @@ Found on the way and not built. Each one is still true as of #302.
       the fact with the narrow, projection-only `CompetitionAnnounced`.
 - [x] **Two notices §12 names** (fix round): `competition.match-disputed`
       to the other side of a dispute, `competition.checked-in` to the roster.
-- [x] **A retraction for `MatchScheduled`** before GameOps consumes it:
-      redraws, a correction that empties a slot and a re-announced void all
-      go unannounced today. GameOps 0.20.0 slice 1 (Task 9, #179) adds
-      `MatchCancelled` (design §14, "`MatchScheduled` has no retraction yet"). Done in GameOps 0.20.0 slice 1 (Task 9): `MatchCancelled` on redraws, emptied slots, voids (before the re-announcement) and cancelled competitions, keyed on `announced_at`.
+- [x] **A retraction for `MatchScheduled`** (#179): redraws, a correction
+      that empties a slot and a re-announced void went unannounced.
+      GameOps 0.20.0 slice 1 added `MatchCancelled` (design §14,
+      "`MatchScheduled` has no retraction yet"): emitted on redraws, emptied
+      slots, voids (before the re-announcement) and cancelled competitions,
+      keyed on `announced_at`.
 - [ ] **A contact view** behind `ViewEntrantContacts`, once a read model
       carries contact data (design §14).
 - [ ] **The admin navigation's module gate**: the console entries stay
@@ -309,7 +311,10 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Backlog
 
-- [ ] Convert StartMatch to an AuthorizingAction once participants have an authorization path (a roster-member row check) — GameOps Task 23 left it plain because MatchPageController starts matches for side members who hold no capability.
+- [ ] Convert StartMatch to an AuthorizingAction once participants have an
+      authorization path (a roster-member row check): `ProjectMatchSessionLive`
+      (GameOps, #115) left it plain because `MatchPageController` starts
+      matches for side members who hold no capability.
 - [ ] Count a match whose sessionState is a failure or unhealthy as blocked in the board's metrics (board design §8.4 point 3); today only the badge shows it — Blocking measures people busy elsewhere.
 - [ ] Swiss pairing: greedy first-fit stays (D-CMP-24). Replacing it with a
       minimum-weight perfect matching (Edmonds' blossom) pairs some rounds
@@ -323,10 +328,10 @@ Found on the way and not built. Each one is still true as of #302.
       placement-points calculator. The leaderboard with heats covers Fall
       Guys and PUBG by hand until then.
 - [x] GameOps catalogue picker read model (ADR-0062): `competition_game_
-      catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, Task 7,
-      #33). Not needed to run a tournament; needed to link a video-game
-      discipline to its game. Done in GameOps 0.20.0 slice 1 (Task 7):
-      `competition_game_catalogue`, the editor's game/mode/map-pool picker.
+      catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, #33,
+      #179). Not needed to run a tournament; needed to link a video-game
+      discipline to its game. The editor's game/mode/map-pool picker reads
+      it.
 - [x] Consume GameOps' `MatchSessionLive`, `MatchSessionResultReported`,
       `MatchSessionFailed`, `SessionUnhealthy`, `SessionRecovered` and
       `DeploymentDestroyed` (0.20.0 slice 4, #115): `competition_match_servers`,
@@ -335,7 +340,7 @@ Found on the way and not built. Each one is still true as of #302.
 - [ ] A GameOps session that recovers `failed -> waiting` emits no event, so
       `session_state` keeps the failure reason until the next
       `MatchSessionLive` (the badge clears when the match goes live). Accepted
-      in GameOps Task 23; a `SessionReopened` event would close it.
+      in #115; a GameOps `SessionReopened` event would close it.
 - [ ] Reverb broadcasting for the desk and the public bracket; polling is
       the contract until then (D-CMP-22).
 - [ ] OBS overlay with a public `share_token` route surviving brand

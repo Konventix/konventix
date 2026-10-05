@@ -39,7 +39,10 @@ and it couples to the rest of the platform through nothing but events.
 - **MatchSession** (`game_ops_match_sessions`): one per Competition match,
   keyed by `competition_match_id` as a **plain ULID — never an Eloquent
   relation, no foreign key** (ADR-0012, ADR-0014). It snapshots what
-  `MatchScheduled` delivered and holds the handler state.
+  `MatchScheduled` delivered (sides with member user ULIDs, best-of, map
+  pool) and holds the handler state. A re-announcement refreshes the
+  snapshot while no TMT2 match exists yet; it resolves the game and mode
+  strictly inside the announcing brand.
 - **Deployment** (`game_ops_deployments`): one per server a session used — a
   Spawnpoint lease or a hand-entered manual server.
 - **Webhook receipts** (`game_ops_webhook_receipts`): the dedupe of
@@ -48,6 +51,7 @@ and it couples to the rest of the platform through nothing but events.
   - `Servers\ServerProvider` — `acquire`, `status`, `credentials`,
     `release`, `leasesLabelled`, `templates`; optional `RenewsLeases`.
     Driver: `SpawnpointDriver`; `Testing\FakeServerProvider` for tests.
+    `ServerProviderResolver` picks the driver by connection kind.
   - `Matches\MatchHandler` — `configure`, `state`, `abort`, `parseWebhook`.
     Driver: `Tmt2MatchHandler`; `Testing\FakeMatchHandler` for tests.
   - `MatchHandlerResolver` picks the handler by `GameEngine`.
@@ -75,10 +79,28 @@ and it couples to the rest of the platform through nothing but events.
   ingress (production `https://spawnpoint-api.example.org`, development
   `https://spawnpoint-api-dev.example.org`); plain `http` is accepted only
   for `*.svc.cluster.local` hosts and `localhost`. Auth is Authentik client
-  credentials, the token cached until shortly before expiry.
+  credentials, the token cached until shortly before expiry (the cache key
+  is hidden from Telescope).
+  - A lease is requested with `Idempotency-Key: konventix-<sessionId>-<attempt>`
+    and the labels `konventix.match-id`, `konventix.session-id`,
+    `konventix.brand-id` (D-GOP-17). The key is per attempt because a replay
+    of a key whose lease was already released answers `409 lease-releasing`;
+    a new attempt after a release must be a new lease. Spawnpoint derives the
+    lease id from the key, so GameOps can compute it before the `202` returns
+    (`Servers\LeaseKeys`).
+  - The requested TTL is clamped to the template's `maxTTLSeconds`; renewal
+    (`RenewsLeases`) is grow-only and also capped there (§Reconcile).
+  - Templates are read from `GET /v1/templates` through a ten-minute cache;
+    a failing Spawnpoint is remembered for a minute (a negative cache keyed
+    by connection and secrets, cleared by "Test connection"), so the console
+    never repeats a blocking call during an outage and never turns it into a
+    500.
 - **TMT2**, backend API 2.0.0. Matches are always created with an explicit
-  `gameServer` and `matchEndAction: NONE`; TMT2's own server pool and log
-  address are never used.
+  `gameServer`, `matchEndAction: NONE` and `mode: SINGLE`; TMT2's own server
+  pool and log address are never used. The `webhookUrl` carries the
+  session's ULID and a per-session token (§Webhooks). Konventix uses its own
+  TMT2 admin token, entered per brand. A match that already exists for the
+  session on the same server is reused (a retry within the window).
 
 ## Public contract (events)
 
@@ -89,7 +111,7 @@ after commit, timestamps ISO-8601.
 | Event | Emitted when | Payload |
 |---|---|---|
 | `GameCatalogued` | A game or one of its modes is saved; re-emitted by `game-ops:announce-catalogue` | `gameId`, `brandId`, `name`, `slug`, `iconMediaId`, `engine`, `modes` (list of `key`, `name`, `teamSize`) |
-| `GameRetired` | A game is deactivated | `gameId`, `brandId` |
+| `GameRetired` | A game is deactivated (`RetireGame`; games are never deleted) | `gameId`, `brandId` |
 | `MatchSessionLive` | TMT2 accepted the match on a ready server | `matchSessionId`, `competitionMatchId`, `brandId`, `deploymentId`, `connectHost`, `connectPort`, `tvPort`, `serverPassword`, `startedAt` |
 | `MatchSessionFailed` | The session entered `failed` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`provisioning_failed`, `configure_failed`, `missing_game_accounts`, `lease_expired`, `server_lost`, `handler_lost`), `failedAt` |
 | `SessionUnhealthy` | No handler sign for longer than the threshold while `live` | `matchSessionId`, `competitionMatchId`, `brandId`, `lastSeenAt`, `detectedAt` |
@@ -99,7 +121,9 @@ after commit, timestamps ISO-8601.
 
 `tvPort` and `serverPassword` are nullable (an empty server password is
 sent as `null`). A failed session that goes live again announces itself with
-a new `MatchSessionLive`, not `SessionRecovered`.
+a new `MatchSessionLive`, not `SessionRecovered`. A failed session that goes
+back to `waiting` (a re-announcement) emits nothing; Competition's badge
+keeps the failure until the next `MatchSessionLive` (a tracked gap).
 
 `MatchSessionResultReported` is deliberately not called `MatchResultReported`:
 Competition already owns an event of that name, a participant's claim.
@@ -110,9 +134,13 @@ Competition already owns an event of that name, a participant's claim.
 |---|---|---|---|
 | `MatchScheduled` (with `bestOf`, `mapPool`, `entrantNames`) | Competition | `game-ops` for the event's brand | Upsert the session |
 | `MatchFinished` | Competition | same | End the session; abort the handler and release if still running |
-| `MatchCancelled` | Competition | same | Cancel the session; abort and release |
+| `MatchCancelled` | Competition | same | Cancel the session; abort and release. A terminal session is left alone (Competition also emits it for a voided match whose session ended); a following `MatchScheduled` reopens it |
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
-| `UserAnonymized` | Identity | ungated | Delete the person's player accounts |
+| `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
+
+The GDPR export (`Gdpr\PlayerAccountsExporter`) lists a person's player
+accounts and the sessions they were a member of (match id, `scheduled_at`,
+state; no names, no secrets).
 
 `MatchResultCorrected` is not consumed: a correction changes the sporting
 record, not a server.
@@ -131,12 +159,21 @@ waiting ──▶ provisioning ──▶ configuring ──▶ live ──▶ en
 cancelled  (from every non-terminal state)
 ```
 
+Also legal: `waiting → configuring` (the desk attaches a manual server before
+the lead time) and `waiting → failed` / `failed → waiting` at announce time: a
+map pool that cannot carry the best-of fails the session `configure_failed`
+before any server exists, and a re-announcement with a pool that now fits
+puts it back to `waiting`.
+
 - `ended` and `cancelled` are terminal. A new `MatchScheduled` for a
   terminal session reopens it to `waiting` with `attempt + 1`, a cleared
   result and a new token (the void-and-replay path).
-- `failed` is not terminal: the desk retries, attaches a manual server,
-  configures anyway (both go `failed → configuring`), or abandons
-  (`cancelled`).
+- `failed` is not terminal: the desk retries (`failed → provisioning`),
+  attaches a manual server or configures anyway (both `failed → configuring`),
+  or abandons (`cancelled`). Only a session that failed on its pool, never
+  went live and never got a server goes back to `waiting` on a
+  re-announcement; any other failure is the desk's, so an attempt's
+  idempotency key is never reused.
 - Health is a flag (`unhealthy_since`), not a state: an unhealthy session is
   still `live`.
 
@@ -151,7 +188,14 @@ requested ──▶ allocating ──▶ ready ──▶ in_use ──▶ releas
 
 `failed` is reached from `allocating` (no server in time) and from
 `ready`/`in_use` (the server was lost: Spawnpoint `lease.failed`, session
-reason `server_lost`).
+reason `server_lost`). A manual server is a deployment too (provider
+`manual`): no lease, its RCON and join passwords stored encrypted and wiped
+on release.
+
+A deployment in `releasing` is not forgotten: `ReleaseLease` that could not
+reach Spawnpoint leaves it `releasing`, and the one-minute reconcile reads its
+lease again, re-queues the release while the lease is held and ends it when
+the lease is gone.
 
 **Reclaim rule (#179):** a deployment is released automatically while its
 session was never `live`; after `live` only on `MATCH_END`, `MATCH_STOP`,
@@ -163,17 +207,87 @@ session (`lease_expired`, `server_lost`); `MATCH_STOP` in TMT2 fails it
 
 ## Webhooks
 
+Both routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
+from the host, so the public brand host and the in-cluster Service
+(`<release>-web.<namespace>.svc.cluster.local:8000`) both work. A metrics
+middleware wraps a throttle (300/min per source and IP); a rejection logs
+the reason, source address and a truncated event id, never the body.
+
 - `POST /api/game-ops/webhooks/spawnpoint` — HMAC-SHA256 over the raw body
-  (`X-Spawnpoint-Signature`), verified against every brand's Spawnpoint
-  `webhook_hmac`; the matching brand must equal the lease's
-  `konventix.brand-id` label; deduplicated by event id. Spawnpoint posts to
-  one URL, so exactly one Konventix instance is its target; every other
-  instance leaves `webhook_hmac` empty and learns lease phases from the
-  one-minute reconcile.
+  (`X-Spawnpoint-Signature`). Spawnpoint signs with one secret per install
+  and posts to one URL, and every brand's connection holds a copy of that
+  secret, so several brands usually verify the same body
+  (`SpawnpointWebhookInbox::brandsFor()` returns all of them; an empty
+  secret is skipped, an undecryptable row logged and skipped). The lease's
+  `konventix.brand-id` label then picks the brand and must be one of those
+  that verified (`401` otherwise): a valid signature never lets one brand
+  move another's lease. A lease event without the label is not ours (`200`,
+  ignored); `build.*` is informational (`200`). A lease GameOps does not
+  track is left to the resync. Otherwise the event id is stored in
+  `game_ops_webhook_receipts` (a duplicate does nothing) and
+  `HandleLeaseChanged` reads the lease and acts on its phase, delayed five
+  seconds when the event outran the `202` that stores the lease id.
+  Spawnpoint posts to one URL, so exactly one Konventix instance is its
+  target; every other instance leaves `webhook_hmac` empty and learns lease
+  phases from the one-minute reconcile and the five-minute resync.
 - `POST /api/game-ops/webhooks/tmt2/{session}` — a random per-session token
   TMT2 sends back in `X-Konventix-Session-Token`, stored only as a hash,
-  dead once the session is terminal. The ULID in the URL authenticates
-  nothing (D-GOP-14).
+  dead (`410`) once the session is terminal. The ULID in the URL
+  authenticates nothing (D-GOP-14). The URL TMT2 posts to is the TMT2
+  connection's `webhook_base_url` (public brand host or the in-cluster
+  web Service).
+
+## Running it
+
+Scheduled by the module, every run gated per brand inside the command (the
+scheduler has no brand) and `withoutOverlapping(10)`:
+
+- `game-ops:tick` (every minute): a `waiting` session whose
+  `scheduled_at` is within the mode's lead minutes starts provisioning.
+  Configuring takes the roster's Steam IDs from `game_ops_player_accounts`;
+  a roster member without one fails the session `missing_game_accounts`
+  (the lease is kept) unless the desk configures anyway.
+- `game-ops:reconcile` (every minute): liveness probe of every `live`
+  session (a known match is a sign of life; two consecutive "unknown match"
+  answers fail it `handler_lost`; no sign for `unhealthy_after_minutes`
+  flags `SessionUnhealthy`, never a teardown); lease status for every
+  deployment that holds, awaits or is returning a server (including
+  `releasing`), fed through the same `ApplyLeasePhase` as a webhook;
+  renewal of a lease in use with under `renew_below_minutes` left, to the
+  time used plus the mode's TTL **capped at the template's `maxTTLSeconds`**
+  (a lease at the cap is not asked again, and the session page warns that
+  server time cannot be extended); reclaim of a session that failed without
+  ever going live after `reclaim_after_minutes`.
+- `game-ops:resync` (every five minutes): lists every lease labelled with
+  the brand, reconciles both ways (a live lease no open deployment owns is
+  released; a deployment whose lease is missing is confirmed by a status
+  read, only a `404` meaning gone; a brand whose list could not be read to
+  the end is skipped whole) and prunes old webhook receipts.
+- `game-ops:announce-catalogue`: the catalogue backfill.
+
+Jobs run on the `game-ops` queue and honour a provider's `Retry-After`.
+Lease acquisition retries twice (30 s, 120 s) before the session fails
+`provisioning_failed`.
+
+**Console.** *Game sessions* (`/admin/game-ops/sessions`, capability
+`view-sessions`) lists every session across the operator's brands that have
+GameOps on, filterable by brand, event, state and a team search, polled
+(no push). A session's page shows its roster, deployments, timeline and the
+desk's buttons (`Sessions\DeskAffordances`): start now, retry, attach a
+manual server, configure anyway, release, abandon; release and abandon of a
+live session need an explicit confirmation. *Game catalogue* and
+*GameOps connections* complete the console; the connection card lists the
+brand's Spawnpoint templates and tests the connection.
+
+**Observability (ADR-0059).** Counters `game_ops_leases_total`,
+`game_ops_provider_calls_total`, `game_ops_webhooks_total`,
+`game_ops_sessions_failed_total`, `game_ops_results_reported_total`; gauges
+`game_ops_sessions`, `game_ops_sessions_unhealthy`,
+`game_ops_webhook_last_received_timestamp_seconds`. Four alerts with
+runbook entries in `docs/operations.md` (`KonventixGameOpsProvisioningFailing`,
+`…WebhookRejected`, `…SpawnpointSilent`, `…SessionsUnhealthy`) and a
+"GameOps" row on the platform dashboard. Secrets stay out of logs and
+Telescope (`config/telescope.php`, `ObservabilityServiceProvider`).
 
 ## Capabilities
 
