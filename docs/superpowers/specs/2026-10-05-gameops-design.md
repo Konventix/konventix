@@ -49,7 +49,7 @@ Decision IDs continue ADR-0012's series. ADR-0012 gets an amendment block listin
 | D-GOP-08 | **Sporting configuration stays in Competition.** The discipline gains `game_mode` and `map_pool`; `best_of` stays on the stage. `MatchScheduled` gains `bestOf`, `mapPool` and `entrantNames` (additive scalars). GameOps only translates them into TMT2 election steps. | §6.4, §9 |
 | D-GOP-09 | **Lead-time acquisition**: a scheduler tick acquires a server `lead_minutes` (per mode, default 10) before `scheduled_at`; the desk can start one at once. | §6.2 |
 | D-GOP-10 | **Event contract**: `GameCatalogued`/`GameRetired`, `MatchSessionLive` (with `serverPassword` and `tvPort`), `MatchSessionFailed` (with a reason; folds in the SPEC's `DeploymentProvisioningFailed`), `SessionUnhealthy`/`SessionRecovered`, `MatchSessionResultReported` (renamed: Competition already owns a `MatchResultReported`), `DeploymentDestroyed` (without `returned_to_pool`). | §5.3 |
-| D-GOP-11 | **`MatchCancelled` is a Competition contract event** emitted for redraws, emptied slots, voids that re-announce (cancel first, then announce) and any announced match moving to `Cancelled`. Competition records `announced_at` so it retracts only what it announced. | §9.3 |
+| D-GOP-11 | **`MatchCancelled` is a Competition contract event** emitted for redraws, emptied slots, voids that re-announce (cancel first, then announce) and a cancelled competition. Competition records `announced_at` so it retracts only what it announced. | §9.3 |
 | D-GOP-12 | **Results**: TMT2's `MATCH_END` becomes `MatchSessionResultReported`; the lease is released at once. Competition records it as a handler result (D-CMP-11) only if the match is `scheduled` or `live`; otherwise it writes a history note for the desk. | §6.5, §9.4 |
 | D-GOP-13 | **Failure handling**: two allocation retries (30 s, 2 min), then `MatchSessionFailed(provisioning_failed)` to the desk (D-GOP-02). Missing Steam accounts fail the session (`missing_game_accounts`) with a "configure anyway" action. A lease expiring or failing mid-match (`lease_expired`, `server_lost`) first stops the TMT2 match, then fails the session; a desk retry starts a fresh server and TMT2 match. A match stopped in TMT2 (`MATCH_STOP`) releases the lease and fails the session (`handler_lost`). Liveness: no handler sign for 10 min emits `SessionUnhealthy`, the next sign `SessionRecovered`; never an automatic teardown after `live` (D-GOP-03). | §6 |
 | D-GOP-14 | **Webhook authentication**: Spawnpoint by HMAC over the raw body plus a dedupe table on the event id; TMT2 by a random per-session token sent back in a header we set, stored hashed, dead once the session is terminal. A ULID in the URL authenticates nothing. | §8 |
@@ -356,7 +356,7 @@ The URL to give the Spawnpoint side is either the public brand host (`https://<b
 
 ### 9.1 Catalogue picker and discipline
 
-- **`competition_game_catalogue`**: `game_id (pk), brand_id, name, slug, icon_media_id, engine, modes (json [{key, name, teamSize}]), retired_at`. Projected, gated on `competition` for the game's brand (it is Competition's read model), from `GameCatalogued` / `GameRetired`. Idempotent; `game-ops:announce-catalogue` backfills.
+- **`competition_game_catalogue`**: `id (ULID pk), game_id (unique), brand_id, name, slug, icon_media_id, engine, modes (json [{key, name, teamSize}]), retired_at`. Projected ungated, like every other Competition projection (a read model must be complete when the module is switched on later), from `GameCatalogued` / `GameRetired`. Idempotent; `game-ops:announce-catalogue` backfills.
 - **Disciplines** gain `game_mode` (string 64, nullable) and `map_pool` (json list of strings, nullable).
 - **Editor.** The hand-typed game id becomes a game picker over the brand's catalogue (empty state for a brand without GameOps), a mode picker for the chosen game (picking prefills `team_size` as a suggestion, ADR-0062), and a map-pool tag list (one map per entry, `name` or `id/label`). Validation: `game_mode` must be a mode of `game_id`; `map_pool` required when `game_mode` is set; entries match `^[A-Za-z0-9_./-]{1,64}$`. A retired game shows as "retired" and keeps its value.
 
@@ -379,7 +379,7 @@ Additive, defaulted constructor parameters, so existing producers and tests keep
 | `RegenerateBracket` / `ResetStage` deletes announced matches | one `MatchCancelled(redrawn)` per announced match, before the delete commits |
 | A correction empties a slot of an announced, unplayed match | `MatchCancelled(side_removed)` |
 | A void re-opens a timed match that will be re-announced | `MatchCancelled(voided)` first, then the new `MatchScheduled` in the same commit order |
-| An announced match moves to `MatchState::Cancelled` | `MatchCancelled(cancelled)` |
+| A competition is cancelled (`CancelCompetition`; nothing moves a single match to `MatchState::Cancelled` today) | `MatchCancelled(cancelled)` for every announced match still `scheduled` or `live` |
 
 The Competition SPEC's "proposed" row becomes the contract; `MatchRescheduled` stays unbuilt (a re-emitted `MatchScheduled` is the reschedule).
 
