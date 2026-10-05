@@ -71,12 +71,24 @@ final readonly class SessionSnapshot
      */
     public function mapPoolProblem(): ?string
     {
-        if ($this->mapPool === []) {
+        return self::mapPoolProblemFor($this->mapPool, $this->bestOf);
+    }
+
+    /**
+     * The same rule for a stored session: a provisioning session can take a
+     * re-announced pool that no longer carries its best-of, so `ConfigureMatch`
+     * asks again before it calls the handler.
+     *
+     * @param  list<string>  $mapPool
+     */
+    public static function mapPoolProblemFor(array $mapPool, int $bestOf): ?string
+    {
+        if ($mapPool === []) {
             return 'The discipline has no map pool.';
         }
 
-        if (count($this->mapPool) < $this->bestOf) {
-            return sprintf('The map pool has %d maps, fewer than best of %d needs.', count($this->mapPool), $this->bestOf);
+        if (count($mapPool) < $bestOf) {
+            return sprintf('The map pool has %d maps, fewer than best of %d needs.', count($mapPool), $bestOf);
         }
 
         return null;

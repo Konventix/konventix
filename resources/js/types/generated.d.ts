@@ -1570,6 +1570,8 @@ declare namespace Konventix {
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
             export type LinkedProvider = 'steam';
+            export type MatchCancellationReason =
+                'redrawn' | 'side_removed' | 'voided' | 'cancelled';
             export type MatchHistoryKind =
                 | 'scheduled'
                 | 'rescheduled'
@@ -2079,10 +2081,41 @@ declare namespace Konventix {
                 readonly isActive: boolean;
                 readonly modeCount: number;
             };
+            export type ManualServerInput = {
+                readonly host: string;
+                readonly port: number;
+                readonly rconPassword: string;
+                readonly serverPassword: string | null;
+            };
         }
         namespace Enums {
             export type ConnectionKind = 'spawnpoint' | 'tmt2';
+            export type DeploymentProvider = 'spawnpoint' | 'manual';
+            export type DeploymentState =
+                | 'requested'
+                | 'allocating'
+                | 'ready'
+                | 'in_use'
+                | 'releasing'
+                | 'released'
+                | 'failed'
+                | 'expired';
+            export type FailureReason =
+                | 'provisioning_failed'
+                | 'configure_failed'
+                | 'missing_game_accounts'
+                | 'lease_expired'
+                | 'handler_lost'
+                | 'server_lost';
             export type GameEngine = 'cs2';
+            export type MatchSessionState =
+                | 'waiting'
+                | 'provisioning'
+                | 'configuring'
+                | 'live'
+                | 'ended'
+                | 'cancelled'
+                | 'failed';
             export type Permission =
                 | 'game-ops.manage-catalogue'
                 | 'game-ops.manage-connections'

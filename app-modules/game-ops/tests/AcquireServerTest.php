@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\Job as QueueJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Konventix\GameOps\Actions\AcquireServer;
 use Konventix\GameOps\Actions\ApplyLeasePhase;
 use Konventix\GameOps\Actions\RecordLeaseRequested;
@@ -17,6 +18,7 @@ use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
+use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\HandleLeaseChanged;
 use Konventix\GameOps\Jobs\ReleaseLease;
 use Konventix\GameOps\Jobs\RequestLease;
@@ -82,6 +84,7 @@ it('asks once when the lead tick and the desk both start the server', function (
 });
 
 it('moves a ready lease into configuring and keeps its endpoint and expiry', function (): void {
+    Queue::fake([ConfigureMatch::class]);
     $leaseId = FakeServerProvider::leaseIdFor("konventix-{$this->session->id}-1");
     $allocated = CarbonImmutable::parse('2026-10-05T18:00:00Z');
     $this->provider->nextAcquire(FakeServerProvider::readyLease($leaseId, [], $allocated));
@@ -94,9 +97,11 @@ it('moves a ready lease into configuring and keeps its endpoint and expiry', fun
         ->and($deployment->tv_port)->toBe(27020)
         ->and($deployment->expires_at?->equalTo($allocated->addHours(2)))->toBeTrue()
         ->and($this->session->refresh()->state)->toBe(MatchSessionState::Configuring);
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $this->session->id);
 });
 
 it('takes a ready lease that arrives before its lease id was recorded', function (): void {
+    Queue::fake([ConfigureMatch::class]);
     $this->session->forceFill(['state' => MatchSessionState::Provisioning])->save();
     $deployment = Deployment::factory()->create(['match_session_id' => $this->session->id, 'lease_id' => null, 'state' => DeploymentState::Requested]);
 
@@ -106,6 +111,7 @@ it('takes a ready lease that arrives before its lease id was recorded', function
     expect($deployment->lease_id)->toBe('lease-0123456789abcdef')
         ->and($deployment->state)->toBe(DeploymentState::Ready)
         ->and($this->session->refresh()->state)->toBe(MatchSessionState::Configuring);
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $this->session->id);
 });
 
 it('releases a lease that becomes ready after its session was cancelled, and never configures it', function (): void {
@@ -265,6 +271,7 @@ it('returns a lease again that is still held while its deployment is releasing',
 });
 
 it('reads the lease when told it changed and applies its phase', function (): void {
+    Queue::fake([ConfigureMatch::class]);
     $this->session->forceFill(['state' => MatchSessionState::Provisioning])->save();
     $deployment = Deployment::factory()->create(['match_session_id' => $this->session->id]);
     $this->provider->setStatus((string) $deployment->lease_id, FakeServerProvider::readyLease((string) $deployment->lease_id));
@@ -274,6 +281,7 @@ it('reads the lease when told it changed and applies its phase', function (): vo
     expect($this->provider->statusCalls)->toBe([$deployment->lease_id])
         ->and($deployment->refresh()->state)->toBe(DeploymentState::Ready)
         ->and($this->session->refresh()->state)->toBe(MatchSessionState::Configuring);
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $this->session->id);
 });
 
 function gameOpsUnavailableAfter(int $seconds): ProviderUnavailable

@@ -14,6 +14,7 @@ use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
+use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\ReleaseLease;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
@@ -147,6 +148,7 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
         if ($session->state === MatchSessionState::Provisioning) {
             SessionTransitions::move($session, MatchSessionState::Configuring);
             $session->save();
+            ConfigureMatch::dispatch($session->id)->afterCommit();
         }
     }
 
