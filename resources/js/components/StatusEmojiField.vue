@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Smile, X } from '@lucide/vue';
-import { defineAsyncComponent, ref } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { defineAsyncComponent, defineComponent, h, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -24,9 +25,33 @@ defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{ name: string; defaultValue: string }>();
 
-const EmojiPickerPanel = defineAsyncComponent(
-    () => import('./EmojiPickerPanel.vue'),
-);
+// A chunk that cannot be fetched (offline, a stale deploy) must say so inside
+// the popover instead of leaving it empty; the field keeps working without it.
+const PickerLoading = defineComponent({
+    setup: () => () =>
+        h(
+            'p',
+            { class: 'p-3 text-sm text-muted-foreground', role: 'status' },
+            trans('Loading…'),
+        ),
+});
+const PickerFailed = defineComponent({
+    setup: () => () =>
+        h(
+            'p',
+            { class: 'max-w-64 p-3 text-sm text-destructive', role: 'alert' },
+            trans(
+                'The emoji picker could not be loaded. Check your connection and try again.',
+            ),
+        ),
+});
+
+const EmojiPickerPanel = defineAsyncComponent({
+    loader: () => import('./EmojiPickerPanel.vue'),
+    loadingComponent: PickerLoading,
+    errorComponent: PickerFailed,
+    delay: 150,
+});
 
 const emoji = ref(props.defaultValue);
 const open = ref(false);

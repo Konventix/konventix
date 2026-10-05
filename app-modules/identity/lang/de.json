@@ -181,5 +181,7 @@
     "since :date": "seit :date",
     "— you can connect :provider from your settings afterwards.": "— du kannst :provider danach in deinen Einstellungen verbinden.",
     "Choose status emoji": "Status-Emoji wählen",
-    "Clear status emoji": "Status-Emoji entfernen"
+    "Clear status emoji": "Status-Emoji entfernen",
+    "Loading…": "Wird geladen …",
+    "The emoji picker could not be loaded. Check your connection and try again.": "Die Emoji-Auswahl konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut."
 }
