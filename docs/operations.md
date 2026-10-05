@@ -1576,13 +1576,17 @@ listeners do anything for it.
      `kv/workloads/konventix/spawnpoint`), and — only on the one
      instance Spawnpoint posts to — the webhook HMAC
      (`kv/workloads/spawnpoint/webhook`, field `hmac`).
-   - **TMT2**: the base URL `http://tmt2.cs2.svc.cluster.local:8080`
-     (in-cluster) or `https://tmt.example.org` (internal ingress), and
-     Konventix' **own TMT2 admin token** — the operator creates it in TMT2
-     (`storage/access_tokens.json`) and keeps it in OpenBAO (proposal
-     `kv/workloads/konventix/tmt2`, field `token`); it is entered
-     here, per brand. Also the URL TMT2 can reach this instance on (the
-     public brand host, or the web Service on port 8000).
+   - **TMT2**: the base URL — production runs in namespace `tmt2`
+     (`http://tmt2.tmt2.svc.cluster.local:8080` in-cluster,
+     `https://tmt.example.org` on the internal ingress), development in
+     `tmt2-dev` (`http://tmt2.tmt2-dev.svc.cluster.local:8080`,
+     `https://tmt-dev.example.org`); the game servers themselves run in
+     `cs2` / `cs2-dev`. Then Konventix' **own TMT2 admin token** — the
+     operator creates it in TMT2 (`storage/access_tokens.json`) and keeps it
+     in OpenBAO (`kv/workloads/konventix/tmt2`, dev
+     `.../konventix/tmt2-dev`, field `token`); it is entered here, per brand.
+     Also the URL TMT2 can reach this instance on (the public brand host, or
+     the web Service on port 8000).
    - Press **Test connection** on both cards.
 4. **Games** (`/admin/game-ops/games`): a game with engine `cs2` and a mode
    per match type, each with its Spawnpoint template (picked from the live
@@ -1600,8 +1604,19 @@ route answers on any host. Only one instance can be the target; every other
 instance (staging, a second dev) leaves the webhook HMAC empty and learns
 lease phases from the one-minute `game-ops:reconcile` (and the five-minute
 `game-ops:resync`) — at most a minute slower, otherwise the same. With the chart's
-NetworkPolicy on and in-cluster delivery, list the Spawnpoint and TMT2
-namespaces in `networkPolicy.extraIngress`.
+NetworkPolicy on and in-cluster delivery, list the namespaces the webhooks
+come **from** in `networkPolicy.extraIngress`: Spawnpoint's own release
+namespace (`spawnpoint`, dev `spawnpoint-dev`) and TMT2's (`tmt2`, dev
+`tmt2-dev`). The game servers' namespaces (`cs2`, `cs2-dev`) send nothing
+to Konventix. The two in-cluster URLs, with `<release>` and `<namespace>`
+of this Konventix install:
+
+- Spawnpoint: `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint`
+- TMT2 (the connection's "Konventix URL for TMT2" is the part before
+  `/api`): `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/tmt2/<session>`
+
+(Namespaces as of the Spawnpoint guide of 2026-10-05, which moved Spawnpoint
+and TMT2 out of `cs2`.)
 
 ### When Spawnpoint cannot deliver: manual servers
 

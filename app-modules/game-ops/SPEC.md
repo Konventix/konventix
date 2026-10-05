@@ -100,7 +100,13 @@ and it couples to the rest of the platform through nothing but events.
   pool and log address are never used. The `webhookUrl` carries the
   session's ULID and a per-session token (§Webhooks). Konventix uses its own
   TMT2 admin token, entered per brand. A match that already exists for the
-  session on the same server is reused (a retry within the window).
+  session on the same server is reused (a retry within the window). TMT2
+  runs in its own namespace (`tmt2`: `http://tmt2.tmt2.svc.cluster.local:8080`
+  or `https://tmt.example.org`; dev `tmt2-dev`:
+  `http://tmt2.tmt2-dev.svc.cluster.local:8080` or
+  `https://tmt-dev.example.org`), Spawnpoint in `spawnpoint` /
+  `spawnpoint-dev`, the game servers in `cs2` / `cs2-dev` (Spawnpoint guide,
+  2026-10-05).
 
 ## Public contract (events)
 
@@ -237,7 +243,9 @@ the reason, source address and a truncated event id, never the body.
   dead (`410`) once the session is terminal. The ULID in the URL
   authenticates nothing (D-GOP-14). The URL TMT2 posts to is the TMT2
   connection's `webhook_base_url` (public brand host or the in-cluster
-  web Service).
+  web Service). In-cluster delivery behind the chart's NetworkPolicy needs
+  the senders' namespaces — Spawnpoint's `spawnpoint`/`spawnpoint-dev` and
+  TMT2's `tmt2`/`tmt2-dev`, never `cs2` — in `networkPolicy.extraIngress`.
 
 ## Running it
 

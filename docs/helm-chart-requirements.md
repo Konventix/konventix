@@ -372,8 +372,12 @@ runs only in `scheduler`.
 - **GameOps webhooks** (`/api/game-ops/webhooks/spawnpoint`,
   `/api/game-ops/webhooks/tmt2/{session}`): Spawnpoint and TMT2 post either
   to a public brand host (through the ingress, nothing to do) or to the
-  in-cluster Service; for the latter, with the NetworkPolicy on, list their
-  namespaces in `networkPolicy.extraIngress` (chart, from 0.20.0). The other
+  in-cluster Service
+  (`http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/...`);
+  for the latter, with the NetworkPolicy on, list their namespaces in
+  `networkPolicy.extraIngress` (chart, from 0.20.0): Spawnpoint's release
+  namespace (`spawnpoint`, dev `spawnpoint-dev`) and TMT2's (`tmt2`, dev
+  `tmt2-dev`) — not the game servers' `cs2`/`cs2-dev`. The other
   direction, Konventix to Spawnpoint, goes through the internal ingress
   (`spawnpoint-api[-dev].example.org`); with the egress policy on, that
   needs an egress rule for the ingress controller or `10.0.0.0/8` (the chart

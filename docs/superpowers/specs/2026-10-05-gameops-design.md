@@ -37,6 +37,9 @@ Verified 2026-10-05 on `develop` (f46a9286).
 - **Spawnpoint guide §4.6 (TMT2 handling)**: always pass `gameServer` explicitly (never TMT2's own server pool); `matchEndAction: NONE` (`QUIT_SERVER` looks like a crash to Agones and fails the lease with `GameServerLost`); leave `tmtLogAddress` unset; TMT2 `MATCH_END` **and `MATCH_STOP`** release the lease; `lease.expired` **or `lease.failed`** while a TMT2 match runs means the server is gone: stop the TMT2 match, then let Competition decide; release the lease on every exit path. TMT2 is at `http://tmt2.cs2.svc.cluster.local:8080` in-cluster and `https://tmt.example.org` on the internal ingress; Konventix needs its own TMT2 admin token.
 - **LanCore's TMT2 integration** (`app/Domain/Orchestration`) is the reference and the warning: its webhook route authenticated nothing (the job ULID was the "secret"), its handler matched on a `metadata['engine']` column that did not exist, and its state machine was never enforced.
 
+
+> **Note 2026-10-05 (final review M5):** the Spawnpoint guide was updated the same day with a namespace split. TMT2 runs in its own namespace: production `tmt2` (`http://tmt2.tmt2.svc.cluster.local:8080`, ingress `https://tmt.example.org`), development `tmt2-dev` (`http://tmt2.tmt2-dev.svc.cluster.local:8080`, ingress `https://tmt-dev.example.org`). Spawnpoint runs in its release namespace `spawnpoint` / `spawnpoint-dev` (base URLs unchanged); only the game servers are in `cs2` / `cs2-dev`. Wherever this design says TMT2 is in `cs2`, or that the webhook senders are `cs2`/`cs2-dev`, read the namespaces above: the senders listed in `networkPolicy.extraIngress` are Spawnpoint's release namespace(s) and TMT2's.
+
 ## 3. Decisions at a glance
 
 Decision IDs continue ADR-0012's series. ADR-0012 gets an amendment block listing them.
@@ -352,6 +355,8 @@ The URL to give the Spawnpoint side is either the public brand host (`https://<b
 - **Spawnpoint → Konventix**: Spawnpoint posts every event to one URL. Exactly one Konventix instance (production, or dev while it is the target) receives webhooks; every other instance (staging, a second dev) leaves `webhook_hmac` empty and learns lease phases from the one-minute reconcile (§6.6). The cost is up to a minute of extra latency per phase change, nothing else.
 - **TMT2 → Konventix**: `webhook_base_url` on the TMT2 connection is the URL TMT2 can reach: the public brand host or the in-cluster Service.
 
+> **Note 2026-10-05 (final review M5):** in-cluster, the senders are Spawnpoint in `spawnpoint` / `spawnpoint-dev` and TMT2 in `tmt2` / `tmt2-dev` (§2 note), not `cs2`. The in-cluster URLs are `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint` and `.../api/game-ops/webhooks/tmt2/<session>`.
+
 ## 9. Competition changes
 
 ### 9.1 Catalogue picker and discipline
@@ -420,6 +425,8 @@ Capabilities, `game-ops/src/Enums/Permission.php`:
 
 Default role `game-ops.operator` ("GameOps Operator") with all four.
 
+> **Note 2026-10-05 (final review M1):** `ManageConnections` became operator-only (`Permission::operatorOnly()`, #163/D-CON-05): a brand role holding it could repoint a connection at its own host and have "Test connection" send the stored secret there. The default role holds the other three. A stored write-only secret is also cleared when the base URL or token URL changes and the field is left blank.
+
 - **Writes**: every class in `game-ops/src/Actions` implements `AuthorizingAction` (row checks via `AuthorizesRows` where the subject is a session or game), reached only through `ActionDispatcher::dispatch()` or another Action.
 - **Reads**: `GamesQuery`, `ConnectionsQuery`, `SessionsQuery`, `SessionDetailQuery` through `$dispatcher->query()`.
 - **Affordances**: `can` props from `$dispatcher->can(Action::class, $row)`.
@@ -446,6 +453,7 @@ German strings go in `game-ops/lang/de.json` (du-form, glossary terms).
 - **Dashboard**: a GameOps row in `contrib/observability/src/platform.mjs`.
 - **Alerts** (`konventix.rules.yaml` + tests, runbook anchors in `docs/operations.md`): `KonventixGameOpsProvisioningFailing` (failed sessions with reason `provisioning_failed` in 15 min > 0, warning), `KonventixGameOpsWebhookRejected` (rejects > 0 in 10 min, warning), `KonventixGameOpsSpawnpointSilent` (live sessions > 0 and no Spawnpoint webhook for 30 min, warning), `KonventixGameOpsSessionsUnhealthy` (> 0 for 10 min, warning).
 - **Helm** (konventix-helm): `networkPolicy.extraIngress` (list of `from` selectors, port 8000) so namespaces `cs2`/`cs2-dev` can reach the two webhooks in-cluster when the policy is on (not needed when they post to the public host). No new secrets: connections are database rows.
+- *Note 2026-10-05 (final review M5):* the Helm bullet's `cs2`/`cs2-dev` is superseded — the namespaces to list are `spawnpoint`/`spawnpoint-dev` and `tmt2`/`tmt2-dev` (§2 note).
 - **Runbook** (`docs/operations.md`): set up a brand (enable module, role, connections, test, game + mode with template), the webhook URL to give Spawnpoint, what each alert means, the manual-server fallback.
 
 ## 13. Slices
@@ -487,3 +495,5 @@ Answers to its guide §11 and §4.6, to post on the integration thread once slic
 - Labels: `konventix.match-id`, `konventix.session-id`, `konventix.brand-id`. Idempotency-Key: `konventix-<sessionId>-<attempt>` (not `konventix-match-<id>`, see D-GOP-17).
 - TMT2 network: Konventix's TMT2 webhook is `/api/game-ops/webhooks/tmt2/<session>` on the web Service, port 8000 (or the public brand host).
 - Templates: one `cs2-competitive` with `defaultTTLSeconds` 7200 and `maxTTLSeconds` 21600 is enough; the mode stores the template name, so more can come without code.
+
+> **Note 2026-10-05 (final review M5):** "for `cs2-dev`" above means the development Spawnpoint (namespace `spawnpoint-dev`); TMT2's NetworkPolicy point concerns namespaces `tmt2` / `tmt2-dev` (§2 note), not `cs2`.
