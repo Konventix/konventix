@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Data\MuteData;
+use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Platform\Authorization\Actor;
@@ -32,9 +33,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * rather than updating an old one, so an event's moderation history stays
  * readable. `PostMessage` asks which of a person's rows is still in force.
  *
- * No event is dispatched. Spec §9 publishes three, and a mute is not among
- * them: who has been silenced is a moderation fact inside Community, and
- * nothing outside it has business reacting to one.
+ * `MuteChanged` is dispatched after the commit so the muted person's open
+ * compose box reacts (`Listeners\BroadcastToRoom`, spec A5). It is a push
+ * for one browser, not a fact another module may react to: it carries no
+ * reason and no text.
  *
  * The gate is `authorize()` — `RoomAccess::mayModerate()` through
  * `AuthorizesRoomModeration`, applied by the dispatcher (D-COM-04, spec
@@ -83,7 +85,7 @@ final class MuteParticipant implements AuthorizesRows, AuthorizingAction
 
         $now = CarbonImmutable::now()->utc();
 
-        return DB::transaction(function () use ($room, $userId, $byUserId, $reason, $minutes, $now): RoomMute {
+        $mute = DB::transaction(function () use ($room, $userId, $byUserId, $reason, $minutes, $now): RoomMute {
             $mute = new RoomMute([
                 'room_id' => $room->id,
                 'user_id' => $userId,
@@ -100,5 +102,16 @@ final class MuteParticipant implements AuthorizesRows, AuthorizingAction
 
             return $mute;
         });
+
+        $changed = new MuteChanged(
+            roomId: $room->id,
+            brandId: $room->brand_id,
+            userId: $userId,
+            changedAt: $now->toIso8601String(),
+        );
+
+        DB::afterCommit(static fn () => event($changed));
+
+        return $mute;
     }
 }

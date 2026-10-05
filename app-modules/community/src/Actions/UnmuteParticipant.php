@@ -7,6 +7,7 @@ namespace Konventix\Community\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
+use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Platform\Authorization\Actor;
@@ -45,7 +46,7 @@ final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction
     {
         $now = CarbonImmutable::now()->utc();
 
-        return DB::transaction(fn (): int => RoomMute::withoutBrandScope()
+        $lifted = DB::transaction(fn (): int => RoomMute::withoutBrandScope()
             // Explicit brand rather than the ambient scope: the console
             // runs on the operator admin host, where `BrandScope` hardens
             // every query to zero rows (ADR-0029) and an unlifted mute
@@ -55,5 +56,20 @@ final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction
             ->where('user_id', $userId)
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $now))
             ->update(['expires_at' => $now]));
+
+        // Nothing lifted, nothing to tell the person: a double click on
+        // "Lift mute" must not wake their browser twice.
+        if ($lifted > 0) {
+            $changed = new MuteChanged(
+                roomId: $room->id,
+                brandId: $room->brand_id,
+                userId: $userId,
+                changedAt: $now->toIso8601String(),
+            );
+
+            DB::afterCommit(static fn () => event($changed));
+        }
+
+        return $lifted;
     }
 }

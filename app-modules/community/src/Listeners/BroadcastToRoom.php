@@ -7,7 +7,9 @@ namespace Konventix\Community\Listeners;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Log;
+use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Events\RoomLineRecorded;
+use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Platform\Brands\BrandContext;
@@ -60,10 +62,18 @@ use Throwable;
  * broadcast-before-listeners dispatch gave. Not gated on `community`: all three
  * events come only from Community's own Actions, which a brand with the
  * module off cannot reach.
+ *
+ * Also the sender for the live-state events of 0.21.0 (`RoomStateChanged`
+ * on the room channel, `MuteChanged` on the muted person's user channel,
+ * `PresenceChanged` on the room channel): same brand signing, same
+ * report-and-count on failure. Every one of them carries `roomId` and
+ * `brandId`, which is all this class reads. A mute is sent to a *user*
+ * channel but is signed for the room's brand all the same — the person's
+ * browser is subscribed on that brand's Reverb app.
  */
 final class BroadcastToRoom
 {
-    public function handle(ShoutboxMessagePosted|ShoutboxMessageRemoved|RoomLineRecorded $event): void
+    public function handle(MuteChanged|RoomLineRecorded|RoomStateChanged|ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
     {
         $brand = null;
 
