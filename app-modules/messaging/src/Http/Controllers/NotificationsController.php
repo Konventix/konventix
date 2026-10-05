@@ -70,7 +70,7 @@ class NotificationsController
      * again?" unanswerable. `?view=archive` lists the archive instead, the
      * most recently archived first (#315).
      */
-    public function page(Request $request): Response
+    public function page(Request $request): Response|RedirectResponse
     {
         $recipientId = (string) $request->user()->getKey();
         $view = $request->query('view') === 'archive' ? 'archive' : 'inbox';
@@ -79,8 +79,16 @@ class NotificationsController
             ? $this->inbox->archivedFor($recipientId)->orderByDesc('archived_at')->orderByDesc('id')
             : $this->inbox->for($recipientId)->latest();
 
+        $notifications = $query->paginate(self::PER_PAGE)->withQueryString();
+
+        // Archiving or restoring the last row of page N leaves that page empty;
+        // the person lands back on the first page instead of an empty list.
+        if ($notifications->isEmpty() && $notifications->currentPage() > 1) {
+            return redirect()->route('notifications.index', $view === 'archive' ? ['view' => 'archive'] : []);
+        }
+
         return Inertia::render('notifications/Index', [
-            'notifications' => $query->paginate(self::PER_PAGE)->withQueryString()->through(
+            'notifications' => $notifications->through(
                 fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification),
             ),
             'view' => $view,

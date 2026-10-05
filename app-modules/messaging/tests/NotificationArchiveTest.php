@@ -214,3 +214,20 @@ it('re-reads the row under its lock: a stale copy archived twice announces once'
     expect($second->archived_at)->not->toBeNull()
         ->and($second->read_at)->not->toBeNull();
 });
+
+it('sends a page past the end back to the first page, in both views', function (): void {
+    [$brand, $user] = archiveOwn($this);
+    // Inbox: 1 row from archiveOwn(); asking for page 2 finds nothing.
+    $this->actingAs($user)->get('/notifications?page=2')->assertRedirect('/notifications');
+    $this->actingAs($user)->get('/notifications?view=archive&page=3')->assertRedirect('/notifications?view=archive');
+
+    // The empty first page is not a redirect loop.
+    InboxNotification::withoutBrandScope()->where('recipient_id', (string) $user->getKey())->delete();
+    $this->actingAs($user)->get('/notifications')->assertOk();
+    $this->actingAs($user)->get('/notifications?page=1')->assertOk();
+
+    // A page that still holds rows is served as it is.
+    InboxNotification::factory()->count(26)->create(['brand_id' => $brand->getKey(), 'recipient_id' => (string) $user->getKey()]);
+    $this->actingAs($user)->get('/notifications?page=2')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->count('notifications.data', 1)->where('notifications.current_page', 2));
+});

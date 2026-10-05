@@ -252,7 +252,17 @@ async function archive(id: string): Promise<void> {
             parseJson,
         );
     } catch {
-        // Optimistic; the server state catches up on the next load.
+        // The row was removed optimistically and the server kept it: ask the
+        // server what the list really is, which puts the entry back.
+        void reload();
+
+        return;
+    }
+
+    // Without a socket nothing tells this tab the short list has a free slot
+    // now (an older entry slides in); with one, the server's push does.
+    if (subscribedTo === null) {
+        await reload();
     }
 }
 

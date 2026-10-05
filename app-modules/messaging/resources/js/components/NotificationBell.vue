@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Archive, Bell, Check } from '@lucide/vue';
-import { computed } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed, nextTick, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -76,6 +77,39 @@ const { inbox, markRead, markAllRead, archive, archiveRead, reload } =
 
 const view = computed(() => inboxView(inbox));
 
+// Archiving removes the row the focus sits on, and a button that vanishes
+// drops focus to the page: tell the screen reader what happened and put the
+// focus on the next entry (or the list's heading when none is left).
+const announcement = ref('');
+const heading = ref<HTMLElement | null>(null);
+const list = ref<HTMLElement | null>(null);
+
+async function archiveEntry(notification: {
+    id: string;
+    title: string;
+}): Promise<void> {
+    const index = inbox.notifications.findIndex(
+        (entry) => entry.id === notification.id,
+    );
+
+    announcement.value = trans('Archived “:title”', {
+        title: notification.title,
+    });
+
+    const archived = archive(notification.id);
+
+    await nextTick();
+
+    const rows = list.value?.querySelectorAll<HTMLElement>(
+        '[data-notification-open]',
+    );
+    const next = rows?.[Math.min(Math.max(index, 0), rows.length - 1)];
+
+    (next ?? heading.value)?.focus();
+
+    await archived;
+}
+
 const hasRead = computed(() =>
     inbox.notifications.some((entry) => entry.readAt),
 );
@@ -141,9 +175,12 @@ function open(notification: { id: string; url: string | null }): void {
             <div
                 class="flex items-center justify-between border-b border-border px-3 py-2"
             >
-                <span class="text-sm font-medium">{{
-                    $t('Notifications')
-                }}</span>
+                <span
+                    ref="heading"
+                    tabindex="-1"
+                    class="text-sm font-medium focus:outline-none"
+                    >{{ $t('Notifications') }}</span
+                >
                 <div class="flex items-center gap-1">
                     <Button
                         v-if="inbox.unread > 0"
@@ -165,7 +202,8 @@ function open(notification: { id: string; url: string | null }): void {
                     </Button>
                 </div>
             </div>
-            <div class="max-h-96 overflow-y-auto">
+            <div ref="list" class="max-h-96 overflow-y-auto">
+                <p class="sr-only" role="status">{{ announcement }}</p>
                 <p
                     v-if="view === 'loading'"
                     class="px-3 py-6 text-center text-sm text-text-muted"
@@ -204,6 +242,7 @@ function open(notification: { id: string; url: string | null }): void {
                     <button
                         type="button"
                         class="min-w-0 flex-1 px-3 py-2 text-left"
+                        data-notification-open
                         @click="open(notification)"
                     >
                         <span class="flex items-start gap-2">
@@ -266,7 +305,7 @@ function open(notification: { id: string; url: string | null }): void {
                                 title: notification.title,
                             })
                         "
-                        @click="archive(notification.id)"
+                        @click="archiveEntry(notification)"
                     >
                         <Archive class="size-4" />
                     </button>

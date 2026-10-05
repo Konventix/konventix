@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Archive, ArchiveRestore, Check, Settings } from '@lucide/vue';
-import { watch } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { nextTick, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
@@ -53,10 +54,56 @@ function post(url: string): void {
     router.post(url, {}, { preserveScroll: true });
 }
 
+// A row that leaves the list takes the focus with it. After the visit lands,
+// the screen reader is told what happened and the focus goes to the next row's
+// first button (or the heading when the page is empty).
+const announcement = ref('');
+const heading = ref<HTMLElement | null>(null);
+const rowList = ref<HTMLElement | null>(null);
+
+function afterRowLeft(notification: Notification, message: string): void {
+    const index = props.notifications.data.findIndex(
+        (entry) => entry.id === notification.id,
+    );
+
+    announcement.value = message;
+
+    void nextTick(() => {
+        const rows = rowList.value?.querySelectorAll<HTMLElement>('li');
+        const next = rows?.[Math.min(Math.max(index, 0), rows.length - 1)];
+
+        (next?.querySelector<HTMLElement>('button') ?? heading.value)?.focus();
+    });
+}
+
+function archive(notification: Notification): void {
+    router.post(
+        notificationsArchive({ notification: notification.id }).url,
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () =>
+                afterRowLeft(
+                    notification,
+                    trans('Archived “:title”', { title: notification.title }),
+                ),
+        },
+    );
+}
+
 function unarchive(notification: Notification): void {
     router.delete(
         notificationsUnarchive({ notification: notification.id }).url,
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onSuccess: () =>
+                afterRowLeft(
+                    notification,
+                    trans('Moved “:title” back to the inbox', {
+                        title: notification.title,
+                    }),
+                ),
+        },
     );
 }
 
@@ -88,9 +135,14 @@ const hasRead = () =>
     <Head :title="$t('Notifications')" />
 
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+        <p class="sr-only" role="status">{{ announcement }}</p>
         <header class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-col gap-1">
-                <h1 class="text-2xl font-semibold text-text">
+                <h1
+                    ref="heading"
+                    tabindex="-1"
+                    class="text-2xl font-semibold text-text focus:outline-none"
+                >
                     {{ $t('Notifications') }}
                 </h1>
                 <p class="text-sm text-text-muted">
@@ -167,7 +219,7 @@ const hasRead = () =>
             }}
         </p>
 
-        <ul v-else class="flex flex-col gap-2">
+        <ul v-else ref="rowList" class="flex flex-col gap-2">
             <li
                 v-for="notification in props.notifications.data"
                 :key="notification.id"
@@ -218,13 +270,7 @@ const hasRead = () =>
                                 title: notification.title,
                             })
                         "
-                        @click="
-                            post(
-                                notificationsArchive({
-                                    notification: notification.id,
-                                }).url,
-                            )
-                        "
+                        @click="archive(notification)"
                     >
                         <Archive class="size-4" />
                     </Button>
