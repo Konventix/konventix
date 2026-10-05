@@ -23,6 +23,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
@@ -1033,4 +1034,55 @@ it('answers a score entry the queue cannot take with a desk error, not a 500', f
         ->assertSessionHasErrors('desk');
 
     expect(ScoreEntry::withoutBrandScope()->whereIn('stage_id', [$bracket->getKey(), $leaderboard->getKey()])->count())->toBe(0);
+});
+
+it('shows the join password on the desk only to holders of RecordResults, and never in the page of anybody else (#424)', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(2, ['status' => CompetitionStatus::Running]);
+    $stage = competitionGeneratedStage($competition);
+    $match = deskTestMatch($stage, 1, 1);
+
+    $server = new MatchServer;
+    $server->forceFill([
+        'brand_id' => $match->brand_id,
+        'match_id' => $match->getKey(),
+        'session_state' => 'live',
+        'connect_host' => '10.99.142.111',
+        'connect_port' => 27015,
+        'server_password' => 'sxlan-4711',
+    ])->save();
+
+    $recorder = deskTestAdmin();
+    $checkIn = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'competition.check-in-entrants']);
+    $url = deskTestUrl('/competitions/'.$competition->getKey().'/desk');
+
+    $this->actingAs($recorder)->get($url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('desk.matches.0.serverPassword', 'sxlan-4711')
+            ->where('desk.matches.0.sessionState', 'live'));
+    $this->app->forgetScopedInstances();
+
+    $response = $this->actingAs($checkIn)->get($url)->assertOk();
+    $response->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('desk.powers.recordResults', false)
+        ->where('desk.matches.0.serverPassword', null)
+        ->where('desk.matches.0.sessionState', 'live'));
+
+    // Not in the serialised page either: the prop is null, the value is gone.
+    expect($response->getContent())->not->toContain('sxlan-4711');
+});
+
+it('shows no password for a match whose server is gone', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(2, ['status' => CompetitionStatus::Running]);
+    $stage = competitionGeneratedStage($competition);
+    $match = deskTestMatch($stage, 1, 1);
+
+    // `ClearMatchServer` nulls the address and the password when the server is destroyed.
+    $server = new MatchServer;
+    $server->forceFill(['brand_id' => $match->brand_id, 'match_id' => $match->getKey(), 'session_state' => 'live', 'server_password' => null])->save();
+
+    $this->actingAs(deskTestAdmin())->get(deskTestUrl('/competitions/'.$competition->getKey().'/desk'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('desk.matches.0.serverPassword', null));
 });

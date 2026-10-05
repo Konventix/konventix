@@ -40,5 +40,12 @@ final class DeskMatchData extends Data
          * `live`, `unhealthy` or a failure reason; null without GameOps.
          */
         public readonly ?string $sessionState = null,
+        /**
+         * The join password of the match's game server (#424, GameOps design
+         * §9.5 "und in den Desk-Ansichten"), for holders of
+         * `competition.record-results` only; null for everybody else, and
+         * once the server is gone (`ClearMatchServer`).
+         */
+        public readonly ?string $serverPassword = null,
     ) {}
 }

@@ -112,12 +112,19 @@ final class TournamentDesk
             ->map(fn (MatchConnection $edge): string => $edge->target_match_id.'|'.$edge->target_slot)
             ->flip();
 
-        // GameOps' badge (board design §8.4 point 3): one read for the whole
-        // stage, keyed by match.
-        $sessionStates = MatchServer::withoutBrandScope()
+        // GameOps' badge (board design §8.4 point 3) and, for the desk, the
+        // join password: one read for the whole stage, keyed by match.
+        $servers = MatchServer::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('match_id', $matches->pluck('id'))
-            ->pluck('session_state', 'match_id');
+            ->get(['match_id', 'session_state', 'server_password'])
+            ->keyBy('match_id');
+        // A typed lookup, not `$servers->get()?->…`: Larastan types
+        // `Collection::get()` as never-null and reports the nullsafe.
+        $serverOf = static fn (string $matchId): ?MatchServer => $servers->get($matchId);
+        // Asked once per desk build, not per row: the join password is the
+        // desk's to see, not every console reader's.
+        $mayRecordResults = Gate::allows(Permission::RecordResults->value);
 
         return new TournamentDeskData(
             competitionId: (string) $competition->getKey(),
@@ -151,7 +158,8 @@ final class TournamentDesk
                 scheduledAt: $match->scheduled_at?->toIso8601String(),
                 disputed: $match->isDisputed(),
                 startedAt: $match->started_at?->toIso8601String(),
-                sessionState: $sessionStates->get($match->id),
+                sessionState: $serverOf($match->id)?->session_state,
+                serverPassword: $mayRecordResults ? $serverOf($match->id)?->server_password : null,
                 sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                     fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                         position: $slot->position,
@@ -168,7 +176,7 @@ final class TournamentDesk
             queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf),
             powers: new DeskPowersData(
                 checkInEntrants: Gate::allows(Permission::CheckInEntrants->value),
-                recordResults: Gate::allows(Permission::RecordResults->value),
+                recordResults: $mayRecordResults,
                 correctResults: Gate::allows(Permission::CorrectResults->value),
                 manageSchedule: Gate::allows(Permission::ManageSchedule->value),
             ),

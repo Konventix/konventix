@@ -676,5 +676,9 @@
     "Match tracker stopped": "Match-Tracker gestoppt",
     "Game server": "Gameserver",
     "Copy the connect command": "Connect-Befehl kopieren",
-    "Copied": "Kopiert"
+    "Copied": "Kopiert",
+    "Join password": "Beitrittspasswort",
+    "Show": "Anzeigen",
+    "Hide": "Ausblenden",
+    "Copy the join password": "Beitrittspasswort kopieren"
 }

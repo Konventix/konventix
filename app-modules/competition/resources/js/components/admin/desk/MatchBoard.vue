@@ -12,6 +12,7 @@ import {
 } from '@/lib/datetime';
 import { scheduleRound } from '@/routes/admin/competition-stages';
 import { matchStateLabel } from '../../public/labels';
+import DeskServerPassword from './DeskServerPassword.vue';
 import { roundLabel } from './matchLabel';
 import type { ResultMode } from './ResultDialog.vue';
 
@@ -212,6 +213,10 @@ function canResolve(match: Match): boolean {
                                 </span>
                             </template>
                         </span>
+                        <DeskServerPassword
+                            v-if="match.serverPassword"
+                            :password="match.serverPassword"
+                        />
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
