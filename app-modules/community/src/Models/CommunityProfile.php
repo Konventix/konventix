@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Community\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -28,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property string $visibility
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read CommunityMember|null $member
  */
 class CommunityProfile extends Model
 {
@@ -50,6 +52,19 @@ class CommunityProfile extends Model
     public const string VISIBILITY_EVENT = 'event';
 
     protected $fillable = ['id', 'username', 'display_name', 'tagline', 'status_emoji', 'social_links', 'visibility'];
+
+    /**
+     * This account's membership row on the **resolved** brand:
+     * `CommunityMember` is brand-owned, so `BrandScope` picks the brand —
+     * the same row `ProfileAccess` asks about. Null where the account is no
+     * member of this brand (and always on the admin host, ADR-0029).
+     *
+     * @return HasOne<CommunityMember, $this>
+     */
+    public function member(): HasOne
+    {
+        return $this->hasOne(CommunityMember::class, 'user_id');
+    }
 
     /**
      * @return array<string, string>

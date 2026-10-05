@@ -11,8 +11,8 @@ declare(strict_types=1);
  * No `ensure-module` middleware either: the admin host resolves no brand to
  * gate on. `ModerationController` asks `ModuleGate::isActiveForBrand()` with
  * the room's own brand instead, and every method opens with
- * `Gate::authorize(ModerateCommunity)` — capability, never admission
- * (D-COM-04).
+ * `ModerationRoomQuery`, which declares `ModerateCommunity` — capability,
+ * never admission (D-COM-04).
  *
  * `{event}` is the event's ULID as a plain string: this module may not
  * import Event's model for implicit binding (ADR-0004). `{user}` is an

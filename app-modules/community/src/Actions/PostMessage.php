@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Actions;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -15,6 +16,12 @@ use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Rooms\RoomAccess;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Accepts one shoutbox line (spec §6, D-COM-09; ADR-0015 — an Action per
@@ -38,8 +45,8 @@ use Konventix\Community\Models\RoomMute;
  * else. It never looks at `community_event_presence`: that table is a
  * badge Community displays and never enforces (ADR-0067 decision 2), and
  * the access gate — whether this person may be in this room at all — is
- * Platform's `ActiveEventContext`, applied by the surface before this
- * Action is ever reached.
+ * `authorize()` — `RoomAccess::mayWrite()` — which the dispatcher applies
+ * before `handle()` runs.
  *
  * The rate limit is a second axis on top of the route's `throttle:
  * shoutbox-post` (`CommunityServiceProvider`): only the Action has resolved
@@ -55,7 +62,7 @@ use Konventix\Community\Models\RoomMute;
  * nothing raised and nothing logged. The guard makes that a decision B has
  * to take rather than a wrong value it inherits.
  */
-final class PostMessage
+final class PostMessage implements AuthorizesRows, AuthorizingAction
 {
     /**
      * D-COM-09: 5 messages per 10 seconds, per person, per room. Enough for
@@ -66,6 +73,31 @@ final class PostMessage
     public const int MAX_PER_WINDOW = 5;
 
     public const int WINDOW_SECONDS = 10;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Spec D2: a participant posts in their own name into a room they may
+     * write. `handle()` keeps every business rule (lock, close, mute,
+     * length, rate) and its own refusal; this is only "may this person
+     * write here at all".
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $room = $arguments[0] ?? null;
+
+        return $room instanceof Room
+            && $actor->principal !== null
+            && ($arguments[1] ?? null) === $actor->id
+            && app(RoomAccess::class)->mayWrite($actor->principal, $room);
+    }
 
     /**
      * @throws ShoutboxWriteException when the room, a mute, the length or

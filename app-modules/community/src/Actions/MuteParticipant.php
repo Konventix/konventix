@@ -7,9 +7,13 @@ namespace Konventix\Community\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Data\MuteData;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Silences one person in one room (spec §4.3, §6, D-COM-08; ADR-0015).
@@ -32,12 +36,21 @@ use Konventix\Community\Models\RoomMute;
  * them: who has been silenced is a moderation fact inside Community, and
  * nothing outside it has business reacting to one.
  *
- * The capability gate is `Permission::ModerateCommunity` and is the
- * surface's job (D-COM-04) — an organizer who was never scanned in must be
- * able to do this, so nothing here reads `community_event_presence`.
+ * The gate is `authorize()` — `RoomAccess::mayModerate()` through
+ * `AuthorizesRoomModeration`, applied by the dispatcher (D-COM-04, spec
+ * 0.21.0 D2) — and asks no admission: an organizer who was never scanned
+ * in must be able to do this, so nothing here reads
+ * `community_event_presence`.
  */
-final class MuteParticipant
+final class MuteParticipant implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesRoomModeration;
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->moderates($actor, $arguments[0] ?? null, is_string($arguments[2] ?? null) ? $arguments[2] : null);
+    }
+
     public function handle(Room $room, string $userId, string $byUserId, string $reason, ?int $minutes): RoomMute
     {
         $reason = trim($reason);

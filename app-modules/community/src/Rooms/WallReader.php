@@ -28,11 +28,11 @@ use Konventix\Community\Presence\ConnectionState;
  * The participant's read side of one room (design §8): the wall, the pages
  * before and after a cursor, and the presence list.
  *
- * **Every method assumes the caller already holds an authorised room** —
- * `EventRooms::authorised()` or `ConnectionState::enterRoom()` — and none of
- * them checks again. `ConnectionState::forRoom()` in particular makes no
- * room check of its own; `presence()` is only ever reached from a surface
- * that did.
+ * **Every method takes the builder `RoomMessagesQuery` answered — the read
+ * is authorised there, and nothing here checks again** (spec 0.21.0 D1).
+ * `presence()` takes the room alone and is only ever reached from a surface
+ * that ran that Query or `EnterRoom` first; `ConnectionState::forRoom()`
+ * makes no room check of its own.
  *
  * **A removed line leaves here as a tombstone and nothing else.** The row
  * still holds its body, its author and the desk's reason (spec §4.2), and
@@ -45,9 +45,8 @@ use Konventix\Community\Presence\ConnectionState;
  * minted, so `id > cursor` is "everything since that line" and runs on the
  * `(room_id, id)` index — no timestamp to trust and no new column.
  *
- * The room's brand scope is the ambient one: these reads run on the brand
- * host inside a request that resolved the room's own brand, which
- * `RoomChannel::join()` has already asserted.
+ * The brand is the Query's: it pins the room's own brand on the builder,
+ * which `RoomAccess` has already asserted is the resolved one.
  */
 final class WallReader
 {
@@ -60,10 +59,13 @@ final class WallReader
     /** How many lines one reconciliation fetch returns before it says "there is more". */
     public const int CATCH_UP_LIMIT = 100;
 
-    public function wall(Room $room, string $viewerId, int $lines): ShoutboxWallData
+    /**
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
+     */
+    public function wall(Room $room, Builder $messages, string $viewerId, int $lines): ShoutboxWallData
     {
         $syncedAt = $this->syncInstant();
-        $rows = $this->messages($room)->orderByDesc('id')->limit($lines + 1)->get();
+        $rows = (clone $messages)->orderByDesc('id')->limit($lines + 1)->get();
         $mute = $this->muteRefusal($room, $viewerId);
 
         return new ShoutboxWallData(
@@ -92,18 +94,20 @@ final class WallReader
      * second — a removal in the same second as the last answer is sent
      * again rather than missed, and applying a tombstone twice changes
      * nothing. A row filter over the room's own index; no new column.
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function after(Room $room, string $cursor, ?CarbonInterface $since = null): ShoutboxFeedData
+    public function after(Room $room, Builder $messages, string $cursor, ?CarbonInterface $since = null): ShoutboxFeedData
     {
         $syncedAt = $this->syncInstant();
 
-        $rows = $this->messages($room)
+        $rows = (clone $messages)
             ->where('id', '>', $cursor)
             ->orderBy('id')
             ->limit(self::CATCH_UP_LIMIT + 1)
             ->get();
 
-        $removed = $since === null ? [] : $this->messages($room)
+        $removed = $since === null ? [] : (clone $messages)
             ->where('id', '<=', $cursor)
             ->where('deleted_at', '>=', $since)
             ->orderBy('id')
@@ -121,10 +125,12 @@ final class WallReader
 
     /**
      * One page before `$cursor`, oldest first — scrolling upward.
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function before(Room $room, string $cursor): ShoutboxFeedData
+    public function before(Room $room, Builder $messages, string $cursor): ShoutboxFeedData
     {
-        $rows = $this->messages($room)
+        $rows = (clone $messages)
             ->where('id', '<', $cursor)
             ->orderByDesc('id')
             ->limit(self::PAGE_SIZE + 1)
@@ -202,14 +208,6 @@ final class WallReader
             <=> [$rank[$b->status->value], $b->displayName ?? '']);
 
         return $rows;
-    }
-
-    /**
-     * @return Builder<Message>
-     */
-    private function messages(Room $room): Builder
-    {
-        return Message::query()->where('room_id', $room->id);
     }
 
     /**

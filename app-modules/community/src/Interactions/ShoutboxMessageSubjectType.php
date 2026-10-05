@@ -11,6 +11,8 @@ use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Interactions\LimitsInteractions;
@@ -76,10 +78,17 @@ final class ShoutboxMessageSubjectType implements LimitsInteractions, SubjectTyp
         );
     }
 
+    /**
+     * The moderation queue has already authorised the moderator for
+     * `platform.moderate-interactions` (ADR-0076); Community carries the
+     * removal out as a named system actor and records who asked.
+     */
     public function removeSubject(string $id, string $reason, string $moderatorUserId): void
     {
         $message = Message::withoutBrandScope()->findOrFail($id);
 
-        app(RemoveMessage::class)->handle($message, $moderatorUserId, Str::limit($reason, RemoveMessage::MAX_REASON_LENGTH, ''));
+        app(ActionDispatcher::class)
+            ->as(Actor::system('community:moderation-queue'))
+            ->dispatch(RemoveMessage::class, $message, $moderatorUserId, Str::limit($reason, RemoveMessage::MAX_REASON_LENGTH, ''));
     }
 }

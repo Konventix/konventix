@@ -6,8 +6,12 @@ namespace Konventix\Community\Actions;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Lifts every mute a person is still serving in one room (spec §6,
@@ -28,8 +32,15 @@ use Konventix\Community\Models\RoomMute;
  * Returns how many rows were lifted, so a console can say "nothing to
  * lift" rather than claim an act that did not happen.
  */
-final class UnmuteParticipant
+final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesRoomModeration;
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->moderates($actor, $arguments[0] ?? null, null);
+    }
+
     public function handle(Room $room, string $userId): int
     {
         $now = CarbonImmutable::now()->utc();

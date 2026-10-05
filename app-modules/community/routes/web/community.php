@@ -21,15 +21,15 @@ use Konventix\Community\Http\Controllers\RoomController;
 
 // The account's public page (ADR-0051 §7, ADR-0052). Deliberately NOT in an
 // auth group: a guest may view a `public` profile, and every other denial
-// must read as 404 rather than a login redirect — the gate itself lives in
-// ProfileController::show() via ResolvesProfiles.
+// must read as 404 rather than a login redirect — the gate itself is
+// `ProfileQuery` (through `ProfileAccess`), which ProfileController::show() runs.
 Route::get('/u/{username}', [ProfileController::class, 'show'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
     ->name('community.profile.show');
 
 // The event shoutbox (design §8). `auth` only: whether this member may read
 // the wall is `RoomController`'s question — the room is derived from their
-// own running event and `RoomChannel::join()` decides, so a member nobody
+// own running event and `RoomMessagesQuery` (`RoomAccess`) decides, so a member nobody
 // admitted gets a 404 rather than a redirect. `/live/shoutbox` sits beside
 // Platform's `/live` hub and deliberately not behind its
 // `ensure-active-event`, whose home-with-a-toast is the hub's answer, not

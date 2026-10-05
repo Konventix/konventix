@@ -6,7 +6,6 @@ namespace Konventix\Community\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Community\Actions\LockRoom;
@@ -15,12 +14,12 @@ use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Actions\UnlockRoom;
 use Konventix\Community\Actions\UnmuteParticipant;
 use Konventix\Community\Data\MuteData;
-use Konventix\Community\Enums\Permission;
-use Konventix\Community\Enums\RoomSubject;
-use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
+use Konventix\Community\Queries\ModerationMessagesQuery;
+use Konventix\Community\Queries\ModerationRoomQuery;
 use Konventix\Community\Rooms\ModerationDesk;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -32,11 +31,14 @@ use Konventix\Platform\Operators\SelectionClass;
  * mute list, the lock switch and the latest lines.
  * Console copy, so English (ADR-0001).
  *
- * **Capability, not admission** (D-COM-04, spec §6). Every method opens
- * with `Gate::authorize(ModerateCommunity)` and nothing else about the
- * person: an organizer at a desk who was never scanned in must still be
- * able to act, so nothing here asks `ActiveEventContext` and nothing reads
- * `community_event_presence` (ADR-0067 decision 2).
+ * **Capability, not admission** (D-COM-04, spec §6). Dispatcher-only
+ * (spec 0.21.0 D1): every method opens with `ModerationRoomQuery`, which
+ * declares `ModerateCommunity` — so a console user without it is told 403
+ * before anything is looked up — and the writes are the moderator Actions,
+ * whose `authorize()` asks `RoomAccess::mayModerate()`. Nothing about the
+ * person beyond that: an organizer at a desk who was never scanned in must
+ * still be able to act, so nothing here asks `ActiveEventContext` and
+ * nothing reads `community_event_presence` (ADR-0067 decision 2).
  *
  * **The admin host resolves no brand** (ADR-0029), so the module gate
  * cannot be route middleware and every read escapes `BrandScope`. The brand
@@ -58,11 +60,9 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class ModerationController
 {
-    public function show(string $event, ModerationDesk $desk): Response
+    public function show(string $event, ActionDispatcher $dispatcher, ModerationDesk $desk): Response
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $room = $this->find($event);
+        $room = $this->find($dispatcher, $event);
 
         if ($room !== null) {
             $this->ensureReachable($room);
@@ -77,11 +77,9 @@ final class ModerationController
      * Readable, not writable, and reversible (spec §6). The reason is the
      * desk's own note; participants read `ShoutboxWriteException::roomLocked()`.
      */
-    public function lock(Request $request, string $event, LockRoom $lockRoom): RedirectResponse
+    public function lock(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $room = $this->room($event);
+        $room = $this->room($dispatcher, $event);
 
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:'.LockRoom::MAX_REASON_LENGTH],
@@ -89,16 +87,14 @@ final class ModerationController
 
         $reason = $validated['reason'] ?? null;
 
-        $lockRoom->handle($room, $this->moderatorId($request), is_string($reason) ? $reason : null);
+        $dispatcher->dispatch(LockRoom::class, $room, $this->moderatorId($request), is_string($reason) ? $reason : null);
 
         return $this->done($event, __('Wall locked.'));
     }
 
-    public function unlock(string $event, UnlockRoom $unlockRoom): RedirectResponse
+    public function unlock(string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $unlockRoom->handle($this->room($event));
+        $dispatcher->dispatch(UnlockRoom::class, $this->room($dispatcher, $event));
 
         return $this->done($event, __('Wall unlocked.'));
     }
@@ -107,22 +103,17 @@ final class ModerationController
      * A tombstone with a reason (spec §4.2); the room is told only that the
      * line is gone (`ShoutboxMessageRemoved::broadcastWith()`).
      */
-    public function remove(Request $request, string $event, string $message, RemoveMessage $removeMessage): RedirectResponse
+    public function remove(Request $request, string $event, string $message, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $room = $this->room($event);
+        $room = $this->room($dispatcher, $event);
 
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:'.RemoveMessage::MAX_REASON_LENGTH],
         ]);
 
-        $line = Message::withoutBrandScope()
-            ->forBrand($room->brand_id)
-            ->where('room_id', $room->id)
-            ->findOrFail($message);
+        $line = $dispatcher->query(ModerationMessagesQuery::class, $room)->findOrFail($message);
 
-        $removeMessage->handle($line, $this->moderatorId($request), (string) $validated['reason']);
+        $dispatcher->dispatch(RemoveMessage::class, $line, $this->moderatorId($request), (string) $validated['reason']);
 
         return $this->done($event, __('Line removed.'));
     }
@@ -133,37 +124,31 @@ final class ModerationController
      * the minutes' bounds are enforced at the form — a 256-character reason
      * comes back as a field error, not as `MuteParticipant`'s exception.
      */
-    public function mute(Request $request, string $event, string $user, MuteParticipant $muteParticipant): RedirectResponse
+    public function mute(Request $request, string $event, string $user, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $room = $this->room($event);
+        $room = $this->room($dispatcher, $event);
         $data = MuteData::from($request);
 
-        $muteParticipant->handle($room, $user, $this->moderatorId($request), $data->reason, $data->minutes);
+        $dispatcher->dispatch(MuteParticipant::class, $room, $user, $this->moderatorId($request), $data->reason, $data->minutes);
 
         return $this->done($event, __('Participant muted.'));
     }
 
-    public function unmute(string $event, string $user, UnmuteParticipant $unmuteParticipant): RedirectResponse
+    public function unmute(string $event, string $user, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateCommunity->value);
-
-        $unmuteParticipant->handle($this->room($event), $user);
+        $dispatcher->dispatch(UnmuteParticipant::class, $this->room($dispatcher, $event), $user);
 
         return $this->done($event, __('Mute lifted.'));
     }
 
     /**
-     * The event's room, if a participant has opened the wall. At most one
-     * row: `community_rooms` is unique on `(subject_type, subject_id)`.
+     * Through the Query first, so an admin without `ModerateCommunity` is
+     * told 403 before anything is looked up — the order the gate checks
+     * at the top of every method gave before 0.21.0.
      */
-    private function find(string $event): ?Room
+    private function find(ActionDispatcher $dispatcher, string $event): ?Room
     {
-        return Room::withoutBrandScope()
-            ->where('subject_type', RoomSubject::Event)
-            ->where('subject_id', $event)
-            ->first();
+        return $dispatcher->query(ModerationRoomQuery::class, $event)->first();
     }
 
     /**
@@ -171,9 +156,9 @@ final class ModerationController
      * for one on another operator's brand, and for one whose brand has
      * `community` switched off.
      */
-    private function room(string $event): Room
+    private function room(ActionDispatcher $dispatcher, string $event): Room
     {
-        $room = $this->find($event) ?? abort(404);
+        $room = $this->find($dispatcher, $event) ?? abort(404);
 
         $this->ensureReachable($room);
 

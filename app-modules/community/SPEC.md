@@ -116,6 +116,16 @@ Not yet defined. The catalog will need at least a moderation dimension
 participation, plus an administrative dimension for managing the achievement
 catalog. The final list is decided when the module is built.
 
+Community is dispatcher-only (ADR-0015, spec 0.21.0 D1): every Action is an
+`AuthorizingAction`, controllers dispatch and run `Queries\*`. Participant
+operations declare `platform.authenticated` and carry the room rule in
+`authorize()`/`for()` (`Rooms\RoomAccess`); a participant denial is a 404. The
+profile page reads through `Queries\ProfileQuery` (a guest as
+`Actor::system('community:public')`, `ProfileAccess`'s rule unchanged).
+Moderator verbs declare `platform.authenticated` too and authorize through
+`RoomAccess::mayModerate()`, so a subject's own staff can moderate the rooms
+its module grants.
+
 ## Activation
 
 Pennant feature: **`community`**. Registration happens at boot regardless; the

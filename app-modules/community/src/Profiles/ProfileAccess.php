@@ -20,7 +20,7 @@ use Konventix\Community\Models\CommunityProfile;
  * shared CONFIRMED event participation on this brand; `public` has no
  * viewer checks at all, guests included.
  *
- * Every denial is `null`, which the HTTP face (`ResolvesProfiles`) turns
+ * Every denial is `null`, which the HTTP face (`Queries\ProfileQuery`) turns
  * into a 404 — never 403, never a login redirect, because the route is
  * deliberately NOT in an auth group (ADR-0051 §7). The profile subject type
  * of the interactions service (ADR-0076) asks the same question.
@@ -64,8 +64,7 @@ final class ProfileAccess
             return null;
         }
 
-        $viewerIsMember = $viewer !== null
-            && CommunityMember::query()->where('user_id', (string) $viewer->getAuthIdentifier())->exists();
+        $viewerIsMember = $this->viewerIsMember($viewer);
 
         $allowed = match ($profile->visibility) {
             CommunityProfile::VISIBILITY_PUBLIC => true,
@@ -75,6 +74,17 @@ final class ProfileAccess
         };
 
         return $allowed ? ['profile' => $profile, 'member' => $member, 'viewerIsMember' => $viewerIsMember] : null;
+    }
+
+    /**
+     * Whether the viewer holds their own `CommunityMember` row on this
+     * brand — the `internal` check, and the comment-eligibility flag
+     * (ADR-0052 §2). A guest never is.
+     */
+    public function viewerIsMember(?Authenticatable $viewer): bool
+    {
+        return $viewer !== null
+            && CommunityMember::query()->where('user_id', (string) $viewer->getAuthIdentifier())->exists();
     }
 
     /**
