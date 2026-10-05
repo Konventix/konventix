@@ -179,8 +179,12 @@ sizes `terminationGracePeriodSeconds` from the largest timeout.
 declared timeout; `tests/Feature/HorizonQueueCoverageTest.php` scans the
 codebase for `onQueue(...)` literals and fails when one names a queue no
 Horizon supervisor works.
-GameOps (0.20.0) adds a fourth, `game-ops`, with `timeout: 60`; `messaging`'s
-75 stays the largest, so `terminationGracePeriodSeconds` does not move.
+
+**GameOps (0.20.0):** a `game-ops` supervisor, timeout 60 s, `maxProcesses`
+2 in production. Every GameOps job is one bounded HTTP call to Spawnpoint or
+TMT2, so no extended-timeout connection is needed and the largest timeout
+the chart sizes `terminationGracePeriodSeconds` from is unchanged
+(`messaging`'s 75).
 
 ### B6 — Redis topology: three logical databases (decision D2)
 
@@ -319,9 +323,10 @@ key itself.
 All roles: `terminationGracePeriodSeconds` ≥ the longest queue timeout
 (Horizon) / Octane request timeout; `preStop` not needed — Horizon and
 Octane handle SIGTERM. Scheduled work (every minute: `commerce:waiting-room-tick`,
-`messaging:flush-held`, `health:schedule-check-heartbeat`; every 5/15 minutes:
+`messaging:flush-held`, `health:schedule-check-heartbeat`, `game-ops:tick`,
+`game-ops:reconcile`; every 5/15 minutes:
 `horizon:snapshot`, `health:check`, `commerce:expire-carts`,
-`registration:expire-waitlist-offers`; daily: dunning, retention, backups)
+`registration:expire-waitlist-offers`, `game-ops:resync`; daily: dunning, retention, backups)
 runs only in `scheduler`.
 
 ### Network
@@ -364,6 +369,15 @@ runs only in `scheduler`.
 - Websocket path (B2) on every host → `reverb` Service; long idle timeouts
   (`proxy-read-timeout` ≥ 3600 s).
 - Upload size: media accepts 10 MB → `proxy-body-size` ≥ 12m.
+- **GameOps webhooks** (`/api/game-ops/webhooks/spawnpoint`,
+  `/api/game-ops/webhooks/tmt2/{session}`): Spawnpoint and TMT2 post either
+  to a public brand host (through the ingress, nothing to do) or to the
+  in-cluster Service; for the latter, with the NetworkPolicy on, list their
+  namespaces in `networkPolicy.extraIngress` (chart, from 0.20.0). The other
+  direction, Konventix to Spawnpoint, goes through the internal ingress
+  (`spawnpoint-api[-dev].example.org`); with the egress policy on, that
+  needs an egress rule for the ingress controller or `10.0.0.0/8` (the chart
+  adds none by default).
 - Internal Services: `web:8000`, `reverb:8080`, `ssr:13714`.
 - `/up` and `/health-json` are not exposed publicly by default. `/metrics`
   (ADR-0059) answers the same secret as a bearer token and is scraped by
