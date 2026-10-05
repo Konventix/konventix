@@ -23,7 +23,7 @@ use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Hub\ShoutboxCard;
 use Konventix\Community\Interactions\ProfileSubjectType;
-use Konventix\Community\Interactions\ShoutboxMessageSubjectType;
+use Konventix\Community\Interactions\RoomMessageSubjectType;
 use Konventix\Community\Listeners\BroadcastToRoom;
 use Konventix\Community\Listeners\CloseRoomOnEventClosed;
 use Konventix\Community\Listeners\Metrics\RecordShoutboxMetrics;
@@ -236,7 +236,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
     {
         $registry = $this->app->make(SubjectTypeRegistry::class);
         $registry->register(new ProfileSubjectType);
-        $registry->register(new ShoutboxMessageSubjectType);
+        $registry->register(new RoomMessageSubjectType);
     }
 
     /**

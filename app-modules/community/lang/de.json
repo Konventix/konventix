@@ -73,7 +73,7 @@
     "{1} :count minute|[2,*] :count minutes": "{1} :count Minute|[2,*] :count Minuten",
     "{1} :count second|[2,*] :count seconds": "{1} :count Sekunde|[2,*] :count Sekunden",
     "Profile": "Profil",
-    "Shoutbox message": "Shoutbox-Nachricht",
+    "Chat message": "Chat-Nachricht",
     "Reports on this wall are in the moderation queue.": "Meldungen zu dieser Wall findest du in der Moderationswarteschlange.",
     "Open the queue": "Warteschlange öffnen",
     "Mutes and the lock switch for this event's wall": "Stummschaltungen und die Sperre für die Wall dieser Veranstaltung"
