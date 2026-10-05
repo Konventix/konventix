@@ -272,6 +272,7 @@ final class ModerationController
             commentId: $comment?->id,
             commentState: $comment?->state,
             removable: $comment === null && $description !== null && $description->removable,
+            removeLabel: $description?->removeLabel,
         );
     }
 }

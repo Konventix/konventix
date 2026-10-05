@@ -26,6 +26,11 @@ starting point for that phase.
       event and so cannot reach an archived event's conclusion); decide whether the close belongs
       outside the gate, since it builds no read model and only starts a
       retention clock on rows that already exist.
+- [ ] An attendee-list entry stays after a block (Registration's opt-in, not the
+      profile) — revisit if moderators ask (#110).
+- [ ] Slice 8 (account merge, #285): a `hidden_*` block on the closed account's
+      `community_members` row must carry onto the survivor's row for the same
+      brand (R8-D4) — a merge must not lift a block. No code until slice 8.
 
 ## Backlog (not before Phase 3)
 
@@ -35,6 +40,11 @@ starting point for that phase.
       data, and its retention has to be answered together with Compliance.
 
 ## Done
+
+- [x] A moderator blocks a reported profile per brand (`HideProfile`, via the
+      moderation queue's `subject_removed` on a profile), the owner is told
+      in-app, and the console's "Blocked profiles" page lists and unblocks
+      (`UnhideProfile`) — `community_members.hidden_*` (0.21.0 Task 9.2, #110).
 
 - [x] Community converted to ADR-0015 (0.21.0 Task 1.2): Actions, Queries
       (room lines, moderation desk, profile page), `RoomAccess`,

@@ -15,7 +15,9 @@ namespace Konventix\Platform\Interactions;
  * URL the operator console can load as it is — for protected media that is
  * a console route, never the public gallery route a moderator may not pass.
  * `excerpt` is what the console quotes for a reported subject that has no
- * comment text of its own (a profile's tagline and links).
+ * comment text of its own (a profile's tagline and links). `removeLabel` is
+ * the console's wording for "remove subject" when the generic "Remove
+ * :subject" misleads — a profile is blocked, not removed.
  */
 final readonly class SubjectDescription
 {
@@ -26,5 +28,6 @@ final readonly class SubjectDescription
         public ?string $eventId = null,
         public bool $removable = false,
         public ?string $excerpt = null,
+        public ?string $removeLabel = null,
     ) {}
 }

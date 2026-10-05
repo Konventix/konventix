@@ -94,7 +94,7 @@ final class ResolveReport
             AfterCommit::dispatch(new ReportResolved($brandId, $module, $type, $id, $decision->value, $resolution->value, $moderatorUserId, $open->count(), $reason, $reportReasons));
 
             if ($resolution === ReportResolution::SubjectRemoved) {
-                $this->subjects->forModeration($module, $type, $id, $brandId)?->type->removeSubject($id, $reason ?? __('Removed after a report.'), $moderatorUserId);
+                $this->subjects->forModeration($module, $type, $id, $brandId)?->remove($reason ?? __('Removed after a report.'), $moderatorUserId);
             }
 
             return $open->count();

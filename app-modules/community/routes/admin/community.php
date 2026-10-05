@@ -20,6 +20,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Community\Http\Controllers\HiddenProfilesController;
 use Konventix\Community\Http\Controllers\ModerationController;
 
 Route::prefix('/events/{event}/shoutbox')
@@ -35,3 +36,10 @@ Route::prefix('/events/{event}/shoutbox')
         Route::post('/mutes/{user}', [ModerationController::class, 'mute'])->whereUlid('user')->name('mutes.store');
         Route::delete('/mutes/{user}', [ModerationController::class, 'unmute'])->whereUlid('user')->name('mutes.destroy');
     });
+
+// The profiles a moderator blocked (#110) and the way back — per brand: the
+// block names the brand it was made on. `{brand}` and `{user}` are ULIDs;
+// capability and scope are the dispatcher's (ADR-0015).
+Route::get('/community/profiles', [HiddenProfilesController::class, 'index'])->name('admin.community.profiles.index');
+Route::delete('/community/profiles/{brand}/{user}/hidden', [HiddenProfilesController::class, 'destroy'])
+    ->whereUlid(['brand', 'user'])->name('admin.community.profiles.unhide');

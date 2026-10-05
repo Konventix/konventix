@@ -26,7 +26,7 @@ it('lets members read and write a profile wall and keeps it from guests and non-
         ->and($subject->allows(InteractionKind::React))->toBeFalse()
         ->and($subject->ownerId())->toBe((string) $owner->getKey())
         ->and($subject->describe()->url)->toBe('/u/'.$owner->username)
-        ->and($subject->describe()->removable)->toBeFalse()
+        ->and($subject->describe()->removable)->toBeTrue()
         ->and(fn () => $subjects->resolve('community', 'profile', (string) $owner->getKey(), null))->toThrow(NotFoundHttpException::class)
         ->and(fn () => $subjects->resolve('community', 'profile', (string) $owner->getKey(), $outsider))->toThrow(NotFoundHttpException::class);
 });

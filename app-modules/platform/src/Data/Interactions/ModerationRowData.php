@@ -41,5 +41,6 @@ final class ModerationRowData extends Data
         public readonly ?string $commentId,
         public readonly ?CommentState $commentState,
         public readonly bool $removable,
+        public readonly ?string $removeLabel,
     ) {}
 }

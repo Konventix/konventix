@@ -50,4 +50,18 @@ final readonly class Subject
     {
         return $this->type->describe($this->id);
     }
+
+    /**
+     * The moderation removal, with the brand when the type asks for it.
+     */
+    public function remove(string $reason, string $moderatorUserId): void
+    {
+        if ($this->type instanceof ModeratesSubjectInBrand) {
+            $this->type->removeSubjectInBrand($this->id, $reason, $moderatorUserId, $this->brandId);
+
+            return;
+        }
+
+        $this->type->removeSubject($this->id, $reason, $moderatorUserId);
+    }
 }

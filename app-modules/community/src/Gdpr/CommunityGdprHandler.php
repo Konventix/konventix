@@ -54,7 +54,8 @@ use Throwable;
  * - **Their ULID in a moderator column on somebody else's row is nulled,
  *   and the row stays**: who removed a line (`deleted_by_user_id`), who
  *   locked a room (`locked_by_user_id`), who muted somebody
- *   (`muted_by_user_id`).
+ *   (`muted_by_user_id`), who blocked a profile (`hidden_by_user_id` on the
+ *   brand membership, #110).
  *   The act is a fact about the other person's line or room; who did it is
  *   the subject's.
  * - **Mutes held against the subject are exported and deleted.** The row
@@ -112,6 +113,8 @@ final class CommunityGdprHandler implements GdprHandler
                     'member_since' => $member->member_since->toIso8601String(),
                     'avatar_url' => $member->avatar_url,
                     'banner_url' => $member->banner_url,
+                    'hidden_at' => $member->hidden_at?->toIso8601String(),
+                    'hidden_reason' => $member->hidden_reason,
                 ])
                 ->all(),
             'event_participations' => CommunityEventParticipation::withoutBrandScope()
@@ -231,6 +234,9 @@ final class CommunityGdprHandler implements GdprHandler
         $this->eraseShoutbox($subjectId);
 
         CommunityEventParticipation::withoutBrandScope()->where('user_id', $subjectId)->delete();
+        // A moderator's own ULID on somebody else's blocked membership is nulled, the
+        // block stays (the act is a fact about that profile; who did it is the subject's).
+        CommunityMember::withoutBrandScope()->where('hidden_by_user_id', $subjectId)->update(['hidden_by_user_id' => null]);
         CommunityMember::withoutBrandScope()->where('user_id', $subjectId)->delete();
         CommunityProfile::query()->whereKey($subjectId)->delete();
     }

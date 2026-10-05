@@ -27,6 +27,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $avatar_url
  * @property string|null $banner_url
  * @property Carbon $member_since
+ * @property Carbon|null $hidden_at
+ * @property string|null $hidden_by_user_id
+ * @property string|null $hidden_reason
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -52,6 +55,15 @@ class CommunityMember extends Model
     {
         return [
             'member_since' => 'datetime',
+            'hidden_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Hidden by a moderator on this brand (#110): `ProfileAccess` answers null.
+     */
+    public function isHidden(): bool
+    {
+        return $this->hidden_at !== null;
     }
 }

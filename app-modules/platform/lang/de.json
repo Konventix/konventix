@@ -390,5 +390,10 @@
     "Nothing to moderate.": "Nichts zu moderieren.",
     "Approve comment": "Freigeben",
     "Reported item": "Gemeldeter Inhalt",
-    "Comment text": "Inhalt"
+    "Comment text": "Inhalt",
+    "Reason (shown to the person)": "Grund (wird der Person angezeigt)",
+    "Reason (optional, shown to the person)": "Grund (optional, wird der Person angezeigt)",
+    ":action for :subject": ":action für :subject",
+    "The reports are closed. The person is told what you write here.": "Die Meldungen werden geschlossen. Die Person erfährt, was du hier schreibst.",
+    "Fields to reset": "Zurückzusetzende Felder"
 }

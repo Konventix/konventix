@@ -20,7 +20,8 @@ use Konventix\Community\Models\CommunityProfile;
  * shared CONFIRMED event participation on this brand; `public` has no
  * viewer checks at all, guests included.
  *
- * Every denial is `null`, which the HTTP face (`Queries\ProfileQuery`) turns
+ * Every denial is `null` — a moderator's block of the member row (#110) is one
+ * more denial — which the HTTP face (`Queries\ProfileQuery`) turns
  * into a 404 — never 403, never a login redirect, because the route is
  * deliberately NOT in an auth group (ADR-0051 §7). The profile subject type
  * of the interactions service (ADR-0076) asks the same question.
@@ -61,6 +62,12 @@ final class ProfileAccess
         $member = CommunityMember::query()->where('user_id', $profile->getKey())->first();
 
         if ($member === null) {
+            return null;
+        }
+
+        // A profile blocked on this brand has no page here for anybody, its
+        // owner included; the person's other brands are untouched (#110).
+        if ($member->isHidden()) {
             return null;
         }
 

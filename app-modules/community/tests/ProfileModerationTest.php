@@ -1,0 +1,251 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+use Konventix\Community\Actions\HideProfile;
+use Konventix\Community\Actions\UnhideProfile;
+use Konventix\Community\Gdpr\CommunityGdprHandler;
+use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Profiles\ProfileAccess;
+use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Identity\Models\User;
+use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Enums\ReportReason;
+use Konventix\Platform\Interactions\Subjects;
+use Konventix\Platform\Models\Brand;
+
+/**
+ * #110 block: a moderator hides a reported profile through the console's
+ * moderation queue (`subject_removed` on a profile). Everyone gets a 404 for
+ * the page — the owner included — and the wall goes with it; the owner is
+ * told in-app, the audit trail records who and when, a projection replay
+ * never unhides, and the console can unblock.
+ */
+function profileModerationMember(User $owner, string $brandId): CommunityMember
+{
+    return CommunityMember::withoutBrandScope()
+        ->where('user_id', (string) $owner->getKey())
+        ->where('brand_id', $brandId)
+        ->sole();
+}
+
+function profileModerationReported(object $test, string $brandId, string $username = 'wallowner'): array
+{
+    $owner = communityModeratedAccount($brandId, $username);
+    $reporter = communityWallMakeAccount($brandId, 'wallreporter');
+
+    app(Report::class)->onSubject(
+        app(Subjects::class)->resolve('community', 'profile', (string) $owner->getKey(), $reporter),
+        $reporter,
+        ReportReason::Abuse,
+        null,
+    );
+
+    return [$owner, $reporter];
+}
+
+it('blocks a reported profile for everyone including the owner, and tells the owner why', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    [$owner] = profileModerationReported($this, $brandId);
+    $viewer = communityWallMakeAccount($brandId, 'wallviewer');
+    [$operator, $admin] = interactionsConsole($brand);
+
+    $this->actingAs($admin)
+        ->post("http://{$operator->admin_host}/admin/moderation/targets/community/profile/{$owner->getKey()}", [
+            'brand_id' => $brandId,
+            'decision' => 'upheld',
+            'resolution' => 'subject_removed',
+            'reason' => 'Insulting tagline',
+        ])
+        ->assertRedirect();
+
+    $member = profileModerationMember($owner, $brandId);
+    expect($member->hidden_at)->not->toBeNull()
+        ->and($member->hidden_by_user_id)->toBe((string) $admin->getKey())
+        ->and($member->hidden_reason)->toBe('Insulting tagline');
+
+    // Public, member and owner views are all a 404 — and so is the wall.
+    auth()->logout();
+    $this->get('/u/wallowner')->assertNotFound();
+    $this->actingAs($viewer)->get('/u/wallowner')->assertNotFound();
+    $this->actingAs($owner)->get('/u/wallowner')->assertNotFound();
+    $this->actingAs($viewer)->getJson("/interactions/community/profile/{$owner->getKey()}/comments")->assertNotFound();
+
+    $notice = InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->sole();
+    expect($notice->topic_key)->toBe('community.profile-moderated')
+        ->and($notice->title)->toBeIn(['Your profile has been hidden', 'Dein Profil wurde ausgeblendet'])
+        ->and($notice->body)->toContain('Insulting tagline');
+
+    $audit = DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->sole();
+    expect($audit->actor_user_id)->toBe((string) $admin->getKey())
+        ->and($audit->subject_id)->toBe((string) $owner->getKey())
+        ->and($audit->brand_id)->toBe($brandId);
+});
+
+it('keeps a blocked profile blocked when Identity replays the projections', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'Reason', (string) User::factory()->create()->getKey());
+
+    // The events the projections normally handle, replayed: the profile and
+    // the brand membership (whose projection owns the member row).
+    event(communityWallProfileUpdatedFor((string) $owner->getKey(), 'wallowner', 'public'));
+    event(communityWallMembershipFor((string) $owner->getKey(), $brandId));
+
+    expect(CommunityMember::withoutBrandScope()->where('user_id', (string) $owner->getKey())->where('brand_id', $brandId)->sole()->hidden_at)->not->toBeNull();
+    $this->get('/u/wallowner')->assertNotFound();
+});
+
+it('blocks once: a second block neither rewrites who did it nor notifies again', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $first = (string) User::factory()->create()->getKey();
+    $dispatcher = app(ActionDispatcher::class)->as(Actor::system('test'));
+
+    $dispatcher->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'First reason', $first);
+    $dispatcher->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'Second reason', (string) User::factory()->create()->getKey());
+
+    $member = profileModerationMember($owner, $brandId);
+    expect($member->hidden_by_user_id)->toBe($first)
+        ->and($member->hidden_reason)->toBe('First reason')
+        ->and(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(1)
+        ->and(DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->count())->toBe(1);
+});
+
+it('offers "Block profile" on the queue row of a reported profile', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    profileModerationReported($this, $brandId);
+    [$operator, $admin] = interactionsConsole($brand);
+
+    $this->actingAs($admin)
+        ->get("http://{$operator->admin_host}/admin/moderation?brand={$brandId}")
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('rows.data.0.removable', true)
+            ->where('rows.data.0.removeLabel', 'Block profile'));
+});
+
+it('refuses moderation to an actor without the capability and audits the denial', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $plain = User::factory()->create();
+    $dispatcher = app(ActionDispatcher::class)->as(Actor::fromPrincipal($plain));
+
+    expect(fn () => $dispatcher->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'x', (string) $plain->getKey()))
+        ->toThrow(AuthorizationDenied::class)
+        ->and(fn () => $dispatcher->dispatch(UnhideProfile::class, (string) $owner->getKey(), $brandId, (string) $plain->getKey()))
+        ->toThrow(AuthorizationDenied::class);
+
+    expect(profileModerationMember($owner, $brandId)->hidden_at)->toBeNull()
+        ->and(DB::table('audit_log_entries')->where('action', 'authorization.denied')->exists())->toBeTrue();
+});
+
+it('lets the console list blocked profiles and unblock one', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'Reason', (string) User::factory()->create()->getKey());
+    [$operator, $admin] = interactionsConsole($brand);
+    [, $editor] = interactionsConsole($brand, ['platform.access-admin'], 'admin.interactions.test');
+
+    $this->actingAs($admin)
+        ->get("http://{$operator->admin_host}/admin/community/profiles")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/community/Profiles')
+            ->has('profiles.data', 1)
+            ->where('profiles.data.0.username', 'wallowner')
+            ->where('profiles.data.0.brandId', $brandId)
+            ->where('profiles.data.0.hiddenReason', 'Reason'));
+
+    $unhide = "http://{$operator->admin_host}/admin/community/profiles/{$brandId}/{$owner->getKey()}/hidden";
+
+    // Without the moderation capability: 403 for both the list and the write.
+    $this->actingAs($editor)->get("http://{$operator->admin_host}/admin/community/profiles")->assertForbidden();
+    $this->actingAs($editor)->delete($unhide)->assertForbidden();
+    expect(profileModerationMember($owner, $brandId)->hidden_at)->not->toBeNull();
+
+    // A brand outside the console scope is refused too (the row check).
+    $this->actingAs($admin)->delete("http://{$operator->admin_host}/admin/community/profiles/".(string) Str::ulid()."/{$owner->getKey()}/hidden")->assertForbidden();
+    expect(profileModerationMember($owner, $brandId)->hidden_at)->not->toBeNull();
+
+    $this->actingAs($admin)->delete($unhide)->assertRedirect();
+
+    $member = profileModerationMember($owner, $brandId);
+    expect($member->hidden_at)->toBeNull()
+        ->and($member->hidden_by_user_id)->toBeNull()
+        ->and($member->hidden_reason)->toBeNull()
+        ->and(DB::table('audit_log_entries')->where('action', 'community.profile.unhidden')->sole()->actor_user_id)->toBe((string) $admin->getKey());
+});
+
+it('exports the block and forgets the moderator when the moderator is erased', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $moderator = User::factory()->create();
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(HideProfile::class, (string) $owner->getKey(), $brandId, 'Reason', (string) $moderator->getKey());
+
+    $handler = app(CommunityGdprHandler::class);
+    $export = $handler->exportFor(SubjectRef::forUser((string) $owner->getKey()));
+    expect($export['memberships'][0]['hidden_reason'])->toBe('Reason')
+        ->and($export['memberships'][0]['hidden_at'])->not->toBeNull();
+
+    $handler->delete(SubjectRef::forUser((string) $moderator->getKey()), DeletionMode::Erase);
+
+    $member = profileModerationMember($owner, $brandId);
+    expect($member->hidden_by_user_id)->toBeNull()
+        ->and($member->hidden_at)->not->toBeNull();
+});
+
+it('blocks on one brand only: hidden on brand A, still visible on brand B', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->create();
+    $this->activateModule('community', $brandB);
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    $owner = communityModeratedAccount($idA, 'wallowner');
+    // The same person is a member of brand B too.
+    event(communityWallMembershipFor((string) $owner->getKey(), $idB));
+    $moderator = (string) User::factory()->create()->getKey();
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(HideProfile::class, (string) $owner->getKey(), $idA, 'Insulting tagline', $moderator);
+
+    expect(profileModerationMember($owner, $idA)->hidden_at)->not->toBeNull()
+        ->and(profileModerationMember($owner, $idB)->hidden_at)->toBeNull();
+
+    $access = fn (Brand $brand) => app(BrandContext::class)->withBrand($brand, fn () => app(ProfileAccess::class)->resolve('wallowner', null));
+    expect($access($brandA))->toBeNull()
+        ->and($access($brandB))->not->toBeNull();
+
+    // The notice and the audit entry name the brand the block was made on, and
+    // an unblock on brand B changes nothing on brand A.
+    expect(DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->sole()->brand_id)->toBe($idA);
+    app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(UnhideProfile::class, (string) $owner->getKey(), $idB, $moderator);
+    expect(profileModerationMember($owner, $idA)->hidden_at)->not->toBeNull();
+});

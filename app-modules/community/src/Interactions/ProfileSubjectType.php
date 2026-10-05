@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Konventix\Community\Interactions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Konventix\Community\Actions\HideProfile;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Community\Profiles\ProfileFields;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Interactions\HasSubjectOwner;
 use Konventix\Platform\Interactions\LimitsInteractions;
+use Konventix\Platform\Interactions\ModeratesSubjectInBrand;
 use Konventix\Platform\Interactions\SubjectDescription;
 use Konventix\Platform\Interactions\SubjectType;
 use LogicException;
@@ -21,9 +25,10 @@ use LogicException;
  * comments are internal-scope under every profile visibility, so reading
  * them already needs membership). Comments and reports; the wall's owner may
  * delete any comment on it, the rule the wall always had, and never reports
- * their own page (`Report::onSubject()`, via `ownerId()`).
+ * their own page (`Report::onSubject()`, via `ownerId()`). A moderator blocks
+ * a reported profile per brand (#110, `HideProfile`).
  */
-final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, SubjectType
+final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, ModeratesSubjectInBrand, SubjectType
 {
     public function module(): string
     {
@@ -73,11 +78,26 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, S
             label: $profile === null ? __('Profile') : '@'.$profile->username,
             url: $profile === null ? null : '/u/'.$profile->username,
             excerpt: $profile === null ? null : ProfileFields::excerpt($profile),
+            // Offered for any profile: whether it is blocked is per brand and
+            // `describe()` runs with no brand; `HideProfile` is idempotent.
+            removable: $profile !== null,
+            removeLabel: __('Block profile'),
         );
     }
 
     public function removeSubject(string $id, string $reason, string $moderatorUserId): void
     {
-        throw new LogicException('A profile is not removed through moderation.');
+        throw new LogicException('A profile is blocked through removeSubjectInBrand(), which names the brand.');
+    }
+
+    public function removeSubjectInBrand(string $id, string $reason, string $moderatorUserId, string $brandId): void
+    {
+        // ResolveReport runs behind the console's `moderate-interactions` gate and
+        // names the moderator; a subject type reaches Community's Actions only as a
+        // named system actor (ADR-0015), so the audit entry carries the moderator
+        // as the event's actor and the block as a system act.
+        app(ActionDispatcher::class)
+            ->as(Actor::system('community:profile-moderation'))
+            ->dispatch(HideProfile::class, $id, $brandId, $reason, $moderatorUserId);
     }
 }

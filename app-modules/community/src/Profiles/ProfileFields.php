@@ -29,4 +29,24 @@ final class ProfileFields
 
         return $parts === [] ? null : implode(' · ', $parts);
     }
+
+    /**
+     * @param  list<string>  $keys
+     */
+    public static function joined(array $keys, string $locale): string
+    {
+        return implode(', ', array_map(static fn (string $key): string => self::label($key, $locale), $keys));
+    }
+
+    public static function label(string $key, ?string $locale = null): string
+    {
+        return match ($key) {
+            'tagline' => __('Tagline', [], $locale),
+            'status_emoji' => __('Status emoji', [], $locale),
+            'social_links' => __('Social links', [], $locale),
+            'avatar' => __('Avatar', [], $locale),
+            'banner' => __('Banner', [], $locale),
+            default => $key,
+        };
+    }
 }
