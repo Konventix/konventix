@@ -39,6 +39,12 @@ class NotificationPreferencesController
             ->get()
             ->groupBy('topic_key');
 
+        $enabled = NotificationPreference::query()
+            ->where('recipient_id', $recipientId)
+            ->where('enabled', true)
+            ->get()
+            ->groupBy('topic_key');
+
         return Inertia::render('settings/Notifications', [
             // The deployment's VAPID public key (ADR-0041 point 7): the
             // browser needs it to subscribe this device; null hides the
@@ -49,14 +55,25 @@ class NotificationPreferencesController
                     'key' => $topic->key,
                     'label' => __($topic->label),
                     'suppressible' => $topic->suppressible,
-                    'channels' => array_map(
-                        fn (Channel $channel): array => [
-                            'channel' => $channel->value,
-                            'enabled' => ! $disabled->get($topic->key)
-                                ?->contains(fn (NotificationPreference $p): bool => $p->channel === $channel),
-                        ],
-                        $topic->defaultChannels,
-                    ),
+                    'channels' => [
+                        ...array_map(
+                            fn (Channel $channel): array => [
+                                'channel' => $channel->value,
+                                'enabled' => ! $disabled->get($topic->key)
+                                    ?->contains(fn (NotificationPreference $p): bool => $p->channel === $channel),
+                            ],
+                            $topic->defaultChannels,
+                        ),
+                        // An opt-in channel is on only where the person said so.
+                        ...array_map(
+                            fn (Channel $channel): array => [
+                                'channel' => $channel->value,
+                                'enabled' => (bool) $enabled->get($topic->key)
+                                    ?->contains(fn (NotificationPreference $p): bool => $p->channel === $channel),
+                            ],
+                            $topic->optInChannels,
+                        ),
+                    ],
                 ])
                 ->values()
                 ->all(),

@@ -134,6 +134,12 @@
 
 ## Done
 
+- [x] Reply notifications (#413): topic `interactions.replies` (in-app default,
+      mail opt-in via `Topic::$optInChannels`, mail digestable, in-app
+      immediate via `Topic::$immediateChannels`), template
+      `messaging.comment-reply`, `Listeners\NotifyAuthorOfReply` on
+      Platform's `CommentPosted` / `CommentModerated`, once per reply;
+      Platform's `ReplyNotices` decides who is told.
 - [x] The shared mail budget's day rolls over at UTC midnight (Round 4,
       Task 24, D-MSG-10): `MailQuota::scopeFor()` gives the shared
       `default` scope the timezone `UTC`, so its `d:<Ymd>` counter and the

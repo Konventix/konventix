@@ -47,6 +47,12 @@ scalars and ULIDs, which is exactly what the rule asks for.
   host (`Inbox\InboxScope`) — and the preference page offers an operator topic
   only to an account holding `platform.access-admin` on the operator's team
   (`Topics\VisibleTopics`). `commerce.operations` is the first operator topic.
+  `Topic::$optInChannels` (#413) are channels the topic offers but delivers on
+  only for a recipient whose preference row says `enabled = true` (the page
+  shows them off until then; no row, no log row); `Topic::$immediateChannels`
+  exempt a channel from a digestable topic's digest window.
+  `interactions.replies` (in-app default, mail opt-in, digestable mail) is the
+  first topic using both.
 - **Digest windows and quiet hours** (ADR-0041 point 5): a digestable topic's
   send is written `held` — visible in the log, never dropped — with a
   `hold_until` at the end of its 30-minute window per (recipient, channel);
@@ -322,6 +328,7 @@ maintains from them.
 | `UserProfileUpdated` | Identity | Keep display name, locale and timezone current for rendering |
 | `UserAnonymized` | Identity | Drop the recipient read model entry |
 | `AnnouncementPublished` | Content | Intent event (ADR-0041 point 8, D-CNT-08): fan out to the announcement's notification audience — the brand's members (Identity's `Contracts\BrandAudience`), the event's confirmed registrants (Registration's `Contracts\RegisteredAudience`) or its assigned ticket holders (Admission's `Contracts\AdmittedAudience`), the last two narrowed to the brand's active members (`BrandAudience::activeMembersAmong()`); an empty event-based set logs a warning; no event (refused by the editor) → all members and a warning as a defensive net (#102) — once per entry, on the `content.announcements` topic; urgent bypasses digests and quiet hours, never the mail quota (`bulk`, #354) |
+| `CommentPosted` / `CommentModerated` | Platform | Intent: tell the root comment's author about a visible reply on the `interactions.replies` topic (in-app default, mail opt-in), once per reply (`correlation_key = reply:<id>`); Platform's `ReplyNotices` decides who, Messaging only sends (#413) |
 | `DunningLevelRaised` | Commerce | Intent event (ADR-0041 point 8): mail the billing contact a payment reminder on the non-suppressible `commerce.dunning` topic |
 | `BrandCreated` | Platform | Seed the brand read model — name, canonical domain, sender identity |
 | `BrandThemeUpdated` | Platform | Refresh the tokens used to render branded mail |
@@ -364,6 +371,7 @@ existed re-renders from its stored payload.
 |---|---|---|---|
 | `messaging.announcement` | `Listeners\SendAnnouncementNotifications` on `AnnouncementPublished` (Content) | The announcement's notification audience (#102): every active member of the announcing brand (Identity's `BrandAudience`), the confirmed registrants of its event (`RegisteredAudience`) or the event's assigned ticket holders (`AdmittedAudience`), the last two narrowed to the brand's active members, an empty result logged; no event (refused by the editor) → all members and a warning as a defensive net. Once per entry (`correlation_key = entry:<id>`; a replayed event or unpublish → publish re-notifies nobody); a member missing from the recipient read model is skipped with a warning | `content.announcements` |
 | `messaging.dunning-notice` | `Listeners\SendDunningNotice` on `DunningLevelRaised` (Commerce) | The invoice's billing contact, by address (no account required) | `commerce.dunning` |
+| `messaging.comment-reply` | `Listeners\NotifyAuthorOfReply` on `CommentPosted` / `CommentModerated` (Platform) | The root comment's author (#413) | `interactions.replies` |
 | `messaging.digest` | `Actions\FlushHeldMessages`, run by the `messaging:flush-held` sweep, coalescing a recipient/channel's due holds into one send | The recipient whose held sends coalesced | — (meta; carries the coalesced topics' own subjects and links, not one of its own) |
 | `messaging.test-mail` | `Actions\SendTestMail`, the "Send test mail to me" button on the mail-settings edit page | The signed-in operator's own account email | — (never a domain event, gated `ManageSenderIdentity`) |
 

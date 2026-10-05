@@ -30,6 +30,7 @@ use Konventix\Messaging\Events\MessageSuppressed;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Imports\MessagingImportSummary;
 use Konventix\Messaging\Listeners\Metrics\RecordMessageMetrics;
+use Konventix\Messaging\Listeners\NotifyAuthorOfReply;
 use Konventix\Messaging\Listeners\ProjectRecipient;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
 use Konventix\Messaging\Listeners\SendAnnouncementNotifications;
@@ -40,6 +41,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Events\CommentModerated;
+use Konventix\Platform\Events\CommentPosted;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -194,6 +197,11 @@ class MessagingServiceProvider extends ModuleServiceProvider
         Event::listen(AnnouncementPublished::class, SendAnnouncementNotifications::class);
         Event::listen(DunningLevelRaised::class, SendDunningNotice::class);
 
+        // #413: a reply to my comment. Platform's ReplyNotices decides who is
+        // told; the listener only sends, once per reply.
+        Event::listen(CommentPosted::class, [NotifyAuthorOfReply::class, 'handlePosted']);
+        Event::listen(CommentModerated::class, [NotifyAuthorOfReply::class, 'handleModerated']);
+
         // Compliance publishes the delivery log's retention period
         // (D-CPL-01); Messaging is the module that deletes its own rows.
         Event::listen(RetentionPeriodElapsed::class, PruneDeliveryLog::class);
@@ -225,6 +233,18 @@ class MessagingServiceProvider extends ModuleServiceProvider
             label: 'Payment reminders',
             defaultChannels: [Channel::Mail],
             suppressible: false,
+        ));
+
+        // #413: a reply to my comment. In-app by default; mail is offered and off
+        // until the person turns it on; mail replies are digestable, the in-app row is not.
+        $topics->register(new Topic(
+            key: 'interactions.replies',
+            label: 'Replies to my comments',
+            defaultChannels: [Channel::InApp],
+            suppressible: true,
+            digestable: true,
+            optInChannels: [Channel::Mail],
+            immediateChannels: [Channel::InApp],
         ));
     }
 
@@ -383,6 +403,38 @@ class MessagingServiceProvider extends ModuleServiceProvider
                     ['subject' => 'Zahlungserinnerung RE-2026-0142', 'url' => null],
                     ['subject' => 'Deine Anmeldung ist bestätigt', 'url' => null],
                 ],
+            ],
+        ));
+
+        // #413: the reply notice; its listener is Listeners\NotifyAuthorOfReply.
+        $registry->register(new MessageTemplate(
+            key: 'messaging.comment-reply',
+            subjects: [
+                'de' => 'Antwort von {{ $replierHandle }} auf deinen Kommentar',
+                'en' => 'Reply from {{ $replierHandle }} to your comment',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>{{ $replierHandle }} hat auf deinen Kommentar bei „{{ $subjectLabel }}“ geantwortet:</p>
+                    <blockquote>{{ $excerpt }}</blockquote>
+                    @if ($url)
+                    <p><a href="{{ $url }}">Zur Unterhaltung</a></p>
+                    @endif
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>{{ $replierHandle }} replied to your comment on “{{ $subjectLabel }}”:</p>
+                    <blockquote>{{ $excerpt }}</blockquote>
+                    @if ($url)
+                    <p><a href="{{ $url }}">Open the conversation</a></p>
+                    @endif
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'replierHandle' => 'erika',
+                'subjectLabel' => 'Summer LAN 2026',
+                'excerpt' => 'Das Foto vom Aufbau ist klasse.',
+                'url' => 'https://sxlan.example/galleries/summer-lan#comment-01K5MZ6V4N8YQ2W3J7R9T1X0AB',
             ],
         ));
 

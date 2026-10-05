@@ -68,7 +68,7 @@ depends on brand resolution and gating working.
       subject registry, comment/react/report/moderation actions, endpoints,
       GDPR part, Vue components, `EventAudience`.
 - [x] Galleries as the first interactions subject, slice #412 (ADR-0077): gallery image subject type, `EventAudience` consumers, visibility matrix test.
-- [ ] Reply notifications for interaction comments (#413).
+- [x] Reply notifications for interaction comments (#413) — Messaging's `NotifyAuthorOfReply` on `ReplyNotices`.
 
 ## Backlog
 

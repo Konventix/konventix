@@ -45,7 +45,7 @@ final class HoldPolicy
         string $email,
         ?Recipient $recipient,
     ): ?CarbonImmutable {
-        if ($topic === null || ! $topic->digestable || $request->urgent) {
+        if ($topic === null || ! $topic->holdsInDigestWindow($channel) || $request->urgent) {
             return null;
         }
 
