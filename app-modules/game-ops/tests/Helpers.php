@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
@@ -60,4 +61,27 @@ function gameOpsConsoleOperator(Brand $brand, ?array $permissions = null, string
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * A valid game form — Counter-Strike 2 with a competitive and a wingman
+ * mode — with any field overridden, or with `$modes` instead of the two.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @param  list<array<string, mixed>>|null  $modes
+ */
+function gameOpsGameInput(array $overrides = [], ?array $modes = null): GameInput
+{
+    return GameInput::from([
+        'name' => 'Counter-Strike 2',
+        'slug' => 'cs2',
+        'engine' => 'cs2',
+        'iconMediaId' => null,
+        'isActive' => true,
+        'modes' => $modes ?? [
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'spawnpointTemplate' => 'cs2-competitive', 'ttlSeconds' => 7200, 'leadMinutes' => 10],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10],
+        ],
+        ...$overrides,
+    ]);
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Permissions\DefaultRole;
@@ -23,6 +24,19 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'game-ops';
+    }
+
+    /**
+     * The base provider's wiring, then the module's own commands: the
+     * catalogue backfill (design §9.1).
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->commands([
+            AnnounceCatalogueCommand::class,
+        ]);
     }
 
     /**
