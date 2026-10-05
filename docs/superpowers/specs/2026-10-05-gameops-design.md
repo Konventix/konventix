@@ -32,7 +32,7 @@ Verified 2026-10-05 on `develop` (f46a9286).
 - **Encrypted per-brand rows** (ADR-0028): `BrandMailSettings` (`encrypted:array`), `SettlementAccount` (provider discriminator + `encrypted:array credentials`); write-only secret forms (`MailSettingsAdminController`, "whether, never what").
 - **Webhooks.** Only Commerce's PSP webhooks exist (`routes/api/commerce.php`, throttle + `RecordWebhookMetrics`). `api` routes resolve no brand from the host (`ResolveBrand` fronts only `web`), so in-cluster Service hostnames work. No dedupe table exists anywhere.
 - **Queues.** `default`, `waiting-room`, `messaging`; adding one touches `config/horizon.php` (every environment arm), `ObservabilityServiceProvider::QUEUES`, `HorizonQueueCoverageTest` (supervisor timeout < `retry_after` 90) and `docs/helm-chart-requirements.md`.
-- **Spawnpoint** (contract 0.2.1): leases `Pending → Allocating → Ready → Released | Expired`, `Allocating → Failed`; `POST /v1/leases` with required `Idempotency-Key` (lease id = `lease-` + 16 hex of SHA-256 of the key; same key + same body = 200 replay, different body = 422, while releasing = 409); `GET/DELETE /v1/leases/{id}`; `GET …/credentials` (only `Ready`, audited, `rconPassword` + `serverPassword`); `POST …/renew` (new total TTL, grow-only, capped by the template's `maxTTLSeconds`); `GET /v1/leases?label=k=v&phase=…`; `GET /v1/templates[/{name}]` (`defaultTTLSeconds`, `maxTTLSeconds`, `readyServers`, `activeBuild`). Auth: Authentik client credentials (`client_id` + service account `username` + app-password `password`, scopes `spawnpoint:leases spawnpoint:credentials`), token cached until shortly before expiry, one refresh on 401. Webhooks: one URL per Spawnpoint install, `X-Spawnpoint-Signature: sha256=<hex HMAC of raw body>`, `X-Spawnpoint-Event-Id`, at least once, only the current phase, no ordering. Base URLs in-cluster only (`spawnpoint-api.cs2.svc…`, `…cs2-dev…`); its NetworkPolicy admits only namespace `konventix` (not staging).
+- **Spawnpoint** (contract 0.2.1): leases `Pending → Allocating → Ready → Released | Expired`, `Allocating → Failed`; `POST /v1/leases` with required `Idempotency-Key` (lease id = `lease-` + 16 hex of SHA-256 of the key; same key + same body = 200 replay, different body = 422, while releasing = 409); `GET/DELETE /v1/leases/{id}`; `GET …/credentials` (only `Ready`, audited, `rconPassword` + `serverPassword`); `POST …/renew` (new total TTL, grow-only, capped by the template's `maxTTLSeconds`); `GET /v1/leases?label=k=v&phase=…`; `GET /v1/templates[/{name}]` (`defaultTTLSeconds`, `maxTTLSeconds`, `readyServers`, `activeBuild`). Auth: Authentik client credentials (`client_id` + service account `username` + app-password `password`, scopes `spawnpoint:leases spawnpoint:credentials`), token cached until shortly before expiry, one refresh on 401. Webhooks: one URL per Spawnpoint install, `X-Spawnpoint-Signature: sha256=<hex HMAC of raw body>`, `X-Spawnpoint-Event-Id`, at least once, only the current phase, no ordering. Base URLs today are in-cluster only (`spawnpoint-api.cs2.svc…`, `…cs2-dev…`), and its NetworkPolicy admits only namespace `konventix` (not staging). **The operator is proposing a public, authenticated endpoint on the Spawnpoint side (2026-10-05)**; this design works with either (§8.4).
 - **TMT2** (API 2.0.0): `POST /api/matches` with `passthrough`, `mapPool`, `teamA/teamB {name, passthrough, playerSteamIds64}`, `electionSteps`, `gameServer {ip, port, rconPassword}`, `webhookUrl`, `webhookHeaders`, `matchEndAction`, `mode`; `GET/DELETE /api/matches/{id}`; webhooks carry `type` (`MATCH_END` with `wonMapsTeamA/B`, `winnerTeam`, `mapResults`; `MAP_END`, `ROUND_END`, …) and `matchPassthrough`. Bearer token auth. TMT2 cannot sign webhooks; it can send headers we choose. Its log address is configured cluster-wide (`http://tmt2.cs2.svc.cluster.local:8080`).
 - **LanCore's TMT2 integration** (`app/Domain/Orchestration`) is the reference and the warning: its webhook route authenticated nothing (the job ULID was the "secret"), its handler matched on a `metadata['engine']` column that did not exist, and its state machine was never enforced.
 
@@ -74,7 +74,7 @@ All tables ULID-keyed (ADR-0014). Brand-owned models use `BelongsToBrand`. Cross
 
 | Kind | `secrets` keys |
 |---|---|
-| `spawnpoint` | `token_url`, `client_id`, `username`, `password` (app password), `webhook_hmac` |
+| `spawnpoint` | `token_url`, `client_id`, `username`, `password` (app password), `webhook_hmac` (optional: an instance that is not Spawnpoint's webhook target runs on reconcile alone, §8.4) |
 | `tmt2` | `token`, `webhook_base_url` (the in-cluster Konventix URL TMT2 posts to) |
 
 The console never returns a secret; it returns whether each one is set. A blank field on save keeps the stored value (the `UpdateBrandMailSettings` rule).
@@ -326,7 +326,7 @@ Both receivers live in `game-ops/routes/api/game-ops.php` (the `api` group: no s
 3. Insert into `game_ops_webhook_receipts`; a duplicate → `200`, nothing else.
 4. Queue `HandleLeaseChanged(deploymentId)` and answer `200`. The job `GET`s the lease and acts on the phase it finds (events are "this lease changed", guide §6). `build.*` events → `200`, ignored.
 
-The URL to give the Spawnpoint side: `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint` (dev: namespace `konventix`).
+The URL to give the Spawnpoint side is either the public brand host (`https://<brand host>/api/game-ops/webhooks/spawnpoint`) or the in-cluster Service (`http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint`); the route answers on any host.
 
 ### 8.2 TMT2: `POST /api/game-ops/webhooks/tmt2/{session}`
 
@@ -341,6 +341,12 @@ The URL to give the Spawnpoint side: `http://<release>-web.<namespace>.svc.clust
 - RCON and server passwords: never logged, never in exceptions, never in job payloads, never in the session's JSON columns. The server password reaches players only through `MatchSessionLive` (operator ruling 2026-09-22) and Competition's projection.
 - Connection secrets: `encrypted:array`, write-only in the console, field names (`password`, `webhookHmac`, `token`, `rconPassword`, `serverPassword`) added to `dontFlash` in `bootstrap/app.php`.
 - The webhook token is stored as a hash only and dies with the session.
+
+### 8.4 Reachability
+
+- **Konventix → Spawnpoint**: the connection's `base_url` is whatever the Spawnpoint side exposes: the in-cluster Service or the proposed public, Authentik-protected endpoint. Plain `http` is accepted only for `*.svc.cluster.local` hosts and `localhost` (the Prism mock); anything else must be `https`.
+- **Spawnpoint → Konventix**: Spawnpoint posts every event to one URL. Exactly one Konventix instance (production, or dev while it is the target) receives webhooks; every other instance (staging, a second dev) leaves `webhook_hmac` empty and learns lease phases from the one-minute reconcile (§6.6). The cost is up to a minute of extra latency per phase change, nothing else.
+- **TMT2 → Konventix**: `webhook_base_url` on the TMT2 connection is the URL TMT2 can reach: the public brand host or the in-cluster Service.
 
 ## 9. Competition changes
 
@@ -435,7 +441,7 @@ German strings go in `game-ops/lang/de.json` (du-form, glossary terms).
 - **Metrics** (`GameOpsMetrics`, labels bounded: brand slug, provider, source, outcome, reason, state): `game_ops_leases_total{brand,outcome}`, `game_ops_provider_calls_total{provider,outcome}`, `game_ops_webhooks_total{source,outcome}`, `game_ops_sessions_failed_total{brand,reason}`, `game_ops_results_reported_total{brand}`; gauges `game_ops_sessions{brand,state}`, `game_ops_sessions_unhealthy{brand}`, `game_ops_spawnpoint_webhook_last_received_timestamp`.
 - **Dashboard**: a GameOps row in `contrib/observability/src/platform.mjs`.
 - **Alerts** (`konventix.rules.yaml` + tests, runbook anchors in `docs/operations.md`): `KonventixGameOpsProvisioningFailing` (failed sessions with reason `provisioning_failed` in 15 min > 0, warning), `KonventixGameOpsWebhookRejected` (rejects > 0 in 10 min, warning), `KonventixGameOpsSpawnpointSilent` (live sessions > 0 and no Spawnpoint webhook for 30 min, warning), `KonventixGameOpsSessionsUnhealthy` (> 0 for 10 min, warning).
-- **Helm** (konventix-helm): `networkPolicy.extraIngress` (list of `from` selectors, port 8000) so namespaces `cs2`/`cs2-dev` reach the two webhooks when the policy is on. No new secrets: connections are database rows.
+- **Helm** (konventix-helm): `networkPolicy.extraIngress` (list of `from` selectors, port 8000) so namespaces `cs2`/`cs2-dev` can reach the two webhooks in-cluster when the policy is on (not needed when they post to the public host). No new secrets: connections are database rows.
 - **Runbook** (`docs/operations.md`): set up a brand (enable module, role, connections, test, game + mode with template), the webhook URL to give Spawnpoint, what each alert means, the manual-server fallback.
 
 ## 13. Slices
@@ -467,13 +473,13 @@ One release (0.20.0). Each slice ends with a commit pushed to `develop` and a gr
 - More engines/handlers; Pelican; reservations (`placement`, Spawnpoint §11 "second capability").
 - Per-stage map pools or veto schemes (a stage `settings` override), per-competition match settings.
 - Competition `MatchRescheduled` as a distinct event.
-- Staging access to Spawnpoint (its NetworkPolicy admits only namespace `konventix`); staging uses manual servers until the Spawnpoint side opens it.
+- The public Spawnpoint endpoint itself is the Spawnpoint side's change; until it exists, staging uses manual servers.
 
 ## 16. To agree with the Spawnpoint side
 
-Answers to its guide §11, to post on the integration thread once slice 3 lands:
+Answers to its guide §11, to post on the integration thread once slice 3 lands, together with the operator's proposal of a public, authenticated API endpoint (§8.4):
 
-- Webhook URL: `http://<release>-web.konventix.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint` (exact Service name from the dev release).
+- Webhook URL: the production (or, for `cs2-dev`, the dev) Konventix at `/api/game-ops/webhooks/spawnpoint`, public host or in-cluster Service, whichever the Spawnpoint side prefers.
 - Server password per match: not needed; Konventix reads it from `credentials` and shows it to the roster.
 - Labels: `konventix.match-id`, `konventix.session-id`, `konventix.brand-id`. Idempotency-Key: `konventix-<sessionId>-<attempt>` (not `konventix-match-<id>`, see D-GOP-17).
 - Templates: one `cs2-competitive` with `defaultTTLSeconds` 7200 and `maxTTLSeconds` 21600 is enough; the mode stores the template name, so more can come without code.
