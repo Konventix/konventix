@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,9 @@ const form = useForm<{
 });
 
 useUnsavedChanges(() => form.isDirty);
+
+// A proof still travelling must not be left behind by a Submit pressed meanwhile.
+const proofUploading = ref(false);
 
 function submit(): void {
     form.transform((data) => ({
@@ -117,6 +121,8 @@ function submit(): void {
         <ProofUpload
             v-if="props.competition.proofAccepted && props.entrantId"
             v-model="form.proofMediaId"
+            v-model:uploading="proofUploading"
+            :refused="form.errors.proofMediaId"
             :competition-id="props.competition.id"
             :entrant-id="props.entrantId"
             :required="props.competition.proofRequired"
@@ -134,6 +140,7 @@ function submit(): void {
                 type="submit"
                 :disabled="
                     form.processing ||
+                    proofUploading ||
                     form.value === '' ||
                     (props.competition.proofRequired &&
                         form.proofMediaId === null)

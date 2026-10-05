@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { useHttp } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
-import { ref, useId } from 'vue';
+import { nextTick, ref, useId, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { store } from '@/routes/competition/proofs';
-import { ACCEPT_ATTRIBUTE, refuseProofFile } from './proofFile';
+import { ACCEPT_ATTRIBUTE } from './proofFile';
+import { useProofUpload } from './useProofUpload';
 
 /**
  * The proof image of a result (design §8.7, #322): the file goes to
@@ -22,20 +21,39 @@ const props = defineProps<{
     competitionId: string;
     entrantId: string;
     required: boolean;
+    /** The form's own error for the proof (`errors.proofMediaId`), when the server refused it on submit. */
+    refused?: string;
 }>();
 
 const proofMediaId = defineModel<string | null>({ required: true });
+/** True while a file is on its way: the surrounding form holds its submit button. */
+const uploading = defineModel<boolean>('uploading', { default: false });
 
 const inputId = useId();
-const error = ref<string | null>(null);
-const attachedName = ref<string | null>(null);
+const errorId = `${inputId}-error`;
+const fileInput = ref<HTMLInputElement | null>(null);
+const removeButton = ref<InstanceType<typeof Button> | null>(null);
 
-const upload = useHttp<
-    { entrant_id: string; file: File | null },
-    { proofMediaId: string }
->({ entrant_id: props.entrantId, file: null });
+const proof = useProofUpload({
+    url: () => store(props.competitionId).url,
+    entrantId: () => props.entrantId,
+    proofMediaId,
+});
+const { error, attachedName, processing } = proof;
 
-function pick(event: Event): void {
+watch(processing, (value) => (uploading.value = value), { immediate: true });
+
+// The server refused the attached proof on submit: it is no longer attached.
+watch(
+    () => props.refused,
+    (message) => {
+        if (message && proofMediaId.value !== null) {
+            proof.dropRefused();
+        }
+    },
+);
+
+async function pick(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
 
@@ -43,50 +61,25 @@ function pick(event: Event): void {
         return;
     }
 
-    error.value = refuseProofFile(file);
+    await proof.upload(file);
+    input.value = '';
 
-    if (error.value !== null) {
-        input.value = '';
+    // The control that was focused is gone (attached) or was disabled (still
+    // waiting for a file): put the focus on what the person can use next.
+    await nextTick();
 
-        return;
+    if (proofMediaId.value !== null) {
+        removeButton.value?.$el.focus();
+    } else {
+        fileInput.value?.focus();
     }
-
-    upload.entrant_id = props.entrantId;
-    upload.file = file;
-
-    upload.post(store(props.competitionId).url, {
-        onSuccess: (response) => {
-            proofMediaId.value = response.proofMediaId;
-            attachedName.value = file.name;
-        },
-        onError: (errors) => {
-            const first = Object.values(errors as Record<string, string>)[0];
-
-            error.value = first ?? trans('The upload was refused.');
-        },
-        onNetworkError: () => {
-            error.value = trans(
-                'The upload did not reach the server. Try again.',
-            );
-
-            return false;
-        },
-        onHttpException: () => {
-            error.value = trans('The upload failed on the server. Try again.');
-
-            return false;
-        },
-        onFinish: () => {
-            upload.file = null;
-            input.value = '';
-        },
-    });
 }
 
-function remove(): void {
-    proofMediaId.value = null;
-    attachedName.value = null;
-    error.value = null;
+async function remove(): Promise<void> {
+    proof.remove();
+
+    await nextTick();
+    fileInput.value?.focus();
 }
 </script>
 
@@ -101,12 +94,13 @@ function remove(): void {
         <template v-if="proofMediaId === null">
             <input
                 :id="inputId"
+                ref="fileInput"
                 type="file"
                 :accept="ACCEPT_ATTRIBUTE"
                 class="text-sm"
-                :disabled="upload.processing"
-                :aria-describedby="`${inputId}-hint`"
-                :aria-invalid="error ? 'true' : undefined"
+                :disabled="processing"
+                :aria-describedby="`${inputId}-hint ${errorId}`"
+                :aria-invalid="error || props.refused ? 'true' : undefined"
                 @change="pick"
             />
             <p :id="`${inputId}-hint`" class="text-sm text-text-muted">
@@ -119,21 +113,24 @@ function remove(): void {
         </template>
 
         <div v-else class="flex flex-wrap items-center gap-2 text-sm text-text">
-            <span role="status">{{
-                $t('Attached: :file', { file: attachedName ?? '' })
-            }}</span>
-            <Button type="button" variant="outline" size="sm" @click="remove">
+            <Button
+                ref="removeButton"
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="remove"
+            >
                 {{ $t('Remove proof image') }}
             </Button>
         </div>
 
-        <p
-            v-if="upload.processing"
-            role="status"
-            class="text-sm text-text-muted"
-        >
-            {{ $t('Uploading…') }}
+        <!-- Always rendered, so a screen reader announces the text that changes inside. -->
+        <p role="status" class="text-sm text-text-muted">
+            <template v-if="processing">{{ $t('Uploading…') }}</template>
+            <template v-else-if="proofMediaId !== null">{{
+                $t('Attached: :file', { file: attachedName ?? '' })
+            }}</template>
         </p>
-        <InputError :message="error ?? undefined" role="alert" />
+        <InputError :id="errorId" :message="error ?? undefined" role="alert" />
     </div>
 </template>

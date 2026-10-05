@@ -52,6 +52,9 @@ const reportForm = useForm<{
 
 const disputeForm = useForm({ reason: '' });
 
+// A proof still travelling must not be left behind by a Report pressed meanwhile.
+const proofUploading = ref(false);
+
 useUnsavedChanges(() => reportForm.isDirty || disputeForm.isDirty);
 
 const confirmError = ref<string | undefined>();
@@ -242,6 +245,8 @@ function claim(scores: Record<number, number | null>): string {
             <ProofUpload
                 v-if="props.competition.proofAccepted && props.viewer.entrantId"
                 v-model="reportForm.proofMediaId"
+                v-model:uploading="proofUploading"
+                :refused="reportForm.errors.proofMediaId"
                 :competition-id="props.competition.id"
                 :entrant-id="props.viewer.entrantId"
                 :required="props.competition.proofRequired"
@@ -260,6 +265,7 @@ function claim(scores: Record<number, number | null>): string {
                     type="submit"
                     :disabled="
                         reportForm.processing ||
+                        proofUploading ||
                         (props.competition.proofRequired &&
                             reportForm.proofMediaId === null)
                     "
