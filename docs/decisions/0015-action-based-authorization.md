@@ -174,3 +174,19 @@ data-protection purposes.
   call it (architecture test), so converting an Action converts its callers.
   The token API's Actions are converted first; the console follows module by
   module.
+
+## Amendment (2026-10-05, participant operations — spec 0.21.0 D2, D-CHT-14)
+
+- Participant writes and reads (post a chat line, mark a room read, the
+  presence heartbeat, the room history) have no permission a participant
+  holds. They declare `Konventix\Platform\Authorization\Capability::Authenticated`
+  (`platform.authenticated`), which `Actor::can()` grants to every `user`
+  actor; `system` actors pass as before and `api_token` actors do not until a
+  later ADR says so. The real rule lives in `authorize()` (Actions) or
+  `for()` (Queries) — for rooms, the room-subject registry's
+  `canRead`/`canWrite`/`canModerate` (ADR-0078).
+- A participant-surface denial answers 404; console denials stay 403.
+  Business refusals (muted, locked, rate-limited, too long) are not
+  authorization denials and keep their own exceptions and messages.
+- Community is converted in 0.21.0; Agenda, Sponsoring, Content and Gallery
+  follow in the same release.

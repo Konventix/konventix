@@ -62,6 +62,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerCookies();
         $this->registerBlockTypes();
         $this->registerSubjectTypes();
+        $this->registerRoomSubjects();
         $this->registerSlots();
         $this->registerConsoleEventSources();
         $this->registerTargetProviders();
@@ -296,6 +297,13 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * activation per brand when a subject is resolved.
      */
     protected function registerSubjectTypes(): void {}
+
+    /**
+     * Room subject kinds this module answers for (ADR-0078):
+     * `app(RoomSubjectRegistry::class)->register(new …)`. Unconditional at
+     * boot; the registry gates by module activation per brand.
+     */
+    protected function registerRoomSubjects(): void {}
 
     /**
      * UI slot contributions this module registers with Platform's

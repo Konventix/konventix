@@ -50,6 +50,12 @@ final readonly class Actor
 
         $name = $capability instanceof BackedEnum ? (string) $capability->value : $capability;
 
+        // Spec D2: every signed-in person is a participant. An API token is
+        // not, until an ADR says so.
+        if ($name === Capability::Authenticated->value) {
+            return $this->type === ActorType::User;
+        }
+
         return $this->principal instanceof Authorizable && $this->principal->can($name);
     }
 

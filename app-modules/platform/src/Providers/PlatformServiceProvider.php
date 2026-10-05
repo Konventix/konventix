@@ -83,6 +83,7 @@ use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
@@ -310,6 +311,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
         $this->app->singleton(SubjectTypeRegistry::class);
+        $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
         $this->app->singleton(HubRegistry::class);
 

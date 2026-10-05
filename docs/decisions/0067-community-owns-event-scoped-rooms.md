@@ -1,5 +1,7 @@
 # ADR-0067: Community owns event-scoped rooms, and wears an admission badge it does not enforce
 
+> Amended by ADR-0078 (2026-10-05): access to match and competition rooms is answered by Competition through Platform's room-subject registry.
+
 **Status:** accepted (2026-09-23, design at
 `docs/superpowers/specs/2026-09-23-shoutbox-design.md`, D-COM-01..09; GitLab #108).
 Amends two sentences of `app-modules/community/SPEC.md`.

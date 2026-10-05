@@ -8,6 +8,7 @@ use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Actions\EnsureBrandTheme;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
@@ -25,6 +26,9 @@ use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\UserThemeChoice;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Rooms\RoomSubjectDescription;
+use Konventix\Platform\Rooms\RoomSubjectKind;
+use Konventix\Platform\Rooms\RoomSubjectType;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -421,4 +425,96 @@ function platformJpegWithExif(int $width, int $height, string $capturedAt = '202
     $payload = "Exif\0\0".$tiff;
 
     return "\xFF\xD8\xFF\xE1".pack('n', 2 + strlen($payload)).$payload.substr($jpeg, 2);
+}
+
+/**
+ * A room subject type for tests (ADR-0078): `$subjects` exist; `$rules` maps
+ * `read`, `write`, `moderate` to user ids and `roles` to `user id => role`.
+ * `ArrayObject` so a test can take access away mid-test — the "lost access"
+ * cases — without registering a second type for the same kind. Lives here
+ * because Platform's and Community's tests both call it (.ai/rules/tests.md).
+ *
+ * @param  list<string>  $subjects
+ * @param  ArrayObject<string, mixed>  $rules
+ */
+function roomsFakeSubjectType(
+    RoomSubjectKind $kind,
+    string $module,
+    array $subjects,
+    ArrayObject $rules,
+    ?string $brandId = null,
+    ?string $eventId = null,
+    int $retentionDays = 90,
+): RoomSubjectType {
+    return new class($kind, $module, $subjects, $rules, $brandId, $eventId, $retentionDays) implements RoomSubjectType
+    {
+        /**
+         * @param  list<string>  $subjects
+         * @param  ArrayObject<string, mixed>  $rules
+         */
+        public function __construct(
+            private readonly RoomSubjectKind $kindValue,
+            private readonly string $moduleName,
+            private readonly array $subjects,
+            private readonly ArrayObject $rules,
+            private readonly ?string $brandId,
+            private readonly ?string $eventId,
+            private readonly int $retentionDays,
+        ) {}
+
+        public function module(): string
+        {
+            return $this->moduleName;
+        }
+
+        public function kind(): RoomSubjectKind
+        {
+            return $this->kindValue;
+        }
+
+        public function exists(string $subjectId): bool
+        {
+            return in_array($subjectId, $this->subjects, true);
+        }
+
+        public function describe(string $subjectId): RoomSubjectDescription
+        {
+            return new RoomSubjectDescription(
+                brandId: $this->brandId ?? (string) app(BrandContext::class)->id(),
+                eventId: $this->eventId,
+                title: 'Fixture '.$this->kindValue->value,
+                url: null,
+                retentionDays: $this->retentionDays,
+            );
+        }
+
+        public function canRead(Authenticatable $user, string $subjectId): bool
+        {
+            return $this->listed('read', $user);
+        }
+
+        public function canWrite(Authenticatable $user, string $subjectId): bool
+        {
+            return $this->listed('write', $user);
+        }
+
+        public function canModerate(Authenticatable $user, string $subjectId): bool
+        {
+            return $this->listed('moderate', $user);
+        }
+
+        public function roleOf(Authenticatable $user, string $subjectId): ?string
+        {
+            $roles = $this->rules['roles'] ?? [];
+
+            return is_array($roles) ? ($roles[(string) $user->getAuthIdentifier()] ?? null) : null;
+        }
+
+        private function listed(string $rule, Authenticatable $user): bool
+        {
+            $ids = $this->rules[$rule] ?? [];
+
+            return is_array($ids) && in_array((string) $user->getAuthIdentifier(), $ids, true);
+        }
+    };
 }
