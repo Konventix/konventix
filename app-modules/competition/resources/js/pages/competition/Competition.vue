@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { tournaments } from '@/routes/competition/event';
@@ -48,9 +48,18 @@ usePollWhile(() => props.page.pollSeconds);
 // `#chat` opens it directly; read in onMounted, never during SSR.
 const active = ref<Tab>('overview');
 
+// The panel mounts on the first visit to the tab, so the wall is visible
+// when it opens (it scrolls to the newest line) and a reader who never opens
+// the tab neither fetches nor subscribes. A reader who lost access (the
+// next poll brings an empty `chat`) is shown the overview again.
+const chatOpened = ref(false);
+const shown = computed<Tab>(() =>
+    props.chat.length > 0 ? active.value : 'overview',
+);
+
 onMounted(async () => {
     if (props.chat.length > 0 && window.location.hash === '#chat') {
-        active.value = 'chat';
+        await select('chat');
         await nextTick();
         document.getElementById('chat')?.scrollIntoView?.();
     }
@@ -58,6 +67,10 @@ onMounted(async () => {
 
 async function select(tab: Tab, focus = false): Promise<void> {
     active.value = tab;
+
+    if (tab === 'chat') {
+        chatOpened.value = true;
+    }
 
     if (focus) {
         await nextTick();
@@ -136,12 +149,12 @@ async function select(tab: Tab, focus = false): Promise<void> {
                 :key="tab"
                 type="button"
                 role="tab"
-                :aria-selected="active === tab"
+                :aria-selected="shown === tab"
                 :aria-controls="`competition-panel-${tab}`"
-                :tabindex="active === tab ? 0 : -1"
+                :tabindex="shown === tab ? 0 : -1"
                 class="-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
                 :class="
-                    active === tab
+                    shown === tab
                         ? 'border-accent text-text'
                         : 'border-transparent text-text-muted hover:text-text'
                 "
@@ -159,7 +172,7 @@ async function select(tab: Tab, focus = false): Promise<void> {
 
         <div
             id="competition-panel-overview"
-            v-show="active === 'overview'"
+            v-show="shown === 'overview'"
             :role="props.chat.length > 0 ? 'tabpanel' : undefined"
             :aria-labelledby="
                 props.chat.length > 0 ? 'competition-tab-overview' : undefined
@@ -288,16 +301,19 @@ async function select(tab: Tab, focus = false): Promise<void> {
         <div
             v-if="props.chat.length > 0"
             id="competition-panel-chat"
-            v-show="active === 'chat'"
+            v-show="shown === 'chat'"
             role="tabpanel"
             aria-labelledby="competition-tab-chat"
         >
-            <template v-for="slot in props.chat" :key="slot.component">
-                <component
-                    :is="resolveRegisteredComponent(slot.component)"
-                    v-if="resolveRegisteredComponent(slot.component)"
-                    v-bind="slot.props"
-                />
+            <template v-if="chatOpened">
+                <template v-for="slot in props.chat" :key="slot.component">
+                    <component
+                        :is="resolveRegisteredComponent(slot.component)"
+                        v-if="resolveRegisteredComponent(slot.component)"
+                        v-bind="slot.props"
+                        :show-heading="false"
+                    />
+                </template>
             </template>
         </div>
     </div>

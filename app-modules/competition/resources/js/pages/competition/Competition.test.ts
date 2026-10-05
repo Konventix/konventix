@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import Competition from './Competition.vue';
 
@@ -83,6 +83,10 @@ const slot = {
 };
 
 describe('Competition page Chat tab', () => {
+    afterEach(() => {
+        window.location.hash = '';
+    });
+
     it('has no tab strip and no chat panel without a chat slot', () => {
         const wrapper = render([]);
 
@@ -120,6 +124,38 @@ describe('Competition page Chat tab', () => {
         expect(
             wrapper.find('#competition-tab-chat').attributes('aria-selected'),
         ).toBe('true');
-        window.location.hash = '';
+    });
+    it('mounts the chat panel only when the tab is first selected', async () => {
+        const wrapper = render([slot]);
+
+        expect(wrapper.find('section#chat').exists()).toBe(false);
+
+        await wrapper.find('#competition-tab-chat').trigger('click');
+        expect(wrapper.find('section#chat').exists()).toBe(true);
+
+        await wrapper.find('#competition-tab-overview').trigger('click');
+        expect(wrapper.find('section#chat').exists()).toBe(true);
+    });
+
+    it('mounts the panel for a #chat link', async () => {
+        window.location.hash = '#chat';
+        const wrapper = render([slot]);
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.find('section#chat').exists()).toBe(true);
+    });
+
+    it('shows the overview again when the reader loses access on the chat tab', async () => {
+        const wrapper = render([slot]);
+        await wrapper.find('#competition-tab-chat').trigger('click');
+
+        await wrapper.setProps({ chat: [] });
+
+        expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+        expect(
+            wrapper.find('#competition-panel-overview').attributes('style') ??
+                '',
+        ).not.toContain('display: none');
     });
 });

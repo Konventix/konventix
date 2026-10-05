@@ -21,9 +21,11 @@ type Props = {
     postUrl: string;
     readUrl: string;
     sideNames: Record<string, string>;
+    /** False where the host already names the panel (a tab labelled "Chat"). */
+    showHeading?: boolean;
 };
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { showHeading: true });
 
 const page = usePage();
 const viewerId = computed(() => String(page.props.auth?.user?.id ?? ''));
@@ -54,9 +56,14 @@ onMounted(async () => {
     <section
         id="chat"
         class="flex h-[min(36rem,80dvh)] flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
-        aria-labelledby="chat-heading"
+        :aria-labelledby="props.showHeading ? 'chat-heading' : undefined"
+        :aria-label="props.showHeading ? undefined : $t('Chat')"
     >
-        <h2 id="chat-heading" class="text-base font-medium text-text">
+        <h2
+            v-if="props.showHeading"
+            id="chat-heading"
+            class="text-base font-medium text-text"
+        >
             {{ $t('Chat') }}
         </h2>
         <RoomWall
