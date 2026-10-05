@@ -7,6 +7,8 @@ namespace Konventix\GameOps\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Client\Events\ConnectionFailed;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
@@ -21,16 +23,24 @@ use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\MatchSessionFailed;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
 use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
 use Konventix\GameOps\Listeners\EndSessionOnMatchFinished;
 use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
 use Konventix\GameOps\Listeners\ForgetSessionMembers;
+use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
+use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
+use Konventix\GameOps\Metrics\GameOpsGauges;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\Identity\Events\AccountsMerged;
@@ -41,7 +51,9 @@ use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Spatie\Prometheus\Facades\Prometheus;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -68,6 +80,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->registerMetrics();
+
         RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
 
         $this->commands([
@@ -76,6 +90,17 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             ReconcileCommand::class,
             ResyncCommand::class,
         ]);
+    }
+
+    /**
+     * ADR-0059: the catalogue entries, then the gauges answered at scrape
+     * time. The counters' recorders are registered with the listeners.
+     */
+    protected function registerMetrics(): void
+    {
+        $this->app->make(MetricCatalog::class)->register(...GameOpsMetrics::definitions());
+
+        Prometheus::registerCollectorClasses([GameOpsGauges::class]);
     }
 
     /**
@@ -193,6 +218,14 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
+
+        // Metrics (ADR-0059): ungated, like every recorder on a module's own events.
+        Event::listen(MatchSessionLive::class, [RecordGameOpsMetrics::class, 'handleLive']);
+        Event::listen(MatchSessionFailed::class, [RecordGameOpsMetrics::class, 'handleFailed']);
+        Event::listen(MatchSessionResultReported::class, [RecordGameOpsMetrics::class, 'handleResultReported']);
+        Event::listen(DeploymentDestroyed::class, [RecordGameOpsMetrics::class, 'handleDestroyed']);
+        Event::listen(ResponseReceived::class, [RecordProviderCalls::class, 'handleResponse']);
+        Event::listen(ConnectionFailed::class, [RecordProviderCalls::class, 'handleConnectionFailed']);
     }
 
     protected function registerGdprExporters(): void

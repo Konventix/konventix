@@ -8,6 +8,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
@@ -104,6 +105,7 @@ final class SpawnpointToken
 
         try {
             $response = Http::asForm()
+                ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'authentik'])
                 ->acceptJson()
                 ->timeout(self::timeoutSeconds())
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)

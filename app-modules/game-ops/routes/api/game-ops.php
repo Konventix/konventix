@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Http\Controllers\Webhooks\SpawnpointWebhookController;
 use Konventix\GameOps\Http\Controllers\Webhooks\Tmt2WebhookController;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
+use Konventix\GameOps\Http\Middleware\RecordGameOpsWebhookMetrics;
 
 /*
  * GameOps' machine surface (spec §8): the two webhooks. No session, no
@@ -15,10 +16,10 @@ use Konventix\GameOps\Http\GameOpsWebhookThrottle;
  * the per-session token.
  *
  * Bare routes only: ModuleServiceProvider applies the `api` group and the
- * `/api` prefix. Task 26 adds the metrics middleware to this group.
+ * `/api` prefix. Metrics before the throttle, so a 429 is counted.
  */
 Route::prefix('game-ops/webhooks')
-    ->middleware(['throttle:'.GameOpsWebhookThrottle::LIMITER])
+    ->middleware([RecordGameOpsWebhookMetrics::class, 'throttle:'.GameOpsWebhookThrottle::LIMITER])
     ->name('api.game-ops.webhooks.')
     ->group(function (): void {
         Route::post('spawnpoint', SpawnpointWebhookController::class)->name('spawnpoint');

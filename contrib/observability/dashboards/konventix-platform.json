@@ -3822,11 +3822,580 @@
     {
       "id": 74,
       "type": "row",
-      "title": "Runtime",
+      "title": "GameOps",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 160,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Sessions live",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_game_ops_sessions{job=\"$release\", namespace=\"$namespace\", state=\"live\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Matches running on a server GameOps leased or the desk attached (spec §4.4).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 75
+    },
+    {
+      "type": "stat",
+      "title": "Sessions on the desk",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_game_ops_sessions{job=\"$release\", namespace=\"$namespace\", state=\"failed\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Sessions handed to the desk with a reason: no server, setup failed, Steam missing, time ran out, server lost, TMT2 lost or stopped the match. Console: Game sessions, filter \"Needs the desk\".",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 76
+    },
+    {
+      "type": "stat",
+      "title": "Unhealthy",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_game_ops_sessions_unhealthy{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Live sessions TMT2 has not been heard from for 10 minutes (D-GOP-03). Never torn down automatically. KonventixGameOpsSessionsUnhealthy fires after 10 more minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 77
+    },
+    {
+      "type": "stat",
+      "title": "Spawnpoint webhook age",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 12,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "time() - max(konventix_game_ops_webhook_last_received_timestamp_seconds{job=\"$release\", namespace=\"$namespace\", source=\"spawnpoint\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Seconds since the last Spawnpoint webhook. Empty on an instance that runs on reconcile alone (spec §8.4). Webhooks only come on lease phase changes, so a quiet hour is normal outside matches.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 78
+    },
+    {
+      "type": "timeseries",
+      "title": "Sessions by state",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (state) (konventix_game_ops_sessions{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "{{state}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 79
+    },
+    {
+      "type": "timeseries",
+      "title": "Servers per hour by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 169
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (outcome) (increase(konventix_game_ops_leases_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "live: a match went live on it; failed: provisioning gave up; expired: ran out mid-match; destroyed: given back.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 80
+    },
+    {
+      "type": "timeseries",
+      "title": "Desk hand-offs per hour by reason",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 169
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (reason) (increase(konventix_game_ops_sessions_failed_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{reason}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 81
+    },
+    {
+      "type": "timeseries",
+      "title": "Results reported per hour",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 169
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand) (increase(konventix_game_ops_results_reported_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}}",
+          "range": true
+        }
+      ],
+      "description": "MATCH_END reports passed to Competition (D-CMP-11).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 82
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider calls per minute",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 177
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (provider, outcome) (rate(konventix_game_ops_provider_calls_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
+          "legendFormat": "{{provider}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Spawnpoint, Authentik (tokens) and TMT2. unreachable means no answer at all.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 83
+    },
+    {
+      "type": "timeseries",
+      "title": "Webhooks per minute",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 177
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (source, outcome) (rate(konventix_game_ops_webhooks_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
+          "legendFormat": "{{source}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "rejected is a bad signature or token; gone is TMT2 talking about an ended session (harmless).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 84
+    },
+    {
+      "id": 85,
+      "type": "row",
+      "title": "Runtime",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 185,
         "w": 24,
         "h": 1
       },
@@ -3839,7 +4408,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 161
+        "y": 186
       },
       "targets": [
         {
@@ -3884,7 +4453,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -3893,7 +4462,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 161
+        "y": 186
       },
       "targets": [
         {
@@ -3938,7 +4507,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 87
     },
     {
       "type": "timeseries",
@@ -3947,7 +4516,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 169
+        "y": 194
       },
       "targets": [
         {
@@ -3992,7 +4561,7 @@
           "sort": "desc"
         }
       },
-      "id": 77
+      "id": 88
     },
     {
       "type": "timeseries",
@@ -4001,7 +4570,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 169
+        "y": 194
       },
       "targets": [
         {
@@ -4046,16 +4615,16 @@
           "sort": "desc"
         }
       },
-      "id": 78
+      "id": 89
     },
     {
-      "id": 79,
+      "id": 90,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 177,
+        "y": 202,
         "w": 24,
         "h": 1
       },
@@ -4068,7 +4637,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 178
+        "y": 203
       },
       "targets": [
         {
@@ -4122,7 +4691,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 80
+      "id": 91
     },
     {
       "type": "stat",
@@ -4131,7 +4700,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 178
+        "y": 203
       },
       "targets": [
         {
@@ -4181,7 +4750,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 81
+      "id": 92
     },
     {
       "type": "timeseries",
@@ -4190,7 +4759,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 178
+        "y": 203
       },
       "targets": [
         {
@@ -4235,7 +4804,7 @@
           "sort": "desc"
         }
       },
-      "id": 82
+      "id": 93
     }
   ]
 }

@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Metrics;
+
+use Konventix\Platform\Observability\MetricDefinition;
+use Konventix\Platform\Observability\MetricKind;
+
+/**
+ * GameOps' entries in the metric catalogue (ADR-0059, spec §12).
+ *
+ * Counters: `RecordGameOpsMetrics` on this module's own events (servers,
+ * failures, results), `RecordProviderCalls` on Laravel's Http client events
+ * for requests a GameOps driver marked with `PROVIDER_ATTRIBUTE`, and the
+ * webhook middleware. Gauges: `GameOpsGauges` at scrape time.
+ */
+final class GameOpsMetrics
+{
+    /** The `Http` request attribute a driver sets so its calls are counted. */
+    public const string PROVIDER_ATTRIBUTE = 'game_ops_provider';
+
+    public const string SPAWNPOINT_WEBHOOK_RECEIVED_KEY = 'game-ops:metrics:webhook-received:spawnpoint';
+
+    public const string SPAWNPOINT_WEBHOOK_SEEDED_KEY = 'game-ops:metrics:webhook-seeded-at';
+
+    /** Non-terminal session states the gauge reports, every brand × every state. */
+    public const array GAUGE_STATES = ['waiting', 'provisioning', 'configuring', 'live', 'failed'];
+
+    public const array PROVIDERS = ['spawnpoint', 'authentik', 'tmt2'];
+
+    /** @return list<MetricDefinition> */
+    public static function definitions(): array
+    {
+        return [
+            new MetricDefinition('game_ops_leases_total', MetricKind::Counter, 'Game servers by what became of them: live (a match went live on it), failed (provisioning gave up), expired (its time ran out mid-match), lost (Spawnpoint lost it mid-match), destroyed (given back).', ['brand', 'outcome']),
+            new MetricDefinition('game_ops_provider_calls_total', MetricKind::Counter, 'Calls GameOps made to Spawnpoint, Authentik and TMT2, by outcome: ok, client_error (4xx), server_error (5xx), unreachable (no answer).', ['provider', 'outcome']),
+            new MetricDefinition('game_ops_webhooks_total', MetricKind::Counter, 'Spawnpoint and TMT2 webhooks by outcome: accepted (2xx), rejected (401/403: bad signature or token), gone (410: the session had ended), invalid (other 4xx), throttled (429), error (5xx).', ['source', 'outcome']),
+            new MetricDefinition('game_ops_sessions_failed_total', MetricKind::Counter, 'Match sessions handed to the desk, by reason (spec §6).', ['brand', 'reason']),
+            new MetricDefinition('game_ops_results_reported_total', MetricKind::Counter, 'Match results TMT2 reported and GameOps passed to Competition.', ['brand']),
+            new MetricDefinition('game_ops_sessions', MetricKind::Gauge, 'Match sessions by state, non-terminal states only, every brand.', ['brand', 'state']),
+            new MetricDefinition('game_ops_sessions_unhealthy', MetricKind::Gauge, 'Live match sessions TMT2 has not been heard from for longer than the threshold (D-GOP-03).', ['brand']),
+            new MetricDefinition('game_ops_webhook_last_received_timestamp_seconds', MetricKind::Gauge, 'When a Spawnpoint webhook last arrived; seeded with the first scrape after deploy. Only on the instance Spawnpoint posts to.', ['source']),
+        ];
+    }
+}

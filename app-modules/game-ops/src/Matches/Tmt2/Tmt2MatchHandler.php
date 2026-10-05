@@ -19,6 +19,7 @@ use Konventix\GameOps\Matches\MatchHandler;
 use Konventix\GameOps\Matches\MatchSide;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\WebhookTarget;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
@@ -390,6 +391,7 @@ final class Tmt2MatchHandler implements MatchHandler
     private function client(GameOpsConnection $connection): PendingRequest
     {
         return Http::baseUrl(rtrim($connection->base_url, '/'))
+            ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'tmt2'])
             ->withToken((string) $connection->secret('token'))
             ->acceptJson()
             ->asJson()

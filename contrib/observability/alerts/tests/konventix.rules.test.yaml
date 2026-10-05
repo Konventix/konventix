@@ -558,6 +558,119 @@ tests:
               summary: "A tournament stage for sxlan has had no result for 45 minutes"
               runbook: "docs/operations.md#konventixcompetitionstagesstalled"
 
+  # GameOps (spec §12). One provisioning failure fires the alert for the
+  # brand it happened in; the other brand stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="sxlan", reason="provisioning_failed"}'
+        values: '0 0 1 1 1 1 1 1 1 1'
+      - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="xpertise", reason="missing_game_accounts"}'
+        values: '0 0 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        groupname: konventix.app
+        alertname: KonventixGameOpsProvisioningFailing
+        exp_alerts: []
+      - eval_time: 5m
+        groupname: konventix.app
+        alertname: KonventixGameOpsProvisioningFailing
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "GameOps could not get a game server for a sxlan match"
+              runbook: "docs/operations.md#konventixgameopsprovisioningfailing"
+
+  # A forged Spawnpoint webhook is `rejected`; a TMT2 report for an ended
+  # session is `gone` and never fires.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="spawnpoint", outcome="rejected"}'
+        values: '0 0 2 2 2 2 2 2'
+      - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="tmt2", outcome="gone"}'
+        values: '0+3x8'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: konventix.app
+        alertname: KonventixGameOpsWebhookRejected
+        exp_alerts:
+          - exp_labels: {source: spawnpoint, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "spawnpoint webhooks are being rejected"
+              runbook: "docs/operations.md#konventixgameopswebhookrejected"
+
+  # The last Spawnpoint webhook is from the epoch (long silent); a match is
+  # live throughout, so the alert fires. vmalert-tool evaluates `time()` on
+  # the wall clock, not on the test clock, so silence cannot be dated within
+  # a test: the "recent webhook" case below uses a timestamp in the future.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+        values: '0x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSpawnpointSilent
+        exp_alerts: []
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSpawnpointSilent
+        exp_alerts:
+          - exp_labels: {job: konventix, namespace: konventix, source: spawnpoint, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "No Spawnpoint webhook for 30 minutes while matches are live"
+              runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
+
+  # Same silence, but no match is live: nothing to wake anybody for.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+        values: '0x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSpawnpointSilent
+        exp_alerts: []
+
+  # A webhook that arrived "just now" (a timestamp ahead of the wall clock)
+  # while a match is live: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+        values: '4102444800x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSpawnpointSilent
+        exp_alerts: []
+
+  # sxlan has an unhealthy session throughout (fires at 11m, not at 9m);
+  # xpertise recovers after five minutes and stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="sxlan"}'
+        values: '1x20'
+      - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="xpertise"}'
+        values: '1x5 0x15'
+    alert_rule_test:
+      - eval_time: 9m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSessionsUnhealthy
+        exp_alerts: []
+      - eval_time: 11m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSessionsUnhealthy
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "A live sxlan match has not been heard from by TMT2 for 20 minutes"
+              runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
+
   # Two instances share the release name (dev `konventix` in namespace
   # konventix, staging `konventix` in its own namespace) and therefore the
   # job label; only the namespace tells them apart. Another instance's

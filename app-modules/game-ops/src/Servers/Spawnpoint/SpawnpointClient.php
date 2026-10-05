@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Servers\Spawnpoint;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
@@ -79,6 +80,7 @@ final class SpawnpointClient
 
         try {
             return Http::baseUrl(rtrim($connection->base_url, '/'))
+                ->withAttributes([GameOpsMetrics::PROVIDER_ATTRIBUTE => 'spawnpoint'])
                 ->withToken($this->tokens->token($connection))
                 ->acceptJson()
                 ->withHeaders($headers)

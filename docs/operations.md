@@ -1547,6 +1547,72 @@ Nothing else revokes a link inside its 30 days, and a link grants read and
 reply on **one** report. Once the retention sweep has purged a report, its
 link answers 404 and a re-issue sends nothing.
 
+## GameOps
+
+Game servers from Spawnpoint, matches through TMT2 (`app-modules/game-ops`,
+design `docs/superpowers/specs/2026-10-05-gameops-design.md`, ADR-0012 as
+amended by D-GOP-05…17). The module is gateable: a brand with `game-ops`
+off runs its tournaments by hand exactly as before, and none of GameOps'
+listeners do anything for it.
+
+### Setting a brand up
+
+1. Switch `game-ops` on for the brand (console: Brands → the brand →
+   Modules). `competition` must be on too — every trigger comes from it.
+2. Give the desk the role `GameOps Operator` (or a role with
+   `game-ops.view-sessions` and `game-ops.operate-sessions`); the
+   connections page needs `game-ops.manage-connections`, the catalogue
+   `game-ops.manage-catalogue`.
+3. **Connections** (`/admin/game-ops/connections`):
+   - **Spawnpoint**: the base URL is Spawnpoint's internal ingress (TLS,
+     reachable from 10.0.0.0/8 only, `/v1/...` routed, contract
+     `api-v0.2.2`): production `https://spawnpoint-api.example.org`,
+     development `https://spawnpoint-api-dev.example.org`. Then the
+     Authentik token URL (`https://idp.example.org/application/o/token/`),
+     client id, service account and app password (OpenBAO
+     `kv/workloads/konventix/spawnpoint`), and — only on the one
+     instance Spawnpoint posts to — the webhook HMAC
+     (`kv/workloads/spawnpoint/webhook`, field `hmac`).
+   - **TMT2**: the base URL `http://tmt2.cs2.svc.cluster.local:8080`
+     (in-cluster) or `https://tmt.example.org` (internal ingress), and
+     Konventix' **own TMT2 admin token** — the operator creates it in TMT2
+     (`storage/access_tokens.json`) and keeps it in OpenBAO (proposal
+     `kv/workloads/konventix/tmt2`, field `token`); it is entered
+     here, per brand. Also the URL TMT2 can reach this instance on (the
+     public brand host, or the web Service on port 8000).
+   - Press **Test connection** on both cards.
+4. **Games** (`/admin/game-ops/games`): a game with engine `cs2` and a mode
+   per match type, each with its Spawnpoint template (picked from the live
+   list), TTL and lead minutes.
+5. In Competition, pick the game, the mode and the map pool on every
+   video-game discipline that should run automatically.
+
+### The webhook URL to give Spawnpoint
+
+Spawnpoint posts every lease event to one URL:
+`<host>/api/game-ops/webhooks/spawnpoint`, where `<host>` is either a public
+brand host of the receiving instance (`https://sxlan.de`) or its in-cluster
+Service (`http://<release>-web.<namespace>.svc.cluster.local:8000`). The
+route answers on any host. Only one instance can be the target; every other
+instance (staging, a second dev) leaves the webhook HMAC empty and learns
+lease phases from the one-minute `game-ops:reconcile` (and the five-minute
+`game-ops:resync`) — at most a minute slower, otherwise the same. With the chart's
+NetworkPolicy on and in-cluster delivery, list the Spawnpoint and TMT2
+namespaces in `networkPolicy.extraIngress`.
+
+### When Spawnpoint cannot deliver: manual servers
+
+A session that could not get a server lands on the desk ("Needs the desk",
+reason *No server could be leased*). On its page, **Attach manual server**
+takes any reachable CS2 server's address, port and RCON password (and the
+join password if it has one); GameOps releases whatever lease it still
+holds and sets the match up on that server through TMT2. The passwords are
+stored encrypted on the deployment and wiped when it is released.
+
+**Release server** and **Abandon session** on a live match ask first and
+are refused without that confirmation: after a match went live, its server
+goes only on a desk decision.
+
 ## Releasing a version
 
 A release is a tag on `main`; the tag pipeline consists of one job,
@@ -1980,6 +2046,56 @@ shows the open disputes per brand over time.
 A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
 
 Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
+
+### KonventixGameOpsProvisioningFailing
+
+GameOps gave up getting a server for at least one match of the brand in the
+last 15 minutes: Spawnpoint answered `Failed` (no server within its
+allocation deadline) three times in a row, or refused the request outright
+(unknown template, missing scope). The match is on the desk with the reason
+*No server could be leased*.
+
+Open *Game sessions* in the console, filter *Needs the desk*. The session's
+page shows each attempt and its note. A configuration refusal (unknown
+template, `insufficient-scope`) names the problem: fix the mode's template
+or the connection and press **Retry**. Repeated `Failed` leases mean the
+cluster has no free CS2 server — check the Spawnpoint templates card on the
+connections page (`readyServers`) and ask the Spawnpoint side; meanwhile
+attach manual servers.
+
+### KonventixGameOpsWebhookRejected
+
+Webhooks were refused with 401 in the last ten minutes. For `spawnpoint`
+the signature did not match any brand's webhook HMAC, or matched one whose
+brand does not own the lease; for `tmt2` the per-session token was wrong.
+Usually the HMAC on the connections page is not the one Spawnpoint signs
+with (OpenBAO `kv/workloads/spawnpoint/webhook`) — re-enter it.
+Nothing is lost while this lasts: `game-ops:reconcile` still reads every
+lease phase every minute (and `game-ops:resync` every five). Rejections nobody can explain are forgeries;
+the warning log line names the event id prefix, never the body.
+
+### KonventixGameOpsSpawnpointSilent
+
+The instance Spawnpoint posts to has had no Spawnpoint webhook for 30
+minutes while matches are live. Webhooks come only when a lease changes
+phase, so one long final with nothing else going on can fire this —
+otherwise matches end and start often enough that half an hour of silence
+means delivery broke (Spawnpoint's webhook URL, the NetworkPolicy, the
+ingress). GameOps keeps working on the one-minute `game-ops:reconcile` and the
+five-minute `game-ops:resync`; the alert is
+about latency, not lost state. Check the Spawnpoint side's delivery log and
+`kubectl --context rancher -n ingress-public logs` for the webhook path.
+
+### KonventixGameOpsSessionsUnhealthy
+
+A live match has not been heard from by TMT2 for 20 minutes (10 minutes to
+flag it, 10 more for the alert). GameOps never tears a live match down on
+its own (D-GOP-03); the desk decides. Ask the teams whether they are
+playing: a long tactical pause is harmless. If TMT2 lost the match (it
+restarted), the session moves to *TMT2 lost or stopped the match* after two
+consecutive "unknown match" answers and **Retry** sets it up on a fresh
+server. A match someone stopped in TMT2's own UI (`MATCH_STOP`) lands there
+at once, with its server already released.
 
 ### KonventixRoleUnavailable
 
