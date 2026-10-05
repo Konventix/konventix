@@ -353,3 +353,43 @@ it('issues a long random token per call and compares only its hash, in constant 
         ->and(SessionWebhookToken::matches('', $hash))->toBeFalse()
         ->and(SessionWebhookToken::matches($token, null))->toBeFalse();
 });
+
+it('stops the TMT2 match it created when recording it fails, so a retry never leaves an orphan', function (): void {
+    gameOpsLinkRosters($this->session);
+    $armed = true;
+    Deployment::saving(function (Deployment $deployment) use (&$armed): void {
+        if ($armed && $deployment->state === DeploymentState::InUse) {
+            throw new RuntimeException('The database went away.');
+        }
+    });
+
+    try {
+        expect(fn () => ConfigureMatch::dispatch($this->session->id))->toThrow(RuntimeException::class, 'The database went away.');
+    } finally {
+        $armed = false;
+    }
+
+    expect($this->handler->aborted)->toBe(['tmt-1'])
+        ->and($this->session->refresh()->state)->not->toBe(MatchSessionState::Live)
+        ->and($this->session->handler_match_id)->toBeNull();
+    Event::assertNotDispatched(MatchSessionLive::class);
+});
+
+it('sends a new webhook token with every configure, and stores the hash of the last one', function (): void {
+    gameOpsLinkRosters($this->session);
+    $this->handler->onConfigure(fn () => gameOpsDispatch(
+        AttachManualServer::class,
+        $this->session,
+        new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'),
+    ));
+
+    ConfigureMatch::dispatch($this->session->id);
+
+    $first = $this->handler->configured[0]['webhook']->headers[SessionWebhookToken::HEADER];
+    $second = $this->handler->configured[1]['webhook']->headers[SessionWebhookToken::HEADER];
+    $this->session->refresh();
+    expect($this->handler->configured)->toHaveCount(2)
+        ->and($second)->not->toBe($first)
+        ->and(SessionWebhookToken::matches($second, $this->session->webhook_token_hash))->toBeTrue()
+        ->and(SessionWebhookToken::matches($first, $this->session->webhook_token_hash))->toBeFalse();
+});

@@ -149,8 +149,20 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         try {
             $system->dispatch(MarkSessionLive::class, $session, $deployment, $handlerMatchId, $hash, $credentials->serverPassword());
         } catch (SessionMovedOn) {
-            AbortHandlerMatch::dispatch($session->id, $handlerMatchId);
+            // The server first: a failing abort dispatch must not skip it.
             $this->returnServerNoLongerUsed($system, $deployment);
+            AbortHandlerMatch::dispatch($session->id, $handlerMatchId);
+        } catch (Throwable $exception) {
+            // Recording the match failed (a database error, a lock timeout):
+            // the session has no `handler_match_id`, so a retry would create a
+            // second TMT2 match on this server and nothing could stop the
+            // first. Stop it now, unless the commit did land before the
+            // failure, and let the job's retries or `failed()` take over.
+            if (! $this->wentLiveWith($handlerMatchId)) {
+                AbortHandlerMatch::dispatch($this->sessionId, $handlerMatchId);
+            }
+
+            throw $exception;
         }
     }
 
@@ -250,6 +262,13 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             : ($provider->status($spawnpoint, $leaseId)->endpoint ?? throw new ProviderRejected('The ready lease has no endpoint.'));
 
         return [$endpoint, $provider->credentials($spawnpoint, $leaseId)];
+    }
+
+    private function wentLiveWith(string $handlerMatchId): bool
+    {
+        $session = MatchSession::withoutBrandScope()->find($this->sessionId);
+
+        return $session !== null && $session->handler_match_id === $handlerMatchId;
     }
 
     private function returnServerNoLongerUsed(ActionDispatcher $system, Deployment $deployment): void
