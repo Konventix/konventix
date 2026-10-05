@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Matches\Testing;
+
+use Closure;
+use Konventix\GameOps\Matches\HandlerReport;
+use Konventix\GameOps\Matches\HandlerState;
+use Konventix\GameOps\Matches\MatchHandler;
+use Konventix\GameOps\Matches\MatchSpec;
+use Konventix\GameOps\Matches\WebhookTarget;
+use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Servers\ServerCredentials;
+use Konventix\GameOps\Servers\ServerEndpoint;
+use Throwable;
+
+/**
+ * An in-memory TMT2 for tests. Records every configure (including the RCON
+ * password it was handed, so a test can prove the right one arrived), every
+ * abort and probe; can be scripted with the next call's exception, a state
+ * per match, and a closure that runs in the middle of `configure()` to stage
+ * a desk action while the job is in flight. `parseWebhook()` takes the
+ * already-normalised `HandlerReport::toArray()` shape.
+ */
+final class FakeMatchHandler implements MatchHandler
+{
+    /** @var list<array{connectionId: string, spec: MatchSpec, server: ServerEndpoint, rconPassword: string, webhook: WebhookTarget}> */
+    public array $configured = [];
+
+    /** @var list<string> */
+    public array $aborted = [];
+
+    /** @var list<string> */
+    public array $stateCalls = [];
+
+    /** @var array<string, HandlerState> */
+    private array $states = [];
+
+    private ?Throwable $nextFailure = null;
+
+    private ?Closure $onConfigure = null;
+
+    public function failNext(Throwable $exception): void
+    {
+        $this->nextFailure = $exception;
+    }
+
+    public function setState(string $handlerMatchId, HandlerState $state): void
+    {
+        $this->states[$handlerMatchId] = $state;
+    }
+
+    public function onConfigure(Closure $callback): void
+    {
+        $this->onConfigure = $callback;
+    }
+
+    public function configure(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, ServerCredentials $credentials, WebhookTarget $webhook): string
+    {
+        $this->throwIfScripted();
+
+        $this->configured[] = [
+            'connectionId' => (string) $connection->getKey(),
+            'spec' => $spec,
+            'server' => $server,
+            'rconPassword' => $credentials->rconPassword(),
+            'webhook' => $webhook,
+        ];
+
+        // Numbered before the callback: a configure the callback triggers
+        // (a manual server attached in flight) gets the next number.
+        $id = 'tmt-'.count($this->configured);
+
+        if ($this->onConfigure !== null) {
+            $callback = $this->onConfigure;
+            $this->onConfigure = null;
+            $callback();
+        }
+
+        return $id;
+    }
+
+    public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState
+    {
+        $this->stateCalls[] = $handlerMatchId;
+        $this->throwIfScripted();
+
+        return $this->states[$handlerMatchId] ?? new HandlerState(true, 'MATCH_MAP');
+    }
+
+    public function abort(GameOpsConnection $connection, string $handlerMatchId): void
+    {
+        $this->aborted[] = $handlerMatchId;
+        $this->throwIfScripted();
+    }
+
+    public function parseWebhook(array $payload, array $sideEntrantIds): ?HandlerReport
+    {
+        return isset($payload['kind'], $payload['occurredAt']) ? HandlerReport::ofArray($payload) : null;
+    }
+
+    private function throwIfScripted(): void
+    {
+        if ($this->nextFailure !== null) {
+            $failure = $this->nextFailure;
+            $this->nextFailure = null;
+
+            throw $failure;
+        }
+    }
+}

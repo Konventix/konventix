@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
+use Konventix\GameOps\Matches\MatchHandlerResolver;
+use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
+use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -105,4 +109,26 @@ function gameOpsConsole(Brand $brand, ?array $permissions = null): array
     [$operator, $admin] = gameOpsConsoleOperator($brand, $permissions);
 
     return [$operator, $admin, $brand];
+}
+
+/**
+ * Installs a fresh `FakeServerProvider` for every connection and returns it.
+ */
+function gameOpsFakeProvider(): FakeServerProvider
+{
+    $fake = new FakeServerProvider;
+    app()->instance(ServerProviderResolver::class, ServerProviderResolver::using($fake));
+
+    return $fake;
+}
+
+/**
+ * Installs a fresh `FakeMatchHandler` for every engine and returns it.
+ */
+function gameOpsFakeHandler(): FakeMatchHandler
+{
+    $fake = new FakeMatchHandler;
+    app()->instance(MatchHandlerResolver::class, MatchHandlerResolver::using($fake));
+
+    return $fake;
 }
