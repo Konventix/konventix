@@ -1217,6 +1217,7 @@ declare namespace Konventix {
                 readonly heats: number | null;
                 readonly requiredLinkedAccount: string | null;
                 readonly decimals: number | null;
+                readonly proofAccepted: boolean;
             };
             export type CompetitionPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;
@@ -1250,6 +1251,7 @@ declare namespace Konventix {
                 readonly interested: boolean;
                 readonly canSubmitScore: boolean;
                 readonly missingLinkedAccount: boolean;
+                readonly entrantId: string | null;
             };
             export type DeskDisputeData = {
                 readonly matchId: string;
@@ -1423,6 +1425,7 @@ declare namespace Konventix {
                 readonly canConfirm: boolean;
                 readonly canDispute: boolean;
                 readonly canStart: boolean;
+                readonly entrantId: string | null;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;

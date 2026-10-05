@@ -372,6 +372,7 @@ final class TournamentPages
             signupOpen: $competition->signupIsOpen(),
             resultSubmissionMode: $competition->result_submission_mode,
             proofRequired: $competition->proof_policy === ProofPolicy::Required,
+            proofAccepted: $competition->proof_policy->acceptsProof(),
             unit: $settings?->unit,
             heats: $settings?->heats,
             requiredLinkedAccount: $discipline?->requires_linked_provider?->label(),
@@ -592,10 +593,10 @@ final class TournamentPages
                 && $stage->isLeaderboard()
                 && $competition->status === CompetitionStatus::Running
                 && $competition->result_submission_mode === ResultSubmissionMode::Participants
-                && $competition->proof_policy !== ProofPolicy::Required
                 && $entered !== null
                 && $entered->isActive(),
             missingLinkedAccount: $this->missingLinkedAccount($competition, $userId),
+            entrantId: $entered !== null && $entered->isActive() ? $entered->id : null,
         );
     }
 
@@ -666,6 +667,7 @@ final class TournamentPages
                 canConfirm: false,
                 canDispute: false,
                 canStart: false,
+                entrantId: null,
             );
         }
 
@@ -697,6 +699,7 @@ final class TournamentPages
             canConfirm: $powers->canConfirm,
             canDispute: $powers->canDispute,
             canStart: $powers->canStart,
+            entrantId: $side->id,
         );
     }
 

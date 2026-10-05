@@ -542,8 +542,6 @@
     "This tournament needs a linked :provider account for everyone on the team.": "Für dieses Turnier brauchen alle im Team ein verknüpftes :provider-Konto.",
     "This tournament needs a proof image with every result.": "Dieses Turnier braucht zu jedem Ergebnis ein Beweisbild.",
     "This tournament needs you to have a linked :provider account.": "Für dieses Turnier brauchst du ein verknüpftes :provider-Konto.",
-    "This tournament requires proof (such as a screenshot) with every result. The organizers take the result and the proof at the tournament desk.": "Für dieses Turnier ist zu jedem Ergebnis ein Nachweis (etwa ein Screenshot) Pflicht. Die Turnierleitung nimmt Ergebnis und Nachweis am Turnier-Desk entgegen.",
-    "This tournament requires proof with every result. The organizers take the result and the proof at the tournament desk.": "Für dieses Turnier ist zu jedem Ergebnis ein Nachweis Pflicht. Die Turnierleitung nimmt Ergebnis und Nachweis am Turnier-Desk entgegen.",
     "Time": "Zeit",
     "To enter a team or put yourself on the interest list:": "Um ein Team anzumelden oder dich auf die Interessentenliste zu setzen:",
     "Tournament desk": "Turnier-Desk",
@@ -681,5 +679,11 @@
     "Show": "Anzeigen",
     "Hide": "Ausblenden",
     "Copy the join password": "Beitrittspasswort kopieren",
-    "The deadline must be after the start.": "Die Frist muss nach dem Start liegen."
+    "The deadline must be after the start.": "Die Frist muss nach dem Start liegen.",
+    ":file is larger than 8 MB.": ":file ist größer als 8 MB.",
+    "Attached: :file": "Angehängt: :file",
+    "Proof image (optional)": "Beweisbild (optional)",
+    "Proof image (required)": "Beweisbild (Pflicht)",
+    "Remove proof image": "Beweisbild entfernen",
+    "Screenshot as JPEG, PNG, GIF or WebP, up to 8 MB. Only the two teams and the organizers can see it.": "Screenshot als JPEG, PNG, GIF oder WebP, bis 8 MB. Nur die beiden Teams und die Turnierleitung können ihn sehen."
 }

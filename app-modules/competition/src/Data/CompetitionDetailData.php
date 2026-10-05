@@ -12,9 +12,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * The competition itself on its public page (design §10).
  *
- * `proofRequired` is §8.1's `required` policy. The participant pages offer
- * no upload while Platform cannot guard who reads a proof (§8.7, #322), so
- * they say that a proof is owed and that the desk collects it.
+ * `proofRequired` is §8.1's `required` policy and `proofAccepted` says the
+ * competition takes proofs at all (`optional` or `required`): the report and
+ * score forms show their upload control for the second and mark it owed for
+ * the first (#322).
  *
  * `requiredLinkedAccount` is the display name of the provider the
  * discipline requires everyone to have linked (design §5.6), or null.
@@ -46,5 +47,7 @@ final class CompetitionDetailData extends Data
         public readonly ?string $requiredLinkedAccount = null,
         /** How many decimals the leaderboard prints (§7.2), null on a bracket. */
         public readonly ?int $decimals = null,
+        /** Whether a proof may be attached at all (`ProofPolicy::acceptsProof()`). */
+        public readonly bool $proofAccepted = false,
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\CorrectMatchResult;
@@ -874,11 +875,11 @@ it('takes a leaderboard score from a member of the entry and from nobody else', 
 
 /*
  * ---------------------------------------------------------------------------
- * No proof upload anywhere (carry ruling 4, #322)
+ * The proof upload control (#322, the 0.9.0 ruling lifted)
  * ---------------------------------------------------------------------------
  */
 
-it('says a required proof is collected at the desk instead of offering a report', function (): void {
+it('offers the report form where a proof is required and hands the page what the upload control needs', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = publicPagesEvent($brand);
@@ -890,28 +891,105 @@ it('says a required proof is collected at the desk instead of offering a report'
         ->get(publicPagesUrl($competition, '/matches/'.competitionMatchAt($stage, 1, 1)->id))
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('page.competition.proofRequired', true)
+            ->where('page.competition.proofAccepted', true)
             ->where('page.viewer.position', 1)
-            ->where('page.viewer.canReport', false));
+            ->where('page.viewer.entrantId', $a->id)
+            ->where('page.viewer.canReport', true));
 });
 
-it('ships no upload control on any competition screen', function (): void {
-    // The upload route stays (it is live ahead of #322), but until Platform
-    // can say who may read a proof, no screen of this module offers it: no
-    // file input, and no reference to the proof upload route.
+it('tells the page a competition without proofs takes none, and gives nobody an entrant they are not on', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = publicPagesEvent($brand);
+
+    [$competition, [$a], , $stage] = publicPagesBracket($eventId, ['proof_policy' => ProofPolicy::None]);
+    $url = publicPagesUrl($competition, '/matches/'.competitionMatchAt($stage, 1, 1)->id);
+
+    $this->actingAs(publicPagesMember($a))
+        ->get($url)
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.competition.proofAccepted', false)
+            ->where('page.viewer.entrantId', $a->id));
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs(User::factory()->create())
+        ->get($url)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('page.viewer.entrantId', null));
+});
+
+it('takes a report with its proof, and refuses a required proof that is missing', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    Storage::fake('media');
+    $eventId = publicPagesEvent($brand);
+
+    [$competition, [$a], , $stage] = publicPagesBracket($eventId, ['proof_policy' => ProofPolicy::Required]);
+    $match = competitionMatchAt($stage, 1, 1);
+    $ofA = publicPagesMember($a);
+    $proof = competitionStoredProof((string) $brand->getKey(), (string) $ofA->getKey());
+    $post = '/tournaments/'.$competition->id.'/matches/'.$match->id.'/report';
+
+    $this->actingAs($ofA)
+        ->post($post, ['scores' => [1 => 16, 2 => 9]])
+        ->assertSessionHasErrors(['proofMediaId' => 'This tournament needs a proof image with every result.']);
+
+    expect(MatchResultReport::query()->where('competition_match_id', $match->id)->exists())->toBeFalse();
+
+    $this->actingAs($ofA)
+        ->post($post, ['scores' => [1 => 16, 2 => 9], 'proofMediaId' => $proof])
+        ->assertSessionHasNoErrors();
+
+    expect(MatchResultReport::query()->where('competition_match_id', $match->id)->sole()->proof_media_id)->toBe($proof);
+});
+
+it('offers the leaderboard score form where a proof is required', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = publicPagesEvent($brand);
+
+    [$competition, [$a]] = competitionFieldWithRosters(2, [
+        'event_id' => $eventId,
+        'slug' => 'trackmania',
+        'status' => CompetitionStatus::Running,
+        'result_submission_mode' => ResultSubmissionMode::Participants,
+        'proof_policy' => ProofPolicy::Required,
+    ]);
+    Stage::factory()->leaderboard(new LeaderboardSettings(heats: null, unit: 's'))->create(['competition_id' => $competition->id]);
+
+    $this->actingAs(publicPagesMember($a))
+        ->get(publicPagesUrl($competition))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.viewer.canSubmitScore', true)
+            ->where('page.viewer.entrantId', $a->id)
+            ->where('page.competition.proofAccepted', true));
+});
+
+it('keeps the proof upload in one component and nowhere else on a competition screen', function (): void {
     $files = collect(File::allFiles(dirname(__DIR__).'/resources/js'))
         ->filter(fn (SplFileInfo $file): bool => in_array($file->getExtension(), ['vue', 'ts'], true))
         ->reject(fn (SplFileInfo $file): bool => str_ends_with($file->getFilename(), '.test.ts'));
 
     expect($files)->not->toBeEmpty();
 
+    $withFileInput = [];
+    $withUploadRoute = [];
+
     foreach ($files as $file) {
         $source = (string) file_get_contents($file->getPathname());
 
-        expect($source)
-            ->not->toMatch('/type=["\']file["\']/')
-            ->not->toContain('routes/competition/proofs')
-            ->not->toContain('/proofs');
+        if (preg_match('/type=["\']file["\']/', $source) === 1) {
+            $withFileInput[] = $file->getFilename();
+        }
+
+        if (str_contains($source, 'routes/competition/proofs')) {
+            $withUploadRoute[] = $file->getFilename();
+        }
     }
+
+    // The console has no upload: only the participant component has an input.
+    expect($withFileInput)->toBe(['ProofUpload.vue'])
+        ->and($withUploadRoute)->toBe(['ProofUpload.vue']);
 });
 
 /*

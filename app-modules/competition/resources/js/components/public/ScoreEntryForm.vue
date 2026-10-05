@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { store } from '@/routes/competition/score-entries';
+import ProofUpload from './ProofUpload.vue';
 
 /**
  * A leaderboard score for the viewer's own team (design §8.3). It counts
@@ -13,18 +14,24 @@ import { store } from '@/routes/competition/score-entries';
  * unverified one. The entrant is never sent — the server takes the viewer's
  * own from their roster.
  *
- * No proof upload: until Platform can say who may read a proof (#322) the
- * participant pages offer none, and where one is required the competition
- * page says the desk collects it instead of showing this form.
+ * Proof: where the competition takes proofs the form carries the upload
+ * control and, where one is required, waits for it (#322).
  */
 const props = defineProps<{
     competition: Konventix.Competition.Data.CompetitionDetailData;
+    entrantId: string | null;
 }>();
 
-const form = useForm<{ value: string; heat: string; note: string }>({
+const form = useForm<{
+    value: string;
+    heat: string;
+    note: string;
+    proofMediaId: string | null;
+}>({
     value: '',
     heat: props.competition.heats === null ? '' : '1',
     note: '',
+    proofMediaId: null,
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -34,6 +41,7 @@ function submit(): void {
         value: data.value.replace(',', '.'),
         heat: data.heat === '' ? null : Number(data.heat),
         note: data.note === '' ? null : data.note,
+        proofMediaId: data.proofMediaId,
     })).post(store(props.competition.id).url, {
         preserveScroll: true,
         onSuccess: () => form.reset(),
@@ -106,10 +114,30 @@ function submit(): void {
             <Input id="score-note" v-model="form.note" maxlength="255" />
         </div>
 
+        <ProofUpload
+            v-if="props.competition.proofAccepted && props.entrantId"
+            v-model="form.proofMediaId"
+            :competition-id="props.competition.id"
+            :entrant-id="props.entrantId"
+            :required="props.competition.proofRequired"
+        />
+        <p
+            v-if="props.competition.proofRequired"
+            class="text-sm text-text-muted"
+        >
+            {{ $t('This tournament needs a proof image with every result.') }}
+        </p>
+        <InputError :message="form.errors.proofMediaId" />
+
         <div class="flex flex-wrap items-center gap-3">
             <Button
                 type="submit"
-                :disabled="form.processing || form.value === ''"
+                :disabled="
+                    form.processing ||
+                    form.value === '' ||
+                    (props.competition.proofRequired &&
+                        form.proofMediaId === null)
+                "
             >
                 {{ $t('Submit') }}
             </Button>

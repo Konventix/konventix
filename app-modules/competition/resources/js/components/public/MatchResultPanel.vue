@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { confirm, dispute, report, start } from '@/routes/competition/matches';
 import { sideName } from '../bracket/bracketModel';
+import ProofUpload from './ProofUpload.vue';
 
 /**
  * Report, confirm, dispute — for a member of a side (design §8.2, §8.4).
@@ -26,11 +27,9 @@ import { sideName } from '../bracket/bracketModel';
  * - **Dispute** needs a reason, and lands where the desk already looks —
  *   its open-dispute panel (§8.4).
  *
- * **No proof upload** (carry ruling, #322): while a proof is readable by
- * anyone holding its ULID the participant pages offer no upload control.
- * Where a competition requires one, the panel says so and that the desk
- * collects it — the report form is not offered, because a report without the
- * owed proof would only be refused.
+ * **Proof**: where the competition takes proofs (`proofAccepted`) the report
+ * form carries the upload control; where it requires one the Report button
+ * waits for it, and the server decides again (#322).
  */
 const props = defineProps<{
     competition: Konventix.Competition.Data.CompetitionDetailData;
@@ -38,13 +37,17 @@ const props = defineProps<{
     viewer: Konventix.Competition.Data.MatchViewerData;
 }>();
 
-const reportForm = useForm<{ scores: Record<number, string> }>({
+const reportForm = useForm<{
+    scores: Record<number, string>;
+    proofMediaId: string | null;
+}>({
     scores: Object.fromEntries(
         props.match.sides.map((side) => [
             side.position,
             String(props.viewer.ownReport?.[side.position] ?? ''),
         ]),
     ),
+    proofMediaId: null,
 });
 
 const disputeForm = useForm({ reason: '' });
@@ -70,8 +73,12 @@ function submitReport(): void {
                     score === '' ? null : Number(score),
                 ]),
             ),
+            proofMediaId: data.proofMediaId,
         }))
-        .post(url(report), { preserveScroll: true });
+        .post(url(report), {
+            preserveScroll: true,
+            onSuccess: () => reportForm.reset('proofMediaId'),
+        });
 }
 
 function submitStart(): void {
@@ -130,17 +137,6 @@ function claim(scores: Record<number, number | null>): string {
             {{
                 $t(
                     'In this tournament, the organizers enter the results. Come to the tournament desk after the match.',
-                )
-            }}
-        </p>
-
-        <p
-            v-else-if="props.competition.proofRequired"
-            class="text-sm text-text"
-        >
-            {{
-                $t(
-                    'This tournament requires proof (such as a screenshot) with every result. The organizers take the result and the proof at the tournament desk.',
                 )
             }}
         </p>
@@ -243,8 +239,31 @@ function claim(scores: Record<number, number | null>): string {
                 </div>
             </div>
             <InputError id="report-error" :message="reportForm.errors.scores" />
+            <ProofUpload
+                v-if="props.competition.proofAccepted && props.viewer.entrantId"
+                v-model="reportForm.proofMediaId"
+                :competition-id="props.competition.id"
+                :entrant-id="props.viewer.entrantId"
+                :required="props.competition.proofRequired"
+            />
+            <p
+                v-if="props.competition.proofRequired"
+                class="text-sm text-text-muted"
+            >
+                {{
+                    $t('This tournament needs a proof image with every result.')
+                }}
+            </p>
+            <InputError :message="reportForm.errors.proofMediaId" />
             <div class="flex flex-wrap items-center gap-3">
-                <Button type="submit" :disabled="reportForm.processing">
+                <Button
+                    type="submit"
+                    :disabled="
+                        reportForm.processing ||
+                        (props.competition.proofRequired &&
+                            reportForm.proofMediaId === null)
+                    "
+                >
                     {{ $t('Report') }}
                 </Button>
                 <span

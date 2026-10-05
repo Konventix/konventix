@@ -28,5 +28,7 @@ final class MatchViewerData extends Data
         public readonly bool $canConfirm,
         public readonly bool $canDispute,
         public readonly bool $canStart = false,
+        /** The viewer's side's entrant, null when they are not on a side: what the proof upload names (#322). */
+        public readonly ?string $entrantId = null,
     ) {}
 }

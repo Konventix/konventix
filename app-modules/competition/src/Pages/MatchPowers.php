@@ -9,7 +9,6 @@ use Konventix\Competition\Data\BracketMatchData;
 use Konventix\Competition\Data\BracketSideData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchState;
-use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -86,11 +85,7 @@ final readonly class MatchPowers
             && in_array($competition->status, [CompetitionStatus::SignupClosed, CompetitionStatus::Running], true);
 
         return new self(
-            // Carry ruling: no upload control while proofs are readable by
-            // ULID (#322). Where a proof is required, a report without one
-            // would only be refused, so the page says the desk collects it.
-            canReport: $participants && $open && $everySide && ! $match->isDisputed()
-                && $competition->proof_policy !== ProofPolicy::Required,
+            canReport: $participants && $open && $everySide && ! $match->isDisputed(),
             // During a dispute the sides may still agree after all: the
             // server takes the confirm and closes the dispute (final review,
             // wave A, part 1 I5). So a side that disputed — with a claim of

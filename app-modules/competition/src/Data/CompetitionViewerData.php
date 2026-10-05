@@ -40,5 +40,7 @@ final class CompetitionViewerData extends Data
          * not linked it, so the page links to the account settings.
          */
         public readonly bool $missingLinkedAccount = false,
+        /** The viewer's own active entrant, for the proof upload on a leaderboard score (#322). */
+        public readonly ?string $entrantId = null,
     ) {}
 }

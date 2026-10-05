@@ -65,20 +65,17 @@ ADR-0062). The build order for #32, each item its own merge request:
       its 30-minute alert and the dashboard row (§13); `MatchCancelled` and
       `MatchRescheduled` as events — `ScheduleMatch` writes the history rows
       but emits neither, and a match cancellation has no Action at all.
-- [ ] **Owed by Platform before proofs ship (design §8.7).** The media
-      library takes the upload — `StoreProofImage` hands the file to
-      `StoreMediaUpload` (ADR-0035) after checking the policy and the roster,
-      so a `none` competition refuses before a byte is stored. What it does
-      **not** have is the read half §8.7 asks for: a private disk and
-      per-object read authorization, "readable only by the two sides and the
-      desk through a proxied route". `MediaFileController` is deliberately
-      unauthenticated and brand-agnostic, and there is no per-item privacy
-      flag. Until Platform grows one, a proof is readable by anyone holding
-      its ULID. §8.7 is explicit that this is a Platform change and not a
-      Competition workaround; recorded in the design's §14. The upload route
-      (`competition.proofs.store`) is **live ahead of it**, behind `auth` and
-      `throttle:competition-participant`; the participant screens must not offer an upload
-      control until the read half lands.
+- [x] **Proofs are protected media (design §8.7, #322, 0.21.0).** `StoreProofImage`
+      stores through Platform's `ProtectedMedia` as `protected`; `/media/{id}`
+      answers 404 for it. Competition reads it itself: `ProofReadController`
+      (roster of either side, `auth` + `throttle:competition-participant`) and
+      `Admin\DeskProofController` (`RecordResults` or `CorrectResults`), both
+      through `Proofs\ProofReaders`, every refusal a 404, `private, no-store`.
+      The upload control is back on the report and score forms
+      (`ProofUpload.vue`); the desk still has none. Proofs written before
+      0.21.0 are restricted and re-keyed by `competition:protect-proofs`
+      (run by `konventix:migrate`, docs/operations.md). Left: an upload nobody
+      attaches stays as an unreferenced protected item, there is no sweep.
 - [x] Tournament desk (D-CMP-20, D-CMP-21, #301 first half):
       `…/{competition}/desk` with the open disputes and their resolve dialog,
       the seed-order drag and shuffle, generate / draw again / reset
@@ -92,8 +89,8 @@ ADR-0062). The build order for #32, each item its own merge request:
       controller is held to the admin host's own brands
       (`ScopesToOperator`). Left: the check-in list keeps its own screen and
       the desk links to it (§14); `MatchRescheduled` is not emitted, because a
-      reschedule re-emits `MatchScheduled` (#302's reconciliation); no proof
-      upload anywhere on the desk (#322).
+      reschedule re-emits `MatchScheduled` (#302's reconciliation); the desk views
+      proofs but has no upload of its own (#322).
 - [x] Public pages (D-CMP-22, #301 second half): LanBrackets' canvas
       bracket ported onto semantic tokens (`components/bracket/`) with the
       table view as its accessible alternative, both from one `BracketData`;
@@ -107,9 +104,7 @@ ADR-0062). The build order for #32, each item its own merge request:
       `ReportMatchResult` now refuses a report while the other side is still
       to come, as the desk does. Competition keeps its own
       `competition_event_summaries` (slug and name) for the `{slug}` routes,
-      backfilled by `event:replay-details`. Left: no proof upload control
-      anywhere until #322 — a `required` competition says the desk collects
-      the proof; the refusal causes were still English (German since #302); the
+      backfilled by `event:replay-details`. Left: the refusal causes were still English (German since #302); the
       hub cards followed.
 - [x] Hub cards (§10a, D-HUB-07): *Nächste Spiele* — the viewer's open
       matches at the running event, soonest first, five at most, each with

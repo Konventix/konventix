@@ -136,21 +136,8 @@ usePollWhile(() => props.page.pollSeconds);
             <ScoreEntryForm
                 v-if="props.page.viewer.canSubmitScore"
                 :competition="props.page.competition"
+                :entrant-id="props.page.viewer.entrantId"
             />
-            <p
-                v-else-if="
-                    props.page.viewer.enteredTeamName &&
-                    props.page.competition.status === 'running' &&
-                    props.page.competition.proofRequired
-                "
-                class="text-sm text-text"
-            >
-                {{
-                    $t(
-                        'This tournament requires proof with every result. The organizers take the result and the proof at the tournament desk.',
-                    )
-                }}
-            </p>
 
             <section
                 class="flex flex-col gap-3"
