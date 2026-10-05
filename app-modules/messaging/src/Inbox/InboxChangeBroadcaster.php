@@ -19,11 +19,11 @@ final class InboxChangeBroadcaster
 {
     /**
      * @param  'archived'|'unarchived'  $change
-     * @param  list<string>  $ids
+     * @param  list<string>  $ids  empty for a bulk change: the tabs refetch
      */
     public function send(string $recipientId, string $change, array $ids): void
     {
-        if ($ids === [] || ! app(BrandContext::class)->hasBrand()) {
+        if (! app(BrandContext::class)->hasBrand()) {
             return;
         }
 

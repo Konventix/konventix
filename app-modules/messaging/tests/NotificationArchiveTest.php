@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Actions\ArchiveNotification;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Events\InboxChanged;
@@ -132,7 +133,8 @@ it('archives everything already read and nothing unread, one event per row', fun
         ->and($foreign->refresh()->archived_at)->toBeNull();
     Event::assertDispatchedTimes(NotificationArchived::class, 2);
     Event::assertDispatchedTimes(InboxChanged::class, 1);
-    Event::assertDispatched(InboxChanged::class, fn (InboxChanged $event): bool => count($event->ids) === 2);
+    // A bulk change names no ids: the other tabs refetch.
+    Event::assertDispatched(InboxChanged::class, fn (InboxChanged $event): bool => $event->change === 'archived' && $event->ids === []);
 });
 
 it('answers the page\'s Inertia visits with a redirect back', function (): void {
@@ -173,8 +175,42 @@ it('sends nothing to the other tabs without a brand, as on the admin host, and n
     Event::assertNotDispatched(InboxChanged::class);
 
     $this->withBrand();
-    $broadcaster->send((string) $user->getKey(), 'archived', []);
-    Event::assertNotDispatched(InboxChanged::class);
     $broadcaster->send((string) $user->getKey(), 'archived', [$row->getKey()]);
     Event::assertDispatchedTimes(InboxChanged::class, 1);
+});
+
+it('archives nothing and pushes nothing when nothing was read', function (): void {
+    [, $user] = archiveOwn($this);
+    Event::fake([NotificationArchived::class, InboxChanged::class]);
+
+    $this->actingAs($user)->postJson('/notifications/archive-read')->assertOk()->assertJsonPath('archived', 0);
+
+    Event::assertNotDispatched(NotificationArchived::class);
+    Event::assertNotDispatched(InboxChanged::class);
+});
+
+it('does not fail the archive when the push to the other tabs throws', function (): void {
+    [, $user, $row] = archiveOwn($this, ['read_at' => now()]);
+    Event::listen(InboxChanged::class, function (): void {
+        throw new RuntimeException('Reverb is down');
+    });
+
+    $this->actingAs($user)->postJson("/notifications/{$row->getKey()}/archive")->assertOk();
+
+    expect($row->refresh()->archived_at)->not->toBeNull();
+});
+
+it('re-reads the row under its lock: a stale copy archived twice announces once', function (): void {
+    [, $user, $row] = archiveOwn($this);
+    $stale = InboxNotification::withoutBrandScope()->findOrFail($row->getKey());
+    Event::fake([NotificationRead::class, NotificationArchived::class, InboxChanged::class]);
+
+    app(ArchiveNotification::class)->handle($row);
+    $second = app(ArchiveNotification::class)->handle($stale);
+
+    Event::assertDispatchedTimes(NotificationRead::class, 1);
+    Event::assertDispatchedTimes(NotificationArchived::class, 1);
+    Event::assertDispatchedTimes(InboxChanged::class, 1);
+    expect($second->archived_at)->not->toBeNull()
+        ->and($second->read_at)->not->toBeNull();
 });

@@ -217,8 +217,9 @@ scalars and ULIDs, which is exactly what the rule asks for.
   find their row through `including()` (the same host scope, archived or
   not). `ArchiveReadNotifications` archives what is already read; unread rows
   are never touched. Archived rows age out with the rest (retention
-  unchanged). `inbox.changed` (ids only, on the recipient's private user
-  channel, brand hosts only) keeps other tabs in step.
+  unchanged). `inbox.changed` (ids only, none for the bulk archive, whose
+  tabs refetch; on the recipient's private user channel, brand hosts only)
+  keeps other tabs in step.
 - **Delivery log**: attempts, provider message identifiers, deliveries, bounces
   and complaints, plus the suppression list built from hard bounces and spam
   complaints. Infrastructure, not a domain record — it exists so a support

@@ -10,14 +10,14 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 /**
  * Keeps the person's other tabs in step (#315): broadcast as `inbox.changed`
  * on their private user channel when notifications were archived or
- * unarchived. Ids only — the tab refetches its feed. A browser broadcast, not
+ * unarchived. Ids only (none for a bulk change) — the tab refetches its feed. A browser broadcast, not
  * a module contract event (like {@see NotificationReceived}).
  */
 final class InboxChanged implements ShouldBroadcastNow
 {
     /**
      * @param  'archived'|'unarchived'  $change
-     * @param  list<string>  $ids
+     * @param  list<string>  $ids  empty for a bulk change
      */
     public function __construct(
         public readonly string $recipientId,
