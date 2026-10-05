@@ -89,6 +89,13 @@ final class RoomPresence
             $this->announce($room, $user, $change, $scope, $status);
         }
 
+        // Opening the room moves a hub visitor into it: the hub entry goes
+        // now, not when its TTL runs out, and the hub group is told.
+        if ($scope === PresenceScope::Room && $room->subject_type === RoomSubjectKind::Event
+            && $this->connections->leaveRoom($room, $user, PresenceScope::Hub)) {
+            $this->announce($room, $user, PresenceChange::Left, PresenceScope::Hub, ConnectionStatus::Offline);
+        }
+
         $here = $this->connections->forRoom($room);
         $hub = $room->subject_type === RoomSubjectKind::Event
             ? array_diff_key($this->connections->forHub($room), $here)

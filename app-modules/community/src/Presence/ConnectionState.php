@@ -158,6 +158,15 @@ final class ConnectionState
         $redis = $this->connection();
         $key = $this->setKey($room, $scope);
 
+        // Somebody already in the room's own set is not "on the hub" as well:
+        // a hub beat (a second tab on `/live`) records the connection and
+        // nothing else, so no ghost hub row and no hub `joined` is announced.
+        if ($scope === PresenceScope::Hub && $this->isIn(self::roomKey($room->brand_id, $room->id), $userId)) {
+            $this->write($room->brand_id, $userId, $status);
+
+            return null;
+        }
+
         $added = (int) $redis->zadd($key, CarbonImmutable::now()->getTimestamp(), $userId);
         $redis->expire($key, self::TTL_SECONDS);
         $this->write($room->brand_id, $userId, $status);
@@ -254,6 +263,13 @@ final class ConnectionState
         }
 
         return (string) $id;
+    }
+
+    private function isIn(string $setKey, string $userId): bool
+    {
+        $score = $this->connection()->zscore($setKey, $userId);
+
+        return $score !== null && $score !== false;
     }
 
     private function setKey(Room $room, PresenceScope $scope): string

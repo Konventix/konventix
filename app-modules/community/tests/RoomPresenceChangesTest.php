@@ -8,6 +8,7 @@ use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Presence\PresenceRef;
+use Konventix\Identity\Models\User;
 
 /**
  * #352: who is here changes on screen without a reload, and the people on
@@ -169,12 +170,50 @@ it('broadcasts a leave for a person who lost access and keeps their ref out of t
         $changes = array_column(array_column($spy->named('presence.changed'), 'payload'), 'change');
 
         expect($changes)->toBe(['joined', 'left']);
+
+        // Her ref is gone from what the next person to beat is shown.
+        $bob = communityLiveAdmitted($brand, $eventId, 'Bob');
+        $beat = $this->actingAs($bob)->postJson($presence, ['status' => 'online'])->assertOk();
+
+        expect(array_column($beat->json('presence'), 'displayName'))->toBe(['Bob'])
+            ->and($beat->json('hub'))->toBe([])
+            ->and(json_encode($beat->json()))->not->toContain(PresenceRef::of(Room::withoutBrandScope()->sole()->id, $ada->id));
     } finally {
-        communityLiveRedisCleanup($brand->getKey(), Room::withoutBrandScope()->first(), $ada);
+        communityLiveRedisCleanup($brand->getKey(), Room::withoutBrandScope()->first(), $ada, ...(isset($bob) ? [$bob] : []));
     }
 });
 
-it('refuses a hub beat for a competition room nobody may read and creates nothing', function (): void {
+it('never lists hub visitors in a match room: a hub beat there is a room beat', function (): void {
+    if (! communityLiveRedisReachable()) {
+        $this->markTestSkipped('Redis is not reachable from this test process.');
+    }
+
+    $brand = $this->withBrand();
+    ['match' => $match, 'sides' => $sides] = chatBridgeMatch($brand);
+    $spy = communityLiveSpy();
+    $room = null;
+
+    try {
+        $beat = $this->actingAs($sides[1])->postJson(
+            route('community.rooms.presence', ['kind' => 'match', 'subject' => $match->getKey()]),
+            ['status' => 'online', 'scope' => 'hub'],
+        )->assertOk();
+
+        $room = Room::withoutBrandScope()->sole();
+
+        expect($beat->json('hub'))->toBe([])
+            ->and($beat->json('presence'))->toHaveCount(1)
+            ->and($beat->json('presence.0.ref'))->toBe(PresenceRef::of($room->id, $sides[1]->id))
+            ->and(app(ConnectionState::class)->forHub($room))->toBe([])
+            ->and(app(ConnectionState::class)->forRoom($room))->toHaveKey($sides[1]->id)
+            ->and($spy->named('presence.changed'))->toHaveCount(1)
+            ->and($spy->named('presence.changed')[0]['payload'])->toMatchArray(['change' => 'joined', 'group' => 'room']);
+    } finally {
+        communityLiveRedisCleanup($brand->getKey(), $room, $sides[1]);
+    }
+});
+
+it('refuses a hub beat from an account that is not admitted and lists nobody on the hub', function (): void {
     if (! communityLiveRedisReachable()) {
         $this->markTestSkipped('Redis is not reachable from this test process.');
     }
@@ -184,17 +223,63 @@ it('refuses a hub beat for a competition room nobody may read and creates nothin
 
     $eventId = (string) Str::ulid();
     $ada = communityLiveAdmitted($brand, $eventId, 'Ada');
+    $stranger = User::factory()->create();
+    $spy = communityLiveSpy();
+    $presence = route('community.rooms.presence', ['kind' => 'event', 'subject' => $eventId]);
     $room = null;
 
     try {
-        // The room route for a non-event kind: a hub-scoped beat is a room beat, and
-        // the hub set stays empty whether or not the person may read the room.
-        $this->actingAs($ada)->postJson(
-            route('community.rooms.presence', ['kind' => 'competition', 'subject' => (string) Str::ulid()]),
-            ['status' => 'online', 'scope' => 'hub'],
-        )->assertNotFound();
+        // The room exists because somebody admitted opened it.
+        $this->actingAs($ada)->postJson($presence, ['status' => 'online'])->assertOk();
+        $room = Room::withoutBrandScope()->sole();
+        $joined = count($spy->named('presence.changed'));
 
-        expect(Room::withoutBrandScope()->count())->toBe(0);
+        $this->actingAs($stranger)->postJson($presence, ['status' => 'online', 'scope' => 'hub'])
+            ->assertNotFound()
+            ->assertJsonPath('leave', true);
+
+        expect(app(ConnectionState::class)->forHub($room))->toBe([])
+            ->and(count($spy->named('presence.changed')))->toBe($joined);
+    } finally {
+        communityLiveRedisCleanup($brand->getKey(), $room, $ada, $stranger);
+    }
+});
+
+it('drops a person from the hub group when they open the room, and a hub beat from the room does not list them again', function (): void {
+    if (! communityLiveRedisReachable()) {
+        $this->markTestSkipped('Redis is not reachable from this test process.');
+    }
+
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $eventId = (string) Str::ulid();
+    $ada = communityLiveAdmitted($brand, $eventId, 'Ada');
+    $spy = communityLiveSpy();
+    $room = null;
+
+    try {
+        $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online', 'scope' => 'hub'])->assertOk();
+        $room = Room::withoutBrandScope()->sole();
+
+        expect(app(ConnectionState::class)->forHub($room))->toHaveKey($ada->id);
+
+        // Opening the room moves her: a room join and a hub leave, no ghost row left behind.
+        $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
+
+        $changes = array_map(
+            static fn (array $message): string => $message['payload']['group'].':'.$message['payload']['change'],
+            $spy->named('presence.changed'),
+        );
+
+        expect($changes)->toBe(['hub:joined', 'room:joined', 'hub:left'])
+            ->and(app(ConnectionState::class)->forHub($room))->toBe([]);
+
+        // A hub beat from a second tab while she is in the room neither lists her on the hub nor announces it.
+        $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online', 'scope' => 'hub'])->assertOk();
+
+        expect(app(ConnectionState::class)->forHub($room))->toBe([])
+            ->and($spy->named('presence.changed'))->toHaveCount(3);
     } finally {
         communityLiveRedisCleanup($brand->getKey(), $room, $ada);
     }
