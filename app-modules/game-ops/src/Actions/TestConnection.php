@@ -102,13 +102,13 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
      */
     private function tmt2(GameOpsConnection $connection): array
     {
-        $outcome = app(Tmt2MatchHandler::class)->probe($connection);
-
-        return [$outcome, match ($outcome) {
-            'ok' => __('TMT2 answered and accepted the token.'),
-            'unauthorized' => __('TMT2 refused the token.'),
-            'unreachable' => __('TMT2 did not answer at this address.'),
-            default => __('TMT2 answered with an error.'),
-        }];
+        // The probe's words, in the vocabulary `ConnectionTestData` documents
+        // (the card renders only those).
+        return match (app(Tmt2MatchHandler::class)->probe($connection)) {
+            'ok' => ['ok', __('TMT2 answered and accepted the token.')],
+            'unauthorized' => ['misconfigured', __('TMT2 refused the token.')],
+            'unreachable' => ['unreachable', __('TMT2 did not answer at this address.')],
+            default => ['error', __('TMT2 answered with an error.')],
+        };
     }
 }

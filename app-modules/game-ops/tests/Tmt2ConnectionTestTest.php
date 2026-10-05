@@ -47,8 +47,8 @@ it('tells a wrong token from an unreachable TMT2 and an error, and records the o
     $unreachable = gameOpsDispatch(TestConnection::class, $this->connection);
 
     expect($wrongToken->ok)->toBeFalse()
-        ->and($wrongToken->outcome)->toBe('unauthorized')
-        ->and($failed->outcome)->toBe('failed')
+        ->and($wrongToken->outcome)->toBe('misconfigured')
+        ->and($failed->outcome)->toBe('error')
         ->and($unreachable->outcome)->toBe('unreachable')
         ->and($this->connection->fresh()->last_test_outcome)->toBe('unreachable')
         ->and($this->connection->fresh()->last_tested_at)->not->toBeNull()
@@ -106,5 +106,5 @@ it('reports a refused TMT2 token on the console as an error toast', function ():
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
-    expect($this->connection->refresh()->last_test_outcome)->toBe('unauthorized');
+    expect($this->connection->refresh()->last_test_outcome)->toBe('misconfigured');
 });

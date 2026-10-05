@@ -82,6 +82,14 @@ final class Tmt2MatchHandler implements MatchHandler
 
         [$teamA, $teamB] = $spec->sides;
 
+        // A retry after a lost answer must not create a second match on the
+        // same server: TMT2 may have created the first one already.
+        $existing = $this->reuseExistingMatch($connection, $spec, $server, $webhook);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
         $response = $this->send($connection, 'POST', '/api/matches', [
             'passthrough' => $spec->sessionId,
             'mapPool' => $spec->mapPool,
@@ -107,6 +115,57 @@ final class Tmt2MatchHandler implements MatchHandler
         }
 
         return $id;
+    }
+
+    /**
+     * The match an earlier, unanswered `configure()` left behind (TMT2 lists
+     * matches by passthrough, which is the session id). A live match of this
+     * session on this very server is reused and handed the new webhook
+     * headers, because a retry issues a new session token; every other live
+     * match of the session (an extra duplicate, or one still on an earlier
+     * attempt's server) is stopped. Null when there is nothing to reuse.
+     */
+    private function reuseExistingMatch(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, WebhookTarget $webhook): ?string
+    {
+        $listed = $this->send($connection, 'GET', '/api/matches', query: ['passthrough' => $spec->sessionId])->json();
+
+        $open = [];
+
+        foreach (is_array($listed) ? $listed : [] as $match) {
+            if (is_array($match)
+                && ($match['passthrough'] ?? null) === $spec->sessionId
+                && is_string($match['id'] ?? null) && $match['id'] !== ''
+                && ($match['isStopped'] ?? false) !== true
+                && ($match['state'] ?? null) !== 'FINISHED') {
+                $open[] = $match;
+            }
+        }
+
+        usort($open, static fn (array $x, array $y): int => ($x['createdAt'] ?? 0) <=> ($y['createdAt'] ?? 0));
+
+        $reused = null;
+
+        foreach ($open as $match) {
+            $gameServer = is_array($match['gameServer'] ?? null) ? $match['gameServer'] : [];
+            $onThisServer = ($gameServer['ip'] ?? null) === $server->host && (int) ($gameServer['port'] ?? 0) === $server->port;
+
+            if ($reused === null && $onThisServer) {
+                $reused = (string) $match['id'];
+
+                continue;
+            }
+
+            $this->abort($connection, (string) $match['id']);
+        }
+
+        if ($reused !== null) {
+            $this->send($connection, 'PATCH', '/api/matches/'.rawurlencode($reused), [
+                'webhookUrl' => $webhook->url,
+                'webhookHeaders' => $webhook->headers,
+            ]);
+        }
+
+        return $reused;
     }
 
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState
@@ -205,7 +264,7 @@ final class Tmt2MatchHandler implements MatchHandler
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function matchEnd(array $payload, string $a, string $b, CarbonImmutable $occurredAt): HandlerReport
+    private function matchEnd(array $payload, string $a, string $b, CarbonImmutable $occurredAt): ?HandlerReport
     {
         // `wonMaps*` are doubles in TMT2's schema (a map advantage can be
         // fractional in theory); Competition stores integer scores.
@@ -222,10 +281,21 @@ final class Tmt2MatchHandler implements MatchHandler
             }
         }
 
+        $winner = $this->winner($payload['winnerTeam'] ?? null, $a, $b, $scores);
+
+        // Scores are keyed by slot, the winner by passthrough. When both
+        // speak and disagree, the report cannot be oriented, and recording
+        // it would advance the bracket with the wrong team: leave it out
+        // (the controller queues it as progress, the desk sees a match that
+        // never ends).
+        if ($winner !== null && $scores[$a] !== $scores[$b] && $winner !== ($scores[$a] > $scores[$b] ? $a : $b)) {
+            return null;
+        }
+
         return new HandlerReport(
             kind: HandlerReportKind::MatchEnd,
             scores: $scores,
-            winnerEntrantId: $this->winner($payload['winnerTeam'] ?? null, $a, $b, $scores),
+            winnerEntrantId: $winner,
             maps: $maps,
             occurredAt: $occurredAt,
         );
@@ -282,6 +352,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
     /**
      * @param  array<string, mixed>|null  $body
+     * @param  array<string, string>  $query
      */
     private function send(
         GameOpsConnection $connection,
@@ -289,9 +360,12 @@ final class Tmt2MatchHandler implements MatchHandler
         string $path,
         ?array $body = null,
         bool $notFoundIsAnAnswer = false,
+        array $query = [],
     ): Response {
+        $options = array_filter(['json' => $body, 'query' => $query], static fn (?array $value): bool => $value !== null && $value !== []);
+
         try {
-            $response = $this->client($connection)->send($method, $path, $body === null ? [] : ['json' => $body]);
+            $response = $this->client($connection)->send($method, $path, $options);
         } catch (ConnectionException) {
             throw new HandlerUnavailable("TMT2 did not answer {$method} {$path}.");
         }
@@ -319,6 +393,9 @@ final class Tmt2MatchHandler implements MatchHandler
             ->withToken((string) $connection->secret('token'))
             ->acceptJson()
             ->asJson()
+            // A redirect would resend the body, RCON password included, to
+            // whatever host it names.
+            ->withoutRedirecting()
             ->connectTimeout(3)
             ->timeout((int) config('game-ops.http_timeout', 10));
     }
