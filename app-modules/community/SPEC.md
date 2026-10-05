@@ -174,6 +174,9 @@ its module grants.
 
 Pennant feature: **`community`**. Registration happens at boot regardless; the
 feature gates routes, navigation, UI slots, and listeners (ADR-0003).
+Contributes `community/ProfileLinkCard` to Identity's `settings.profile` slot: the
+link to the person's own profile and, when a moderator blocked it on this
+brand, the notice with the reason (#110).
 
 With the feature off, a brand has no chat, no presence indicators, and no
 achievements — routes and navigation entries disappear and the listeners

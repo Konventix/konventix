@@ -179,5 +179,7 @@
     "Your public handle: lowercase letters, numbers and hyphens only, starting and ending with a letter or number.": "Dein öffentlicher Handle: nur Kleinbuchstaben, Ziffern und Bindestriche, beginnend und endend mit einem Buchstaben oder einer Ziffer.",
     "log in": "Einloggen",
     "since :date": "seit :date",
-    "— you can connect :provider from your settings afterwards.": "— du kannst :provider danach in deinen Einstellungen verbinden."
+    "— you can connect :provider from your settings afterwards.": "— du kannst :provider danach in deinen Einstellungen verbinden.",
+    "Choose status emoji": "Status-Emoji wählen",
+    "Clear status emoji": "Status-Emoji entfernen"
 }

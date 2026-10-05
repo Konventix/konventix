@@ -6,11 +6,13 @@ import ProfileController from '@/actions/Konventix/Identity/Http/Controllers/Pro
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import StatusEmojiField from '@/components/StatusEmojiField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { browserTimezone } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit } from '@/routes/profile';
 
 defineOptions({
@@ -24,7 +26,7 @@ defineOptions({
     },
 });
 
-const { profile, membershipImages, steamAvatarUrl } = defineProps<{
+const { profile, membershipImages, steamAvatarUrl, slots } = defineProps<{
     profile: {
         name: string;
         email: string;
@@ -44,6 +46,12 @@ const { profile, membershipImages, steamAvatarUrl } = defineProps<{
         bannerUrl: string | null;
     };
     steamAvatarUrl: string | null;
+    /** UI-slot contributions (`settings.profile`): modules add to this page. */
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 }>();
 
 /**
@@ -200,6 +208,13 @@ function submitBanner(event: Event): void {
             :description="$t('Update your name and email address')"
         />
 
+        <template v-for="slot in slots" :key="slot.component">
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-bind="slot.props"
+            />
+        </template>
+
         <Form
             v-bind="ProfileController.update.form()"
             class="space-y-6"
@@ -290,12 +305,10 @@ function submitBanner(event: Event): void {
                 <Label :for="fields.statusEmoji.id">{{
                     $t('Status emoji')
                 }}</Label>
-                <Input
+                <StatusEmojiField
                     v-bind="fields.statusEmoji.inputAttrs(errors.statusEmoji)"
-                    class="mt-1 block w-32"
                     name="statusEmoji"
                     :default-value="profile.statusEmoji ?? ''"
-                    :placeholder="'🚀'"
                 />
                 <p
                     :id="fields.statusEmoji.hintId"

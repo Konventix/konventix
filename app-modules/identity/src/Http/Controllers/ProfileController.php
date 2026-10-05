@@ -17,13 +17,14 @@ use Konventix\Identity\Http\Requests\ProfileDeleteRequest;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Slots\SlotRegistry;
 
 class ProfileController
 {
     /**
      * Show the user's profile settings page.
      */
-    public function edit(Request $request, MediaLibrary $media): Response
+    public function edit(Request $request, MediaLibrary $media, SlotRegistry $slots): Response
     {
         $user = $request->user();
 
@@ -51,6 +52,16 @@ class ProfileController
             ],
             'membershipImages' => $this->membershipImages($user, $media),
             'steamAvatarUrl' => $this->steamAvatarUrl($user),
+            // Modules contribute to the settings page without Identity knowing
+            // them (ADR-0003 enforcement point 3): Community adds the link to
+            // the public profile and the notice of a moderator's block.
+            'slots' => $slots->for('settings.profile')
+                ->map(fn (array $entry): array => [
+                    'module' => $entry['module'],
+                    'component' => $entry['component'],
+                    'props' => $entry['props'],
+                ])
+                ->all(),
         ]);
     }
 

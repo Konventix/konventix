@@ -346,6 +346,10 @@ person behind it. The value here is in what is left out.
       factories, seeders and the backfill. Username and social-link validation
       messages now say what shape is expected, and the profile form carries a
       hint per platform (#110).
+- [x] The status emoji is picked, not typed: `StatusEmojiField` opens a
+      lazily loaded `vue3-emoji-picker` in a popover (#110, 0.21.0), and the
+      page renders `settings.profile` slot contributions (Community's link to the
+      own profile and block notice).
 <!-- Move completed items here with the PR that finished them. -->
 
 - [x] ADR-0048 point 5: verification, password reset and the welcome that

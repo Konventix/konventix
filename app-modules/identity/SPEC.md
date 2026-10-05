@@ -263,6 +263,9 @@ Kernel module. Always active for every brand and not gateable: its provider sets
 no configuration of the system in which authentication is optional. Which social
 login drivers a brand offers is per-brand configuration, not module activation.
 
+The settings page exposes a `settings.profile` UI slot; modules contribute to it
+without Identity knowing them.
+
 ## Open questions
 
 - ~~Is an account global across the operator's brands, or per brand?~~

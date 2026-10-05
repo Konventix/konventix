@@ -37,6 +37,7 @@ use Konventix\Community\Listeners\ProjectEventParticipation;
 use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Queries\OwnMembershipQuery;
 use Konventix\Community\Rooms\EventRoomSubject;
 use Konventix\Community\Rooms\RoomActivityReader;
 use Konventix\Competition\Events\CompetitionCancelled;
@@ -56,6 +57,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Hub\HubCard;
@@ -67,6 +69,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -280,6 +283,37 @@ class CommunityServiceProvider extends ModuleServiceProvider
     protected function registerRoomSubjects(): void
     {
         $this->app->make(RoomSubjectRegistry::class)->register(new EventRoomSubject);
+    }
+
+    /**
+     * The settings page's profile link and block notice (#110). `static`, and
+     * the Query resolved inside the closure: the registry is a singleton that
+     * outlives the request (`.ai/rules/providers.md`).
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'settings.profile',
+            module: 'community',
+            component: 'community/ProfileLinkCard',
+            props: static function (array $context): array {
+                $member = app(ActionDispatcher::class)->query(OwnMembershipQuery::class)->first();
+
+                if ($member === null) {
+                    return ['profileUrl' => null, 'hidden' => false, 'hiddenReason' => null];
+                }
+
+                $hidden = $member->isHidden();
+                $username = $member->getAttribute('username');
+
+                return [
+                    'profileUrl' => $hidden || $username === null ? null : '/u/'.$username,
+                    'hidden' => $hidden,
+                    'hiddenReason' => $hidden ? $member->hidden_reason : null,
+                ];
+            },
+            order: 10,
+        );
     }
 
     /**
