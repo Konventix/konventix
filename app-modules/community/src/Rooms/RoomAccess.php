@@ -50,6 +50,14 @@ final class RoomAccess
             return null;
         }
 
+        // The subject must be this brand's: `community.moderate-community`
+        // reads every room *on its brand*, never another brand's (D-COM-04).
+        // No resolved brand answers nothing above, so the console is not
+        // reached here.
+        if ($type->describe($subjectId)->brandId !== $brandId) {
+            return null;
+        }
+
         return $this->reads($user, $type, $subjectId) ? $type : null;
     }
 

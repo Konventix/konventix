@@ -47,7 +47,7 @@ final class CompetitionRoomSubject implements RoomSubjectType
 
     public function exists(string $subjectId): bool
     {
-        return $this->published($subjectId) !== null;
+        return $this->readPublished($subjectId) !== null;
     }
 
     public function describe(string $subjectId): RoomSubjectDescription
@@ -119,10 +119,18 @@ final class CompetitionRoomSubject implements RoomSubjectType
         return $competition !== null && $this->reachable($competition->brand_id) ? $competition : null;
     }
 
-    /** The competition once it left `draft`, for any brand (`exists()`). */
+    /** The competition once it left `draft`, for any brand, read once per request. */
     private function published(string $subjectId): ?Competition
     {
         $competition = $this->competitionOf($subjectId);
+
+        return $competition !== null && $competition->status !== CompetitionStatus::Draft ? $competition : null;
+    }
+
+    /** The same, read afresh: `exists()` is never remembered. */
+    private function readPublished(string $subjectId): ?Competition
+    {
+        $competition = $this->readCompetition($subjectId);
 
         return $competition !== null && $competition->status !== CompetitionStatus::Draft ? $competition : null;
     }

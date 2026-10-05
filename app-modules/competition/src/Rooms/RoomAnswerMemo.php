@@ -11,7 +11,8 @@ use WeakReference;
  * The room subjects' answers for one request: the subject's row and each
  * person's side are read once, however often the room endpoints, the wall,
  * the activity reader and the channel ask (`canRead`, `canWrite`, `roleOf`
- * for every author on a page …). Nothing about the *viewer's reach* is kept
+ * for every author on a page …); `exists()` is never asked of it — a slot
+ * filled earlier in the request makes a room exist. Nothing about the *viewer's reach* is kept
  * here — `reachable()` and the Gate are asked on every call.
  *
  * Bound `scoped()`, never `singleton()`: Octane forgets it after every

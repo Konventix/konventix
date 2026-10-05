@@ -58,7 +58,7 @@ final class MatchRoomSubject implements RoomSubjectType
 
     public function exists(string $subjectId): bool
     {
-        return $this->roomMatch($subjectId) !== null;
+        return $this->readRoomMatch($subjectId) !== null;
     }
 
     public function describe(string $subjectId): RoomSubjectDescription
@@ -172,29 +172,38 @@ final class MatchRoomSubject implements RoomSubjectType
     }
 
     /**
-     * The match when it has a room, for any brand (`exists()`). Read once
-     * per request.
+     * The match when it has a room, for any brand, read once per request for
+     * the `can*()` answers.
      */
     private function roomMatch(string $subjectId): ?CompetitionMatch
     {
-        return $this->memo()->remember('match:'.$subjectId, function () use ($subjectId): ?CompetitionMatch {
-            /** @var CompetitionMatch|null $match */
-            $match = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->first();
+        return $this->memo()->remember('match:'.$subjectId, fn (): ?CompetitionMatch => $this->readRoomMatch($subjectId, remembered: true));
+    }
 
-            if ($match === null) {
-                return null;
-            }
+    /**
+     * The match when it has a room, for any brand, read afresh: `exists()` is
+     * never remembered, because a slot filled earlier in the same request
+     * (a bracket advance) makes the room exist. `$remembered` lets the
+     * `can*()` path share the request's competition row.
+     */
+    private function readRoomMatch(string $subjectId, bool $remembered = false): ?CompetitionMatch
+    {
+        /** @var CompetitionMatch|null $match */
+        $match = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->first();
 
-            $competition = $this->competitionOf($match->competition_id);
+        if ($match === null) {
+            return null;
+        }
 
-            if ($competition === null || $competition->status === CompetitionStatus::Draft) {
-                return null;
-            }
+        $competition = $remembered ? $this->competitionOf($match->competition_id) : $this->readCompetition($match->competition_id);
 
-            $entrants = MatchSlot::withoutBrandScope()->where('competition_match_id', $match->id)->pluck('entrant_id');
+        if ($competition === null || $competition->status === CompetitionStatus::Draft) {
+            return null;
+        }
 
-            return $entrants->count() >= 2 && ! $entrants->contains(null) ? $match : null;
-        });
+        $entrants = MatchSlot::withoutBrandScope()->where('competition_match_id', $match->id)->pluck('entrant_id');
+
+        return $entrants->count() >= 2 && ! $entrants->contains(null) ? $match : null;
     }
 
     /**

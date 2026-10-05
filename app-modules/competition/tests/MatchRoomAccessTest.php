@@ -344,12 +344,10 @@ it('asks the database once per subject and person within one request', function 
 
     $ask = function () use ($match, $competition, $scene, $matchId, $competitionId): void {
         foreach (['sideA', 'sideB'] as $side) {
-            $match->exists($matchId);
             $match->canRead($scene[$side], $matchId);
             $match->canWrite($scene[$side], $matchId);
             $match->canModerate($scene[$side], $matchId);
             $match->roleOf($scene[$side], $matchId);
-            $competition->exists($competitionId);
             $competition->canRead($scene[$side], $competitionId);
             $competition->canWrite($scene[$side], $competitionId);
             $competition->roleOf($scene[$side], $competitionId);
@@ -371,9 +369,52 @@ it('asks the database once per subject and person within one request', function 
 
     // The first round reads each subject once and each person's side once
     // (9 queries; 40 before the memo);
-    // asking again inside the same request reads nothing.
+    // asking again inside the same request reads nothing. `exists()` is not
+    // in the round: it is never remembered.
     expect($first)->toBeLessThanOrEqual(9)
         ->and($again)->toBe(0);
+});
+
+it('answers readableSubject with nothing for another brand\'s subject, a community moderator included, for a direct caller', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $moderator = competitionRoomGrant(User::factory()->create(), $brand->getKey(), CommunityPermission::ModerateCommunity->value);
+
+    $other = Brand::factory()->create();
+    $this->withBrand($other);
+    $this->activateModule('community', $other);
+    $this->activateModule('competition', $other);
+    $foreign = competitionRoomMatch();
+    $this->withBrand($brand);
+    $own = competitionRoomMatch();
+    $access = app(RoomAccess::class);
+
+    expect($access->readableSubject($moderator, RoomSubjectKind::MatchRoom, $foreign['match']->id))->toBeNull()
+        ->and($access->readableSubject($moderator, RoomSubjectKind::Competition, $foreign['competition']->id))->toBeNull()
+        // The moderator's own brand still answers.
+        ->and($access->readableSubject($moderator, RoomSubjectKind::MatchRoom, $own['match']->id))->toBeInstanceOf(MatchRoomSubject::class)
+        ->and($access->readableSubject($moderator, RoomSubjectKind::Competition, $own['competition']->id))->toBeInstanceOf(CompetitionRoomSubject::class);
+
+    expect(Room::withoutBrandScope()->count())->toBe(0);
+});
+
+it('does not remember that a room does not exist yet: a slot filled earlier in the request makes it exist', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    $matchId = $scene['match']->id;
+    $this->actingAs($scene['sideA']);
+    $match = new MatchRoomSubject;
+
+    MatchSlot::query()->where('competition_match_id', $matchId)->where('position', 2)->update(['entrant_id' => null]);
+
+    expect($match->exists($matchId))->toBeFalse();
+
+    MatchSlot::query()->where('competition_match_id', $matchId)->where('position', 2)->update(['entrant_id' => $scene['entrantB']->id]);
+
+    expect($match->exists($matchId))->toBeTrue();
 });
 
 it('refuses every kind while community is off for the brand', function (): void {

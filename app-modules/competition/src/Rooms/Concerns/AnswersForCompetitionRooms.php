@@ -32,8 +32,10 @@ use Konventix\Platform\Operators\ConsoleScope;
  * ambient Gate, whose permissions team is then the subject's brand (brand
  * host) or the console scope's team (admin host).
  *
- * Rows and a person's side are read once per request (`RoomAnswerMemo`);
- * the reach and the Gate are asked on every call.
+ * Rows and a person's side are read once per request (`RoomAnswerMemo`) for
+ * the `can*()` answers; `exists()` is never remembered, so a row that
+ * changed earlier in the request is seen; the reach and the Gate are asked
+ * on every call.
  */
 trait AnswersForCompetitionRooms
 {
@@ -60,7 +62,16 @@ trait AnswersForCompetitionRooms
      */
     private function competitionOf(string $competitionId): ?Competition
     {
-        return $this->memo()->remember('competition:'.$competitionId, fn (): ?Competition => Competition::withoutBrandScope()->whereKey($competitionId)->first());
+        return $this->memo()->remember('competition:'.$competitionId, fn (): ?Competition => $this->readCompetition($competitionId));
+    }
+
+    /**
+     * The competition row, read afresh — for `exists()`, which is never
+     * remembered.
+     */
+    private function readCompetition(string $competitionId): ?Competition
+    {
+        return Competition::withoutBrandScope()->whereKey($competitionId)->first();
     }
 
     private function memo(): RoomAnswerMemo
