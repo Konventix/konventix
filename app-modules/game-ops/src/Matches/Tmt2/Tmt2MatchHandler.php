@@ -178,8 +178,14 @@ final class Tmt2MatchHandler implements MatchHandler
         }
 
         $state = $response->json('state');
+        $state = is_string($state) ? $state : null;
 
-        return new HandlerState(known: true, state: is_string($state) ? $state : null);
+        // Over, but still listed: not a sign of life (final review M3).
+        return new HandlerState(
+            known: true,
+            state: $state,
+            finished: $state === 'FINISHED' || $response->json('isStopped') === true,
+        );
     }
 
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void

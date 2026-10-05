@@ -210,7 +210,9 @@ session (`lease_expired`, `server_lost`); `MATCH_STOP` in TMT2 fails it
 Both routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
 from the host, so the public brand host and the in-cluster Service
 (`<release>-web.<namespace>.svc.cluster.local:8000`) both work. A metrics
-middleware wraps a throttle (300/min per source and IP); a rejection logs
+middleware wraps a throttle (300/min per source and IP; for TMT2 per
+session and IP, under an address-wide ceiling of 3000/min, so one match's
+burst never holds back another's `MATCH_END`); a rejection logs
 the reason, source address and a truncated event id, never the body.
 
 - `POST /api/game-ops/webhooks/spawnpoint` — HMAC-SHA256 over the raw body
@@ -248,7 +250,9 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   a roster member without one fails the session `missing_game_accounts`
   (the lease is kept) unless the desk configures anyway.
 - `game-ops:reconcile` (every minute): liveness probe of every `live`
-  session (a known match is a sign of life; two consecutive "unknown match"
+  session (a known match that is still running is a sign of life — one TMT2
+  lists as `FINISHED` or `isStopped` is not, because its `MATCH_END` or
+  `MATCH_STOP` was lost; two consecutive "unknown match"
   answers fail it `handler_lost`; no sign for `unhealthy_after_minutes`
   flags `SessionUnhealthy`, never a teardown); lease status for every
   deployment that holds, awaits or is returning a server (including

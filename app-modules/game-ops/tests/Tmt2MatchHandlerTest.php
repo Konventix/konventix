@@ -195,9 +195,28 @@ it('reads the match state, and a 404 as a match TMT2 no longer knows', function 
 
     expect($live->known)->toBeTrue()
         ->and($live->state)->toBe('MATCH_MAP')
+        ->and($live->finished)->toBeFalse()
+        ->and($live->isSignOfLife())->toBeTrue()
         ->and($gone->known)->toBeFalse()
-        ->and($gone->state)->toBeNull();
+        ->and($gone->state)->toBeNull()
+        ->and($gone->isSignOfLife())->toBeFalse();
 });
+
+it('reads a finished or stopped match as known but no sign of life', function (array $overrides, bool $finished): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response([...gameOpsTmt2Fixture('match-state'), ...$overrides], 200),
+    ]);
+
+    $state = app(Tmt2MatchHandler::class)->state(gameOpsTmt2Connection(), 'tmt-7f3a9c');
+
+    expect($state->known)->toBeTrue()
+        ->and($state->finished)->toBe($finished)
+        ->and($state->isSignOfLife())->toBe(! $finished);
+})->with([
+    'finished' => [['state' => 'FINISHED', 'isStopped' => false], true],
+    'stopped mid-map' => [['state' => 'MATCH_MAP', 'isStopped' => true], true],
+    'running' => [['state' => 'MATCH_MAP', 'isStopped' => false], false],
+]);
 
 it('aborts with a DELETE, treats an unknown match as aborted, and surfaces a 5xx', function (): void {
     Http::fake([

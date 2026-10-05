@@ -2102,7 +2102,11 @@ playing: a long tactical pause is harmless. If TMT2 lost the match (it
 restarted), the session moves to *TMT2 lost or stopped the match* after two
 consecutive "unknown match" answers and **Retry** sets it up on a fresh
 server. A match someone stopped in TMT2's own UI (`MATCH_STOP`) lands there
-at once, with its server already released.
+at once, with its server already released. A match TMT2 still lists as
+finished or stopped while the session is live means its `MATCH_END` or
+`MATCH_STOP` webhook never arrived: it counts as silence and raises this
+alert. Check the result in TMT2 and record it on the match in the
+tournament desk; that ends the session and gives the server back.
 
 ### KonventixRoleUnavailable
 

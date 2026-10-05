@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Http\GameOpsWebhookThrottle;
 use Konventix\GameOps\Jobs\HandleHandlerWebhook;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
@@ -239,3 +241,39 @@ it('refuses a body that is not a JSON object with 422', function (string $raw): 
     'invalid JSON' => ['{"type": "MATCH_END", '],
     'a scalar' => ['"x"'],
 ]);
+
+it('throttles TMT2 per session and address, so one match\'s burst never holds back another\'s result', function (): void {
+    [$busy, $replace] = tmt2WebhookSession();
+    [$quiet] = tmt2WebhookSession();
+    $quiet->forceFill(['handler_match_id' => 'tmt-quiet'])->save();
+    $chat = gameOpsTmt2Fixture('chat', $replace);
+
+    for ($request = 1; $request <= GameOpsWebhookThrottle::PER_MINUTE; $request++) {
+        tmt2WebhookPost($this, $busy, $chat)->assertOk();
+    }
+
+    tmt2WebhookPost($this, $busy, $chat)->assertTooManyRequests();
+
+    $replace['__SESSION__'] = (string) $quiet->getKey();
+    tmt2WebhookPost($this, $quiet, gameOpsTmt2Fixture('match-end', $replace))->assertOk();
+});
+
+it('keys the TMT2 limits by session and address, with an address-wide ceiling and one key for a non-ULID path', function (): void {
+    [$session] = tmt2WebhookSession();
+    $limits = fn (string $segment): array => app(GameOpsWebhookThrottle::class)->limit(
+        tap(Request::create('/api/game-ops/webhooks/tmt2/'.$segment, 'POST', server: ['REMOTE_ADDR' => '10.42.0.9']), function (Request $request): void {
+            $route = app('router')->getRoutes()->match($request);
+            $request->setRouteResolver(fn () => $route);
+        }),
+    );
+
+    $forSession = $limits((string) $session->getKey());
+    $forJunk = $limits('not-a-session');
+
+    expect($forSession)->toHaveCount(2)
+        ->and($forSession[0]->key)->toBe('tmt2|'.strtolower((string) $session->getKey()).'|10.42.0.9')
+        ->and($forSession[0]->maxAttempts)->toBe(300)
+        ->and($forSession[1]->key)->toBe('tmt2|10.42.0.9')
+        ->and($forSession[1]->maxAttempts)->toBe(GameOpsWebhookThrottle::TMT2_ADDRESS_PER_MINUTE)
+        ->and($forJunk[0]->key)->toBe('tmt2|invalid|10.42.0.9');
+});

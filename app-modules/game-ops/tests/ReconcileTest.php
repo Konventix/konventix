@@ -60,6 +60,25 @@ it('flags a session unhealthy after ten silent minutes and clears it on the next
     Event::assertDispatchedTimes(SessionRecovered::class, 1);
 });
 
+it('takes a match TMT2 lists as finished or stopped for no sign of life, so a lost MATCH_END reaches the desk', function (string $state): void {
+    $seen = now()->subMinutes(11)->startOfSecond();
+    $this->live->forceFill(['last_handler_seen_at' => $seen])->save();
+    $this->handler->setState((string) $this->live->handler_match_id, new HandlerState(true, $state, finished: true));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    $this->live->refresh();
+
+    expect($this->live->last_handler_seen_at?->getTimestamp())->toBe($seen->getTimestamp())
+        ->and($this->live->handler_misses)->toBe(0)
+        ->and($this->live->unhealthy_since)->not->toBeNull()
+        ->and($this->live->state)->toBe(MatchSessionState::Live);
+    Event::assertDispatchedTimes(SessionUnhealthy::class, 1);
+})->with([
+    'finished' => ['FINISHED'],
+    'stopped mid-map' => ['MATCH_MAP'],
+]);
+
 it('hands a match to the desk when TMT2 lost it on two ticks in a row, and keeps the server', function (): void {
     $this->handler->setState((string) $this->live->handler_match_id, new HandlerState(false, null));
 

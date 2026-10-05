@@ -42,8 +42,10 @@ use Throwable;
  * The one-minute safety net (spec §6.6). A lost webhook costs at most a
  * minute, and silence is noticed:
  *
- * 1. **Liveness.** Probe TMT2 for every live session. A known match is a
- *    sign of life; an unknown one is a miss (two in a row: `handler_lost`).
+ * 1. **Liveness.** Probe TMT2 for every live session. A known match that is
+ *    still running is a sign of life; one TMT2 lists as `FINISHED` or
+ *    stopped is not (its MATCH_END/MATCH_STOP was lost); an unknown one is a
+ *    miss (two in a row: `handler_lost`).
  *    No sign for `unhealthy_after_minutes` gives `SessionUnhealthy`. Never a
  *    teardown (D-GOP-03).
  * 2. **Lease status.** Read every Spawnpoint deployment that holds, awaits
@@ -96,11 +98,14 @@ final class ReconcileCommand extends Command
             try {
                 $state = $handlers->forSession($session)->state($tmt2, $session->handler_match_id);
 
-                if ($state->known) {
+                if ($state->isSignOfLife()) {
                     $system->dispatch(MarkHandlerSeen::class, $session, $now);
-                } else {
+                } elseif (! $state->known) {
                     $system->dispatch(RecordHandlerMiss::class, $session);
                 }
+                // A finished or stopped match TMT2 still lists is neither: the
+                // MATCH_END or MATCH_STOP that should have moved the session
+                // on was lost, and the threshold below hands it to the desk.
             } catch (HandlerUnavailable) {
                 // No answer is no sign; the threshold below decides.
             } catch (HandlerRejected $exception) {
