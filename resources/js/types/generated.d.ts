@@ -923,6 +923,7 @@ declare namespace Konventix {
                 readonly readOnlyReason: Konventix.Community.Enums.RoomReadOnlyReason | null;
                 readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
                 readonly viewerRole: string | null;
+                readonly lastReadMessageId: string | null;
             };
             export type ShoutboxCardData = {
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;

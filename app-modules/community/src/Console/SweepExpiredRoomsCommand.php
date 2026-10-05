@@ -13,13 +13,14 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Models\RoomRead;
 use Konventix\Platform\Interactions\SubjectPurger;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Throwable;
 
 /**
  * The chat rooms' retention clock (design §7, D-COM-05, spec A7.4): a room's
- * lines, mutes and reports (and, from Task 2.3, read markers) are deleted once its **own kind's
+ * lines, mutes, reports and read markers are deleted once its **own kind's
  * days** have passed since it closed — per kind, from the subject's
  * `describe()->retentionDays` (event 30, competition 30, match 90). The room
  * row survives as a tombstone, so a link to the room does not 404 into
@@ -38,7 +39,7 @@ use Throwable;
  * would otherwise harden to nothing.
  *
  * The interactions on the messages (their reports, ADR-0076) go first, then
- * the messages, then mutes, one room per transaction, through Platform's
+ * the messages, then mutes and read markers, one room per transaction, through Platform's
  * `SubjectPurger`. A room already swept has nothing left to delete, so a
  * second run — or an overlapping one, which `withoutOverlapping()` in
  * `CommunityServiceProvider::registerSchedule()` prevents regardless —
@@ -70,7 +71,7 @@ final class SweepExpiredRoomsCommand extends Command
     /** The 0.9.0 name, kept for one release (0.21.0 contract). */
     protected $aliases = ['community:sweep-shoutbox'];
 
-    protected $description = 'Delete the lines, mutes and reports of chat rooms past their retention after the event closed.';
+    protected $description = 'Delete the lines, mutes, reports and read markers of chat rooms past their retention after the event closed.';
 
     public function handle(): int
     {
@@ -90,6 +91,7 @@ final class SweepExpiredRoomsCommand extends Command
                 app(SubjectPurger::class)->purge('community', 'message', $messageIds);
                 $deleted = Message::withoutBrandScope()->where('room_id', $room->id)->delete();
                 RoomMute::withoutBrandScope()->where('room_id', $room->id)->delete();
+                RoomRead::withoutBrandScope()->where('room_id', $room->id)->delete();
 
                 return $deleted;
             });
@@ -136,7 +138,8 @@ final class SweepExpiredRoomsCommand extends Command
             ->where('closed_at', '<=', $cutoff)
             ->where(fn ($query) => $query
                 ->whereIn('id', Message::withoutBrandScope()->select('room_id'))
-                ->orWhereIn('id', RoomMute::withoutBrandScope()->select('room_id')))
+                ->orWhereIn('id', RoomMute::withoutBrandScope()->select('room_id'))
+                ->orWhereIn('id', RoomRead::withoutBrandScope()->select('room_id')))
             ->orderBy('id')
             ->get();
     }

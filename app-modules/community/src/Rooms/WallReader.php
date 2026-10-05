@@ -26,6 +26,7 @@ use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Models\RoomRead;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Spatie\LaravelData\Optional;
@@ -123,6 +124,11 @@ final class WallReader
             readOnlyReason: $reason,
             presence: $this->presence($room),
             viewerRole: $viewerRole,
+            lastReadMessageId: RoomRead::withoutBrandScope()
+                ->forBrand($room->brand_id)
+                ->where('room_id', $room->id)
+                ->where('user_id', $viewerId)
+                ->value('last_read_message_id'),
         );
     }
 

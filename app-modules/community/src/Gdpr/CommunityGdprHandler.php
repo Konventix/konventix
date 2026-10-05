@@ -12,6 +12,7 @@ use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Models\RoomRead;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -58,6 +59,7 @@ use Throwable;
  *   brand membership, #110).
  *   The act is a fact about the other person's line or room; who did it is
  *   the subject's.
+ * - **Read markers** (0.21.0) are the person's own and go with them.
  * - **Mutes held against the subject are exported and deleted.** The row
  *   is about nobody else, and the account it silences is being erased.
  *
@@ -171,6 +173,18 @@ final class CommunityGdprHandler implements GdprHandler
                     'expires_at' => $mute->expires_at?->toIso8601String(),
                 ])
                 ->all(),
+            'room_reads' => RoomRead::withoutBrandScope()
+                ->where('user_id', $subjectId)
+                ->orderBy('id')
+                ->get()
+                ->map(fn (RoomRead $read): array => [
+                    'brand_id' => $read->brand_id,
+                    'room_id' => $read->room_id,
+                    'room_title' => $this->roomTitles([$read->room_id])[$read->room_id] ?? null,
+                    'last_read_message_id' => $read->last_read_message_id,
+                    'updated_at' => $read->updated_at?->toIso8601String(),
+                ])
+                ->all(),
             'event_presence' => EventPresence::withoutBrandScope()
                 ->where('user_id', $subjectId)
                 ->orderBy('id')
@@ -265,6 +279,7 @@ final class CommunityGdprHandler implements GdprHandler
             ->update(['muted_by_user_id' => null]);
 
         RoomMute::withoutBrandScope()->where('user_id', $subjectId)->delete();
+        RoomRead::withoutBrandScope()->where('user_id', $subjectId)->delete();
         EventPresence::withoutBrandScope()->where('user_id', $subjectId)->delete();
     }
 }

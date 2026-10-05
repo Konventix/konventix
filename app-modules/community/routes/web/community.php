@@ -62,4 +62,5 @@ Route::middleware('auth')
             ->name('messages.store');
         Route::post('/presence', [RoomController::class, 'roomPresence'])->name('presence');
         Route::delete('/presence', [RoomController::class, 'roomLeave'])->name('presence.leave');
+        Route::post('/read', [RoomController::class, 'roomRead'])->name('read');
     });

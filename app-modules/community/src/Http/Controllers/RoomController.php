@@ -16,6 +16,7 @@ use Inertia\Response;
 use Konventix\Community\Actions\EnterRoom;
 use Konventix\Community\Actions\LeaveRoom;
 use Konventix\Community\Actions\LockRoom;
+use Konventix\Community\Actions\MarkRoomRead;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Data\ShoutboxFeedData;
@@ -197,6 +198,24 @@ final class RoomController
             static fn (ShoutboxPresenceData $row): array => $row->toArray(),
             $this->wall->presence($room),
         ));
+    }
+
+    /**
+     * The wall is visible and has shown this line (spec A7.1); the client
+     * debounces to one call per 10 s.
+     */
+    public function roomRead(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $validated = $request->validate(['message' => ['required', 'ulid']]);
+
+        try {
+            $dispatcher->dispatch(MarkRoomRead::class, $room, $this->viewerId($request), (string) $validated['message']);
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+
+        return response()->noContent();
     }
 
     /**

@@ -43,5 +43,6 @@ final class RoomSnapshotData extends Data
         #[DataCollectionOf(ShoutboxPresenceData::class)]
         public readonly array $presence,
         public readonly ?string $viewerRole,
+        public readonly ?string $lastReadMessageId = null,
     ) {}
 }
