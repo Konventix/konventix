@@ -531,3 +531,18 @@ it('keeps the gallery module to Platform and other modules\' events', function (
 
     expect($violations)->toBe([], "Gallery reaches other modules through Platform contracts and events only (ADR-0077):\n".implode("\n", $violations));
 });
+
+it('never builds a library media URL in Competition, so a proof can only be reached through its own routes', function (): void {
+    $violations = [];
+
+    foreach (Finder::create()->files()->in(projectPath('app-modules/competition/src'))->name('*.php') as $file) {
+        // Comments may name the route; only code is judged.
+        $code = (string) preg_replace('#/\*.*?\*/|//[^\n]*#s', '', $file->getContents());
+
+        if (preg_match('/platform\.media\.show|->(?:urlFor|urlsFor|publicUrl|publicUrls|referenceFor|dataUriFor|dataUriForPreferring)\(/', $code) === 1) {
+            $violations[] = str_replace(projectPath().'/', '', $file->getRealPath());
+        }
+    }
+
+    expect($violations)->toBe([], "A proof is protected media: Competition links it through competition.proofs.show / admin.competitions.proofs.show only (#322, ADR-0077):\n".implode("\n", $violations));
+});

@@ -73,8 +73,8 @@ final class ProofGate
      * **The desk is exempt from the demand** (design §14, fix round). A
      * `required` policy is what participants owe; the desk has no upload
      * control of its own — a proof is the participants' to attach — so an
-     * organizer entering a result without one is the designed path, not a gap. A proof the desk does send is still checked
-     * like any other. The refusals speak the caller's language (ADR-0001):
+     * organizer entering a result without one is the designed path, not a gap. A
+     * proof the desk does send is still checked like any other. The refusals speak the caller's language (ADR-0001):
      * English to the desk, German to a participant.
      *
      * @param  string  $brandId  the brand the submission belongs to, from its parent row (ADR-0010)

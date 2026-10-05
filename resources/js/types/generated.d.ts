@@ -1404,6 +1404,7 @@ declare namespace Konventix {
                 readonly teamName: string | null;
                 readonly scores: (number | null)[] | null;
                 readonly note: string | null;
+                readonly proofUrl: string | null;
             };
             export type MatchPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;

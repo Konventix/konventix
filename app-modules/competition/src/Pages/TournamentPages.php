@@ -29,6 +29,7 @@ use Konventix\Competition\Data\TeamPageData;
 use Konventix\Competition\Data\TournamentCardData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
@@ -714,7 +715,7 @@ final class TournamentPages
         $teamIds = Entrant::query()->whereIn('id', $entrantIds)->pluck('competition_team_id', 'id');
         $teamNames = CompetitionTeam::query()->whereIn('id', $teamIds->unique())->pluck('name', 'id');
 
-        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($payloads, $teamIds, $teamNames): MatchHistoryRowData {
+        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($match, $payloads, $teamIds, $teamNames): MatchHistoryRowData {
             $payload = $payloads[$index];
             $teamId = $payload->entrantId === null ? null : ($teamIds[$payload->entrantId] ?? null);
 
@@ -724,6 +725,9 @@ final class TournamentPages
                 teamName: $teamId === null ? null : ($teamNames[$teamId] ?? null),
                 scores: $payload->scores,
                 note: $payload->note,
+                proofUrl: $row->kind === MatchHistoryKind::Reported && $payload->proofMediaId !== null
+                    ? route('competition.proofs.show', ['competition' => $match->competition_id, 'media' => $payload->proofMediaId], false)
+                    : null,
             );
         })->all());
     }

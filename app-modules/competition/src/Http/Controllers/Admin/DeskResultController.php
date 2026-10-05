@@ -35,9 +35,9 @@ use Konventix\Competition\Models\Stage;
  * `CorrectResults` after"). The participant side of §8 — report, confirm,
  * dispute — is not here; it is §10's.
  *
- * No endpoint here takes an upload. A proof already attached to a report or
- * a score is shown to the desk; offering the desk a way to add one would
- * put images behind a read Platform does not guard yet (§8.7, #322).
+ * No endpoint here takes an upload: a proof is the participants' to attach.
+ * One already attached to a report or a score is opened through the desk's
+ * proof route (DeskProofController, #322).
  *
  * Every row this is handed must belong to one of the admin host's own brands
  * (`ScopesToOperator`); the capability check is always the first line.

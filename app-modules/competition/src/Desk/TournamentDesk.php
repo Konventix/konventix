@@ -125,6 +125,10 @@ final class TournamentDesk
         // Asked once per desk build, not per row: the join password is the
         // desk's to see, not every console reader's.
         $mayRecordResults = Gate::allows(Permission::RecordResults->value);
+        $mayCorrectResults = Gate::allows(Permission::CorrectResults->value);
+        // The two capabilities the desk's proof route accepts (#322): a link
+        // is offered only to an account that route would answer.
+        $mayOpenProofs = $mayRecordResults || $mayCorrectResults;
 
         return new TournamentDeskData(
             competitionId: (string) $competition->getKey(),
@@ -175,13 +179,13 @@ final class TournamentDesk
                     )->all()),
                 );
             })->values()->all(),
-            disputes: $this->disputes($competition, $matches->filter->isDisputed(), $nameOf),
+            disputes: $this->disputes($competition, $matches->filter->isDisputed(), $nameOf, $mayOpenProofs),
             standings: $stage === null ? [] : $this->standings($stage, $nameOf),
-            queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf),
+            queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf, $mayOpenProofs),
             powers: new DeskPowersData(
                 checkInEntrants: Gate::allows(Permission::CheckInEntrants->value),
                 recordResults: $mayRecordResults,
-                correctResults: Gate::allows(Permission::CorrectResults->value),
+                correctResults: $mayCorrectResults,
                 manageSchedule: Gate::allows(Permission::ManageSchedule->value),
             ),
             stages: Stage::withoutBrandScope()
@@ -262,7 +266,7 @@ final class TournamentDesk
      * @param  callable(?string): string  $nameOf
      * @return list<DeskDisputeData>
      */
-    private function disputes(Competition $competition, Collection $disputed, callable $nameOf): array
+    private function disputes(Competition $competition, Collection $disputed, callable $nameOf, bool $mayOpenProofs): array
     {
         if ($disputed->isEmpty()) {
             return [];
@@ -300,7 +304,7 @@ final class TournamentDesk
                     entrantId: $report->entrant_id,
                     teamName: $nameOf($report->entrant_id),
                     scores: $report->normalisedScores(),
-                    proofUrl: $this->proofUrl($report->proof_media_id),
+                    proofUrl: $mayOpenProofs ? $this->proofUrl($competition->id, $report->proof_media_id) : null,
                     reportedAt: $report->updated_at?->toIso8601String() ?? '',
                 ),
             )->all()),
@@ -342,7 +346,7 @@ final class TournamentDesk
      * @param  callable(?string): string  $nameOf
      * @return list<DeskScoreEntryData>
      */
-    private function queue(Stage $stage, callable $nameOf): array
+    private function queue(Stage $stage, callable $nameOf, bool $mayOpenProofs): array
     {
         return array_values(ScoreEntry::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
@@ -359,18 +363,22 @@ final class TournamentDesk
                 heat: $entry->heat,
                 value: (float) $entry->value,
                 note: $entry->note,
-                proofUrl: $this->proofUrl($entry->proof_media_id),
+                proofUrl: $mayOpenProofs ? $this->proofUrl($stage->competition_id, $entry->proof_media_id) : null,
                 submittedAt: $entry->updated_at?->toIso8601String() ?? '',
             ))
             ->all());
     }
 
     /**
-     * Where the desk can look at a proof: Platform's media route, which the
-     * admin host serves too. Viewing only — the desk offers no upload.
+     * Where the desk can look at a proof: Competition's own desk route, which
+     * checks the capability and that the media is this competition's proof
+     * (#322). Path-only, so it resolves on whichever console host the desk is
+     * open on. Viewing only — the desk offers no upload.
      */
-    private function proofUrl(?string $mediaId): ?string
+    private function proofUrl(string $competitionId, ?string $mediaId): ?string
     {
-        return $mediaId === null ? null : route('platform.media.show', ['media' => $mediaId]);
+        return $mediaId === null
+            ? null
+            : route('admin.competitions.proofs.show', ['competition' => $competitionId, 'media' => $mediaId], false);
     }
 }
