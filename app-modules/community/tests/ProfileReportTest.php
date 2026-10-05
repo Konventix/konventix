@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
+use Konventix\Community\Models\CommunityProfile;
+use Konventix\Community\Profiles\ProfileFields;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\InteractionReport;
 
@@ -77,4 +79,48 @@ it('offers the report button only to a member who is not the owner', function ()
 
     $this->actingAs($owner)->get('/u/wallowner')->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canReport', false)->where('reportSubjectId', null));
+});
+
+it('404s a report on a profile the member may not see, and lets the owner report a comment on their own wall', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $member = communityWallMakeAccount($brandId, 'wallreader');
+    $eventOnly = communityWallMakeAccount($brandId, 'eventonly', 'event');
+
+    // A member with no shared confirmed event cannot see an `event` profile, so
+    // reporting it is a 404, the same answer the page gives.
+    $this->actingAs($member)->get('/u/eventonly')->assertNotFound();
+    $this->actingAs($member)
+        ->postJson("/interactions/community/profile/{$eventOnly->getKey()}/reports", ['reason' => 'spam'])
+        ->assertNotFound();
+
+    expect(InteractionReport::withoutBrandScope()->count())->toBe(0);
+
+    // The owner never reports their own page, but a comment somebody left on it
+    // is a different target and stays reportable.
+    $owner = communityWallMakeAccount($brandId, 'wallowner');
+    $commentId = $this->actingAs($member)
+        ->postJson("/interactions/community/profile/{$owner->getKey()}/comments", ['body' => 'Rude words'])
+        ->assertCreated()->json('id');
+
+    $this->actingAs($owner)
+        ->postJson("/interactions/comments/{$commentId}/reports", ['reason' => 'abuse'])
+        ->assertNoContent();
+
+    expect(InteractionReport::withoutBrandScope()->where('subject_id', $commentId)->count())->toBe(1);
+});
+
+it('quotes a tagline of "0" and skips link values that are not text', function (): void {
+    $profile = new CommunityProfile([
+        'tagline' => '0',
+        'status_emoji' => '',
+        'social_links' => ['steam' => 'ada', 'broken' => ['nested'], 'empty' => null],
+    ]);
+
+    expect(ProfileFields::excerpt($profile))->toBe('0 · steam: ada');
+
+    $blank = new CommunityProfile(['tagline' => null, 'status_emoji' => '', 'social_links' => []]);
+
+    expect(ProfileFields::excerpt($blank))->toBeNull();
 });

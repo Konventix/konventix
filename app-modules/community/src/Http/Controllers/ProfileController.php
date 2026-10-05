@@ -54,7 +54,8 @@ final class ProfileController
         $viewerId = $viewer?->getAuthIdentifier();
         $viewerId = $viewerId === null ? null : (string) $viewerId;
 
-        $canReport = $viewerIsMember && ! ($viewerId !== null && $profile->getKey() === $viewerId);
+        $isSelf = $viewerId !== null && $profile->getKey() === $viewerId;
+        $canReport = $viewerIsMember && ! $isSelf;
 
         return Inertia::render('community/Profile', [
             'profile' => [
@@ -66,7 +67,7 @@ final class ProfileController
                 'avatarUrl' => $member->avatar_url,
                 'bannerUrl' => $member->banner_url,
                 'memberSince' => $member->member_since->toDateString(),
-                'isSelf' => $viewerId !== null && $profile->getKey() === $viewerId,
+                'isSelf' => $isSelf,
             ],
             'viewerIsMember' => $viewerIsMember,
             // The wall is Platform's (ADR-0076): the first page is embedded for

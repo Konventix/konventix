@@ -21,10 +21,19 @@ final class ProfileFields
      */
     public static function excerpt(CommunityProfile $profile): ?string
     {
-        $parts = array_values(array_filter([$profile->tagline, $profile->status_emoji]));
+        // A strict filter: a tagline of "0" is content a moderator must see.
+        $parts = array_values(array_filter(
+            [$profile->tagline, $profile->status_emoji],
+            static fn (?string $part): bool => $part !== null && $part !== '',
+        ));
 
-        foreach ($profile->social_links ?? [] as $network => $handle) {
-            $parts[] = $network.': '.$handle;
+        // The column is JSON written by another module's event: trust no value type.
+        $links = $profile->getAttribute('social_links');
+
+        foreach (is_array($links) ? $links : [] as $network => $handle) {
+            if (is_string($handle)) {
+                $parts[] = $network.': '.$handle;
+            }
         }
 
         return $parts === [] ? null : implode(' · ', $parts);
