@@ -25,7 +25,7 @@ use Konventix\Competition\Events\CompetitionUnpublished;
  * Competition's models.
  *
  * `handleEndProjected()` guards against the one ordering hazard the other
- * five handlers do not have: a competition's start and its projected end
+ * handlers do not have: a competition's start and its projected end
  * are announced by two separate events (board design §14, controller ruling
  * P3), so a start move and its fresh end can cross in flight. A projected
  * end earlier than the block's own current start is stale and is dropped
@@ -33,10 +33,13 @@ use Konventix\Competition\Events\CompetitionUnpublished;
  * before its own start — and the fresh end the start move provokes lands
  * right after.
  *
- * Only the read model is touched. The organizer's selection
- * (`CompetitionEntry`, D-AGD-02) belongs to the programme editor, and
- * Competition may not delete it: unpublishing removes the block, and
- * republishing brings it back where the organizer put it.
+ * Only the read model is touched, with one exception. The organizer's
+ * selection (`CompetitionEntry`, D-AGD-02) belongs to the programme editor,
+ * and Competition may not delete it: unpublishing removes the block, and
+ * republishing brings it back where the organizer put it. When a competition
+ * moves to another event (`CompetitionDetailsChanged` with a
+ * `previousEventId`, #332), Agenda deletes its own selection entry of the
+ * old programme, since that programme no longer lists the competition.
  *
  * Every handler is idempotent — a replayed lifecycle event or a second run
  * of `competition:announce-competitions` leaves the same row.

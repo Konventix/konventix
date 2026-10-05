@@ -502,3 +502,25 @@ it('never creates a block from a details change, and replays idempotently (#332)
     expect(agendaProjectedCompetition($competitionId)?->only(['name', 'slug', 'event_id', 'state']))->toBe($once)
         ->and(ProgrammeCompetition::withoutBrandScope()->count())->toBe(1);
 });
+
+it('replays an event move idempotently: the second delivery changes nothing and deletes no other selection (#332)', function (): void {
+    $brand = $this->withBrand();
+    $oldEvent = (string) Str::ulid();
+    $newEvent = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $oldEvent);
+    $otherId = agendaPublishedCompetition($brand, $oldEvent, ['slug' => 'other-cup', 'name' => 'Other Cup']);
+    CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $competitionId, 'position' => 1]);
+    $stays = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $otherId, 'position' => 2]);
+    $move = agendaDetailsChanged($brand->getKey(), $competitionId, $newEvent, $oldEvent, 'Rocket League 2v2', 'rocket-league-2v2');
+
+    event($move);
+    $once = agendaProjectedCompetition($competitionId)?->only(['name', 'slug', 'event_id', 'state']);
+    $entries = CompetitionEntry::withoutBrandScope()->count();
+    event($move);
+
+    expect(agendaProjectedCompetition($competitionId)?->only(['name', 'slug', 'event_id', 'state']))->toBe($once)
+        ->and($once['event_id'])->toBe($newEvent)
+        ->and(CompetitionEntry::withoutBrandScope()->count())->toBe($entries)
+        ->and(CompetitionEntry::withoutBrandScope()->find($stays->id))->not->toBeNull()
+        ->and(ProgrammeCompetition::withoutBrandScope()->count())->toBe(2);
+});
