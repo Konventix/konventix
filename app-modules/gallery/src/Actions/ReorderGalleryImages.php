@@ -4,17 +4,35 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Exceptions\GalleryRefused;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The organiser's order: `m…` sort keys sort before the capture-time ones,
  * so the listed images lead in the given order.
  */
-final class ReorderGalleryImages
+final class ReorderGalleryImages implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageGalleries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     /**
      * @param  list<string>  $orderedIds
      */

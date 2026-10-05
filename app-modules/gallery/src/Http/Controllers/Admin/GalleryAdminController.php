@@ -6,7 +6,6 @@ namespace Konventix\Gallery\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Gallery\Actions\CreateGallery;
@@ -19,13 +18,15 @@ use Konventix\Gallery\Data\GalleryInput;
 use Konventix\Gallery\Data\GalleryRowData;
 use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
-use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Exceptions\GalleryRefused;
 use Konventix\Gallery\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
-use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Gallery\Providers\GalleryServiceProvider;
+use Konventix\Gallery\Queries\EventSummariesQuery;
+use Konventix\Gallery\Queries\GalleriesQuery;
+use Konventix\Gallery\Queries\GalleryImagesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -40,14 +41,11 @@ use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
- * Operator console: a brand's galleries (ADR-0077). Brand-bound with an
- * optional event filter that does not default from the selection — a
- * gallery without an event must show too (ruling C3).
- *
- * Runs on the admin host, where `BrandScope` hardens every query to zero
- * rows: every query here escapes it, relation counts included
- * (.ai/rules/app-modules-src.md). Moderation is Platform's page; this
- * module only counts what is open and links there for those who may.
+ * Operator console: the galleries of the brands in scope (spec §Console).
+ * Dispatcher-only (ADR-0015, spec Part D): reads go through `GalleriesQuery`
+ * and its siblings, writes through the gallery Actions; nothing here checks a
+ * gate or names a model. A brand with Gallery off is the console's "module not
+ * enabled" page, a brand out of scope a plain 404 (#420, #163).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class GalleryAdminController
@@ -55,11 +53,12 @@ final class GalleryAdminController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, ConsoleSelection $selection, InteractionsReader $interactions): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection, InteractionsReader $interactions): Response
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
         $brandIds = $this->operatorBrandIds();
+        // The Query first: it is the capability check, so a person without it
+        // is told 403 before the module's "not enabled" 404.
+        $rows = $dispatcher->query(GalleriesQuery::class, $brandIds);
         throw_if($brandIds === [], new ModuleInactiveInConsole(GalleryServiceProvider::moduleName()));
 
         $perPage = $this->resolvePerPage($request);
@@ -73,8 +72,7 @@ final class GalleryAdminController
             ]),
         ];
 
-        $galleries = Gallery::withoutBrandScope()
-            ->whereIn('brand_id', $brandIds)
+        $galleries = $rows
             ->withCount(['images' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.addcslashes((string) $request->string('search')->trim(), '\\%_').'%');
@@ -90,10 +88,10 @@ final class GalleryAdminController
 
         $page = $galleries->getCollection();
         $brandNames = app(ConsoleScope::class)->brandNames();
-        $eventNames = EventSummary::withoutBrandScope()
+        $eventNames = $dispatcher->query(EventSummariesQuery::class, $brandIds)
             ->whereIn('event_id', $page->pluck('event_id')->filter()->unique()->all())
             ->pluck('name', 'event_id');
-        $reports = $this->openReportsPerGallery($interactions, array_values($page->map(static fn (Gallery $gallery): string => $gallery->id)->all()));
+        $reports = $this->openReportsPerGallery($dispatcher, $interactions, array_values($page->map(static fn (Gallery $gallery): string => $gallery->id)->all()));
 
         return Inertia::render('admin/galleries/Index', [
             'galleries' => $galleries->through(fn (Gallery $gallery): array => (new GalleryRowData(
@@ -112,18 +110,14 @@ final class GalleryAdminController
                 static fn (array $event): array => ['id' => $event['id'], 'name' => $event['name']],
                 app(ConsoleEventSources::class)->eventsFor($filters['brand']),
             ),
-            'canModerate' => Gate::allows(PlatformPermission::ModerateInteractions->value),
+            'canModerate' => $this->holds($request, PlatformPermission::ModerateInteractions),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
         ]);
     }
 
-    /**
-     * `?brand=` when the list's filter named one, else the console selection
-     * when it runs Gallery, else the first such brand.
-     */
-    public function create(Request $request, ConsoleSelection $selection): Response
+    public function create(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection): Response
     {
-        Gate::authorize(Permission::ManageGalleries->value);
+        $this->requireManageGalleries($dispatcher);
 
         $brandIds = $this->operatorBrandIds();
         throw_if($brandIds === [], new ModuleInactiveInConsole(GalleryServiceProvider::moduleName()));
@@ -139,15 +133,15 @@ final class GalleryAdminController
 
         return Inertia::render('admin/galleries/Edit', [
             'gallery' => null,
-            ...$this->context($brandId),
+            ...$this->context($request, $dispatcher, $brandId),
             'brands' => array_values(array_filter($this->brandOptions(), fn (array $brand): bool => in_array($brand['id'], $brandIds, true))),
             'openReports' => 0,
         ]);
     }
 
-    public function store(Request $request, CreateGallery $create): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageGalleries->value);
+        $this->requireManageGalleries($dispatcher);
 
         $brandId = (string) $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
@@ -155,7 +149,8 @@ final class GalleryAdminController
         $input = GalleryInput::validateAndCreate($request->all());
 
         try {
-            $gallery = $create->handle($brandId, $input);
+            /** @var Gallery $gallery */
+            $gallery = $dispatcher->dispatch(CreateGallery::class, $brandId, $input);
         } catch (GalleryRefused $refused) {
             throw $refused->toValidationException();
         }
@@ -165,29 +160,25 @@ final class GalleryAdminController
         return to_route('admin.galleries.edit', $gallery->id);
     }
 
-    public function edit(string $gallery, InteractionsReader $interactions): Response
+    public function edit(Request $request, string $gallery, ActionDispatcher $dispatcher, InteractionsReader $interactions): Response
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
-        $model = $this->findGallery($gallery);
+        $model = $this->findGallery($dispatcher, $gallery);
 
         return Inertia::render('admin/galleries/Edit', [
-            'gallery' => GalleryEditData::ofModel($model, GalleryImageAdminController::rowsOf($model))->toArray(),
-            ...$this->context($model->brand_id),
+            'gallery' => GalleryEditData::ofModel($model, $this->imageRowsOf($dispatcher, $model))->toArray(),
+            ...$this->context($request, $dispatcher, $model->brand_id),
             'brands' => [],
-            'openReports' => array_sum($this->openReportsPerGallery($interactions, [$model->id])),
+            'openReports' => array_sum($this->openReportsPerGallery($dispatcher, $interactions, [$model->id])),
         ]);
     }
 
-    public function update(Request $request, string $gallery, UpdateGallery $update): RedirectResponse
+    public function update(Request $request, string $gallery, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
-        $model = $this->findGallery($gallery);
+        $model = $this->findGallery($dispatcher, $gallery);
         $input = GalleryInput::validateAndCreate($request->all());
 
         try {
-            $update->handle($model, $input);
+            $dispatcher->dispatch(UpdateGallery::class, $model, $input);
         } catch (GalleryRefused $refused) {
             throw $refused->toValidationException();
         }
@@ -197,26 +188,19 @@ final class GalleryAdminController
         return to_route('admin.galleries.edit', $model->id);
     }
 
-    public function destroy(string $gallery, DeleteGallery $delete): RedirectResponse
+    public function destroy(string $gallery, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
-        $delete->handle($this->findGallery($gallery));
+        $dispatcher->dispatch(DeleteGallery::class, $this->findGallery($dispatcher, $gallery));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Gallery deleted.')]);
 
         return to_route('admin.galleries.index');
     }
 
-    /**
-     * A refusal (no processed image yet) comes back as the `publish` error.
-     */
-    public function publish(string $gallery, PublishGallery $publish): RedirectResponse
+    public function publish(string $gallery, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
         try {
-            $publish->handle($this->findGallery($gallery));
+            $dispatcher->dispatch(PublishGallery::class, $this->findGallery($dispatcher, $gallery));
         } catch (GalleryRefused $refused) {
             return back()->withErrors(['publish' => $refused->getMessage()]);
         }
@@ -226,11 +210,9 @@ final class GalleryAdminController
         return back();
     }
 
-    public function unpublish(string $gallery, UnpublishGallery $unpublish): RedirectResponse
+    public function unpublish(string $gallery, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageGalleries->value);
-
-        $unpublish->handle($this->findGallery($gallery));
+        $dispatcher->dispatch(UnpublishGallery::class, $this->findGallery($dispatcher, $gallery));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Gallery unpublished.')]);
 
@@ -238,39 +220,47 @@ final class GalleryAdminController
     }
 
     /**
-     * What the form needs around one brand: its name, its events (this
-     * module's own projection, ADR-0004), its other galleries (move
-     * targets) and the visibility and comment-mode choices.
+     * What the editor needs beside the gallery: the brand, its events (for the
+     * "event" visibility), its other galleries (the move target) and the
+     * comment modes, plus whether the person may moderate.
      *
      * @return array<string, mixed>
      */
-    private function context(string $brandId): array
+    private function context(Request $request, ActionDispatcher $dispatcher, string $brandId): array
     {
+        $brandIds = app(ConsoleScope::class)->brandIds();
+
         return [
             'brand' => ['id' => $brandId, 'name' => app(ConsoleScope::class)->brandNames()[$brandId] ?? '—'],
-            'events' => EventSummary::withoutBrandScope()->where('brand_id', $brandId)->orderBy('name')->get()
+            'events' => $dispatcher->query(EventSummariesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get()
                 ->map(static fn (EventSummary $event): array => ['id' => $event->event_id, 'name' => $event->name ?? $event->event_id])->all(),
-            'galleries' => Gallery::withoutBrandScope()->where('brand_id', $brandId)->orderBy('name')->get(['id', 'name'])
+            'galleries' => $dispatcher->query(GalleriesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get(['id', 'name'])
                 ->map(static fn (Gallery $gallery): array => ['id' => $gallery->id, 'name' => $gallery->name])->all(),
             'commentModes' => array_map(
                 static fn (CommentMode $mode): array => ['value' => $mode->value, 'label' => $mode->label()],
                 CommentMode::cases(),
             ),
-            'canModerate' => Gate::allows(PlatformPermission::ModerateInteractions->value),
+            'canModerate' => $this->holds($request, PlatformPermission::ModerateInteractions),
         ];
     }
 
     /**
+     * Open reports per gallery, summed over its images (a report is on an
+     * image; the list shows galleries).
+     *
      * @param  list<string>  $galleryIds
      * @return array<string, int>
      */
-    private function openReportsPerGallery(InteractionsReader $interactions, array $galleryIds): array
+    private function openReportsPerGallery(ActionDispatcher $dispatcher, InteractionsReader $interactions, array $galleryIds): array
     {
         if ($galleryIds === []) {
             return [];
         }
 
-        $owner = GalleryImage::withoutBrandScope()->whereIn('gallery_id', $galleryIds)->pluck('gallery_id', 'id')->all();
+        $owner = $dispatcher->query(GalleryImagesQuery::class, app(ConsoleScope::class)->brandIds())
+            ->whereIn('gallery_id', $galleryIds)
+            ->pluck('gallery_id', 'id')
+            ->all();
         $open = $interactions->openReports('gallery', 'image', array_map('strval', array_keys($owner)));
         $perGallery = [];
 

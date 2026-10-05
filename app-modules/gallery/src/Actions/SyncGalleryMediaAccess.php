@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\ProtectedMedia;
 
 /**
@@ -19,9 +25,21 @@ use Konventix\Platform\Media\ProtectedMedia;
  * done. Entering it: the images are released and get library URLs. Failed
  * and pending images are covered too: their originals sit on the same keys.
  */
-final class SyncGalleryMediaAccess
+final class SyncGalleryMediaAccess implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(private readonly ProtectedMedia $media) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageGalleries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Gallery $gallery, bool $wasServedPublicly): void
     {

@@ -9,23 +9,20 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Gallery\Access\GalleryPresenter;
-use Konventix\Gallery\Access\VisibleGalleries;
 use Konventix\Gallery\Data\GalleryHeaderData;
 use Konventix\Gallery\Enums\ImageProcessingState;
-use Konventix\Gallery\Models\Gallery;
-use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Gallery\Http\Controllers\Concerns\ReadsAsViewer;
+use Konventix\Gallery\Queries\ViewableGalleriesQuery;
+use Konventix\Gallery\Queries\ViewableImagesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
-/**
- * The public gallery pages (spec §6). Everything a viewer may not see is a
- * 404 (D-GAL-02) — a draft, a restricted gallery, another brand's, a
- * pending image. `/gallery/{slug}/{image}` is the same page with the panel
- * open, server-rendered so the link works without JavaScript.
- */
 final class GalleryController
 {
-    public function index(Request $request, VisibleGalleries $visible, GalleryPresenter $presenter): Response
+    use ReadsAsViewer;
+
+    public function index(Request $request, ActionDispatcher $dispatcher, GalleryPresenter $presenter): Response
     {
-        $galleries = $visible->query($this->viewerId($request))
+        $galleries = $this->reader($request, $dispatcher)->query(ViewableGalleriesQuery::class)
             ->withCount(['images as ready_count' => fn ($query) => $query->where('processing_state', ImageProcessingState::Ready)])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
@@ -37,15 +34,17 @@ final class GalleryController
         ]);
     }
 
-    public function show(Request $request, string $slug, VisibleGalleries $visible, GalleryPresenter $presenter, ?string $image = null): Response
+    public function show(Request $request, string $slug, ActionDispatcher $dispatcher, GalleryPresenter $presenter, ?string $image = null): Response
     {
-        $gallery = $visible->bySlug($slug, $this->viewerId($request));
+        $reader = $this->reader($request, $dispatcher);
+
+        $gallery = $reader->query(ViewableGalleriesQuery::class)->where('slug', $slug)->first();
         abort_if($gallery === null, 404);
 
         $expanded = null;
 
         if ($image !== null) {
-            $expanded = GalleryImage::query()->where('gallery_id', $gallery->id)->where('processing_state', ImageProcessingState::Ready)->find($image);
+            $expanded = $reader->query(ViewableImagesQuery::class)->where('gallery_id', $gallery->id)->find($image);
             abort_if($expanded === null, 404);
         }
 
@@ -57,20 +56,13 @@ final class GalleryController
         ]);
     }
 
-    public function images(Request $request, string $slug, VisibleGalleries $visible, GalleryPresenter $presenter): JsonResponse
+    public function images(Request $request, string $slug, ActionDispatcher $dispatcher, GalleryPresenter $presenter): JsonResponse
     {
-        $gallery = $visible->bySlug($slug, $this->viewerId($request));
+        $gallery = $this->reader($request, $dispatcher)->query(ViewableGalleriesQuery::class)->where('slug', $slug)->first();
         abort_if($gallery === null, 404);
 
         $cursor = $request->query('cursor');
 
         return response()->json($presenter->page($gallery, is_string($cursor) ? $cursor : null));
-    }
-
-    private function viewerId(Request $request): ?string
-    {
-        $id = $request->user()?->getAuthIdentifier();
-
-        return $id === null ? null : (string) $id;
     }
 }
