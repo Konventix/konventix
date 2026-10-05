@@ -504,6 +504,11 @@ kinds through Platform's room-subject registry (`Rooms\CompetitionRoomSubject`,
 entrants and the desk (`competition.record-results`), a match room for the two
 sides' rosters and the desk; read-only once the competition/match is finished
 or cancelled; retention 30/90 days after the event. Community owns the rooms.
+The chat is shown as a Chat tab on the competition page and a panel on the
+match page, for readers only, through the slots `competition.page.chat` and
+`competition.match.chat` (`Rooms\ChatSlots`) that Community fills with
+`community/rooms/RoomPanel`; for everybody else the tab and the panel do not
+exist.
 `exists()`/`describe()` answer brand-independently and always name the
 competition's event; the `can*()` answers read with `withoutBrandScope()` and
 the subject's own brand, reachable through the resolved brand or, on the

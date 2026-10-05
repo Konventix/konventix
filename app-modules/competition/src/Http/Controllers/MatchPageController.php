@@ -20,6 +20,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Rooms\ChatSlots;
 
 /**
  * A match's page (design §10) and §8.2/§8.4's three participant writes:
@@ -39,12 +40,18 @@ final class MatchPageController
 {
     use AnswersTheParticipant;
 
-    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages): Response
+    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat): Response
     {
         $event = $pages->event($slug);
+        $owner = $pages->competition($event, $competition);
+        $page = $pages->matchPage($event, $owner, $match, $this->viewerId($request));
+
+        /** @var CompetitionMatch $model */
+        $model = CompetitionMatch::query()->where('competition_id', $owner->id)->whereKey($match)->firstOrFail();
 
         return Inertia::render('competition/Match', [
-            'page' => $pages->matchPage($event, $pages->competition($event, $competition), $match, $this->viewerId($request)),
+            'page' => $page,
+            'chat' => $chat->forMatch($model, $request->user()),
         ]);
     }
 

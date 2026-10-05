@@ -131,5 +131,8 @@
     "Said in the game:": "Im Spiel gesagt:",
     ":name (in game)": ":name (im Spiel)",
     "Staff": "Orga",
-    "Tournament desk": "Turnier-Desk"
+    "Tournament desk": "Turnier-Desk",
+    "Chat": "Chat",
+    "The chat could not be loaded.": "Der Chat konnte nicht geladen werden.",
+    "Loading the chat …": "Chat wird geladen …"
 }

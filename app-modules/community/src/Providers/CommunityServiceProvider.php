@@ -286,9 +286,10 @@ class CommunityServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The settings page's profile link and block notice (#110). `static`, and
-     * the Query resolved inside the closure: the registry is a singleton that
-     * outlives the request (`.ai/rules/providers.md`).
+     * The settings page's profile link and block notice (#110) and the room
+     * panel on Competition's pages (spec A6). `static`, and the Query
+     * resolved inside the closure: the registry is a singleton that outlives
+     * the request (`.ai/rules/providers.md`).
      */
     protected function registerSlots(): void
     {
@@ -314,6 +315,31 @@ class CommunityServiceProvider extends ModuleServiceProvider
             },
             order: 10,
         );
+
+        // The room panel on Competition's pages (spec A6): Competition
+        // declares `competition.page.chat` and `competition.match.chat` and
+        // decides who sees them; Community fills them with its own component
+        // and endpoints. `static fn` and route() at render time — the registry
+        // outlives the request under Octane.
+        foreach (['competition.page.chat', 'competition.match.chat'] as $slot) {
+            $this->app->make(SlotRegistry::class)->add(
+                slot: $slot,
+                module: 'community',
+                component: 'community/rooms/RoomPanel',
+                props: static function (array $context): array {
+                    $route = ['kind' => (string) $context['kind'], 'subject' => (string) $context['subjectId']];
+
+                    return [
+                        'kind' => $route['kind'],
+                        'subjectId' => $route['subject'],
+                        'sideNames' => is_array($context['sideNames'] ?? null) ? $context['sideNames'] : [],
+                        'messagesUrl' => route('community.rooms.messages', $route, absolute: false),
+                        'postUrl' => route('community.rooms.messages.store', $route, absolute: false),
+                        'readUrl' => route('community.rooms.read', $route, absolute: false),
+                    ];
+                },
+            );
+        }
     }
 
     /**

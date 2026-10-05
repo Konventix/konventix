@@ -41,6 +41,10 @@ starting point for that phase.
 
 ## Done
 
+- [x] #116 (Community side) competition and match chats (0.21.0 slice 2): rooms, timeline lines,
+      page panels, Next games chat link and unread dot. Bridge, live state and
+      desk inbox follow in slices 3–5.
+
 - [x] #110 report, block, reset: a moderator resets chosen profile fields
       (`RequestProfileFieldsReset` → `ProfileFieldsResetRequested` → Identity's
       `ResetProfileFields`) and the owner is told in-app (0.21.0 Task 9.3).

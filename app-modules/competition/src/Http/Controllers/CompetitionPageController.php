@@ -19,6 +19,7 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Rooms\ChatSlots;
 
 /**
  * A competition's public page (design §10) and the two participant writes
@@ -35,12 +36,14 @@ final class CompetitionPageController
 {
     use AnswersTheParticipant;
 
-    public function show(Request $request, string $slug, string $competition, TournamentPages $pages): Response
+    public function show(Request $request, string $slug, string $competition, TournamentPages $pages, ChatSlots $chat): Response
     {
         $event = $pages->event($slug);
+        $model = $pages->competition($event, $competition);
 
         return Inertia::render('competition/Competition', [
-            'page' => $pages->competitionPage($event, $pages->competition($event, $competition), $this->viewerId($request)),
+            'page' => $pages->competitionPage($event, $model, $this->viewerId($request)),
+            'chat' => $chat->forCompetition($model, $request->user()),
         ]);
     }
 

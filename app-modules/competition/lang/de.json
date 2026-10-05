@@ -687,5 +687,7 @@
     "Proof image (optional)": "Beweisbild (optional)",
     "Proof image (required)": "Beweisbild (Pflicht)",
     "Remove proof image": "Beweisbild entfernen",
-    "Screenshot as JPEG, PNG, GIF or WebP, up to 8 MB. Only the two teams and the organizers can see it.": "Screenshot als JPEG, PNG, GIF oder WebP, bis 8 MB. Nur die beiden Teams und die Turnierleitung können ihn sehen."
+    "Screenshot as JPEG, PNG, GIF or WebP, up to 8 MB. Only the two teams and the organizers can see it.": "Screenshot als JPEG, PNG, GIF oder WebP, bis 8 MB. Nur die beiden Teams und die Turnierleitung können ihn sehen.",
+    "Overview": "Überblick",
+    "Tournament sections": "Turnierbereiche"
 }

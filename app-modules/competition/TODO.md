@@ -377,6 +377,10 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,
+      page panels, Next games chat link and unread dot. Bridge, live state and
+      desk inbox follow in slices 3–5.
+
 - [x] **Board slice 4 — Personen-Schicht** (#365, board design §5.3, §7.4,
       §8.5, §9.4). The lens: `Board\People\PersonLens` (pure) lists every
       person with at least one open match across the event's competitions
