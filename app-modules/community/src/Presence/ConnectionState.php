@@ -269,7 +269,7 @@ final class ConnectionState
     {
         $score = $this->connection()->zscore($setKey, $userId);
 
-        return $score !== null && $score !== false;
+        return is_numeric($score);
     }
 
     private function setKey(Room $room, PresenceScope $scope): string
