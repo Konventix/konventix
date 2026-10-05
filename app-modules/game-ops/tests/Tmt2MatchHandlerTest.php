@@ -1,0 +1,278 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Matches\HandlerRejected;
+use Konventix\GameOps\Matches\HandlerReportKind;
+use Konventix\GameOps\Matches\HandlerUnavailable;
+use Konventix\GameOps\Matches\MatchHandlerResolver;
+use Konventix\GameOps\Matches\MatchSide;
+use Konventix\GameOps\Matches\MatchSpec;
+use Konventix\GameOps\Matches\Tmt2\ElectionSteps;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
+use Konventix\GameOps\Matches\WebhookTarget;
+use Konventix\GameOps\Servers\ServerCredentials;
+use Konventix\GameOps\Servers\ServerEndpoint;
+
+/**
+ * The TMT2 driver behind `MatchHandler` (spec §7.2, D-GOP-06). TMT2's own
+ * API is faked at the HTTP edge; what is asserted is the body Konventix
+ * sends (spec §6.4) and what it makes of each answer.
+ *
+ * The secret test pins Review Focus #4: TMT2 answering 500 with the posted
+ * body echoed back — RCON password included — must not put that password
+ * into the exception GameOps logs and stores as `failure_detail`.
+ */
+const TMT2_BASE = 'tmt2.cs2.svc.cluster.local:8080';
+const TMT2_RCON = 'rcon-secret-4711';
+
+beforeEach(function (): void {
+    $this->withBrand();
+});
+
+/**
+ * @return array{0: MatchSpec, 1: ServerEndpoint, 2: ServerCredentials, 3: WebhookTarget}
+ */
+function tmt2HandlerArguments(int $bestOf = 3): array
+{
+    $pool = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
+
+    return [
+        new MatchSpec(
+            sessionId: '01JSESSION0000000000000000',
+            sides: [
+                new MatchSide('01JENTRANTA000000000000000', 'Alpha', ['76561198000000001', '76561198000000003']),
+                new MatchSide('01JENTRANTB000000000000000', 'Bravo', ['76561198000000002']),
+            ],
+            bestOf: $bestOf,
+            mapPool: $pool,
+        ),
+        new ServerEndpoint('10.99.142.111', 27015, 27020),
+        new ServerCredentials(TMT2_RCON, 'sxlan-4711'),
+        new WebhookTarget(
+            'http://konventix-web.konventix.svc.cluster.local:8000/api/game-ops/webhooks/tmt2/01JSESSION0000000000000000',
+            ['X-Konventix-Session-Token' => 'session-token-xyz'],
+        ),
+    ];
+}
+
+it('creates the match with the spec §6.4 body and answers TMT2\'s match id', function (): void {
+    Http::fake([TMT2_BASE.'/api/matches' => Http::response(gameOpsTmt2Fixture('match-created'), 201)]);
+    $connection = gameOpsTmt2Connection();
+
+    $id = app(Tmt2MatchHandler::class)->configure($connection, ...tmt2HandlerArguments());
+
+    expect($id)->toBe('tmt-7f3a9c');
+
+    Http::assertSent(function (Request $request): bool {
+        expect($request->method())->toBe('POST')
+            ->and($request->url())->toBe('http://'.TMT2_BASE.'/api/matches')
+            ->and($request->header('Authorization'))->toBe(['Bearer tmt2-test-token'])
+            ->and($request->data())->toBe([
+                'passthrough' => '01JSESSION0000000000000000',
+                'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'],
+                'teamA' => [
+                    'name' => 'Alpha',
+                    'passthrough' => '01JENTRANTA000000000000000',
+                    'playerSteamIds64' => ['76561198000000001', '76561198000000003'],
+                ],
+                'teamB' => [
+                    'name' => 'Bravo',
+                    'passthrough' => '01JENTRANTB000000000000000',
+                    'playerSteamIds64' => ['76561198000000002'],
+                ],
+                'electionSteps' => ElectionSteps::for(3, 7),
+                'gameServer' => ['ip' => '10.99.142.111', 'port' => 27015, 'rconPassword' => TMT2_RCON],
+                'webhookUrl' => 'http://konventix-web.konventix.svc.cluster.local:8000/api/game-ops/webhooks/tmt2/01JSESSION0000000000000000',
+                'webhookHeaders' => ['X-Konventix-Session-Token' => 'session-token-xyz'],
+                'mode' => 'SINGLE',
+                'canClinch' => true,
+                'matchEndAction' => 'NONE',
+            ]);
+
+        return true;
+    });
+});
+
+it('keeps the RCON password and the token out of every error when TMT2 echoes the request back', function (): void {
+    Log::spy();
+    Http::fake([TMT2_BASE.'/api/matches' => fn (Request $request) => Http::response([
+        'error' => 'Internal Server Error',
+        'received' => $request->data(),
+        'authorization' => $request->header('Authorization'),
+    ], 500)]);
+
+    try {
+        app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments());
+        $this->fail('A 500 must throw.');
+    } catch (HandlerUnavailable $exception) {
+        expect($exception->getMessage())->toContain('500')
+            ->and((string) $exception)->not->toContain(TMT2_RCON)
+            ->and((string) $exception)->not->toContain('tmt2-test-token')
+            ->and((string) $exception)->not->toContain('sxlan-4711');
+    }
+
+    foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
+        Log::shouldNotHaveReceived($level);
+    }
+});
+
+it('refuses a rejected token and a rejected body without retrying, and says neither secret', function (): void {
+    Http::fake([TMT2_BASE.'/api/matches' => Http::sequence()
+        ->push(['message' => 'Unauthorized'], 401)
+        ->push(['message' => 'mapPool must not be empty', 'echo' => TMT2_RCON], 400)]);
+    $connection = gameOpsTmt2Connection();
+
+    expect(fn () => app(Tmt2MatchHandler::class)->configure($connection, ...tmt2HandlerArguments()))
+        ->toThrow(HandlerRejected::class, 'TMT2 refused the token (401).');
+
+    try {
+        app(Tmt2MatchHandler::class)->configure($connection, ...tmt2HandlerArguments());
+        $this->fail('A 400 must throw.');
+    } catch (HandlerRejected $exception) {
+        expect((string) $exception)->not->toContain(TMT2_RCON)
+            ->and($exception->getMessage())->toContain('400');
+    }
+});
+
+it('reports an unreachable TMT2 as unavailable', function (): void {
+    Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect to tmt2.cs2.svc.cluster.local port 8080'));
+
+    expect(fn () => app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments()))
+        ->toThrow(HandlerUnavailable::class, 'TMT2 did not answer POST /api/matches.');
+});
+
+it('refuses a match with more than two sides before calling TMT2', function (): void {
+    Http::fake();
+    [$spec, $server, $credentials, $webhook] = tmt2HandlerArguments();
+    $three = new MatchSpec($spec->sessionId, [...$spec->sides, new MatchSide('01JENTRANTC000000000000000', 'Charlie', [])], 1, $spec->mapPool);
+
+    expect(fn () => app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), $three, $server, $credentials, $webhook))
+        ->toThrow(HandlerRejected::class);
+    Http::assertNothingSent();
+});
+
+it('reads the match state, and a 404 as a match TMT2 no longer knows', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(gameOpsTmt2Fixture('match-state'), 200),
+        TMT2_BASE.'/api/matches/tmt-gone' => Http::response(['message' => 'not found'], 404),
+    ]);
+    $connection = gameOpsTmt2Connection();
+
+    $live = app(Tmt2MatchHandler::class)->state($connection, 'tmt-7f3a9c');
+    $gone = app(Tmt2MatchHandler::class)->state($connection, 'tmt-gone');
+
+    expect($live->known)->toBeTrue()
+        ->and($live->state)->toBe('MATCH_MAP')
+        ->and($gone->known)->toBeFalse()
+        ->and($gone->state)->toBeNull();
+});
+
+it('aborts with a DELETE, treats an unknown match as aborted, and surfaces a 5xx', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),
+        TMT2_BASE.'/api/matches/tmt-gone' => Http::response(['message' => 'not found'], 404),
+        TMT2_BASE.'/api/matches/tmt-broken' => Http::response(['message' => 'boom'], 503),
+    ]);
+    $connection = gameOpsTmt2Connection();
+
+    app(Tmt2MatchHandler::class)->abort($connection, 'tmt-7f3a9c');
+    app(Tmt2MatchHandler::class)->abort($connection, 'tmt-gone');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
+        && $request->url() === 'http://'.TMT2_BASE.'/api/matches/tmt-7f3a9c');
+
+    expect(fn () => app(Tmt2MatchHandler::class)->abort($connection, 'tmt-broken'))
+        ->toThrow(HandlerUnavailable::class);
+});
+
+it('maps MATCH_END onto the entrants by slot and takes the winner from the winner\'s passthrough', function (): void {
+    $sides = ['01JENTRANTA000000000000000', '01JENTRANTB000000000000000'];
+    $payload = gameOpsTmt2Fixture('match-end', [
+        '__SESSION__' => '01JSESSION0000000000000000',
+        '__ENTRANT_A__' => $sides[0],
+        '__ENTRANT_B__' => $sides[1],
+        '__NAME_A__' => 'Alpha',
+        '__NAME_B__' => 'Bravo',
+    ]);
+
+    $report = app(Tmt2MatchHandler::class)->parseWebhook($payload, $sides);
+
+    expect($report?->kind)->toBe(HandlerReportKind::MatchEnd)
+        ->and($report->scores)->toBe([$sides[0] => 2, $sides[1] => 1])
+        ->and($report->winnerEntrantId)->toBe($sides[0])
+        ->and($report->maps)->toBe([
+            ['name' => 'de_mirage', 'scores' => [$sides[0] => 13, $sides[1] => 9]],
+            ['name' => 'de_nuke', 'scores' => [$sides[0] => 7, $sides[1] => 13]],
+            ['name' => 'de_inferno', 'scores' => [$sides[0] => 13, $sides[1] => 11]],
+        ])
+        ->and($report->occurredAt->toIso8601String())->toBe('2026-11-21T19:42:10+00:00');
+});
+
+it('names no winner for a draw and ignores a winner passthrough that is not a side', function (): void {
+    $sides = ['01JENTRANTA000000000000000', '01JENTRANTB000000000000000'];
+    $draw = gameOpsTmt2Fixture('match-end', ['__ENTRANT_A__' => $sides[0], '__ENTRANT_B__' => $sides[1]]);
+    $draw['wonMapsTeamA'] = 1;
+    $draw['wonMapsTeamB'] = 1;
+    $draw['winnerTeam'] = null;
+
+    $stranger = gameOpsTmt2Fixture('match-end', ['__ENTRANT_A__' => '01JSOMEBODYELSE00000000000', '__ENTRANT_B__' => $sides[1]]);
+
+    expect(app(Tmt2MatchHandler::class)->parseWebhook($draw, $sides)?->winnerEntrantId)->toBeNull()
+        // 2:1 for team A by the maps, whatever the winner object claims.
+        ->and(app(Tmt2MatchHandler::class)->parseWebhook($stranger, $sides)?->winnerEntrantId)->toBe($sides[0]);
+});
+
+it('reads MAP_END as a map result, ROUND_END as progress, and ignores chat and unknown types', function (): void {
+    $sides = ['01JENTRANTA000000000000000', '01JENTRANTB000000000000000'];
+    $replace = ['__ENTRANT_A__' => $sides[0], '__ENTRANT_B__' => $sides[1]];
+    $handler = app(Tmt2MatchHandler::class);
+
+    $mapEnd = $handler->parseWebhook(gameOpsTmt2Fixture('map-end', $replace), $sides);
+    $roundEnd = $handler->parseWebhook(gameOpsTmt2Fixture('round-end', $replace), $sides);
+
+    expect($mapEnd?->kind)->toBe(HandlerReportKind::MapEnd)
+        ->and($mapEnd->maps)->toBe([['name' => 'de_mirage', 'scores' => [$sides[0] => 13, $sides[1] => 9]]])
+        ->and($mapEnd->winnerEntrantId)->toBe($sides[0])
+        ->and($roundEnd?->kind)->toBe(HandlerReportKind::Progress)
+        ->and($roundEnd->scores)->toBe([])
+        ->and($handler->parseWebhook(gameOpsTmt2Fixture('chat', $replace), $sides))->toBeNull()
+        ->and($handler->parseWebhook(['type' => 'SOMETHING_NEW'], $sides))->toBeNull()
+        ->and($handler->parseWebhook(gameOpsTmt2Fixture('match-end', $replace), [$sides[0]]))->toBeNull();
+});
+
+it('reads MATCH_STOP as the match stopped in TMT2 (guide §4.6)', function (): void {
+    $sides = ['01JENTRANTA000000000000000', '01JENTRANTB000000000000000'];
+
+    $report = app(Tmt2MatchHandler::class)->parseWebhook(gameOpsTmt2Fixture('match-stop', ['__SESSION__' => '01JSESSION0000000000000000']), $sides);
+
+    expect($report?->kind)->toBe(HandlerReportKind::Stopped)
+        ->and($report->scores)->toBe([])
+        ->and($report->winnerEntrantId)->toBeNull()
+        ->and($report->maps)->toBe([])
+        ->and($report->occurredAt->toIso8601String())->toBe('2026-11-21T18:47:12+00:00');
+});
+
+it('talks to TMT2 on the internal ingress the same way', function (): void {
+    Http::fake(['tmt.example.org/api/matches' => Http::response(gameOpsTmt2Fixture('match-created'), 201)]);
+
+    $id = app(Tmt2MatchHandler::class)->configure(
+        gameOpsTmt2Connection(['base_url' => 'https://tmt.example.org']),
+        ...tmt2HandlerArguments(1),
+    );
+
+    expect($id)->toBe('tmt-7f3a9c');
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://tmt.example.org/api/matches'
+        && $request['matchEndAction'] === 'NONE'
+        && ! array_key_exists('tmtLogAddress', $request->data())
+        && $request['gameServer'] === ['ip' => '10.99.142.111', 'port' => 27015, 'rconPassword' => TMT2_RCON]);
+});
+
+it('resolves TMT2 for CS2', function (): void {
+    expect(app(MatchHandlerResolver::class)->for(GameEngine::Cs2))->toBeInstanceOf(Tmt2MatchHandler::class);
+});

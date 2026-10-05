@@ -66,5 +66,9 @@
     "Active build": "Aktiver Build",
     "Build policy": "Build-Richtlinie",
     "Default lifetime (h)": "Standardlaufzeit (h)",
-    "Maximum lifetime (h)": "Höchstlaufzeit (h)"
+    "Maximum lifetime (h)": "Höchstlaufzeit (h)",
+    "TMT2 answered and accepted the token.": "TMT2 hat geantwortet und das Token akzeptiert.",
+    "TMT2 refused the token.": "TMT2 hat das Token abgelehnt.",
+    "TMT2 did not answer at this address.": "TMT2 hat unter dieser Adresse nicht geantwortet.",
+    "TMT2 answered with an error.": "TMT2 hat mit einem Fehler geantwortet."
 }

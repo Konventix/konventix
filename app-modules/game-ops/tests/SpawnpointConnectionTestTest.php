@@ -150,7 +150,7 @@ it('answers the module page for a visible brand with GameOps off and 404 for a k
         ->assertNotFound()
         ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/ModuleInactive')->where('module', 'game-ops'));
     $this->actingAs($this->user)
-        ->post("{$this->admin}/game-ops/connections/{$this->brand->getKey()}/tmt2/test")
+        ->post("{$this->admin}/game-ops/connections/{$this->brand->getKey()}/stripe/test")
         ->assertNotFound();
     spawnpointAssertNotCalled();
 });
@@ -206,7 +206,7 @@ it('tells the page which kinds it can test, and lists no templates for a brand w
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('admin/game-ops/connections/Index')
-            ->where('testable', ['spawnpoint'])
+            ->where('testable', ['spawnpoint', 'tmt2'])
             ->missing('templates'));
     spawnpointAssertNotCalled();
 });

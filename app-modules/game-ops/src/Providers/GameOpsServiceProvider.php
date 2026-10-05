@@ -19,6 +19,7 @@ use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
@@ -29,6 +30,7 @@ use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\Identity\Events\AccountsMerged;
@@ -109,8 +111,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
     /**
      * The driver maps of spec §5 (D-GOP-06): Spawnpoint connections get the
-     * `SpawnpointDriver`; slice 4 adds
-     * `GameEngine::Cs2->value => Tmt2MatchHandler::class`. `bind`, not
+     * `SpawnpointDriver`, and CS2 games get the
+     * `Tmt2MatchHandler`. `bind`, not
      * `singleton`: the resolvers hold nothing, and tests swap them with
      * `app()->instance()`.
      */
@@ -121,6 +123,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         ]));
 
         $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
+            GameEngine::Cs2->value => Tmt2MatchHandler::class,
         ]));
     }
 

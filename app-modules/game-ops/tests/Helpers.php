@@ -400,3 +400,40 @@ function spawnpointPostWebhook(string $raw, ?string $signature, ?string $eventId
         'HTTP_X_SPAWNPOINT_EVENT_ID' => $eventId,
     ], static fn (?string $value): bool => $value !== null), content: $raw);
 }
+
+/**
+ * A TMT2 fixture from `tests/Fixtures/tmt2/`, decoded, with its
+ * `__PLACEHOLDERS__` replaced. Fixtures follow TMT2's OpenAPI 2.0.0 schemas
+ * (`IMatch`, `MatchEndEvent`, `MapEndEvent`, `RoundEndEvent`, `ChatEvent`).
+ *
+ * @param  array<string, string>  $replace  e.g. ['__SESSION__' => $session->id]
+ * @return array<string, mixed>
+ */
+function gameOpsTmt2Fixture(string $name, array $replace = []): array
+{
+    $raw = (string) file_get_contents(__DIR__.'/Fixtures/tmt2/'.$name.'.json');
+
+    /** @var array<string, mixed> */
+    return json_decode(strtr($raw, $replace), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * A brand's TMT2 connection as the console saves it (spec §4.2): the
+ * in-cluster TMT2 Service (`http://tmt2.cs2.svc.cluster.local:8080`; the
+ * internal ingress `https://tmt.example.org` works the same), a bearer
+ * token, and the URL TMT2 posts back to.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function gameOpsTmt2Connection(array $overrides = []): GameOpsConnection
+{
+    return GameOpsConnection::factory()->create([
+        'kind' => ConnectionKind::Tmt2,
+        'base_url' => 'http://tmt2.cs2.svc.cluster.local:8080',
+        'secrets' => [
+            'token' => 'tmt2-test-token',
+            'webhook_base_url' => 'http://konventix-web.konventix.svc.cluster.local:8000',
+        ],
+        ...$overrides,
+    ]);
+}

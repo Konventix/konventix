@@ -6,11 +6,11 @@ namespace Konventix\GameOps\Actions;
 
 use BackedEnum;
 use Carbon\CarbonImmutable;
-use InvalidArgumentException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Data\ConnectionTestData;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
@@ -56,14 +56,14 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
      */
     public static function testableKinds(): array
     {
-        return [ConnectionKind::Spawnpoint->value];
+        return [ConnectionKind::Spawnpoint->value, ConnectionKind::Tmt2->value];
     }
 
     public function handle(GameOpsConnection $connection): ConnectionTestData
     {
         [$outcome, $message] = match ($connection->kind) {
             ConnectionKind::Spawnpoint => $this->spawnpoint($connection),
-            ConnectionKind::Tmt2 => throw new InvalidArgumentException('No connection test for TMT2 connections yet.'),
+            ConnectionKind::Tmt2 => $this->tmt2($connection),
         };
 
         $testedAt = CarbonImmutable::now();
@@ -91,5 +91,24 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
         } catch (ProviderRejected|RuntimeException $e) {
             return ['error', $e instanceof ProviderRejected ? $e->getMessage() : __('Spawnpoint gave an answer GameOps does not understand.')];
         }
+    }
+
+    /**
+     * TMT2's probe: the token against `GET /api/matches`. The message names
+     * what to fix; it never repeats the token or the URL's credentials.
+     * `handle()` records the outcome on the row.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function tmt2(GameOpsConnection $connection): array
+    {
+        $outcome = app(Tmt2MatchHandler::class)->probe($connection);
+
+        return [$outcome, match ($outcome) {
+            'ok' => __('TMT2 answered and accepted the token.'),
+            'unauthorized' => __('TMT2 refused the token.'),
+            'unreachable' => __('TMT2 did not answer at this address.'),
+            default => __('TMT2 answered with an error.'),
+        }];
     }
 }

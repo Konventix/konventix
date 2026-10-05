@@ -1,0 +1,12 @@
+{
+    "timestamp": "2026-11-21T19:01:44.000Z",
+    "matchId": "tmt-7f3a9c",
+    "matchPassthrough": "__SESSION__",
+    "type": "MAP_END",
+    "mapIndex": 0,
+    "mapName": "de_mirage",
+    "matchMapCount": 3,
+    "scoreTeamA": 13,
+    "scoreTeamB": 9,
+    "winnerTeam": { "name": "__NAME_A__", "passthrough": "__ENTRANT_A__", "advantage": 0 }
+}
