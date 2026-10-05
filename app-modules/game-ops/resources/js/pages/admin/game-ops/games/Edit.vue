@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
+import { nextTick } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import MediaPicker from '@/components/admin/MediaPicker.vue';
 import InputError from '@/components/InputError.vue';
@@ -33,19 +34,46 @@ type Props = {
 const props = defineProps<Props>();
 const ask = useConfirm();
 
-const form = useForm({
-    name: props.game.name,
-    slug: props.game.slug,
-    engine: props.game.engine as string,
-    iconMediaId: props.game.iconMediaId,
-    isActive: props.game.isActive,
-    modes: props.game.modes.map((mode) => ({ ...mode })),
-});
+function seed() {
+    return {
+        name: props.game.name,
+        slug: props.game.slug,
+        engine: props.game.engine as string,
+        iconMediaId: props.game.iconMediaId,
+        isActive: props.game.isActive,
+        modes: props.game.modes.map((mode) => ({ ...mode })),
+    };
+}
+
+const form = useForm(seed());
+
+// Save and retire redirect back to this page, which keeps the component (and
+// its form) alive: take ids, flags and values from the fresh props, so a
+// saved mode is a saved mode (read-only key, same id) and a retired game
+// stays retired on the next save. Only on success: a validation error keeps
+// the person's edits.
+function reseed(): void {
+    void nextTick(() => {
+        form.defaults(seed());
+        form.reset();
+    });
+}
+
+// Retiring changes only the flag; other unsaved edits stay.
+function reseedActive(): void {
+    void nextTick(() => {
+        form.defaults('isActive', props.game.isActive);
+        form.isActive = props.game.isActive;
+    });
+}
 
 useUnsavedChanges(() => form.isDirty);
 
 function submit(): void {
-    form.put(updateGame(props.game.id).url, { preserveScroll: true });
+    form.put(updateGame(props.game.id).url, {
+        preserveScroll: true,
+        onSuccess: reseed,
+    });
 }
 
 async function retire(): Promise<void> {

@@ -8,7 +8,9 @@ use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\GameRetired;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
 
@@ -159,4 +161,125 @@ it('answers 404 for a game outside a brand user\'s scope, and the module page fo
     Feature::for($home)->deactivate(app(ModuleGate::class)->featureName('game-ops'));
 
     $this->actingAs($scoped)->get("http://{$operator->admin_host}/admin/game-ops/games/{$mine->getKey()}/edit")->assertNotFound();
+});
+
+/**
+ * A home brand, a sibling of the same operator, a brand of another operator
+ * (all three running GameOps) and a sibling with GameOps off, each with one
+ * game. Rows come first: the first admin-host request resolves no brand.
+ *
+ * @return array{home: Brand, sibling: Brand, foreign: Brand, off: Brand, games: array<string, Game>}
+ */
+function gameOpsScopeFixture(): array
+{
+    $home = Brand::factory()->create();
+    app(BrandContext::class)->set($home);
+    Feature::for($home)->activate(app(ModuleGate::class)->featureName('game-ops'));
+    $games = ['home' => Game::factory()->create(['name' => 'Home Game', 'slug' => 'home'])];
+
+    $sibling = Brand::factory()->create(['operator_id' => $home->operator_id, 'slug' => 'gameops-scope-sibling']);
+    app(BrandContext::class)->set($sibling);
+    Feature::for($sibling)->activate(app(ModuleGate::class)->featureName('game-ops'));
+    $games['sibling'] = Game::factory()->create(['name' => 'Sibling Game', 'slug' => 'sibling']);
+
+    $off = Brand::factory()->create(['operator_id' => $home->operator_id, 'slug' => 'gameops-scope-off']);
+    app(BrandContext::class)->set($off);
+    $games['off'] = Game::factory()->create(['name' => 'Module Off Game', 'slug' => 'off']);
+
+    $foreign = Brand::factory()->for(Operator::factory())->create(['slug' => 'gameops-scope-foreign']);
+    app(BrandContext::class)->set($foreign);
+    Feature::for($foreign)->activate(app(ModuleGate::class)->featureName('game-ops'));
+    $games['foreign'] = Game::factory()->create(['name' => 'Foreign Game', 'slug' => 'foreign']);
+
+    app(BrandContext::class)->set($home);
+
+    return ['home' => $home, 'sibling' => $sibling, 'foreign' => $foreign, 'off' => $off, 'games' => $games];
+}
+
+it('lists only the games of brands in scope that run GameOps', function (): void {
+    $scope = gameOpsScopeFixture();
+    [$operator, $admin] = gameOpsConsoleOperator($scope['home']);
+    $homeOnly = brandConsoleUser($scope['home'], ['platform.access-admin', 'game-ops.manage-catalogue']);
+    $url = "http://{$operator->admin_host}/admin/game-ops/games";
+
+    // Operator-level: both GameOps brands of the operator, nothing foreign, nothing module-off.
+    $this->actingAs($admin)->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('games.data', 2)
+            ->where('games.data.0.name', 'Home Game')
+            ->where('games.data.1.name', 'Sibling Game'));
+
+    // Brand user of the home brand: the sibling is out of scope too.
+    $this->actingAs($homeOnly)->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('games.data', 1)
+            ->where('games.data.0.name', 'Home Game')
+            ->has('brands', 1));
+});
+
+it('refuses to create a game under a brand the console user cannot see', function (): void {
+    $scope = gameOpsScopeFixture();
+    [$operator] = gameOpsConsoleOperator($scope['home']);
+    $homeOnly = brandConsoleUser($scope['home'], ['platform.access-admin', 'game-ops.manage-catalogue']);
+    $url = "http://{$operator->admin_host}/admin/game-ops/games";
+    $form = fn (Brand $brand): array => ['brand_id' => $brand->getKey(), 'name' => 'Intruder', 'slug' => 'intruder', 'engine' => 'cs2'];
+
+    // Not visible to this console user: the brand rule rejects it, no row.
+    foreach (['sibling', 'foreign', 'off'] as $outside) {
+        $this->actingAs($homeOnly)->post($url, $form($scope[$outside]))->assertSessionHasErrors('brand_id');
+    }
+
+    expect(Game::withoutBrandScope()->where('slug', 'intruder')->exists())->toBeFalse();
+});
+
+it('answers the module page for a visible module-off brand on store and retire, and 404 on retire outside the scope', function (): void {
+    $scope = gameOpsScopeFixture();
+    [$operator, $admin] = gameOpsConsoleOperator($scope['home']);
+    $url = "http://{$operator->admin_host}/admin/game-ops/games";
+
+    // The operator-level user sees the module-off sibling brand: module page, no row.
+    $this->actingAs($admin)->post($url, ['brand_id' => $scope['off']->getKey(), 'name' => 'Intruder', 'slug' => 'intruder', 'engine' => 'cs2'])
+        ->assertNotFound()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/ModuleInactive')->where('module', 'game-ops'));
+    expect(Game::withoutBrandScope()->where('slug', 'intruder')->exists())->toBeFalse();
+
+    $this->actingAs($admin)->post("{$url}/{$scope['games']['off']->getKey()}/retire")
+        ->assertNotFound()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/ModuleInactive')->where('module', 'game-ops'));
+    $this->actingAs($admin)->post("{$url}/{$scope['games']['foreign']->getKey()}/retire")->assertNotFound();
+
+    $homeOnly = brandConsoleUser($scope['home'], ['platform.access-admin', 'game-ops.manage-catalogue']);
+    $this->actingAs($homeOnly)->post("{$url}/{$scope['games']['sibling']->getKey()}/retire")->assertNotFound();
+
+    foreach (['off', 'foreign', 'sibling'] as $key) {
+        expect($scope['games'][$key]->refresh()->is_active)->toBeTrue();
+    }
+});
+
+it('hands the editor a saved mode with its id, keeps that id on the next save, and shows a retired game as inactive', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('game-ops', $brand);
+    $game = Game::factory()->create(['slug' => 'cs2']);
+    [$operator, $admin] = gameOpsConsoleOperator($brand);
+    $url = "http://{$operator->admin_host}/admin/game-ops/games/{$game->getKey()}";
+    $body = fn (array $modes, bool $active = true): array => ['name' => 'Counter-Strike 2', 'slug' => 'cs2', 'engine' => 'cs2', 'isActive' => $active, 'modes' => $modes];
+    $wingman = ['key' => 'wingman', 'name' => 'Wingman', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10];
+
+    $this->actingAs($admin)->put($url, $body([$wingman]))->assertSessionHasNoErrors();
+
+    $savedId = null;
+    $this->actingAs($admin)->get("{$url}/edit")->assertInertia(function (AssertableInertia $page) use (&$savedId): void {
+        $page->where('game.modes.0.key', 'wingman')->whereType('game.modes.0.id', 'string');
+        $savedId = $page->toArray()['props']['game']['modes'][0]['id'];
+    });
+
+    // The form re-seeded from those props sends the id back: same row, same id.
+    $this->actingAs($admin)->put($url, $body([['id' => $savedId, ...$wingman, 'name' => 'Wingman 2v2']]))->assertSessionHasNoErrors();
+    $mode = GameMode::withoutBrandScope()->where('game_id', $game->getKey())->sole();
+    expect($mode->getKey())->toBe($savedId)->and($mode->name)->toBe('Wingman 2v2');
+
+    $this->actingAs($admin)->post("{$url}/retire")->assertRedirect();
+    $this->actingAs($admin)->get("{$url}/edit")->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('game.isActive', false)
+        ->where('can.retire', false));
 });
