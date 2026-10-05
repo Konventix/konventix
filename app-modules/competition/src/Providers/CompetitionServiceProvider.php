@@ -54,6 +54,7 @@ use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
@@ -62,7 +63,10 @@ use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
 use Konventix\Competition\Listeners\ProjectGameCatalogue;
 use Konventix\Competition\Listeners\ProjectLinkedIdentity;
+use Konventix\Competition\Listeners\ProjectMatchSessionLive;
 use Konventix\Competition\Listeners\ProjectParticipantProfile;
+use Konventix\Competition\Listeners\ProjectSessionState;
+use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Seeding\RandomSeedSource;
@@ -85,8 +89,14 @@ use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
+use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\GameRetired;
+use Konventix\GameOps\Events\MatchSessionFailed;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\GameOps\Events\SessionRecovered;
+use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
@@ -522,6 +532,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AgendaItemRescheduled::class, [ProjectAgendaPause::class, 'handleRescheduled']);
         Event::listen(AgendaItemCancelled::class, [ProjectAgendaPause::class, 'handleCancelled']);
         Event::listen(AgendaItemAnnounced::class, [ProjectAgendaPause::class, 'handleAnnounced']);
+
+        // GameOps' sessions (GameOps spec §9.4, board design §8.4). Gated per
+        // event brand inside each listener. The `Konventix\GameOps\Events\`
+        // imports are the sanctioned exception (ADR-0004, GameOpsBoundaryTest).
+        Event::listen(MatchSessionLive::class, [ProjectMatchSessionLive::class, 'handle']);
+        Event::listen(MatchSessionResultReported::class, [RecordReportedResult::class, 'handle']);
+        Event::listen(MatchSessionFailed::class, [ProjectSessionState::class, 'handleFailed']);
+        Event::listen(SessionUnhealthy::class, [ProjectSessionState::class, 'handleUnhealthy']);
+        Event::listen(SessionRecovered::class, [ProjectSessionState::class, 'handleRecovered']);
+        Event::listen(DeploymentDestroyed::class, [ClearMatchServer::class, 'handle']);
     }
 
     /**

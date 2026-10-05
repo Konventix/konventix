@@ -17,12 +17,10 @@ namespace Konventix\Competition\Enums;
  * - `CheckedIn` — a per-match check-in. Check-in in this slice is per
  *   competition (§6), so the kind is reserved for the desk slice that gives a
  *   match its own gate.
- * - `SessionLive` / `SessionFailed` — **GameOps' in 0.10** (#115). They are
- *   shipped here rather than added later so the match timeline a page renders
- *   does not change shape when GameOps starts writing into it, and so the
- *   two modules cannot disagree about what the kinds are called. Competition
- *   never writes them.
- *
+ * - `SessionLive` / `SessionFailed` — GameOps' (#115): written only by the
+ *   listeners that consume GameOps' session events, never by a Competition
+ *   flow — which is what `isWrittenByCompetition()` still answers.
+
  * A kind is a plain string column rather than a database enum: a new kind is
  * a case here, not a migration.
  */
@@ -68,10 +66,10 @@ enum MatchHistoryKind: string
     /** The match will not be played. */
     case Cancelled = 'cancelled';
 
-    /** Reserved for GameOps in 0.10 (#115). Competition never writes it. */
+    /** GameOps' (#115): written by Competition's GameOps consumers (Listeners\ProjectMatchSessionLive, ProjectSessionState, RecordReportedResult), never by Competition's own flows. */
     case SessionLive = 'session_live';
 
-    /** Reserved for GameOps in 0.10 (#115). Competition never writes it. */
+    /** GameOps' (#115): written by Competition's GameOps consumers (Listeners\ProjectMatchSessionLive, ProjectSessionState, RecordReportedResult), never by Competition's own flows. */
     case SessionFailed = 'session_failed';
 
     /**

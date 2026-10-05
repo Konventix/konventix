@@ -36,8 +36,8 @@ final class DeskMatchData extends Data
         public readonly array $sides,
         public readonly ?string $startedAt = null,
         /**
-         * Reserved for GameOps' `MatchSessionFailed`/`SessionUnhealthy` badge
-         * (board design §8.4 point 3); nothing writes it yet.
+         * GameOps' session state for the badge (board design §8.4 point 3):
+         * `live`, `unhealthy` or a failure reason; null without GameOps.
          */
         public readonly ?string $sessionState = null,
     ) {}

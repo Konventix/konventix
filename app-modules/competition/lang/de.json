@@ -658,5 +658,19 @@
     "{1} Looking for a team (:count)|[0,*] Looking for a team (:count)": "{1} Sucht ein Team (:count)|[0,*] Suchen ein Team (:count)",
     "{1} Team (:count)|[0,*] Teams (:count)": "{1} Team (:count)|[0,*] Teams (:count)",
     "Ø match minutes": "Ø Spielminuten",
-    "— every roster member must have been scanned at the event door.": "— alle im Team müssen am Einlass der Veranstaltung gescannt worden sein."
+    "— every roster member must have been scanned at the event door.": "— alle im Team müssen am Einlass der Veranstaltung gescannt worden sein.",
+    "The game server reported a result for a match that was not running. It was not recorded.": "Der Gameserver hat ein Ergebnis für ein Match gemeldet, das nicht lief. Es wurde nicht übernommen.",
+    "No game server could be allocated.": "Es konnte kein Gameserver bereitgestellt werden.",
+    "The match could not be set up on the game server.": "Das Match konnte auf dem Gameserver nicht eingerichtet werden.",
+    "Some players have no linked Steam account.": "Einige Spieler haben kein verknüpftes Steam-Konto.",
+    "The game server's time ran out.": "Die Laufzeit des Gameservers ist abgelaufen.",
+    "The game server was lost during the match.": "Der Gameserver ist während des Matches ausgefallen.",
+    "The match tracker stopped or lost the match.": "Der Match-Tracker hat das Match gestoppt oder verloren.",
+    "Server not responding": "Server antwortet nicht",
+    "No game server": "Kein Gameserver",
+    "Server setup failed": "Server-Einrichtung fehlgeschlagen",
+    "Steam accounts missing": "Steam-Konten fehlen",
+    "Server time ran out": "Serverzeit abgelaufen",
+    "Game server lost": "Gameserver ausgefallen",
+    "Match tracker stopped": "Match-Tracker gestoppt"
 }

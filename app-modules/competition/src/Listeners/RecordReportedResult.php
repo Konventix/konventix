@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Competition\Listeners;
+
+use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\RecordMatchHistory;
+use Konventix\Competition\Actions\RecordMatchResult;
+use Konventix\Competition\Data\MatchHistoryPayload;
+use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Exceptions\CompetitionLifecycleException;
+use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchSlot;
+use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Modules\ModuleGate;
+
+/**
+ * The handler saw the match end (spec §9.4, D-GOP-12). D-CMP-11: a handler
+ * result records directly and advances the bracket — no desk gate, the
+ * desk holds the correction. Scores are maps won, keyed by entrant.
+ *
+ * Recorded only while the match is `scheduled` or `live` and the reported
+ * sides are exactly the match's. Anything else — a voided, finished or
+ * cancelled match, sides a correction has re-routed — becomes a
+ * `session_failed` history row with the reported score line and a note, so
+ * the desk sees what the server said without it becoming the result. A
+ * redelivery of a result already recorded is recognised and does nothing.
+ */
+final class RecordReportedResult
+{
+    public function handle(MatchSessionResultReported $event): void
+    {
+        if (! app(ModuleGate::class)->isActiveForBrand('competition', $event->brandId)) {
+            return;
+        }
+
+        $match = CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->whereKey($event->competitionMatchId)
+            ->first();
+
+        if (! $match instanceof CompetitionMatch) {
+            return;
+        }
+
+        /** @var array<string, int> $scores */
+        $scores = array_map(intval(...), $event->scores);
+        $slots = MatchSlot::withoutBrandScope()
+            ->where('brand_id', $match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->whereNotNull('entrant_id')
+            ->get(['entrant_id', 'position', 'score']);
+
+        $sides = $slots->pluck('entrant_id')->map(strval(...))->sort()->values()->all();
+        $reported = collect(array_keys($scores))->map(strval(...))->sort()->values()->all();
+        $sameSides = $sides === $reported;
+
+        if ($sameSides && $this->alreadyRecorded($match, $slots->pluck('score', 'entrant_id')->all(), $scores, $event->winnerEntrantId)) {
+            return;
+        }
+
+        if ($sameSides && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {
+            try {
+                app(ActionDispatcher::class)
+                    ->as(Actor::system('competition:game-ops'))
+                    ->dispatch(RecordMatchResult::class, $match, $scores, $event->winnerEntrantId);
+
+                return;
+            } catch (CompetitionLifecycleException|IllegalMatchStateTransitionException) {
+                // Finished or closed between the read and the lock: a note.
+            }
+        }
+
+        $byPosition = [];
+
+        foreach ($slots as $slot) {
+            if (array_key_exists((string) $slot->entrant_id, $scores)) {
+                $byPosition[(int) $slot->position] = $scores[(string) $slot->entrant_id];
+            }
+        }
+
+        DB::transaction(fn () => app(RecordMatchHistory::class)->handle(
+            $match,
+            MatchHistoryKind::SessionFailed,
+            new MatchHistoryPayload(
+                scores: $byPosition === [] ? null : $byPosition,
+                winnerEntrantId: $event->winnerEntrantId,
+                note: __('The game server reported a result for a match that was not running. It was not recorded.'),
+            ),
+        ));
+    }
+
+    /**
+     * @param  array<string, int|null>  $stored  entrant ULID => slot score
+     * @param  array<string, int>  $scores
+     */
+    private function alreadyRecorded(CompetitionMatch $match, array $stored, array $scores, ?string $winner): bool
+    {
+        if ($match->state !== MatchState::Finished || $match->winner_entrant_id !== $winner) {
+            return false;
+        }
+
+        foreach ($scores as $entrantId => $score) {
+            if (($stored[$entrantId] ?? null) !== $score) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

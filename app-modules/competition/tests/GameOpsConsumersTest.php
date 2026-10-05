@@ -1,0 +1,291 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Desk\TournamentDesk;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Listeners\ProjectSessionState;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchServer;
+use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\MatchSessionFailed;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\GameOps\Events\SessionRecovered;
+use Konventix\GameOps\Events\SessionUnhealthy;
+
+/**
+ * Competition's side of GameOps (spec §9.4, board design §8.4): GameOps
+ * reports what a server and a handler did; Competition decides what that
+ * means for the match. Every listener is gated on `competition` for the
+ * event's brand and is idempotent — GameOps' events can be redelivered.
+ *
+ * Competition never imports a GameOps class outside `Events\`
+ * (`GameOpsBoundaryTest`); this file builds GameOps' events by hand, the
+ * way GameOps would emit them.
+ */
+beforeEach(function (): void {
+    $this->travelTo('2026-11-21 18:00:00');
+});
+
+/**
+ * A running single-elimination competition of four, its first match
+ * scheduled, and the module on for the brand.
+ *
+ * @return array{0: CompetitionMatch, 1: array<int, string>}
+ */
+function gameOpsConsumersMatch(bool $active = true): array
+{
+    $brand = test()->withBrand();
+
+    if ($active) {
+        test()->activateModule('competition', $brand);
+    }
+
+    [$competition] = competitionFieldWithRosters(4);
+    $stage = competitionGeneratedStage($competition);
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+
+    $match = competitionMatchAt($stage, 1, 1);
+    $match->forceFill(['state' => MatchState::Scheduled, 'scheduled_at' => now()->addMinutes(10)])->save();
+
+    return [$match->refresh(), competitionSidesOf($match)];
+}
+
+function gameOpsConsumersLive(CompetitionMatch $match, string $startedAt = '2026-11-21T18:05:00+00:00'): MatchSessionLive
+{
+    return new MatchSessionLive(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: $match->brand_id,
+        deploymentId: '01JDEPLOYMENT0000000000000',
+        connectHost: '10.99.142.111',
+        connectPort: 27015,
+        tvPort: 27020,
+        serverPassword: 'sxlan-4711',
+        startedAt: $startedAt,
+    );
+}
+
+/**
+ * @return list<string>
+ */
+function gameOpsConsumersHistory(CompetitionMatch $match): array
+{
+    return MatchHistoryEntry::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->orderBy('created_at')
+        ->orderBy('id')
+        ->pluck('kind')
+        ->map(fn ($kind): string => $kind instanceof MatchHistoryKind ? $kind->value : (string) $kind)
+        ->all();
+}
+
+it('starts the match at the session\'s own instant and keeps the server for the players', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(gameOpsConsumersLive($match));
+
+    $match->refresh();
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($match->state)->toBe(MatchState::Live)
+        ->and($match->started_at?->toIso8601String())->toBe('2026-11-21T18:05:00+00:00')
+        ->and($server->connect_host)->toBe('10.99.142.111')
+        ->and($server->connect_port)->toBe(27015)
+        ->and($server->tv_port)->toBe(27020)
+        ->and($server->server_password)->toBe('sxlan-4711')
+        ->and($server->session_state)->toBe('live')
+        ->and(gameOpsConsumersHistory($match))->toContain('session_live', 'started');
+});
+
+it('stores the server password encrypted', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(gameOpsConsumersLive($match));
+
+    $raw = DB::table('competition_match_servers')->where('match_id', $match->id)->value('server_password');
+
+    expect($raw)->not->toBe('sxlan-4711')
+        ->and($raw)->not->toContain('sxlan-4711');
+});
+
+it('leaves a match the desk already started alone, and writes session_live once per session start', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $match->forceFill(['state' => MatchState::Live, 'started_at' => '2026-11-21 17:58:00'])->save();
+
+    event(gameOpsConsumersLive($match));
+    event(gameOpsConsumersLive($match));
+
+    expect($match->refresh()->started_at?->toIso8601String())->toBe('2026-11-21T17:58:00+00:00')
+        ->and(array_count_values(gameOpsConsumersHistory($match))['session_live'] ?? 0)->toBe(1);
+});
+
+it('does nothing at all while the brand has competition switched off', function (): void {
+    [$match] = gameOpsConsumersMatch(active: false);
+
+    event(gameOpsConsumersLive($match));
+
+    expect($match->refresh()->state)->toBe(MatchState::Scheduled)
+        ->and(MatchServer::withoutBrandScope()->count())->toBe(0);
+});
+
+it('records a handler result directly and finishes the match once (D-CMP-11, D-CMP-12)', function (): void {
+    Event::fake([MatchFinished::class]);
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a, $b] = array_values($sides);
+    event(gameOpsConsumersLive($match));
+
+    $report = new MatchSessionResultReported(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: $match->brand_id,
+        scores: [$a => 2, $b => 1],
+        winnerEntrantId: $a,
+        maps: [],
+        reportedAt: '2026-11-21T19:42:10+00:00',
+    );
+
+    event($report);
+    event($report);
+
+    $match->refresh();
+
+    expect($match->state)->toBe(MatchState::Finished)
+        ->and($match->winner_entrant_id)->toBe($a)
+        ->and(gameOpsConsumersHistory($match))->toContain('recorded')
+        ->and(gameOpsConsumersHistory($match))->not->toContain('session_failed');
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('keeps a result for a match that is not running as a note for the desk, never as the result', function (): void {
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a, $b] = array_values($sides);
+    $match->forceFill(['state' => MatchState::Cancelled])->save();
+
+    event(new MatchSessionResultReported(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: $match->brand_id,
+        scores: [$a => 2, $b => 0],
+        winnerEntrantId: $a,
+        maps: [],
+        reportedAt: '2026-11-21T19:42:10+00:00',
+    ));
+
+    $note = MatchHistoryEntry::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->where('kind', MatchHistoryKind::SessionFailed->value)
+        ->sole();
+
+    expect($match->refresh()->state)->toBe(MatchState::Cancelled)
+        ->and($match->winner_entrant_id)->toBeNull()
+        ->and($note->payload['scores'] ?? null)->toBe([1 => 2, 2 => 0])
+        ->and($note->payload['note'] ?? '')->not->toBe('');
+});
+
+it('refuses a result whose sides are not the match\'s and notes it instead', function (): void {
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a] = array_values($sides);
+
+    event(new MatchSessionResultReported(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: $match->brand_id,
+        scores: [$a => 2, (string) Str::ulid() => 1],
+        winnerEntrantId: $a,
+        maps: [],
+        reportedAt: '2026-11-21T19:42:10+00:00',
+    ));
+
+    expect($match->refresh()->state)->toBe(MatchState::Scheduled)
+        ->and(gameOpsConsumersHistory($match))->toContain('session_failed');
+});
+
+it('shows the desk a failure, an unhealthy server and its recovery, and pings the board', function (): void {
+    Event::fake([BoardInputChanged::class]);
+    [$match] = gameOpsConsumersMatch();
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+
+    $deskState = fn (): ?string => collect(app(TournamentDesk::class)->for($competition->fresh())->matches)
+        ->firstWhere('id', $match->id)?->sessionState;
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'provisioning_failed', '2026-11-21T18:01:00+00:00'));
+    $failed = $deskState();
+
+    event(gameOpsConsumersLive($match));
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:10:00+00:00', '2026-11-21T18:20:00+00:00'));
+    $unhealthy = $deskState();
+
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:21:00+00:00'));
+    $recovered = $deskState();
+
+    expect($failed)->toBe('provisioning_failed')
+        ->and($unhealthy)->toBe('unhealthy')
+        ->and($recovered)->toBe('live')
+        ->and(gameOpsConsumersHistory($match))->toContain('session_failed');
+    Event::assertDispatched(BoardInputChanged::class, fn (BoardInputChanged $event): bool => $event->eventId === $competition->event_id);
+});
+
+it('does not let a late recovery paper over a failure', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'lease_expired', '2026-11-21T18:30:00+00:00'));
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:31:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('lease_expired');
+});
+
+it('shows every GameOps failure reason on the desk, with a note in the timeline', function (string $reason): void {
+    [$match] = gameOpsConsumersMatch();
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, $reason, '2026-11-21T18:30:00+00:00'));
+
+    $state = collect(app(TournamentDesk::class)->for($competition->fresh())->matches)->firstWhere('id', $match->id)?->sessionState;
+
+    expect($state)->toBe($reason)
+        ->and(ProjectSessionState::noteFor($reason))->not->toBeNull();
+})->with(['provisioning_failed', 'configure_failed', 'missing_game_accounts', 'lease_expired', 'server_lost', 'handler_lost']);
+
+it('forgets the address and the password once the server is gone', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    event(gameOpsConsumersLive($match));
+
+    event(new DeploymentDestroyed('01JDEPLOYMENT0000000000000', $match->id, $match->brand_id, '2026-11-21T20:00:00+00:00'));
+
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($server->connect_host)->toBeNull()
+        ->and($server->connect_port)->toBeNull()
+        ->and($server->server_password)->toBeNull()
+        ->and($server->connectable())->toBeFalse()
+        ->and($server->session_state)->toBe('live');
+});
+
+it('ignores an event for another brand\'s match', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(new MatchSessionLive(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: (string) Str::ulid(),
+        deploymentId: '01JDEPLOYMENT0000000000000',
+        connectHost: '10.0.0.1',
+        connectPort: 27015,
+        tvPort: null,
+        serverPassword: null,
+        startedAt: '2026-11-21T18:05:00+00:00',
+    ));
+
+    expect(MatchServer::withoutBrandScope()->count())->toBe(0)
+        ->and($match->refresh()->state)->toBe(MatchState::Scheduled);
+});

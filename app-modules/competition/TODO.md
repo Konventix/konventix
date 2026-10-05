@@ -309,6 +309,8 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Backlog
 
+- [ ] Convert StartMatch to an AuthorizingAction once participants have an authorization path (a roster-member row check) — GameOps Task 23 left it plain because MatchPageController starts matches for side members who hold no capability.
+- [ ] Count a match whose sessionState is a failure or unhealthy as blocked in the board's metrics (board design §8.4 point 3); today only the badge shows it — Blocking measures people busy elsewhere.
 - [ ] Swiss pairing: greedy first-fit stays (D-CMP-24). Replacing it with a
       minimum-weight perfect matching (Edmonds' blossom) pairs some rounds
       differently for identical input, so it needs a decision when a Swiss
@@ -325,12 +327,15 @@ Found on the way and not built. Each one is still true as of #302.
       #33). Not needed to run a tournament; needed to link a video-game
       discipline to its game. Done in GameOps 0.20.0 slice 1 (Task 7):
       `competition_game_catalogue`, the editor's game/mode/map-pool picker.
-- [ ] Consume GameOps' `MatchSessionLive`, `MatchResultReported` and
-      `MatchSessionFailed` (0.20.0 slice 4, #115 — GameOps' event is
-      `MatchSessionResultReported`); per D-CMP-11 a handler-reported score
-      writes result state directly. Decide there what happens when a
-      handler reports on a match the desk has already voided (§8.5 of the
-      design).
+- [x] Consume GameOps' `MatchSessionLive`, `MatchSessionResultReported`,
+      `MatchSessionFailed`, `SessionUnhealthy`, `SessionRecovered` and
+      `DeploymentDestroyed` (0.20.0 slice 4, #115): `competition_match_servers`,
+      the desk badge, direct result recording (D-CMP-11); a result for a
+      voided, finished or cancelled match becomes a history note (§9.4).
+- [ ] A GameOps session that recovers `failed -> waiting` emits no event, so
+      `session_state` keeps the failure reason until the next
+      `MatchSessionLive` (the badge clears when the match goes live). Accepted
+      in GameOps Task 23; a `SessionReopened` event would close it.
 - [ ] Reverb broadcasting for the desk and the public bracket; polling is
       the contract until then (D-CMP-22).
 - [ ] OBS overlay with a public `share_token` route surviving brand

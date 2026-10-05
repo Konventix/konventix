@@ -29,6 +29,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
@@ -111,6 +112,13 @@ final class TournamentDesk
             ->map(fn (MatchConnection $edge): string => $edge->target_match_id.'|'.$edge->target_slot)
             ->flip();
 
+        // GameOps' badge (board design §8.4 point 3): one read for the whole
+        // stage, keyed by match.
+        $sessionStates = MatchServer::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('match_id', $matches->pluck('id'))
+            ->pluck('session_state', 'match_id');
+
         return new TournamentDeskData(
             competitionId: (string) $competition->getKey(),
             name: $competition->name,
@@ -143,6 +151,7 @@ final class TournamentDesk
                 scheduledAt: $match->scheduled_at?->toIso8601String(),
                 disputed: $match->isDisputed(),
                 startedAt: $match->started_at?->toIso8601String(),
+                sessionState: $sessionStates->get($match->id),
                 sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                     fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                         position: $slot->position,

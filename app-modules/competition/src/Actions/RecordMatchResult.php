@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Records a match result and finishes the match (D-CMP-11).
@@ -44,7 +47,7 @@ use Konventix\Competition\Models\MatchSlot;
  * writes the new score, finishes the match and advances the bracket, and
  * emits nothing.
  */
-final class RecordMatchResult
+final class RecordMatchResult implements AuthorizingAction
 {
     use GuardsCompetitionLifecycle;
 
@@ -56,6 +59,18 @@ final class RecordMatchResult
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    /**
+     * An authorizing Action since GameOps (ADR-0015 amendment, spec §9.4):
+     * its only callers outside the dispatcher are the Actions that settle a
+     * match (`SettlesAMatch`, `ForfeitsOpenMatches`), which the architecture
+     * rule allows, so the conversion moved no call site. GameOps' result
+     * arrives through the dispatcher as `competition:game-ops`.
+     */
+    public static function capability(): BackedEnum
+    {
+        return Permission::RecordResults;
+    }
 
     /**
      * @param  array<string, int|null>  $scores  entrant ULID => score
