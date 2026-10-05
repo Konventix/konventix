@@ -24,9 +24,10 @@ use Throwable;
 /**
  * `DELETE /v1/leases/{id}` (spec §6), always safe to repeat: 202, 204 and
  * 404 all mean done. A `releasing` deployment then ends `released`; a
- * `failed` one only had its lease record removed. A connection that cannot
- * be used any more is logged and the deployment still ends: Spawnpoint's TTL
- * returns the server, and a release stuck forever would hide that.
+ * `failed` one only had its lease record removed. A release that could not
+ * be made (no or wrong connection, Spawnpoint unreachable for every try) is
+ * logged and the deployment stays `releasing`: the reconcile tick re-checks
+ * it, and a lease nobody returned must not look returned.
  */
 final class ReleaseLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -62,22 +63,24 @@ final class ReleaseLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         $connection = BrandConnections::spawnpoint($deployment->brand_id);
 
-        if ($connection !== null) {
-            try {
-                $providers->for($connection)->release($connection, $deployment->lease_id);
-            } catch (ProviderMisconfigured|ProviderRejected $exception) {
-                Log::warning('GameOps could not return a Spawnpoint lease; its TTL will.', [
-                    'deployment_id' => $deployment->id,
-                    'lease_id' => $deployment->lease_id,
-                    'problem' => $exception->getMessage(),
-                ]);
-            } catch (ProviderUnavailable $exception) {
-                if ($this->releaseAfterProvider($exception)) {
-                    return;
-                }
+        if ($connection === null) {
+            $this->warn($deployment, 'No Spawnpoint connection is configured for this brand.');
 
-                throw $exception;
+            return;
+        }
+
+        try {
+            $providers->for($connection)->release($connection, $deployment->lease_id);
+        } catch (ProviderMisconfigured|ProviderRejected $exception) {
+            $this->warn($deployment, $exception->getMessage());
+
+            return;
+        } catch (ProviderUnavailable $exception) {
+            if ($this->releaseAfterProvider($exception)) {
+                return;
             }
+
+            throw $exception;
         }
 
         if ($deployment->state === DeploymentState::Releasing) {
@@ -86,24 +89,24 @@ final class ReleaseLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * Spawnpoint stayed unreachable for every try. The lease's own TTL
-     * returns the server, so a `releasing` deployment ends here instead of
-     * waiting forever for a release that nothing repeats.
+     * Spawnpoint stayed unreachable for every try: the deployment stays
+     * `releasing`, logged, and the reconcile tick re-checks it.
      */
     public function failed(Throwable $exception): void
     {
         $deployment = Deployment::withoutBrandScope()->find($this->deploymentId);
 
-        if ($deployment === null || $deployment->state !== DeploymentState::Releasing) {
-            return;
+        if ($deployment !== null) {
+            $this->warn($deployment, $exception->getMessage());
         }
+    }
 
-        Log::warning('GameOps could not return a Spawnpoint lease in time; its TTL will.', [
+    private function warn(Deployment $deployment, string $problem): void
+    {
+        Log::warning('GameOps could not return a Spawnpoint lease.', [
             'deployment_id' => $deployment->id,
             'lease_id' => $deployment->lease_id,
-            'problem' => $exception->getMessage(),
+            'problem' => $problem,
         ]);
-
-        app(ActionDispatcher::class)->as(Actor::system('game-ops:jobs'))->dispatch(RecordDeploymentReleased::class, $deployment, DeploymentState::Released);
     }
 }

@@ -14,6 +14,7 @@ use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Jobs\Concerns\HonoursRetryAfter;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\LeaseKeys;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
@@ -111,6 +112,16 @@ final class RequestLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         if ($deployment === null) {
             return;
+        }
+
+        // A timed-out POST may still have created the lease, whose id Spawnpoint
+        // derives from the key: record it so the failed attempt's lease is
+        // returned (404 means there was none) before the next key takes a
+        // second server.
+        if ($deployment->state === DeploymentState::Requested && $deployment->lease_id === null) {
+            $leaseId = LeaseKeys::leaseIdFor(LeaseKeys::idempotencyKeyFor($deployment->match_session_id, $deployment->attempt));
+            Deployment::withoutBrandScope()->whereKey($deployment->id)->whereNull('lease_id')->update(['lease_id' => $leaseId]);
+            $deployment->refresh();
         }
 
         $detail = $exception instanceof ProviderUnavailable

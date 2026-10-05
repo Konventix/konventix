@@ -30,6 +30,7 @@ use Konventix\GameOps\Servers\Lease;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
+use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerProvider;
@@ -406,14 +407,107 @@ it('lets an unavailable provider without a delay fall back to the job backoff', 
         ->and($job->backoff())->toBe([5, 20, 60]);
 });
 
-it('ends a releasing deployment when its lease could not be returned in time', function (): void {
+it('keeps a deployment releasing when its lease could not be returned', function (Throwable $failure): void {
     $deployment = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
+    $this->provider->failNext($failure);
+
+    try {
+        ReleaseLease::dispatchSync($deployment->id);
+    } catch (ProviderUnavailable) {
+        // The sync queue rethrows after the job's failed() hook ran.
+    }
+
+    expect($this->provider->released)->toBe([$deployment->lease_id])
+        ->and($deployment->refresh()->state)->toBe(DeploymentState::Releasing);
+    Event::assertNotDispatched(DeploymentDestroyed::class);
+})->with([
+    'unreachable' => fn () => new ProviderUnavailable('Spawnpoint timed out.'),
+    'wrong connection' => fn () => new ProviderMisconfigured('insufficient-scope'),
+    'rejected' => fn () => new ProviderRejected('bad request'),
+]);
+
+it('keeps a deployment releasing when the brand has no Spawnpoint connection', function (): void {
+    GameOpsConnection::withoutBrandScope()->where('kind', ConnectionKind::Spawnpoint)->delete();
+    $deployment = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
+
+    ReleaseLease::dispatchSync($deployment->id);
+
+    expect($this->provider->released)->toBe([])
+        ->and($deployment->refresh()->state)->toBe(DeploymentState::Releasing);
+});
+
+it('ends a deployment that was being returned when Spawnpoint reports its lease failed, and announces it once', function (): void {
+    $deployment = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
+
+    gameOpsDispatch(ApplyLeasePhase::class, $deployment, gameOpsFailedLease((string) $deployment->lease_id, 'Node drained.'));
+
+    expect($deployment->refresh()->state)->toBe(DeploymentState::Released)
+        ->and($deployment->failure_detail)->toBeNull();
+    Event::assertDispatchedTimes(DeploymentDestroyed::class, 1);
+    Event::assertNotDispatched(MatchSessionFailed::class);
+});
+
+it('treats a lease released or expired before its server was ready as a failed allocation and retries', function (LeasePhase $phase): void {
+    $first = gameOpsDispatch(AcquireServer::class, $this->session)->refresh();
+    $gone = new Lease((string) $first->lease_id, $phase, [], 7200, null, null, null, null);
+
+    gameOpsDispatch(ApplyLeasePhase::class, $first, $gone);
+
+    $second = $this->session->refresh()->currentDeployment();
+    expect($first->refresh()->state)->toBe(DeploymentState::Failed)
+        ->and($first->failure_detail)->toContain('before a server was ready')
+        ->and($second?->attempt)->toBe(2)
+        ->and($this->session->state)->toBe(MatchSessionState::Provisioning)
+        ->and($this->provider->acquired)->toHaveCount(2);
+    Event::assertNotDispatched(DeploymentDestroyed::class);
+})->with([LeasePhase::Released, LeasePhase::Expired]);
+
+it('hands the match to the desk when every lease is released before its server was ready', function (): void {
+    $deployment = gameOpsDispatch(AcquireServer::class, $this->session)->refresh();
+
+    foreach ([1, 2, 3] as $attempt) {
+        $deployment = $this->session->refresh()->currentDeployment() ?? $deployment;
+        gameOpsDispatch(ApplyLeasePhase::class, $deployment, new Lease((string) $deployment->lease_id, LeasePhase::Expired, [], 7200, null, null, null, null));
+    }
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($this->session->failure_reason)->toBe(FailureReason::ProvisioningFailed);
+    Event::assertNotDispatched(DeploymentDestroyed::class);
+});
+
+it('returns the lease a timed-out request may have created before taking the next key', function (): void {
     $this->provider->failNext(new ProviderUnavailable('Spawnpoint timed out.'));
 
-    expect(fn () => ReleaseLease::dispatchSync($deployment->id))->toThrow(ProviderUnavailable::class);
+    expect(fn () => gameOpsDispatch(AcquireServer::class, $this->session))->toThrow(ProviderUnavailable::class);
 
-    expect($deployment->refresh()->state)->toBe(DeploymentState::Released);
-    Event::assertDispatchedTimes(DeploymentDestroyed::class, 1);
+    $first = Deployment::withoutBrandScope()->where('attempt', 1)->firstOrFail();
+    $leaseId = FakeServerProvider::leaseIdFor("konventix-{$this->session->id}-1");
+    expect($first->lease_id)->toBe($leaseId)
+        ->and($first->state)->toBe(DeploymentState::Failed)
+        ->and($this->provider->released)->toBe([$leaseId])
+        ->and($this->provider->acquired[1]->idempotencyKey)->toBe("konventix-{$this->session->id}-2");
+});
+
+it('waits 30 seconds, then 2 minutes, before asking for the next server', function (): void {
+    Queue::fake([RequestLease::class]);
+
+    $deployment = gameOpsDispatch(AcquireServer::class, $this->session)->refresh();
+
+    foreach ([1, 2, 3] as $attempt) {
+        $deployment = $this->session->refresh()->currentDeployment() ?? $deployment;
+        gameOpsDispatch(ApplyLeasePhase::class, $deployment, gameOpsFailedLease(FakeServerProvider::leaseIdFor("konventix-{$this->session->id}-{$deployment->attempt}")));
+    }
+
+    $delays = [];
+    Queue::assertPushed(RequestLease::class, function (RequestLease $job) use (&$delays): bool {
+        $delays[] = $job->delay;
+
+        return true;
+    });
+
+    expect($delays)->toBe([null, 30, 120])
+        ->and(config('game-ops.acquire_retry_delays'))->toBe([30, 120])
+        ->and($this->session->refresh()->state)->toBe(MatchSessionState::Failed);
 });
 
 it('returns a lease that appeared while its deployment was already gone', function (): void {

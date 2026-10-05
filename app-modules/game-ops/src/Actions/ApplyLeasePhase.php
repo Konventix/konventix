@@ -38,13 +38,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *   deployment of a provisioning session moves it to `configuring`. A lease
  *   for a terminal session or a deployment that is no longer current is
  *   released, never configured (Review Focus 2).
+ * - `Released`/`Expired`/`Failed` for a server that was never ready
+ *   (`requested`/`allocating`): a failed allocation, `RecordAllocationFailed`.
  * - `Released`/`Expired`, and `Failed` for a server already `ready` or
- *   `in_use` (a lost server, Spawnpoint guide §4.6): the deployment ends
+ *   `in_use` (a lost server, Spawnpoint guide §4.6) or `releasing`: the deployment ends
  *   (`DeploymentDestroyed`). If a configuring or live match ran on it, its
  *   TMT2 match is stopped by `AbortHandlerMatch` after commit and the session
  *   goes to the desk: `lease_expired` for an expired lease, `server_lost`
  *   otherwise. The lease record is removed by `ReleaseLease`.
- * - `Failed` while still allocating: `RecordAllocationFailed`.
  *
  * A lease seen for a deployment already terminal or `releasing` goes back
  * again, so a lost release is repaired by the next look.
@@ -94,11 +95,9 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
             match ($lease->phase) {
                 LeasePhase::Pending, LeasePhase::Allocating => $this->allocating($deployment),
                 LeasePhase::Ready => $this->ready($session, $deployment),
-                LeasePhase::Released => $this->ended($session, $deployment, DeploymentState::Released),
-                LeasePhase::Expired => $this->ended($session, $deployment, DeploymentState::Expired),
-                LeasePhase::Failed => in_array($deployment->state, [DeploymentState::Ready, DeploymentState::InUse], true)
-                    ? $this->ended($session, $deployment, DeploymentState::Failed)
-                    : app(RecordAllocationFailed::class)->handle($deployment, $lease->message ?? 'Spawnpoint could not allocate a server in time.'),
+                LeasePhase::Released => $this->gone($session, $deployment, DeploymentState::Released, 'The lease was released before a server was ready.'),
+                LeasePhase::Expired => $this->gone($session, $deployment, DeploymentState::Expired, 'The lease expired before a server was ready.'),
+                LeasePhase::Failed => $this->gone($session, $deployment, DeploymentState::Failed, $lease->message ?? 'Spawnpoint could not allocate a server in time.'),
             };
         });
     }
@@ -150,6 +149,25 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
             $session->save();
             ConfigureMatch::dispatch($session->id)->afterCommit();
         }
+    }
+
+    /**
+     * The lease ended in Spawnpoint (`Released`, `Expired`, `Failed`). A
+     * deployment that never got its server is a failed allocation (retry or
+     * the desk, no `DeploymentDestroyed` for a server nobody was given); one
+     * that held a server, or that was being returned, ends through `ended()`.
+     * A deployment being returned that Spawnpoint reports `Failed` was asked
+     * to go: it ends `released`, not `failed`.
+     */
+    private function gone(MatchSession $session, Deployment $deployment, DeploymentState $final, string $detail): void
+    {
+        if (in_array($deployment->state, [DeploymentState::Requested, DeploymentState::Allocating], true)) {
+            app(RecordAllocationFailed::class)->handle($deployment, $detail);
+
+            return;
+        }
+
+        $this->ended($session, $deployment, $deployment->state === DeploymentState::Releasing && $final === DeploymentState::Failed ? DeploymentState::Released : $final);
     }
 
     private function ended(MatchSession $session, Deployment $deployment, DeploymentState $final): void
