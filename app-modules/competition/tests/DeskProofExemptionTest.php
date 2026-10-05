@@ -16,9 +16,9 @@ use Konventix\Competition\Models\Stage;
 
 /**
  * The desk owes no proof (design §14, "The desk owes no proof"). A `required`
- * policy binds participants. The desk has no upload control (#322) and the
- * participant pages say the desk collects the proof, so an organizer entry
- * without one is the designed path. The gate still answers the desk in
+ * policy binds participants. The desk has no upload control of its own — a
+ * proof is the participants' to attach (#322) — so an organizer entry without
+ * one is the designed path. The gate still answers the desk in
  * English and a participant in German (ADR-0001).
  *
  * Helper names prefixed: Pest helpers are process-global

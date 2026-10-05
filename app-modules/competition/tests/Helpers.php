@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -17,6 +22,8 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Media\MediaAccess;
+use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -348,4 +355,83 @@ function competitionAdminPayload(string $eventId, string $disciplineId, array $o
         'resultSubmissionMode' => 'desk_only',
         'proofPolicy' => 'none',
     ], $overrides);
+}
+
+/**
+ * The bytes of a 1x1 PNG: what `competitionStoredProof()` stores and what the
+ * proof routes must hand back.
+ */
+function competitionProofBytes(): string
+{
+    return (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+}
+
+/**
+ * A real account on an entrant's roster. `competitionFieldWithRosters()` makes
+ * its captains bare ULIDs, which cannot sign in; the proof routes need an
+ * account (#322).
+ */
+function competitionProofMember(Entrant $entrant): User
+{
+    $user = User::factory()->create();
+
+    $member = new CompetitionTeamMember([
+        'competition_team_id' => $entrant->competition_team_id,
+        'user_id' => (string) $user->getKey(),
+        'role' => TeamRole::Member,
+    ]);
+    $member->forceFill(['brand_id' => $entrant->brand_id])->save();
+
+    return $user;
+}
+
+/**
+ * A proof stored the way `StoreProofImage` stores one: protected media on the
+ * brand's media disk. The caller fakes the disk (`Storage::fake('media')`).
+ */
+function competitionStoredProof(string $brandId, ?string $uploadedByUserId = null): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    file_put_contents($path, competitionProofBytes());
+
+    return app(ProtectedMedia::class)->store(
+        $brandId,
+        new UploadedFile($path, 'proof.png', 'image/png', null, true),
+        MediaAccess::Protected,
+        $uploadedByUserId,
+    );
+}
+
+/**
+ * A four-entrant bracket whose first match carries a report of side 1 (16 : 9)
+ * with a proof attached. The event is public, so the participant pages and
+ * routes answer.
+ *
+ * @param  array<string, mixed>  $competitionAttributes
+ * @return array{0: Competition, 1: CompetitionMatch, 2: array<int, string>, 3: string, 4: array<string, string>}
+ */
+function competitionMatchWithProof(string $brandId, array $competitionAttributes = []): array
+{
+    [$competition, , $members] = competitionFieldWithRosters(4, [
+        'event_id' => competitionPublicEvent($brandId),
+        'result_submission_mode' => ResultSubmissionMode::Participants,
+        'proof_policy' => ProofPolicy::Optional,
+        ...$competitionAttributes,
+    ]);
+
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $sides = competitionSidesOf($match);
+    $proof = competitionStoredProof($brandId, $members[$sides[1]]);
+
+    /** @var Entrant $entrant */
+    $entrant = Entrant::query()->findOrFail($sides[1]);
+
+    app(ReportMatchResult::class)->handle(
+        $match,
+        $entrant,
+        new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $proof),
+        $members[$sides[1]],
+    );
+
+    return [$competition, $match->refresh(), $sides, $proof, $members];
 }

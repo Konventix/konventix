@@ -181,9 +181,8 @@ Route::middleware(['auth'])->group(function (): void {
          * object behind. Who may attach a proof is membership in the side,
          * which the Action checks (§11).
          *
-         * Live ahead of #322: a proof stored here is readable by anyone
-         * holding its ULID until Platform's per-object read authorization
-         * lands (§8.7). No screen offers an upload until then.
+         * The stored proof is protected media: `/media/{id}` never serves it,
+         * and `competition.proofs.show` below is its participant reader (#322).
          */
         Route::post('/tournaments/{competition}/proofs', [ProofUploadController::class, 'store'])
             ->whereUlid('competition')

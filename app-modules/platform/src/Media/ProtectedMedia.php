@@ -54,6 +54,7 @@ final class ProtectedMedia
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
             'image/webp' => 'webp',
+            'image/gif' => 'gif',
             default => 'bin',
         };
         $path = self::keyFor($brandId, $extension);

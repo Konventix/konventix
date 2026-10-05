@@ -10,18 +10,25 @@ use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
-use Konventix\Platform\Actions\StoreMediaUpload;
+use Konventix\Platform\Media\MediaAccess;
+use Konventix\Platform\Media\ProtectedMedia;
 use RuntimeException;
 
 /**
- * A participant's proof image, on its way into Platform's media library
- * (design §8.7, ADR-0035).
+ * A participant's proof image, on its way into Platform's protected media
+ * (design §8.7, ADR-0035, ADR-0077, #322).
  *
- * The **door**, not the storage. ADR-0035 is that Platform owns uploading,
- * variants and disks, and that every other module references media by ULID;
- * this Action authorises and then hands the file to Platform's own
- * `StoreMediaUpload`. Nothing here writes a file, knows a disk or builds a
- * path.
+ * The **door**, not the storage. Platform owns uploading and disks and every
+ * other module references media by ULID; this Action authorises and then
+ * hands the file to `ProtectedMedia` as `MediaAccess::Protected`. The item
+ * lives under `{brand}/protected/{random}/…`, `/media/{id}` answers 404 for
+ * it, `MediaLibrary` hands out no URL for it and the picker never lists it.
+ * Nothing here writes a file, knows a disk or builds a path, and the row
+ * carries a neutral `image.{ext}` rather than the client's file name.
+ *
+ * Who may **read** a proof is Competition's to decide, from its own tables:
+ * `ProofReadController` (the roster of either side) and `DeskProofController`
+ * (the desk), both through `Proofs\ProofReaders`.
  *
  * ## Why the policy is checked here and not only at submission
  *
@@ -38,19 +45,7 @@ use RuntimeException;
  *
  * Membership in the side, like every other participant action (§11): a proof
  * belongs to an entrant, and the people who may attach one are the people on
- * that entrant's roster. There is no capability — the desk uploads through
- * the console's own media library, which it already has.
- *
- * ## What is still owed
- *
- * §8.7 also asks for the read half: a **private** disk and per-object read
- * authorization, so a proof is "readable only by the two sides and the desk
- * through a proxied route". The library has neither today —
- * `MediaFileController` is unauthenticated by design — and §8.7 is explicit
- * that this "becomes a Platform change *before* proofs ship, not a
- * Competition workaround". Recorded in the design's §14 and this module's
- * TODO. An image stored through this Action is readable by anyone holding its
- * ULID until that lands.
+ * that entrant's roster. There is no capability — the desk does not upload.
  */
 final class StoreProofImage
 {
@@ -91,17 +86,15 @@ final class StoreProofImage
 
         $this->guardIsOnTheRoster($entrant, $uploadedByUserId);
 
-        // Platform's Action, Platform's disk, Platform's variants (ADR-0035).
+        // Platform's protected media, Platform's disk (ADR-0035, ADR-0077).
         // The brand is stated rather than resolved: a proof may be uploaded
         // from the brand site or, later, from the desk on the operator host
         // where no brand is in context (ADR-0029).
-        $item = app(StoreMediaUpload::class)->handle(
-            brandId: $competition->brand_id,
-            file: $file,
-            altText: null,
-            uploadedByUserId: $uploadedByUserId,
+        return app(ProtectedMedia::class)->store(
+            $competition->brand_id,
+            $file,
+            MediaAccess::Protected,
+            $uploadedByUserId,
         );
-
-        return (string) $item->getKey();
     }
 }

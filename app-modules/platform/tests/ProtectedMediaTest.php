@@ -275,3 +275,17 @@ it('hands out a public URL only for public media', function (): void {
 
     expect($media->publicUrl($public, 'thumb'))->toBeString()->toEndWith('.thumb.webp');
 });
+
+it('stores a GIF under a .gif key, protected, with a neutral name', function (): void {
+    $brand = $this->withBrand();
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    // The smallest valid GIF: the type is detected from the bytes, not the name.
+    file_put_contents($path, (string) base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'));
+
+    $id = app(ProtectedMedia::class)->store((string) $brand->getKey(), new UploadedFile($path, 'IMG_Erika.gif', 'image/gif', null, true), MediaAccess::Protected, null);
+    $item = MediaItem::withoutBrandScope()->findOrFail($id);
+
+    expect($item->path)->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.gif$#')
+        ->and($item->mime_type)->toBe('image/gif')
+        ->and($item->original_filename)->toBe('image.gif');
+});

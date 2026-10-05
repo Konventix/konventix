@@ -31,20 +31,11 @@ use Throwable;
  *
  * ## What this does not do
  *
- * It does not store the file. Proofs go through Platform's media library
- * (ADR-0035) and a module that built its own upload path would be exactly the
- * workaround §8.7 forbids; `StoreProofImage` authorises and then hands the
- * file to Platform's own `StoreMediaUpload`.
- *
- * What §8.7 asks for on top — **per-object read authorization**, so a proof is
- * "readable only by the two sides and the desk through a proxied route" — the
- * library does not have: `MediaFileController` is deliberately
- * unauthenticated and brand-agnostic, and there is no private-disk flag per
- * item. §8.7 says what follows in so many words: "that becomes a Platform
- * change *before* proofs ship, not a Competition workaround". It is recorded
- * as owed in the design's §14 and in this module's TODO, and nothing here
- * will have to move when it lands — a media ULID is a media ULID whichever
- * door it came in through.
+ * It does not store the file. Proofs go through Platform's protected media
+ * (ADR-0035, ADR-0077, #322) and `StoreProofImage` authorises and then hands
+ * the file to `ProtectedMedia`. It does not decide who reads one either:
+ * `Proofs\ProofReaders` answers that from this module's own tables, and the
+ * two proof routes are the only readers.
  *
  * **A proof id must name one of the brand's own media items.** The id is
  * participant-supplied, and a ULID from anywhere in the deployment — another
@@ -74,9 +65,8 @@ final class ProofGate
      *
      * **The desk is exempt from the demand** (design §14, fix round). A
      * `required` policy is what participants owe; the desk has no upload
-     * control (#322) and the participant pages tell people the desk collects
-     * the proof, so an organizer entering a result without one is the
-     * designed path, not a gap. A proof the desk does send is still checked
+     * control of its own — a proof is the participants' to attach — so an
+     * organizer entering a result without one is the designed path, not a gap. A proof the desk does send is still checked
      * like any other. The refusals speak the caller's language (ADR-0001):
      * English to the desk, German to a participant.
      *
