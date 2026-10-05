@@ -230,10 +230,14 @@ final class TournamentPages
             history: $viewer->position === null ? [] : $this->history($match),
             viewer: $viewer,
             pollSeconds: $this->pollFor($competition),
-            // GameOps spec §9.5: where to play, for the sides only, and only
-            // while the match can still be played.
+            // GameOps spec §9.5: where to play, for a side still playing
+            // (as the hub card counts it — a withdrawn or disqualified
+            // entrant's team does not get the password), and only while the
+            // match can still be played.
             connect: $viewer->position === null
+                || $userId === null
                 || ! in_array($match->state, [MatchState::Pending, MatchState::Scheduled, MatchState::Live], true)
+                || ! $this->playsInMatch($match, $userId)
                 ? null
                 : MatchConnectData::ofServer(MatchServer::query()->where('match_id', $match->id)->first()),
         );
@@ -419,6 +423,25 @@ final class TournamentPages
                 ->select('competition_team_id')
                 ->where('user_id', $userId))
             ->first();
+    }
+
+    /**
+     * Whether the user is on the roster of an entrant that still plays in
+     * the match (registered or checked in) — `ownSide()` without the
+     * withdrawn and disqualified, which only the connect details need.
+     */
+    private function playsInMatch(CompetitionMatch $match, string $userId): bool
+    {
+        return Entrant::query()
+            ->whereIn('id', MatchSlot::query()
+                ->select('entrant_id')
+                ->where('competition_match_id', $match->id)
+                ->whereNotNull('entrant_id'))
+            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
+            ->whereIn('competition_team_id', CompetitionTeamMember::query()
+                ->select('competition_team_id')
+                ->where('user_id', $userId))
+            ->exists();
     }
 
     /**

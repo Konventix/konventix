@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Hub\NextGamesCard;
@@ -183,4 +184,18 @@ it('applies the same rule to the Next games JSON refresh', function (): void {
 
     expect($other->json('games'))->toBe([])
         ->and($other->getContent())->not->toContain('sxlan-4711');
+});
+
+it('gives a member of a withdrawn entrant no connect line and no password', function (): void {
+    [, $eventId, $match, $player] = gameServerConnectMatch();
+
+    $entrant = Entrant::withoutBrandScope()->whereKey(array_values(competitionSidesOf($match))[0])->sole();
+    $entrant->forceFill(['state' => EntrantState::Withdrawn])->save();
+
+    $response = $this->actingAs($player)->get(gameServerConnectUrl($eventId, $match))->assertOk();
+
+    // Still on a side of the match (position set): the gate is the entrant's state.
+    $response->assertInertia(fn (AssertableInertia $page) => $page->where('page.connect', null)->whereNot('page.viewer.position', null));
+    expect($response->getContent())->not->toContain('sxlan-4711')
+        ->and($response->getContent())->not->toContain('10.99.142.111');
 });

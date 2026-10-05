@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -22,14 +22,32 @@ const command = computed(() =>
 
 const copied = ref(false);
 
+let resetTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCopied(): void {
+    if (resetTimer !== null) {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+    }
+
+    copied.value = false;
+}
+
 async function copy(): Promise<void> {
+    clearCopied();
+
     try {
         await navigator.clipboard.writeText(command.value);
         copied.value = true;
+        resetTimer = setTimeout(clearCopied, 2000);
     } catch {
         copied.value = false;
     }
 }
+
+// A new command (the password changed) is not what was copied.
+watch(command, clearCopied);
+onUnmounted(clearCopied);
 </script>
 
 <template>
