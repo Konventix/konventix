@@ -13,6 +13,7 @@ use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\LeaseKeys;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
@@ -135,4 +136,18 @@ it('lets a test run code in the middle of a fake configure, to stage a desk acti
     expect($ran)->toBeTrue()
         ->and($id)->toBe('tmt-1')
         ->and($handler->configured[0]['rconPassword'])->toBe('r');
+});
+
+it('derives the idempotency key of a session attempt and resolves its handler through the game engine', function (): void {
+    $session = MatchSession::factory()->create();
+    $handler = gameOpsFakeHandler();
+
+    expect(LeaseKeys::idempotencyKey($session, 3))->toBe('konventix-'.$session->id.'-3')
+        ->and(app(MatchHandlerResolver::class)->forSession($session))->toBe($handler);
+
+    $bare = new MatchHandlerResolver(app(), ['cs2' => FakeMatchHandler::class]);
+    expect($bare->forSession($session))->toBeInstanceOf(FakeMatchHandler::class);
+
+    $unknown = new MatchHandlerResolver(app());
+    expect(fn () => $unknown->forSession($session))->toThrow(HandlerRejected::class);
 });

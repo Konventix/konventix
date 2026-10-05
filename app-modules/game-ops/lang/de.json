@@ -44,5 +44,6 @@
     "Where TMT2 reaches this installation, in the cluster or on the public host.": "Wo TMT2 diese Installation erreicht, im Cluster oder über den öffentlichen Host.",
     "Where each brand leases its game servers and runs its matches. Secrets are stored encrypted and never shown again.": "Wo jede Brand ihre Spielserver mietet und ihre Spiele laufen lässt. Geheimnisse werden verschlüsselt gespeichert und nie wieder angezeigt.",
     "The URL must not contain credentials, a query or a fragment.": "Die URL darf keine Zugangsdaten, keine Query und kein Fragment enthalten.",
-    "Remove the webhook secret (this installation does not receive Spawnpoint webhooks)": "Webhook-Geheimnis entfernen (diese Installation empfängt keine Spawnpoint-Webhooks)"
+    "Remove the webhook secret (this installation does not receive Spawnpoint webhooks)": "Webhook-Geheimnis entfernen (diese Installation empfängt keine Spawnpoint-Webhooks)",
+    "A mode with match sessions cannot be removed. Retire the game instead.": "Ein Modus mit Match-Sessions kann nicht entfernt werden. Zieh stattdessen das Spiel zurück."
 }

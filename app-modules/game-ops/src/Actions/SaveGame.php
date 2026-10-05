@@ -14,6 +14,7 @@ use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -152,6 +153,17 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
         // save would otherwise hit the (game_id, key) unique index.
         $sentIds = array_values(array_filter(array_map(static fn (GameModeInput $mode): ?string => $mode->id, $modes)));
         $removed = collect($existing)->keys()->diff($sentIds)->values();
+
+        // A mode a match session points at stays: the session's foreign key is
+        // `restrictOnDelete()` and the session still needs the mode's template
+        // and TTL. Refused here, inside the transaction, instead of letting the
+        // delete end in a database error. Taking a game out of use is
+        // `RetireGame`, not dropping its modes.
+        if ($removed->isNotEmpty() && MatchSession::withoutBrandScope()->whereIn('game_mode_id', $removed->all())->exists()) {
+            throw ValidationException::withMessages([
+                'modes' => __('A mode with match sessions cannot be removed. Retire the game instead.'),
+            ]);
+        }
 
         if ($removed->isNotEmpty()) {
             GameMode::withoutBrandScope()

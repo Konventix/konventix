@@ -177,6 +177,7 @@ async function retire(): Promise<void> {
                         v-model="form.modes"
                         :errors="form.errors as Record<string, string>"
                     />
+                    <InputError :message="form.errors.modes" />
                 </CardContent>
             </Card>
 
