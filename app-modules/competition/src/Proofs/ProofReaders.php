@@ -13,6 +13,7 @@ use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Models\MediaItem;
 
 /**
  * Who may open a proof image (design §8.7, #322).
@@ -33,26 +34,38 @@ use Konventix\Competition\Models\Stage;
  * correction moved out of its slot loses access with it. A leaderboard
  * proof belongs to the entrant that filed the score.
  *
- * Every refusal is the caller's 404.
+ * Every refusal is the caller's 404, and so is a proof whose stored type is
+ * not an image: nothing else is ever served inline.
  */
 final class ProofReaders
 {
     /** Proofs show names and chat lines: private to the browser, never stored by a cache. */
     public const string CACHE = 'private, no-store';
 
+    /**
+     * The only types a proof is ever served as: what `StoreProofImage`
+     * accepts. The route answers `ProtectedMedia::respond()` inline with the
+     * stored type, so an item of any other type (text/html left over from an
+     * old upload) must never reach it.
+     *
+     * @var list<string>
+     */
+    public const array IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
     public function __construct(private readonly ProofReferences $references) {}
 
     public function isProofOf(Competition $competition, string $mediaId): bool
     {
-        return $this->reportsOf($competition, $mediaId)->exists()
-            || $this->entriesOf($competition, $mediaId)->exists();
+        return $this->isImage($mediaId)
+            && ($this->reportsOf($competition, $mediaId)->exists()
+                || $this->entriesOf($competition, $mediaId)->exists());
     }
 
     public function mayRead(Competition $competition, string $mediaId, string $userId): bool
     {
         $mine = $this->entrantIdsOf($competition, $userId);
 
-        if ($mine === []) {
+        if ($mine === [] || ! $this->isImage($mediaId)) {
             return false;
         }
 
@@ -64,6 +77,15 @@ final class ProofReaders
 
         return $onASideOfAReportedMatch
             || $this->entriesOf($competition, $mediaId)->whereIn('entrant_id', $mine)->exists();
+    }
+
+    private function isImage(string $mediaId): bool
+    {
+        return in_array(
+            MediaItem::withoutBrandScope()->whereKey($mediaId)->value('mime_type'),
+            self::IMAGE_TYPES,
+            true,
+        );
     }
 
     /**

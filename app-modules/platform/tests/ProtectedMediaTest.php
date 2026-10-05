@@ -358,6 +358,34 @@ it('protects a library item written before it was protected: restricts it and mo
         ->and($media->protect((string) Str::ulid()))->toBeFalse();
 });
 
+it('removes a stale public copy at the old library keys of an item that is already protected and keyed', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'original-bytes');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'thumb-bytes');
+    $item = MediaItem::factory()->create([
+        'path' => "{$brandId}/legacy.png",
+        'variants' => ['thumb' => "{$brandId}/legacy.thumb.webp"],
+    ]);
+    $media = app(ProtectedMedia::class);
+
+    expect($media->protect($item->id))->toBeTrue();
+
+    $moved = MediaItem::withoutBrandScope()->findOrFail($item->id);
+
+    // An interrupted run left the old keys behind.
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'stale-original');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'stale-thumb');
+
+    expect($media->protect($item->id))->toBeTrue()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.png"))->toBeFalse()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.thumb.webp"))->toBeFalse()
+        // The protected keys are untouched.
+        ->and(MediaItem::withoutBrandScope()->findOrFail($item->id)->path)->toBe($moved->path)
+        ->and(Storage::disk('media')->get($moved->path))->toBe('original-bytes')
+        ->and($media->protect($item->id))->toBeFalse();
+});
+
 it('deletes the unclaimed protected uploads of a user and leaves every other item alone', function (): void {
     $brand = $this->withBrand();
     $brandId = (string) $brand->getKey();

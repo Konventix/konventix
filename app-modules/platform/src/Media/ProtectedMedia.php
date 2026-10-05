@@ -150,8 +150,13 @@ final class ProtectedMedia
      * move, and a crash in between leaves it restricted at keys that still
      * resolve, never public at keys that do not.
      *
-     * Idempotent: an item that is already protected and keyed is left alone.
-     * Returns whether anything changed; an unknown id is false, not an error.
+     * Idempotent: an item that is already protected and keyed keeps its keys.
+     * It is still checked for a stale public copy at the old library keys —
+     * `rekey()` deletes them last, so a delete that failed or a crash after
+     * the row moved leaves one, and nothing else would ever look for it
+     * again: a public bucket keeps serving it. One `exists()` per key per
+     * run buys that retry. Returns whether anything changed (a move, or a
+     * stale copy removed); an unknown id is false, not an error.
      */
     public function protect(string $mediaId): bool
     {
@@ -164,7 +169,7 @@ final class ProtectedMedia
         $keyed = self::segmentOf($item->path) !== null;
 
         if ($item->access === MediaAccess::Protected && $keyed) {
-            return false;
+            return $this->deleteStaleLegacyKeys($item);
         }
 
         $this->restrict([$mediaId]);
@@ -174,6 +179,29 @@ final class ProtectedMedia
         }
 
         return true;
+    }
+
+    /**
+     * The old library keys of a protected, keyed item (`{brand}/{file}`: the
+     * key with its `protected/{segment}/` stripped, for the original and each
+     * variant, which is where the library kept them) that still exist: they
+     * are deleted. Returns whether any was.
+     */
+    private function deleteStaleLegacyKeys(MediaItem $item): bool
+    {
+        $disk = $this->disks->filesystem($item->disk);
+        $removed = false;
+
+        foreach ([$item->path, ...array_values($item->variants)] as $key) {
+            $legacy = (string) preg_replace('#/protected/[^/]+/#', '/', $key, 1);
+
+            if ($legacy !== $key && $disk->exists($legacy)) {
+                $disk->delete($legacy);
+                $removed = true;
+            }
+        }
+
+        return $removed;
     }
 
     /**

@@ -374,11 +374,18 @@ library media. **Every deploy runs `competition:protect-proofs`**, from
 `konventix:migrate` after `themes:backfill`: it restricts every media id a
 report or a score entry references and moves the file under the protected key
 prefix, so neither `/media/{id}` nor a public bucket's old key serves it any
-more. It is idempotent and quick on a second run; a proof that cannot be moved
-is reported (`Protected n proof image(s).` followed by a warning), logged by
-media id only, and tried again on the next deploy. A referenced item whose
-stored type is not an image (jpeg, png, gif, webp) is never protected or
-served by the proof routes: the command skips it, warns with the count and
+more. It is idempotent and quick on a second run (one `exists()` per old key
+and item: an item that is already protected is still checked for a public copy
+at its old keys, which a delete that failed or was interrupted leaves behind,
+and that copy is removed). A proof that cannot be moved or cleaned up is
+reported (`Protected n proof image(s).` followed by a warning), logged by media
+id only, and tried again on the next run, so on the next deploy; the command
+never fails the deploy, not even when it cannot read the references at all. A
+referenced item that another module has claimed (a gallery image attached as a
+proof by id) is not touched: the command skips it, warns with the count and
+logs its media id. A referenced item whose stored type is not an image (jpeg,
+png, gif, webp) is restricted so `/media/{id}` answers 404, but not moved, and
+the proof routes answer 404 for it too; the command warns with the count and
 logs its media id, and someone has to look at it by hand. With
 `AUTO_MIGRATE=false`, run it by hand after the migrations:
 

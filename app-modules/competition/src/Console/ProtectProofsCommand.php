@@ -8,8 +8,10 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
+use Konventix\Competition\Proofs\ProofReaders;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\MediaUsage;
 use Throwable;
 
 /**
@@ -21,67 +23,92 @@ use Throwable;
  *
  * The migrator role runs it on every deploy (`konventix:migrate`,
  * docs/operations.md); it is idempotent and quick on a second run, because
- * `ProtectedMedia::protect()` leaves a protected, keyed item alone. A media
- * id that no longer resolves is skipped, and an item that fails to move is
- * reported and counted but never stops the run or fails the deploy: the next
- * run tries it again. Brand-agnostic by design — the CLI has no brand, so
- * both reads escape `BrandScope`.
+ * `ProtectedMedia::protect()` leaves a protected, keyed item at its keys
+ * (and only looks for a stale public copy of the old ones, which a failed or
+ * interrupted delete leaves behind and this run removes). A media id that no
+ * longer resolves is skipped, and an item that fails to move is reported and
+ * counted but never stops the run or fails the deploy: the next run tries it
+ * again. Even a failing read of the ids is reported, never thrown: this
+ * command must not be what stops a deploy. Brand-agnostic by design — the
+ * CLI has no brand, so every read escapes `BrandScope`.
  *
- * Proof routes serve an item inline with its stored mime type
- * (`ProtectedMedia::respond()`), and only an image is ever a proof. An item
- * a competition references whose stored type is not an image is not
- * protected: it is skipped, reported and logged, so nothing the proof routes
- * could serve inline is anything but an image. Someone looks at it by hand.
+ * Two kinds of referenced item are not moved. One that another module has
+ * claimed (a `MediaUsage` row of a module other than competition: a gallery
+ * image somebody attached as a proof by id) is not this command's to
+ * restrict: skipped, reported, logged. One whose stored type is not an image
+ * is restricted (`/media/{id}` answers 404) but not re-keyed, reported and
+ * logged; the proof routes answer 404 for it as well (`ProofReaders`), so
+ * nothing but an image is ever served inline. Someone looks at it by hand.
  *
  * Nothing is logged but the media id: no file name, no key.
  */
 final class ProtectProofsCommand extends Command
 {
-    /**
-     * The types a proof can have: what `StoreProofImage` accepts, and the
-     * only ones the proof routes may answer inline.
-     *
-     * @var list<string>
-     */
-    private const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-
     protected $signature = 'competition:protect-proofs';
 
     protected $description = 'Restrict every proof image a competition references and move it under the protected key prefix';
 
     public function handle(ProtectedMedia $media): int
     {
-        $ids = MatchResultReport::withoutBrandScope()
-            ->whereNotNull('proof_media_id')
-            ->distinct()
-            ->pluck('proof_media_id')
-            ->merge(ScoreEntry::withoutBrandScope()
+        try {
+            $ids = MatchResultReport::withoutBrandScope()
                 ->whereNotNull('proof_media_id')
                 ->distinct()
-                ->pluck('proof_media_id'))
-            ->unique()
-            ->values();
+                ->pluck('proof_media_id')
+                ->merge(ScoreEntry::withoutBrandScope()
+                    ->whereNotNull('proof_media_id')
+                    ->distinct()
+                    ->pluck('proof_media_id'))
+                ->unique()
+                ->values();
 
-        $types = MediaItem::withoutBrandScope()->whereKey($ids->all())->pluck('mime_type', 'id');
+            $types = MediaItem::withoutBrandScope()->whereKey($ids->all())->pluck('mime_type', 'id');
+            $claimed = MediaUsage::withoutBrandScope()
+                ->whereIn('media_item_id', $ids->all())
+                ->where('module', '!=', 'competition')
+                ->distinct()
+                ->pluck('media_item_id')
+                ->flip();
+        } catch (Throwable $exception) {
+            Log::warning('The competition proofs to protect could not be read.', ['reason' => $exception::class]);
+
+            $this->components->warn('The referenced proofs could not be read; nothing was changed. The next run tries again.');
+
+            return self::SUCCESS;
+        }
 
         $protected = 0;
         $failed = 0;
-        $refused = 0;
+        $notImages = 0;
+        $claimedElsewhere = 0;
 
         foreach ($ids as $mediaId) {
             $mediaId = (string) $mediaId;
             $type = $types[$mediaId] ?? null;
 
-            // A reference to nothing is skipped quietly (`protect()` says false).
-            if ($type !== null && ! in_array($type, self::IMAGE_TYPES, true)) {
-                $refused++;
+            // A reference to nothing is skipped quietly.
+            if ($type === null) {
+                continue;
+            }
 
-                Log::warning('A competition proof is not an image and was not protected.', ['media_id' => $mediaId]);
+            if (isset($claimed[$mediaId])) {
+                $claimedElsewhere++;
+
+                Log::warning('A competition proof is claimed by another module and was not protected.', ['media_id' => $mediaId]);
 
                 continue;
             }
 
             try {
+                if (! in_array($type, ProofReaders::IMAGE_TYPES, true)) {
+                    $notImages++;
+                    $media->restrict([$mediaId]);
+
+                    Log::warning('A competition proof is not an image and was restricted, not moved.', ['media_id' => $mediaId]);
+
+                    continue;
+                }
+
                 if ($media->protect($mediaId)) {
                     $protected++;
                 }
@@ -97,12 +124,16 @@ final class ProtectProofsCommand extends Command
 
         $this->components->info("Protected {$protected} proof image(s).");
 
-        if ($refused > 0) {
-            $this->components->warn("{$refused} referenced proof(s) are not an image (jpeg, png, gif, webp) and were left alone; see the log for their media ids.");
+        if ($claimedElsewhere > 0) {
+            $this->components->warn("{$claimedElsewhere} referenced proof(s) are claimed by another module and were left alone; see the log for their media ids.");
+        }
+
+        if ($notImages > 0) {
+            $this->components->warn("{$notImages} referenced proof(s) are not an image (jpeg, png, gif, webp): restricted, not moved; see the log for their media ids.");
         }
 
         if ($failed > 0) {
-            $this->components->warn("{$failed} proof image(s) could not be moved; run the command again.");
+            $this->components->warn("{$failed} proof image(s) could not be moved or cleaned up; every run (and so every deploy) tries them again.");
         }
 
         return self::SUCCESS;
