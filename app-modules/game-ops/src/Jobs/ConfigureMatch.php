@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Jobs;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Konventix\GameOps\Actions\FailSession;
 use Konventix\GameOps\Actions\MarkSessionLive;
 use Konventix\GameOps\Actions\ReleaseDeployment;
@@ -83,6 +84,21 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function backoff(): array
     {
         return [5, 20, 60];
+    }
+
+    /**
+     * `ShouldBeUniqueUntilProcessing` frees its lock the moment a worker takes
+     * the job, so the reconcile's resume push (#422) could start a second
+     * attempt while the first still talks to TMT2 and make two TMT2 matches
+     * on one server. One attempt per session at a time: a second one is
+     * dropped, not released (a release would burn one of its three tries),
+     * and the reconcile pushes again if the session is still stuck.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping($this->sessionId))->dontRelease()->expireAfter(300)];
     }
 
     public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers, MatchHandlerResolver $handlers): void

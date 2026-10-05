@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Queue\Job as QueueJob;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -164,6 +166,10 @@ it('switches to a manual server attached while the lease was being configured', 
         new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'),
     ));
 
+    ConfigureMatch::dispatch($this->session->id);
+
+    // The push the attach made ran inside the first attempt and was dropped by
+    // its per-session lock (#422); the reconcile's resume push is the next one.
     ConfigureMatch::dispatch($this->session->id);
 
     $this->session->refresh();
@@ -384,6 +390,9 @@ it('sends a new webhook token with every configure, and stores the hash of the l
     ));
 
     ConfigureMatch::dispatch($this->session->id);
+    // The attach's own push was dropped by the running attempt's lock (#422);
+    // this is the reconcile's resume push.
+    ConfigureMatch::dispatch($this->session->id);
 
     $first = $this->handler->configured[0]['webhook']->headers[SessionWebhookToken::HEADER];
     $second = $this->handler->configured[1]['webhook']->headers[SessionWebhookToken::HEADER];
@@ -392,4 +401,28 @@ it('sends a new webhook token with every configure, and stores the hash of the l
         ->and($second)->not->toBe($first)
         ->and(SessionWebhookToken::matches($second, $this->session->webhook_token_hash))->toBeTrue()
         ->and(SessionWebhookToken::matches($first, $this->session->webhook_token_hash))->toBeFalse();
+});
+
+it('drops a second configure while one runs for the same session, so no second TMT2 match is created (#422)', function (): void {
+    gameOpsLinkRosters($this->session);
+    $probe = new ConfigureMatch($this->session->id);
+    $overlap = collect($probe->middleware())->first(fn (object $middleware): bool => $middleware instanceof WithoutOverlapping);
+
+    expect($overlap)->toBeInstanceOf(WithoutOverlapping::class);
+
+    // A running attempt holds the lock; the reconcile pushed the job again.
+    $lock = Cache::lock($overlap->getLockKey($probe), 60);
+    expect($lock->get())->toBeTrue();
+
+    ConfigureMatch::dispatch($this->session->id);
+
+    expect($this->handler->configured)->toBe([])
+        ->and($this->session->refresh()->state)->toBe(MatchSessionState::Configuring);
+
+    // The attempt ended; a later push goes through.
+    $lock->release();
+    ConfigureMatch::dispatch($this->session->id);
+
+    expect($this->handler->configured)->toHaveCount(1)
+        ->and($this->session->refresh()->state)->toBe(MatchSessionState::Live);
 });

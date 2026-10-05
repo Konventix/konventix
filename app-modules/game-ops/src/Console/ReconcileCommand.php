@@ -16,6 +16,8 @@ use Konventix\GameOps\Actions\RenewDeployment;
 use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Jobs\ConfigureMatch;
+use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
@@ -58,6 +60,10 @@ use Throwable;
  *    `maxTTLSeconds`. A lease already at the cap is not asked again.
  * 4. **Reclaim.** A session that failed without ever going live gives its
  *    server back after `reclaim_after_minutes`.
+ * 5. **Resume** (#422). A lost job is pushed again after
+ *    `resume_after_minutes`: `RequestLease` for a `requested` deployment with
+ *    no lease id of a `provisioning` session, `ConfigureMatch` for a
+ *    `configuring` session with a `ready` deployment.
  *
  * External calls happen here, outside every transaction; Actions record the
  * answers. Gated per brand, run in the brand's context, one row's failure
@@ -86,6 +92,8 @@ final class ReconcileCommand extends Command
         $this->eachActive($gate, $brands, $this->heldDeployments(), fn (Deployment $deployment) => $this->readLease($system, $providers, $deployment));
         $this->eachActive($gate, $brands, $this->expiringDeployments($now), fn (Deployment $deployment) => $this->renew($system, $providers, $deployment, $now));
         $this->eachActive($gate, $brands, $this->stuckSessions($now), fn (MatchSession $session) => $this->reclaim($system, $session));
+        $this->eachActive($gate, $brands, $this->stalledLeaseRequests($now), fn (Deployment $deployment) => RequestLease::dispatch($deployment->id));
+        $this->eachActive($gate, $brands, $this->stalledConfigurations($now), fn (MatchSession $session) => ConfigureMatch::dispatch($session->id));
 
         return self::SUCCESS;
     }
@@ -275,6 +283,53 @@ final class ReconcileCommand extends Command
                 ->whereIn('state', [DeploymentState::Requested, DeploymentState::Allocating, DeploymentState::Ready, DeploymentState::InUse])
                 ->select('match_session_id'))
             ->lazyById();
+    }
+
+    /**
+     * A lease request that never reached Spawnpoint (#422): the deployment is
+     * still `requested` with no lease id, its session still `provisioning`,
+     * and `resume_after_minutes` have passed — the `RequestLease` job was lost
+     * (Valkey flush, killed worker). Pushing it again is safe: Spawnpoint
+     * derives the lease from the attempt's idempotency key, the job is unique
+     * until processing, and it re-reads the deployment before it calls out.
+     *
+     * @return iterable<Deployment>
+     */
+    private function stalledLeaseRequests(CarbonImmutable $now): iterable
+    {
+        return Deployment::withoutBrandScope()
+            ->where('provider', DeploymentProvider::Spawnpoint)
+            ->where('state', DeploymentState::Requested)
+            ->whereNull('lease_id')
+            ->where('created_at', '<=', $now->subMinutes($this->resumeAfterMinutes()))
+            ->whereIn('match_session_id', MatchSession::withoutBrandScope()
+                ->where('state', MatchSessionState::Provisioning)
+                ->select('id'))
+            ->lazyById();
+    }
+
+    /**
+     * A configure that never ran (#422): the session is `configuring` with a
+     * `ready` deployment, untouched for `resume_after_minutes`. `ConfigureMatch`
+     * holds a per-session `WithoutOverlapping`, so a push that races a running
+     * attempt is dropped instead of making a second TMT2 match.
+     *
+     * @return iterable<MatchSession>
+     */
+    private function stalledConfigurations(CarbonImmutable $now): iterable
+    {
+        return MatchSession::withoutBrandScope()
+            ->where('state', MatchSessionState::Configuring)
+            ->where('updated_at', '<=', $now->subMinutes($this->resumeAfterMinutes()))
+            ->whereIn('id', Deployment::withoutBrandScope()
+                ->where('state', DeploymentState::Ready)
+                ->select('match_session_id'))
+            ->lazyById();
+    }
+
+    private function resumeAfterMinutes(): int
+    {
+        return max(1, (int) config('game-ops.resume_after_minutes', 10));
     }
 
     /**

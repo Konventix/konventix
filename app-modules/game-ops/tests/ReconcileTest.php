@@ -14,6 +14,7 @@ use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\ReleaseLease;
+use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\HandlerUnavailable;
@@ -249,4 +250,71 @@ it('makes no renewal call at all for a lease that already sits at the template m
     $this->artisan('game-ops:reconcile')->assertSuccessful();
 
     expect($this->provider->renewed)->toBe([]);
+});
+
+it('pushes the lease request again for a requested deployment that never got a lease, after ten minutes', function (): void {
+    Queue::fake([RequestLease::class]);
+    $deployment = fn (MatchSessionState $state, int $ageMinutes, ?string $leaseId = null): Deployment => Deployment::factory()->create([
+        'match_session_id' => MatchSession::factory()->create([
+            'game_id' => $this->game->id,
+            'game_mode_id' => $this->mode->id,
+            'state' => $state,
+        ])->id,
+        'state' => DeploymentState::Requested,
+        'lease_id' => $leaseId,
+        'created_at' => now()->subMinutes($ageMinutes),
+    ]);
+
+    $lost = $deployment(MatchSessionState::Provisioning, 11);
+    $fresh = $deployment(MatchSessionState::Provisioning, 5);
+    $cancelled = $deployment(MatchSessionState::Cancelled, 11);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Queue::assertPushed(RequestLease::class, 1);
+    Queue::assertPushed(RequestLease::class, fn (RequestLease $job): bool => $job->deploymentId === $lost->id);
+    expect([$fresh->id, $cancelled->id])->not->toContain($lost->id);
+});
+
+it('pushes the configure job again for a configuring session whose server is ready, after ten minutes', function (): void {
+    Queue::fake([ConfigureMatch::class]);
+    $configuring = function (int $ageMinutes, DeploymentState $deploymentState = DeploymentState::Ready): MatchSession {
+        $session = MatchSession::factory()->configuring()->create([
+            'game_id' => $this->game->id,
+            'game_mode_id' => $this->mode->id,
+            'updated_at' => now()->subMinutes($ageMinutes),
+        ]);
+        $deployment = Deployment::factory()->ready()->create(['match_session_id' => $session->id, 'state' => $deploymentState]);
+        // The lease-status pass runs in the same reconcile and must read a
+        // lease that is still there, or it would fail the session itself.
+        $this->provider->setStatus((string) $deployment->lease_id, FakeServerProvider::readyLease((string) $deployment->lease_id));
+
+        return $session;
+    };
+
+    $stale = $configuring(11);
+    $fresh = $configuring(5);
+    $released = $configuring(11, DeploymentState::Released);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Queue::assertPushed(ConfigureMatch::class, 1);
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $stale->id);
+    expect([$fresh->id, $released->id])->not->toContain($stale->id);
+});
+
+it('moves the resume window with the config key', function (): void {
+    Queue::fake([ConfigureMatch::class]);
+    config()->set('game-ops.resume_after_minutes', 30);
+    $session = MatchSession::factory()->configuring()->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'updated_at' => now()->subMinutes(20),
+    ]);
+    $deployment = Deployment::factory()->ready()->create(['match_session_id' => $session->id]);
+    $this->provider->setStatus((string) $deployment->lease_id, FakeServerProvider::readyLease((string) $deployment->lease_id));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Queue::assertNotPushed(ConfigureMatch::class);
 });

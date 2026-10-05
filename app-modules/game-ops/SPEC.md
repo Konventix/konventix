@@ -269,7 +269,7 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   time used plus the mode's TTL **capped at the template's `maxTTLSeconds`**
   (a lease at the cap is not asked again, and the session page warns that
   server time cannot be extended); reclaim of a session that failed without
-  ever going live after `reclaim_after_minutes`.
+  ever going live after `reclaim_after_minutes`. A lost job is resumed: a `requested` deployment with no lease id of a `provisioning` session gets its `RequestLease` pushed again, and a `configuring` session with a `ready` deployment its `ConfigureMatch`, each after `resume_after_minutes` (10; #422). `ConfigureMatch` runs under a per-session `WithoutOverlapping`, so a resume push can never start a second attempt beside a running one.
 - `game-ops:resync` (every five minutes): lists every lease labelled with
   the brand, reconciles both ways (a live lease no open deployment owns is
   released; a deployment whose lease is missing is confirmed by a status
