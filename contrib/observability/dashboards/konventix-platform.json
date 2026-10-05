@@ -4335,11 +4335,66 @@
     },
     {
       "type": "timeseries",
-      "title": "Provider calls per minute",
+      "title": "Chat lines per minute",
       "gridPos": {
         "w": 8,
         "h": 8,
         "x": 0,
+        "y": 185
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (direction, outcome) (rate(konventix_game_ops_chat_lines_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
+          "legendFormat": "{{direction}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "in: game all-chat into the match room (team chat, console, commands and empty lines are dropped by design). out: match-room lines said in the server; throttled is the 1-per-2s / 20-per-minute relay limit, failed means TMT2 refused twice.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 84
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider calls per minute",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
         "y": 185
       },
       "targets": [
@@ -4386,7 +4441,7 @@
           "sort": "desc"
         }
       },
-      "id": 84
+      "id": 85
     },
     {
       "type": "timeseries",
@@ -4394,7 +4449,7 @@
       "gridPos": {
         "w": 8,
         "h": 8,
-        "x": 8,
+        "x": 16,
         "y": 185
       },
       "targets": [
@@ -4441,10 +4496,10 @@
           "sort": "desc"
         }
       },
-      "id": 85
+      "id": 86
     },
     {
-      "id": 86,
+      "id": 87,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
@@ -4508,7 +4563,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 88
     },
     {
       "type": "timeseries",
@@ -4562,7 +4617,7 @@
           "sort": "desc"
         }
       },
-      "id": 88
+      "id": 89
     },
     {
       "type": "timeseries",
@@ -4616,7 +4671,7 @@
           "sort": "desc"
         }
       },
-      "id": 89
+      "id": 90
     },
     {
       "type": "timeseries",
@@ -4670,10 +4725,10 @@
           "sort": "desc"
         }
       },
-      "id": 90
+      "id": 91
     },
     {
-      "id": 91,
+      "id": 92,
       "type": "row",
       "title": "Database",
       "collapsed": false,
@@ -4746,7 +4801,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 92
+      "id": 93
     },
     {
       "type": "stat",
@@ -4805,7 +4860,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 93
+      "id": 94
     },
     {
       "type": "timeseries",
@@ -4859,7 +4914,7 @@
           "sort": "desc"
         }
       },
-      "id": 94
+      "id": 95
     }
   ]
 }

@@ -132,12 +132,15 @@ after commit, timestamps ISO-8601.
 | `SessionRecovered` | The next handler sign after `SessionUnhealthy` | `matchSessionId`, `competitionMatchId`, `brandId`, `recoveredAt` |
 | `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
 | `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
+| `GameChatReceived` | A kept all-chat line of a configuring or live session (team chat, console, commands and empty lines are dropped and counted) | `matchId`, `brandId`, `sessionId`, `userId` (linked Steam account or null), `playerName` (≤ 64), `message` (≤ 500), `saidAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
 
 `tvPort` and `serverPassword` are nullable (an empty server password is
 sent as `null`). A failed session that goes live again announces itself with
 a new `MatchSessionLive`, not `SessionRecovered`. A failed session that goes
 back to `waiting` (a re-announcement) emits `MatchSessionClosed` with reason `reset`, so Competition's badge drops the failure (#423).
+
+`GameChatReceived` carries message text and is on Telescope's event ignore list; the SteamID never leaves GameOps.
 
 `MatchSessionResultReported` is deliberately not called `MatchResultReported`:
 Competition already owns an event of that name, a participant's claim.
@@ -254,7 +257,10 @@ the reason, source address and a truncated event id, never the body.
   dead (`410`) once the session is terminal. The ULID in the URL
   authenticates nothing (D-GOP-14). The URL TMT2 posts to is the TMT2
   connection's `webhook_base_url` (public brand host or the in-cluster
-  web Service). In-cluster delivery behind the chart's NetworkPolicy needs
+  web Service). `CHAT` is parsed as a chat line; `ChatLineFilter` drops team
+  chat, console lines (TMT2's own `say`, the relay loop guard), lines starting
+  with `.` or `!` and empty lines before the job is queued — those are queued
+  as `Progress`, without their text. In-cluster delivery behind the chart's NetworkPolicy needs
   the senders' namespaces — Spawnpoint's `spawnpoint`/`spawnpoint-dev` and
   TMT2's `tmt2`/`tmt2-dev`, never `cs2` — in `networkPolicy.extraIngress`.
 

@@ -17,7 +17,9 @@ use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Console\SweepExpiredRoomsCommand;
 use Konventix\Community\Data\ShoutboxCardData;
+use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Events\RoomLineRecorded;
+use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
@@ -34,10 +36,13 @@ use Konventix\Community\Listeners\ProjectAdmissionBadge;
 use Konventix\Community\Listeners\ProjectCommunityMember;
 use Konventix\Community\Listeners\ProjectCommunityProfile;
 use Konventix\Community\Listeners\ProjectEventParticipation;
+use Konventix\Community\Listeners\RecordGameChatLine;
 use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
+use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Queries\OwnMembershipQuery;
+use Konventix\Community\Rooms\AnnounceRoomStateChanges;
 use Konventix\Community\Rooms\EventRoomSubject;
 use Konventix\Community\Rooms\RoomActivityReader;
 use Konventix\Competition\Events\CompetitionCancelled;
@@ -49,6 +54,7 @@ use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
+use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -106,6 +112,10 @@ class CommunityServiceProvider extends ModuleServiceProvider
 
         $this->configureRateLimiting();
         $this->registerMetrics();
+
+        // One observer pushes every lock/close/reopen, whichever path moved
+        // the room (spec A5). See `AnnounceRoomStateChanges` for the contract.
+        Room::observe(AnnounceRoomStateChanges::class);
 
         // The chat rooms' retention sweep (design §7, spec A7.4), scheduled in
         // registerSchedule() and runnable by hand from docs/operations.md.
@@ -254,9 +264,12 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(EventCancelled::class, [CloseRoomOnEventClosed::class, 'handleCancelled']);
         Event::listen(ShoutboxMessagePosted::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessageRemoved::class, BroadcastToRoom::class);
+        Event::listen(RoomStateChanged::class, BroadcastToRoom::class);
+        Event::listen(MuteChanged::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessagePosted::class, RecordShoutboxMetrics::class);
         Event::listen(RoomLineRecorded::class, BroadcastToRoom::class);
         Event::listen(MatchHistoryRecorded::class, RecordMatchTimeline::class);
+        Event::listen(GameChatReceived::class, RecordGameChatLine::class);
         Event::listen(MatchScheduled::class, [FollowMatchRoomState::class, 'handleScheduled']);
         Event::listen(MatchFinished::class, [FollowMatchRoomState::class, 'handleFinished']);
         Event::listen(MatchCancelled::class, [FollowMatchRoomState::class, 'handleCancelled']);

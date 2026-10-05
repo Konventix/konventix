@@ -225,6 +225,7 @@ final class Tmt2MatchHandler implements MatchHandler
                 maps: [$this->map($payload, $a, $b)],
                 occurredAt: $occurredAt,
             ),
+            $type === 'CHAT' => $this->chat($payload, $occurredAt),
             in_array($type, self::PROGRESS_TYPES, true) => new HandlerReport(
                 kind: HandlerReportKind::Progress,
                 scores: [],
@@ -306,6 +307,33 @@ final class Tmt2MatchHandler implements MatchHandler
             winnerEntrantId: $winner,
             maps: $maps,
             occurredAt: $occurredAt,
+        );
+    }
+
+    /**
+     * TMT2's `ChatEvent` (spec A4.1): `player` is null for the console,
+     * which is also how TMT2's own `say` (every line Konventix relays) comes
+     * back, so the filter can drop it as the loop guard. The SteamID stays
+     * inside GameOps; only the job and `RecordHandlerReport` read it.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function chat(array $payload, CarbonImmutable $occurredAt): HandlerReport
+    {
+        $player = is_array($payload['player'] ?? null) ? $payload['player'] : null;
+
+        return new HandlerReport(
+            kind: HandlerReportKind::ChatLine,
+            scores: [],
+            winnerEntrantId: null,
+            maps: [],
+            occurredAt: $occurredAt,
+            chat: [
+                'steam_id64' => is_string($player['steamId64'] ?? null) ? $player['steamId64'] : '',
+                'player_name' => is_string($player['name'] ?? null) ? $player['name'] : '',
+                'message' => is_string($payload['message'] ?? null) ? $payload['message'] : '',
+                'team_chat' => ($payload['isTeamChat'] ?? false) === true,
+            ],
         );
     }
 

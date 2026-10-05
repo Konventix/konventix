@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Konventix\GameOps\Chat\ChatLineFilter;
+use Konventix\GameOps\Chat\ChatLineMetrics;
 use Konventix\GameOps\Jobs\HandleHandlerWebhook;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
@@ -29,9 +31,10 @@ use Konventix\Platform\Authorization\Actor;
  * Fast and thin: authenticate, parse through the session's handler, queue
  * `HandleHandlerWebhook` with the normalised report (never the raw body:
  * a `MATCH_UPDATE` echoes the match, RCON password included), answer. An
- * event GameOps does not parse (chat, logs) still proves the match is
- * alive, so it is queued as a `Progress` report. The job does the state
- * change through the Actions.
+ * event GameOps does not parse (logs), and a chat line `ChatLineFilter`
+ * drops, still proves the match is alive, so it is queued as a `Progress`
+ * report without its text; a kept chat line is queued as `ChatLine`
+ * (spec A4.1). The job does the state change through the Actions.
  */
 final class Tmt2WebhookController
 {
@@ -78,6 +81,23 @@ final class Tmt2WebhookController
             maps: [],
             occurredAt: CarbonImmutable::now()->utc(),
         );
+
+        // Team chat, console lines, commands and empty lines stop here
+        // (spec A4.1): still a sign of life, but the queued report carries
+        // nothing of what was said.
+        $dropped = ChatLineFilter::accept($report);
+
+        if ($dropped !== null) {
+            ChatLineMetrics::count('in', $dropped);
+
+            $report = new HandlerReport(
+                kind: HandlerReportKind::Progress,
+                scores: [],
+                winnerEntrantId: null,
+                maps: [],
+                occurredAt: $report->occurredAt,
+            );
+        }
 
         HandleHandlerWebhook::dispatch((string) $model->getKey(), $report->toArray());
 

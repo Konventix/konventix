@@ -273,7 +273,7 @@ it('names no winner for a draw and ignores a winner passthrough that is not a si
         ->and(app(Tmt2MatchHandler::class)->parseWebhook($stranger, $sides)?->winnerEntrantId)->toBe($sides[0]);
 });
 
-it('reads MAP_END as a map result, ROUND_END as progress, and ignores chat and unknown types', function (): void {
+it('reads MAP_END as a map result, ROUND_END as progress, CHAT as a chat line, and ignores unknown types', function (): void {
     $sides = ['01JENTRANTA000000000000000', '01JENTRANTB000000000000000'];
     $replace = ['__ENTRANT_A__' => $sides[0], '__ENTRANT_B__' => $sides[1]];
     $handler = app(Tmt2MatchHandler::class);
@@ -286,7 +286,7 @@ it('reads MAP_END as a map result, ROUND_END as progress, and ignores chat and u
         ->and($mapEnd->winnerEntrantId)->toBe($sides[0])
         ->and($roundEnd?->kind)->toBe(HandlerReportKind::Progress)
         ->and($roundEnd->scores)->toBe([])
-        ->and($handler->parseWebhook(gameOpsTmt2Fixture('chat', $replace), $sides))->toBeNull()
+        ->and($handler->parseWebhook(gameOpsTmt2Fixture('chat', $replace), $sides)?->kind)->toBe(HandlerReportKind::ChatLine)
         ->and($handler->parseWebhook(['type' => 'SOMETHING_NEW'], $sides))->toBeNull()
         ->and($handler->parseWebhook(gameOpsTmt2Fixture('match-end', $replace), [$sides[0]]))->toBeNull();
 });

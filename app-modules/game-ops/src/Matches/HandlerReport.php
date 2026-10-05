@@ -17,6 +17,7 @@ final readonly class HandlerReport
     /**
      * @param  array<string, int>  $scores
      * @param  list<array{name: string, scores: array<string, int>}>  $maps
+     * @param  array{steam_id64: string, player_name: string, message: string, team_chat: bool}|null  $chat  only for `ChatLine`; `steam_id64` is '' for a console line (TMT2's own `say`)
      */
     public function __construct(
         public HandlerReportKind $kind,
@@ -24,10 +25,11 @@ final readonly class HandlerReport
         public ?string $winnerEntrantId,
         public array $maps,
         public CarbonImmutable $occurredAt,
+        public ?array $chat = null,
     ) {}
 
     /**
-     * @return array{kind: string, scores: array<string, int>, winnerEntrantId: ?string, maps: list<array{name: string, scores: array<string, int>}>, occurredAt: string}
+     * @return array{kind: string, scores: array<string, int>, winnerEntrantId: ?string, maps: list<array{name: string, scores: array<string, int>}>, occurredAt: string, chat: array{steam_id64: string, player_name: string, message: string, team_chat: bool}|null}
      */
     public function toArray(): array
     {
@@ -37,6 +39,7 @@ final readonly class HandlerReport
             'winnerEntrantId' => $this->winnerEntrantId,
             'maps' => $this->maps,
             'occurredAt' => $this->occurredAt->format('Y-m-d\TH:i:s.uP'),
+            'chat' => $this->chat,
         ];
     }
 
@@ -57,12 +60,20 @@ final readonly class HandlerReport
             (array) ($data['maps'] ?? []),
         ));
 
+        $chat = is_array($data['chat'] ?? null) ? $data['chat'] : null;
+
         return new self(
             kind: HandlerReportKind::from((string) $data['kind']),
             scores: $scores,
             winnerEntrantId: isset($data['winnerEntrantId']) ? (string) $data['winnerEntrantId'] : null,
             maps: $maps,
             occurredAt: CarbonImmutable::parse((string) $data['occurredAt']),
+            chat: $chat === null ? null : [
+                'steam_id64' => (string) ($chat['steam_id64'] ?? ''),
+                'player_name' => (string) ($chat['player_name'] ?? ''),
+                'message' => (string) ($chat['message'] ?? ''),
+                'team_chat' => ($chat['team_chat'] ?? false) === true,
+            ],
         );
     }
 }

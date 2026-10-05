@@ -2,18 +2,32 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Broadcasting\Broadcaster;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Rooms\EventRoomSubject;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\TeamRole;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\Entrant;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Rooms\RoomSubjectType;
+use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -200,4 +214,167 @@ function communityModeratedAccount(string $brandId, string $username, string $ta
     ));
 
     return $user;
+}
+
+/**
+ * A running single-elimination competition of two teams of one real,
+ * projected account each, and its one match: what the chat-bridge and
+ * desk-inbox tests (0.21.0 slices 4 and 5) need. `community` and
+ * `competition` are switched on for the brand. `sides` is slot position =>
+ * the side's member. Built from Competition's own factories and helpers
+ * (`competitionGeneratedStage()`, `competitionMatchAt()`,
+ * `competitionSidesOf()` in competition/tests/Helpers.php, loaded for every
+ * process).
+ *
+ * @param  array<string, mixed>  $competitionAttributes
+ * @return array{competition: Competition, match: CompetitionMatch, sides: array<int, User>}
+ */
+function chatBridgeMatch(Brand $brand, array $competitionAttributes = []): array
+{
+    $gate = app(ModuleGate::class);
+
+    foreach (['community', 'competition'] as $module) {
+        Feature::for($brand)->activate($gate->featureName($module));
+    }
+
+    $competition = Competition::factory()->create(['status' => CompetitionStatus::SignupClosed, ...$competitionAttributes]);
+    $members = [];
+
+    for ($seed = 1; $seed <= 2; $seed++) {
+        $user = communityWallMakeAccount((string) $brand->getKey(), 'side'.$seed.Str::lower(Str::random(5)));
+        $team = CompetitionTeam::factory()->forEvent($competition->event_id)->create();
+
+        $member = new CompetitionTeamMember([
+            'competition_team_id' => $team->getKey(),
+            'user_id' => $user->getKey(),
+            'role' => TeamRole::Captain,
+        ]);
+        $member->forceFill(['brand_id' => $team->brand_id])->save();
+
+        $entrant = Entrant::factory()->create([
+            'competition_id' => $competition->getKey(),
+            'competition_team_id' => $team->getKey(),
+            'seed' => $seed,
+        ]);
+
+        $members[(string) $entrant->getKey()] = $user;
+    }
+
+    $stage = competitionGeneratedStage($competition);
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+    $match = competitionMatchAt($stage, 1, 1);
+
+    $sides = [];
+
+    foreach (competitionSidesOf($match) as $position => $entrantId) {
+        $sides[$position] = $members[$entrantId];
+    }
+
+    return ['competition' => $competition->refresh(), 'match' => $match->refresh(), 'sides' => $sides];
+}
+
+/**
+ * A projected account holding `$permission` through a role of `$brand`
+ * (spatie team = brand id): the tournament desk (`competition.record-results`,
+ * a match room's staff) or a community moderator.
+ */
+function chatBridgeStaff(Brand $brand, string $permission = 'competition.record-results'): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($brand->getKey());
+
+    PermissionModel::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+
+    $role = Role::query()->create([
+        'name' => 'Desk '.Str::random(8),
+        'guard_name' => 'web',
+        'brand_id' => $brand->getKey(),
+    ]);
+    $role->givePermissionTo($permission);
+
+    $user = communityWallMakeAccount((string) $brand->getKey(), 'desk'.Str::lower(Str::random(6)));
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return $user;
+}
+
+/**
+ * Stands in for the Reverb transport so a test can read what a room change
+ * put on the wire. `phpunit.xml` sets `BROADCAST_CONNECTION=null`, which
+ * accepts everything and proves nothing. `appId` and `key` are the
+ * credentials the request held at the moment of sending (ADR-0025). The
+ * `socket` the framework adds to every payload (the sender's socket id,
+ * null in a test) is stripped, so an assertion pins the contract's fields
+ * and nothing else.
+ *
+ * Lives here rather than in a `*Test.php`: more than one file uses it
+ * (.ai/rules/tests.md).
+ */
+final class CommunityLiveSpyBroadcaster implements Broadcaster
+{
+    /** @var list<array{channels: list<string>, event: string, payload: array<string, mixed>, appId: mixed, key: mixed}> */
+    public array $sent = [];
+
+    public function auth($request)
+    {
+        return null;
+    }
+
+    public function validAuthenticationResponse($request, $result)
+    {
+        return null;
+    }
+
+    public function broadcast(array $channels, $event, array $payload = []): void
+    {
+        unset($payload['socket']);
+
+        $this->sent[] = [
+            'channels' => array_map(fn ($channel): string => (string) $channel, $channels),
+            'event' => (string) $event,
+            'payload' => $payload,
+            'appId' => config('broadcasting.connections.reverb.app_id'),
+            'key' => config('broadcasting.connections.reverb.key'),
+        ];
+    }
+
+    /**
+     * The messages sent under one broadcast name, in order.
+     *
+     * @return list<array{channels: list<string>, event: string, payload: array<string, mixed>, appId: mixed, key: mixed}>
+     */
+    public function named(string $event): array
+    {
+        return array_values(array_filter($this->sent, fn (array $message): bool => $message['event'] === $event));
+    }
+}
+
+/**
+ * Runs a Community Action the way production does — through the dispatcher
+ * (ADR-0015), as a system actor, which passes every capability. A test about
+ * *authorization* acts as a real user instead (`actingAs()` and
+ * `app(ActionDispatcher::class)->dispatch()`).
+ */
+function communityLiveDispatch(string $action, mixed ...$arguments): mixed
+{
+    return app(ActionDispatcher::class)->as(Actor::system('community:test'))->dispatch($action, ...$arguments);
+}
+
+/**
+ * Makes the spy the default broadcast connection for the rest of the test.
+ */
+function communityLiveSpy(): CommunityLiveSpyBroadcaster
+{
+    $spy = new CommunityLiveSpyBroadcaster;
+
+    Broadcast::extend('community-live-spy', fn (): CommunityLiveSpyBroadcaster => $spy);
+
+    config([
+        'broadcasting.connections.community-live-spy' => ['driver' => 'community-live-spy'],
+        'broadcasting.default' => 'community-live-spy',
+    ]);
+
+    return $spy;
 }

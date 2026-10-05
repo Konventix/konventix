@@ -101,6 +101,8 @@ Community is mostly a consumer. One row is proposed; the rest is undecided.
 | `ProfileUnhidden` (0.21.0, #110; audited `community.profile.unhidden`) | The console lifts that block | `user_id`, `brand_id`, `unhidden_by_user_id`, `unhidden_at` |
 | `ProfileFieldsResetRequested` (0.21.0, #110; audited `community.profile.fields-reset`, field names only) | A moderator resets parts of a profile; Identity does the reset | `user_id`, `brand_id`, `fields` (⊆ tagline, status_emoji, social_links, avatar, banner), `moderator_user_id` |
 
+**Live-state pushes (0.21.0, #352).** Not a contract with other modules — nothing outside Community reacts to them — but the wire names the browser relies on: on the room channel `room.locked`, `room.unlocked`, `room.closed`, `room.reopened` (`RoomStateChanged`, raised by the `Room` observer `AnnounceRoomStateChanges` after the commit; a room is closed while `closed_at` or `subject_closed_at` is set, and the notice is `Rooms\RoomWriteState`'s answer) and `presence.changed`; on the muted person's user channel `room.mute.changed` (`MuteChanged`). None carries message text, a lock reason or an account id; the mute reason is read at send time and goes only to the muted person. A path that changes a room's state must `save()` the model and must not dispatch these itself. A failed send is reported and counted (`community_shoutbox_broadcasts_total{outcome="failed"}`) and never reaches the caller.
+
 ### Profile moderation (#110)
 
 Reports on a profile ride Platform's moderation queue (interactions service).
@@ -161,6 +163,7 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | Registration confirmation events (proposed) | Registration | Establish community membership for a brand's participants |
 | EventConcluded, EventCancelled | Event | close every room of the event (retention clock) |
 | MatchHistoryRecorded (0.21.0) | Competition | write one system line into the match room, idempotent on the entry (`RecordMatchTimeline`) |
+| GameChatReceived | GameOps | gated on `community`; `Listeners\RecordGameChatLine` ensures the match room and dispatches `RecordGameLine` as `community:game-chat`, deduplicated on sha256(session \| saidAt \| text); refused on a closed room |
 | MatchScheduled | Competition | ensure the match room exists and clear its `subject_closed_at` (`FollowMatchRoomState`) |
 | MatchFinished, MatchCancelled; CompetitionFinished, CompetitionCancelled | Competition | set `subject_closed_at` on an existing match or competition room — display and broadcast state; `canWrite()` of the subject refuses lines, `closed_at` stays the event's retention clock |
 

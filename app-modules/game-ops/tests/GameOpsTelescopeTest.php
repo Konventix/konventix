@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Konventix\GameOps\Actions\TestConnection;
+use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Laravel\Telescope\EntryType;
@@ -128,4 +129,18 @@ it('masks the join password MatchSessionLive carries to Competition', function (
         ->and($events[0]->content['payload']['serverPassword'])->toBe('********')
         ->and($events[0]->content['payload']['connectHost'])->toBe('10.99.142.111')
         ->and(json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR))->not->toContain('join-me-secret-4711');
+});
+
+it('records no GameChatReceived, the event that carries a chat line\'s text', function (): void {
+    event(new GameChatReceived(
+        matchId: '01JMATCH000000000000000000',
+        brandId: (string) $this->brand->getKey(),
+        sessionId: '01JSESSION0000000000000000',
+        userId: null,
+        playerName: 'alpha1',
+        message: 'chat-text-4711',
+        saidAt: '2026-11-21T18:30:00.000000+00:00',
+    ));
+
+    expect(json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR))->not->toContain('chat-text-4711');
 });

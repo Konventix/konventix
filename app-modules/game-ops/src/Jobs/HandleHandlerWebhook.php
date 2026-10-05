@@ -45,8 +45,13 @@ final class HandleHandlerWebhook implements ShouldBeUniqueUntilProcessing, Shoul
     public function uniqueId(): string
     {
         // Verbatim: `occurredAt` keeps its microseconds, so two reports of one
-        // kind that differ only there stay distinct.
-        return $this->sessionId.':'.(string) $this->report['kind'].':'.(string) $this->report['occurredAt'];
+        // kind that differ only there stay distinct. Two chat lines can share
+        // the millisecond TMT2 stamps, so a chat report also carries a hash
+        // of what was said (spec A4.1).
+        $chat = $this->report['chat'] ?? null;
+
+        return $this->sessionId.':'.(string) $this->report['kind'].':'.(string) $this->report['occurredAt']
+            .(is_array($chat) ? ':'.hash('xxh128', json_encode($chat, JSON_THROW_ON_ERROR)) : '');
     }
 
     /**

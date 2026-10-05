@@ -14,4 +14,7 @@ enum HandlerReportKind: string
     case MapEnd = 'map_end';
     case MatchEnd = 'match_end';
     case Stopped = 'stopped';
+
+    /** TMT2's `CHAT`: one all-chat line for the match room (spec A4.1). */
+    case ChatLine = 'chat_line';
 }

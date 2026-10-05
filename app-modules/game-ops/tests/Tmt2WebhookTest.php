@@ -105,10 +105,10 @@ it('queues a MAP_END and the MATCH_END right behind it, losing neither', functio
     Queue::assertPushed(HandleHandlerWebhook::class, 2);
 });
 
-it('counts chat as a sign of life: a progress report, nothing else from the body', function (): void {
+it('counts team chat as a sign of life: a progress report, nothing else from the body', function (): void {
     [$session, $replace] = tmt2WebhookSession();
 
-    tmt2WebhookPost($this, $session, gameOpsTmt2Fixture('chat', $replace))->assertOk();
+    tmt2WebhookPost($this, $session, [...gameOpsTmt2Fixture('chat', $replace), 'isTeamChat' => true])->assertOk();
 
     Queue::assertPushed(HandleHandlerWebhook::class, function (HandleHandlerWebhook $job): bool {
         $report = HandlerReport::ofArray($job->report);
@@ -116,7 +116,7 @@ it('counts chat as a sign of life: a progress report, nothing else from the body
         return $report->kind === HandlerReportKind::Progress
             && $report->scores === []
             && ! str_contains(json_encode($job->report), 'glhf')
-            && abs($report->occurredAt->diffInSeconds(now(), false)) < 2;
+            && $report->occurredAt->toIso8601String() === '2026-11-21T18:30:00+00:00';
     });
 });
 
