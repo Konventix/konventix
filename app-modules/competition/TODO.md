@@ -185,8 +185,8 @@ Found on the way and not built. Each one is still true as of #302.
       to the other side of a dispute, `competition.checked-in` to the roster.
 - [ ] **A retraction for `MatchScheduled`** before GameOps consumes it:
       redraws, a correction that empties a slot and a re-announced void all
-      go unannounced today. GameOps 0.10 (#179) adds `MatchCancelled`
-      (design §14, "`MatchScheduled` has no retraction yet").
+      go unannounced today. GameOps 0.20.0 slice 1 (Task 9, #179) adds
+      `MatchCancelled` (design §14, "`MatchScheduled` has no retraction yet").
 - [ ] **A contact view** behind `ViewEntrantContacts`, once a read model
       carries contact data (design §14).
 - [ ] **The admin navigation's module gate**: the console entries stay
@@ -321,10 +321,12 @@ Found on the way and not built. Each one is still true as of #302.
       placement-points calculator. The leaderboard with heats covers Fall
       Guys and PUBG by hand until then.
 - [ ] GameOps catalogue picker read model (ADR-0062): `competition_game_
-      catalogue` from the catalogue event #179 defines. Not needed to run a
-      tournament; needed to link a video-game discipline to its game.
+      catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, Task 7,
+      #33). Not needed to run a tournament; needed to link a video-game
+      discipline to its game.
 - [ ] Consume GameOps' `MatchSessionLive`, `MatchResultReported` and
-      `MatchSessionFailed` (#115); per D-CMP-11 a handler-reported score
+      `MatchSessionFailed` (0.20.0 slice 4, #115 — GameOps' event is
+      `MatchSessionResultReported`); per D-CMP-11 a handler-reported score
       writes result state directly. Decide there what happens when a
       handler reports on a match the desk has already voided (§8.5 of the
       design).

@@ -93,7 +93,7 @@ the flows.
 
 | Nearby concept | Owned by |
 |---|---|
-| Game server provisioning, match handler configuration, `Deployment` and `MatchSession` lifecycle state | **GameOps** (ADR-0012). Competition emits `MatchScheduled` and `MatchFinished` and never provisions, configures, or tears down anything. |
+| Game server provisioning, match handler configuration, `Deployment` and `MatchSession` lifecycle state | **GameOps** (ADR-0012). Competition emits `MatchScheduled`, `MatchFinished` and `MatchCancelled` and never provisions, configures, or tears down anything. |
 | The game catalogue, its modes, and server requirements | **GameOps** owns games/modes/server requirements outright (D-GOP-04 as amended by ADR-0062). Competition's `Discipline` references a GameOps game by ULID and keeps a **picker read model** projected from GameOps' catalogue event — name, icon, engine, modes — never a query against a GameOps model. Contest defaults (durations, team size, draws) live on the discipline itself, not in the projection. |
 | Proof images and their storage | **Platform** media library (ADR-0035); Competition stores the media ULID and will decide who may see it once Platform can guard a read (#322). Until then anyone holding the ULID can read a proof, which is why no participant page offers an upload (design §14). |
 | User accounts, display names, avatars, Steam and other social identities | **Identity**. Competition keeps `ParticipantProfile` as a read model, plus `competition_linked_identities`, which records only *that* a provider is linked, for the signup rule (design §5.6). |
@@ -356,8 +356,9 @@ design's §12 and why.
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `MatchScheduled` | A match has a time **and** every slot holds a side: when the desk times a full match, when the bracket fills the last slot of a timed match, and when a correction voids a timed match that is then on again between new sides. Never for a bye. Again on a reschedule. Consumers upsert on `match_id`. | `match_id`, `competition_id`, `event_id`, `brand_id`, `game_id`, `game_mode` (both null unless the discipline is a video game), `round`, `scheduled_at`, `entrant_ids` (slot order), `member_user_ids` (entrant ULID => roster) |
+| `MatchScheduled` | A match has a time **and** every slot holds a side: when the desk times a full match, when the bracket fills the last slot of a timed match, and when a correction voids a timed match that is then on again between new sides. Never for a bye. Again on a reschedule. Consumers upsert on `match_id`. | `match_id`, `competition_id`, `event_id`, `brand_id`, `game_id`, `game_mode` (both null unless the discipline is a video game; the mode is the discipline's `game_mode`), `round`, `scheduled_at`, `entrant_ids` (slot order), `member_user_ids` (entrant ULID => roster), `best_of` (the stage's `settings.best_of`, default 1), `map_pool` (the discipline's, empty unless it has a game mode), `entrant_names` (entrant ULID => team name). Stamps `competition_matches.announced_at`. |
 | `MatchFinished` | A result is recorded — **once per match**, even when a voided match is played again (D-CMP-12). Not sent for a match closed because nobody can reach it (no side, every feeder finished): nothing was played and nothing was announced | `match_id`, `competition_id`, `brand_id`, `winner_entrant_id`, `scores` (entrant ULID => score), `finished_at` |
+| `MatchCancelled` (GameOps 0.20.0, D-GOP-11) | An **announced** match (`announced_at` set) is taken back: a redraw deletes it (`redrawn`), a correction empties one of its slots before it was played (`side_removed`), a correction voids it and it is about to be announced again (`voided`, always before the new `MatchScheduled`), or its competition is cancelled while it is `scheduled` or `live` (`cancelled`). Once per announcement; clears `announced_at` | `match_id`, `competition_id`, `brand_id`, `reason`, `cancelled_at` |
 | `MatchResultCorrected` (D-CMP-12) | The desk corrects a recorded result | `match_id`, `competition_id`, `brand_id`, `previous_winner_entrant_id`, `winner_entrant_id`, `scores`, `corrected_by_user_id`, `corrected_at` |
 | `CompetitionPublished` (D-CMP-15) | A competition becomes publicly visible | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `name`, `slug` (0.9.1, #331), `status`, `starts_at`, `at` |
 | `CompetitionUnpublished` (0.9.1, #331; design §14) | An announced competition goes back to `Draft`. Only on a successful transition; a refused unpublish sends nothing | `competition_id`, `event_id`, `brand_id`, `unpublished_at` |
@@ -373,20 +374,14 @@ design's §12 and why.
 | `MatchDisputeResolved` (D-CMP-19) | A dispute ends: the desk resolves it or corrects the contested result, or the sides agree after all (a confirm, an agreeing re-report) | `match_id`, `competition_id`, `brand_id`, `entrant_id` (the side the result went to, null for a draw), `user_id` (whoever ended it: the organizer, or the member of a side whose agreement settled the match), `at`. Not sent when a disqualification's forfeit ends a dispute: nobody acted on the match |
 
 **Proposed, not emitted.** `MatchRescheduled` (`match_id`, `competition_id`,
-`previous_scheduled_at`, `scheduled_at`) and `MatchCancelled` (`match_id`,
-`competition_id`, `cancelled_at`, `reason`): a reschedule already re-emits
-`MatchScheduled`. **`MatchScheduled` has no retraction in 0.9.0**, and three
-paths need one before GameOps consumes it: a redraw (`RegenerateBracket`,
-`ResetStage`) deletes announced matches without an event; a correction can
-empty a slot of an announced, unplayed match; and a correction re-announces a
-voided match that finishes again with no second `MatchFinished`. GameOps
-0.10 (#179) owns that contract and has decided to add `MatchCancelled` (design
-§14, "`MatchScheduled` has no retraction yet").
+`previous_scheduled_at`, `scheduled_at`): a reschedule already re-emits
+`MatchScheduled`, which consumers treat as an upsert. `MatchCancelled` is
+emitted since GameOps 0.20.0 (row above); it is the retraction the 0.9.0
+review asked for (design §14, "`MatchScheduled` has no retraction yet").
 
-Competition's own `MatchResultReported` is **not** GameOps' proposed event of
-the same name under "Consumes": same words, opposite direction. A participant's
-claim waits for the other side (§8.2); a handler's reported score records
-directly (D-CMP-11).
+Competition's own `MatchResultReported` is a participant's claim and waits
+for the other side (§8.2). GameOps' handler report is a different event,
+`MatchSessionResultReported`, and records directly (D-CMP-11).
 
 The resolution note of `MatchDisputeResolved` is deliberately **not** on the
 payload. §8.4 requires it and both sides are shown it, but it is free text one
@@ -407,9 +402,10 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 | `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone and lifecycle state — which the public tournament pages resolve by and are gated on. Ungated. `event:replay-details --with-state` backfills it. |
 | `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionCheckInCancelled` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), and since #330 by the ticket leg of the §5.1 gate: a holder named on a row that still stands may enter (D-CMP-05 as amended 2026-09-23). An undone check-in (`AdmissionCheckInCancelled`) drops the person's door presence again, unless `remains_checked_in` says another standing row backs it. Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. Since #336 a holder that resolves to a tombstoned `ParticipantProfile` is written as `holder_user_id: null` instead — the backfill can no longer bring an erased person back into the door read model or the §5.1 gate's ticket leg. |
 | `AgendaItemPublished` / `AgendaItemRescheduled` / `AgendaItemCancelled` / `AgendaItemAnnounced` (#364) | Agenda | `Listeners\ProjectAgendaPause` projects a programme item flagged "pauses tournaments" into `competition_pauses` on `agenda_item_id` (board design §8.2): a publish or reschedule that carries both times and the flag upserts the pause; a cancel, a reschedule without the flag, or an unpublished announcement deletes it. Ungated — a brand that switches Competition on later finds its pauses already in place. Every write dispatches `BoardInputChanged` and, if the module is active for that brand, re-announces the event's projected ends via `AnnounceProjectedEnd::forEvent()`. `agenda:announce-items` backfills it. |
-| `MatchSessionLive` *(proposed)* | GameOps | The server is up and the handler has started the match; Competition moves the match to live and can show connection details. It is a lifecycle signal, not a result. |
-| `MatchResultReported` *(proposed)* | GameOps | The match handler observed a final score. Competition remains the owner of result state: it decides whether the reported score is recorded, held for review, or overridden. |
-| `MatchSessionFailed` *(proposed)* | GameOps | Provisioning or the handler failed; the match is flagged for the tournament desk rather than silently stalling. |
+| `GameCatalogued` / `GameRetired` (0.20.0) | GameOps | Maintains `competition_game_catalogue`, the discipline editor's game and mode picker (ADR-0062). Ungated like every projection here; `game-ops:announce-catalogue` backfills it. |
+| `MatchSessionLive` (0.20.0, slice 4) | GameOps | Starts the match with the session's `started_at` (a hand start stays), writes `session_live`, and keeps the connection details in `competition_match_servers` for the roster. |
+| `MatchSessionResultReported` (0.20.0, slice 4) | GameOps | Records the handler's score directly (D-CMP-11) while the match is `scheduled` or `live`; otherwise a history note for the desk. |
+| `MatchSessionFailed` / `SessionUnhealthy` / `SessionRecovered` / `DeploymentDestroyed` (0.20.0, slice 4) | GameOps | The desk badge (`DeskMatchData.sessionState`) and `session_failed` history; `DeploymentDestroyed` clears the connection details. |
 | `EventArchived` *(proposed)* | Event | Freezes competitions, results, and standings as history. Heard today only as a lifecycle state on the event summary. |
 
 ## Capabilities
