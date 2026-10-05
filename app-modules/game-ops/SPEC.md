@@ -154,6 +154,7 @@ Competition already owns an event of that name, a participant's claim.
 | `MatchCancelled` | Competition | same | Cancel the session; abort and release. A terminal session is left alone (Competition also emits it for a voided match whose session ended); a following `MatchScheduled` reopens it |
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
 | `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
+| `MatchRoomMessagePosted` | Community | `game-ops` for the brand | Say the line in the live session's server (sanitised, `[Web]`/`[Orga]`, 1 per 2 s and 20 per minute per session, one retry) through `Jobs\RelayChatLine` → `Actions\SayInMatch` as `game-ops:chat-relay` |
 
 The GDPR export (`Gdpr\PlayerAccountsExporter`) lists a person's player
 accounts and the sessions they were a member of (match id, `scheduled_at`,

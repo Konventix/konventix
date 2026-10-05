@@ -255,6 +255,19 @@ groups:
           summary: "A live {{ $labels.brand }} match has not been heard from by TMT2 for 20 minutes"
           runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
 
+      - alert: KonventixGameOpsChatRelayFailing
+        expr: |
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome="failed"}[10m]))
+          /
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m]))
+          > 0.5
+          and sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m])) >= 5
+        for: 5m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "Most match-room lines did not reach the game servers in 10 minutes"
+          runbook: "docs/operations.md#konventixgameopschatrelayfailing"
+
   - name: konventix.platform
     rules:
       - alert: KonventixDatabaseBackupMissing

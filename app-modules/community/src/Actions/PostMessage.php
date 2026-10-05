@@ -17,6 +17,7 @@ use Konventix\Community\Metrics\RoomLineMetrics;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Rooms\MatchRoomRelay;
 use Konventix\Community\Rooms\RoomAccess;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -153,6 +154,14 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         );
 
         DB::afterCommit(static fn () => event($posted));
+
+        // A web line of a match room also goes to the game server (spec
+        // A4.2) — only web lines: a game line must not go back.
+        $relay = app(MatchRoomRelay::class)->eventFor($room, $message, $authorUserId);
+
+        if ($relay !== null) {
+            DB::afterCommit(static fn () => event($relay));
+        }
 
         $kind = $room->subject_type;
         DB::afterCommit(static fn () => RoomLineMetrics::count($kind, MessageSource::Web));

@@ -671,6 +671,29 @@ tests:
               summary: "A live sxlan match has not been heard from by TMT2 for 20 minutes"
               runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
 
+  # Spec A4.2: a relay that fails twice is dropped and counted, never
+  # retried again, so the desk sees nothing in the room. Half or more failing
+  # fires; a single failure with nothing else stays under the five-line floor.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
+        values: '0+2x20'
+      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixGameOpsChatRelayFailing
+        exp_alerts: []
+      - eval_time: 15m
+        groupname: konventix.app
+        alertname: KonventixGameOpsChatRelayFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, team: konventix}
+            exp_annotations:
+              summary: "Most match-room lines did not reach the game servers in 10 minutes"
+              runbook: "docs/operations.md#konventixgameopschatrelayfailing"
+
   # Two instances share the release name (dev `konventix` in namespace
   # konventix, staging `konventix` in its own namespace) and therefore the
   # job label; only the namespace tells them apart. Another instance's

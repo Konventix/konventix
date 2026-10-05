@@ -1663,6 +1663,23 @@ of this Konventix install:
 (Namespaces as of the Spawnpoint guide of 2026-10-05, which moved Spawnpoint
 and TMT2 out of `cs2`.)
 
+### The chat bridge
+
+On a CS2 match with a live GameOps session, the game's all-chat appears in
+the match room (controller icon) and what the rosters and the desk write in
+the match room is said in the server as `[Web] <handle>: <text>` or
+`[Orga] <handle>: <text>` (0.21.0 spec A4). Team chat, console lines,
+TMT2/plugin commands (`.ready`, `!gg`) and empty lines are dropped on the
+way in. On the way out a line is reduced to letters, digits, spaces and
+`.,!?:()+-_/'#@&%*=<>[]`, cut to 120 characters, and limited to one line
+every two seconds and 20 a minute per match (`GAME_OPS_CHAT_RELAY_PER_2S`,
+`GAME_OPS_CHAT_RELAY_PER_MINUTE`); the excess stays on the web and is
+counted `throttled`. A line TMT2 refuses is retried once after three
+seconds and then dropped (`failed`). Manual matches without a GameOps
+session have no bridge. Dashboard: Platform → GameOps → "Chat lines per
+minute" and "Chat relay p95". No line text, SteamID or rcon command is ever
+logged, and Telescope does not record the two chat events.
+
 ### When Spawnpoint cannot deliver: manual servers
 
 A session that could not get a server lands on the desk ("Needs the desk",
@@ -2194,6 +2211,17 @@ finished or stopped while the session is live means its `MATCH_END` or
 `MATCH_STOP` webhook never arrived: it counts as silence and raises this
 alert. Check the result in TMT2 and record it on the match in the
 tournament desk; that ends the session and gives the server back.
+
+### KonventixGameOpsChatRelayFailing
+
+More than half of the match-room lines GameOps tried to say in the game
+servers failed over ten minutes, with at least five attempts (see **The
+chat bridge**). Matches are unaffected — the relay never touches a session —
+but players in the server no longer see the web side. Check the TMT2
+connection's **Test connection** in the console and TMT2's own logs: a 401
+means the brand's TMT2 token was rotated; a 5xx or no answer means TMT2 or
+the game server's rcon is down. Nothing needs replaying: lost lines are
+still in the match room.
 
 ### KonventixRoleUnavailable
 

@@ -26,7 +26,7 @@ Product follow-ups (design §15):
 - [ ] Reverb push for the sessions console; polling is the contract today.
 - [ ] Restore TMT2 round backups onto the replacement server after
       `lease_expired`.
-- [ ] In-game chat capture (LanCore's `SupportsChatFeature`), with Community.
+- [x] 0.21.0: chat bridge both ways (#116): in-game all-chat into the match room, match-room lines said in the server.
 - [ ] Per-stage map pools or veto schemes (a stage `settings` override).
 - [ ] Reservations / `placement` once Spawnpoint offers them (its §11
       "second capability"); more engines and handlers.

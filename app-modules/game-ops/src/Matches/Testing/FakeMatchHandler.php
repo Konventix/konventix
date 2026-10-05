@@ -131,6 +131,9 @@ final class FakeMatchHandler implements MatchHandler
     {
         $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line];
 
+        // After recording, like every other fake method.
+        $this->throwIfScripted();
+
         return array_shift($this->sayOutcomes) ?? SayOutcome::Sent;
     }
 

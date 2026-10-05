@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Konventix\Community\Events\MatchRoomMessagePosted;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchScheduled;
@@ -38,6 +39,7 @@ use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
 use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
@@ -247,6 +249,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
+        Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
 
         // Metrics (ADR-0059): ungated, like every recorder on a module's own events.
         Event::listen(MatchSessionLive::class, [RecordGameOpsMetrics::class, 'handleLive']);

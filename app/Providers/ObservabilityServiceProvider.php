@@ -283,6 +283,15 @@ class ObservabilityServiceProvider extends ServiceProvider
             );
         }
 
+        // The relay job carries the sanitised line a match room's web
+        // author wrote (spec A4.2): the line, and only the line, is masked;
+        // the session and message ids stay for tracing.
+        if ($entry->type === EntryType::JOB
+            && ($entry->content['name'] ?? null) === 'Konventix\\GameOps\\Jobs\\RelayChatLine'
+            && is_string($entry->content['data']['line'] ?? null)) {
+            $entry->content['data']['line'] = '********';
+        }
+
         if ($entry->type === EntryType::REQUEST && str_contains((string) ($entry->content['uri'] ?? ''), '/api/game-ops/webhooks/')) {
             $entry->content['payload'] = UnrecordedBodies::OMITTED;
         }

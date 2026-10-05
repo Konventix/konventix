@@ -39,6 +39,7 @@ final class GameOpsMetrics
             new MetricDefinition('game_ops_sessions_failed_total', MetricKind::Counter, 'Match sessions handed to the desk, by reason (spec §6).', ['brand', 'reason']),
             new MetricDefinition('game_ops_results_reported_total', MetricKind::Counter, 'Match results TMT2 reported and GameOps passed to Competition.', ['brand']),
             new MetricDefinition('game_ops_chat_lines_total', MetricKind::Counter, 'Chat lines between a match room and its CS2 server (spec A4), by direction (in: game to web, out: web to game) and outcome: relayed, dropped_team, dropped_console, dropped_command, dropped_empty, dropped_not_live, throttled, failed, skipped_not_live.', ['direction', 'outcome']),
+            new MetricDefinition('game_ops_chat_relay_seconds', MetricKind::Histogram, 'How long one match-room line took to be said in the server (the TMT2 rcon call).', [], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
             new MetricDefinition('game_ops_sessions', MetricKind::Gauge, 'Match sessions by state, non-terminal states only, every brand.', ['brand', 'state']),
             new MetricDefinition('game_ops_sessions_unhealthy', MetricKind::Gauge, 'Live match sessions TMT2 has not been heard from for longer than the threshold (D-GOP-03).', ['brand']),
             new MetricDefinition('game_ops_webhook_last_received_timestamp_seconds', MetricKind::Gauge, 'When a Spawnpoint webhook last arrived; seeded with the first scrape after deploy. Only on the instance Spawnpoint posts to.', ['source']),

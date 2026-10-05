@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Konventix\Community\Events\MatchRoomMessagePosted;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Jobs\HandleHandlerWebhook;
+use Konventix\GameOps\Jobs\RelayChatLine;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Models\MatchSession;
@@ -206,4 +208,23 @@ it('records the TMT2 webhook request without its body', function (): void {
         ->and($recorded)->not->toContain('nick-4711')
         ->and($recorded)->not->toContain('chat-text-4711')
         ->and($recorded)->not->toContain('telescope-token');
+});
+
+it('records no MatchRoomMessagePosted, the event that carries a match-room line\'s text', function (): void {
+    event(new MatchRoomMessagePosted('01JMATCH000000000000000000', (string) $this->brand->getKey(), '01JROOM0000000000000000000', '01JMESSAGE0000000000000000', 'alpha1', false, 'room-text-4711'));
+
+    expect(json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR))->not->toContain('room-text-4711');
+});
+
+it('records a queued relay job without the line', function (): void {
+    (new JobWatcher([]))->register(app());
+    $session = MatchSession::factory()->live()->create();
+
+    RelayChatLine::dispatch((string) $session->getKey(), '01JMESSAGE0000000000000000', '[Web] alpha1: relay-text-4711');
+
+    $jobs = gameOpsTelescopeEntries(EntryType::JOB);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    expect($jobs)->not->toBeEmpty()
+        ->and($recorded)->not->toContain('relay-text-4711');
 });

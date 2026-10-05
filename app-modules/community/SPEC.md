@@ -100,6 +100,7 @@ Community is mostly a consumer. One row is proposed; the rest is undecided.
 | `ProfileHidden` (0.21.0, #110; audited `community.profile.hidden`) | A moderator blocks a profile on one brand | `user_id`, `brand_id`, `hidden_by_user_id`, `hidden_at` |
 | `ProfileUnhidden` (0.21.0, #110; audited `community.profile.unhidden`) | The console lifts that block | `user_id`, `brand_id`, `unhidden_by_user_id`, `unhidden_at` |
 | `ProfileFieldsResetRequested` (0.21.0, #110; audited `community.profile.fields-reset`, field names only) | A moderator resets parts of a profile; Identity does the reset | `user_id`, `brand_id`, `fields` (⊆ tagline, status_emoji, social_links, avatar, banner), `moderator_user_id` |
+| `MatchRoomMessagePosted` (0.21.0, #116, spec A4.2; after commit; **carries message text**, so it is on Telescope's ignore list and no listener logs it) | A web line is posted in a match room (never a game or system line, never another room kind) | `match_id`, `brand_id`, `room_id`, `message_id`, `author_handle` (the ADR-0065 handle), `is_staff` (the subject's `roleOf()` is `staff`), `body` |
 
 **Live-state pushes (0.21.0, #352).** Not a contract with other modules — nothing outside Community reacts to them — but the wire names the browser relies on: on the room channel `room.locked`, `room.unlocked`, `room.closed`, `room.reopened` (`RoomStateChanged`, raised by the `Room` observer `AnnounceRoomStateChanges` after the commit; a room is closed while `closed_at` or `subject_closed_at` is set, and the notice is `Rooms\RoomWriteState`'s answer) and `presence.changed`; on the muted person's user channel `room.mute.changed` (`MuteChanged`). None carries message text, a lock reason or an account id; the mute reason is read at send time and goes only to the muted person. A path that changes a room's state must `save()` the model and must not dispatch these itself. A failed send is reported and counted (`community_shoutbox_broadcasts_total{outcome="failed"}`) and never reaches the caller.
 
@@ -260,3 +261,6 @@ service (ADR-0076) and carry its limiters (`interactions-comment`,
   of everyone the door scanned in is an attendee roster that ADR-0064 makes
   opt-in. Whether absent attendees who opted in may appear, by username, is the
   operator's call (design §14).
+  Since 0.21.0 the event room also lists people on the hub page as a second
+  group, "on the hub", under the same rule: only accounts that may read the
+  room, and only while they heartbeat; competition and match rooms list none.
