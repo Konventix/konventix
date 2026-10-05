@@ -135,12 +135,75 @@ it('treats a lease missing from the list as gone', function (): void {
     Http::fake([
         SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
         SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => []]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found'),
     ]);
     Queue::fake();
 
     $this->artisan('game-ops:resync')->assertSuccessful();
 
     expect($deployment->refresh()->state->holdsServer())->toBeFalse();
+});
+
+it('leaves a deployment alone whose lease is missing from the list but still answers', function (): void {
+    $deployment = spawnpointResyncTestDeployment($this->brand->getKey(), MatchSessionState::Live, DeploymentState::InUse, 'lease-000000000000000d');
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => []]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => Http::response(spawnpointLeaseJson('lease-000000000000000d', 'Ready', ($this->labels)($deployment->match_session_id))),
+    ]);
+    Queue::fake();
+
+    $this->artisan('game-ops:resync')->assertSuccessful();
+
+    expect($deployment->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($deployment->session->refresh()->state)->toBe(MatchSessionState::Live);
+});
+
+it('leaves the holding deployments of a brand alone whose lease list fails', function (): void {
+    $deployment = spawnpointResyncTestDeployment($this->brand->getKey(), MatchSessionState::Live, DeploymentState::InUse, 'lease-000000000000000d');
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => spawnpointProblemResponse(503, 'about:blank', 'Service Unavailable'),
+    ]);
+    Queue::fake();
+
+    $this->artisan('game-ops:resync')->assertSuccessful();
+
+    expect($deployment->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($deployment->session->refresh()->state)->toBe(MatchSessionState::Live);
+    Http::assertNotSent(fn (Request $sent): bool => str_contains($sent->url(), '/v1/leases/'));
+});
+
+it('does not release the Ready lease of a deployment in use', function (): void {
+    $deployment = spawnpointResyncTestDeployment($this->brand->getKey(), MatchSessionState::Live, DeploymentState::InUse, 'lease-000000000000000d');
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => [
+            spawnpointLeaseJson('lease-000000000000000d', 'Ready', ($this->labels)($deployment->match_session_id)),
+        ]]),
+    ]);
+    Queue::fake();
+
+    $this->artisan('game-ops:resync')->assertSuccessful();
+
+    Http::assertNotSent(fn (Request $sent): bool => $sent->method() === 'DELETE');
+    expect($deployment->refresh()->state)->toBe(DeploymentState::InUse);
+});
+
+it('never releases a lease labelled for another brand', function (): void {
+    $other = Brand::factory()->create();
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => [
+            spawnpointLeaseJson('lease-0000000000000f01', 'Ready', ['konventix.brand-id' => $other->getKey(), 'konventix.session-id' => '01K6X00000000000000UNKNOWN']),
+            spawnpointLeaseJson('lease-0000000000000f02', 'Ready', ['konventix.session-id' => '01K6X00000000000000UNKNOWN']),
+        ]]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/*' => Http::response(null, 202),
+    ]);
+
+    $this->artisan('game-ops:resync')->assertSuccessful();
+
+    Http::assertNotSent(fn (Request $sent): bool => $sent->method() === 'DELETE');
 });
 
 it('skips a brand with the module off and survives one brand failing', function (): void {
@@ -156,6 +219,7 @@ it('skips a brand with the module off and survives one brand failing', function 
         SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => fn (Request $sent) => str_contains(urldecode($sent->url()), $failing->getKey())
             ? spawnpointProblemResponse(503, 'about:blank', 'Service Unavailable')
             : Http::response(['items' => []]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found'),
     ]);
 
     $this->artisan('game-ops:resync')->assertSuccessful();
