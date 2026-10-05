@@ -11,6 +11,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Media\VariantFit;
 use Konventix\Platform\Media\VariantSpec;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
 function platformStoreProtected(string $brandId, MediaAccess $access, string $bytes): string
@@ -363,11 +364,13 @@ it('deletes the unclaimed protected uploads of a user and leaves every other ite
     $media = app(ProtectedMedia::class);
     $uploader = (string) Str::ulid();
 
-    $upload = static function (MediaAccess $access, ?string $by) use ($brandId): string {
+    $otherBrandId = (string) Brand::factory()->create()->getKey();
+
+    $upload = static function (MediaAccess $access, ?string $by, ?string $forBrand = null) use ($brandId): string {
         $path = tempnam(sys_get_temp_dir(), 'kvx');
         file_put_contents($path, platformJpegWithExif(100, 100));
 
-        return app(ProtectedMedia::class)->store($brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $by);
+        return app(ProtectedMedia::class)->store($forBrand ?? $brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $by);
     };
 
     $loose = $upload(MediaAccess::Protected, $uploader);
@@ -378,11 +381,25 @@ it('deletes the unclaimed protected uploads of a user and leaves every other ite
     app(MediaLibrary::class)->recordUsage($gallery, 'gallery', 'image', (string) Str::ulid());
     $library = $upload(MediaAccess::Library, $uploader);
     $someoneElses = $upload(MediaAccess::Protected, (string) Str::ulid());
+    // The same user's loose upload in another brand is swept too.
+    $looseElsewhere = $upload(MediaAccess::Protected, $uploader, $otherBrandId);
     $loosePath = MediaItem::withoutBrandScope()->findOrFail($loose)->path;
+    $asked = [];
 
-    $deleted = $media->deleteUnclaimedUploadsBy($uploader, 'competition', fn (string $id): bool => $id === $kept);
+    $deleted = $media->deleteUnclaimedUploadsBy($uploader, 'competition', function (string $id, string $itemBrandId) use ($kept, &$asked): bool {
+        $asked[$id] = $itemBrandId;
 
-    expect($deleted)->toBe(2)
+        return $id === $kept;
+    });
+
+    // The callback learns each item's own brand, never the ambient one.
+    ksort($asked);
+    $expectedAsked = [$loose => $brandId, $ownClaim => $brandId, $kept => $brandId, $looseElsewhere => $otherBrandId];
+    ksort($expectedAsked);
+
+    expect($asked)->toBe($expectedAsked)
+        ->and($deleted)->toBe(3)
+        ->and(MediaItem::withoutBrandScope()->whereKey($looseElsewhere)->exists())->toBeFalse()
         ->and(MediaItem::withoutBrandScope()->whereKey($loose)->exists())->toBeFalse()
         ->and(MediaItem::withoutBrandScope()->whereKey($ownClaim)->exists())->toBeFalse()
         ->and(Storage::disk('media')->exists($loosePath))->toBeFalse()

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Gdpr;
 
-use Illuminate\Support\Arr;
+use Konventix\Competition\Actions\DeletePersonsProofs;
 use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\CompetitionInterest;
@@ -15,11 +15,9 @@ use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\ScoreEntry;
-use Konventix\Competition\Proofs\ProofReferences;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
-use Konventix\Platform\Media\ProtectedMedia;
 
 /**
  * Competition's contribution to GDPR export and deletion (design §13).
@@ -30,7 +28,7 @@ use Konventix\Platform\Media\ProtectedMedia;
  * knows they have linked, the result reports they filed for their side, the
  * score entries they submitted, verified or rejected, and every row of a
  * match's history that names them as the actor. Proofs are exported as the
- * media ULID; the image is Platform's and its handler's (ADR-0035).
+ * media ULID.
  *
  * Seven things **are** scrubbed on deletion. Two of them hold something other
  * than ULIDs: the `ParticipantProfile` row, which carries a display name and
@@ -88,7 +86,8 @@ use Konventix\Platform\Media\ProtectedMedia;
  *
  * **The proof an erased person filed is deleted, not nulled** (#322): the
  * image — a screenshot that may carry names and chat lines — is deleted
- * through `ProtectedMedia::delete()` and every reference to it is nulled, the
+ * through `Actions\DeletePersonsProofs` (shared with
+ * `Listeners\ForgetAnonymizedParticipant`) and every reference to it is nulled, the
  * history row's copy included. The report's scores and the score entry's
  * value stay (design §14). So does a proof they uploaded and never attached:
  * `ProtectedMedia::deleteUnclaimedUploadsBy()` removes those too, leaving what
@@ -240,7 +239,7 @@ final class CompetitionGdprHandler implements GdprHandler
 
         // The proof objects first: the references that say whose they are
         // are nulled further down.
-        $this->deleteProofsOf($subject->userId);
+        DeletePersonsProofs::forever($subject->userId);
 
         $this->handOverCaptaincy($subject->userId);
 
@@ -279,61 +278,6 @@ final class CompetitionGdprHandler implements GdprHandler
         PlayCall::withoutBrandScope()
             ->where('issued_by', $subject->userId)
             ->update(['issued_by' => null]);
-    }
-
-    /**
-     * Deletes the proof images the person filed — those on a result report
-     * they reported and on a score entry they submitted — and nulls every
-     * reference to them (design §13, #322, Ruling: the proof is the
-     * uploader's personal data, the score is the competition's history).
-     * The history row's own copy of the id is scrubbed too, so no page links
-     * a proof that is gone. Competition keeps no uploader on a proof: the
-     * filer is the uploader in practice, because only the uploader is ever
-     * handed the media ULID and `StoreProofImage` takes only roster members.
-     * Then the person's never-attached uploads go as well (R-PF6): protected,
-     * uploaded by them, claimed by no other module and carried by no report
-     * or score entry.
-     *
-     * A failed delete throws and the erasure is retried: the references are
-     * only nulled after their object is gone, and `ProtectedMedia::delete()`
-     * on an object that is already gone is a no-op, so a second run is safe.
-     */
-    private function deleteProofsOf(string $userId): void
-    {
-        $media = app(ProtectedMedia::class);
-
-        $mediaIds = MatchResultReport::withoutBrandScope()
-            ->where('reported_by_user_id', $userId)
-            ->whereNotNull('proof_media_id')
-            ->pluck('proof_media_id')
-            ->merge(ScoreEntry::withoutBrandScope()
-                ->where('submitted_by_user_id', $userId)
-                ->whereNotNull('proof_media_id')
-                ->pluck('proof_media_id'))
-            ->unique()
-            ->values();
-
-        foreach ($mediaIds as $mediaId) {
-            $media->delete((string) $mediaId);
-
-            MatchResultReport::withoutBrandScope()->where('proof_media_id', $mediaId)->update(['proof_media_id' => null]);
-            ScoreEntry::withoutBrandScope()->where('proof_media_id', $mediaId)->update(['proof_media_id' => null]);
-
-            MatchHistoryEntry::withoutBrandScope()
-                ->where('payload->proofMediaId', $mediaId)
-                ->get()
-                ->each(fn (MatchHistoryEntry $entry) => $entry
-                    ->forceFill(['payload' => Arr::except($entry->payload, 'proofMediaId')])
-                    ->save());
-        }
-
-        $references = new ProofReferences;
-
-        $media->deleteUnclaimedUploadsBy(
-            $userId,
-            $this->module(),
-            fn (string $mediaId, string $brandId): bool => $references->isReferenced($brandId, $mediaId),
-        );
     }
 
     /**

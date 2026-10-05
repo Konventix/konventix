@@ -31,6 +31,7 @@ use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 
@@ -401,4 +402,42 @@ it('also deletes the erased person\'s never-attached proof uploads, and nobody e
         ->and(MediaItem::withoutBrandScope()->whereKey($galleryImage)->exists())->toBeTrue()
         ->and(Storage::disk('media')->exists($paths[$galleryImage]))->toBeTrue()
         ->and(MediaItem::withoutBrandScope()->whereKey($carriedByOther)->exists())->toBeTrue();
+});
+
+it('deletes the same proofs when the erasure arrives as Identity\'s UserAnonymized, and keeps the scores', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+    $brandId = (string) $brand->getKey();
+
+    [$competition, $match, $sides, $attached, $members] = competitionMatchWithProof($brandId);
+    $subject = $members[$sides[1]];
+    $stage = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey(), 'sequence' => 2]);
+    $entryProof = competitionStoredProof($brandId, $subject);
+    $entry = new ScoreEntry([
+        'stage_id' => $stage->getKey(),
+        'entrant_id' => $sides[1],
+        'value' => 41.9,
+        'proof_media_id' => $entryProof,
+        'submitted_by_user_id' => $subject,
+    ]);
+    $entry->save();
+    $unattached = competitionStoredProof($brandId, $subject);
+    $othersUpload = competitionStoredProof($brandId, $members[$sides[2]]);
+    $path = MediaItem::withoutBrandScope()->findOrFail($attached)->path;
+
+    event(new UserAnonymized(userId: $subject, anonymizedAt: now()->toIso8601String()));
+
+    expect(MediaItem::withoutBrandScope()->whereKey([$attached, $entryProof, $unattached])->exists())->toBeFalse()
+        ->and(Storage::disk('media')->exists($path))->toBeFalse()
+        ->and(MatchResultReport::query()->where('entrant_id', $sides[1])->sole()->proof_media_id)->toBeNull()
+        ->and($entry->refresh()->proof_media_id)->toBeNull()
+        ->and(MatchHistoryEntry::withoutBrandScope()->where('payload->proofMediaId', $attached)->exists())->toBeFalse()
+        // The results stay.
+        ->and(MatchResultReport::query()->where('entrant_id', $sides[1])->sole()->normalisedScores())->toBe([1 => 16, 2 => 9])
+        ->and((float) $entry->value)->toBe(41.9)
+        // Somebody else's upload is untouched.
+        ->and(MediaItem::withoutBrandScope()->whereKey($othersUpload)->exists())->toBeTrue();
+
+    // The handler running after the listener (the same fan-out) finds nothing and does not fail.
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($subject), DeletionMode::Erase);
 });
