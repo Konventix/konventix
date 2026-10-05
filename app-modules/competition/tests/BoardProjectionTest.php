@@ -143,6 +143,20 @@ it('caches per event and box, and forgets every box at once', function (): void 
         ->and(BoardCache::box('17'))->toBe(30);
 });
 
+it('never reads a board cached before the key version moved on (#375)', function (): void {
+    $brand = $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4);
+
+    // What the previous release left behind: the unversioned key.
+    Cache::put("competition:board:{$competition->event_id}:30", 'pre-rollout board', 300);
+
+    $board = app(BoardCache::class)->remember($brand->getKey(), $competition->event_id, 30);
+
+    expect($board)->toBeInstanceOf(BoardData::class)
+        ->and(BoardCache::key($competition->event_id, 30))->toContain(':'.BoardCache::KEY_VERSION.':')
+        ->and(BoardCache::key($competition->event_id, 30))->not->toBe("competition:board:{$competition->event_id}:30");
+});
+
 /**
  * P5 regression (I2, final review dated 2026-09-29): the suite's array
  * store never serialises, so `config/cache.php`'s `serializable_classes`

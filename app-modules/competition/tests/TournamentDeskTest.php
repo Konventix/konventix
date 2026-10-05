@@ -1073,6 +1073,33 @@ it('shows the join password on the desk only to holders of RecordResults, and ne
     expect($response->getContent())->not->toContain('sxlan-4711');
 });
 
+it('keeps the join password out of the board\'s stage JSON for a user who may only view, and encrypts the desk page\'s history (#424)', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(2, ['status' => CompetitionStatus::Running]);
+    $stage = competitionGeneratedStage($competition);
+    $match = deskTestMatch($stage, 1, 1);
+
+    $server = new MatchServer;
+    $server->forceFill(['brand_id' => $match->brand_id, 'match_id' => $match->getKey(), 'session_state' => 'live', 'server_password' => 'sxlan-4711'])->save();
+
+    $viewer = deskTestAdmin(['platform.access-admin', 'competition.view-competitions']);
+    $recorder = deskTestAdmin();
+    $url = deskTestUrl('/competition-stages/'.$stage->getKey().'/board');
+
+    $response = $this->actingAs($viewer)->getJson($url)->assertOk();
+
+    expect($response->json('desk.matches.0.serverPassword'))->toBeNull()
+        ->and($response->getContent())->not->toContain('sxlan-4711');
+    $this->app->forgetScopedInstances();
+
+    // The desk page itself, which does carry it, asks the browser to encrypt its history.
+    $desk = $this->actingAs($recorder)->get(deskTestUrl('/competitions/'.$competition->getKey().'/desk'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('desk.matches.0.serverPassword', 'sxlan-4711'));
+
+    expect($desk->viewData('page')['encryptHistory'] ?? null)->toBeTrue();
+});
+
 it('shows no password for a match whose server is gone', function (): void {
     $this->withBrand();
     [$competition] = competitionFieldWithRosters(2, ['status' => CompetitionStatus::Running]);

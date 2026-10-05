@@ -10,6 +10,7 @@ use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Models\Competition;
@@ -37,6 +38,9 @@ use Konventix\Platform\Modules\ModuleGate;
  * after commit so the console shows it without a reload; a no-op writes and
  * pings nothing.
  *
+ * A failure or an unhealthy flag for a match that is already finished or
+ * cancelled is ignored.
+ *
  * Ordered by the row's `state_at`: an event older than the instant that set
  * the current state is dropped, and a failure redelivered (same session, same
  * instant, same reason) writes no second timeline row.
@@ -48,7 +52,7 @@ final class ProjectSessionState
         $at = CarbonImmutable::parse($event->failedAt)->utc();
 
         $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server, CompetitionMatch $match) use ($event, $at): bool {
-            if ($this->isOlderThanRow($server, $at, $event->matchSessionId)) {
+            if ($this->isOlderThanRow($server, $at, $event->matchSessionId) || $this->isOver($match)) {
                 return false;
             }
 
@@ -81,12 +85,14 @@ final class ProjectSessionState
     {
         $at = CarbonImmutable::parse($event->detectedAt)->utc();
 
-        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server) use ($event, $at): bool {
-            if ($this->isOlderThanRow($server, $at, $event->matchSessionId) || ! in_array($server->session_state, [null, 'live'], true)) {
+        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server, CompetitionMatch $match) use ($event, $at): bool {
+            if ($this->isOlderThanRow($server, $at, $event->matchSessionId)
+                || $this->isOver($match)
+                || ! in_array($server->session_state, [null, 'live'], true)) {
                 return false;
             }
 
-            $server->forceFill(['session_state' => 'unhealthy', 'state_at' => $at]);
+            $server->forceFill(['match_session_id' => $event->matchSessionId, 'session_state' => 'unhealthy', 'state_at' => $at]);
 
             return true;
         });
@@ -195,6 +201,15 @@ final class ProjectSessionState
 
         // `__()` may answer an array for a key that names a group.
         return is_string($note) ? $note : null;
+    }
+
+    /**
+     * A finished or cancelled match has no automation left to badge: a
+     * failure or health flag that arrives after the result is late news.
+     */
+    private function isOver(CompetitionMatch $match): bool
+    {
+        return in_array($match->state, [MatchState::Finished, MatchState::Cancelled], true);
     }
 
     /**

@@ -75,6 +75,10 @@ class TournamentDeskController
 
         $this->ensureOperatorOwns($model->brand_id);
 
+        // The page carries the game server's join password (#424): keep it
+        // out of the browser's readable history after logout.
+        Inertia::encryptHistory();
+
         return Inertia::render('admin/competitions/desk/Desk', [
             'desk' => $desk->for($model, $request->string('stage')->toString() ?: null),
         ]);

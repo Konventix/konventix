@@ -149,28 +149,32 @@ final class TournamentDesk
                 },
                 $this->fieldOf($stage),
             ),
-            matches: $matches->map(fn (CompetitionMatch $match): DeskMatchData => new DeskMatchData(
-                id: $match->id,
-                bracket: $match->bracket,
-                round: $match->round,
-                position: $match->position,
-                state: $match->state,
-                scheduledAt: $match->scheduled_at?->toIso8601String(),
-                disputed: $match->isDisputed(),
-                startedAt: $match->started_at?->toIso8601String(),
-                sessionState: $serverOf($match->id)?->session_state,
-                serverPassword: $mayRecordResults ? $serverOf($match->id)?->server_password : null,
-                sides: array_values(($slots->get($match->id) ?? new Collection)->map(
-                    fn (MatchSlot $slot): DeskSideData => new DeskSideData(
-                        position: $slot->position,
-                        entrantId: $slot->entrant_id,
-                        teamName: $slot->entrant_id === null ? null : $nameOf($slot->entrant_id),
-                        score: $slot->score,
-                        winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
-                        awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
-                    ),
-                )->all()),
-            ))->values()->all(),
+            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited): DeskMatchData {
+                $server = $serverOf($match->id);
+
+                return new DeskMatchData(
+                    id: $match->id,
+                    bracket: $match->bracket,
+                    round: $match->round,
+                    position: $match->position,
+                    state: $match->state,
+                    scheduledAt: $match->scheduled_at?->toIso8601String(),
+                    disputed: $match->isDisputed(),
+                    startedAt: $match->started_at?->toIso8601String(),
+                    sessionState: $server?->session_state,
+                    serverPassword: $mayRecordResults ? $server?->server_password : null,
+                    sides: array_values(($slots->get($match->id) ?? new Collection)->map(
+                        fn (MatchSlot $slot): DeskSideData => new DeskSideData(
+                            position: $slot->position,
+                            entrantId: $slot->entrant_id,
+                            teamName: $slot->entrant_id === null ? null : $nameOf($slot->entrant_id),
+                            score: $slot->score,
+                            winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
+                            awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
+                        ),
+                    )->all()),
+                );
+            })->values()->all(),
             disputes: $this->disputes($competition, $matches->filter->isDisputed(), $nameOf),
             standings: $stage === null ? [] : $this->standings($stage, $nameOf),
             queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf),

@@ -20,7 +20,7 @@ use Konventix\Platform\Observability\MetricKind;
  * - `competition_matches_total{brand,state}` counts `scheduled`, one per
  *   `MatchScheduled` (a reschedule counts again, because the event goes out
  *   again), and `finished`, one per `MatchFinished`, which fires exactly
- *   once per match (D-CMP-12).
+ *   once per play-through (D-CMP-12).
  * - `competition_disputes_open{brand}` is a gauge: disputed matches the desk
  *   has not decided, in `Running` competitions only. It is the one control
  *   that still works when nobody looks at the desk, and
@@ -68,7 +68,7 @@ final class CompetitionMetrics
             new MetricDefinition(
                 'competition_matches_total',
                 MetricKind::Counter,
-                'Tournament matches announced as scheduled (again on a reschedule) and finished (once per match).',
+                'Tournament matches announced as scheduled (again on a reschedule) and finished (once per play-through).',
                 ['brand', 'state'],
             ),
             new MetricDefinition(

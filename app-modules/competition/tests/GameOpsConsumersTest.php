@@ -545,3 +545,28 @@ it('creates no row for a close or a finish of a match GameOps never reported on 
 
     expect(MatchServer::withoutBrandScope()->count())->toBe(0);
 });
+
+it('ignores a failure or an unhealthy flag that arrives after the match finished or was cancelled (#423)', function (MatchState $state): void {
+    [$match] = gameOpsConsumersMatch();
+    $match->forceFill(['state' => $state])->save();
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'server_lost', '2026-11-21T18:30:00+00:00'));
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:20:00+00:00', '2026-11-21T18:31:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBeNull()
+        ->and(gameOpsConsumersHistory($match))->not->toContain('session_failed');
+})->with([
+    'finished' => [MatchState::Finished],
+    'cancelled' => [MatchState::Cancelled],
+]);
+
+it('remembers which session flagged the match unhealthy (#423)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:20:00+00:00', '2026-11-21T18:31:00+00:00'));
+
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($server->session_state)->toBe('unhealthy')
+        ->and($server->match_session_id)->toBe('01JSESSION0000000000000000');
+});

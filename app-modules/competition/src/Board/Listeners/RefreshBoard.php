@@ -13,14 +13,15 @@ use Konventix\Competition\Models\Competition;
 
 /**
  * Forget and ping (board design §6, #374): one listener for every input of
- * the board. A competition's name, slug or event changing
- * (`CompetitionDetailsChanged`) is one of the inputs. It forgets the event's cached boards at once and records the
+ * the board. It forgets the event's cached boards at once and records the
  * event in the request-scoped `BoardPingCoalescer`, which queues one
  * `CompetitionBoardChanged` per event after commit, when the request or job
  * ends. The console's `useBoardFeed.ts` refetches on that ping and keeps its
  * 60-second poll as the fallback. Not gated: forgetting a cache key of a
  * brand without the module costs nothing, and the channel and the board's
- * own endpoints are gated.
+ * own endpoints are gated. A competition's name, slug or event changing
+ * (`CompetitionDetailsChanged`) is one of the inputs; a move to another
+ * event forgets and pings the old event's board as well (#332).
  *
  * The coalescer is resolved inside `handle()`, never injected: the event
  * dispatcher builds listeners with the worker's base container, and a
