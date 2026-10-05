@@ -13,6 +13,7 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -29,7 +30,9 @@ use Konventix\Platform\Modules\ModuleGate;
  * cancelled match, sides a correction has re-routed — becomes a
  * `session_failed` history row with the reported score line and a note, so
  * the desk sees what the server said without it becoming the result. A
- * redelivery of a result already recorded is recognised and does nothing.
+ * redelivery of a result already recorded, or of a note already written,
+ * is recognised and does nothing. A winner who is neither side is refused
+ * the same way.
  */
 final class RecordReportedResult
 {
@@ -58,7 +61,10 @@ final class RecordReportedResult
 
         $sides = $slots->pluck('entrant_id')->map(strval(...))->sort()->values()->all();
         $reported = collect(array_keys($scores))->map(strval(...))->sort()->values()->all();
-        $sameSides = $sides === $reported;
+        // A winner who is neither side would advance the bracket with a
+        // stranger: it is a note, not a result.
+        $sameSides = $sides === $reported
+            && ($event->winnerEntrantId === null || in_array($event->winnerEntrantId, $sides, true));
 
         if ($sameSides && $this->alreadyRecorded($match, $slots->pluck('score', 'entrant_id')->all(), $scores, $event->winnerEntrantId)) {
             return;
@@ -84,15 +90,42 @@ final class RecordReportedResult
             }
         }
 
-        DB::transaction(fn () => app(RecordMatchHistory::class)->handle(
-            $match,
-            MatchHistoryKind::SessionFailed,
-            new MatchHistoryPayload(
-                scores: $byPosition === [] ? null : $byPosition,
-                winnerEntrantId: $event->winnerEntrantId,
-                note: __('The game server reported a result for a match that was not running. It was not recorded.'),
-            ),
-        ));
+        $payload = new MatchHistoryPayload(
+            scores: $byPosition === [] ? null : $byPosition,
+            winnerEntrantId: $event->winnerEntrantId,
+            note: __('The game server reported a result for a match that was not running. It was not recorded.'),
+        );
+
+        DB::transaction(function () use ($match, $payload): void {
+            // A redelivered report is the same score line, the same winner
+            // and the same note: one row is enough for the desk.
+            $seen = MatchHistoryEntry::withoutBrandScope()
+                ->where('brand_id', $match->brand_id)
+                ->where('competition_match_id', $match->id)
+                ->where('kind', MatchHistoryKind::SessionFailed->value)
+                ->lockForUpdate()
+                ->get()
+                ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
+
+            if (! $seen) {
+                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionFailed, $payload);
+            }
+        });
+    }
+
+    private function sameNote(MatchHistoryPayload $stored, MatchHistoryPayload $new): bool
+    {
+        $scores = static function (?array $scores): ?array {
+            if ($scores !== null) {
+                ksort($scores);
+            }
+
+            return $scores;
+        };
+
+        return $stored->note === $new->note
+            && $stored->winnerEntrantId === $new->winnerEntrantId
+            && $scores($stored->scores) === $scores($new->scores);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Listeners;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Board\Events\BoardInputChanged;
@@ -27,38 +28,88 @@ use Konventix\Platform\Modules\ModuleGate;
  * A recovery only clears `unhealthy` — it never papers over a failure,
  * which is cleared by the next `MatchSessionLive` (the desk retried and the
  * server came back). Every change pings the board (`BoardInputChanged`)
- * after commit so the console shows it without a reload.
+ * after commit so the console shows it without a reload; a no-op writes and
+ * pings nothing.
+ *
+ * Ordered by the row's `state_at`: an event older than the instant that set
+ * the current state is dropped, and a failure redelivered (same session, same
+ * instant, same reason) writes no second timeline row.
  */
 final class ProjectSessionState
 {
     public function handleFailed(MatchSessionFailed $event): void
     {
-        $this->apply($event->brandId, $event->competitionMatchId, function (MatchServer $server, CompetitionMatch $match) use ($event): void {
-            $server->forceFill(['session_state' => $event->reason])->save();
+        $at = CarbonImmutable::parse($event->failedAt)->utc();
+
+        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server, CompetitionMatch $match) use ($event, $at): bool {
+            if ($this->isOlderThanRow($server, $at)) {
+                return false;
+            }
+
+            // A redelivery: same session, same instant, same reason. A second
+            // failure after a retry differs in at least the instant.
+            if ($server->exists
+                && $server->match_session_id === $event->matchSessionId
+                && $server->state_at?->equalTo($at) === true
+                && $server->session_state === $event->reason) {
+                return false;
+            }
+
+            $server->forceFill([
+                'match_session_id' => $event->matchSessionId,
+                'session_state' => $event->reason,
+                'state_at' => $at,
+            ]);
 
             app(RecordMatchHistory::class)->handle(
                 $match,
                 MatchHistoryKind::SessionFailed,
                 new MatchHistoryPayload(note: self::noteFor($event->reason)),
             );
+
+            return true;
         });
     }
 
     public function handleUnhealthy(SessionUnhealthy $event): void
     {
-        $this->apply($event->brandId, $event->competitionMatchId, function (MatchServer $server): void {
-            if (in_array($server->session_state, [null, 'live'], true)) {
-                $server->forceFill(['session_state' => 'unhealthy'])->save();
+        $at = CarbonImmutable::parse($event->detectedAt)->utc();
+
+        $this->apply($event->brandId, $event->competitionMatchId, true, function (MatchServer $server) use ($at): bool {
+            if ($this->isOlderThanRow($server, $at) || ! in_array($server->session_state, [null, 'live'], true)) {
+                return false;
             }
+
+            $server->forceFill(['session_state' => 'unhealthy', 'state_at' => $at]);
+
+            return true;
         });
     }
 
     public function handleRecovered(SessionRecovered $event): void
     {
-        $this->apply($event->brandId, $event->competitionMatchId, function (MatchServer $server): void {
-            if ($server->session_state === 'unhealthy') {
-                $server->forceFill(['session_state' => 'live'])->save();
+        $at = CarbonImmutable::parse($event->recoveredAt)->utc();
+
+        // No row, nothing to recover: never insert an empty one.
+        $this->apply($event->brandId, $event->competitionMatchId, false, function (MatchServer $server) use ($at): bool {
+            if ($this->isOlderThanRow($server, $at)) {
+                return false;
             }
+
+            if ($server->session_state === 'unhealthy') {
+                $server->forceFill(['session_state' => 'live', 'state_at' => $at]);
+
+                return true;
+            }
+
+            // Healthy as of `$at`: remembered quietly, so an `unhealthy`
+            // that was detected earlier and arrives later does not stick.
+            // Never touches a failure, which only the next live start clears.
+            if ($server->session_state === 'live') {
+                $server->forceFill(['state_at' => $at]);
+            }
+
+            return false;
         });
     }
 
@@ -84,9 +135,23 @@ final class ProjectSessionState
     }
 
     /**
-     * @param  callable(MatchServer, CompetitionMatch): void  $change
+     * An event older than the instant the row's state was set: a late one.
+     * An event at exactly that instant still applies.
      */
-    private function apply(string $brandId, string $matchId, callable $change): void
+    private function isOlderThanRow(MatchServer $server, CarbonImmutable $at): bool
+    {
+        return $server->state_at !== null && $at->lt($server->state_at);
+    }
+
+    /**
+     * Applies `$change` to the match's row under its lock. `$change` returns
+     * whether the badge changed (the board is pinged only then); whatever it
+     * set on the model is saved if anything is dirty, so a no-op writes
+     * nothing.
+     *
+     * @param  callable(MatchServer, CompetitionMatch): bool  $change
+     */
+    private function apply(string $brandId, string $matchId, bool $createIfMissing, callable $change): void
     {
         if (! app(ModuleGate::class)->isActiveForBrand('competition', $brandId)) {
             return;
@@ -101,7 +166,7 @@ final class ProjectSessionState
             return;
         }
 
-        DB::transaction(function () use ($brandId, $match, $change): void {
+        $visible = DB::transaction(function () use ($brandId, $match, $createIfMissing, $change): bool {
             $server = MatchServer::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->where('match_id', $match->id)
@@ -109,16 +174,26 @@ final class ProjectSessionState
                 ->first();
 
             if (! $server instanceof MatchServer) {
+                if (! $createIfMissing) {
+                    return false;
+                }
+
                 $server = new MatchServer;
                 $server->forceFill(['brand_id' => $brandId, 'match_id' => $match->id]);
             }
 
-            $change($server, $match);
+            $visible = $change($server, $match);
 
-            if (! $server->exists) {
+            if (! $server->exists || $server->isDirty()) {
                 $server->save();
             }
+
+            return $visible;
         });
+
+        if (! $visible) {
+            return;
+        }
 
         $eventId = Competition::withoutBrandScope()
             ->where('brand_id', $brandId)

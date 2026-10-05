@@ -15,6 +15,12 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * shows. Written only by the GameOps consumers in `Listeners\`; read by the
  * desk, the hub card and the match page.
  *
+ * `match_session_id`, `deployment_id` and `state_at` order GameOps' events:
+ * `state_at` is the instant of the event that set `session_state`, and an
+ * event older than it is a late or redelivered one the listeners skip;
+ * `deployment_id` is the server the address belongs to, so a late
+ * `DeploymentDestroyed` of an earlier server clears nothing.
+ *
  * `session_state` is `live`, `unhealthy`, or one of GameOps' failure reasons
  * (`provisioning_failed`, `configure_failed`, `missing_game_accounts`,
  * `lease_expired`, `server_lost`, `handler_lost`) — a plain string, because the set is
@@ -23,12 +29,15 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $id
  * @property string $brand_id
  * @property string $match_id
+ * @property string|null $match_session_id
+ * @property string|null $deployment_id
  * @property string|null $connect_host
  * @property int|null $connect_port
  * @property int|null $tv_port
  * @property string|null $server_password
  * @property string|null $session_state
  * @property CarbonImmutable|null $live_at
+ * @property CarbonImmutable|null $state_at
  */
 class MatchServer extends Model
 {
@@ -39,12 +48,15 @@ class MatchServer extends Model
 
     protected $fillable = [
         'match_id',
+        'match_session_id',
+        'deployment_id',
         'connect_host',
         'connect_port',
         'tv_port',
         'server_password',
         'session_state',
         'live_at',
+        'state_at',
     ];
 
     /** @var list<string> */
@@ -68,6 +80,7 @@ class MatchServer extends Model
             'tv_port' => 'integer',
             'server_password' => 'encrypted',
             'live_at' => 'immutable_datetime',
+            'state_at' => 'immutable_datetime',
         ];
     }
 }

@@ -25,10 +25,12 @@ use Konventix\Platform\Modules\ModuleGate;
  * write `session_live` beside the `started` row, and start the match at the
  * session's own instant. A match somebody started by hand stays as it is.
  *
- * Gated on `competition` for the event's brand (ADR-0003). Idempotent: the
- * same event twice upserts the same row and writes `session_live` once —
- * a redelivery carries the same `startedAt`; a second session start (after
- * a desk retry) carries a new one and earns its own row.
+ * Gated on `competition` for the event's brand (ADR-0003). Ordered and
+ * idempotent: the row remembers the deployment and the instant it last
+ * heard, an exact redelivery (same deployment, same `startedAt`) projects
+ * nothing and writes no second `session_live`, and an event older than the
+ * row's `state_at` is dropped. A second session start after a desk retry
+ * carries a new deployment and a later instant and earns its own row.
  *
  * `StartMatch` stays a plain Action (spec §9.4 decision in Task 23): the
  * listener calls it as the desk and the match page do. A refusal — the
@@ -55,30 +57,50 @@ final class ProjectMatchSessionLive
 
         $liveAt = CarbonImmutable::parse($event->startedAt)->utc();
 
-        DB::transaction(function () use ($event, $match, $liveAt): void {
+        $projected = DB::transaction(function () use ($event, $match, $liveAt): bool {
             $server = MatchServer::withoutBrandScope()
                 ->where('brand_id', $event->brandId)
                 ->where('match_id', $match->id)
                 ->lockForUpdate()
                 ->first() ?? new MatchServer;
 
-            $heardBefore = $server->exists && $server->live_at?->equalTo($liveAt) === true;
+            // An exact redelivery: nothing to project, but the match may
+            // still wait for its start (the first delivery failed after the
+            // projection committed).
+            if ($server->exists
+                && $server->deployment_id === $event->deploymentId
+                && $server->live_at?->equalTo($liveAt) === true) {
+                return true;
+            }
+
+            // Older than what the row last heard: a late event, never a
+            // reason to refill a destroyed server or undo a later failure.
+            if ($server->state_at !== null && $liveAt->lt($server->state_at)) {
+                return false;
+            }
 
             $server->forceFill([
                 'brand_id' => $event->brandId,
                 'match_id' => $match->id,
+                'match_session_id' => $event->matchSessionId,
+                'deployment_id' => $event->deploymentId,
                 'connect_host' => $event->connectHost,
                 'connect_port' => $event->connectPort,
                 'tv_port' => $event->tvPort,
                 'server_password' => $event->serverPassword,
                 'session_state' => 'live',
                 'live_at' => $liveAt,
+                'state_at' => $liveAt,
             ])->save();
 
-            if (! $heardBefore) {
-                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionLive);
-            }
+            app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionLive);
+
+            return true;
         });
+
+        if (! $projected) {
+            return;
+        }
 
         if (! in_array($match->state, [MatchState::Pending, MatchState::Scheduled], true)) {
             return;

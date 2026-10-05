@@ -289,3 +289,144 @@ it('ignores an event for another brand\'s match', function (): void {
     expect(MatchServer::withoutBrandScope()->count())->toBe(0)
         ->and($match->refresh()->state)->toBe(MatchState::Scheduled);
 });
+
+function gameOpsConsumersLiveOn(CompetitionMatch $match, string $deploymentId, string $startedAt): MatchSessionLive
+{
+    return new MatchSessionLive(
+        matchSessionId: '01JSESSION0000000000000000',
+        competitionMatchId: $match->id,
+        brandId: $match->brand_id,
+        deploymentId: $deploymentId,
+        connectHost: '10.99.142.112',
+        connectPort: 27016,
+        tvPort: null,
+        serverPassword: 'second-pw',
+        startedAt: $startedAt,
+    );
+}
+
+it('keeps the live server when an earlier deployment is destroyed late', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    event(gameOpsConsumersLive($match));
+    event(gameOpsConsumersLiveOn($match, '01JDEPLOYMENT000000000000B', '2026-11-21T18:30:00+00:00'));
+
+    event(new DeploymentDestroyed('01JDEPLOYMENT0000000000000', $match->id, $match->brand_id, '2026-11-21T18:31:00+00:00'));
+
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($server->connect_host)->toBe('10.99.142.112')
+        ->and($server->server_password)->toBe('second-pw')
+        ->and($server->deployment_id)->toBe('01JDEPLOYMENT000000000000B');
+
+    event(new DeploymentDestroyed('01JDEPLOYMENT000000000000B', $match->id, $match->brand_id, '2026-11-21T19:00:00+00:00'));
+
+    expect($server->refresh()->connectable())->toBeFalse();
+});
+
+it('does not let a redelivered or stale live event refill a destroyed server or undo a later state', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $live = gameOpsConsumersLive($match);
+    event($live);
+    event(new DeploymentDestroyed('01JDEPLOYMENT0000000000000', $match->id, $match->brand_id, '2026-11-21T20:00:00+00:00'));
+
+    event($live);
+
+    $server = MatchServer::withoutBrandScope()->where('match_id', $match->id)->sole();
+
+    expect($server->connectable())->toBeFalse()
+        ->and($server->server_password)->toBeNull();
+
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:10:00+00:00', '2026-11-21T18:20:00+00:00'));
+    event(gameOpsConsumersLiveOn($match, '01JDEPLOYMENT000000000000C', '2026-11-21T18:06:00+00:00'));
+
+    $server->refresh();
+
+    expect($server->session_state)->toBe('unhealthy')
+        ->and($server->connectable())->toBeFalse()
+        ->and(array_count_values(gameOpsConsumersHistory($match))['session_live'] ?? 0)->toBe(1);
+});
+
+it('still starts the match when an exactly redelivered live event follows a start that did not happen', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $live = gameOpsConsumersLive($match);
+    event($live);
+    $match->forceFill(['state' => MatchState::Scheduled, 'started_at' => null])->save();
+
+    event($live);
+
+    expect($match->refresh()->state)->toBe(MatchState::Live);
+});
+
+it('does not let a late unhealthy event stick after the recovery', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    event(gameOpsConsumersLive($match));
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:21:00+00:00'));
+
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:10:00+00:00', '2026-11-21T18:20:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('live');
+
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:30:00+00:00', '2026-11-21T18:40:00+00:00'));
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:41:00+00:00'));
+    event(new SessionUnhealthy('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:30:00+00:00', '2026-11-21T18:40:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->where('match_id', $match->id)->value('session_state'))->toBe('live');
+});
+
+it('writes one session_failed row for a redelivered failure, and one for a second failure after a retry', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $failed = new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'provisioning_failed', '2026-11-21T18:01:00+00:00');
+
+    event($failed);
+    event($failed);
+
+    expect(array_count_values(gameOpsConsumersHistory($match))['session_failed'] ?? 0)->toBe(1);
+
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'provisioning_failed', '2026-11-21T18:15:00+00:00'));
+
+    expect(array_count_values(gameOpsConsumersHistory($match))['session_failed'] ?? 0)->toBe(2);
+});
+
+it('notes a rejected result once however often it is redelivered', function (): void {
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a, $b] = array_values($sides);
+    $match->forceFill(['state' => MatchState::Cancelled])->save();
+
+    $report = new MatchSessionResultReported('01JSESSION0000000000000000', $match->id, $match->brand_id, [$a => 2, $b => 0], $a, [], '2026-11-21T19:42:10+00:00');
+
+    event($report);
+    event($report);
+
+    expect(array_count_values(gameOpsConsumersHistory($match))['session_failed'] ?? 0)->toBe(1);
+});
+
+it('refuses a result whose winner is neither side', function (): void {
+    [$match, $sides] = gameOpsConsumersMatch();
+    [$a, $b] = array_values($sides);
+
+    event(new MatchSessionResultReported('01JSESSION0000000000000000', $match->id, $match->brand_id, [$a => 2, $b => 0], (string) Str::ulid(), [], '2026-11-21T19:42:10+00:00'));
+
+    expect($match->refresh()->state)->toBe(MatchState::Scheduled)
+        ->and($match->winner_entrant_id)->toBeNull()
+        ->and(gameOpsConsumersHistory($match))->toContain('session_failed');
+});
+
+it('neither inserts a row nor pings the board for a recovery of a match with no server row', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    Event::fake([BoardInputChanged::class]);
+
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:21:00+00:00'));
+
+    expect(MatchServer::withoutBrandScope()->count())->toBe(0);
+    Event::assertNotDispatched(BoardInputChanged::class);
+});
+
+it('does not ping the board when a recovery changes nothing visible', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    event(gameOpsConsumersLive($match));
+    Event::fake([BoardInputChanged::class]);
+
+    event(new SessionRecovered('01JSESSION0000000000000000', $match->id, $match->brand_id, '2026-11-21T18:21:00+00:00'));
+
+    Event::assertNotDispatched(BoardInputChanged::class);
+});
