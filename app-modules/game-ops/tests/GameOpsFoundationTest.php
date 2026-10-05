@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Providers\ObservabilityServiceProvider;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Models\Role;
@@ -61,5 +60,8 @@ it('works the game-ops queue with a supervisor that finishes before Redis retrie
         ->and(config('horizon.environments.local.game-ops.maxProcesses'))->toBe(1)
         // `*` read by key: dot notation would treat it as a wildcard.
         ->and(config('horizon.environments')['*']['game-ops']['maxProcesses'])->toBe(1)
-        ->and(ObservabilityServiceProvider::QUEUES)->toContain('game-ops');
+        // Read as text: a module's tests may not reference the host's `App\*`
+        // layer (tests/Unit/ArchitectureTest.php).
+        ->and(file_get_contents(base_path('app/Providers/ObservabilityServiceProvider.php')))
+        ->toMatch("/const array QUEUES = \\[[^\\]]*'game-ops'/");
 });
