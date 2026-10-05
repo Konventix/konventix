@@ -18,6 +18,7 @@ use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointClient;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointToken;
+use Konventix\GameOps\Servers\TemplateCatalog;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
@@ -79,6 +80,7 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
     {
         $this->tokens->forget($connection);
         cache()->forget(SpawnpointDriver::templatesCacheKey($connection));
+        cache()->forget(TemplateCatalog::outageCacheKey($connection));
 
         try {
             $items = (array) $this->client->send($connection, 'test', 'GET', '/v1/templates')->json('items', []);

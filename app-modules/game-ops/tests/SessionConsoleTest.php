@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
@@ -289,4 +290,26 @@ it('shows no server time for a session without a server and no warning when Spaw
         ->assertInertia(fn ($page) => $page
             ->where('session.serverEndsAt', null)
             ->where('session.serverTimeCapped', false));
+});
+
+it('asks a failing Spawnpoint for its templates once, not on every poll of the session page', function (): void {
+    spawnpointConnection($this->brand);
+    Http::fake([
+        'idp.example.test/*' => spawnpointFakeAuthentik(),
+        '*/v1/templates' => spawnpointProblemResponse(503, 'unavailable', 'Service Unavailable'),
+    ]);
+    $session = gameOpsConsoleSession($this, ['state' => MatchSessionState::Live, 'live_at' => now()]);
+    Deployment::factory()->inUse()->create(['match_session_id' => $session->getKey()]);
+    $templateCalls = fn (): int => Http::recorded(fn ($request): bool => str_contains($request->url(), '/v1/templates'))->count();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$session->getKey()}")
+        ->assertInertia(fn ($page) => $page->where('session.serverTimeCapped', false));
+    $afterFirst = $templateCalls();
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$session->getKey()}")
+        ->assertInertia(fn ($page) => $page->where('session.serverTimeCapped', false));
+
+    expect($afterFirst)->toBeGreaterThan(0)
+        ->and($templateCalls())->toBe($afterFirst);
 });

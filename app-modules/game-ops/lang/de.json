@@ -153,5 +153,6 @@
     "Trying again with a new server.": "Neuer Versuch mit einem neuen Server.",
     "Unsaved changes": "Ungespeicherte Änderungen",
     "Waiting": "Wartend",
-    "sessions": "Sessions"
+    "sessions": "Sessions",
+    "Something went wrong on our side. Please try again.": "Bei uns ist etwas schiefgelaufen. Bitte versuch es noch einmal."
 }

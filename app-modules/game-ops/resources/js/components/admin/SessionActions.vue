@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/composables/useConfirm';
 import {
@@ -40,6 +41,18 @@ function post(url: string, data: Record<string, boolean> = {}): void {
     busy.value = true;
     router.post(url, data, {
         preserveScroll: true,
+        // A refusal (the server insists on a confirmation for a live match)
+        // is said out loud, and the page's props are reloaded: a page up to
+        // 15 s stale then knows the match is live and asks next time.
+        onError: (errors) => {
+            toast.error(
+                Object.values(errors)[0] ??
+                    trans(
+                        'Something went wrong on our side. Please try again.',
+                    ),
+            );
+            router.reload({ only: ['session', 'can', 'live'] });
+        },
         onFinish: () => (busy.value = false),
     });
 }
