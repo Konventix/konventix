@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { InboxNotification } from './notificationInbox';
 import {
     applyFeed,
+    archive,
+    archiveRead,
     badgeText,
     bellLabel,
+    bumpRevision,
     emptyInbox,
     failFeed,
     INBOX_LIMIT,
@@ -26,6 +29,7 @@ function notification(
         body: '<p>body</p>',
         url: null,
         readAt,
+        archivedAt: null,
         createdAt: '2026-09-18T10:00:00+00:00',
     };
 }
@@ -184,5 +188,54 @@ describe('inboxSocketKey', () => {
     it('does not subscribe without a key', () => {
         expect(inboxSocketKey({ key: null, app: 'brand' })).toBeNull();
         expect(inboxSocketKey(undefined)).toBeNull();
+    });
+});
+
+describe('archiving', () => {
+    it('removes the entry and counts an unread one down, since archiving implies read', () => {
+        const state = emptyInbox('u1');
+        applyFeed(state, {
+            unread: 1,
+            notifications: [
+                notification('a'),
+                notification('b', '2026-09-18T09:00:00+00:00'),
+            ],
+        });
+
+        expect(archive(state, 'a')).toBe(true);
+        expect(state.notifications.map((entry) => entry.id)).toEqual(['b']);
+        expect(state.unread).toBe(0);
+
+        // A read entry leaves the count alone; an unknown one changes nothing.
+        expect(archive(state, 'b')).toBe(true);
+        expect(state.unread).toBe(0);
+        expect(archive(state, 'missing')).toBe(false);
+    });
+
+    it('archives every read entry in the list and keeps the unread ones', () => {
+        const state = emptyInbox('u1');
+        applyFeed(state, {
+            unread: 1,
+            notifications: [
+                notification('a'),
+                notification('b', '2026-09-18T09:00:00+00:00'),
+                notification('c', '2026-09-18T09:30:00+00:00'),
+            ],
+        });
+
+        expect(archiveRead(state)).toEqual(['b', 'c']);
+        expect(state.notifications.map((entry) => entry.id)).toEqual(['a']);
+        expect(state.unread).toBe(1);
+        expect(archiveRead(state)).toEqual([]);
+    });
+
+    it('counts a change from another tab so a page can refetch', () => {
+        const state = emptyInbox('u1');
+
+        expect(state.revision).toBe(0);
+
+        bumpRevision(state);
+
+        expect(state.revision).toBe(1);
     });
 });

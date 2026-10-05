@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Bell, Check } from '@lucide/vue';
+import { Archive, Bell, Check } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
 import {
+    archive as notificationsArchive,
+    archiveRead as notificationsArchiveRead,
     feed as notificationsFeed,
     index as notificationsIndex,
     read as notificationsRead,
@@ -63,17 +65,20 @@ const reverbKey = computed<string | null>(() =>
     ),
 );
 
-const { inbox, markRead, markAllRead, reload } = useNotificationInbox(
-    userId,
-    reverbKey,
-    {
+const { inbox, markRead, markAllRead, archive, archiveRead, reload } =
+    useNotificationInbox(userId, reverbKey, {
         feed: notificationsFeed().url,
         read: (id) => notificationsRead({ notification: id }).url,
         readAll: notificationsReadAll().url,
-    },
-);
+        archive: (id) => notificationsArchive({ notification: id }).url,
+        archiveRead: notificationsArchiveRead().url,
+    });
 
 const view = computed(() => inboxView(inbox));
+
+const hasRead = computed(() =>
+    inbox.notifications.some((entry) => entry.readAt),
+);
 
 /**
  * A notification's URL is a link into this brand, so it stays an Inertia
@@ -139,15 +144,26 @@ function open(notification: { id: string; url: string | null }): void {
                 <span class="text-sm font-medium">{{
                     $t('Notifications')
                 }}</span>
-                <Button
-                    v-if="inbox.unread > 0"
-                    variant="ghost"
-                    size="sm"
-                    class="h-auto px-2 py-1 text-xs"
-                    @click="markAllRead"
-                >
-                    {{ $t('Mark all read') }}
-                </Button>
+                <div class="flex items-center gap-1">
+                    <Button
+                        v-if="inbox.unread > 0"
+                        variant="ghost"
+                        size="sm"
+                        class="h-auto px-2 py-1 text-xs"
+                        @click="markAllRead"
+                    >
+                        {{ $t('Mark all read') }}
+                    </Button>
+                    <Button
+                        v-if="hasRead"
+                        variant="ghost"
+                        size="sm"
+                        class="h-auto px-2 py-1 text-xs"
+                        @click="archiveRead"
+                    >
+                        {{ $t('Archive read') }}
+                    </Button>
+                </div>
             </div>
             <div class="max-h-96 overflow-y-auto">
                 <p
@@ -232,7 +248,7 @@ function open(notification: { id: string; url: string | null }): void {
                     <button
                         v-if="!notification.readAt"
                         type="button"
-                        class="mt-1.5 mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
+                        class="mt-1.5 mr-0 inline-flex size-7 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
                         :aria-label="
                             $t('Mark “:title” as read', {
                                 title: notification.title,
@@ -241,6 +257,18 @@ function open(notification: { id: string; url: string | null }): void {
                         @click="markRead(notification.id)"
                     >
                         <Check class="size-4" />
+                    </button>
+                    <button
+                        type="button"
+                        class="mt-1.5 mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
+                        :aria-label="
+                            $t('Archive “:title”', {
+                                title: notification.title,
+                            })
+                        "
+                        @click="archive(notification.id)"
+                    >
+                        <Archive class="size-4" />
                     </button>
                 </div>
             </div>

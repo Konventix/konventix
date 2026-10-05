@@ -29,6 +29,8 @@ const endpoints = {
     feed: '/notifications/feed',
     read: (id: string) => `/notifications/${id}/read`,
     readAll: '/notifications/read-all',
+    archive: (id: string) => `/notifications/${id}/archive`,
+    archiveRead: '/notifications/archive-read',
 };
 
 function notification(id: string): InboxNotification {
@@ -39,6 +41,7 @@ function notification(id: string): InboxNotification {
         body: '<p>body</p>',
         url: null,
         readAt: null,
+        archivedAt: null,
         createdAt: '2026-09-21T10:00:00+00:00',
     };
 }
@@ -192,6 +195,109 @@ describe('useNotificationInbox', () => {
         expect(inbox.loaded).toBe(true);
         expect(inbox.unread).toBe(2);
         expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('archives optimistically and tells the server', async () => {
+        fetchMock.mockResolvedValueOnce(
+            okResponse({ unread: 1, notifications: [notification('a')] }),
+        );
+        const useNotificationInbox = await loadComposable();
+        const { inbox, archive } = useNotificationInbox(
+            ref('u1'),
+            ref(null),
+            endpoints,
+        );
+        await vi.waitFor(() => expect(inbox.loaded).toBe(true));
+        fetchMock.mockResolvedValueOnce(okResponse({}));
+
+        await archive('a');
+
+        expect(inbox.notifications).toEqual([]);
+        expect(inbox.unread).toBe(0);
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            '/notifications/a/archive',
+            expect.objectContaining({ method: 'post' }),
+        );
+    });
+
+    it('archives what is read and then refills the short list from the feed', async () => {
+        fetchMock.mockResolvedValueOnce(
+            okResponse({
+                unread: 0,
+                notifications: [
+                    {
+                        ...notification('a'),
+                        readAt: '2026-09-21T10:00:00+00:00',
+                    },
+                ],
+            }),
+        );
+        const useNotificationInbox = await loadComposable();
+        const { inbox, archiveRead } = useNotificationInbox(
+            ref('u1'),
+            ref(null),
+            endpoints,
+        );
+        await vi.waitFor(() => expect(inbox.loaded).toBe(true));
+        fetchMock.mockResolvedValueOnce(okResponse({ archived: 1 }));
+        fetchMock.mockResolvedValueOnce(
+            okResponse({ unread: 0, notifications: [notification('z')] }),
+        );
+
+        await archiveRead();
+
+        expect(fetchMock).toHaveBeenNthCalledWith(
+            2,
+            '/notifications/archive-read',
+            expect.objectContaining({ method: 'post' }),
+        );
+        expect(fetchMock).toHaveBeenNthCalledWith(
+            3,
+            '/notifications/feed',
+            expect.anything(),
+        );
+        expect(inbox.notifications.map((entry) => entry.id)).toEqual(['z']);
+    });
+
+    it('refetches and bumps the revision when another tab changed the inbox', async () => {
+        const listeners: Record<string, () => void> = {};
+        const channel = {
+            listen: (event: string, handler: () => void) => {
+                listeners[event] = handler;
+
+                return channel;
+            },
+        };
+        echoMock.echo.mockImplementation((() => ({
+            private: () => channel,
+            leave: () => undefined,
+        })) as never);
+        fetchMock.mockResolvedValueOnce(
+            okResponse({ unread: 1, notifications: [notification('a')] }),
+        );
+        vi.resetModules();
+        const mod = await import('./useNotificationInbox');
+        const { inbox } = mod.useNotificationInbox(
+            ref('u1'),
+            ref('brand-key'),
+            endpoints,
+        );
+        await vi.waitFor(() => expect(inbox.loaded).toBe(true));
+        const revision = mod.useInboxRevision();
+        fetchMock.mockResolvedValueOnce(
+            okResponse({ unread: 0, notifications: [] }),
+        );
+
+        expect(revision.value).toBe(0);
+
+        listeners['.inbox.changed']();
+
+        expect(revision.value).toBe(1);
+        await vi.waitFor(() => expect(inbox.notifications).toEqual([]));
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            '/notifications/feed',
+            expect.anything(),
+        );
     });
 
     it('fetches nothing for a guest', async () => {
