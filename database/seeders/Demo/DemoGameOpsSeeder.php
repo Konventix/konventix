@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace Database\Seeders\Demo;
 
+use Illuminate\Support\Str;
 use Konventix\GameOps\Actions\SaveConnection;
 use Konventix\GameOps\Actions\SaveGame;
 use Konventix\GameOps\Data\ConnectionInput;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Models\Brand;
 
 /**
  * A brand's GameOps catalogue and connections (design §4, §11): Counter-Strike 2
  * with one competitive mode, plus a Spawnpoint and a TMT2 connection so the
- * games and connections consoles have rows to show.
+ * games and connections consoles have rows to show, and one session that
+ * needs the desk (a player without a linked Steam account) so the sessions
+ * console has a row and a page to show. The session is written the way a
+ * seeder writes a read model: no Competition match stands behind it, and
+ * nothing ever leases a server for it.
  *
  * Every connection value is an obvious placeholder on a reserved `.example`
  * or `.test` host — a demo never carries a real credential, and the seeded
@@ -68,5 +77,47 @@ final class DemoGameOpsSeeder
             token: 'demo-placeholder',
             webhookBaseUrl: 'https://konventix.demo.example',
         ));
+
+        $this->seedSession($brandId);
+    }
+
+    /**
+     * One failed session for the sessions console: two demo teams, the
+     * brand's Counter-Strike 2 mode, stuck on a missing Steam link.
+     * Idempotent: a brand that has a session keeps it.
+     */
+    private function seedSession(string $brandId): void
+    {
+        if (MatchSession::withoutBrandScope()->forBrand($brandId)->exists()) {
+            return;
+        }
+
+        $game = Game::withoutBrandScope()->forBrand($brandId)->where('slug', self::SLUG)->first();
+        $mode = $game === null ? null : GameMode::withoutBrandScope()->forBrand($brandId)->where('game_id', $game->getKey())->first();
+
+        if ($game === null || $mode === null) {
+            return;
+        }
+
+        $session = new MatchSession;
+        $session->forceFill([
+            'brand_id' => $brandId,
+            'competition_match_id' => (string) Str::ulid(),
+            'competition_id' => (string) Str::ulid(),
+            'event_id' => (string) Str::ulid(),
+            'game_id' => $game->getKey(),
+            'game_mode_id' => $mode->getKey(),
+            'state' => MatchSessionState::Failed,
+            'failure_reason' => FailureReason::MissingGameAccounts,
+            'failure_detail' => 'Two players have no Steam account linked.',
+            'failed_at' => now(),
+            'scheduled_at' => now()->addHours(2),
+            'best_of' => 1,
+            'map_pool' => ['de_ancient', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke'],
+            'sides' => [
+                ['entrant_id' => (string) Str::ulid(), 'name' => 'Team Rocket', 'member_user_ids' => [(string) Str::ulid(), (string) Str::ulid()]],
+                ['entrant_id' => (string) Str::ulid(), 'name' => 'Team Aqua', 'member_user_ids' => [(string) Str::ulid(), (string) Str::ulid()]],
+            ],
+        ])->save();
     }
 }

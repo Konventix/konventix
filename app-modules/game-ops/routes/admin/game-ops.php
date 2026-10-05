@@ -13,14 +13,15 @@ declare(strict_types=1);
  * on. `ScopesToOperator` asks `ModuleGate::isActiveForBrand()` per
  * brand, and every read and write goes through the dispatcher (D-GOP-15).
  *
- * `{game}` is a ULID as a plain string: rows are loaded through
- * `GamesQuery`, never implicit binding.
+ * `{game}` and `{session}` are ULIDs as plain strings: rows are loaded
+ * through `GamesQuery` and `SessionDetailQuery`, never implicit binding.
  */
 
 use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
+use Konventix\GameOps\Http\Controllers\Admin\SessionAdminController;
 
 Route::get('/game-ops/games', [GameAdminController::class, 'index'])->name('admin.game-ops.games.index');
 Route::post('/game-ops/games', [GameAdminController::class, 'store'])->name('admin.game-ops.games.store');
@@ -38,3 +39,17 @@ Route::put('/game-ops/connections/{brand}/{kind}', [ConnectionAdminController::c
 Route::post('/game-ops/connections/{brand}/{kind}/test', [ConnectionAdminController::class, 'test'])
     ->whereIn('kind', TestConnection::testableKinds())
     ->name('admin.game-ops.connections.test');
+
+// The desk's sessions (design §11 "Sessions"): the list, one session and the
+// buttons. `{session}` is a ULID, so a stray path segment is a route miss.
+Route::get('/game-ops/sessions', [SessionAdminController::class, 'index'])->name('admin.game-ops.sessions.index');
+
+Route::whereUlid('session')->group(function (): void {
+    Route::get('/game-ops/sessions/{session}', [SessionAdminController::class, 'show'])->name('admin.game-ops.sessions.show');
+    Route::post('/game-ops/sessions/{session}/start', [SessionAdminController::class, 'start'])->name('admin.game-ops.sessions.start');
+    Route::post('/game-ops/sessions/{session}/retry', [SessionAdminController::class, 'retry'])->name('admin.game-ops.sessions.retry');
+    Route::post('/game-ops/sessions/{session}/manual-server', [SessionAdminController::class, 'manualServer'])->name('admin.game-ops.sessions.manual-server');
+    Route::post('/game-ops/sessions/{session}/configure-anyway', [SessionAdminController::class, 'configureAnyway'])->name('admin.game-ops.sessions.configure-anyway');
+    Route::post('/game-ops/sessions/{session}/release', [SessionAdminController::class, 'release'])->name('admin.game-ops.sessions.release');
+    Route::post('/game-ops/sessions/{session}/abandon', [SessionAdminController::class, 'abandon'])->name('admin.game-ops.sessions.abandon');
+});

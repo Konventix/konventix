@@ -39,6 +39,26 @@ class PlayerGameAccount extends Model
         return ['linked_at' => 'datetime'];
     }
 
+    /**
+     * Which of `$userIds` have a game account of `$provider` linked. The
+     * console's Steam coverage ("4/5 linked") and nothing else reads it:
+     * the answer is ids, never the account ids themselves.
+     *
+     * @param  list<string>  $userIds
+     * @return list<string>
+     */
+    public static function linkedUserIds(array $userIds, string $provider = 'steam'): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return array_values(array_map(
+            strval(...),
+            static::query()->where('provider', $provider)->whereIn('user_id', $userIds)->pluck('user_id')->all(),
+        ));
+    }
+
     protected static function newFactory(): PlayerGameAccountFactory
     {
         return PlayerGameAccountFactory::new();

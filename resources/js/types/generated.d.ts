@@ -2057,6 +2057,18 @@ declare namespace Konventix {
                 readonly message: string;
                 readonly testedAt: string | null;
             };
+            export type DeploymentRowData = {
+                readonly id: string;
+                readonly attempt: number;
+                readonly provider: string;
+                readonly state: string;
+                readonly leaseId: string | null;
+                readonly endpoint: string | null;
+                readonly allocatedAt: string | null;
+                readonly expiresAt: string | null;
+                readonly releasedAt: string | null;
+                readonly failureDetail: string | null;
+            };
             export type GameEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -2099,6 +2111,54 @@ declare namespace Konventix {
                 readonly port: number;
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
+            };
+            export type SessionDetailData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly label: string;
+                readonly gameLabel: string;
+                readonly eventName: string | null;
+                readonly scheduledAt: string | null;
+                readonly state: string;
+                readonly failureReason: string | null;
+                readonly failureDetail: string | null;
+                readonly attempt: number;
+                readonly bestOf: number;
+                readonly mapPool: string[];
+                readonly sides: Konventix.GameOps.Data.SessionSideData[];
+                readonly unhealthySince: string | null;
+                readonly lastHandlerSeenAt: string | null;
+                readonly liveAt: string | null;
+                readonly endedAt: string | null;
+                readonly scores: Record<string, number>;
+                readonly maps: {
+                    name: string;
+                    scores: Record<string, number>;
+                }[];
+                readonly lateReports: number;
+                readonly deployments: Konventix.GameOps.Data.DeploymentRowData[];
+                readonly serverEndsAt: string | null;
+                readonly serverTimeCapped: boolean;
+            };
+            export type SessionRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly gameLabel: string;
+                readonly brandName: string;
+                readonly eventName: string | null;
+                readonly scheduledAt: string | null;
+                readonly state: string;
+                readonly unhealthy: boolean;
+                readonly failureReason: string | null;
+                readonly provider: string | null;
+                readonly endpoint: string | null;
+                readonly expiresAt: string | null;
+            };
+            export type SessionSideData = {
+                readonly entrantId: string;
+                readonly name: string;
+                readonly members: number;
+                readonly linked: number;
             };
             export type TemplateOptionData = {
                 readonly name: string;

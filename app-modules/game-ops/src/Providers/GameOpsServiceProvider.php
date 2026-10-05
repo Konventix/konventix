@@ -158,6 +158,18 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game sessions',
+                url: '/admin/game-ops/sessions',
+                icon: 'monitor-play',
+                order: 42,
+                permission: Permission::ViewSessions->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 
     /**

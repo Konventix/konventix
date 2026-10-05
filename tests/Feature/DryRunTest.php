@@ -33,6 +33,7 @@ use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
@@ -668,6 +669,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // with one mode; the fair runs no GameOps, and this walk runs
             // the console against the LAN.
             $parameter === 'game' => Game::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->value('id'),
+            // The GameOps session page (`admin.game-ops.sessions.show`),
+            // `{session}` a plain ULID. `DemoGameOpsSeeder` gives the LAN
+            // archetype one session that needs the desk.
+            $parameter === 'session' && str_starts_with($name, 'admin.game-ops.sessions.') => MatchSession::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('id'),
             // The board's block modal (`admin.competition-stages.board`).

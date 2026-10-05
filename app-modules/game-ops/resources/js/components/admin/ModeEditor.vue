@@ -47,6 +47,20 @@ function remove(index: number): void {
     modes.value = modes.value.filter((_, position) => position !== index);
 }
 
+/**
+ * A stored template Spawnpoint no longer lists (renamed, retired, a staging
+ * name) still has to show in the picker, or the trigger reads empty and a
+ * save would look like it drops the value.
+ */
+function isUnlisted(mode: Mode): boolean {
+    return (
+        mode.spawnpointTemplate !== '' &&
+        !(props.templates ?? []).some(
+            (template) => template.name === mode.spawnpointTemplate,
+        )
+    );
+}
+
 function error(index: number, field: string): string | undefined {
     return props.errors[`modes.${index}.${field}`];
 }
@@ -112,6 +126,16 @@ function error(index: number, field: string): string | undefined {
                                             template.maxTtlSeconds / 3600,
                                         ),
                                     ),
+                                })
+                            }}
+                        </SelectItem>
+                        <SelectItem
+                            v-if="isUnlisted(mode)"
+                            :value="mode.spawnpointTemplate"
+                        >
+                            {{
+                                $t(':name (not offered by Spawnpoint)', {
+                                    name: mode.spawnpointTemplate,
                                 })
                             }}
                         </SelectItem>

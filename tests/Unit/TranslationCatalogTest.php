@@ -293,7 +293,7 @@ const CATALOG_TEST_GERMAN_AS_IS = [
     'agenda', 'avatar', 'badge', 'banner', 'bic', 'brand', 'brands', 'browser', 'bucket', 'check-in', 'check-ins', 'code', 'community',
     'compliance', 'countdown', 'desk', 'details', 'e-mail', 'engine', 'favicon', 'feedback', 'host', 'iban', 'linear', 'link', 'live', 'logo',
     'maps', 'markdown', 'mm', 'moderation', 'name', 'news', 'newsletter', 'normal', 'offline', 'online', 'optional', 'passkeys',
-    'payload', 'person', 'port', 'quiz', 'radius', 'region', 'reserve', 'shop', 'shoutbox', 'sku', 'slug', 'sponsoring', 'stage', 'stages', 'status',
+    'payload', 'person', 'port', 'quiz', 'radius', 'region', 'reserve', 'server', 'shop', 'shoutbox', 'sku', 'slug', 'sponsoring', 'stage', 'stages', 'status',
     'support', 'symbol', 'system', 'tabletop', 'team', 'teams', 'text', 'theming', 'ticket', 'tickets', 'token', 'track',
     'tracks', 'url', 'version', 'viewport', 'website', 'x', 'y', 'zone',
 ];
