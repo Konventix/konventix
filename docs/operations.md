@@ -1664,10 +1664,19 @@ and TMT2 out of `cs2`.)
 
 A session that could not get a server lands on the desk ("Needs the desk",
 reason *No server could be leased*). On its page, **Attach manual server**
-takes any reachable CS2 server's address, port and RCON password (and the
-join password if it has one); GameOps releases whatever lease it still
-holds and sets the match up on that server through TMT2. The passwords are
-stored encrypted on the deployment and wiped when it is released.
+offers two ways. **From catalogue** lists the brand's enabled servers for
+the match's game (and the any-game ones) from *Game servers*; a server
+another match holds is greyed out with that match named, and one without an
+RCON password stored cannot be picked. Picking one sends only its id: GameOps
+copies the address, the ports and the passwords server-side, so the desk never
+sees them. **Enter details** takes any reachable CS2 server's address, port
+and RCON password (and the join password if it has one) by hand. Either way
+GameOps releases whatever lease it still holds and sets the match up on that
+server through TMT2. The passwords are stored encrypted on the deployment and
+wiped when it is released; the catalogue entry keeps its own. If the server
+turns out to be held after all (two desk members at once), the dialog says by
+which match and nothing changes. A server is free again as soon as its match
+is released, ended or failed.
 
 **Release server** and **Abandon session** on a live match ask first and
 are refused without that confirmation: after a match went live, its server

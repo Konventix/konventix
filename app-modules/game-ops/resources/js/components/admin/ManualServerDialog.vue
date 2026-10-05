@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
+import { ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,16 +18,41 @@ import { manualServer } from '@/routes/admin/game-ops/sessions';
 
 /**
  * Attach a hand-run server (spec §6.3, D-GOP-05): the fallback when
- * Spawnpoint cannot deliver or is not reachable (staging). The passwords
- * are typed here, posted once and stored encrypted on the deployment; the
- * page never receives them back, and `dontFlash` keeps them out of the old
- * input when the form is refused.
+ * Spawnpoint cannot deliver or is not reachable (staging). Two ways in
+ * (spec B12): pick one of the brand's catalogue servers — only its id is
+ * posted, the address and passwords are copied server-side — or type the
+ * details. Typed passwords are posted once and stored encrypted on the
+ * deployment; the page never receives any back, and `dontFlash` keeps them
+ * out of the old input when the form is refused.
  */
-const props = defineProps<{ open: boolean; sessionId: string }>();
+type ServerOption = Konventix.GameOps.Data.StaticServerOptionData;
+
+const props = defineProps<{
+    open: boolean;
+    sessionId: string;
+    staticServers: ServerOption[];
+}>();
 /** An address's shape, not a translatable word. */
 const hostExample = '10.99.1.5';
 
 const emit = defineEmits<{ 'update:open': [boolean] }>();
+
+function startMode(): 'catalogue' | 'details' {
+    return props.staticServers.length > 0 ? 'catalogue' : 'details';
+}
+
+const mode = ref<'catalogue' | 'details'>(startMode());
+
+watch(
+    () => props.open,
+    (open) => {
+        if (open) {
+            mode.value = startMode();
+        }
+    },
+);
+
+const pick = useForm({ staticServerId: '' });
 
 const form = useForm<{
     host: string;
@@ -39,7 +66,32 @@ const form = useForm<{
     serverPassword: '',
 });
 
-useUnsavedChanges(() => props.open && form.isDirty);
+useUnsavedChanges(() => props.open && (form.isDirty || pick.isDirty));
+
+/** A server that cannot be picked says why, in words. */
+function optionLabel(option: ServerOption): string {
+    const base = `${option.name} (${option.address})`;
+
+    if (option.inUse) {
+        return `${base} — ${trans('In use by :match', { match: option.inUseBy ?? '' })}`;
+    }
+
+    if (!option.hasRconPassword) {
+        return `${base} — ${trans('No RCON password stored')}`;
+    }
+
+    return base;
+}
+
+function submitPick(): void {
+    pick.post(manualServer(props.sessionId).url, {
+        preserveScroll: true,
+        onSuccess: () => {
+            pick.reset();
+            emit('update:open', false);
+        },
+    });
+}
 
 function submit(): void {
     form.transform((data) => ({
@@ -72,7 +124,83 @@ function submit(): void {
                     }}
                 </DialogDescription>
             </DialogHeader>
-            <form class="grid gap-4" @submit.prevent="submit">
+
+            <div
+                v-if="staticServers.length > 0"
+                class="flex flex-wrap gap-2"
+                role="group"
+                data-test="manual-server-mode"
+            >
+                <Button
+                    type="button"
+                    size="sm"
+                    :variant="mode === 'catalogue' ? 'default' : 'outline'"
+                    :aria-pressed="mode === 'catalogue'"
+                    @click="mode = 'catalogue'"
+                >
+                    {{ $t('From catalogue') }}
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    :variant="mode === 'details' ? 'default' : 'outline'"
+                    :aria-pressed="mode === 'details'"
+                    @click="mode = 'details'"
+                >
+                    {{ $t('Enter details') }}
+                </Button>
+            </div>
+
+            <form
+                v-if="mode === 'catalogue'"
+                class="grid gap-4"
+                data-test="manual-server-catalogue"
+                @submit.prevent="submitPick"
+            >
+                <div class="grid gap-2">
+                    <Label for="manual-catalogue">{{
+                        $t('Catalogue server')
+                    }}</Label>
+                    <select
+                        id="manual-catalogue"
+                        v-model="pick.staticServerId"
+                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                        required
+                    >
+                        <option value="" disabled>
+                            {{ $t('Choose a server…') }}
+                        </option>
+                        <option
+                            v-for="option in staticServers"
+                            :key="option.id"
+                            :value="option.id"
+                            :disabled="option.inUse || !option.hasRconPassword"
+                        >
+                            {{ optionLabel(option) }}
+                        </option>
+                    </select>
+                    <InputError :message="pick.errors.staticServerId" />
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        @click="emit('update:open', false)"
+                    >
+                        {{ $t('Cancel') }}
+                    </Button>
+                    <Button
+                        type="submit"
+                        :disabled="
+                            pick.processing || pick.staticServerId === ''
+                        "
+                    >
+                        {{ $t('Attach and set up') }}
+                    </Button>
+                </div>
+            </form>
+
+            <form v-else class="grid gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="manual-host">{{ $t('Address') }}</Label>
                     <Input

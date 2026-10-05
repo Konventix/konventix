@@ -36,9 +36,14 @@ defineProps<{
         release: boolean;
         abandon: boolean;
     };
+    staticServers: Konventix.GameOps.Data.StaticServerOptionData[];
 }>();
 
-usePoll(15_000, { only: ['session', 'can', 'live'] }, { keepAlive: false });
+usePoll(
+    15_000,
+    { only: ['session', 'can', 'live', 'staticServers'] },
+    { keepAlive: false },
+);
 
 function formatWhen(value: string | null): string {
     return value === null ? '—' : formatDateTime(value);
@@ -148,7 +153,12 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
             </span>
         </div>
 
-        <SessionActions :session-id="session.id" :live="live" :can="can" />
+        <SessionActions
+            :session-id="session.id"
+            :live="live"
+            :can="can"
+            :static-servers="staticServers"
+        />
 
         <div class="grid gap-4 lg:grid-cols-2">
             <Card>

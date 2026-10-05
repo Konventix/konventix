@@ -21,6 +21,8 @@
 Product follow-ups (design §15):
 
 - [ ] Public CSTV link for spectators on the match page.
+- [ ] A catalogue server's reachability check (RCON ping from the console)
+      and a gauge of free versus held catalogue servers.
 - [ ] Reverb push for the sessions console; polling is the contract today.
 - [ ] Restore TMT2 round backups onto the replacement server after
       `lease_expired`.
@@ -58,6 +60,11 @@ Found while building, not yet done:
 
 ## Done
 
+- [x] Static server catalogue and desk picker (#114, spec B12, 0.21.0): the
+      `game_ops_static_servers` table, the `manage-servers` capability, the
+      "Game servers" console page, `AttachManualServer` by catalogue id with
+      the double-booking refusal and the "From catalogue" picker in the
+      manual-server dialog. Nothing is leased from the catalogue.
 - [x] TMT2 handler, election steps, TMT2 webhook with per-session token, Competition consumers and connect details (#115, slice 4)
 - [x] `SpawnpointDriver` against the pinned contract `api-v0.2.2`, Authentik
       token cache, the signed Spawnpoint webhook with receipts, template

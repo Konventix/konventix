@@ -204,7 +204,10 @@ requested ──▶ allocating ──▶ ready ──▶ in_use ──▶ releas
 `ready`/`in_use` (the server was lost: Spawnpoint `lease.failed`, session
 reason `server_lost`). A manual server is a deployment too (provider
 `manual`): no lease, its RCON and join passwords stored encrypted and wiped
-on release.
+on release. A manual deployment picked from the catalogue (#114) also records
+`static_server_id` and carries a copy of the catalogue server's host, port, TV
+port and secrets; while one is non-terminal no other deployment may hold that
+server (a partial unique index backs the refusal that names the holding match).
 
 A deployment in `releasing` is not forgotten: `ReleaseLease` that could not
 reach Spawnpoint leaves it `releasing`, and the one-minute reconcile reads its
@@ -294,7 +297,8 @@ Lease acquisition retries twice (30 s, 120 s) before the session fails
 GameOps on, filterable by brand, event, state and a team search, polled
 (no push). A session's page shows its roster, deployments, timeline and the
 desk's buttons (`Sessions\DeskAffordances`): start now, retry, attach a
-manual server, configure anyway, release, abandon; release and abandon of a
+manual server (typed, or picked from the catalogue: only the server's id is
+sent, `AttachManualServer` copies the rest server-side), configure anyway, release, abandon; release and abandon of a
 live session need an explicit confirmation. Release (`ReleaseServer`) never
 strands a session: one still provisioning, configuring or live fails
 `server_lost` ("Released by the desk.") after the server goes back, so retry
@@ -340,8 +344,8 @@ properties (`MatchSessionLive::$serverPassword`) are masked.
   server's host or port changes, a blank secret field clears the stored
   secret instead of keeping it (`SaveStaticServer`).
 - `game-ops.view-sessions` — sessions, deployments, connection details.
-- `game-ops.operate-sessions` — start now, retry, attach a manual server,
-  configure anyway, release, abandon.
+- `game-ops.operate-sessions` — start now, retry, attach a manual or catalogue
+  server, configure anyway, release, abandon.
 
 **Authorization is ADR-0015 throughout (D-GOP-15).** Every write is an
 `AuthorizingAction` reached through `ActionDispatcher`; every console read

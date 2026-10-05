@@ -19,11 +19,14 @@ use Konventix\GameOps\Actions\RetrySession;
 use Konventix\GameOps\Data\ManualServerInput;
 use Konventix\GameOps\Data\SessionDetailData;
 use Konventix\GameOps\Data\SessionRowData;
+use Konventix\GameOps\Data\StaticServerOptionData;
+use Konventix\GameOps\Data\StaticServerPick;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Queries\SessionDetailQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
+use Konventix\GameOps\Queries\StaticServerOptionsQuery;
 use Konventix\GameOps\Sessions\DeskAffordances;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\ServerTimeLimit;
@@ -96,17 +99,24 @@ final class SessionAdminController
         $current = $model->currentDeployment();
         $states = DeskAffordances::for($model, $current);
         $eventNames = array_column($this->eventOptions($events, $model->brand_id), 'name', 'id');
+        $canManualServer = $states['manualServer'] && $dispatcher->can(AttachManualServer::class, $model);
+        // The picker's servers, for a desk that may attach one: the read needs
+        // `operate-sessions`, and a viewer still gets the page without it.
+        $staticServers = $canManualServer
+            ? StaticServerOptionData::ofModels($dispatcher->query(StaticServerOptionsQuery::class, (string) $model->brand_id, (string) $model->game_id)->get())
+            : [];
 
         return Inertia::render('admin/game-ops/sessions/Show', [
             'session' => SessionDetailData::ofSession($model, $eventNames[$model->event_id] ?? null, $current, $limit->reached($model, $current))->toArray(),
             'can' => [
                 'start' => $states['start'] && $dispatcher->can(AcquireServer::class, $model),
                 'retry' => $states['retry'] && $dispatcher->can(RetrySession::class, $model),
-                'manualServer' => $states['manualServer'] && $dispatcher->can(AttachManualServer::class, $model),
+                'manualServer' => $canManualServer,
                 'configureAnyway' => $states['configureAnyway'] && $dispatcher->can(ConfigureAnyway::class, $model),
                 'release' => $states['release'] && $dispatcher->can(ReleaseServer::class, $model),
                 'abandon' => $states['abandon'] && $dispatcher->can(AbandonSession::class, $model),
             ],
+            'staticServers' => $staticServers,
             'live' => $model->state === MatchSessionState::Live,
         ]);
     }
@@ -123,6 +133,15 @@ final class SessionAdminController
 
     public function manualServer(Request $request, string $session, ActionDispatcher $dispatcher): RedirectResponse
     {
+        // A catalogue pick posts only the server's id (spec B12): the address
+        // and the passwords are copied server-side, never typed or sent back.
+        // Validated before anything is looked up, like the typed form.
+        if ($request->filled('staticServerId')) {
+            $pick = StaticServerPick::validateAndCreate($request->only('staticServerId'));
+
+            return $this->act($dispatcher, $session, 'manualServer', static fn (MatchSession $model): mixed => $dispatcher->dispatch(AttachManualServer::class, $model, null, $pick->staticServerId), __('Manual server attached. The match is being set up on it.'));
+        }
+
         // Validated before anything is looked up, so a refused form never
         // touches the session — and `dontFlash` keeps both passwords out
         // of the old input (bootstrap/app.php).

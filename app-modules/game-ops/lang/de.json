@@ -191,5 +191,11 @@
     "More actions for :name": "Weitere Aktionen für :name",
     "This server is in use by :match.": "Dieser Server wird gerade von :match benutzt.",
     "This server is not available for this match.": "Dieser Server ist für dieses Match nicht verfügbar.",
-    "This server has no RCON password stored. Add it under Game servers.": "Für diesen Server ist kein RCON-Passwort gespeichert. Trag es unter „Game-Server“ ein."
+    "This server has no RCON password stored. Add it under Game servers.": "Für diesen Server ist kein RCON-Passwort gespeichert. Trag es unter „Game-Server“ ein.",
+    "From catalogue": "Aus dem Katalog",
+    "Enter details": "Angaben eintragen",
+    "Catalogue server": "Katalog-Server",
+    "Choose a server…": "Server wählen…",
+    "In use by :match": "Belegt von :match",
+    "No RCON password stored": "Kein RCON-Passwort gespeichert"
 }

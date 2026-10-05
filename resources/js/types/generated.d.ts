@@ -2184,6 +2184,18 @@ declare namespace Konventix {
                 readonly clearServerPassword: boolean;
                 readonly notes: string | null;
             };
+            export type StaticServerOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly address: string;
+                readonly gameName: string | null;
+                readonly inUse: boolean;
+                readonly inUseBy: string | null;
+                readonly hasRconPassword: boolean;
+            };
+            export type StaticServerPick = {
+                readonly staticServerId: string;
+            };
             export type StaticServerRowData = {
                 readonly id: string;
                 readonly brandId: string;

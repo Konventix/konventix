@@ -31,6 +31,7 @@ const props = defineProps<{
         release: boolean;
         abandon: boolean;
     };
+    staticServers: Konventix.GameOps.Data.StaticServerOptionData[];
 }>();
 
 const ask = useConfirm();
@@ -51,7 +52,9 @@ function post(url: string, data: Record<string, boolean> = {}): void {
                         'Something went wrong on our side. Please try again.',
                     ),
             );
-            router.reload({ only: ['session', 'can', 'live'] });
+            router.reload({
+                only: ['session', 'can', 'live', 'staticServers'],
+            });
         },
         onFinish: () => (busy.value = false),
     });
@@ -141,6 +144,10 @@ async function confirmThenPost(
             {{ $t('Abandon session') }}
         </Button>
 
-        <ManualServerDialog v-model:open="manualOpen" :session-id="sessionId" />
+        <ManualServerDialog
+            v-model:open="manualOpen"
+            :session-id="sessionId"
+            :static-servers="staticServers"
+        />
     </div>
 </template>
