@@ -90,7 +90,7 @@ async function retire(): Promise<void> {
         router.post(
             retireGame(props.game.id).url,
             {},
-            { preserveScroll: true },
+            { preserveScroll: true, onSuccess: reseedActive },
         );
     }
 }
