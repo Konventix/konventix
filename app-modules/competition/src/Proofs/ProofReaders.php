@@ -13,7 +13,7 @@ use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
-use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Media\ProtectedMedia;
 
 /**
  * Who may open a proof image (design §8.7, #322).
@@ -52,7 +52,7 @@ final class ProofReaders
      */
     public const array IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-    public function __construct(private readonly ProofReferences $references) {}
+    public function __construct(private readonly ProofReferences $references, private readonly ProtectedMedia $media) {}
 
     public function isProofOf(Competition $competition, string $mediaId): bool
     {
@@ -81,11 +81,7 @@ final class ProofReaders
 
     private function isImage(string $mediaId): bool
     {
-        return in_array(
-            MediaItem::withoutBrandScope()->whereKey($mediaId)->value('mime_type'),
-            self::IMAGE_TYPES,
-            true,
-        );
+        return in_array($this->media->mimeTypesOf([$mediaId])[$mediaId] ?? null, self::IMAGE_TYPES, true);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -217,4 +218,35 @@ it('lets a score entry that is replaced send its own proof again', function (): 
 
     expect($again->getKey())->toBe($entry->getKey())
         ->and($again->proof_media_id)->toBe($proof);
+});
+
+it('takes the advisory lock on the proof id before it reads who owns or references it', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+
+    [$competition, , $members] = competitionFieldWithRosters(2, [
+        'result_submission_mode' => ResultSubmissionMode::Participants,
+        'proof_policy' => ProofPolicy::Optional,
+    ]);
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $sides = competitionSidesOf($match);
+    $user = $members[$sides[1]];
+    $proof = competitionStoredProof((string) $brand->getKey(), $user);
+
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(ReportMatchResult::class)->handle($match, Entrant::query()->findOrFail($sides[1]), new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $proof), $user);
+
+    $lock = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock') && str_contains($sql, 'hashtextextended'));
+    $ownership = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "media_items"') && str_contains($sql, 'uploaded_by_user_id'));
+    $referenced = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "match_result_reports"') && str_contains($sql, 'proof_media_id'));
+
+    expect($lock)->not->toBeFalse()
+        ->and($ownership)->not->toBeFalse()
+        ->and($referenced)->not->toBeFalse()
+        ->and($lock)->toBeLessThan($ownership)
+        ->and($lock)->toBeLessThan($referenced);
 });

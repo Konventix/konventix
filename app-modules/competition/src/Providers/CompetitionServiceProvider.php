@@ -253,6 +253,12 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         RateLimiter::for('competition-participant', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('competition-participant:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
+        // Opening a proof image (§8.7, #322): sixty a minute per account, so
+        // a match page with several proofs and a browser re-fetching them
+        // never spends the participant write budget.
+        RateLimiter::for('competition-proof-read', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('competition-proof-read:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
         // The hub card's refresh (design §10a): one fetch a minute per open
         // tab, so twelve leaves room for a few tabs and a reconnect burst.
         RateLimiter::for('competition-hub', fn (Request $request): Limit => Limit::perMinute(12)

@@ -718,7 +718,16 @@ final class TournamentPages
         $teamIds = Entrant::query()->whereIn('id', $entrantIds)->pluck('competition_team_id', 'id');
         $teamNames = CompetitionTeam::query()->whereIn('id', $teamIds->unique())->pluck('name', 'id');
 
-        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($match, $payloads, $teamIds, $teamNames): MatchHistoryRowData {
+        // A history row keeps the proof id it was filed with; the proof route
+        // opens it only while a report of this match still carries it. After
+        // a re-report without it, the row would link to a 404.
+        $carried = MatchResultReport::query()
+            ->where('competition_match_id', $match->id)
+            ->whereNotNull('proof_media_id')
+            ->pluck('proof_media_id')
+            ->flip();
+
+        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($match, $payloads, $teamIds, $teamNames, $carried): MatchHistoryRowData {
             $payload = $payloads[$index];
             $teamId = $payload->entrantId === null ? null : ($teamIds[$payload->entrantId] ?? null);
 
@@ -728,7 +737,7 @@ final class TournamentPages
                 teamName: $teamId === null ? null : ($teamNames[$teamId] ?? null),
                 scores: $payload->scores,
                 note: $payload->note,
-                proofUrl: $row->kind === MatchHistoryKind::Reported && $payload->proofMediaId !== null
+                proofUrl: $row->kind === MatchHistoryKind::Reported && $payload->proofMediaId !== null && $carried->has($payload->proofMediaId)
                     ? route('competition.proofs.show', ['competition' => $match->competition_id, 'media' => $payload->proofMediaId], false)
                     : null,
             );

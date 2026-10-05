@@ -77,6 +77,9 @@ final class ProofGate
      * proof the desk does send is still checked like any other. The refusals speak the caller's language (ADR-0001):
      * English to the desk, German to a participant.
      *
+     * Must be called inside a transaction: the advisory lock it takes for an
+     * attached id is held to the transaction's end (`mayAttach()`).
+     *
      * @param  string  $brandId  the brand the submission belongs to, from its parent row (ADR-0010)
      * @param  string  $field  the form field a refusal is attributed to
      * @param  bool  $asOrganizer  the desk's path: no proof is demanded, and refusals are English
@@ -141,6 +144,8 @@ final class ProofGate
      * never theirs. The one row this submission replaces may keep its own
      * proof; every other report or score entry that carries the id rules it
      * out.
+     *
+     * Must be called inside a transaction (the lock is transaction-scoped).
      */
     private function mayAttach(string $mediaId, string $brandId, ?string $actorUserId, MatchResultReport|ScoreEntry|null $replacing): bool
     {
@@ -153,7 +158,7 @@ final class ProofGate
         // matches one proof. The lock is held to the end of the caller's
         // transaction (both Actions resolve inside `DB::transaction()`), so
         // the second submission waits for the first's row and then sees it.
-        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['competition-proof:'.$mediaId]);
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['competition-proof:'.$mediaId]);
 
         return $this->protectedMedia->isUnclaimedUploadBy($mediaId, $brandId, $actorUserId, 'competition')
             && ! $this->references->isReferenced($brandId, $mediaId, $replacing);

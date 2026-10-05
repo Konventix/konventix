@@ -188,15 +188,18 @@ Route::middleware(['auth'])->group(function (): void {
         Route::post('/tournaments/{competition}/proofs', [ProofUploadController::class, 'store'])
             ->whereUlid('competition')
             ->name('competition.proofs.store');
-
-        /*
-         * The proof's reader (design §8.7, #322): the roster of either side of
-         * the match the proof belongs to, or of the entrant that filed a
-         * leaderboard score. Every refusal is a 404 and the answer is
-         * `private, no-store`. Same budget as the writes: ten a minute.
-         */
-        Route::get('/tournaments/{competition}/proofs/{media}', ProofReadController::class)
-            ->whereUlid(['competition', 'media'])
-            ->name('competition.proofs.show');
     });
+
+    /*
+     * The proof's reader (design §8.7, #322): the roster of either side of
+     * the match the proof belongs to, or of the entrant that filed a
+     * leaderboard score. Every refusal is a 404 and the answer is
+     * `private, no-store`. Its own named budget, `competition-proof-read`:
+     * a match page shows a few proofs and a browser re-fetches them, so the
+     * ten-a-minute write budget would throttle reading a result.
+     */
+    Route::get('/tournaments/{competition}/proofs/{media}', ProofReadController::class)
+        ->middleware('throttle:competition-proof-read')
+        ->whereUlid(['competition', 'media'])
+        ->name('competition.proofs.show');
 });

@@ -10,8 +10,6 @@ use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Proofs\ProofReaders;
 use Konventix\Platform\Media\ProtectedMedia;
-use Konventix\Platform\Models\MediaItem;
-use Konventix\Platform\Models\MediaUsage;
 use Throwable;
 
 /**
@@ -62,13 +60,8 @@ final class ProtectProofsCommand extends Command
                 ->unique()
                 ->values();
 
-            $types = MediaItem::withoutBrandScope()->whereKey($ids->all())->pluck('mime_type', 'id');
-            $claimed = MediaUsage::withoutBrandScope()
-                ->whereIn('media_item_id', $ids->all())
-                ->where('module', '!=', 'competition')
-                ->distinct()
-                ->pluck('media_item_id')
-                ->flip();
+            $types = $media->mimeTypesOf(array_values($ids->map(static fn (mixed $id): string => (string) $id)->all()));
+            $claimed = array_flip($media->claimedByOtherThan(array_keys($types), 'competition'));
         } catch (Throwable $exception) {
             Log::warning('The competition proofs to protect could not be read.', ['reason' => $exception::class]);
 

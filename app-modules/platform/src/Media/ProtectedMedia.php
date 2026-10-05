@@ -255,6 +255,38 @@ final class ProtectedMedia
     }
 
     /**
+     * The stored mime type of each of these items, keyed by id; an unknown id
+     * is absent. For a module that decides from the type whether it may serve
+     * or move an item it only references by ULID (#322).
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string>
+     */
+    public function mimeTypesOf(array $mediaIds): array
+    {
+        return MediaItem::withoutBrandScope()->whereKey($mediaIds)->pluck('mime_type', 'id')->all();
+    }
+
+    /**
+     * Which of these items another module than `$module` has claimed (a
+     * `MediaUsage` row of its own): those are not the asking module's to
+     * restrict or move.
+     *
+     * @param  list<string>  $mediaIds
+     * @return list<string>
+     */
+    public function claimedByOtherThan(array $mediaIds, string $module): array
+    {
+        return array_values(MediaUsage::withoutBrandScope()
+            ->whereIn('media_item_id', $mediaIds)
+            ->where('module', '!=', $module)
+            ->distinct()
+            ->pluck('media_item_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
+    /**
      * Whether an item is a protected upload of this user that no other module
      * has claimed — the shape of a proof a participant has just uploaded and
      * not yet attached (#322). A module that lets a person reference a

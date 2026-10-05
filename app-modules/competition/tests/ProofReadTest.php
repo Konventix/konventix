@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Storage;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
@@ -13,6 +14,8 @@ use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Operator;
 
 /**
  * #322: who may open a proof. Competition answers from its own tables; every
@@ -146,7 +149,7 @@ it('shows a leaderboard proof to the roster of the entrant that filed it and to 
     $this->actingAs($rival)->get(proofReadUrl($competition, $proof))->assertNotFound();
 });
 
-it('counts a proof read against the participant budget of ten a minute', function (): void {
+it('counts a proof read against its own budget of sixty a minute, not the participant write budget', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     Storage::fake('media');
@@ -154,7 +157,8 @@ it('counts a proof read against the participant budget of ten a minute', functio
     [$competition, , $sides, $proof] = competitionMatchWithProof((string) $brand->getKey());
     $reader = competitionProofMember(Entrant::query()->findOrFail($sides[1]));
 
-    foreach (range(1, 10) as $ignored) {
+    // Past the ten a minute of the participant writes.
+    foreach (range(1, 60) as $ignored) {
         $this->actingAs($reader)->get(proofReadUrl($competition, $proof))->assertOk();
     }
 
@@ -188,4 +192,81 @@ it('opens a proof for the desk with either results capability and refuses everyb
     // A proof of another competition is not this competition's to show.
     $this->actingAs($desk)->get(proofReadDeskUrl($competition, $otherProof))->assertNotFound();
     $this->actingAs($desk)->get(proofReadDeskUrl($other, $proof))->assertNotFound();
+});
+
+it('answers 404 on both routes for a proof whose stored type is not an image', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    Storage::fake('media');
+
+    [$competition, , $sides, $proof] = competitionMatchWithProof((string) $brand->getKey());
+    $reader = competitionProofMember(Entrant::query()->findOrFail($sides[1]));
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.record-results']);
+
+    $this->actingAs($reader)->get(proofReadUrl($competition, $proof))->assertOk();
+    $this->actingAs($desk)->get(proofReadDeskUrl($competition, $proof))->assertOk();
+
+    MediaItem::withoutBrandScope()->whereKey($proof)->update(['mime_type' => 'text/html']);
+
+    $this->actingAs($reader)->get(proofReadUrl($competition, $proof))->assertNotFound();
+    $this->actingAs($desk)->get(proofReadDeskUrl($competition, $proof))->assertNotFound();
+});
+
+it('opens a leaderboard score-entry proof for a record-results desk account', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    Storage::fake('media');
+
+    $competition = Competition::factory()
+        ->forEvent(competitionPublicEvent((string) $brand->getKey()))
+        ->create(['proof_policy' => ProofPolicy::Optional]);
+    $stage = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey()]);
+    $entrant = Entrant::factory()->create(['competition_id' => $competition->getKey()]);
+    $proof = competitionStoredProof((string) $brand->getKey(), (string) competitionProofMember($entrant)->getKey());
+
+    (new ScoreEntry([
+        'stage_id' => $stage->getKey(),
+        'entrant_id' => $entrant->getKey(),
+        'value' => 41.9,
+        'proof_media_id' => $proof,
+    ]))->save();
+
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.record-results']);
+
+    $response = $this->actingAs($desk)->get(proofReadDeskUrl($competition, $proof))->assertOk();
+
+    expect($response->streamedContent())->toBe(competitionProofBytes());
+});
+
+it('answers 404 on the desk route for another operator\'s competition', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    Storage::fake('media');
+
+    [$competition, , , $proof] = competitionMatchWithProof((string) $brand->getKey());
+    $permissions = ['platform.access-admin', 'competition.view-competitions', 'competition.record-results'];
+
+    // Home first: the helper without an operator takes the first one, which the brand hangs on.
+    [, $home] = competitionOperator($permissions);
+    [, $stranger] = competitionOperator($permissions, operator: Operator::factory()->create(), host: 'admin.elsewhere.test');
+
+    $this->actingAs($stranger)
+        ->get('http://admin.elsewhere.test/admin/competitions/'.$competition->id.'/proofs/'.$proof)
+        ->assertNotFound();
+    $this->actingAs($home)->get(proofReadDeskUrl($competition, $proof))->assertOk();
+});
+
+it('still shows a withdrawn side the proof of its own match', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    Storage::fake('media');
+
+    [$competition, , $sides, $proof] = competitionMatchWithProof((string) $brand->getKey());
+    $reader = competitionProofMember(Entrant::query()->findOrFail($sides[2]));
+
+    Entrant::query()->whereKey($sides[2])->update(['state' => EntrantState::Withdrawn->value]);
+
+    // The match page keeps showing the match and its history to a withdrawn
+    // side, so its roster keeps the claim it was asked to confirm or dispute.
+    $this->actingAs($reader)->get(proofReadUrl($competition, $proof))->assertOk();
 });
