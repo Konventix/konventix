@@ -8,10 +8,15 @@ import { defineConfig } from 'vitest/config';
  * Two reasons, and the first is fatal: the Laravel Vite plugin refuses to run
  * under `CI=true` ("You should not run the Vite HMR server in CI") because
  * what it sees is a dev server starting. It is right about that in general and
- * wrong here — these are plain TypeScript unit tests over pure functions, with
- * no Laravel, no manifest and no Vue in them. The second is cost: the build
- * config also runs `wayfinder:generate`, which is most of a two-minute build,
- * for tests that need none of it.
+ * wrong here — these are unit tests with no Laravel and no manifest in them.
+ * The second is cost: the build config also runs `wayfinder:generate`, which
+ * is most of a two-minute build, for tests that need none of it.
+ *
+ * Most tests are plain TypeScript over pure functions in the default `node`
+ * environment. The Vue plugin is here for the few component tests
+ * (`@vue/test-utils`), which opt into a DOM per file with
+ * `// @vitest-environment jsdom` rather than moving every test onto jsdom.
+ * `?raw` imports (`brandShape.test.ts`) pass the plugin untouched.
  *
  * The `@` alias is mirrored from `vite.config.ts` so a test can import the way
  * the application does. The globs cover the modules as well as the host: a
