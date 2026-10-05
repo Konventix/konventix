@@ -2,13 +2,24 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
+use Konventix\Competition\Events\MatchScheduled;
 use Konventix\GameOps\Data\GameInput;
+use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
+use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -131,4 +142,103 @@ function gameOpsFakeHandler(): FakeMatchHandler
     app()->instance(MatchHandlerResolver::class, MatchHandlerResolver::using($fake));
 
     return $fake;
+}
+
+/**
+ * A CS2 game with a `5v5` mode and both connections for the brand in
+ * context: what every session test needs before a match is announced.
+ *
+ * @return array{game: Game, mode: GameMode}
+ */
+function gameOpsStage(): array
+{
+    $game = Game::factory()->create(['engine' => GameEngine::Cs2, 'is_active' => true]);
+    $mode = GameMode::factory()->create([
+        'game_id' => $game->id,
+        'key' => '5v5',
+        'spawnpoint_template' => 'cs2-competitive',
+        'ttl_seconds' => 7200,
+        'lead_minutes' => 10,
+    ]);
+
+    GameOpsConnection::factory()->create([
+        'kind' => ConnectionKind::Spawnpoint,
+        'base_url' => 'https://spawnpoint-api-dev.example.org',
+        'secrets' => [
+            'token_url' => 'https://idp.example.test/application/o/token/',
+            'client_id' => 'client',
+            'username' => 'spawnpoint-konventix',
+            'password' => 'app-password',
+            'webhook_hmac' => 'example-secret',
+        ],
+    ]);
+
+    GameOpsConnection::factory()->create([
+        'kind' => ConnectionKind::Tmt2,
+        'base_url' => 'http://tmt2.cs2.svc.cluster.local:8080',
+        'secrets' => ['token' => 'tmt2-token', 'webhook_base_url' => 'http://konventix-web.konventix.svc.cluster.local:8000'],
+    ]);
+
+    return ['game' => $game, 'mode' => $mode];
+}
+
+/**
+ * A `MatchScheduled` for `$mode` in an hour: two sides of two players, best
+ * of one over a seven-map pool. Named overrides replace any argument.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function gameOpsScheduled(string $brandId, Game $game, GameMode $mode, array $overrides = []): MatchScheduled
+{
+    $a = (string) Str::ulid();
+    $b = (string) Str::ulid();
+
+    return new MatchScheduled(...[
+        'matchId' => (string) Str::ulid(),
+        'competitionId' => (string) Str::ulid(),
+        'eventId' => (string) Str::ulid(),
+        'brandId' => $brandId,
+        'gameId' => (string) $game->id,
+        'gameMode' => $mode->key,
+        'round' => 1,
+        'scheduledAt' => now()->addHour()->toIso8601String(),
+        'entrantIds' => [$a, $b],
+        'memberUserIds' => [$a => [(string) Str::ulid(), (string) Str::ulid()], $b => [(string) Str::ulid(), (string) Str::ulid()]],
+        'bestOf' => 1,
+        'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'],
+        'entrantNames' => [$a => 'Team Alpha', $b => 'Team Beta'],
+        ...$overrides,
+    ]);
+}
+
+function gameOpsLinkSteam(string $userId, string $steamId): PlayerGameAccount
+{
+    return PlayerGameAccount::factory()->create([
+        'user_id' => $userId,
+        'provider' => 'steam',
+        'provider_user_id' => $steamId,
+        'linked_at' => now(),
+    ]);
+}
+
+/**
+ * Links a Steam account for every roster member of the session, numbered
+ * from 76561198000000001 in roster order.
+ */
+function gameOpsLinkRosters(MatchSession $session): void
+{
+    $n = 1;
+
+    foreach ($session->memberUserIds() as $userId) {
+        gameOpsLinkSteam($userId, (string) (76561198000000000 + $n++));
+    }
+}
+
+/**
+ * Runs an authorizing GameOps action the way jobs do: through the
+ * dispatcher, as a named system actor.
+ */
+function gameOpsDispatch(string $action, mixed ...$arguments): mixed
+{
+    return app(ActionDispatcher::class)->as(Actor::system('game-ops:test'))->dispatch($action, ...$arguments);
 }

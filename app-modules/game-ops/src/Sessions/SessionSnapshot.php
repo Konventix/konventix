@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Sessions;
+
+use Carbon\CarbonImmutable;
+use Konventix\Competition\Events\MatchScheduled;
+
+/**
+ * What one `MatchScheduled` told GameOps (spec §6.1), in the shape the
+ * session stores. GameOps may never ask Competition later (ADR-0004), so the
+ * sides travel with their names and rosters, in slot order.
+ */
+final readonly class SessionSnapshot
+{
+    /**
+     * @param  list<string>  $mapPool
+     * @param  list<array{entrant_id: string, name: string, member_user_ids: list<string>}>  $sides
+     */
+    public function __construct(
+        public string $competitionMatchId,
+        public string $competitionId,
+        public string $eventId,
+        public string $brandId,
+        public string $gameId,
+        public string $gameMode,
+        public CarbonImmutable $scheduledAt,
+        public int $bestOf,
+        public array $mapPool,
+        public array $sides,
+    ) {}
+
+    /**
+     * Null for a match that is not a video game with a mode: nothing to
+     * provision (ADR-0024).
+     */
+    public static function ofMatchScheduled(MatchScheduled $event): ?self
+    {
+        if ($event->gameId === null || $event->gameMode === null) {
+            return null;
+        }
+
+        $sides = [];
+
+        foreach ($event->entrantIds as $entrantId) {
+            $sides[] = [
+                'entrant_id' => $entrantId,
+                'name' => $event->entrantNames[$entrantId] ?? $entrantId,
+                'member_user_ids' => $event->memberUserIds[$entrantId] ?? [],
+            ];
+        }
+
+        return new self(
+            competitionMatchId: $event->matchId,
+            competitionId: $event->competitionId,
+            eventId: $event->eventId,
+            brandId: $event->brandId,
+            gameId: $event->gameId,
+            gameMode: $event->gameMode,
+            scheduledAt: CarbonImmutable::parse($event->scheduledAt),
+            bestOf: max(1, $event->bestOf),
+            mapPool: $event->mapPool,
+            sides: $sides,
+        );
+    }
+
+    /**
+     * Why this snapshot can never become a TMT2 match, or null. Checked at
+     * announce time so the desk sees it hours ahead, not at match time.
+     */
+    public function mapPoolProblem(): ?string
+    {
+        if ($this->mapPool === []) {
+            return 'The discipline has no map pool.';
+        }
+
+        if (count($this->mapPool) < $this->bestOf) {
+            return sprintf('The map pool has %d maps, fewer than best of %d needs.', count($this->mapPool), $this->bestOf);
+        }
+
+        return null;
+    }
+}

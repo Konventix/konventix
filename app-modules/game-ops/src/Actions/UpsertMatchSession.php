@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Actions;
+
+use BackedEnum;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
+use Konventix\GameOps\Enums\FailureReason;
+use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\GameMode;
+use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Sessions\SessionSnapshot;
+use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+
+/**
+ * `MatchScheduled` → one session per match (spec §6.1). Competition
+ * re-emits the event on a reschedule, on the last slot filling and after a
+ * void, and consumers upsert on `match_id`; so must this.
+ *
+ * - Unknown or retired game or mode for the event's brand (a game id of
+ *   another brand counts as unknown): ignored with a warning (the "no
+ *   automation" state; the desk sees no session).
+ * - New: inserted `ON CONFLICT DO NOTHING` on the unique match id, then read
+ *   under lock: a duplicate or concurrent delivery can never make a second
+ *   row or a unique-violation 500 (Review Focus 1).
+ * - Existing: the snapshot fields are refreshed in every state; a running
+ *   TMT2 match is never touched (a side change there is a desk matter, and
+ *   Competition retracts with `MatchCancelled` when it removes a side).
+ * - Terminal: reopened for the next attempt (void-and-replay).
+ * - A map pool that cannot carry the best-of fails a waiting session at
+ *   once; a never-live session that failed on it returns to waiting when
+ *   the match is announced again with a pool that can.
+ */
+final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
+{
+    use AuthorizesBrandRows;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::OperateSessions;
+    }
+
+    public function handle(SessionSnapshot $snapshot): ?MatchSession
+    {
+        $game = Game::withoutBrandScope()->forBrand($snapshot->brandId)->whereKey($snapshot->gameId)->where('is_active', true)->first();
+        $mode = $game === null
+            ? null
+            : GameMode::withoutBrandScope()->forBrand($snapshot->brandId)->where('game_id', $game->id)->where('key', $snapshot->gameMode)->first();
+
+        if ($game === null || $mode === null) {
+            Log::warning('GameOps ignored a scheduled match whose game or mode is unknown or retired for the brand.', [
+                'competition_match_id' => $snapshot->competitionMatchId,
+                'game_id' => $snapshot->gameId,
+                'game_mode' => $snapshot->gameMode,
+            ]);
+
+            return null;
+        }
+
+        return DB::transaction(function () use ($snapshot, $game, $mode): MatchSession {
+            $this->insertIfMissing($snapshot, $game, $mode);
+
+            /** @var MatchSession $session */
+            $session = MatchSession::withoutBrandScope()
+                ->where('competition_match_id', $snapshot->competitionMatchId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($session->state->isTerminal()) {
+                SessionTransitions::reopen($session);
+            }
+
+            $session->forceFill([
+                'game_id' => $game->id,
+                'game_mode_id' => $mode->id,
+                'scheduled_at' => $snapshot->scheduledAt,
+                'best_of' => $snapshot->bestOf,
+                'map_pool' => $snapshot->mapPool,
+                'sides' => $snapshot->sides,
+            ]);
+
+            $problem = $snapshot->mapPoolProblem();
+
+            if ($problem === null && $this->failedOnItsPool($session)) {
+                SessionTransitions::move($session, MatchSessionState::Waiting);
+                $session->forceFill(['failure_reason' => null, 'failure_detail' => null, 'failed_at' => null]);
+            }
+
+            $session->save();
+
+            if ($problem !== null && $session->state === MatchSessionState::Waiting) {
+                app(FailSession::class)->handle($session, FailureReason::ConfigureFailed, $problem);
+            }
+
+            return $session->refresh();
+        });
+    }
+
+    private function insertIfMissing(SessionSnapshot $snapshot, Game $game, GameMode $mode): void
+    {
+        $now = now();
+
+        MatchSession::withoutBrandScope()->insertOrIgnore([
+            'id' => (string) Str::ulid(),
+            'brand_id' => $snapshot->brandId,
+            'competition_match_id' => $snapshot->competitionMatchId,
+            'competition_id' => $snapshot->competitionId,
+            'event_id' => $snapshot->eventId,
+            'game_id' => $game->id,
+            'game_mode_id' => $mode->id,
+            'state' => MatchSessionState::Waiting->value,
+            'scheduled_at' => $snapshot->scheduledAt,
+            'best_of' => $snapshot->bestOf,
+            'map_pool' => json_encode($snapshot->mapPool, JSON_THROW_ON_ERROR),
+            'sides' => json_encode($snapshot->sides, JSON_THROW_ON_ERROR),
+            'attempt' => 1,
+            'allocation_failures' => 0,
+            'allow_missing_accounts' => false,
+            'handler_misses' => 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    /**
+     * Failed at announce time on the pool, never live, holding no server.
+     */
+    private function failedOnItsPool(MatchSession $session): bool
+    {
+        return $session->state === MatchSessionState::Failed
+            && $session->failure_reason === FailureReason::ConfigureFailed
+            && $session->live_at === null
+            && $session->currentDeployment() === null;
+    }
+}

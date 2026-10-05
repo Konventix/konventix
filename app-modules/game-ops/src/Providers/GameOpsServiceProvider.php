@@ -6,12 +6,14 @@ namespace Konventix\GameOps\Providers;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Event;
+use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
 use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\Identity\Events\AccountsMerged;
@@ -125,8 +127,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
      * The player-account projection is ungated: Identity's events carry no
      * brand to gate on, and a brand switching GameOps on must find the
      * accounts already there. `identity:announce-social-identities` is the
-     * backfill. Slice 2 adds the gated `MatchScheduled` / `MatchFinished` /
-     * `MatchCancelled` listeners here.
+     * backfill. The gated session listeners (`MatchScheduled`, later
+     * `MatchFinished` / `MatchCancelled`) live here too.
      */
     protected function registerListeners(): void
     {
@@ -135,6 +137,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityAnnounced::class, [ProjectPlayerAccount::class, 'handleAnnounced']);
         Event::listen(AccountsMerged::class, [ProjectPlayerAccount::class, 'handleAccountsMerged']);
         Event::listen(UserAnonymized::class, [ForgetPlayerAccounts::class, 'handle']);
+        Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
     }
 
     protected function registerGdprExporters(): void
