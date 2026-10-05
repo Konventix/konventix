@@ -7,6 +7,8 @@ namespace Konventix\GameOps\Providers;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 
 /**
@@ -52,5 +54,26 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         return [
             DefaultRole::of('game-ops.operator', 'GameOps Operator', ...Permission::cases()),
         ];
+    }
+
+    /**
+     * The console entries (design §11). Admin entries carry no brand gate —
+     * there is no brand on that host — so the capability is the filter, and
+     * Platform hides an entry while the module is off for every brand in
+     * scope (#420).
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game catalogue',
+                url: '/admin/game-ops/games',
+                icon: 'joystick',
+                order: 40,
+                permission: Permission::ManageCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 }

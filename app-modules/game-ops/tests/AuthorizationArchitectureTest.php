@@ -48,6 +48,7 @@ it('makes every GameOps action an authorizing action', function (): void {
         }
     }
 
+    expect(gameOpsArchSources('Actions'))->not->toBeEmpty();
     expect($violations)->toBe([], "Every class in game-ops/src/Actions implements AuthorizingAction (D-GOP-15):\n".implode("\n", $violations));
 });
 
@@ -72,6 +73,8 @@ it('keeps GameOps controllers on the dispatcher', function (): void {
         }
     }
 
+    expect(gameOpsArchSources('Http/Controllers'))->not->toBeEmpty()
+        ->and($models)->not->toBeEmpty();
     expect($violations)->toBe([], implode("\n", $violations));
 });
 

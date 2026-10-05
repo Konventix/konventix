@@ -9,6 +9,8 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -84,4 +86,23 @@ function gameOpsGameInput(array $overrides = [], ?array $modes = null): GameInpu
         ],
         ...$overrides,
     ]);
+}
+
+/**
+ * The console tests' usual footing: `$brand` with `game-ops` switched on,
+ * its operator on the admin host `admin.game-ops.test`, and an operator-level
+ * console user holding `$permissions` (every GameOps capability by default).
+ * Create the brand's rows **before** the first admin-host request, which
+ * resolves no brand (.ai/rules/tests.md).
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{0: Operator, 1: User, 2: Brand}
+ */
+function gameOpsConsole(Brand $brand, ?array $permissions = null): array
+{
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('game-ops'));
+
+    [$operator, $admin] = gameOpsConsoleOperator($brand, $permissions);
+
+    return [$operator, $admin, $brand];
 }

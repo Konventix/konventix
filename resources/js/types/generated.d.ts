@@ -1994,6 +1994,55 @@ declare namespace Konventix {
             export type Permission = 'gallery.manage-galleries';
         }
     }
+    namespace GameOps {
+        namespace Data {
+            export type GameEditData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly iconMediaId: string | null;
+                readonly isActive: boolean;
+                readonly modes: Konventix.GameOps.Data.GameModeInput[];
+            };
+            export type GameInput = {
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly modes: Konventix.GameOps.Data.GameModeInput[];
+                readonly iconMediaId: string | null;
+                readonly isActive: boolean;
+            };
+            export type GameModeInput = {
+                readonly key: string;
+                readonly name: string;
+                readonly teamSize: number;
+                readonly spawnpointTemplate: string;
+                readonly ttlSeconds: number;
+                readonly leadMinutes: number;
+                readonly id: string | null;
+            };
+            export type GameRowData = {
+                readonly id: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly isActive: boolean;
+                readonly modeCount: number;
+            };
+        }
+        namespace Enums {
+            export type GameEngine = 'cs2';
+            export type Permission =
+                | 'game-ops.manage-catalogue'
+                | 'game-ops.manage-connections'
+                | 'game-ops.view-sessions'
+                | 'game-ops.operate-sessions';
+        }
+    }
     namespace Identity {
         namespace Data {
             export type AccountMergedClosedMailData = {
