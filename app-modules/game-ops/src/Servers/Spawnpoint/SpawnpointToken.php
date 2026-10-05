@@ -31,6 +31,13 @@ final class SpawnpointToken
 
     private const int EARLY_SECONDS = 60;
 
+    /**
+     * The token cache's key prefix. `config/telescope.php` lists
+     * `game-ops:spawnpoint-token:*` as a hidden CacheWatcher key, because
+     * Telescope records a written value and the value is a bearer token.
+     */
+    public const string CACHE_PREFIX = 'game-ops:spawnpoint-token:';
+
     /** Connect timeout for every call to Authentik and Spawnpoint. */
     public const int CONNECT_TIMEOUT_SECONDS = 3;
 
@@ -131,6 +138,6 @@ final class SpawnpointToken
 
     private function cacheKey(GameOpsConnection $connection): string
     {
-        return 'game-ops:spawnpoint-token:'.$connection->getKey().':'.$connection->secretsFingerprint();
+        return self::CACHE_PREFIX.$connection->getKey().':'.$connection->secretsFingerprint();
     }
 }

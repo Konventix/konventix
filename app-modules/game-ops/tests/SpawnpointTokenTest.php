@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointToken;
+use Laravel\Telescope\Watchers\CacheWatcher;
 
 /*
  * Authentik's client-credentials flow (guide §3): the service account's
@@ -110,4 +114,24 @@ it('shares one connect timeout and never asks for less than a second', function 
     config()->set('game-ops.http_timeout', 25);
 
     expect(SpawnpointToken::timeoutSeconds())->toBe(25);
+});
+
+it('writes the token under a key Telescope\'s cache watcher hides', function (): void {
+    Http::fake([SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik()]);
+    $keys = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$keys): void {
+        $keys[] = $event->key;
+    });
+
+    app(SpawnpointToken::class)->token($this->connection);
+
+    $hidden = config('telescope.watchers.'.CacheWatcher::class.'.hidden');
+    $tokenKeys = array_values(array_filter($keys, static fn (string $key): bool => str_starts_with($key, SpawnpointToken::CACHE_PREFIX)));
+
+    expect($tokenKeys)->not->toBeEmpty()
+        ->and($hidden)->toContain(SpawnpointToken::CACHE_PREFIX.'*');
+
+    foreach ($tokenKeys as $key) {
+        expect(Str::is($hidden, $key))->toBeTrue();
+    }
 });

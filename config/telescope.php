@@ -149,7 +149,10 @@ return [
 
         Watchers\CacheWatcher::class => [
             'enabled' => env('TELESCOPE_CACHE_WATCHER', true),
-            'hidden' => [],
+            // Values of these keys are recorded as ******** (Str::is patterns).
+            // GameOps' Authentik bearer tokens live under this prefix
+            // (SpawnpointToken::CACHE_PREFIX).
+            'hidden' => ['game-ops:spawnpoint-token:*'],
             'ignore' => [],
         ],
 
