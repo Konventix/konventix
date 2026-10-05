@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Konventix\Community\Actions\RecordGameLine;
 use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Events\MatchRoomMessagePosted;
 use Konventix\Community\Events\RoomLineRecorded;
@@ -131,4 +133,16 @@ it('does nothing while community is off for the brand', function (): void {
     event(gameChatLineEvent($this->match));
 
     expect(gameChatLines($this->match))->toHaveCount(0);
+});
+
+it('swallows a failing write, logs only the match and the exception class, and stores nothing', function (): void {
+    Log::spy();
+    app()->bind(RecordGameLine::class, static fn () => throw new RuntimeException('SQL with the words secret-chat-text'));
+
+    event(gameChatLineEvent($this->match, ['message' => 'secret-chat-text']));
+
+    expect(gameChatLines($this->match))->toHaveCount(0);
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'game_ops.chat.record_failed'
+        && $context === ['match_id' => $this->match->id, 'exception' => RuntimeException::class]);
 });

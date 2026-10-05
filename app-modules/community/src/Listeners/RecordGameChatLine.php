@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Listeners;
 
+use Illuminate\Support\Facades\Log;
 use Konventix\Community\Actions\RecordGameLine;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Rooms\RoomResolver;
@@ -12,6 +13,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Rooms\RoomSubjectKind;
+use Throwable;
 
 /**
  * GameOps' `GameChatReceived` becomes a `game` line in the match room (spec
@@ -27,18 +29,18 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * (.ai/rules/listeners.md).
  *
  * Runs after the commit of the report it mirrors, so a failure here must
- * not surface as an error of that write: reported and swallowed, like
- * `RecordMatchTimeline`.
+ * not surface as an error of that write: swallowed and logged as a warning
+ * with the match id and the exception class only — never the text.
  */
 final class RecordGameChatLine
 {
     public function handle(GameChatReceived $event): void
     {
-        if (! app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $event->brandId)) {
-            return;
-        }
-
         rescue(function () use ($event): void {
+            if (! app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $event->brandId)) {
+                return;
+            }
+
             $room = app(RoomResolver::class)->ensure(RoomSubjectKind::MatchRoom, $event->matchId, $event->brandId);
 
             if ($room === null) {
@@ -48,7 +50,13 @@ final class RecordGameChatLine
             app(ActionDispatcher::class)
                 ->as(Actor::system('community:game-chat'))
                 ->dispatch(RecordGameLine::class, $room, $event->userId, $event->playerName, $event->message, self::dedupeKey($event));
-        });
+        }, function (Throwable $exception) use ($event): void {
+            // Never the exception's message: it can quote SQL with the text.
+            Log::warning('game_ops.chat.record_failed', [
+                'match_id' => $event->matchId,
+                'exception' => $exception::class,
+            ]);
+        }, report: false);
     }
 
     public static function dedupeKey(GameChatReceived $event): string

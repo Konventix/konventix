@@ -2,16 +2,25 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Konventix\GameOps\Actions\TestConnection;
+use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Jobs\HandleHandlerWebhook;
+use Konventix\GameOps\Matches\HandlerReport;
+use Konventix\GameOps\Matches\HandlerReportKind;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\ClientRequestWatcher;
 use Laravel\Telescope\Watchers\EventWatcher;
+use Laravel\Telescope\Watchers\JobWatcher;
+use Laravel\Telescope\Watchers\RequestWatcher;
 
 /**
  * Telescope on dev and staging must not keep GameOps' secrets (#114, final
@@ -143,4 +152,58 @@ it('records no GameChatReceived, the event that carries a chat line\'s text', fu
     ));
 
     expect(json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR))->not->toContain('chat-text-4711');
+});
+
+it('records a queued chat report without the SteamID, the name or the text', function (): void {
+    (new JobWatcher([]))->register(app());
+    $session = MatchSession::factory()->create(['state' => MatchSessionState::Waiting]);
+
+    HandleHandlerWebhook::dispatch((string) $session->getKey(), (new HandlerReport(
+        kind: HandlerReportKind::ChatLine,
+        scores: [],
+        winnerEntrantId: null,
+        maps: [],
+        occurredAt: CarbonImmutable::now(),
+        chat: ['steam_id64' => '76561198004711', 'player_name' => 'nick-4711', 'message' => 'chat-text-4711', 'team_chat' => false],
+    ))->toArray());
+
+    $jobs = gameOpsTelescopeEntries(EntryType::JOB);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    expect($jobs)->not->toBeEmpty()
+        ->and($recorded)->not->toContain('76561198004711')
+        ->and($recorded)->not->toContain('nick-4711')
+        ->and($recorded)->not->toContain('chat-text-4711');
+});
+
+it('records the TMT2 webhook request without its body', function (): void {
+    (new RequestWatcher([]))->register(app());
+    $session = MatchSession::factory()->create([
+        'state' => MatchSessionState::Live,
+        'webhook_token_hash' => hash('sha256', 'telescope-token'),
+    ]);
+    Queue::fake([HandleHandlerWebhook::class]);
+
+    $this->postJson(
+        route('api.game-ops.webhooks.tmt2', ['session' => $session->getKey()], absolute: false),
+        [
+            'type' => 'CHAT',
+            'timestamp' => '2026-11-21T18:30:00.000Z',
+            'matchPassthrough' => (string) $session->getKey(),
+            'player' => ['steamId64' => '76561198004711', 'name' => 'nick-4711'],
+            'message' => 'chat-text-4711',
+            'isTeamChat' => false,
+        ],
+        ['X-Konventix-Session-Token' => 'telescope-token'],
+    )->assertOk();
+
+    $requests = gameOpsTelescopeEntries(EntryType::REQUEST);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    expect($requests)->toHaveCount(1)
+        ->and($requests[0]->content['payload'])->toBe(UnrecordedBodies::OMITTED)
+        ->and($recorded)->not->toContain('76561198004711')
+        ->and($recorded)->not->toContain('nick-4711')
+        ->and($recorded)->not->toContain('chat-text-4711')
+        ->and($recorded)->not->toContain('telescope-token');
 });

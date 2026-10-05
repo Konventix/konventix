@@ -271,6 +271,21 @@ class ObservabilityServiceProvider extends ServiceProvider
         if ($entry->type === EntryType::EVENT && is_array($entry->content['payload'] ?? null)) {
             $entry->content['payload'] = self::maskSecretKeys($entry->content['payload']);
         }
+
+        // A game chat line is somebody's words and carries their SteamID
+        // (0.21.0 spec A3.4/A4.1): the queued report's `chat` and the raw
+        // webhook body TMT2 posted never reach Telescope. The webhook body
+        // can also hold a match's RCON password, and Spawnpoint's a lease.
+        if ($entry->type === EntryType::JOB && is_array($entry->content['data']['report']['chat'] ?? null)) {
+            $entry->content['data']['report']['chat'] = array_map(
+                static fn (mixed $value): mixed => is_string($value) ? '********' : $value,
+                $entry->content['data']['report']['chat'],
+            );
+        }
+
+        if ($entry->type === EntryType::REQUEST && str_contains((string) ($entry->content['uri'] ?? ''), '/api/game-ops/webhooks/')) {
+            $entry->content['payload'] = UnrecordedBodies::OMITTED;
+        }
     }
 
     /**

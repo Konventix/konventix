@@ -191,3 +191,23 @@ it('never echoes a relayed line: TMT2\'s own say comes back as console chat and 
     Event::assertNotDispatched(GameChatReceived::class);
     expect(gameOpsMetricsRendered())->toContain('konventix_game_ops_chat_lines_total{direction="in",outcome="dropped_console"} 1');
 });
+
+it('gives two different chat reports of the same millisecond different unique ids, and an identical report the same one', function (): void {
+    $session = gameChatInSession();
+
+    $job = fn (array $chat): HandleHandlerWebhook => new HandleHandlerWebhook((string) $session->getKey(), gameChatInReport($chat)->toArray());
+
+    expect($job(['message' => 'gl'])->uniqueId())->not->toBe($job(['message' => 'hf'])->uniqueId())
+        ->and($job(['message' => 'gl'])->uniqueId())->toBe($job(['message' => 'gl'])->uniqueId());
+});
+
+it('drops a chat line without a usable timestamp and counts it, so a redelivery cannot become a second line', function (?string $timestamp): void {
+    Queue::fake([HandleHandlerWebhook::class]);
+    $session = gameChatInSession();
+
+    gameChatInPost($session, ['timestamp' => $timestamp])->assertOk();
+
+    Queue::assertPushed(HandleHandlerWebhook::class, fn (HandleHandlerWebhook $job): bool => HandlerReport::ofArray($job->report)->kind === HandlerReportKind::Progress
+        && ! str_contains(json_encode($job->report, JSON_THROW_ON_ERROR), 'glhf'));
+    expect(gameOpsMetricsRendered())->toContain('konventix_game_ops_chat_lines_total{direction="in",outcome="failed"} 1');
+})->with(['missing' => [null], 'empty' => [''], 'garbage' => ['not a time']]);

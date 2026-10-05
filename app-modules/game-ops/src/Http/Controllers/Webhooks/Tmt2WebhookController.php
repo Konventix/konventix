@@ -19,6 +19,7 @@ use Konventix\GameOps\Queries\WebhookSessionQuery;
 use Konventix\GameOps\Sessions\SessionWebhookToken;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Throwable;
 
 /**
  * `POST /api/game-ops/webhooks/tmt2/{session}` (spec §8.2, D-GOP-14).
@@ -84,8 +85,13 @@ final class Tmt2WebhookController
 
         // Team chat, console lines, commands and empty lines stop here
         // (spec A4.1): still a sign of life, but the queued report carries
-        // nothing of what was said.
-        $dropped = ChatLineFilter::accept($report);
+        // nothing of what was said. So does a chat line without a usable
+        // timestamp: the parser would stamp it with the arrival time, and a
+        // redelivery of the same line would then be a different one (counted
+        // `failed`, the closed outcome set has no better fit).
+        $dropped = $report->kind === HandlerReportKind::ChatLine && ! self::isStamped($payload)
+            ? 'failed'
+            : ChatLineFilter::accept($report);
 
         if ($dropped !== null) {
             ChatLineMetrics::count('in', $dropped);
@@ -102,6 +108,26 @@ final class Tmt2WebhookController
         HandleHandlerWebhook::dispatch((string) $model->getKey(), $report->toArray());
 
         return $this->answer('accepted', 200);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function isStamped(array $payload): bool
+    {
+        $timestamp = $payload['timestamp'] ?? null;
+
+        if (! is_string($timestamp) || $timestamp === '') {
+            return false;
+        }
+
+        try {
+            CarbonImmutable::parse($timestamp);
+        } catch (Throwable) {
+            return false;
+        }
+
+        return true;
     }
 
     private function answer(string $result, int $status): JsonResponse
