@@ -12,6 +12,7 @@ use Konventix\Competition\Data\BoardData;
 use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Enums\BlockStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Models\MatchServer;
@@ -220,4 +221,46 @@ it('counts an open match whose game-server session failed as blocked on the boar
 
     expect($server->refresh()->session_state)->toBeNull()
         ->and(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->blockingShare)->toBe(0.0);
+});
+
+it('counts, per round, the matches a call to play can still reach (#375)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    [, $stage] = projectionHalfDoneGroups($eventId);
+    $now = CarbonImmutable::parse('2026-11-20 20:00', 'UTC');
+
+    // Group B's first round is under way: both its matches are live.
+    CompetitionMatch::withoutBrandScope()->where('stage_id', $stage->id)->where('bracket', 'group-B')->where('round', 1)
+        ->update(['state' => MatchState::Live->value]);
+
+    $rounds = collect(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->rounds);
+    $first = $rounds->firstWhere('round', 1);
+    $second = $rounds->firstWhere('round', 2);
+
+    expect($first->openMatches)->toBeGreaterThan(0)
+        ->and($first->callableMatches)->toBe(0)
+        ->and($second->callableMatches)->toBe($second->openMatches)
+        ->and($second->callableMatches)->toBeGreaterThan(0);
+});
+
+it('does not count a round as callable while neither side of its match is known (#375)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => $eventId,
+        'starts_at' => '2026-11-20 18:00:00',
+    ]);
+    competitionGeneratedStage($competition);
+
+    $rounds = collect(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, CarbonImmutable::parse('2026-11-20 20:00', 'UTC'))->rows[0]->blocks[0]->rounds);
+    $first = $rounds->firstWhere('round', 1);
+    $final = $rounds->firstWhere('round', 2);
+
+    // The final is open but waits for both semi-final winners: a call to it
+    // would reach nobody, so the button must not be offered (CallToPlay
+    // enforces the same rule server-side).
+    expect($first->callableMatches)->toBe(2)
+        ->and($final->openMatches)->toBe(1)
+        ->and($final->callableMatches)->toBe(0);
 });

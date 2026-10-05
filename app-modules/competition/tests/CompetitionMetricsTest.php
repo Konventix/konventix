@@ -224,6 +224,36 @@ it('keeps reporting the gauges after a RefreshBoard-style cache forget', functio
         ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
 });
 
+it('emits no slack or stalled series for an event whose board-tick has written no snapshot (#375)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = competitionPublicEvent($brand->getKey());
+    event(new EventStarted(eventId: $eventId, brandId: $brand->getKey(), startedAt: '2026-11-20T09:00:00+00:00'));
+
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => $eventId,
+        'starts_at' => '2026-11-20 18:00:00',
+    ]);
+    competitionGeneratedStage($competition);
+
+    // A cached board is not a snapshot: a scrape never builds a projection,
+    // so with no `competition:board-tick` yet there is no series at all.
+    app(BoardCache::class)->remember($brand->getKey(), $eventId, 30);
+
+    expect(competitionMetricsScrape($this))
+        ->not->toContain('konventix_competition_slack_minutes{')
+        ->not->toContain('konventix_competition_stages_stalled{');
+
+    // The positive half: the same event does emit both series once the tick
+    // has run, so the absence above is the missing snapshot and nothing else.
+    Artisan::call('competition:board-tick');
+
+    expect(competitionMetricsScrape($this))
+        ->toContain('konventix_competition_slack_minutes{brand="'.BrandSlugs::of($brand->getKey()).'",competition="'.$competition->slug.'"}')
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
+});
+
 it('declares every Competition metric in the catalogue exactly once', function (): void {
     $declared = array_map(fn (MetricDefinition $d): string => $d->name, app(MetricCatalog::class)->all());
 

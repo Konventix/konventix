@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\KeyForgotten;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Data\LeaderboardSettings;
@@ -19,6 +22,7 @@ use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
@@ -280,4 +284,29 @@ it('exports and erases the calls to play a person issued, and forgets the boards
 
     (new CompetitionGdprHandler)->delete(SubjectRef::forUser($member), DeletionMode::Erase);
     expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
+});
+
+it('forgets the cached boards only after the person\'s tombstone is written, so a rebuild cannot cache the old name (#375)', function (): void {
+    $this->withBrand();
+    [$competition, , $members] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Running]);
+    competitionGeneratedStage($competition);
+    $member = array_values($members)[0];
+    // The store only reports `KeyForgotten` for a key that was there, so every box is cached.
+    foreach (BoardCache::BOXES as $box) {
+        Cache::put(BoardCache::key($competition->event_id, $box), 'names inside', 300);
+    }
+
+    $tombstonedWhenForgotten = [];
+
+    Event::listen(KeyForgotten::class, function (KeyForgotten $forgotten) use (&$tombstonedWhenForgotten, $member): void {
+        if (str_starts_with($forgotten->key, 'competition:board:')) {
+            $tombstonedWhenForgotten[] = ParticipantProfile::query()->where('user_id', $member)->whereNotNull('anonymized_at')->exists();
+        }
+    });
+
+    ForgetPerson::forever($member, now());
+
+    // One forget per box size, each after the tombstone.
+    expect($tombstonedWhenForgotten)->toBe([true, true, true])
+        ->and(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
 });

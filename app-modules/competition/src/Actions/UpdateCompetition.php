@@ -52,6 +52,7 @@ final class UpdateCompetition
             $this->guardSlug($competition->brand_id, $data->eventId, $data->slug, exceptId: (string) $competition->getKey());
             $this->guardDiscipline($competition->brand_id, $data->disciplineId);
             $this->guardStageFormat($data);
+            $this->guardDeadline($data);
             $this->guardFrozenEvent($competition, $data);
 
             $previousStartsAt = $competition->starts_at?->toIso8601String();

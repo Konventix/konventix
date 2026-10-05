@@ -1100,6 +1100,7 @@ declare namespace Konventix {
                 readonly wave: number;
                 readonly matches: number;
                 readonly openMatches: number;
+                readonly callableMatches: number;
                 readonly expectedMaps: number;
                 readonly playMinutes: number;
                 readonly turnaround: number;

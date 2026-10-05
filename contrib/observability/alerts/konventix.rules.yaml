@@ -214,7 +214,7 @@ groups:
         for: 45m
         labels: {severity: warning, team: konventix}
         annotations:
-          summary: "A tournament stage for {{ $labels.brand }} has had no result for 45 minutes"
+          summary: "A tournament stage for {{ $labels.brand }} has been stalled for 45 minutes"
           runbook: "docs/operations.md#konventixcompetitionstagesstalled"
 
       - alert: KonventixGameOpsProvisioningFailing

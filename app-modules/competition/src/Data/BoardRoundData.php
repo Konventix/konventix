@@ -24,6 +24,7 @@ final class BoardRoundData extends Data
         public readonly int $wave,
         public readonly int $matches,
         public readonly int $openMatches,
+        public readonly int $callableMatches,
         public readonly float $expectedMaps,
         public readonly int $playMinutes,
         public readonly int $turnaround,
@@ -46,6 +47,7 @@ final class BoardRoundData extends Data
     {
         $shape = $round->estimate->shape;
         $open = count(array_filter($facts, static fn (MatchFact $fact): bool => ! $fact->isBye && $fact->roundKey === $shape->key && $fact->isOpen()));
+        $callable = count(array_filter($facts, static fn (MatchFact $fact): bool => ! $fact->isBye && $fact->roundKey === $shape->key && $fact->isCallable()));
 
         return new self(
             key: $shape->key,
@@ -55,6 +57,7 @@ final class BoardRoundData extends Data
             wave: $shape->wave,
             matches: $shape->matchCount,
             openMatches: $open,
+            callableMatches: $callable,
             expectedMaps: $round->estimate->expectedMaps,
             playMinutes: $round->estimate->playMinutes,
             turnaround: $round->estimate->turnaround,

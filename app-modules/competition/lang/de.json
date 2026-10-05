@@ -680,5 +680,6 @@
     "Join password": "Beitrittspasswort",
     "Show": "Anzeigen",
     "Hide": "Ausblenden",
-    "Copy the join password": "Beitrittspasswort kopieren"
+    "Copy the join password": "Beitrittspasswort kopieren",
+    "The deadline must be after the start.": "Die Frist muss nach dem Start liegen."
 }

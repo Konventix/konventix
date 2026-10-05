@@ -202,3 +202,21 @@ it('sends exactly one notice per person on a round-robin block call, not one per
         ->and(count($recipients))->toBe(4)
         ->and($recipients)->toBe($expected);
 });
+
+it('neither counts nor locks the window for a call that reaches nobody (#375)', function (): void {
+    $sent = callTestRecorder();
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$stage] = callTestStage();
+
+    // Round 2 is the final of a four-field bracket: neither side is known yet.
+    expect(app(CallToPlay::class)->handle($stage, '|2', null))->toBe(0)
+        ->and(callTestRecipients($sent))->toBe([])
+        ->and(PlayCall::withoutBrandScope()->where('stage_id', $stage->id)->count())->toBe(0);
+
+    // Nothing was written, so nothing is locked: the same scope again, and
+    // round 1 once it has somebody to call, both go through at once.
+    expect(app(CallToPlay::class)->handle($stage, '|2', null))->toBe(0)
+        ->and(app(CallToPlay::class)->handle($stage, '|1', null))->toBe(4)
+        ->and(PlayCall::withoutBrandScope()->where('stage_id', $stage->id)->count())->toBe(1);
+});

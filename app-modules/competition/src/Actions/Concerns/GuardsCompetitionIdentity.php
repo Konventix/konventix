@@ -59,6 +59,24 @@ trait GuardsCompetitionIdentity
         }
     }
 
+    /**
+     * The board's deadline (board design §4.3) cannot be at or before the
+     * competition's own start: slack against it would be negative before the
+     * first match (#375). Both are optional; the check only runs when both
+     * are given, because without a start there is nothing to compare.
+     */
+    private function guardDeadline(CompetitionData $data): void
+    {
+        $startsAt = $data->startsAtInstant();
+        $mustFinishBy = $data->mustFinishByInstant();
+
+        if ($startsAt !== null && $mustFinishBy !== null && $mustFinishBy->lessThanOrEqualTo($startsAt)) {
+            throw ValidationException::withMessages([
+                'mustFinishBy' => __('The deadline must be after the start.'),
+            ]);
+        }
+    }
+
     private function guardStageFormat(CompetitionData $data): void
     {
         if (StageFormat::tryFrom($data->stageFormat) === null) {

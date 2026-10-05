@@ -40,6 +40,7 @@ final class CreateCompetition
             $this->guardSlug($brandId, $data->eventId, $data->slug);
             $this->guardDiscipline($brandId, $data->disciplineId);
             $this->guardStageFormat($data);
+            $this->guardDeadline($data);
 
             $competition = new Competition;
             $competition->forceFill([

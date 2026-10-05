@@ -42,6 +42,18 @@ final readonly class MatchFact
     }
 
     /**
+     * A match a call to play can still reach (#375): not yet played or under
+     * way (so not live and not settled) and with both sides known — the
+     * rule `CallToPlay` itself applies, so the desk is never offered a
+     * button whose call would reach nobody. Byes are the caller's to exclude.
+     */
+    public function isCallable(): bool
+    {
+        return in_array($this->state, [MatchState::Pending, MatchState::Scheduled], true)
+            && count($this->entrantIds) === 2;
+    }
+
+    /**
      * Maps played (§5.3): a finished match counts the sum of its slot scores
      * (a forfeit or 1:0 walkover counts one), a live one half its expected
      * maps, anything else none.

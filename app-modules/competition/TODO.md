@@ -376,6 +376,9 @@ Found on the way and not built. Each one is still true as of #302.
       follow-up, carried from the slice 1 final review, I7): only the first
       stage's settings are editable on the competition form today; a later
       stage's are fixed once added.
+- [x] #375 quick bundle (0.21.0): deadline after start, uncounted calls, hidden
+      call button, GDPR cache order, no-snapshot test, alert wording. The rest
+      of #375 stays open.
 
 ## Done
 

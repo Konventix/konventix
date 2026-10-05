@@ -555,7 +555,7 @@ tests:
         exp_alerts:
           - exp_labels: {brand: sxlan, severity: warning, team: konventix}
             exp_annotations:
-              summary: "A tournament stage for sxlan has had no result for 45 minutes"
+              summary: "A tournament stage for sxlan has been stalled for 45 minutes"
               runbook: "docs/operations.md#konventixcompetitionstagesstalled"
 
   # GameOps (spec §12). One provisioning failure fires the alert for the
