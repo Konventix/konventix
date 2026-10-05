@@ -12,6 +12,7 @@ use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
@@ -31,12 +32,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * - New: inserted `ON CONFLICT DO NOTHING` on the unique match id, then read
  *   under lock: a duplicate or concurrent delivery can never make a second
  *   row or a unique-violation 500 (Review Focus 1).
- * - Existing: the snapshot fields are refreshed in every state; a running
- *   TMT2 match is never touched (a side change there is a desk matter, and
- *   Competition retracts with `MatchCancelled` when it removes a side).
+ * - Existing: the whole snapshot is refreshed while no TMT2 match exists
+ *   (waiting, provisioning, failed); in configuring and live only the sides
+ *   are, so a running match is never touched (a side change there is a desk
+ *   matter, and Competition retracts with `MatchCancelled` when it removes a
+ *   side).
  * - Terminal: reopened for the next attempt (void-and-replay).
  * - A map pool that cannot carry the best-of fails a waiting session at
- *   once; a never-live session that failed on it returns to waiting when
+ *   once; a session that failed on it before ever holding a server returns to waiting when
  *   the match is announced again with a pool that can.
  */
 final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
@@ -78,21 +81,14 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 SessionTransitions::reopen($session);
             }
 
-            $session->forceFill([
-                'game_id' => $game->id,
-                'game_mode_id' => $mode->id,
-                'scheduled_at' => $snapshot->scheduledAt,
-                'best_of' => $snapshot->bestOf,
-                'map_pool' => $snapshot->mapPool,
-                'sides' => $snapshot->sides,
-            ]);
-
             $problem = $snapshot->mapPoolProblem();
 
             if ($problem === null && $this->failedOnItsPool($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);
                 $session->forceFill(['failure_reason' => null, 'failure_detail' => null, 'failed_at' => null]);
             }
+
+            $this->refresh($session, $snapshot, $game, $mode);
 
             $session->save();
 
@@ -102,6 +98,26 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
 
             return $session->refresh();
         });
+    }
+
+    /**
+     * The whole snapshot while no TMT2 match exists (waiting, provisioning,
+     * failed); only the sides once one may (configuring, live), because the
+     * running match was built from the rest (spec §6.1).
+     */
+    private function refresh(MatchSession $session, SessionSnapshot $snapshot, Game $game, GameMode $mode): void
+    {
+        if (in_array($session->state, [MatchSessionState::Waiting, MatchSessionState::Provisioning, MatchSessionState::Failed], true)) {
+            $session->forceFill([
+                'game_id' => $game->id,
+                'game_mode_id' => $mode->id,
+                'scheduled_at' => $snapshot->scheduledAt,
+                'best_of' => $snapshot->bestOf,
+                'map_pool' => $snapshot->mapPool,
+            ]);
+        }
+
+        $session->forceFill(['sides' => $snapshot->sides]);
     }
 
     private function insertIfMissing(SessionSnapshot $snapshot, Game $game, GameMode $mode): void
@@ -131,13 +147,16 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * Failed at announce time on the pool, never live, holding no server.
+     * Failed at announce time on the pool: never live and never given a
+     * server. A configure failure after a lease (even a reclaimed one) is the
+     * desk's, and resurrecting it would reuse the attempt's idempotency key
+     * (D-GOP-17).
      */
     private function failedOnItsPool(MatchSession $session): bool
     {
         return $session->state === MatchSessionState::Failed
             && $session->failure_reason === FailureReason::ConfigureFailed
             && $session->live_at === null
-            && $session->currentDeployment() === null;
+            && Deployment::withoutBrandScope()->where('match_session_id', $session->id)->doesntExist();
     }
 }

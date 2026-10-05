@@ -47,7 +47,7 @@ final readonly class SessionSnapshot
             $sides[] = [
                 'entrant_id' => $entrantId,
                 'name' => $event->entrantNames[$entrantId] ?? $entrantId,
-                'member_user_ids' => $event->memberUserIds[$entrantId] ?? [],
+                'member_user_ids' => self::list($event->memberUserIds[$entrantId] ?? []),
             ];
         }
 
@@ -60,7 +60,7 @@ final readonly class SessionSnapshot
             gameMode: $event->gameMode,
             scheduledAt: CarbonImmutable::parse($event->scheduledAt),
             bestOf: max(1, $event->bestOf),
-            mapPool: $event->mapPool,
+            mapPool: self::list($event->mapPool),
             sides: $sides,
         );
     }
@@ -80,5 +80,16 @@ final readonly class SessionSnapshot
         }
 
         return null;
+    }
+
+    /**
+     * Always a JSON list when stored, whatever keys the event's array carries.
+     *
+     * @param  array<int|string, string>  $values
+     * @return list<string>
+     */
+    private static function list(array $values): array
+    {
+        return array_values($values);
     }
 }

@@ -193,3 +193,64 @@ it('ignores a match whose game id belongs to another brand', function (): void {
 
     expect(MatchSession::withoutBrandScope()->count())->toBe(0);
 });
+
+it('keeps the sporting snapshot of a live session while its sides change', function (): void {
+    $event = gameOpsScheduled($this->brand->id, $this->game, $this->mode, ['bestOf' => 3]);
+    event($event);
+    $session = MatchSession::withoutBrandScope()->sole();
+    $session->forceFill(['state' => MatchSessionState::Live])->save();
+    $scheduledAt = $session->refresh()->scheduled_at;
+
+    event(gameOpsScheduled($this->brand->id, $this->game, $this->mode, [
+        'matchId' => $event->matchId,
+        'bestOf' => 1,
+        'mapPool' => ['de_mirage'],
+        'scheduledAt' => now()->addDays(2)->toIso8601String(),
+        'entrantIds' => $event->entrantIds,
+        'memberUserIds' => $event->memberUserIds,
+        'entrantNames' => [$event->entrantIds[0] => 'Renamed', $event->entrantIds[1] => 'Team Beta'],
+    ]));
+
+    $session->refresh();
+    expect($session->state)->toBe(MatchSessionState::Live)
+        ->and($session->best_of)->toBe(3)
+        ->and($session->map_pool)->toBe($event->mapPool)
+        ->and($session->scheduled_at->equalTo($scheduledAt))->toBeTrue()
+        ->and($session->sides[0]['name'])->toBe('Renamed');
+});
+
+it('takes a new best-of and map pool on a provisioning or failed session', function (MatchSessionState $state): void {
+    $event = gameOpsScheduled($this->brand->id, $this->game, $this->mode);
+    event($event);
+    $session = MatchSession::withoutBrandScope()->sole();
+    $session->forceFill(['state' => $state])->save();
+
+    event(gameOpsScheduled($this->brand->id, $this->game, $this->mode, [
+        'matchId' => $event->matchId,
+        'bestOf' => 3,
+        'mapPool' => ['de_mirage', 'de_nuke', 'de_inferno'],
+    ]));
+
+    $session->refresh();
+    expect($session->state)->toBe($state)
+        ->and($session->best_of)->toBe(3)
+        ->and($session->map_pool)->toBe(['de_mirage', 'de_nuke', 'de_inferno']);
+})->with([MatchSessionState::Provisioning, MatchSessionState::Failed]);
+
+it('does not resurrect a configure failure that once held a server', function (): void {
+    $event = gameOpsScheduled($this->brand->id, $this->game, $this->mode);
+    event($event);
+    $session = MatchSession::withoutBrandScope()->sole();
+    $session->forceFill([
+        'state' => MatchSessionState::Failed,
+        'failure_reason' => FailureReason::ConfigureFailed,
+        'failed_at' => now(),
+    ])->save();
+    Deployment::factory()->create(['match_session_id' => $session->id, 'state' => DeploymentState::Released]);
+
+    event($event);
+
+    $session->refresh();
+    expect($session->state)->toBe(MatchSessionState::Failed)
+        ->and($session->failure_reason)->toBe(FailureReason::ConfigureFailed);
+});
