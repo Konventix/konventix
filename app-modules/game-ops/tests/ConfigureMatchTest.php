@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\Job as QueueJob;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Cache;
@@ -160,17 +161,11 @@ it('aborts the new TMT2 match and returns the server when the desk abandons whil
 
 it('switches to a manual server attached while the lease was being configured', function (): void {
     gameOpsLinkRosters($this->session);
-    $this->handler->onConfigure(fn () => gameOpsDispatch(
-        AttachManualServer::class,
-        $this->session,
-        new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'),
-    ));
+    $this->handler->onConfigure(fn () => gameOpsAttachManualMidConfigure($this->session));
 
-    ConfigureMatch::dispatch($this->session->id);
+    Queue::fake([ConfigureMatch::class]);
 
-    // The push the attach made ran inside the first attempt and was dropped by
-    // its per-session lock (#422); the reconcile's resume push is the next one.
-    ConfigureMatch::dispatch($this->session->id);
+    expect(gameOpsConfigureWithFollowUps($this->session->id))->toBe(1);
 
     $this->session->refresh();
     $manual = $this->session->currentDeployment();
@@ -383,16 +378,11 @@ it('stops the TMT2 match it created when recording it fails, so a retry never le
 
 it('sends a new webhook token with every configure, and stores the hash of the last one', function (): void {
     gameOpsLinkRosters($this->session);
-    $this->handler->onConfigure(fn () => gameOpsDispatch(
-        AttachManualServer::class,
-        $this->session,
-        new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'),
-    ));
+    $this->handler->onConfigure(fn () => gameOpsAttachManualMidConfigure($this->session));
 
-    ConfigureMatch::dispatch($this->session->id);
-    // The attach's own push was dropped by the running attempt's lock (#422);
-    // this is the reconcile's resume push.
-    ConfigureMatch::dispatch($this->session->id);
+    Queue::fake([ConfigureMatch::class]);
+
+    expect(gameOpsConfigureWithFollowUps($this->session->id))->toBe(1);
 
     $first = $this->handler->configured[0]['webhook']->headers[SessionWebhookToken::HEADER];
     $second = $this->handler->configured[1]['webhook']->headers[SessionWebhookToken::HEADER];
@@ -426,3 +416,65 @@ it('drops a second configure while one runs for the same session, so no second T
     expect($this->handler->configured)->toHaveCount(1)
         ->and($this->session->refresh()->state)->toBe(MatchSessionState::Live);
 });
+
+it('pushes a delayed configure for the new server when a manual one was attached mid-configure, without waiting for the reconcile (#422)', function (): void {
+    gameOpsLinkRosters($this->session);
+    $this->handler->onConfigure(fn () => gameOpsAttachManualMidConfigure($this->session));
+    Queue::fake([ConfigureMatch::class]);
+
+    // The attach's own push met the running attempt's lock in production and
+    // was dropped; here the fake collects it.
+    app()->call([new ConfigureMatch($this->session->id), 'handle']);
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Configuring)
+        ->and($this->handler->aborted)->toBe(['tmt-1']);
+    $delayed = Queue::pushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->delay === 10);
+    expect($delayed)->toHaveCount(1);
+
+    // The delayed job finds the manual server ready and goes live on it.
+    app()->call([$delayed->first(), 'handle']);
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Live)
+        ->and($this->handler->configured[1]['server']->host)->toBe('192.168.10.20');
+    // Not a loop: that attempt succeeded on the server it was given.
+    expect(Queue::pushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->delay === 10))->toHaveCount(1);
+});
+
+/**
+ * Runs a configure attempt the way a worker would, without the sync queue
+ * swallowing the follow-up: the pushes the attempt makes are collected, the
+ * attach's own push is treated as dropped by the attempt's lock, and the
+ * delayed push is run next.
+ * Returns how many delayed pushes it ran.
+ */
+function gameOpsConfigureWithFollowUps(string $sessionId): int
+{
+    $followUps = 0;
+    $job = new ConfigureMatch($sessionId);
+
+    for ($round = 0; $round < 3; $round++) {
+        app()->call([$job, 'handle']);
+        $delayed = Queue::pushed(ConfigureMatch::class, fn (ConfigureMatch $pushed): bool => $pushed->delay === 10)->values();
+
+        if ($delayed->count() <= $followUps) {
+            break;
+        }
+
+        $job = $delayed[$followUps];
+        $followUps++;
+    }
+
+    return $followUps;
+}
+
+/**
+ * The desk attaches a manual server while a configure attempt is running. The
+ * push the attach makes is taken by a worker at once and dropped by the running
+ * attempt's lock; the fake queue never takes it, so its unique lock is freed
+ * here, as a worker would.
+ */
+function gameOpsAttachManualMidConfigure(MatchSession $session): void
+{
+    gameOpsDispatch(AttachManualServer::class, $session, new ManualServerInput('192.168.10.20', 27016, 'manual-rcon-secret', 'join'));
+    Cache::lock(UniqueLock::getKey(new ConfigureMatch($session->id)))->forceRelease();
+}

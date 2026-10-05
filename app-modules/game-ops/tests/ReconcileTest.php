@@ -317,4 +317,26 @@ it('moves the resume window with the config key', function (): void {
     $this->artisan('game-ops:reconcile')->assertSuccessful();
 
     Queue::assertNotPushed(ConfigureMatch::class);
+
+    // Past the configured window the same session is pushed.
+    Carbon::setTestNow(now()->addMinutes(11));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $session->id);
+});
+
+it('resumes sooner when the config key shortens the window', function (): void {
+    Queue::fake([ConfigureMatch::class]);
+    config()->set('game-ops.resume_after_minutes', 3);
+    $session = MatchSession::factory()->configuring()->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'updated_at' => now()->subMinutes(5),
+    ]);
+    $deployment = Deployment::factory()->ready()->create(['match_session_id' => $session->id]);
+    $this->provider->setStatus((string) $deployment->lease_id, FakeServerProvider::readyLease((string) $deployment->lease_id));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $session->id);
 });

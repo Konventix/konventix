@@ -168,6 +168,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             // The server first: a failing abort dispatch must not skip it.
             $this->returnServerNoLongerUsed($system, $deployment);
             AbortHandlerMatch::dispatch($session->id, $handlerMatchId);
+            $this->configureOnTheNewServer($session, $deployment);
         } catch (Throwable $exception) {
             // Recording the match failed (a database error, a lock timeout):
             // the session has no `handler_match_id`, so a retry would create a
@@ -285,6 +286,26 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $session = MatchSession::withoutBrandScope()->find($this->sessionId);
 
         return $session !== null && $session->handler_match_id === $handlerMatchId;
+    }
+
+    /**
+     * The session moved to another ready server while this attempt ran (a
+     * manual server attached mid-configure): that attach's own push met this
+     * attempt's `WithoutOverlapping` lock and was dropped (#422), so push again
+     * here, delayed past this job's lock. Only for a different deployment, so
+     * it can never loop on the one just attempted.
+     */
+    private function configureOnTheNewServer(MatchSession $session, Deployment $attempted): void
+    {
+        $session->refresh();
+        $current = $session->currentDeployment();
+
+        if ($session->state === MatchSessionState::Configuring
+            && $current !== null
+            && $current->state === DeploymentState::Ready
+            && ! $current->is($attempted)) {
+            self::dispatch($session->id)->delay(10);
+        }
     }
 
     private function returnServerNoLongerUsed(ActionDispatcher $system, Deployment $deployment): void
