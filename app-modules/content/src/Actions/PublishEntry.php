@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Content\Events\ContentEntryPublished;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Publishes an entry, now or at a future moment.
@@ -42,8 +48,20 @@ use Konventix\Content\Models\ContentEntry;
  * an announcement that never went live. Outside a transaction — as
  * `PublishScheduledEntries` calls `announce()` — the dispatch runs at once.
  */
-final class PublishEntry
+final class PublishEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEntries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(ContentEntry $entry, ?CarbonInterface $at = null): ContentEntry
     {
         return DB::transaction(function () use ($entry, $at): ContentEntry {

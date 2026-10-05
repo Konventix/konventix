@@ -107,6 +107,15 @@ taxonomy, posting comments, moderating comments, and reacting to comments (no
 capability: any signed-in reader who is not the author). Content never
 references another module's `Permission` enum.
 
+**Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
+is an `AuthorizingAction` (with a row rule: the console scope; the scheduled
+publish accepts system actors only) reached through `ActionDispatcher`; every
+controller read is a `Query`; Content controllers never call `Gate::authorize`
+and never query a model. The reader's surfaces (`/news`, the banner feed) read
+through `PublicEntriesQuery` under `Capability::Authenticated`, a visitor as
+the named `content:public` actor; the audience rule lives in that one builder.
+An architecture test in `tests/` enforces it.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Content and no Pennant feature

@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Content\Actions\Concerns\GuardsNotificationAudience;
 use Konventix\Content\Actions\Concerns\GuardsUniqueSlug;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
+use Konventix\Content\Enums\Permission;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Edits an entry's content.
@@ -24,10 +30,21 @@ use Konventix\Content\Models\ContentEntry;
  * No revision is written — D-CNT-09 settled that there is no revision table
  * at release; the audit trail records who changed what.
  */
-final class UpdateEntry
+final class UpdateEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsNotificationAudience;
     use GuardsUniqueSlug;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(ContentEntry $entry, ContentEntryData $data): ContentEntry
     {

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Konventix\Content\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
+use Konventix\Content\Console\PublishScheduledEntriesCommand;
 use Konventix\Content\Data\AnnouncementsCardData;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Gdpr\ContentGdprHandler;
@@ -63,7 +65,22 @@ class ContentServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->commands([PublishScheduledEntriesCommand::class]);
+
         $this->configureRateLimiting();
+    }
+
+    /**
+     * A scheduled entry goes live within a minute of its moment (ruling
+     * CN9). `withoutOverlapping()`: a slow announcement wave must not let a
+     * second run promote the same rows. `callAfterResolving` so the
+     * scheduler is only built in the role that runs it.
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PublishScheduledEntriesCommand::class)->everyMinute()->withoutOverlapping();
+        });
     }
 
     /**

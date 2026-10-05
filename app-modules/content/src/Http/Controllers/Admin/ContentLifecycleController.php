@@ -7,13 +7,13 @@ namespace Konventix\Content\Http\Controllers\Admin;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Konventix\Content\Actions\ArchiveEntry;
 use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\UnpublishEntry;
-use Konventix\Content\Enums\Permission;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Content\Queries\PublishableEntriesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * One endpoint per lifecycle Action — the Actions own every guard and every
@@ -37,9 +37,9 @@ use Konventix\Content\Models\ContentEntry;
  */
 class ContentLifecycleController
 {
-    public function publish(Request $request, string $entry, PublishEntry $publishEntry): RedirectResponse
+    public function publish(Request $request, string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEntries->value);
+        $model = $this->find($dispatcher, $entry);
 
         $validated = $request->validate(['publishedAt' => ['nullable', 'date']]);
         $submitted = $validated['publishedAt'] ?? null;
@@ -51,11 +51,12 @@ class ContentLifecycleController
             ? CarbonImmutable::parse($submitted)
             : null;
 
-        $model = $publishEntry->handle($this->find($entry), $at);
+        /** @var ContentEntry $published */
+        $published = $dispatcher->dispatch(PublishEntry::class, $model, $at);
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => $model->state->value === 'scheduled'
+            'message' => $published->state->value === 'scheduled'
                 ? __('Entry scheduled.')
                 : __('Entry published.'),
         ]);
@@ -63,31 +64,31 @@ class ContentLifecycleController
         return back();
     }
 
-    public function unpublish(string $entry, UnpublishEntry $unpublishEntry): RedirectResponse
+    public function unpublish(string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEntries->value);
-
-        $unpublishEntry->handle($this->find($entry));
+        $dispatcher->dispatch(UnpublishEntry::class, $this->find($dispatcher, $entry));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Entry unpublished.')]);
 
         return back();
     }
 
-    public function archive(string $entry, ArchiveEntry $archiveEntry): RedirectResponse
+    public function archive(string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEntries->value);
-
-        $archiveEntry->handle($this->find($entry));
+        $dispatcher->dispatch(ArchiveEntry::class, $this->find($dispatcher, $entry));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Entry archived.')]);
 
         return back();
     }
 
-    private function find(string $entry): ContentEntry
+    /**
+     * Through the Query, whose capability is the lifecycle's (`PublishEntries`):
+     * an author who may edit but not publish is told 403 here, before any 404.
+     */
+    private function find(ActionDispatcher $dispatcher, string $entry): ContentEntry
     {
         /** @var ContentEntry */
-        return ContentEntry::withoutBrandScope()->findOrFail($entry);
+        return $dispatcher->query(PublishableEntriesQuery::class)->findOrFail($entry);
     }
 }

@@ -9,11 +9,14 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Content\Data\PublicEntryData;
-use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Content\Queries\AuthorsQuery;
+use Konventix\Content\Queries\PublicEntriesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Modules\ModuleGate;
@@ -24,15 +27,12 @@ use Konventix\Platform\Modules\ModuleGate;
  * Brand scoping is `BelongsToBrand`'s global scope — this is a brand host, so
  * unlike the operator console nothing here escapes it (ADR-0010).
  *
- * Two rules run on every read:
- *
- * - **Live only.** `scopeLive` asks the state *and* the date, so a scheduled
- *   entry whose moment passed is invisible until `PublishScheduledEntries`
- *   promotes it, and an entry unpublished before its date never appears.
- * - **Audience.** A `logged-in` entry is absent from the listing for a guest
- *   and 404s on direct access. Not a redirect to the login page: that would
- *   confirm the slug exists, and D-CNT-07 makes audience a visibility rule,
- *   not a paywall.
+ * Every read is a Query (spec D2): `PublicEntriesQuery` is the one place the
+ * live rule and the audience rule live; a visitor reads as the named
+ * `content:public` actor. An entry that exists but is not for the reader is
+ * simply absent, hence 404. Not a redirect to the login page: that would
+ * confirm the slug exists, and D-CNT-07 makes audience a visibility rule, not
+ * a paywall.
  *
  * People are handles (ADR-0065): a byline is the
  * `@username` from Content's own author read model, linked to the
@@ -41,19 +41,17 @@ use Konventix\Platform\Modules\ModuleGate;
  */
 final class ContentController
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ActionDispatcher $dispatcher): Response
     {
-        $viewerId = $this->viewerId($request);
+        $reader = $this->reader($request, $dispatcher);
 
-        $entries = ContentEntry::query()
-            ->live()
+        $entries = $reader->query(PublicEntriesQuery::class)
             ->whereIn('type', [ContentType::News, ContentType::Announcement])
-            ->when($viewerId === null, fn ($query) => $query->where('audience', Audience::Everyone))
             ->orderByDesc('published_at')
             ->paginate(10)
             ->withQueryString();
 
-        $authors = $this->authorsById($entries->getCollection()->pluck('author_user_id')->all());
+        $authors = $this->authorsById($reader, $entries->getCollection()->pluck('author_user_id')->all());
 
         return Inertia::render('content/Index', [
             'entries' => $entries->through(fn (ContentEntry $entry): array => PublicEntryData::ofModel(
@@ -65,17 +63,17 @@ final class ContentController
         ]);
     }
 
-    public function show(Request $request, string $slug): Response
+    public function show(Request $request, string $slug, ActionDispatcher $dispatcher): Response
     {
-        $viewerId = $this->viewerId($request);
+        $reader = $this->reader($request, $dispatcher);
 
-        /** @var ContentEntry|null $entry */
-        $entry = ContentEntry::query()->live()->where('slug', $slug)->first();
+        // A login-required entry is not in a visitor's builder at all, so it
+        // 404s like an entry that does not exist.
+        $entry = $reader->query(PublicEntriesQuery::class)->where('slug', $slug)->first();
 
         abort_if($entry === null, 404);
-        abort_if($entry->audience === Audience::LoggedIn && $viewerId === null, 404);
 
-        $authors = $this->authorsById([$entry->author_user_id]);
+        $authors = $this->authorsById($reader, [$entry->author_user_id]);
 
         // Comments are Platform's (ADR-0076): the first page is embedded for
         // SSR, the thread component loads the rest.
@@ -101,15 +99,11 @@ final class ContentController
      * a presentation rule living where presentation belongs — Content still
      * declares urgency as intent and nothing more (D-CNT-08).
      */
-    public function announcements(Request $request): JsonResponse
+    public function announcements(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $viewerId = $this->viewerId($request);
-
-        $announcements = ContentEntry::query()
-            ->live()
+        $announcements = $this->reader($request, $dispatcher)->query(PublicEntriesQuery::class)
             ->where('type', ContentType::Announcement)
             ->where('urgency', Urgency::Urgent)
-            ->when($viewerId === null, fn ($query) => $query->where('audience', Audience::Everyone))
             ->orderByDesc('published_at')
             ->limit(3)
             ->get();
@@ -121,26 +115,28 @@ final class ContentController
         ]);
     }
 
-    private function viewerId(Request $request): ?string
+    /**
+     * A visitor has no actor: the named public one reads for them, and the
+     * Query narrows what it may return. A signed-in person reads as themselves.
+     */
+    private function reader(Request $request, ActionDispatcher $dispatcher): ActionDispatcher
     {
-        $user = $request->user();
-
-        return $user === null ? null : (string) $user->getKey();
+        return $request->user() === null ? $dispatcher->as(Actor::system('content:public')) : $dispatcher;
     }
 
     /**
      * The handles behind a page's authors, one keyed lookup for the page
-     * (`ProfileController::authorsById()`'s shape). The display name is
-     * read too but stays on the server: it is the console's (ADR-0065).
+     * (`ProfileController::authorsById()`'s shape). The display name is read
+     * too but stays on the server: it is the console's (ADR-0065).
      * `profileUrl` is `/u/{username}` — brand-relative, the same host the
      * page is on — only while Community is active for this brand; a row
-     * without a handle (projected before the column existed, or
-     * tombstoned) gets neither.
+     * without a handle (projected before the column existed, or tombstoned)
+     * gets neither.
      *
      * @param  array<int, string|null>  $userIds
      * @return array<string, array{displayName: string, username: string|null, profileUrl: string|null}>
      */
-    private function authorsById(array $userIds): array
+    private function authorsById(ActionDispatcher $reader, array $userIds): array
     {
         $ids = array_values(array_unique(array_filter($userIds)));
 
@@ -150,7 +146,7 @@ final class ContentController
 
         $profilesAvailable = app(ModuleGate::class)->isActive('community');
 
-        return Author::query()
+        return $reader->query(AuthorsQuery::class)
             ->whereKey($ids)
             ->get()
             ->mapWithKeys(fn (Author $author): array => [

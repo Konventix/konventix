@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Http\Controllers\Admin;
 
+use BackedEnum;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,13 +16,16 @@ use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
-use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
-use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Messaging\Actions\SummariseMailWave;
+use Konventix\Content\Queries\AuthorsQuery;
+use Konventix\Content\Queries\EditableEntriesQuery;
+use Konventix\Content\Queries\EntriesQuery;
+use Konventix\Content\Support\AnnouncementMailWave;
 use Konventix\Messaging\Enums\Permission as MessagingPermission;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Interactions\InteractionsReader;
@@ -34,24 +37,26 @@ use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: editorial entries (ADR-0029). Route middleware already
- * requires the admin host, auth and `platform.access-admin`; the per-operation
- * capabilities are checked here — authoring (`ManageEntries`) is separate from
- * publishing (`PublishEntries`), which is the whole point of Content's
- * capability split.
+ * requires the admin host, auth and `platform.access-admin`. Dispatcher-only
+ * (ADR-0015, spec Part D): reads go through `EntriesQuery` /
+ * `EditableEntriesQuery`, writes through `CreateEntry` and `UpdateEntry`;
+ * nothing here checks a gate or names a model's query builder. Authoring
+ * (`ManageEntries`) is separate from publishing (`PublishEntries`), which is
+ * the whole point of Content's capability split.
  *
  * Entries are brand-owned (ADR-0010) and the admin host hardens `BrandScope`
- * to zero rows (ADR-0029), so every query here escapes it deliberately —
- * including relation counts, which would otherwise read 0 for every row
- * (.ai/rules).
+ * to zero rows (ADR-0029); the Queries escape it deliberately, including the
+ * relation counts that would otherwise read 0 for every row (.ai/rules).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class ContentAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, BrandUrl $brandUrl, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, BrandUrl $brandUrl, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
-        Gate::authorize(Permission::ViewEntries->value);
+        // The Query first: it is the capability check (`ViewEntries`).
+        $rows = $dispatcher->query(EntriesQuery::class);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
@@ -75,7 +80,7 @@ class ContentAdminController
             'brand' => $this->resolveSelectionFilter($request, 'brand', $selection->brandId()),
         ];
 
-        $entries = ContentEntry::withoutBrandScope()
+        $entries = $rows
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
@@ -96,11 +101,9 @@ class ContentAdminController
         // One lookup for the page, not one per row.
         $brandBases = $brandUrl->basesFor($brands);
 
-        // Content's own author read model (ADR-0004), and not brand-owned,
-        // so it needs no escape from `BrandScope`. Entries may be credited
+        // Content's own author read model (ADR-0004). Entries may be credited
         // to nobody, and a null has no name to look up.
-        /** @var array<string, string> $authorNames */
-        $authorNames = Author::query()
+        $authorNames = $dispatcher->query(AuthorsQuery::class)
             ->whereIn('id', $entries->getCollection()->pluck('author_user_id')->filter()->unique())
             ->pluck('display_name', 'id')
             ->all();
@@ -133,25 +136,24 @@ class ContentAdminController
         ]);
     }
 
-    public function store(Request $request, CreateEntry $createEntry): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageEntries->value);
+        $this->requireManageEntries($dispatcher);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $data = ContentEntryData::validateAndCreate($request->all());
 
-        $entry = $createEntry->handle($brandId, $data, (string) $request->user()->getKey());
+        /** @var ContentEntry $entry */
+        $entry = $dispatcher->dispatch(CreateEntry::class, $brandId, $data, (string) $request->user()->getKey());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Entry created.')]);
 
         return to_route('admin.content.edit', $entry->getKey());
     }
 
-    public function edit(Request $request, string $entry, BrandUrl $brandUrl, SummariseMailWave $summarise, ConsoleScope $scope): Response
+    public function edit(Request $request, string $entry, ActionDispatcher $dispatcher, BrandUrl $brandUrl, AnnouncementMailWave $wave, ConsoleScope $scope): Response
     {
-        Gate::authorize(Permission::ManageEntries->value);
-
-        $model = $this->find($entry);
+        $model = $this->find($dispatcher, $entry);
 
         $brand = $scope->brand($model->brand_id);
 
@@ -179,22 +181,20 @@ class ContentAdminController
             // through Messaging's Action — never its tables. Test sends
             // carry their own key (`entry:<id>:test`) and are not counted.
             'mailWave' => $model->type === ContentType::Announcement
-                ? $summarise->handle($model->brand_id, $this->waveKey($model))->toArray()
+                ? $wave->summaryFor($model)
                 : null,
-            'mailLogUrl' => $this->mailLogUrl($model),
+            'mailLogUrl' => $this->mailLogUrl($request, $model),
             // Prefilled with the operator's own address; the list is theirs
             // to change before each send.
             'testMailAddresses' => [(string) $request->user()->email],
         ]);
     }
 
-    public function update(Request $request, string $entry, UpdateEntry $updateEntry): RedirectResponse
+    public function update(Request $request, string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageEntries->value);
+        $model = $this->find($dispatcher, $entry);
 
-        $model = $this->find($entry);
-
-        $updateEntry->handle($model, ContentEntryData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateEntry::class, $model, ContentEntryData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Entry saved.')]);
 
@@ -224,33 +224,46 @@ class ContentAdminController
         return $brandBase.route('content.show', ['slug' => $entry->slug], absolute: false);
     }
 
-    private function waveKey(ContentEntry $entry): string
-    {
-        return 'entry:'.$entry->getKey();
-    }
-
     /**
-     * The delivery log filtered to this announcement's wave, or null for a
-     * reader who could not open it (or an entry that sends no wave).
+     * The link to the message log filtered to this announcement's wave, only
+     * for someone who may read that log (Messaging's capability, asked of the
+     * `Actor` — the page's affordance, not a gate).
      */
-    private function mailLogUrl(ContentEntry $entry): ?string
+    private function mailLogUrl(Request $request, ContentEntry $entry): ?string
     {
         if ($entry->type !== ContentType::Announcement
             || ! Route::has('admin.messages.index')
-            || ! Gate::allows(MessagingPermission::ViewMessageLog->value)) {
+            || ! $this->holds($request, MessagingPermission::ViewMessageLog)) {
             return null;
         }
 
         return route('admin.messages.index', [
-            'correlation' => $this->waveKey($entry),
+            'correlation' => AnnouncementMailWave::keyFor($entry),
             'brand' => $entry->brand_id,
         ], absolute: false);
     }
 
-    private function find(string $entry): ContentEntry
+    private function holds(Request $request, BackedEnum $capability): bool
+    {
+        $user = $request->user();
+
+        return $user !== null && Actor::fromPrincipal($user)->can($capability);
+    }
+
+    /**
+     * The page's capability, asked before the request body is looked at: a
+     * person without `ManageEntries` gets 403 where the gate used to answer,
+     * never a 422. The call *is* the check; the result is not read.
+     */
+    private function requireManageEntries(ActionDispatcher $dispatcher): void
+    {
+        $dispatcher->query(EditableEntriesQuery::class);
+    }
+
+    private function find(ActionDispatcher $dispatcher, string $entry): ContentEntry
     {
         /** @var ContentEntry */
-        return ContentEntry::withoutBrandScope()->findOrFail($entry);
+        return $dispatcher->query(EditableEntriesQuery::class)->findOrFail($entry);
     }
 
     /**

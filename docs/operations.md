@@ -1091,6 +1091,10 @@ other modules' event summaries, so do not run it during an event's doors
 (see the caution under *Backfilling the ticket's read models*). Switching the module on
 later needs no second run: the projection is not gated.
 
+## News and announcements
+
+**Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running.
+
 ## Shoutbox
 
 The event's wall (`app-modules/community`, design
