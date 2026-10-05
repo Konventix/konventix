@@ -1,0 +1,1359 @@
+openapi: 3.0.3
+info:
+  title: Spawnpoint API
+  version: 0.2.2
+  description: |
+    Spawnpoint leases CS2 game servers to Konventix like a cloud provider. Clients request a server
+    from a template, receive an asynchronous lease, and are notified by webhook (or SSE) once the
+    server is ready. Source of truth for the behaviour is `Spawnpoint_SPEC.md` §7.
+
+    ## Authentication and authorization
+
+    Every endpoint under `/v1` requires `Authorization: Bearer <JWT>`. Authentik is the only
+    issuer: clients obtain an access token with the OIDC client-credentials flow from Authentik's
+    token endpoint (`https://<authentik>/application/o/token/`; the `tokenUrl` of the `authentik`
+    security scheme is a placeholder for it). Authentik never calls Spawnpoint.
+
+    Spawnpoint validates every token locally: signature against the JWKS from Authentik's discovery
+    document (`<issuer>/.well-known/openid-configuration`, cached, refetched on an unknown `kid`),
+    `iss` (the issuer URL of the Spawnpoint application in Authentik), `aud` (must contain the
+    client id of the Authentik OAuth2 provider for Spawnpoint; configurable in Spawnpoint), `exp`
+    and `nbf`. Scopes are read from the space-separated `scope` claim.
+
+    | Scope | Grants |
+    |-|-|
+    | `spawnpoint:leases` | read templates, capacity and builds; create, read, list, renew and release leases; the SSE event stream |
+    | `spawnpoint:credentials` | `GET /v1/leases/{id}/credentials` |
+    | `spawnpoint:builds` | `POST /v1/builds/{name}/promote` |
+
+    Each operation lists the scope it requires under `security`. `401` means the token is missing
+    or invalid. `403` with type `https://spawnpoint.sxcs.de/problems/insufficient-scope` means the
+    token is valid but lacks the required scope. `/healthz` and `/readyz` require no
+    authentication. `/metrics` (Prometheus text format) is operational and not part of this
+    contract.
+
+    ## Errors
+
+    All errors are `application/problem+json` (RFC 9457). `type` is a stable URI that clients may
+    switch on; the domain-specific types are listed on the operations that return them. Generic
+    errors use `about:blank`.
+
+    ## Asynchronous model
+
+    `POST /v1/leases` returns immediately with phase `Pending`. The lease moves through
+    `Pending -> Allocating -> Ready`, and ends in `Released`, `Expired` or `Failed`. Clients learn
+    about transitions from webhooks (reliable) or SSE (best effort), and can always poll
+    `GET /v1/leases/{id}`.
+
+    ## Webhook delivery
+
+    OpenAPI 3.0 has no `webhooks` section; the webhook is described here and in `x-webhooks`.
+
+    * Spawnpoint sends `POST` to the Konventix URL configured in Spawnpoint, body: one `Event`
+      (`application/json`).
+    * Headers: `X-Spawnpoint-Event-Id: <event id>` (same as `id` in the body, for deduplication) and
+      `X-Spawnpoint-Signature: sha256=<hex>`, where `<hex>` is the lowercase hex HMAC-SHA256 of the
+      raw request body, keyed with the shared webhook secret (stored in OpenBAO). Receivers must
+      verify the signature over the raw bytes before parsing, with a constant-time comparison.
+    * Any `2xx` response acknowledges the event. Any other status, a timeout (10 s) or a connection
+      error triggers a retry with exponential backoff (1 s, doubling, at most 5 min between
+      attempts). Retries are bounded: once a configurable time (default 1 h) has passed since the
+      phase transition, a failing event is given up and not sent again. Clients that were
+      unreachable for longer resynchronize with `GET /v1/leases`.
+    * Delivery is at least once. The event id is deterministic (`evt-` + first 8 bytes of
+      SHA-256 over `<resource name>/<resource uid>/<phase>`, lowercase hex, where the uid is the
+      resource's Kubernetes `metadata.uid`), so a retried event carries the same id and
+      `occurredAt`; receivers deduplicate by id. Because the uid is part of the hash, a lease that
+      is created again with a reused `Idempotency-Key` (same lease id, see `createLease`) emits
+      new event ids.
+    * Delivery state lives in the resource status (`status.notifiedPhase`): Spawnpoint delivers the
+      event for the resource's current phase. If a resource moves on before an earlier event was
+      acknowledged, the earlier event is skipped and only the event for the newest phase is sent.
+      There is no ordering guarantee across resources.
+    * Events never contain credentials.
+  contact:
+    name: SXLAN
+servers:
+  - url: https://spawnpoint-api.example.org
+    description: Production (namespace `cs2`) through the internal ingress, reachable from 10.0.0.0/8 only. Only `/v1` is routed.
+  - url: https://spawnpoint-api-dev.example.org
+    description: Development instance (namespace `cs2-dev`) through the internal ingress, 10.0.0.0/8 only.
+  - url: http://localhost:4010
+    description: Local mock for client development (`npx @stoplight/prism-cli mock api/openapi/spawnpoint.yaml`).
+tags:
+  - name: templates
+    description: Server variants that can be leased.
+  - name: leases
+    description: Time-limited assignment of one game server to a consumer.
+  - name: capacity
+    description: Free servers per template.
+  - name: builds
+    description: Game builds (Steam build ids) and their verification state.
+  - name: events
+    description: Server-sent event stream.
+  - name: operations
+    description: Health and readiness probes.
+paths:
+  /v1/templates:
+    get:
+      tags: [templates]
+      operationId: listTemplates
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: List templates
+      responses:
+        '200':
+          description: All templates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/templates/{name}:
+    parameters:
+      - $ref: '#/components/parameters/TemplateName'
+    get:
+      tags: [templates]
+      operationId: getTemplate
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Get a template with its active build and ready servers
+      responses:
+        '200':
+          description: The template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Template'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/leases:
+    get:
+      tags: [leases]
+      operationId: listLeases
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: List leases (resync)
+      description: |
+        Lists leases, for example to resynchronize client state after an outage or missed
+        webhooks. Every lease record that still exists is listed, including terminal phases
+        (`Released` only briefly, `Expired` and `Failed` until they are released or, by default, 72 h
+        after they ended, when Spawnpoint removes them). Items are ordered
+        by `id`.
+
+        * `label`: label selector in Kubernetes syntax, restricted to equality: comma-separated
+          `key=value` (or `key==value`) requirements, all of which must match (AND). Other
+          operators (`!=`, `in`, `notin`, existence) and malformed selectors: `400`, type
+          `.../invalid-label-selector`.
+        * `phase`: repeatable; a lease matches if its phase is any of the given phases.
+        * Pagination mirrors Kubernetes list semantics and is optional. Without `limit` all
+          matching leases are returned in one response. With `limit` at most that many items are
+          returned; if more exist the response carries an opaque `continue` token. Pass it
+          unchanged (together with the same filters) to get the next page; the last page has no
+          `continue`. The pages of one list belong to the same consistent snapshot. A token is
+          only valid for a limited time (a few minutes); an expired token yields `410`, type
+          `.../continue-expired`, and the client restarts the list without `continue`. A malformed
+          token yields `400`, type `.../invalid-continue`.
+      parameters:
+        - name: label
+          in: query
+          required: false
+          description: Equality-only label selector, e.g. `konventix.match-id=4711`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+          example: konventix.match-id=4711
+        - name: phase
+          in: query
+          required: false
+          description: Only leases in one of these phases. Repeat the parameter for several phases.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/LeasePhase'
+          example: [Allocating, Ready]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of items in this page. Absent means no limit.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 500
+          example: 100
+        - name: continue
+          in: query
+          required: false
+          description: Opaque token from the `continue` field of the previous page.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Matching leases.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaseList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+    post:
+      tags: [leases]
+      operationId: createLease
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Request a lease (asynchronous, idempotent)
+      description: |
+        Creates a lease for one server of the given template. Allocation is asynchronous: the
+        response carries phase `Pending`, the outcome arrives as `lease.ready` or `lease.failed`.
+
+        **Idempotency.** The `Idempotency-Key` header is required. The lease id is derived from it:
+        `lease-` + the first 8 bytes of SHA-256 over the key's UTF-8 bytes, lowercase hex. Spawnpoint
+        stores a hash of the normalized request body (template, ttlSeconds,
+        allocationDeadlineSeconds, labels, placement; absent fields stay absent) on the lease.
+
+        * New key: the lease is created, `202 Accepted` with `Location`.
+        * Same key, same body: nothing is created, `200 OK` with the current state of the existing
+          lease (whatever its phase, including `Ready`, `Expired` or `Failed`). Concurrent identical
+          requests are safe: exactly one gets `202`, the others `200`.
+        * Same key, different body: `422`, type `.../idempotency-key-mismatch`. Renewing a lease
+          does not change the stored request, so a replay after a renew is still a match.
+        * Same key while the existing lease is being released: `409`, type `.../lease-releasing`.
+          Once the release has finished the lease no longer exists, and the same key creates a new
+          lease with the same id (but a new uid, so its events get new event ids). Keys must
+          therefore be unique per acquisition.
+
+        Other errors: missing or malformed header `400` (`.../idempotency-key-missing`), unknown
+        template `422` (`.../unknown-template`), `ttlSeconds` above the template's
+        `maxTTLSeconds` `422` (`.../ttl-exceeds-max`), reserved label prefix `422`
+        (`.../reserved-label`), non-empty `placement` `422` (`.../placement-unsupported`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaseRequest'
+      responses:
+        '200':
+          description: Replay. A lease with this key and the same request already exists; its current state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+              example:
+                id: lease-d74377905d39a64b
+                template: cs2-competitive
+                phase: Ready
+                build: cs2-12345678
+                endpoint:
+                  host: 10.99.142.111
+                  port: 27015
+                  tvPort: 27020
+                labels:
+                  konventix.match-id: '4711'
+                ttlSeconds: 7200
+                createdAt: '2026-10-04T17:59:58Z'
+                allocatedAt: '2026-10-04T18:00:00Z'
+                expiresAt: '2026-10-04T20:00:00Z'
+        '202':
+          description: Accepted. The lease was created and is being allocated.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+              example:
+                id: lease-d74377905d39a64b
+                template: cs2-competitive
+                phase: Pending
+                labels:
+                  konventix.match-id: '4711'
+                ttlSeconds: 7200
+                createdAt: '2026-10-04T17:59:58Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/leases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    get:
+      tags: [leases]
+      operationId: getLease
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Get phase, endpoint and expiry of a lease
+      description: |
+        Returns the lease. After `DELETE` the lease may show its previous phase for a moment, then
+        `Released`, and returns `404` once the release has been completed and the record removed.
+      responses:
+        '200':
+          description: The lease.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [leases]
+      operationId: releaseLease
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Release a lease (idempotent)
+      description: |
+        Releases the lease: the game server and its credentials are deleted asynchronously.
+
+        * Lease exists (any phase, including a release already in progress): `202 Accepted`, no
+          body. A lease in `Pending`, `Allocating` or `Ready` ends in `Released` and emits
+          `lease.released`. For a lease already in `Expired` or `Failed` the call only removes the
+          record; no further event is sent.
+        * Lease does not exist (already released and removed, or never existed): `204 No Content`.
+
+        Releasing is never an error, so clients can retry it safely.
+      responses:
+        '202':
+          description: Release started or already in progress.
+        '204':
+          description: Nothing to release; the lease does not exist (anymore).
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/leases/{id}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    get:
+      tags: [leases]
+      operationId: getLeaseCredentials
+      security:
+        - authentik: ['spawnpoint:credentials']
+      summary: Get the RCON and server password of a ready lease (audited)
+      description: |
+        Returns the server's credentials. Every call is written to the audit log (client id, lease
+        id, time; never the credentials themselves). Responses carry `Cache-Control: no-store`.
+        Credentials are only available while the lease is `Ready`; in any other phase the call
+        returns `409`, type `.../lease-not-ready`.
+      responses:
+        '200':
+          description: The credentials.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credentials'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/leases/{id}/renew:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    post:
+      tags: [leases]
+      operationId: renewLease
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Extend the TTL of a lease
+      description: |
+        Sets the lease's total TTL to `ttlSeconds`. The TTL counts from `allocatedAt`, so the new
+        `expiresAt` is `allocatedAt + ttlSeconds` (recomputed asynchronously by the controller; the
+        response may still show the old `expiresAt`). Renewing the same value again is a no-op, so
+        the call is idempotent.
+
+        * `ttlSeconds` above the template's `maxTTLSeconds`: `422`, type `.../ttl-exceeds-max`.
+          The value is rejected, not capped.
+        * `ttlSeconds` below the lease's current `ttlSeconds`: `422`, type `.../ttl-decrease`.
+          A renew never shortens a lease.
+        * Lease in `Released`, `Expired` or `Failed`, or being released: `409`, type
+          `.../lease-terminal`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewRequest'
+      responses:
+        '200':
+          description: TTL updated. The current lease.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/capacity:
+    get:
+      tags: [capacity]
+      operationId: getCapacity
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Ready servers per template
+      responses:
+        '200':
+          description: Capacity of every template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capacity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/builds:
+    get:
+      tags: [builds]
+      operationId: listBuilds
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: List builds and their phases
+      description: Newest first (by `startedAt`, builds without `startedAt` first).
+      responses:
+        '200':
+          description: All builds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/builds/{name}:
+    parameters:
+      - $ref: '#/components/parameters/BuildName'
+    get:
+      tags: [builds]
+      operationId: getBuild
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Get a build
+      responses:
+        '200':
+          description: The build.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Build'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/builds/{name}/promote:
+    parameters:
+      - $ref: '#/components/parameters/BuildName'
+    post:
+      tags: [builds]
+      operationId: promoteBuild
+      security:
+        - authentik: ['spawnpoint:builds']
+      summary: Activate a build on a template with buildPolicy manual
+      description: |
+        Makes the build the active build of the given template. The template's fleet is then
+        rolled over asynchronously (`RollingUpdate`; allocated servers are not replaced). Track the
+        switch via `activeBuild` of `GET /v1/templates/{name}`.
+
+        * The build must be `Verified`, else `409`, type `.../build-not-verified`. Any verified
+          build may be promoted, including an older one (rollback).
+        * The template must have `buildPolicy: manual`, else `409`, type
+          `.../template-not-manual` (with `auto` the controller always follows the newest verified
+          build).
+        * Unknown template: `422`, type `.../unknown-template`. The build's game must match the
+          template's game, else `422`, type `.../game-mismatch`.
+        * Promoting the build that is already active is a no-op and also returns `202`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoteRequest'
+      responses:
+        '202':
+          description: Accepted. The template as of now; `activeBuild` switches once the controller has applied the promotion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Template'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/events:
+    get:
+      tags: [events]
+      operationId: streamEvents
+      security:
+        - authentik: ['spawnpoint:leases']
+      summary: Server-sent event stream (best effort)
+      description: |
+        A `text/event-stream` (WHATWG Server-Sent Events) of all events, for dashboards and
+        debugging. Each event is sent as
+
+        ```
+        id: evt-4d626fb99c8e25d5
+        event: lease.ready
+        data: {"id":"evt-4d626fb99c8e25d5","type":"lease.ready","occurredAt":"2026-10-04T18:00:03Z","lease":"lease-d74377905d39a64b","labels":{"konventix.match-id":"4711"}}
+
+        ```
+
+        `id` is the event id, `event` the event type, `data` one `Event` as single-line JSON
+        (schema `#/components/schemas/Event`). A comment line `: keepalive` is sent every 15 s.
+
+        The stream is best effort: there is no replay, `Last-Event-ID` is ignored, and events that
+        happen while no stream is connected (or while the API replica restarts) are not sent
+        later. Each API replica emits events independently. Use webhooks for reliable delivery and
+        the GET endpoints to resynchronize state.
+      responses:
+        '200':
+          description: The event stream. The connection stays open.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoCache'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames; each `data` field contains one `Event` as JSON.
+              example: |
+                id: evt-4d626fb99c8e25d5
+                event: lease.ready
+                data: {"id":"evt-4d626fb99c8e25d5","type":"lease.ready","occurredAt":"2026-10-04T18:00:03Z","lease":"lease-d74377905d39a64b","labels":{"konventix.match-id":"4711"}}
+
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /healthz:
+    get:
+      tags: [operations]
+      operationId: getHealthz
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: The process is alive.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: ok
+
+  /readyz:
+    get:
+      tags: [operations]
+      operationId: getReadyz
+      summary: Readiness probe
+      description: Ready once the Kubernetes API is reachable, the informer caches have synced and the OIDC signing keys are loaded.
+      security: []
+      responses:
+        '200':
+          description: Ready to serve traffic.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: ok
+        '503':
+          description: Not ready.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: informer caches not synced
+
+x-webhooks:
+  spawnpointEvent:
+    post:
+      operationId: receiveSpawnpointEvent
+      summary: Event delivered to the configured Konventix URL
+      description: |
+        See "Webhook delivery" in `info.description`. Konventix implements this endpoint.
+      parameters:
+        - name: X-Spawnpoint-Event-Id
+          in: header
+          required: true
+          description: Event id, identical to `id` in the body. Deduplicate by it.
+          schema:
+            $ref: '#/components/schemas/EventId'
+        - name: X-Spawnpoint-Signature
+          in: header
+          required: true
+          description: '`sha256=` followed by the lowercase hex HMAC-SHA256 of the raw body, keyed with the webhook secret.'
+          schema:
+            type: string
+            pattern: '^sha256=[0-9a-f]{64}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+      responses:
+        '2XX':
+          description: Acknowledged. Spawnpoint records the delivery and does not resend this event.
+        default:
+          description: Not acknowledged. Spawnpoint retries with exponential backoff until the give-up time (default 1 h after the phase transition).
+
+components:
+  securitySchemes:
+    authentik:
+      type: oauth2
+      description: |
+        Bearer JWT issued by Authentik (OIDC client-credentials flow), validated locally by
+        Spawnpoint (see "Authentication and authorization" in `info.description`). `tokenUrl` is a
+        placeholder for the Authentik token endpoint `https://<authentik>/application/o/token/`.
+      flows:
+        clientCredentials:
+          tokenUrl: https://authentik.example/application/o/token/
+          scopes:
+            'spawnpoint:leases': Read templates, capacity and builds; create, read, list, renew and release leases; SSE events.
+            'spawnpoint:credentials': Read the credentials of a ready lease (audited).
+            'spawnpoint:builds': Promote a build on a template with buildPolicy manual.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-chosen key, unique per acquisition (Konventix uses its match id). 1 to 255 printable
+        ASCII characters without spaces. The lease id is derived from it.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[!-~]+$'
+      example: konventix-match-4711
+    LeaseId:
+      name: id
+      in: path
+      required: true
+      description: Lease id.
+      schema:
+        $ref: '#/components/schemas/LeaseId'
+    TemplateName:
+      name: name
+      in: path
+      required: true
+      description: Template name.
+      schema:
+        $ref: '#/components/schemas/ResourceName'
+      example: cs2-competitive
+    BuildName:
+      name: name
+      in: path
+      required: true
+      description: Build name (`<game>-<steam build id>`).
+      schema:
+        $ref: '#/components/schemas/ResourceName'
+      example: cs2-12345678
+
+  headers:
+    Location:
+      description: URL of the created lease.
+      schema:
+        type: string
+      example: /v1/leases/lease-d74377905d39a64b
+    RetryAfter:
+      description: Seconds after which the request may be retried.
+      schema:
+        type: integer
+        minimum: 0
+      example: 5
+    WWWAuthenticate:
+      description: Bearer challenge (RFC 6750).
+      schema:
+        type: string
+      example: Bearer error="invalid_token"
+    WWWAuthenticateInsufficientScope:
+      description: Bearer challenge (RFC 6750) naming the required scope.
+      schema:
+        type: string
+      example: Bearer error="insufficient_scope", scope="spawnpoint:credentials"
+    CacheControlNoStore:
+      description: Always `no-store`.
+      schema:
+        type: string
+        enum: [no-store]
+    CacheControlNoCache:
+      description: Always `no-cache`.
+      schema:
+        type: string
+        enum: [no-cache]
+
+  responses:
+    BadRequest:
+      description: |
+        Malformed request (syntax, path or query parameter, required header). Problem types include
+        `.../idempotency-key-missing`, `.../invalid-label-selector`, `.../invalid-continue`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://spawnpoint.sxcs.de/problems/idempotency-key-missing
+            title: Idempotency-Key header missing
+            status: 400
+            detail: POST /v1/leases requires the Idempotency-Key header.
+    Unauthorized:
+      description: Missing, expired or invalid bearer token.
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWWAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+    Forbidden:
+      description: Valid token, but it lacks the scope the operation requires. Problem type `.../insufficient-scope`.
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWWAuthenticateInsufficientScope'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://spawnpoint.sxcs.de/problems/insufficient-scope
+            title: Insufficient scope
+            status: 403
+            detail: This operation requires scope spawnpoint:credentials.
+            instance: /v1/leases/lease-d74377905d39a64b/credentials
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: lease lease-d74377905d39a64b not found
+    Conflict:
+      description: |
+        The request conflicts with the resource's current state. Problem types:
+        `.../lease-releasing`, `.../lease-not-ready`, `.../lease-terminal`,
+        `.../build-not-verified`, `.../template-not-manual`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://spawnpoint.sxcs.de/problems/lease-not-ready
+            title: Lease not ready
+            status: 409
+            detail: lease lease-d74377905d39a64b is in phase Allocating; credentials are available in phase Ready.
+            instance: /v1/leases/lease-d74377905d39a64b/credentials
+    Gone:
+      description: The `continue` token of a paginated list has expired. Restart the list without `continue`. Problem type `.../continue-expired`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://spawnpoint.sxcs.de/problems/continue-expired
+            title: Continue token expired
+            status: 410
+            detail: The continue token has expired; restart the list without continue.
+            instance: /v1/leases
+    UnprocessableEntity:
+      description: |
+        The request is well-formed but violates a rule. Problem types:
+        `.../idempotency-key-mismatch`, `.../unknown-template`, `.../ttl-exceeds-max`,
+        `.../ttl-decrease`, `.../reserved-label`, `.../placement-unsupported`,
+        `.../game-mismatch`, `.../validation` (schema violation, details in `invalidParams`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://spawnpoint.sxcs.de/problems/ttl-exceeds-max
+            title: TTL exceeds template maximum
+            status: 422
+            detail: ttlSeconds 30000 exceeds maxTTLSeconds 21600 of template cs2-competitive.
+            invalidParams:
+              - name: ttlSeconds
+                reason: must be at most 21600
+    ServiceUnavailable:
+      description: Spawnpoint cannot reach the Kubernetes API or is not ready. Retry later.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+
+  schemas:
+    ResourceName:
+      type: string
+      description: Kubernetes object name (RFC 1123 label).
+      minLength: 1
+      maxLength: 63
+      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+      example: cs2-competitive
+
+    LeaseId:
+      type: string
+      description: '`lease-` + first 8 bytes (16 lowercase hex chars) of SHA-256 over the Idempotency-Key.'
+      pattern: '^lease-[0-9a-f]{16}$'
+      example: lease-d74377905d39a64b
+
+    EventId:
+      type: string
+      description: |
+        `evt-` + first 8 bytes (16 lowercase hex chars) of SHA-256 over
+        `<resource name>/<resource uid>/<phase>` (uid: the resource's Kubernetes `metadata.uid`).
+        Example: lease `lease-d74377905d39a64b` with uid `3f1c2a9e-7b4d-4e8a-9c61-2d5f0b8e4a17`
+        entering `Ready` hashes
+        `lease-d74377905d39a64b/3f1c2a9e-7b4d-4e8a-9c61-2d5f0b8e4a17/Ready` to
+        `evt-4d626fb99c8e25d5`.
+      pattern: '^evt-[0-9a-f]{16}$'
+      example: evt-4d626fb99c8e25d5
+
+    Labels:
+      type: object
+      description: |
+        Free-form labels, copied onto the game server and echoed in events. Keys and values follow
+        Kubernetes label syntax (key: optional DNS prefix `/` name of at most 63 chars; value: at
+        most 63 chars of `[A-Za-z0-9._-]`, alphanumeric at both ends). Keys with the prefixes
+        `spawnpoint.sxcs.de/`, `agones.dev/`, `kubernetes.io/` and `k8s.io/`, including their
+        subdomains (e.g. `foo.k8s.io/`), are reserved (`422`, `.../reserved-label`).
+      maxProperties: 32
+      additionalProperties:
+        type: string
+        maxLength: 63
+        pattern: '^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$'
+      example:
+        konventix.match-id: '4711'
+
+    TTLSeconds:
+      type: integer
+      format: int32
+      minimum: 60
+      maximum: 604800
+      description: Lease lifetime in seconds, counted from `allocatedAt`. Also capped by the template's `maxTTLSeconds`.
+      example: 7200
+
+    BuildPolicy:
+      type: string
+      enum: [auto, manual]
+      description: '`auto` follows the newest verified build; `manual` switches only via promote.'
+
+    Template:
+      type: object
+      required: [name, game, buildPolicy, readyServers, defaultTTLSeconds, maxTTLSeconds]
+      properties:
+        name:
+          $ref: '#/components/schemas/ResourceName'
+        game:
+          type: string
+          description: Game identifier.
+          example: cs2
+        buildPolicy:
+          $ref: '#/components/schemas/BuildPolicy'
+        activeBuild:
+          type: string
+          description: Name of the active build. Absent until a build has been activated.
+          example: cs2-12345678
+        readyServers:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Servers ready for allocation right now.
+          example: 2
+        defaultTTLSeconds:
+          type: integer
+          format: int32
+          minimum: 60
+          description: TTL used when a lease request omits `ttlSeconds`.
+          example: 7200
+        maxTTLSeconds:
+          type: integer
+          format: int32
+          minimum: 60
+          description: Upper bound for `ttlSeconds` on create and renew.
+          example: 21600
+      example:
+        name: cs2-competitive
+        game: cs2
+        buildPolicy: manual
+        activeBuild: cs2-12345678
+        readyServers: 2
+        defaultTTLSeconds: 7200
+        maxTTLSeconds: 21600
+
+    TemplateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Template'
+
+    LeaseRequest:
+      type: object
+      required: [template]
+      additionalProperties: false
+      properties:
+        template:
+          $ref: '#/components/schemas/ResourceName'
+        ttlSeconds:
+          $ref: '#/components/schemas/TTLSeconds'
+        allocationDeadlineSeconds:
+          type: integer
+          format: int32
+          minimum: 10
+          maximum: 3600
+          default: 300
+          description: If no server could be allocated within this time, the lease ends in `Failed`.
+        labels:
+          $ref: '#/components/schemas/Labels'
+        placement:
+          $ref: '#/components/schemas/Placement'
+      example:
+        template: cs2-competitive
+        ttlSeconds: 7200
+        labels:
+          konventix.match-id: '4711'
+
+    Placement:
+      type: object
+      description: |
+        Reserved for multi-cluster/site placement (not implemented). Must be absent or an empty
+        object; any content is rejected with `422`, type `.../placement-unsupported`, so that a
+        client never assumes a placement was honoured.
+      additionalProperties: true
+
+    LeasePhase:
+      type: string
+      enum: [Pending, Allocating, Ready, Released, Expired, Failed]
+      description: |
+        `Pending -> Allocating -> Ready -> Released | Expired`; `Allocating -> Failed`.
+        `Released`, `Expired` and `Failed` are terminal.
+
+    Endpoint:
+      type: object
+      required: [host, port, tvPort]
+      properties:
+        host:
+          type: string
+          description: Player-facing IP address of the server (its LoadBalancer service IP).
+          example: 10.99.142.111
+        port:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 65535
+          description: Game port (UDP) and RCON port (TCP).
+          example: 27015
+        tvPort:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 65535
+          description: CSTV port (UDP).
+          example: 27020
+
+    Lease:
+      type: object
+      required: [id, template, phase, labels, ttlSeconds, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/LeaseId'
+        template:
+          $ref: '#/components/schemas/ResourceName'
+        phase:
+          $ref: '#/components/schemas/LeasePhase'
+        endpoint:
+          $ref: '#/components/schemas/Endpoint'
+        build:
+          type: string
+          description: Name of the build the server runs. Present once allocated.
+          example: cs2-12345678
+        labels:
+          $ref: '#/components/schemas/Labels'
+        ttlSeconds:
+          $ref: '#/components/schemas/TTLSeconds'
+        createdAt:
+          type: string
+          format: date-time
+        allocatedAt:
+          type: string
+          format: date-time
+          description: Present once allocated.
+        expiresAt:
+          type: string
+          format: date-time
+          description: '`allocatedAt + ttlSeconds`. Present once allocated.'
+        message:
+          type: string
+          description: Human-readable reason, e.g. why the lease failed. Not meant for parsing.
+      description: |
+        `endpoint`, `build`, `allocatedAt` and `expiresAt` are present from phase `Ready` on
+        (and kept in `Released`/`Expired` for reference). Credentials are never part of a lease;
+        see `GET /v1/leases/{id}/credentials`.
+      example:
+        id: lease-d74377905d39a64b
+        template: cs2-competitive
+        phase: Ready
+        build: cs2-12345678
+        endpoint:
+          host: 10.99.142.111
+          port: 27015
+          tvPort: 27020
+        labels:
+          konventix.match-id: '4711'
+        ttlSeconds: 7200
+        createdAt: '2026-10-04T17:59:58Z'
+        allocatedAt: '2026-10-04T18:00:00Z'
+        expiresAt: '2026-10-04T20:00:00Z'
+
+    LeaseList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lease'
+        continue:
+          type: string
+          description: Opaque token for the next page. Absent on the last page.
+      example:
+        items:
+          - id: lease-d74377905d39a64b
+            template: cs2-competitive
+            phase: Ready
+            build: cs2-12345678
+            endpoint:
+              host: 10.99.142.111
+              port: 27015
+              tvPort: 27020
+            labels:
+              konventix.match-id: '4711'
+            ttlSeconds: 7200
+            createdAt: '2026-10-04T17:59:58Z'
+            allocatedAt: '2026-10-04T18:00:00Z'
+            expiresAt: '2026-10-04T20:00:00Z'
+
+    Credentials:
+      type: object
+      description: Secrets of a ready server. Only served by the audited credentials endpoint, never in leases, events or logs.
+      required: [rconPassword, serverPassword]
+      properties:
+        rconPassword:
+          type: string
+          format: password
+          minLength: 1
+          description: RCON password (TCP, `port` of the endpoint).
+        serverPassword:
+          type: string
+          format: password
+          description: Password players need to join. Empty string if the server has none.
+      example:
+        rconPassword: c2VjcmV0LXJjb24tcGFzc3dvcmQ
+        serverPassword: sxlan-4711
+
+    RenewRequest:
+      type: object
+      required: [ttlSeconds]
+      additionalProperties: false
+      properties:
+        ttlSeconds:
+          $ref: '#/components/schemas/TTLSeconds'
+      example:
+        ttlSeconds: 10800
+
+    TemplateCapacity:
+      type: object
+      required: [template, readyServers, allocatedServers]
+      properties:
+        template:
+          $ref: '#/components/schemas/ResourceName'
+        readyServers:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Servers ready for allocation.
+        allocatedServers:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Servers currently leased.
+
+    Capacity:
+      type: object
+      required: [templates]
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateCapacity'
+      example:
+        templates:
+          - template: cs2-competitive
+            readyServers: 2
+            allocatedServers: 4
+          - template: cs2-fun
+            readyServers: 1
+            allocatedServers: 0
+
+    BuildPhase:
+      type: string
+      enum: [Pending, Downloading, Snapshotting, Verifying, Verified, Failed]
+      description: '`Verified` and `Failed` are terminal. Only `Verified` builds can be activated.'
+
+    Build:
+      type: object
+      required: [name, game, buildId, phase]
+      properties:
+        name:
+          $ref: '#/components/schemas/ResourceName'
+        game:
+          type: string
+          example: cs2
+        buildId:
+          type: string
+          description: Steam build id.
+          pattern: '^[0-9]+$'
+          example: '12345678'
+        phase:
+          $ref: '#/components/schemas/BuildPhase'
+        reportedVersion:
+          type: string
+          description: Output of RCON `version` in the verification run. Present once verified.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          description: Present in `Verified` and `Failed`.
+      example:
+        name: cs2-12345678
+        game: cs2
+        buildId: '12345678'
+        phase: Verified
+        reportedVersion: 'Exe version 1.40.9.6 (2000000)'
+        startedAt: '2026-10-04T12:00:00Z'
+        finishedAt: '2026-10-04T12:21:40Z'
+
+    BuildList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Build'
+
+    PromoteRequest:
+      type: object
+      required: [template]
+      additionalProperties: false
+      properties:
+        template:
+          $ref: '#/components/schemas/ResourceName'
+      example:
+        template: cs2-competitive
+
+    EventType:
+      type: string
+      enum: [lease.ready, lease.failed, lease.expired, lease.released, build.verified, build.failed]
+      description: |
+        `lease.*` events are emitted when a lease enters `Ready`, `Failed`, `Expired` or
+        `Released`; `build.*` when a build enters `Verified` or `Failed`. `Pending`,
+        `Allocating` and intermediate build phases emit no events.
+
+    Event:
+      type: object
+      description: |
+        Envelope shared by webhooks and SSE. `lease` is set for `lease.*` events, `build` for
+        `build.*` events (exactly one of the two). `labels` are the lease's labels (absent for
+        build events). `occurredAt` is the time of the phase transition, so retries carry the same
+        value. Never contains credentials.
+      required: [id, type, occurredAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/EventId'
+        type:
+          $ref: '#/components/schemas/EventType'
+        occurredAt:
+          type: string
+          format: date-time
+        lease:
+          $ref: '#/components/schemas/LeaseId'
+        build:
+          $ref: '#/components/schemas/ResourceName'
+        labels:
+          $ref: '#/components/schemas/Labels'
+      example:
+        id: evt-4d626fb99c8e25d5
+        type: lease.ready
+        occurredAt: '2026-10-04T18:00:03Z'
+        lease: lease-d74377905d39a64b
+        labels:
+          konventix.match-id: '4711'
+
+    InvalidParam:
+      type: object
+      required: [name, reason]
+      properties:
+        name:
+          type: string
+          description: JSON field or parameter name.
+        reason:
+          type: string
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details. Additional members may appear.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Problem type. `about:blank` or `https://spawnpoint.sxcs.de/problems/<name>`.
+          example: https://spawnpoint.sxcs.de/problems/idempotency-key-mismatch
+        title:
+          type: string
+          description: Short summary, the same for every occurrence of the type.
+        status:
+          type: integer
+          format: int32
+          minimum: 100
+          maximum: 599
+        detail:
+          type: string
+          description: Explanation of this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+          description: Request path of this occurrence.
+        invalidParams:
+          type: array
+          description: Field-level details for validation errors.
+          items:
+            $ref: '#/components/schemas/InvalidParam'
+      example:
+        type: https://spawnpoint.sxcs.de/problems/idempotency-key-mismatch
+        title: Idempotency-Key reused with a different request
+        status: 422
+        detail: Idempotency-Key konventix-match-4711 belongs to lease lease-d74377905d39a64b, which was requested with a different body.
+        instance: /v1/leases

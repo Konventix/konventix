@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\Client\Response as HttpResponse;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Enums\ConnectionKind;
@@ -26,6 +31,7 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
+use League\OpenAPIValidation\PSR7\ValidatorBuilder;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -241,4 +247,156 @@ function gameOpsLinkRosters(MatchSession $session): void
 function gameOpsDispatch(string $action, mixed ...$arguments): mixed
 {
     return app(ActionDispatcher::class)->as(Actor::system('game-ops:test'))->dispatch($action, ...$arguments);
+}
+
+/**
+ * The development instance's base URL, one of the servers the vendored
+ * contract (0.2.2) lists. The validator matches a request's URL against
+ * the contract's `servers`, so a base URL outside that list (e.g. the old
+ * in-cluster Service) would make every request "path not found".
+ */
+const SPAWNPOINT_TEST_BASE_URL = 'https://spawnpoint-api-dev.example.org';
+
+const SPAWNPOINT_TEST_TOKEN_URL = 'https://idp.example.test/application/o/token/';
+
+/**
+ * A brand's Spawnpoint connection with every secret set. `$secrets`
+ * overrides single keys; pass `['webhook_hmac' => null]` to drop one.
+ *
+ * @param  array<string, string|null>  $secrets
+ */
+function spawnpointConnection(Brand $brand, array $secrets = [], string $baseUrl = SPAWNPOINT_TEST_BASE_URL): GameOpsConnection
+{
+    /** @var GameOpsConnection */
+    return GameOpsConnection::factory()->create([
+        'brand_id' => $brand->getKey(),
+        'kind' => ConnectionKind::Spawnpoint,
+        'base_url' => $baseUrl,
+        'secrets' => array_filter([
+            'token_url' => SPAWNPOINT_TEST_TOKEN_URL,
+            'client_id' => 'spawnpoint-client-id',
+            'username' => 'spawnpoint-konventix',
+            'password' => 'app-password-secret',
+            'webhook_hmac' => 'webhook-secret-'.$brand->getKey(),
+            ...$secrets,
+        ], static fn (?string $value): bool => $value !== null),
+    ]);
+}
+
+/**
+ * Authentik's token endpoint, answering a fresh token per call
+ * (`token-1`, `token-2`, …) so a test can tell a cached token from a
+ * refetched one.
+ */
+function spawnpointFakeAuthentik(int $expiresIn = 300): Closure
+{
+    $issued = 0;
+
+    return static function () use (&$issued, $expiresIn): PromiseInterface {
+        $issued++;
+
+        return Http::response([
+            'access_token' => 'token-'.$issued,
+            'token_type' => 'Bearer',
+            'expires_in' => $expiresIn,
+        ]);
+    };
+}
+
+/**
+ * An RFC 9457 problem as Spawnpoint sends it. The body is a pre-encoded
+ * string on purpose: `Http::response()` forces `application/json` on an
+ * array body, and the contract declares `application/problem+json`.
+ *
+ * @param  array<string, mixed>  $extra
+ * @param  array<string, string>  $headers
+ */
+function spawnpointProblemResponse(int $status, string $name, string $title, array $extra = [], array $headers = []): PromiseInterface
+{
+    return Http::response(json_encode([
+        'type' => $name === 'about:blank' ? 'about:blank' : 'https://spawnpoint.sxcs.de/problems/'.$name,
+        'title' => $title,
+        'status' => $status,
+        ...$extra,
+    ], JSON_THROW_ON_ERROR), $status, ['Content-Type' => 'application/problem+json', ...$headers]);
+}
+
+/**
+ * A lease body in the contract's shape. Ready-or-later phases carry an
+ * endpoint, a build and the allocation times, exactly as the contract's
+ * examples do.
+ *
+ * @param  array<string, string>  $labels
+ * @param  array<string, mixed>  $extra
+ * @return array<string, mixed>
+ */
+function spawnpointLeaseJson(string $id, string $phase, array $labels = [], array $extra = []): array
+{
+    $allocated = in_array($phase, ['Ready', 'Released', 'Expired'], true);
+
+    return [
+        'id' => $id,
+        'template' => 'cs2-competitive',
+        'phase' => $phase,
+        'labels' => $labels === [] ? (object) [] : $labels,
+        'ttlSeconds' => 7200,
+        'createdAt' => '2026-10-04T17:59:58Z',
+        ...($allocated ? [
+            'build' => 'cs2-12345678',
+            'endpoint' => ['host' => '10.99.142.111', 'port' => 27015, 'tvPort' => 27020],
+            'allocatedAt' => '2026-10-04T18:00:00Z',
+            'expiresAt' => '2026-10-04T20:00:00Z',
+        ] : []),
+        ...$extra,
+    ];
+}
+
+/**
+ * Validates every recorded `/v1` request against the vendored contract,
+ * and every response against the operation it answered (guide §2,
+ * "Contract tests"). Authentik's token calls are not part of the
+ * contract and are skipped. Returns how many exchanges were checked, so
+ * a test can assert it checked something.
+ */
+function spawnpointAssertContract(): int
+{
+    $builder = (new ValidatorBuilder)->fromYamlFile(__DIR__.'/Fixtures/spawnpoint/spawnpoint.yaml');
+    $requests = $builder->getRequestValidator();
+    $responses = $builder->getResponseValidator();
+    $checked = 0;
+
+    /** @var array{0: HttpRequest, 1: HttpResponse|null} $exchange */
+    foreach (Http::recorded() as $exchange) {
+        [$request, $response] = $exchange;
+
+        if (! str_contains($request->url(), '/v1/')) {
+            continue;
+        }
+
+        $operation = $requests->validate($request->toPsrRequest());
+
+        if ($response !== null) {
+            $responses->validate($operation, $response->toPsrResponse());
+        }
+
+        $checked++;
+    }
+
+    return $checked;
+}
+
+/** `sha256=` + lowercase hex HMAC-SHA256 of the raw body (guide §6). */
+function spawnpointSign(string $raw, string $secret): string
+{
+    return 'sha256='.hash_hmac('sha256', $raw, $secret);
+}
+
+/** Posts a raw webhook body exactly as Spawnpoint does. */
+function spawnpointPostWebhook(string $raw, ?string $signature, ?string $eventId = null): TestResponse
+{
+    return test()->call('POST', '/api/game-ops/webhooks/spawnpoint', server: array_filter([
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_SPAWNPOINT_SIGNATURE' => $signature,
+        'HTTP_X_SPAWNPOINT_EVENT_ID' => $eventId,
+    ], static fn (?string $value): bool => $value !== null), content: $raw);
 }
