@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchScheduled;
@@ -17,6 +20,7 @@ use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
+use Konventix\GameOps\Http\GameOpsWebhookThrottle;
 use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
 use Konventix\GameOps\Listeners\EndSessionOnMatchFinished;
 use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
@@ -60,6 +64,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
 
         $this->commands([
             AnnounceCatalogueCommand::class,

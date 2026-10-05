@@ -10,6 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Konventix\GameOps\Actions\ApplyLeasePhase;
 use Konventix\GameOps\Enums\DeploymentProvider;
+use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Jobs\Concerns\HonoursRetryAfter;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
@@ -58,10 +59,14 @@ final class HandleLeaseChanged implements ShouldBeUniqueUntilProcessing, ShouldQ
             return;
         }
 
-        // No lease id yet: the 202 has not been recorded. Slice 3 (Task 19)
-        // replaces this return with a five-second release while the
-        // deployment is still `requested`.
+        // A webhook that outran the 202 (Review Focus 2): the lease id lands
+        // with RecordLeaseRequested a moment later. Look again in five
+        // seconds; a deployment that never gets one is the resync's business.
         if ($deployment->lease_id === null) {
+            if ($deployment->state === DeploymentState::Requested) {
+                $this->release(5);
+            }
+
             return;
         }
 
