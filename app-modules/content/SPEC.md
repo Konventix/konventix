@@ -114,7 +114,7 @@ controller read is a `Query`; Content controllers never call `Gate::authorize`
 and never query a model. The reader's surfaces (`/news`, the banner feed) read
 through `PublicEntriesQuery` under `Capability::Authenticated`, a visitor as
 the named `content:public` actor; the audience rule lives in that one builder.
-An architecture test in `tests/` enforces it.
+An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 

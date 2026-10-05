@@ -174,7 +174,7 @@ actor for a visitor and under `Capability::Authenticated` for a signed-in
 person (ADR-0015 amendment, participant operations); `ProgrammeEventsQuery`
 itself carries the public-state rule, because a system actor passes every
 capability check.
-An architecture test in `tests/` enforces it.
+An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 

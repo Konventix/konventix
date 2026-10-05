@@ -65,7 +65,7 @@ pages and the media route read through `ViewableGalleriesQuery` /
 named `gallery:public` actor — with the audience rule (D-GAL-02) in one builder
 shared with the blocks and the hub; a refusal is an absent row, answered 404.
 Moderation removes a reported image through `RemoveGalleryImages` as the named
-`gallery:moderation` actor. An architecture test in `tests/` enforces it.
+`gallery:moderation` actor. An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 

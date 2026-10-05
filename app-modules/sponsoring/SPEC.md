@@ -78,7 +78,7 @@ switched on for the brand) reached through `ActionDispatcher`; every console
 read is a `Query`; Sponsoring's console controllers never call `Gate::authorize`
 and never query a model. The public surfaces (hub card, page blocks, event
 landing) read through `Queries\VisibleSponsors`, the one visibility rule
-(D-SPO-04). An architecture test in `tests/` enforces it.
+(D-SPO-04). An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 
