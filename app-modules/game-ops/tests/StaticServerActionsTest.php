@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\DeleteStaticServer;
@@ -186,6 +187,23 @@ it('keeps the secret-set flags in step with the secrets, and a list needs no dec
 
     expect($row->rconPasswordSet)->toBeFalse()
         ->and($row->serverPasswordSet)->toBeTrue();
+});
+
+it('backfills the secret flags from raw rows and survives a blob that cannot be decrypted', function (): void {
+    $good = StaticServer::factory()->create(['name' => 'Good', 'secrets' => ['rcon_password' => 'r']]);
+    $corrupt = StaticServer::factory()->create(['name' => 'Corrupt']);
+    DB::table('game_ops_static_servers')->where('id', $corrupt->getKey())->update(['secrets' => 'not-a-payload']);
+
+    // The state before the migration: no flag columns.
+    Schema::dropColumns('game_ops_static_servers', ['has_rcon_password', 'has_server_password']);
+
+    $migration = require base_path('app-modules/game-ops/database/migrations/2026_10_06_220000_add_secret_flags_to_game_ops_static_servers.php');
+    $migration->up();
+
+    $flags = fn (StaticServer $server) => DB::table('game_ops_static_servers')->where('id', $server->getKey())->first(['has_rcon_password', 'has_server_password']);
+
+    expect($flags($good))->has_rcon_password->toBeTrue()->has_server_password->toBeFalse()
+        ->and($flags($corrupt))->has_rcon_password->toBeFalse()->has_server_password->toBeFalse();
 });
 
 it('accepts a game of the brand and refuses a game of another brand', function (): void {

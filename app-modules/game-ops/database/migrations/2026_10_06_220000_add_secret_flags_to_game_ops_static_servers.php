@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Konventix\GameOps\Models\StaticServer;
 
 return new class extends Migration
 {
@@ -23,10 +24,23 @@ return new class extends Migration
             $table->boolean('has_server_password')->default(false)->after('has_rcon_password');
         });
 
-        StaticServer::withoutBrandScope()->whereNotNull('secrets')->each(function (StaticServer $server): void {
-            DB::table('game_ops_static_servers')->where('id', $server->getKey())->update([
-                'has_rcon_password' => $server->hasSecret('rcon_password'),
-                'has_server_password' => $server->hasSecret('server_password'),
+        // Raw rows, not the model: the model's casts are today's code, and a
+        // blob that no longer decrypts (a rotated key, truncated data) must
+        // leave the flags false, not fail the deploy.
+        DB::table('game_ops_static_servers')->whereNotNull('secrets')->orderBy('id')->each(function (object $row): void {
+            try {
+                $secrets = json_decode(Crypt::decryptString((string) $row->secrets), true);
+            } catch (Throwable) {
+                Log::warning('A static server\'s secrets could not be read; its secret flags stay false.', ['static_server_id' => $row->id]);
+
+                return;
+            }
+
+            $secrets = is_array($secrets) ? $secrets : [];
+
+            DB::table('game_ops_static_servers')->where('id', $row->id)->update([
+                'has_rcon_password' => is_string($secrets['rcon_password'] ?? null) && $secrets['rcon_password'] !== '',
+                'has_server_password' => is_string($secrets['server_password'] ?? null) && $secrets['server_password'] !== '',
             ]);
         });
     }

@@ -236,7 +236,7 @@ function submit(): void {
                 </div>
                 <p
                     role="status"
-                    class="text-sm text-warning empty:hidden"
+                    class="text-sm text-warning empty:sr-only"
                     data-test="endpoint-moved"
                 >
                     <template v-if="endpointMoved">{{
