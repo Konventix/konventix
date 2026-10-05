@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Community\Gdpr\CommunityGdprHandler;
 use Konventix\Community\Models\Message;
@@ -11,6 +12,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Platform\Rooms\RoomSubjectKind;
+use Konventix\Platform\Rooms\RoomSubjectType;
 
 /**
  * Spec A7.4 (D-CHT-12): the event's conclusion closes every room hanging off
@@ -126,6 +128,60 @@ it('keeps the lines of a kind nobody answers for any more for the longest clock,
     $this->artisan('community:sweep-rooms')->assertSuccessful();
 
     expect(Message::withoutBrandScope()->whereKey($line->id)->exists())->toBeTrue();
+
+    CarbonImmutable::setTestNow($closedAt->addDays(90));
+    $this->artisan('community:sweep-rooms')->assertSuccessful();
+
+    expect(Message::withoutBrandScope()->whereKey($line->id)->exists())->toBeFalse();
+});
+
+it('falls back to 90 days and logs the room id when its subject cannot be described', function (): void {
+    $this->withBrand();
+
+    $type = Mockery::mock(RoomSubjectType::class);
+    $type->shouldReceive('kind')->andReturn(RoomSubjectKind::MatchRoom);
+    $type->shouldReceive('module')->andReturn('competition');
+    $type->shouldReceive('describe')->andThrow(new RuntimeException('The match is gone, secret text'));
+    roomsFreshRegistry($type);
+
+    $closedAt = CarbonImmutable::parse('2026-10-18T20:00:00Z');
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'closed_at' => $closedAt]);
+    $line = Message::factory()->for($room)->create();
+
+    Log::spy();
+
+    CarbonImmutable::setTestNow($closedAt->addDays(60));
+    $this->artisan('community:sweep-rooms')->assertSuccessful();
+
+    expect(Message::withoutBrandScope()->whereKey($line->id)->exists())->toBeTrue();
+
+    CarbonImmutable::setTestNow($closedAt->addDays(90));
+    $this->artisan('community:sweep-rooms')->assertSuccessful();
+
+    expect(Message::withoutBrandScope()->whereKey($line->id)->exists())->toBeFalse();
+
+    Log::shouldHaveReceived('warning')->with('community.room.describe_failed', ['room_id' => $room->id])->twice();
+});
+
+it('exports a line without a room title, and logs the room id, when its subject cannot be described', function (): void {
+    $this->withBrand();
+
+    $type = Mockery::mock(RoomSubjectType::class);
+    $type->shouldReceive('kind')->andReturn(RoomSubjectKind::MatchRoom);
+    $type->shouldReceive('module')->andReturn('competition');
+    $type->shouldReceive('describe')->andThrow(new RuntimeException('boom'));
+    roomsFreshRegistry($type);
+
+    $subjectId = (string) Str::ulid();
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom]);
+    $line = Message::factory()->for($room)->create(['author_user_id' => $subjectId]);
+
+    Log::spy();
+
+    $lines = collect(app(CommunityGdprHandler::class)->exportFor(SubjectRef::forUser($subjectId))['shoutbox_messages'])->keyBy('id');
+
+    expect($lines[$line->id]['room_title'])->toBeNull();
+    Log::shouldHaveReceived('warning')->with('community.room.describe_failed', ['room_id' => $room->id])->once();
 });
 
 it('still answers to the old command name for one release', function (): void {

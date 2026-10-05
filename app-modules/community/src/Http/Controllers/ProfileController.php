@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Community\Models\CommunityMember;
-use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Community\Queries\ProfileQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -26,9 +25,10 @@ use Konventix\Platform\Interactions\Subjects;
  * every refusal is a 404 — never 403, never a login redirect, because the
  * route is deliberately not in an `auth` group.
  *
- * `viewerIsMember` decides comment-eligibility — ADR-0052 §2, comments stay
- * internal-scope regardless of the page's own visibility. `comments` is
- * computed ONLY when the viewer passes that same internal check: a guest or
+ * `viewerIsMember` — read off the Query's row (`viewer_is_member`, the
+ * `internal` check) — decides comment-eligibility: ADR-0052 §2, comments
+ * stay internal-scope regardless of the page's own visibility. `comments`
+ * is computed ONLY when the viewer passes that same check: a guest or
  * non-member on a `public` profile gets `comments: null` and the page
  * renders no comments section at all — the interactions endpoints 404 them
  * the same way (`ProfileSubjectType`).
@@ -49,9 +49,9 @@ final class ProfileController
         $member = $profile->member;
         abort_unless($member instanceof CommunityMember, 404);
 
-        $viewerIsMember = app(ProfileAccess::class)->viewerIsMember($viewer);
+        $viewerIsMember = (bool) $profile->getAttribute('viewer_is_member');
 
-        $viewerId = $request->user()?->getAuthIdentifier();
+        $viewerId = $viewer?->getAuthIdentifier();
         $viewerId = $viewerId === null ? null : (string) $viewerId;
 
         return Inertia::render('community/Profile', [
@@ -73,8 +73,8 @@ final class ProfileController
             // the endpoint with it (ADR-0065).
             'comments' => $viewerIsMember
                 ? app(InteractionsReader::class)->commentPage(
-                    app(Subjects::class)->resolve('community', 'profile', $profile->getKey(), $request->user()),
-                    $request->user(),
+                    app(Subjects::class)->resolve('community', 'profile', $profile->getKey(), $viewer),
+                    $viewer,
                 )->toArray()
                 : null,
             'commentSubjectId' => $viewerIsMember ? $profile->getKey() : null,

@@ -75,12 +75,13 @@ final class RoomMessageSubjectType implements LimitsInteractions, SubjectType
         $message = Message::withoutBrandScope()->find($id);
         $room = $this->roomOf($message);
         $title = $room === null ? null : $this->roomTitle($room);
-        $excerpt = $message === null ? null : Str::limit($message->body, 60);
+        $excerpt = $message === null ? '' : Str::limit(trim($message->body), 60);
 
         return new SubjectDescription(
             label: match (true) {
                 $message === null => __('Chat message'),
                 $title === null => Str::limit($message->body, 80),
+                $excerpt === '' => $title,
                 default => $title.' · '.$excerpt,
             },
             url: null,

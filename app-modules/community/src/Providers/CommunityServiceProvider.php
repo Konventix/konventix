@@ -84,7 +84,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
         $this->configureRateLimiting();
         $this->registerMetrics();
 
-        // The shoutbox's retention sweep (design §7), scheduled in
+        // The chat rooms' retention sweep (design §7, spec A7.4), scheduled in
         // registerSchedule() and runnable by hand from docs/operations.md.
         $this->commands([
             SweepExpiredRoomsCommand::class,
@@ -102,7 +102,8 @@ class CommunityServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The shoutbox's 30-day clock (design §7, D-COM-05) runs out by the
+     * A closed room's retention clock (design §7, D-COM-05: 30 days for an
+     * event room; competition 30, match 90 — spec A7.4) runs out by the
      * calendar, not by an event anybody emits, so a sweep has to notice.
      * Daily is ample for a clock measured in days; `withoutOverlapping()`
      * because a run that deletes a large wall must not stack a second pass

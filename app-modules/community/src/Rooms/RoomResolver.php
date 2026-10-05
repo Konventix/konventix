@@ -76,6 +76,10 @@ final class RoomResolver
         }
     }
 
+    /**
+     * The brand's room for a subject, or null. Not read-only: it heals a
+     * legacy event room's `event_id` (writes), see the class docblock.
+     */
     public function find(RoomSubjectKind $kind, string $subjectId, string $brandId): ?Room
     {
         $room = Room::withoutBrandScope()

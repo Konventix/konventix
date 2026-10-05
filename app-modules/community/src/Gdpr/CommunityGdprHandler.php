@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Gdpr;
 
+use Illuminate\Support\Facades\Log;
 use Konventix\Community\Models\CommunityEventParticipation;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
@@ -16,6 +17,7 @@ use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Platform\Interactions\SubjectPurger;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Throwable;
 
 /**
  * Community's contribution to GDPR export and deletion: the profile-wall
@@ -195,7 +197,16 @@ final class CommunityGdprHandler implements GdprHandler
 
         foreach (Room::withoutBrandScope()->whereIn('id', $roomIds)->get() as $room) {
             $type = app(RoomSubjectRegistry::class)->find($room->subject_type);
-            $title = $type === null ? null : rescue(fn (): string => $type->describe($room->subject_id)->title, null, report: false);
+            $title = null;
+
+            if ($type !== null) {
+                try {
+                    $title = $type->describe($room->subject_id)->title;
+                } catch (Throwable) {
+                    // The id only, never text: the room's lines are personal data.
+                    Log::warning('community.room.describe_failed', ['room_id' => $room->id]);
+                }
+            }
 
             if (is_string($title)) {
                 $titles[$room->id] = $title;

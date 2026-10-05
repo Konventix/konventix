@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Community\Queries\ProfileQuery;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationSubmitted;
 
@@ -304,4 +308,25 @@ it('404s an event-only profile when the shared participation is unconfirmed', fu
     $this->actingAs($viewer)
         ->get('/u/ada-lovelace')
         ->assertNotFound();
+});
+
+it('reads a profile through the Query: a guest as the public system actor, a member as themselves, each with the viewer-is-member flag', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $public = communityPageMakeSubject($brand->getKey(), 'grace-hopper', 'public');
+    $internal = communityPageMakeSubject($brand->getKey(), 'ada-lovelace');
+    $guest = app(ActionDispatcher::class)->as(Actor::system('community:public'));
+
+    $guestRead = $guest->query(ProfileQuery::class, 'grace-hopper')->sole();
+
+    expect($guestRead->getKey())->toBe($public->id)
+        ->and($guestRead->getAttribute('viewer_is_member'))->toBeFalse()
+        ->and(fn () => $guest->query(ProfileQuery::class, 'ada-lovelace'))->toThrow(AuthorizationDenied::class);
+
+    $this->actingAs($public);
+    $memberRead = app(ActionDispatcher::class)->as(Actor::fromPrincipal($public))->query(ProfileQuery::class, 'ada-lovelace')->sole();
+
+    expect($memberRead->member?->user_id)->toBe($internal->id)
+        ->and($memberRead->getAttribute('viewer_is_member'))->toBeTrue();
 });

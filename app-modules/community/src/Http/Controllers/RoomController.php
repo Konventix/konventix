@@ -62,6 +62,12 @@ final class RoomController
         ]);
     }
 
+    /**
+     * One page of the wall by id: `after` for the reconciliation a client
+     * runs when its socket comes back, `before` for scrolling upward.
+     * `since` — the `syncedAt` of the client's previous answer — adds the
+     * removals of lines it already holds (`WallReader::after()`).
+     */
     public function messages(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $room = $this->eventRoom();
@@ -76,6 +82,11 @@ final class RoomController
         return new JsonResponse($this->feed($room, $messages, $validated)->toArray());
     }
 
+    /**
+     * `throttle:shoutbox-post` has already spent the coarse half of
+     * D-COM-09's budget; `PostMessage` holds the per-room half and every
+     * other rule.
+     */
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $room = $this->eventRoom();

@@ -17,7 +17,10 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * The shoutbox's room (design §4.1, ADR-0067). First-class from the start,
  * even though 0.9.0 only ever creates an `Event` room: `subject_type` +
  * `subject_id` is a plain ULID pointer at another module's entity
- * (ADR-0014), created lazily on first read and never backfilled.
+ * (ADR-0014), created lazily on first read. Since 0.21.0 it serves every
+ * room kind; an event room's `event_id` was backfilled from its
+ * `subject_id` by the migration, and `RoomResolver::find()` heals one an
+ * old pod created without it.
  *
  * `locked_at` holds the room open-but-read-only; `closed_at` is set by
  * `EventConcluded` and starts the 30-day retention clock. Both are
@@ -56,7 +59,9 @@ class Room extends Model
     protected $table = 'community_rooms';
 
     /**
-     * The lock triple, `closed_at` and `subject_closed_at` are deliberately **not** here. No
+     * `event_id` is fillable: it is set once, when `RoomResolver` creates the
+     * room from its subject's `describe()`, and is not moderation or
+     * retention state. The lock triple, `closed_at` and `subject_closed_at` are deliberately **not** here. No
      * database CHECK ties `locked_at`, `locked_by_user_id` and
      * `locked_reason` together — `LockRoom` and `UnlockRoom` writing all
      * three in one `forceFill` is the only thing that does — and `closed_at`

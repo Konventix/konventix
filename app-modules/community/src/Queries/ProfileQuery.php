@@ -23,6 +23,10 @@ use Konventix\Platform\Authorization\Query;
  * viewer at all — so a guest sees exactly what `ProfileAccess` grants a
  * guest, a `public` profile and nothing else.
  *
+ * The row carries `viewer_is_member` — `ProfileAccess`'s own answer to the
+ * `internal` check, the page's comment-eligibility flag (ADR-0052 §2) — as a
+ * selected column, so the page needs no second look at the viewer.
+ *
  * The rule is `ProfileAccess`'s, unchanged: every refusal there is an
  * `AuthorizationDenied` here, which the page answers with 404 — never 403,
  * never a login redirect.
@@ -36,6 +40,9 @@ final class ProfileQuery implements Query
         return Capability::Authenticated;
     }
 
+    /**
+     * @return Builder<CommunityProfile>
+     */
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
         $username = $arguments[0] ?? null;
@@ -51,6 +58,10 @@ final class ProfileQuery implements Query
             throw new AuthorizationDenied('This profile is not visible to this person.');
         }
 
-        return CommunityProfile::query()->whereKey($resolved['profile']->getKey())->with('member');
+        return CommunityProfile::query()
+            ->select('community_profiles.*')
+            ->selectRaw($resolved['viewerIsMember'] ? 'true as viewer_is_member' : 'false as viewer_is_member')
+            ->whereKey($resolved['profile']->getKey())
+            ->with('member');
     }
 }

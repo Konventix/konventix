@@ -77,18 +77,23 @@ it('refuses everyone, moderators included, in a room whose kind nobody registere
     roomAccessCannotEnter($moderator, $room);
 });
 
-it('refuses everyone in a room whose kind\'s module is off for the brand, and lets the readers in once it is on', function (): void {
+it('refuses everyone, moderators included, in a room whose kind\'s module is off for the brand, and lets the readers in once it is on', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
     $matchId = (string) Str::ulid();
     $reader = User::factory()->create();
+    $moderator = roomsGrant(User::factory()->create(), $brand->getKey(), Permission::ModerateCommunity->value);
     roomsFreshRegistry(roomsFakeSubjectType(RoomSubjectKind::MatchRoom, 'competition', [$matchId], new ArrayObject([
         'read' => [$reader->id], 'write' => [$reader->id],
     ])));
     $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'subject_id' => $matchId]);
 
+    // The refusal below is the module gate's, not a missing permission's.
+    expect(Gate::forUser($moderator)->allows(Permission::ModerateCommunity->value))->toBeTrue();
+
     roomAccessCannotEnter($reader, $room);
+    roomAccessCannotEnter($moderator, $room);
 
     $this->activateModule('competition', $brand);
 

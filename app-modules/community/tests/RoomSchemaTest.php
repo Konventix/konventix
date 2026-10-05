@@ -75,6 +75,25 @@ it('stores a web line by default and a system line with no author, kind and para
         ->and($system->params)->toBe(['scores' => ['1' => 2, '2' => 1], 'winnerSide' => 1]);
 });
 
+it('reads a raw insert without a source back as a web line (the column default)', function (): void {
+    $brand = $this->withBrand();
+    $room = Room::factory()->create();
+    $id = (string) Str::ulid();
+
+    DB::table('community_messages')->insert([
+        'id' => $id,
+        'brand_id' => $brand->getKey(),
+        'room_id' => $room->id,
+        'author_user_id' => (string) Str::ulid(),
+        'body' => 'Raw',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect(DB::table('community_messages')->where('id', $id)->value('source'))->toBe('web')
+        ->and(Message::query()->findOrFail($id)->source)->toBe(MessageSource::Web);
+});
+
 it('refuses the same dedupe key twice in one room, and allows it in another and any number of null keys', function (): void {
     $this->withBrand();
 

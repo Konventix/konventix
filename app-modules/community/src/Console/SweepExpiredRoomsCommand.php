@@ -9,11 +9,13 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Platform\Interactions\SubjectPurger;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Throwable;
 
 /**
  * The chat rooms' retention clock (design §7, D-COM-05, spec A7.4): a room's
@@ -109,7 +111,14 @@ final class SweepExpiredRoomsCommand extends Command
             return self::FALLBACK_RETENTION_DAYS;
         }
 
-        return (int) rescue(fn (): int => $type->describe($room->subject_id)->retentionDays, self::FALLBACK_RETENTION_DAYS, report: false);
+        try {
+            return $type->describe($room->subject_id)->retentionDays;
+        } catch (Throwable) {
+            // The id only, never text: the room's lines are personal data.
+            Log::warning('community.room.describe_failed', ['room_id' => $room->id]);
+
+            return self::FALLBACK_RETENTION_DAYS;
+        }
     }
 
     /**

@@ -16,8 +16,8 @@ use Konventix\Community\Data\PostMessageData;
 use Konventix\Community\Enums\ConnectionStatus;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
+use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Queries\ModerationRoomQuery;
-use Konventix\Community\Queries\ProfileQuery;
 use Konventix\Community\Queries\RoomMessagesQuery;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -95,7 +95,8 @@ it('denies a moderator action to an admitted participant without ModerateCommuni
 
     Event::assertDispatched(ActionAuthorizationDenied::class, fn (ActionAuthorizationDenied $e): bool => $e->actionClass === $action);
     expect($room->refresh()->locked_at)->toBeNull()
-        ->and($line->refresh()->isRemoved())->toBeFalse();
+        ->and($line->refresh()->isRemoved())->toBeFalse()
+        ->and(RoomMute::withoutBrandScope()->count())->toBe(0);
 })->with('moderator actions');
 
 it('lets a named system actor remove a line, as the moderation queue does', function (): void {
@@ -151,20 +152,4 @@ it('refuses the moderation desk read without ModerateCommunity', function (): vo
 
     expect(fn () => shoutboxAuthDispatcher($user)->query(ModerationRoomQuery::class, (string) Str::ulid()))
         ->toThrow(AuthorizationDenied::class);
-});
-
-it('reads a profile page through the Query: a guest as the public system actor, a member as themselves', function (): void {
-    $brand = $this->withBrand();
-    $this->activateModule('community', $brand);
-
-    $public = communityWallMakeAccount($brand->getKey(), 'grace-hopper', 'public');
-    $internal = communityWallMakeAccount($brand->getKey(), 'ada-lovelace');
-    $guest = app(ActionDispatcher::class)->as(Actor::system('community:public'));
-
-    expect($guest->query(ProfileQuery::class, 'grace-hopper')->sole()->getKey())->toBe($public->id)
-        ->and(fn () => $guest->query(ProfileQuery::class, 'ada-lovelace'))->toThrow(AuthorizationDenied::class);
-
-    $this->actingAs($public);
-
-    expect(shoutboxAuthDispatcher($public)->query(ProfileQuery::class, 'ada-lovelace')->sole()->member?->user_id)->toBe($internal->id);
 });
