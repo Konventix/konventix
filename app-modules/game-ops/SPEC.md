@@ -275,7 +275,11 @@ GameOps on, filterable by brand, event, state and a team search, polled
 (no push). A session's page shows its roster, deployments, timeline and the
 desk's buttons (`Sessions\DeskAffordances`): start now, retry, attach a
 manual server, configure anyway, release, abandon; release and abandon of a
-live session need an explicit confirmation. *Game catalogue* and
+live session need an explicit confirmation. Release (`ReleaseServer`) never
+strands a session: one still provisioning, configuring or live fails
+`server_lost` ("Released by the desk.") after the server goes back, so retry
+and manual server are offered, and a live one's TMT2 match is stopped after
+commit; a failed or ended session only gives the server back. *Game catalogue* and
 *GameOps connections* complete the console; the connection card lists the
 brand's Spawnpoint templates and tests the connection.
 

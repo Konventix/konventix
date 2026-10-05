@@ -1614,7 +1614,11 @@ stored encrypted on the deployment and wiped when it is released.
 
 **Release server** and **Abandon session** on a live match ask first and
 are refused without that confirmation: after a match went live, its server
-goes only on a desk decision.
+goes only on a desk decision. Releasing the server of a session that still
+needed it (provisioning, configuring or live) also fails the session with
+*The server was lost* ("Released by the desk."), and a live match is
+stopped in TMT2; **Retry** or **Attach manual server** then brings it back.
+On a session that has already failed, release only gives the server back.
 
 ## Releasing a version
 

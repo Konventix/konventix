@@ -14,7 +14,7 @@ use Konventix\GameOps\Actions\AbandonSession;
 use Konventix\GameOps\Actions\AcquireServer;
 use Konventix\GameOps\Actions\AttachManualServer;
 use Konventix\GameOps\Actions\ConfigureAnyway;
-use Konventix\GameOps\Actions\ReleaseDeployment;
+use Konventix\GameOps\Actions\ReleaseServer;
 use Konventix\GameOps\Actions\RetrySession;
 use Konventix\GameOps\Data\ManualServerInput;
 use Konventix\GameOps\Data\SessionDetailData;
@@ -104,7 +104,7 @@ final class SessionAdminController
                 'retry' => $states['retry'] && $dispatcher->can(RetrySession::class, $model),
                 'manualServer' => $states['manualServer'] && $dispatcher->can(AttachManualServer::class, $model),
                 'configureAnyway' => $states['configureAnyway'] && $dispatcher->can(ConfigureAnyway::class, $model),
-                'release' => $states['release'] && $current !== null && $dispatcher->can(ReleaseDeployment::class, $current),
+                'release' => $states['release'] && $dispatcher->can(ReleaseServer::class, $model),
                 'abandon' => $states['abandon'] && $dispatcher->can(AbandonSession::class, $model),
             ],
             'live' => $model->state === MatchSessionState::Live,
@@ -141,10 +141,7 @@ final class SessionAdminController
         return $this->act($dispatcher, $session, 'release', function (MatchSession $model) use ($request, $dispatcher): mixed {
             $this->requireConfirmationWhileLive($request, $model);
 
-            $current = $model->currentDeployment();
-            abort_if($current === null, 404);
-
-            return $dispatcher->dispatch(ReleaseDeployment::class, $current);
+            return $dispatcher->dispatch(ReleaseServer::class, $model);
         }, __('Server released.'));
     }
 
