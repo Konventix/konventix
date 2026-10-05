@@ -203,14 +203,14 @@ final class ProtectedMedia
      */
     public function isUnclaimedUploadBy(string $mediaId, string $brandId, string $userId, string $module): bool
     {
-        $item = MediaItem::withoutBrandScope()
+        $protectedUpload = MediaItem::withoutBrandScope()
             ->whereKey($mediaId)
             ->where('brand_id', $brandId)
             ->where('uploaded_by_user_id', $userId)
-            ->first();
+            ->where('access', MediaAccess::Protected->value)
+            ->exists();
 
-        return $item !== null
-            && $item->access === MediaAccess::Protected
+        return $protectedUpload
             && ! MediaUsage::withoutBrandScope()
                 ->where('media_item_id', $mediaId)
                 ->where('module', '!=', $module)

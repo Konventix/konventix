@@ -40,7 +40,7 @@ use Throwable;
  * `Proofs\ProofReaders` answers that from this module's own tables, and the
  * two proof routes are the only readers.
  *
- * **A proof id must name one of the brand's own media items.** The id is
+ * **A proof id must name the submitter's own fresh upload.** The id is
  * participant-supplied, and a ULID from anywhere in the deployment — another
  * brand's sponsor artwork, another team's proof — would otherwise be stored
  * and shown to the opposing side and the desk as this side's evidence.
@@ -58,6 +58,7 @@ final class ProofGate
     public function __construct(
         private readonly MediaLibrary $media,
         private readonly ProofReferences $references,
+        private readonly ProtectedMedia $protectedMedia,
     ) {}
 
     /**
@@ -66,7 +67,8 @@ final class ProofGate
      * Three outcomes, and the policy decides which: the submitted id, `null`
      * where none was submitted and none is owed, or a refusal — a required
      * proof that is missing, a proof sent to a competition that takes none,
-     * or an id that is not one of `$brandId`'s media items.
+     * or an id that is not the submitting user's own fresh, protected,
+     * unclaimed upload in `$brandId` (#322, `mayAttach()`).
      *
      * **The desk is exempt from the demand** (design §14, fix round). A
      * `required` policy is what participants owe; the desk has no upload
@@ -82,8 +84,9 @@ final class ProofGate
      * @param  MatchResultReport|ScoreEntry|null  $replacing  the row this submission overwrites, whose own proof may be sent again
      *
      * @throws ValidationException when a required proof is missing, an
-     *                             unsolicited one is refused, or the id names
-     *                             media the brand does not own
+     *                             unsolicited one is refused, or the id is not the
+     *                             submitter's own fresh protected upload that no
+     *                             other report or score entry carries
      */
     public function resolve(
         ?Competition $competition,
@@ -141,8 +144,18 @@ final class ProofGate
      */
     private function mayAttach(string $mediaId, string $brandId, ?string $actorUserId, MatchResultReport|ScoreEntry|null $replacing): bool
     {
-        return $actorUserId !== null
-            && app(ProtectedMedia::class)->isUnclaimedUploadBy($mediaId, $brandId, $actorUserId, 'competition')
+        if ($actorUserId === null) {
+            return false;
+        }
+
+        // Check-then-attach is a race: two submissions by the same uploader
+        // could both see a fresh upload and both attach it, giving two
+        // matches one proof. The lock is held to the end of the caller's
+        // transaction (both Actions resolve inside `DB::transaction()`), so
+        // the second submission waits for the first's row and then sees it.
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['competition-proof:'.$mediaId]);
+
+        return $this->protectedMedia->isUnclaimedUploadBy($mediaId, $brandId, $actorUserId, 'competition')
             && ! $this->references->isReferenced($brandId, $mediaId, $replacing);
     }
 

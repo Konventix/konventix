@@ -170,7 +170,36 @@ it('refuses on a score entry what it refuses on a report', function (): void {
     expect(ScoreEntry::query()->where('stage_id', $stage->getKey())->count())->toBe(1);
 });
 
-it('refuses a proof that is its uploader\'s own but already attached to another row, for that one reason', function (): void {
+it('refuses a proof a report already carries when the same user sends it on a score entry, for that one reason', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::fake('media');
+
+    [$competition, $field, $members] = competitionFieldWithRosters(2, [
+        'result_submission_mode' => ResultSubmissionMode::Participants,
+        'proof_policy' => ProofPolicy::Optional,
+    ]);
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $sides = competitionSidesOf($match);
+    $user = $members[$sides[1]];
+
+    // The user's own fresh upload, filed on the user's own report: the report
+    // is the only thing left that rules it out on a second row.
+    $proof = competitionStoredProof($brandId, $user);
+    app(ReportMatchResult::class)->handle($match, Entrant::query()->findOrFail($sides[1]), new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $proof), $user);
+
+    $board = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey(), 'sequence' => 2]);
+
+    expect(proofGateMessages(fn () => app(SubmitScoreEntry::class)->handle(
+        $board,
+        $field[0],
+        new ScoreEntryData(value: 39.0, proofMediaId: $proof),
+        $user,
+    )))->toBe(['This proof image is unknown. Please upload it again.'])
+        ->and(ScoreEntry::query()->where('stage_id', $board->getKey())->count())->toBe(0);
+});
+
+it('lets a score entry that is replaced send its own proof again', function (): void {
     $brand = $this->withBrand();
     $brandId = (string) $brand->getKey();
     Storage::fake('media');
@@ -182,19 +211,8 @@ it('refuses a proof that is its uploader\'s own but already attached to another 
     $stage = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey()]);
     $user = (string) Str::ulid();
 
-    // Uploaded by the user, protected, claimed by no other module: only the
-    // fact that an entry already carries it is left to refuse it.
     $proof = competitionStoredProof($brandId, $user);
     $entry = app(SubmitScoreEntry::class)->handle($stage, $field[0], new ScoreEntryData(value: 40.0, proofMediaId: $proof), $user);
-
-    expect(proofGateMessages(fn () => app(SubmitScoreEntry::class)->handle(
-        $stage,
-        $field[1],
-        new ScoreEntryData(value: 39.0, proofMediaId: $proof),
-        $user,
-    )))->toBe(['This proof image is unknown. Please upload it again.']);
-
-    // The entry it replaces may send its own proof again.
     $again = app(SubmitScoreEntry::class)->handle($stage, $field[0], new ScoreEntryData(value: 41.0, proofMediaId: $proof), $user);
 
     expect($again->getKey())->toBe($entry->getKey())
