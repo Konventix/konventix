@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Community\Listeners;
 
 use Carbon\CarbonImmutable;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Room;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * A closed event closes its room (design §7): `closed_at` is set to the
@@ -64,7 +64,7 @@ final class CloseRoomOnEventClosed
 
         $room = Room::withoutBrandScope()
             ->forBrand($brandId)
-            ->where('subject_type', RoomSubject::Event)
+            ->where('subject_type', RoomSubjectKind::Event)
             ->where('subject_id', $eventId)
             ->whereNull('closed_at')
             ->first();

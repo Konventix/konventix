@@ -31,6 +31,9 @@ class TypeScriptTransformerServiceProvider extends BaseTypeScriptTransformerServ
                 app_path(),
                 ...glob(base_path('app-modules/*/src/Data')) ?: [],
                 ...glob(base_path('app-modules/*/src/Enums')) ?: [],
+                // `RoomSubjectKind` lives with the registry that owns it
+                // (ADR-0078), not in an `Enums` directory.
+                ...glob(base_path('app-modules/platform/src/Rooms')) ?: [],
             )
             ->outputDirectory(resource_path('js/types'))
             ->writer(new GlobalNamespaceWriter('generated.d.ts'))

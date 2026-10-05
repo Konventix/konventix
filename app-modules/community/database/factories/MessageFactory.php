@@ -6,6 +6,7 @@ namespace Konventix\Community\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 
@@ -27,8 +28,26 @@ class MessageFactory extends Factory
     {
         return [
             'room_id' => Room::factory(),
+            'source' => MessageSource::Web,
             'author_user_id' => (string) Str::ulid(),
             'body' => fake()->sentence(),
         ];
+    }
+
+    /**
+     * A line written from the match timeline (spec A3.3): no author, no
+     * body, a closed-catalogue kind and its non-personal params.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function system(string $kind, array $params = []): static
+    {
+        return $this->state(fn (): array => [
+            'source' => MessageSource::System,
+            'author_user_id' => null,
+            'body' => '',
+            'system_kind' => $kind,
+            'params' => $params,
+        ]);
     }
 }

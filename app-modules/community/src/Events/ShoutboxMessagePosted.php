@@ -26,7 +26,7 @@ use Konventix\Community\Models\Message;
  * classifier is and without the desk's workflow changing.
  *
  * `eventId` is the room's subject id. In 0.9.0 every room's subject is an
- * event (`RoomSubject::Event`) — per-match and per-competition rooms wait on
+ * event (`RoomSubjectKind::Event`) — per-match and per-competition rooms wait on
  * sub-project B, and the field needs revisiting when they arrive.
  *
  * `postedAt` is an ISO-8601 string, not a Carbon: a payload carries scalars

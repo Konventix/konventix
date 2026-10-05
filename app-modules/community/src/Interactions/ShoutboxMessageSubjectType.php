@@ -8,7 +8,6 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Broadcasting\RoomChannel;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -18,6 +17,7 @@ use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Interactions\LimitsInteractions;
 use Konventix\Platform\Interactions\SubjectDescription;
 use Konventix\Platform\Interactions\SubjectType;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * A shoutbox line as an interactions subject: reported, never liked or
@@ -73,7 +73,7 @@ final class ShoutboxMessageSubjectType implements LimitsInteractions, SubjectTyp
         return new SubjectDescription(
             label: $message === null ? __('Shoutbox message') : Str::limit($message->body, 80),
             url: null,
-            eventId: $room !== null && $room->subject_type === RoomSubject::Event ? $room->subject_id : null,
+            eventId: $room !== null && $room->subject_type === RoomSubjectKind::Event ? $room->subject_id : null,
             removable: $message !== null && $message->deleted_at === null,
         );
     }

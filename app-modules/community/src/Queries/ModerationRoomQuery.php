@@ -7,10 +7,10 @@ namespace Konventix\Community\Queries;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Community\Enums\Permission;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The console desk's room for one event (design §8). Escapes `BrandScope`
@@ -32,7 +32,7 @@ final class ModerationRoomQuery implements Query
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
         return Room::withoutBrandScope()
-            ->where('subject_type', RoomSubject::Event)
+            ->where('subject_type', RoomSubjectKind::Event)
             ->where('subject_id', (string) ($arguments[0] ?? ''));
     }
 }

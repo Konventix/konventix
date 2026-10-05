@@ -11,12 +11,12 @@ use Konventix\Community\Actions\MuteParticipant;
 use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Actions\UnlockRoom;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * `PostMessage` — the write path (design §6, §9, D-COM-09, task-3-brief.md).
@@ -304,7 +304,7 @@ it('holds the posted event until the caller\'s own transaction commits', functio
 it('refuses a room whose subject is not an event, rather than publishing a match id as an event id', function (): void {
     $this->withBrand();
 
-    $room = Room::factory()->create(['subject_type' => RoomSubject::Match]);
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom]);
 
     // `ShoutboxMessagePosted.eventId` is filled from `$room->subject_id`
     // (design §9). For a match room that would be a `competition_matches`

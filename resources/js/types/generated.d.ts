@@ -957,8 +957,8 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
+            export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
-            export type RoomSubject = 'event' | 'match' | 'competition';
             export type ShoutboxRefusal =
                 | 'room_locked'
                 | 'room_closed'
@@ -3096,6 +3096,9 @@ declare namespace Konventix {
                 'hidden' | 'removed' | 'subject_removed' | 'none';
             export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h';
+        }
+        namespace Rooms {
+            export type RoomSubjectKind = 'event' | 'competition' | 'match';
         }
     }
     namespace Registration {

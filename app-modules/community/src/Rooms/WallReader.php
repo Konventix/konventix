@@ -15,7 +15,6 @@ use Konventix\Community\Data\ShoutboxPresenceData;
 use Konventix\Community\Data\ShoutboxTombstoneData;
 use Konventix\Community\Data\ShoutboxWallData;
 use Konventix\Community\Enums\ConnectionStatus;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
@@ -23,6 +22,7 @@ use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The participant's read side of one room (design §8): the wall, the pages
@@ -185,7 +185,7 @@ final class WallReader
             return [];
         }
 
-        $badged = $room->subject_type === RoomSubject::Event
+        $badged = $room->subject_type === RoomSubjectKind::Event
             ? array_flip(array_values(array_filter(EventPresence::query()
                 ->where('event_id', $room->subject_id)
                 ->where('checked_in', true)

@@ -7,13 +7,13 @@ namespace Konventix\Community\Rooms;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use Konventix\Community\Enums\Permission;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * Who may read, write and moderate a room — the one place the rule lives
@@ -97,7 +97,7 @@ final class RoomAccess
      */
     private function isAdmittedToSubject(Authenticatable $user, Room $room): bool
     {
-        if ($room->subject_type !== RoomSubject::Event) {
+        if ($room->subject_type !== RoomSubjectKind::Event) {
             return false;
         }
 

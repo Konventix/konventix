@@ -6,10 +6,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The shoutbox's model layer (design §4.1-4.4, task-1-brief.md): rooms,
@@ -23,10 +23,10 @@ it('refuses a second room for the same subject', function (): void {
     $this->withBrand();
     $subjectId = (string) Str::ulid();
 
-    Room::factory()->create(['subject_type' => RoomSubject::Event, 'subject_id' => $subjectId]);
+    Room::factory()->create(['subject_type' => RoomSubjectKind::Event, 'subject_id' => $subjectId]);
 
     expect(fn () => DB::transaction(fn () => Room::factory()->create([
-        'subject_type' => RoomSubject::Event,
+        'subject_type' => RoomSubjectKind::Event,
         'subject_id' => $subjectId,
     ])))->toThrow(QueryException::class);
 });

@@ -8,10 +8,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Broadcasting\RoomChannel;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Hub\ActiveEventContext;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * Which room a participant surface is about, and whether this viewer may be
@@ -99,7 +99,7 @@ final class EventRooms
         try {
             return DB::transaction(function () use ($brandId, $eventId): Room {
                 $room = new Room([
-                    'subject_type' => RoomSubject::Event,
+                    'subject_type' => RoomSubjectKind::Event,
                     'subject_id' => $eventId,
                 ]);
 
@@ -123,7 +123,7 @@ final class EventRooms
     {
         return Room::withoutBrandScope()
             ->forBrand($brandId)
-            ->where('subject_type', RoomSubject::Event)
+            ->where('subject_type', RoomSubjectKind::Event)
             ->where('subject_id', $eventId)
             ->first();
     }

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
@@ -22,6 +22,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * Accepts one shoutbox line (spec §6, D-COM-09; ADR-0015 — an Action per
@@ -118,6 +119,7 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         $message = DB::transaction(function () use ($room, $authorUserId, $body): Message {
             $message = new Message([
                 'room_id' => $room->id,
+                'source' => MessageSource::Web,
                 'author_user_id' => $authorUserId,
                 'body' => $body,
             ]);
@@ -168,7 +170,7 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
      */
     private function guardRoomSubjectIsEvent(Room $room): void
     {
-        if ($room->subject_type !== RoomSubject::Event) {
+        if ($room->subject_type !== RoomSubjectKind::Event) {
             throw new InvalidArgumentException(sprintf(
                 'Room [%s] hangs off a %s, not an event, so `ShoutboxMessagePosted.eventId` would carry that '
                 .'id in a field named for an event (spec §9). Decide what the payload says for a %s room '

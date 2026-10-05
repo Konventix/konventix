@@ -13,13 +13,13 @@ use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The participant's surfaces (design §8, D-COM-03): the hub card
@@ -92,7 +92,7 @@ it('lets an admitted participant post to the wall and read it, creating the room
     $room = Room::withoutBrandScope()->sole();
 
     expect($room->brand_id)->toBe($brand->getKey())
-        ->and($room->subject_type)->toBe(RoomSubject::Event)
+        ->and($room->subject_type)->toBe(RoomSubjectKind::Event)
         ->and($room->subject_id)->toBe($eventId);
 
     $this->actingAs($ada)
