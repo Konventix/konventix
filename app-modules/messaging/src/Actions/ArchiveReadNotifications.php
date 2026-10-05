@@ -32,7 +32,7 @@ final class ArchiveReadNotifications
                 $row->forceFill(['archived_at' => $now])->save();
             }
 
-            $ids = $rows->map(fn ($row): string => (string) $row->getKey())->values()->all();
+            $ids = array_values($rows->map(fn ($row): string => (string) $row->getKey())->all());
 
             DB::afterCommit(function () use ($ids, $recipientId, $now): void {
                 foreach ($ids as $id) {
