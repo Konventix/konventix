@@ -28,6 +28,7 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
+use Konventix\Competition\Http\Controllers\Admin\DeskProofController;
 use Konventix\Competition\Http\Controllers\Admin\DeskResultController;
 use Konventix\Competition\Http\Controllers\Admin\DisciplineAdminController;
 use Konventix\Competition\Http\Controllers\Admin\EntrantAdminController;
@@ -158,3 +159,9 @@ Route::post('/competition-score-entries/{entry}/verify', [DeskResultController::
     ->name('admin.competition-score-entries.verify');
 Route::post('/competition-score-entries/{entry}/reject', [DeskResultController::class, 'reject'])
     ->name('admin.competition-score-entries.reject');
+
+// A proof image a report or a score entry carries (§8.7, #322): the desk
+// views it here, through `RecordResults` or `CorrectResults`.
+Route::get('/competitions/{competition}/proofs/{media}', DeskProofController::class)
+    ->whereUlid('media')
+    ->name('admin.competitions.proofs.show');

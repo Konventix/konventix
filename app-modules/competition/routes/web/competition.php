@@ -22,6 +22,7 @@ use Konventix\Competition\Http\Controllers\InterestController;
 use Konventix\Competition\Http\Controllers\MatchPageController;
 use Konventix\Competition\Http\Controllers\MyTournamentsController;
 use Konventix\Competition\Http\Controllers\NextGamesController;
+use Konventix\Competition\Http\Controllers\ProofReadController;
 use Konventix\Competition\Http\Controllers\ProofUploadController;
 use Konventix\Competition\Http\Controllers\TeamJoinController;
 use Konventix\Competition\Http\Controllers\TeamPageController;
@@ -187,5 +188,15 @@ Route::middleware(['auth'])->group(function (): void {
         Route::post('/tournaments/{competition}/proofs', [ProofUploadController::class, 'store'])
             ->whereUlid('competition')
             ->name('competition.proofs.store');
+
+        /*
+         * The proof's reader (design §8.7, #322): the roster of either side of
+         * the match the proof belongs to, or of the entrant that filed a
+         * leaderboard score. Every refusal is a 404 and the answer is
+         * `private, no-store`. Same budget as the writes: ten a minute.
+         */
+        Route::get('/tournaments/{competition}/proofs/{media}', ProofReadController::class)
+            ->whereUlid(['competition', 'media'])
+            ->name('competition.proofs.show');
     });
 });
