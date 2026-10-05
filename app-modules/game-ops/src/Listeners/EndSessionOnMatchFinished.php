@@ -13,7 +13,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\Concerns\ShortCircuitsInactiveModule;
 
 /**
- * `MatchFinished` fires exactly once per match (D-CMP-12): the teardown
+ * `MatchFinished` fires exactly once per play-through (D-CMP-12): the teardown
  * half of ADR-0012's contract. Gated on the event's brand.
  */
 final class EndSessionOnMatchFinished

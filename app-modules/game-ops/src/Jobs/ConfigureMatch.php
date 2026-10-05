@@ -63,6 +63,13 @@ use Throwable;
  *
  * Unreachable Spawnpoint or TMT2: retried (3 tries); exhausted, the session
  * fails with `configure_failed`, the lease is kept for the desk.
+ *
+ * A manual server attached mid-attempt meets this job's overlap lock and its
+ * own push is dropped, so an attempt that finds the session on another server
+ * (after `SessionMovedOn`, or a rejection of the server it used) pushes
+ * itself again with a 10 s delay instead of failing the session. A killed
+ * worker's overlap lock lingers at most 300 s, after which the reconcile
+ * resumes the session; its re-pushes are deduplicated by the unique lock.
  */
 final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -161,6 +168,14 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 new WebhookTarget(HandlerWebhookUrl::for($tmt2, $session->id), [SessionWebhookToken::HEADER => $token]),
             );
         } catch (ProviderMisconfigured|ProviderRejected|HandlerRejected $exception) {
+            // A rejection of the server this attempt used says nothing about
+            // the one the session moved to meanwhile (a manual attach).
+            if ($this->sessionMovedToAnotherServer($session, $deployment)) {
+                $this->configureOnTheNewServer($session, $deployment);
+
+                return;
+            }
+
             $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $exception->getMessage());
 
             return;
@@ -305,6 +320,13 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
      * here, delayed past this job's lock. Only for a different deployment, so
      * it can never loop on the one just attempted.
      */
+    private function sessionMovedToAnotherServer(MatchSession $session, Deployment $attempted): bool
+    {
+        $current = $session->refresh()->currentDeployment();
+
+        return $current !== null && ! $current->is($attempted);
+    }
+
     private function configureOnTheNewServer(MatchSession $session, Deployment $attempted): void
     {
         $session->refresh();

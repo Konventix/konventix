@@ -283,3 +283,27 @@ it('fails a session at once when the match does not have exactly two sides, and 
         ->and($session->failure_reason)->toBeNull()
         ->and(SessionSnapshot::ofMatchScheduled(gameOpsScheduled($this->brand->id, $this->game, $this->mode))?->sidesProblem())->toBeNull();
 });
+
+it('refreshes the failure detail when a session that failed at announce time is announced again with a different problem (#424)', function (): void {
+    $short = gameOpsScheduled($this->brand->id, $this->game, $this->mode, ['bestOf' => 3, 'mapPool' => ['de_mirage', 'de_nuke']]);
+
+    event($short);
+
+    $session = MatchSession::withoutBrandScope()->sole();
+    $poolDetail = $session->failure_detail;
+    expect($session->state)->toBe(MatchSessionState::Failed);
+
+    $solo = (string) Str::ulid();
+    event(gameOpsScheduled($this->brand->id, $this->game, $this->mode, [
+        'matchId' => $short->matchId,
+        'entrantIds' => [$solo],
+        'memberUserIds' => [$solo => [(string) Str::ulid()]],
+        'entrantNames' => [$solo => 'Team Alpha'],
+    ]));
+
+    $session->refresh();
+    expect($session->state)->toBe(MatchSessionState::Failed)
+        ->and($session->failure_reason)->toBe(FailureReason::ConfigureFailed)
+        ->and($session->failure_detail)->toBe('A match needs exactly two sides; this one has 1.')
+        ->and($session->failure_detail)->not->toBe($poolDetail);
+});

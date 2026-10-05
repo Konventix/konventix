@@ -40,10 +40,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *   matter, and Competition retracts with `MatchCancelled` when it removes a
  *   side).
  * - Terminal: reopened for the next attempt (void-and-replay).
- * - A map pool that cannot carry the best-of fails a waiting session at
- *   once; a session that failed on it before ever holding a server returns to waiting when
- *   the match is announced again with a pool that can. The same goes for a
- *   match without exactly two sides (#424).
+ * - A map pool that cannot carry the best-of, or a match without exactly two
+ *   sides (#424), fails a waiting session at once. A session that failed
+ *   that way at announce time, before ever holding a server, returns to
+ *   waiting when the match is announced again with a snapshot that carries
+ *   the match; announced again with a different problem it stays failed and
+ *   its detail is refreshed to the new text.
  */
 final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
 {
@@ -86,7 +88,7 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
 
             $problem = $snapshot->sidesProblem() ?? $snapshot->mapPoolProblem();
 
-            if ($problem === null && $this->failedOnItsPool($session)) {
+            if ($problem === null && $this->failedAtAnnounce($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);
                 $session->forceFill(['failure_reason' => null, 'failure_detail' => null, 'failed_at' => null]);
 
@@ -98,6 +100,10 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                     reason: MatchSessionClosed::RESET,
                     at: now()->toIso8601String(),
                 ));
+            }
+
+            if ($problem !== null && $this->failedAtAnnounce($session) && $session->failure_detail !== $problem) {
+                $session->forceFill(['failure_detail' => $problem]);
             }
 
             $this->refresh($session, $snapshot, $game, $mode);
@@ -159,12 +165,12 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * Failed at announce time on the pool: never live and never given a
-     * server. A configure failure after a lease (even a reclaimed one) is the
+     * Failed at announce time (the pool or the sides, never a server): never
+     * live and never given a server. A configure failure after a lease (even a reclaimed one) is the
      * desk's, and resurrecting it would reuse the attempt's idempotency key
      * (D-GOP-17).
      */
-    private function failedOnItsPool(MatchSession $session): bool
+    private function failedAtAnnounce(MatchSession $session): bool
     {
         return $session->state === MatchSessionState::Failed
             && $session->failure_reason === FailureReason::ConfigureFailed

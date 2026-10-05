@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -254,12 +255,13 @@ it('makes no renewal call at all for a lease that already sits at the template m
 
 it('pushes the lease request again for a requested deployment that never got a lease, after ten minutes', function (): void {
     Queue::fake([RequestLease::class]);
-    $deployment = fn (MatchSessionState $state, int $ageMinutes, ?string $leaseId = null): Deployment => Deployment::factory()->create([
+    $deployment = fn (MatchSessionState $state, int $ageMinutes, ?string $leaseId = null, DeploymentProvider $provider = DeploymentProvider::Spawnpoint): Deployment => Deployment::factory()->create([
         'match_session_id' => MatchSession::factory()->create([
             'game_id' => $this->game->id,
             'game_mode_id' => $this->mode->id,
             'state' => $state,
         ])->id,
+        'provider' => $provider,
         'state' => DeploymentState::Requested,
         'lease_id' => $leaseId,
         'created_at' => now()->subMinutes($ageMinutes),
@@ -268,12 +270,15 @@ it('pushes the lease request again for a requested deployment that never got a l
     $lost = $deployment(MatchSessionState::Provisioning, 11);
     $fresh = $deployment(MatchSessionState::Provisioning, 5);
     $cancelled = $deployment(MatchSessionState::Cancelled, 11);
+    // The request already reached Spawnpoint (it has a lease id), and a manual
+    // server never asks for one: neither is the reconcile's to push again.
+    $leased = $deployment(MatchSessionState::Provisioning, 11, 'lease-already-granted');
+    $manual = $deployment(MatchSessionState::Provisioning, 11, null, DeploymentProvider::Manual);
 
     $this->artisan('game-ops:reconcile')->assertSuccessful();
 
     Queue::assertPushed(RequestLease::class, 1);
     Queue::assertPushed(RequestLease::class, fn (RequestLease $job): bool => $job->deploymentId === $lost->id);
-    expect([$fresh->id, $cancelled->id])->not->toContain($lost->id);
 });
 
 it('pushes the configure job again for a configuring session whose server is ready, after ten minutes', function (): void {
@@ -300,7 +305,6 @@ it('pushes the configure job again for a configuring session whose server is rea
 
     Queue::assertPushed(ConfigureMatch::class, 1);
     Queue::assertPushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->sessionId === $stale->id);
-    expect([$fresh->id, $released->id])->not->toContain($stale->id);
 });
 
 it('moves the resume window with the config key', function (): void {

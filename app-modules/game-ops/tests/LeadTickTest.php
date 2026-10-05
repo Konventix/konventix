@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Konventix\GameOps\Actions\AcquireServer;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Sessions\LeadFloor;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
 
@@ -69,4 +71,15 @@ it('moves the lead floor with the config key', function (): void {
     $this->artisan('game-ops:tick')->assertSuccessful();
 
     expect($late->refresh()->state)->toBe(MatchSessionState::Provisioning);
+});
+
+it('treats a lead floor of zero as no floor: every due session is leased, however late (#424)', function (): void {
+    config()->set('game-ops.lead_floor_minutes', 0);
+    $late = MatchSession::factory()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id, 'scheduled_at' => now()->subHours(5)]);
+
+    $this->artisan('game-ops:tick')->assertSuccessful();
+
+    expect($late->refresh()->state)->toBe(MatchSessionState::Provisioning)
+        ->and(LeadFloor::cutoff(CarbonImmutable::now()))->toBeNull()
+        ->and(LeadFloor::passed($late))->toBeFalse();
 });

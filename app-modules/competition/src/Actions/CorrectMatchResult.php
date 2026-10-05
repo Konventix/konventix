@@ -28,7 +28,7 @@ use Konventix\Competition\Models\MatchSlot;
  *
  * Rewrites a finished match's recorded result and emits
  * `MatchResultCorrected` — **never a second `MatchFinished`**. That is the
- * entire mechanism behind "MatchFinished fires exactly once per match": a
+ * entire mechanism behind "MatchFinished fires once per play-through": a
  * correction is a different event because it means something different, and
  * because GameOps tears a deployment down on the first one.
  *

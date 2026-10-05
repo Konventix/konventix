@@ -440,6 +440,23 @@ it('pushes a delayed configure for the new server when a manual one was attached
     expect(Queue::pushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->delay === 10))->toHaveCount(1);
 });
 
+it('does not fail a session whose server changed under a rejected attempt, it pushes a delayed configure for the new server instead (#422)', function (): void {
+    gameOpsLinkRosters($this->session);
+    $this->handler->onConfigure(function (): void {
+        gameOpsAttachManualMidConfigure($this->session);
+
+        throw new HandlerRejected('TMT2 answered 400.');
+    });
+    Queue::fake([ConfigureMatch::class]);
+
+    app()->call([new ConfigureMatch($this->session->id), 'handle']);
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Configuring)
+        ->and($this->session->failure_reason)->toBeNull();
+    Event::assertNotDispatched(MatchSessionFailed::class);
+    expect(Queue::pushed(ConfigureMatch::class, fn (ConfigureMatch $job): bool => $job->delay === 10))->toHaveCount(1);
+});
+
 /**
  * Runs a configure attempt the way a worker would, without the sync queue
  * swallowing the follow-up: the pushes the attempt makes are collected, the

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\GameOps\Actions\AbandonSession;
+use Konventix\GameOps\Actions\EndSession;
+use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Events\MatchSessionFailed;
@@ -97,4 +99,33 @@ it('announces nothing when a waiting session is announced again', function (): v
 
     expect(MatchSession::withoutBrandScope()->sole()->state)->toBe(MatchSessionState::Waiting);
     Event::assertNotDispatched(MatchSessionClosed::class);
+});
+
+it('announces no reset for a session that failed for another reason, however often it is announced again', function (FailureReason $reason, bool $withDeployment): void {
+    $session = MatchSession::factory()->failed($reason)->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+
+    if ($withDeployment) {
+        Deployment::factory()->create(['match_session_id' => $session->id]);
+    }
+
+    event(gameOpsScheduled($this->brand->id, $this->game, $this->mode, ['matchId' => $session->competition_match_id]));
+
+    expect($session->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($session->failure_reason)->toBe($reason);
+    Event::assertNotDispatched(MatchSessionClosed::class);
+})->with([
+    'a lease that ran out' => [FailureReason::LeaseExpired, false],
+    'a configure failure after a server was given' => [FailureReason::ConfigureFailed, true],
+]);
+
+it('announces a match that finished before its session went live as cancelled', function (): void {
+    $session = MatchSession::factory()->configuring()->create(['game_id' => $this->game->id, 'game_mode_id' => $this->mode->id]);
+    Deployment::factory()->ready()->create(['match_session_id' => $session->id]);
+
+    gameOpsDispatch(EndSession::class, $session);
+
+    expect($session->refresh()->state)->toBe(MatchSessionState::Cancelled);
+    Event::assertDispatchedTimes(MatchSessionClosed::class, 1);
+    Event::assertDispatched(MatchSessionClosed::class, fn (MatchSessionClosed $closed): bool => $closed->reason === 'cancelled'
+        && $closed->matchSessionId === $session->id);
 });
