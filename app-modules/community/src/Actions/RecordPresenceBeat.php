@@ -7,6 +7,7 @@ namespace Konventix\Community\Actions;
 use BackedEnum;
 use Konventix\Community\Data\RoomHeartbeatData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\PresenceScope;
 use Konventix\Community\Presence\RoomPresence;
 use Konventix\Community\Rooms\RoomAccess;
 use Konventix\Platform\Authorization\Actor;
@@ -57,11 +58,11 @@ final class RecordPresenceBeat implements AuthorizesRows, AuthorizingAction
         return app(RoomAccess::class)->readableSubject($actor->principal, $kind, $subjectId) !== null;
     }
 
-    public function handle(string $kind, string $subjectId, ConnectionStatus $status): RoomHeartbeatData
+    public function handle(string $kind, string $subjectId, ConnectionStatus $status, PresenceScope $scope = PresenceScope::Room): RoomHeartbeatData
     {
         $principal = app(ActorContext::class)->current()->principal
             ?? throw new LogicException('A presence beat needs a signed-in account.');
 
-        return app(RoomPresence::class)->beat(RoomSubjectKind::tryFrom($kind), $subjectId, $principal, $status);
+        return app(RoomPresence::class)->beat(RoomSubjectKind::tryFrom($kind), $subjectId, $principal, $status, $scope);
     }
 }

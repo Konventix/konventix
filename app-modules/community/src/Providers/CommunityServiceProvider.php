@@ -18,6 +18,7 @@ use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Console\SweepExpiredRoomsCommand;
 use Konventix\Community\Data\ShoutboxCardData;
 use Konventix\Community\Events\MuteChanged;
+use Konventix\Community\Events\PresenceChanged;
 use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
@@ -273,6 +274,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(ShoutboxMessageRemoved::class, BroadcastToRoom::class);
         Event::listen(RoomStateChanged::class, BroadcastToRoom::class);
         Event::listen(MuteChanged::class, BroadcastToRoom::class);
+        Event::listen(PresenceChanged::class, BroadcastToRoom::class);
         Event::listen(ShoutboxMessagePosted::class, RecordShoutboxMetrics::class);
         Event::listen(RoomLineRecorded::class, BroadcastToRoom::class);
         Event::listen(MatchHistoryRecorded::class, RecordMatchTimeline::class);

@@ -8,6 +8,7 @@ use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Log;
 use Konventix\Community\Events\MuteChanged;
+use Konventix\Community\Events\PresenceChanged;
 use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
@@ -73,7 +74,7 @@ use Throwable;
  */
 final class BroadcastToRoom
 {
-    public function handle(MuteChanged|RoomLineRecorded|RoomStateChanged|ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
+    public function handle(MuteChanged|PresenceChanged|RoomLineRecorded|RoomStateChanged|ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
     {
         $brand = null;
 

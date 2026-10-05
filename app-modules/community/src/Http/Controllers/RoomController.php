@@ -23,6 +23,7 @@ use Konventix\Community\Data\RoomHeartbeatData;
 use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxRoomData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\PresenceScope;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
@@ -122,15 +123,13 @@ final class RoomController
         return $this->roomPresence($request, RoomSubjectKind::Event->value, $event->eventId, $dispatcher);
     }
 
-    public function leave(ActionDispatcher $dispatcher): HttpResponse
+    public function leave(Request $request, ActionDispatcher $dispatcher): HttpResponse
     {
         $event = app(ActiveEventContext::class)->current();
 
-        if ($event !== null) {
-            $dispatcher->dispatch(LeavePresence::class, RoomSubjectKind::Event->value, $event->eventId);
-        }
-
-        return response()->noContent();
+        return $event === null
+            ? response()->noContent()
+            : $this->roomLeave($request, RoomSubjectKind::Event->value, $event->eventId, $dispatcher);
     }
 
     /**
@@ -192,11 +191,19 @@ final class RoomController
     {
         $validated = $request->validate([
             'status' => ['required', Rule::in([ConnectionStatus::Online->value, ConnectionStatus::Away->value])],
+            'scope' => ['sometimes', Rule::in([PresenceScope::Room->value, PresenceScope::Hub->value])],
         ]);
 
         try {
-            $result = $dispatcher->dispatch(RecordPresenceBeat::class, $kind, $subject, ConnectionStatus::from((string) $validated['status']));
+            $result = $dispatcher->dispatch(
+                RecordPresenceBeat::class,
+                $kind,
+                $subject,
+                ConnectionStatus::from((string) $validated['status']),
+                PresenceScope::tryFrom((string) ($validated['scope'] ?? '')) ?? PresenceScope::Room,
+            );
         } catch (AuthorizationDenied) {
+            // Off both lists, whichever group the beat was for.
             $dispatcher->dispatch(LeavePresence::class, $kind, $subject);
 
             return new JsonResponse(RoomHeartbeatData::makeGone()->toArray(), 404);
@@ -225,11 +232,18 @@ final class RoomController
 
     /**
      * Leaving needs no room authorisation: it only ever removes the caller's
-     * own entry (`LeavePresence`), and never creates a room (#324).
+     * own entry (`LeavePresence`), and never creates a room (#324). `scope`
+     * is a query parameter (a `keepalive` DELETE carries no body); an absent
+     * or unknown one means the room group.
      */
-    public function roomLeave(string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
+    public function roomLeave(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
     {
-        $dispatcher->dispatch(LeavePresence::class, $kind, $subject);
+        $dispatcher->dispatch(
+            LeavePresence::class,
+            $kind,
+            $subject,
+            PresenceScope::tryFrom((string) $request->query('scope', '')) ?? PresenceScope::Room,
+        );
 
         return response()->noContent();
     }

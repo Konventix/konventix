@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Presence;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Konventix\Community\Data\RoomHeartbeatData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\PresenceScope;
+use Konventix\Community\Events\PresenceChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Rooms\RoomAccess;
 use Konventix\Community\Rooms\RoomResolver;
@@ -16,27 +19,39 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
- * The presence heartbeat engine (spec A5), used by the two Actions that are
- * its entry points (`RecordPresenceBeat`, `LeavePresence`; ADR-0015 — nothing
- * calls this from a controller): resolve the room through the registry, let
- * `ConnectionState::enterRoom()` authorise it again (defence in depth: the
- * same four checks as the channel subscription), write both ephemeral axes,
- * and answer with the lists and the viewer's live state.
+ * One presence heartbeat or leave, end to end (spec A5), used by the two
+ * Actions that are its entry points (`RecordPresenceBeat`, `LeavePresence`;
+ * ADR-0015 — nothing calls this from a controller): resolve the room through
+ * the registry, let `ConnectionState` authorise it again (defence in depth:
+ * the same four checks as the channel subscription) and write both ephemeral
+ * axes, tell the room channel what changed, and answer with the lists and the
+ * viewer's live state.
  *
  * **A person who may no longer read the room is evicted, not just
- * refused.** `enterRoom()` throws when `RoomChannel::join()` says no — a
- * withdrawn entrant, a roster change, a disqualification, a match that moved
- * on, a closed admission. This takes their member out of the room's list at
- * once and answers `leave: true`, which the HTTP layer turns into a 404, and
- * the open client closes the room. The accepted window (D-CHT-03) is one
- * heartbeat, ≤ 60 s. A heartbeat the registry cannot even resolve a room for
- * answers the same, and the stale member ages out of the list by
- * `ConnectionState::LISTED_SECONDS`.
+ * refused.** `ConnectionState::enter()` throws when `RoomChannel::join()`
+ * says no — a withdrawn entrant, a roster change, a disqualification, a
+ * match that moved on, a closed admission. This takes their members out of
+ * the room's sets at once, announces the leave, and answers `leave: true`
+ * (the HTTP layer turns it into a 404), so the open client closes the room.
+ * The usual path is earlier: `RecordPresenceBeat::authorize()` denies, and the
+ * controller dispatches `LeavePresence` with no scope, which does the same.
+ * The accepted window (D-CHT-03) is one heartbeat, <= 60 s. A heartbeat the
+ * registry cannot even resolve a room for answers the same, and the stale
+ * member ages out by `ConnectionState::LISTED_SECONDS`.
  *
  * **The access check runs once per beat, for the person beating — not for
  * every member on every beat.** Each member's own beat is the re-check of
  * that member; a room of N people would otherwise cost N authorisation
  * queries per beat, N² a minute, which is the load #324 is about.
+ *
+ * **Hub visitors** (`PresenceScope::Hub`) beat from `/live` and are listed
+ * as their own group in the event room — and only there. A visitor who has
+ * also opened the room is listed in the room's group once, not twice. A
+ * hub beat is authorised exactly like a room beat, so the hub group only
+ * ever holds people who may read the room.
+ *
+ * **A leave never creates a room** (#324: a DELETE could insert one): it
+ * looks the room up and does nothing when there is none.
  *
  * Stateless: nothing is kept on `$this` but collaborators, so it is safe
  * under Octane; the scoped `BrandContext` is read at call time.
@@ -51,32 +66,38 @@ final class RoomPresence
         private readonly WallReader $wall,
     ) {}
 
-    public function beat(?RoomSubjectKind $kind, string $subjectId, Authenticatable $user, ConnectionStatus $status): RoomHeartbeatData
+    public function beat(?RoomSubjectKind $kind, string $subjectId, Authenticatable $user, ConnectionStatus $status, PresenceScope $scope = PresenceScope::Room): RoomHeartbeatData
     {
-        $room = $this->room($kind, $subjectId);
+        $scope = $kind === RoomSubjectKind::Event ? $scope : PresenceScope::Room;
+        $room = $this->resolve($kind, $subjectId, create: true);
 
         if (! $room instanceof Room) {
             return RoomHeartbeatData::makeGone();
         }
 
         try {
-            $this->connections->enterRoom($room, $user);
+            $change = $this->connections->enter($room, $user, $status, $scope);
         } catch (AuthorizationException) {
-            $this->connections->leaveRoom($room, $user);
+            // The window between the Action's decision and this one: take the
+            // person off both lists and tell the client to leave.
+            $this->leave($kind, $subjectId, $user);
 
             return RoomHeartbeatData::makeGone();
         }
 
-        if ($status === ConnectionStatus::Away) {
-            $this->connections->away($room->brand_id, $user);
-        } else {
-            $this->connections->online($room->brand_id, $user);
+        if ($change instanceof PresenceChange) {
+            $this->announce($room, $user, $change, $scope, $status);
         }
+
+        $here = $this->connections->forRoom($room);
+        $hub = $room->subject_type === RoomSubjectKind::Event
+            ? array_diff_key($this->connections->forHub($room), $here)
+            : [];
 
         return new RoomHeartbeatData(
             leave: false,
-            presence: $this->wall->presence($room),
-            hub: [],
+            presence: $this->wall->presenceOf($room, $here),
+            hub: $this->wall->presenceOf($room, $hub),
             // The viewer's own `canWrite`, so a person who may read but not
             // write (a moderator in an event room) hears the same "read-only"
             // as the snapshot says, one answer per beat for one person.
@@ -89,25 +110,40 @@ final class RoomPresence
     }
 
     /**
-     * Takes the account's own member out of the room's list. Never creates a
-     * room (#324: a DELETE could insert one): no room, nothing to leave.
+     * Takes the account's own member out of the room's list, the hub group
+     * or both (`$scope` null), and announces each one that was really there.
+     * Never creates a room (#324: a DELETE could insert one): no room,
+     * nothing to leave.
      */
-    public function leave(?RoomSubjectKind $kind, string $subjectId, Authenticatable $user): void
+    public function leave(?RoomSubjectKind $kind, string $subjectId, Authenticatable $user, ?PresenceScope $scope = null): void
     {
-        $brandId = app(BrandContext::class)->id();
+        $room = $this->resolve($kind, $subjectId, create: false);
 
-        if ($kind === null || $brandId === null) {
+        if (! $room instanceof Room) {
             return;
         }
 
-        $room = app(RoomResolver::class)->find($kind, $subjectId, $brandId);
-
-        if ($room instanceof Room) {
-            $this->connections->leaveRoom($room, $user);
+        foreach ($scope === null ? PresenceScope::cases() : [$scope] as $each) {
+            if ($this->connections->leaveRoom($room, $user, $each)) {
+                $this->announce($room, $user, PresenceChange::Left, $each, ConnectionStatus::Offline);
+            }
         }
     }
 
-    private function room(?RoomSubjectKind $kind, string $subjectId): ?Room
+    private function announce(Room $room, Authenticatable $user, PresenceChange $change, PresenceScope $scope, ConnectionStatus $status): void
+    {
+        event(new PresenceChanged(
+            roomId: $room->id,
+            brandId: $room->brand_id,
+            userId: (string) $user->getAuthIdentifier(),
+            change: $change->value,
+            group: $scope->value,
+            status: $status->value,
+            at: CarbonImmutable::now()->utc()->toIso8601String(),
+        ));
+    }
+
+    private function resolve(?RoomSubjectKind $kind, string $subjectId, bool $create): ?Room
     {
         $brandId = app(BrandContext::class)->id();
 
@@ -115,6 +151,8 @@ final class RoomPresence
             return null;
         }
 
-        return app(RoomResolver::class)->ensure($kind, $subjectId, $brandId);
+        return $create
+            ? app(RoomResolver::class)->ensure($kind, $subjectId, $brandId)
+            : app(RoomResolver::class)->find($kind, $subjectId, $brandId);
     }
 }

@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * The hub card `community.shoutbox` (design §8): the last few lines and an
  * inline compose box.
  *
- * The three URLs travel in the payload because the card may not import a
+ * The four URLs travel in the payload because the card may not import a
  * route helper — `tests/Feature/HubComponentBoundaryTest.php` keeps a hub
  * component to the shared frontend and its own module, and the payload is
  * the one channel the hub shell hands it.
@@ -24,5 +24,6 @@ final class ShoutboxCardData extends Data
         public readonly string $roomUrl,
         public readonly string $messagesUrl,
         public readonly string $postUrl,
+        public readonly string $presenceUrl,
     ) {}
 }

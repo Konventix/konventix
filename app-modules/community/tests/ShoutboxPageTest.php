@@ -158,7 +158,8 @@ it('puts the shoutbox card on the hub of an admitted participant', function (): 
         ->and($cards['community.shoutbox']['payload']['wall']['lines'])->toBe([])
         ->and($cards['community.shoutbox']['payload']['roomUrl'])->toBe('/live/shoutbox')
         ->and($cards['community.shoutbox']['payload']['messagesUrl'])->toBe('/live/shoutbox/messages')
-        ->and($cards['community.shoutbox']['payload']['postUrl'])->toBe('/live/shoutbox/messages');
+        ->and($cards['community.shoutbox']['payload']['postUrl'])->toBe('/live/shoutbox/messages')
+        ->and($cards['community.shoutbox']['payload']['presenceUrl'])->toBe('/live/shoutbox/presence');
 });
 
 it('shows no card and no room while community is switched off for the brand', function (): void {

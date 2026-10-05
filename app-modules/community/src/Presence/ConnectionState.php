@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Redis;
 use InvalidArgumentException;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\PresenceScope;
 use Konventix\Community\Models\Room;
 
 /**
@@ -130,9 +131,7 @@ final class ConnectionState
      */
     public function enterRoom(Room $room, Authenticatable $user): void
     {
-        if (! app(RoomChannel::class)->join($user, $room->id)) {
-            throw new AuthorizationException("This account may not enter room [{$room->id}].");
-        }
+        $this->authorise($room, $user);
 
         $redis = $this->connection();
         $key = self::roomKey($room->brand_id, $room->id);
@@ -142,14 +141,56 @@ final class ConnectionState
     }
 
     /**
+     * A heartbeat, authorised like `enterRoom()` and reporting what it
+     * changed: both ephemeral axes are written, and the answer says whether
+     * this beat made the person appear in the set (`Joined`), flipped their
+     * status between online and away (`StatusChanged`), or merely refreshed
+     * them (null). The room channel is told about the first two only.
+     *
+     * @throws AuthorizationException when `RoomChannel::join()` refuses
+     */
+    public function enter(Room $room, Authenticatable $user, ConnectionStatus $status, PresenceScope $scope = PresenceScope::Room): ?PresenceChange
+    {
+        $this->authorise($room, $user);
+
+        $userId = self::accountId($user);
+        $previous = $this->statusFor($room->brand_id, $userId);
+        $redis = $this->connection();
+        $key = $this->setKey($room, $scope);
+
+        $added = (int) $redis->zadd($key, CarbonImmutable::now()->getTimestamp(), $userId);
+        $redis->expire($key, self::TTL_SECONDS);
+        $this->write($room->brand_id, $userId, $status);
+
+        return match (true) {
+            $added > 0 => PresenceChange::Joined,
+            $previous !== ConnectionStatus::Offline && $previous !== $status => PresenceChange::StatusChanged,
+            default => null,
+        };
+    }
+
+    /**
      * Leaving needs no authorisation — it removes exactly the caller's own
      * member and can only ever narrow what the room discloses. It still
      * takes the authenticated user rather than an id, so that a request
-     * cannot evict somebody else.
+     * cannot evict somebody else. True when there was a member to remove,
+     * so a second leave is not announced.
      */
-    public function leaveRoom(Room $room, Authenticatable $user): void
+    public function leaveRoom(Room $room, Authenticatable $user, PresenceScope $scope = PresenceScope::Room): bool
     {
-        $this->connection()->zrem(self::roomKey($room->brand_id, $room->id), self::accountId($user));
+        return (int) $this->connection()->zrem($this->setKey($room, $scope), self::accountId($user)) > 0;
+    }
+
+    /**
+     * Who is on the hub page for this event room, with their connection
+     * status. The caller gates it: it only discloses accounts that are
+     * already readers of the room it was handed.
+     *
+     * @return array<string, ConnectionStatus> account ULID => status
+     */
+    public function forHub(Room $room): array
+    {
+        return $this->snapshot(self::hubKey($room->brand_id, $room->id), $room->brand_id);
     }
 
     /**
@@ -189,6 +230,16 @@ final class ConnectionState
     }
 
     /**
+     * The hub visitors of an event room: people on `/live` who have not
+     * opened the room (spec A5, #352). Same sorted-set shape and TTL as the
+     * room's own set; keyed by the room so the one id names both.
+     */
+    public static function hubKey(string $brandId, string $roomId): string
+    {
+        return "community:{$brandId}:room:{$roomId}:hub";
+    }
+
+    /**
      * The account ULID behind an authenticated user. `getAuthIdentifier()`
      * is `mixed` on the contract, so the one shape this application uses —
      * a scalar key — is asserted here rather than cast blindly into a
@@ -203,6 +254,23 @@ final class ConnectionState
         }
 
         return (string) $id;
+    }
+
+    private function setKey(Room $room, PresenceScope $scope): string
+    {
+        return $scope === PresenceScope::Hub
+            ? self::hubKey($room->brand_id, $room->id)
+            : self::roomKey($room->brand_id, $room->id);
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    private function authorise(Room $room, Authenticatable $user): void
+    {
+        if (! app(RoomChannel::class)->join($user, $room->id)) {
+            throw new AuthorizationException("This account may not enter room [{$room->id}].");
+        }
     }
 
     private function write(string $brandId, string $userId, ConnectionStatus $status): void

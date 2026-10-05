@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Community\Actions;
 
 use BackedEnum;
+use Konventix\Community\Enums\PresenceScope;
 use Konventix\Community\Presence\RoomPresence;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
@@ -36,11 +37,11 @@ final class LeavePresence implements AuthorizesRows, AuthorizingAction
         return $actor->principal !== null;
     }
 
-    public function handle(string $kind, string $subjectId): void
+    public function handle(string $kind, string $subjectId, ?PresenceScope $scope = null): void
     {
         $principal = app(ActorContext::class)->current()->principal
             ?? throw new LogicException('Leaving presence needs a signed-in account.');
 
-        app(RoomPresence::class)->leave(RoomSubjectKind::tryFrom($kind), $subjectId, $principal);
+        app(RoomPresence::class)->leave(RoomSubjectKind::tryFrom($kind), $subjectId, $principal, $scope);
     }
 }

@@ -51,6 +51,7 @@ final class ShoutboxCard
             roomUrl: route('community.shoutbox.show', absolute: false),
             messagesUrl: route('community.shoutbox.messages', absolute: false),
             postUrl: route('community.shoutbox.messages.store', absolute: false),
+            presenceUrl: route('community.shoutbox.presence', absolute: false),
         );
     }
 }

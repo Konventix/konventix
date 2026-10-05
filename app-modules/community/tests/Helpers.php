@@ -432,6 +432,9 @@ function communityLiveRedisCleanup(string $brandId, ?Room $room, User ...$users)
     }
 
     if ($room instanceof Room) {
-        $redis->del(ConnectionState::roomKey($brandId, $room->id));
+        $redis->del(
+            ConnectionState::roomKey($brandId, $room->id),
+            ConnectionState::hubKey($brandId, $room->id),
+        );
     }
 }

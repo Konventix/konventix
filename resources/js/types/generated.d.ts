@@ -941,6 +941,7 @@ declare namespace Konventix {
                 readonly roomUrl: string;
                 readonly messagesUrl: string;
                 readonly postUrl: string;
+                readonly presenceUrl: string;
             };
             export type ShoutboxFeedData = {
                 readonly lines: Array<
@@ -1007,6 +1008,7 @@ declare namespace Konventix {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
             export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
+            export type PresenceScope = 'room' | 'hub';
             export type RoomReadOnlyReason = 'closed' | 'locked' | 'read_only';
             export type RoomTransition =
                 'locked' | 'unlocked' | 'closed' | 'reopened';

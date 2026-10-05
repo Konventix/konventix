@@ -299,6 +299,15 @@ final class WallReader
     }
 
     /**
+     * One person's row, as a delta carries it. Same badge and name rules as
+     * the list.
+     */
+    public function presenceRow(Room $room, string $userId, ConnectionStatus $status): ShoutboxPresenceData
+    {
+        return $this->presenceOf($room, [$userId => $status])[0];
+    }
+
+    /**
      * What stops this viewer posting right now — the room's notice and the
      * viewer's mute, as the viewer's own sentences. The heartbeat carries it
      * (`RoomHeartbeatData::$state`). Built from the same `RoomWriteState`
