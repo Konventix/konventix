@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Media;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -250,6 +251,48 @@ final class ProtectedMedia
                 ->where('media_item_id', $mediaId)
                 ->where('module', '!=', $module)
                 ->exists();
+    }
+
+    /**
+     * Deletes every protected upload of a user that no other module has
+     * claimed — the leftovers of a person who uploaded a file and never
+     * attached it, which an erasure must not leave behind (#322). The same
+     * shape `isUnclaimedUploadBy()` answers for one item: protected, uploaded
+     * by this user, with no `MediaUsage` row from a module other than
+     * `$module`, in any brand. A gallery image (claimed by `gallery`) and a
+     * library item are never touched.
+     *
+     * Platform knows nothing of the asking module's own tables, so the module
+     * passes `$isReferenced(mediaId, brandId)` to keep what one of its rows
+     * still carries (a proof another person attached is not this user's to
+     * erase). Idempotent. Returns how many items were deleted.
+     *
+     * @param  (Closure(string, string): bool)|null  $isReferenced
+     */
+    public function deleteUnclaimedUploadsBy(string $userId, string $module, ?Closure $isReferenced = null): int
+    {
+        $items = MediaItem::withoutBrandScope()
+            ->where('uploaded_by_user_id', $userId)
+            ->where('access', MediaAccess::Protected->value)
+            ->whereNotExists(fn ($usage) => $usage
+                ->selectRaw('1')
+                ->from((new MediaUsage)->getTable())
+                ->whereColumn('media_item_id', (new MediaItem)->getQualifiedKeyName())
+                ->where('module', '!=', $module))
+            ->get(['id', 'brand_id']);
+
+        $deleted = 0;
+
+        foreach ($items as $item) {
+            if ($isReferenced !== null && $isReferenced($item->id, (string) $item->brand_id)) {
+                continue;
+            }
+
+            $this->delete($item->id);
+            $deleted++;
+        }
+
+        return $deleted;
     }
 
     public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse

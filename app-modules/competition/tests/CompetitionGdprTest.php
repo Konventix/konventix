@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Cache\Events\KeyForgotten;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Actions\ReportMatchResult;
@@ -30,6 +31,8 @@ use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Models\MediaItem;
 
 /**
  * Design §13: `CompetitionGdprHandler` exports what a person did here —
@@ -309,4 +312,93 @@ it('forgets the cached boards only after the person\'s tombstone is written, so 
     // One forget per box size, each after the tombstone.
     expect($tombstonedWhenForgotten)->toBe([true, true, true])
         ->and(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
+});
+
+it('deletes the proof object of an erased uploader, nulls every reference to it and keeps the scores', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+
+    [$competition, $match, $sides, $proof, $members] = competitionMatchWithProof((string) $brand->getKey());
+    $subject = $members[$sides[1]];
+    $stage = Stage::factory()->leaderboard(new LeaderboardSettings)->create(['competition_id' => $competition->getKey(), 'sequence' => 2]);
+    $entryProof = competitionStoredProof((string) $brand->getKey(), $subject);
+    $entry = new ScoreEntry([
+        'stage_id' => $stage->getKey(),
+        'entrant_id' => $sides[1],
+        'value' => 41.9,
+        'proof_media_id' => $entryProof,
+        'submitted_by_user_id' => $subject,
+    ]);
+    $entry->save();
+
+    // A bystander's proof, filed by somebody else on the other side.
+    $otherProof = competitionStoredProof((string) $brand->getKey(), $members[$sides[2]]);
+    app(ReportMatchResult::class)->handle(
+        $match->refresh(),
+        Entrant::query()->findOrFail($sides[2]),
+        new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $otherProof),
+        $members[$sides[2]],
+    );
+
+    $path = MediaItem::withoutBrandScope()->findOrFail($proof)->path;
+
+    expect(Storage::disk('media')->exists($path))->toBeTrue()
+        ->and(MatchHistoryEntry::withoutBrandScope()->where('payload->proofMediaId', $proof)->count())->toBe(1);
+
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($subject), DeletionMode::Erase);
+
+    // The objects and their rows are gone; the references are nulled.
+    expect(MediaItem::withoutBrandScope()->whereKey($proof)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($entryProof)->exists())->toBeFalse()
+        ->and(Storage::disk('media')->exists($path))->toBeFalse()
+        ->and(MatchResultReport::query()->where('entrant_id', $sides[1])->sole()->proof_media_id)->toBeNull()
+        ->and($entry->refresh()->proof_media_id)->toBeNull()
+        ->and(MatchHistoryEntry::withoutBrandScope()->where('payload->proofMediaId', $proof)->exists())->toBeFalse();
+
+    // The results stay: the report's scores and the entry's value.
+    expect(MatchResultReport::query()->where('entrant_id', $sides[1])->sole()->normalisedScores())->toBe([1 => 16, 2 => 9])
+        ->and((float) $entry->value)->toBe(41.9)
+        ->and(MatchHistoryEntry::withoutBrandScope()->where('competition_match_id', $match->getKey())->where('kind', 'reported')->count())->toBe(2);
+
+    // Somebody else's proof is untouched.
+    expect(MediaItem::withoutBrandScope()->whereKey($otherProof)->exists())->toBeTrue()
+        ->and(MatchResultReport::query()->where('entrant_id', $sides[2])->sole()->proof_media_id)->toBe($otherProof);
+
+    // Idempotent: a second run finds nothing to do and does not fail.
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($subject), DeletionMode::Erase);
+});
+
+it('also deletes the erased person\'s never-attached proof uploads, and nobody else\'s, nor a gallery image of theirs (R-PF6)', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('media');
+    $brandId = (string) $brand->getKey();
+
+    [, $match, $sides, $attached, $members] = competitionMatchWithProof($brandId);
+    $subject = $members[$sides[1]];
+
+    $unattached = competitionStoredProof($brandId, $subject);
+    $othersUpload = competitionStoredProof($brandId, $members[$sides[2]]);
+    $galleryImage = competitionStoredProof($brandId, $subject);
+    app(MediaLibrary::class)->recordUsage($galleryImage, 'gallery', 'image', (string) Str::ulid());
+    // Uploaded by the subject but carried by another person's report: not theirs to erase.
+    $carriedByOther = competitionStoredProof($brandId, $members[$sides[2]]);
+    app(ReportMatchResult::class)->handle(
+        $match->refresh(),
+        Entrant::query()->findOrFail($sides[2]),
+        new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $carriedByOther),
+        $members[$sides[2]],
+    );
+    MediaItem::withoutBrandScope()->whereKey($carriedByOther)->update(['uploaded_by_user_id' => $subject]);
+
+    $paths = MediaItem::withoutBrandScope()->whereKey([$attached, $unattached, $othersUpload, $galleryImage, $carriedByOther])->pluck('path', 'id');
+
+    (new CompetitionGdprHandler)->delete(SubjectRef::forUser($subject), DeletionMode::Erase);
+
+    expect(MediaItem::withoutBrandScope()->whereKey($attached)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($unattached)->exists())->toBeFalse()
+        ->and(Storage::disk('media')->exists($paths[$unattached]))->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($othersUpload)->exists())->toBeTrue()
+        ->and(MediaItem::withoutBrandScope()->whereKey($galleryImage)->exists())->toBeTrue()
+        ->and(Storage::disk('media')->exists($paths[$galleryImage]))->toBeTrue()
+        ->and(MediaItem::withoutBrandScope()->whereKey($carriedByOther)->exists())->toBeTrue();
 });

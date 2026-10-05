@@ -356,3 +356,36 @@ it('protects a library item written before it was protected: restricts it and mo
         ->and(MediaItem::withoutBrandScope()->findOrFail($item->id)->path)->toBe($moved->path)
         ->and($media->protect((string) Str::ulid()))->toBeFalse();
 });
+
+it('deletes the unclaimed protected uploads of a user and leaves every other item alone', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    $media = app(ProtectedMedia::class);
+    $uploader = (string) Str::ulid();
+
+    $upload = static function (MediaAccess $access, ?string $by) use ($brandId): string {
+        $path = tempnam(sys_get_temp_dir(), 'kvx');
+        file_put_contents($path, platformJpegWithExif(100, 100));
+
+        return app(ProtectedMedia::class)->store($brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $by);
+    };
+
+    $loose = $upload(MediaAccess::Protected, $uploader);
+    $ownClaim = $upload(MediaAccess::Protected, $uploader);
+    app(MediaLibrary::class)->recordUsage($ownClaim, 'competition', 'score_entry', (string) Str::ulid());
+    $kept = $upload(MediaAccess::Protected, $uploader);
+    $gallery = $upload(MediaAccess::Protected, $uploader);
+    app(MediaLibrary::class)->recordUsage($gallery, 'gallery', 'image', (string) Str::ulid());
+    $library = $upload(MediaAccess::Library, $uploader);
+    $someoneElses = $upload(MediaAccess::Protected, (string) Str::ulid());
+    $loosePath = MediaItem::withoutBrandScope()->findOrFail($loose)->path;
+
+    $deleted = $media->deleteUnclaimedUploadsBy($uploader, 'competition', fn (string $id): bool => $id === $kept);
+
+    expect($deleted)->toBe(2)
+        ->and(MediaItem::withoutBrandScope()->whereKey($loose)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($ownClaim)->exists())->toBeFalse()
+        ->and(Storage::disk('media')->exists($loosePath))->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey([$kept, $gallery, $library, $someoneElses])->count())->toBe(4)
+        ->and($media->deleteUnclaimedUploadsBy($uploader, 'competition', fn (string $id): bool => $id === $kept))->toBe(0);
+});
