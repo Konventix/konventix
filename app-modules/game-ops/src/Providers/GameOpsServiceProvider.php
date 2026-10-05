@@ -84,7 +84,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
-        RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit|array => app(GameOpsWebhookThrottle::class)->limit($request));
+        RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
 
         $this->commands([
             AnnounceCatalogueCommand::class,

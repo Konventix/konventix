@@ -258,22 +258,18 @@ it('throttles TMT2 per session and address, so one match\'s burst never holds ba
     tmt2WebhookPost($this, $quiet, gameOpsTmt2Fixture('match-end', $replace))->assertOk();
 });
 
-it('keys the TMT2 limits by session and address, with an address-wide ceiling and one key for a non-ULID path', function (): void {
+it('keys the TMT2 limit by session and address, with one key for a non-ULID path and no address-wide ceiling', function (): void {
     [$session] = tmt2WebhookSession();
-    $limits = fn (string $segment): array => app(GameOpsWebhookThrottle::class)->limit(
+    $limit = fn (string $segment) => app(GameOpsWebhookThrottle::class)->limit(
         tap(Request::create('/api/game-ops/webhooks/tmt2/'.$segment, 'POST', server: ['REMOTE_ADDR' => '10.42.0.9']), function (Request $request): void {
             $route = app('router')->getRoutes()->match($request);
             $request->setRouteResolver(fn () => $route);
         }),
     );
 
-    $forSession = $limits((string) $session->getKey());
-    $forJunk = $limits('not-a-session');
+    $forSession = $limit((string) $session->getKey());
 
-    expect($forSession)->toHaveCount(2)
-        ->and($forSession[0]->key)->toBe('tmt2|'.strtolower((string) $session->getKey()).'|10.42.0.9')
-        ->and($forSession[0]->maxAttempts)->toBe(300)
-        ->and($forSession[1]->key)->toBe('tmt2|10.42.0.9')
-        ->and($forSession[1]->maxAttempts)->toBe(GameOpsWebhookThrottle::TMT2_ADDRESS_PER_MINUTE)
-        ->and($forJunk[0]->key)->toBe('tmt2|invalid|10.42.0.9');
+    expect($forSession->key)->toBe('tmt2|'.strtolower((string) $session->getKey()).'|10.42.0.9')
+        ->and($forSession->maxAttempts)->toBe(300)
+        ->and($limit('not-a-session')->key)->toBe('tmt2|invalid|10.42.0.9');
 });

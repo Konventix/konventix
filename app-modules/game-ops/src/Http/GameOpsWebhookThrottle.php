@@ -17,19 +17,17 @@ use Illuminate\Http\Request;
  *
  * TMT2 is one sender for every match of the event, so its 300 a minute are
  * per session and address (final review M3): one match's burst never holds
- * back another's MATCH_END. A path segment that is not a ULID counts as one
- * key, and the address as a whole gets a ceiling ten times as high, so a
- * scanner inventing session ids gains nothing over the old per-address cap
- * beyond that factor.
+ * back another's MATCH_END. There is deliberately no address-wide ceiling on
+ * top: TMT2 posts every match's events from one pod address, and a busy event
+ * day must not drop a MATCH_END again. A path segment that is not a ULID
+ * counts as one key; a scanner inventing session ids is cheap to answer (404
+ * before any work, the token checked before any state).
  */
 final class GameOpsWebhookThrottle
 {
     public const string LIMITER = 'game-ops-webhooks';
 
     public const int PER_MINUTE = 300;
-
-    /** The TMT2 address-wide ceiling, across all of its sessions. */
-    public const int TMT2_ADDRESS_PER_MINUTE = 3000;
 
     public static function sourceOf(Request $request): string
     {
@@ -38,22 +36,15 @@ final class GameOpsWebhookThrottle
         return substr($name, (int) strrpos($name, '.') + 1) ?: 'unknown';
     }
 
-    /**
-     * @return Limit|list<Limit>
-     */
-    public function limit(Request $request): Limit|array
+    public function limit(Request $request): Limit
     {
         $source = self::sourceOf($request);
         $address = $request->ip() ?? 'unknown';
+        $key = $source === 'tmt2'
+            ? 'tmt2|'.self::sessionOf($request).'|'.$address
+            : $source.'|'.$address;
 
-        if ($source !== 'tmt2') {
-            return Limit::perMinute(self::PER_MINUTE)->by($source.'|'.$address);
-        }
-
-        return [
-            Limit::perMinute(self::PER_MINUTE)->by('tmt2|'.self::sessionOf($request).'|'.$address),
-            Limit::perMinute(self::TMT2_ADDRESS_PER_MINUTE)->by('tmt2|'.$address),
-        ];
+        return Limit::perMinute(self::PER_MINUTE)->by($key);
     }
 
     private static function sessionOf(Request $request): string
