@@ -45,6 +45,14 @@ and it couples to the rest of the platform through nothing but events.
   strictly inside the announcing brand.
 - **Deployment** (`game_ops_deployments`): one per server a session used — a
   Spawnpoint lease or a hand-entered manual server.
+- **Static server** (`game_ops_static_servers`, brand-scoped, #114): a
+  hand-run server a brand keeps in a catalogue — a name (unique per brand), an
+  optional game (none means any game), host, port, an optional TV port, the
+  RCON and join passwords (encrypted, write-only in the console), an enabled
+  flag and notes. The desk picks one when it attaches a manual server; nothing
+  is leased from the catalogue, Spawnpoint stays the only automatic provider.
+  A server holding a non-terminal deployment is "in use"
+  (`Servers\StaticServerUsage`) and cannot be deleted.
 - **Webhook receipts** (`game_ops_webhook_receipts`): the dedupe of
   Spawnpoint's at-least-once deliveries.
 - **The contracts and their drivers** (D-GOP-06):
@@ -291,9 +299,12 @@ live session need an explicit confirmation. Release (`ReleaseServer`) never
 strands a session: one still provisioning, configuring or live fails
 `server_lost` ("Released by the desk.") after the server goes back, so retry
 and manual server are offered, and a live one's TMT2 match is stopped after
-commit; a failed or ended session only gives the server back. *Game catalogue* and
-*GameOps connections* complete the console; the connection card lists the
-brand's Spawnpoint templates and tests the connection.
+commit; a failed or ended session only gives the server back. *Game catalogue*, *Game
+servers* (`/admin/game-ops/servers`, capability `manage-servers`: list with
+game, address, state and the match that holds each server; create, edit,
+enable and disable, delete) and *GameOps connections* complete the console;
+the connection card lists the brand's Spawnpoint templates and tests the
+connection.
 
 **Observability (ADR-0059).** Counters `game_ops_leases_total`,
 `game_ops_provider_calls_total`, `game_ops_webhooks_total`,
@@ -313,7 +324,7 @@ properties (`MatchSessionLive::$serverPassword`) are masked.
 ## Capabilities
 
 `src/Enums/Permission.php`; roles are per-brand data (ADR-0013). Default role
-`game-ops.operator` ("GameOps Operator") holds the three a brand may hold.
+`game-ops.operator` ("GameOps Operator") holds the four a brand may hold.
 
 - `game-ops.manage-catalogue` — games and modes.
 - `game-ops.manage-connections` — Spawnpoint and TMT2 connections; the most
@@ -323,6 +334,11 @@ properties (`MatchSessionLive::$serverPassword`) are masked.
   top of that, a stored write-only secret belongs to its endpoint: when the
   base URL or the token URL changes, a blank secret field clears it rather
   than keeping it (`SaveConnection`).
+- `game-ops.manage-servers` — the static server catalogue. Brand-grantable
+  and in the default role. Its secrets are the RCON and join passwords of
+  the brand's own servers, so the connections' endpoint rule applies: when a
+  server's host or port changes, a blank secret field clears the stored
+  secret instead of keeping it (`SaveStaticServer`).
 - `game-ops.view-sessions` — sessions, deployments, connection details.
 - `game-ops.operate-sessions` — start now, retry, attach a manual server,
   configure anyway, release, abandon.

@@ -2103,6 +2103,11 @@ declare namespace Konventix {
                 readonly leadMinutes: number;
                 readonly id: string | null;
             };
+            export type GameOptionData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly name: string;
+            };
             export type GameRowData = {
                 readonly id: string;
                 readonly brandName: string;
@@ -2178,6 +2183,23 @@ declare namespace Konventix {
                 readonly clearRconPassword: boolean;
                 readonly clearServerPassword: boolean;
                 readonly notes: string | null;
+            };
+            export type StaticServerRowData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly gameId: string | null;
+                readonly gameName: string | null;
+                readonly host: string;
+                readonly port: number;
+                readonly tvPort: number | null;
+                readonly isEnabled: boolean;
+                readonly notes: string | null;
+                readonly rconPasswordSet: boolean;
+                readonly serverPasswordSet: boolean;
+                readonly inUseSessionId: string | null;
+                readonly inUseBy: string | null;
             };
             export type TemplateOptionData = {
                 readonly name: string;

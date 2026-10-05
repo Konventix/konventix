@@ -22,6 +22,7 @@ use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\SessionAdminController;
+use Konventix\GameOps\Http\Controllers\Admin\StaticServerAdminController;
 
 Route::get('/game-ops/games', [GameAdminController::class, 'index'])->name('admin.game-ops.games.index');
 Route::post('/game-ops/games', [GameAdminController::class, 'store'])->name('admin.game-ops.games.store');
@@ -39,6 +40,18 @@ Route::put('/game-ops/connections/{brand}/{kind}', [ConnectionAdminController::c
 Route::post('/game-ops/connections/{brand}/{kind}/test', [ConnectionAdminController::class, 'test'])
     ->whereIn('kind', TestConnection::testableKinds())
     ->name('admin.game-ops.connections.test');
+
+// A brand's static server catalogue (spec B12, "Game servers"). `{server}` is a
+// ULID, so a stray path segment is a route miss; rows load through
+// `StaticServersQuery`, never implicit binding.
+Route::get('/game-ops/servers', [StaticServerAdminController::class, 'index'])->name('admin.game-ops.servers.index');
+Route::post('/game-ops/servers', [StaticServerAdminController::class, 'store'])->name('admin.game-ops.servers.store');
+
+Route::whereUlid('server')->group(function (): void {
+    Route::put('/game-ops/servers/{server}', [StaticServerAdminController::class, 'update'])->name('admin.game-ops.servers.update');
+    Route::post('/game-ops/servers/{server}/toggle', [StaticServerAdminController::class, 'toggle'])->name('admin.game-ops.servers.toggle');
+    Route::delete('/game-ops/servers/{server}', [StaticServerAdminController::class, 'destroy'])->name('admin.game-ops.servers.destroy');
+});
 
 // The desk's sessions (design §11 "Sessions"): the list, one session and the
 // buttons. `{session}` is a ULID, so a stray path segment is a route miss.

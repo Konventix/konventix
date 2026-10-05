@@ -212,6 +212,18 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game servers',
+                url: '/admin/game-ops/servers',
+                icon: 'server',
+                order: 43,
+                permission: Permission::ManageServers->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 
     /**

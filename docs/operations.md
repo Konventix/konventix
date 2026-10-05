@@ -1594,7 +1594,8 @@ listeners do anything for it.
    Modules). `competition` must be on too — every trigger comes from it.
 2. Give the desk the role `GameOps Operator` (or a role with
    `game-ops.view-sessions` and `game-ops.operate-sessions`); the
-   catalogue needs `game-ops.manage-catalogue`. The connections page needs
+   catalogue needs `game-ops.manage-catalogue` and the server catalogue
+   `game-ops.manage-servers` (both are in the role). The connections page needs
    `game-ops.manage-connections`, which is operator-only: only an
    operator-scope role holds it, never a brand role. Changing a
    connection's base URL or token URL clears the stored password, webhook
@@ -1624,7 +1625,15 @@ listeners do anything for it.
 4. **Games** (`/admin/game-ops/games`): a game with engine `cs2` and a mode
    per match type, each with its Spawnpoint template (picked from the live
    list), TTL and lead minutes.
-5. In Competition, pick the game, the mode and the map pool on every
+5. **Game servers** (`/admin/game-ops/servers`, optional): the hand-run
+   servers the desk can pick when Spawnpoint cannot deliver — a name, the
+   game (or any game), address, port, the TV port if the server has one,
+   the RCON password and the join password if it has one. The passwords
+   are stored encrypted and never shown again: a blank field keeps the
+   stored one, a changed address or port clears a blank one (type it in
+   again), and a checkbox removes one. A server cannot be deleted while a
+   match holds it; disabling it only stops the desk being offered it.
+6. In Competition, pick the game, the mode and the map pool on every
    video-game discipline that should run automatically.
 
 ### The webhook URL to give Spawnpoint
