@@ -314,11 +314,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * The session moved to another ready server while this attempt ran (a
-     * manual server attached mid-configure): that attach's own push met this
-     * attempt's `WithoutOverlapping` lock and was dropped (#422), so push again
-     * here, delayed past this job's lock. Only for a different deployment, so
-     * it can never loop on the one just attempted.
+     * Whether the session's current deployment is no longer the one this attempt used.
      */
     private function sessionMovedToAnotherServer(MatchSession $session, Deployment $attempted): bool
     {
@@ -327,6 +323,13 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return $current !== null && ! $current->is($attempted);
     }
 
+    /**
+     * The session moved to another ready server while this attempt ran (a
+     * manual server attached mid-configure): that attach's own push met this
+     * attempt's `WithoutOverlapping` lock and was dropped (#422), so push again
+     * here, delayed past this job's lock. Only for a different deployment, so
+     * it can never loop on the one just attempted.
+     */
     private function configureOnTheNewServer(MatchSession $session, Deployment $attempted): void
     {
         $session->refresh();

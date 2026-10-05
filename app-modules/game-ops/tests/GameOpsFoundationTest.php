@@ -7,14 +7,15 @@ use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Models\Role;
 
 /**
- * The module's footing (GameOps design §10, §12): four capabilities, one
+ * The module's footing (GameOps design §10, §12): five capabilities, one
  * starting role, the tunables of §6 in `config/game-ops.php`, and a queue a
  * Horizon supervisor actually works.
  */
-it('declares the four capabilities of design §10', function (): void {
+it('declares the five capabilities of design §10 and spec B12', function (): void {
     expect(array_map(static fn (Permission $case): string => $case->value, Permission::cases()))->toBe([
         'game-ops.manage-catalogue',
         'game-ops.manage-connections',
+        'game-ops.manage-servers',
         'game-ops.view-sessions',
         'game-ops.operate-sessions',
     ]);
@@ -30,10 +31,12 @@ it('materialises GameOps Operator with every brand-grantable capability when the
     // Derivation: the GameOps capabilities minus the operator-only
     // `manage-connections` (final review M1), plus the
     // `platform.access-admin` Platform appends to every brand default
-    // (ADR-0045, amendment 2026-09-25), sorted as strings.
+    // (ADR-0045, amendment 2026-09-25), sorted as strings. `manage-servers`
+    // (B12) is brand-grantable and in the role.
     expect($role->name)->toBe('GameOps Operator')
         ->and($role->permissions->pluck('name')->sort()->values()->all())->toBe([
             'game-ops.manage-catalogue',
+            'game-ops.manage-servers',
             'game-ops.operate-sessions',
             'game-ops.view-sessions',
             'platform.access-admin',

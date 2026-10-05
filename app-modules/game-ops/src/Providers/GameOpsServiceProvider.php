@@ -129,7 +129,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
     /**
      * One starting role (design §10): the people who run the servers during
-     * an event need every GameOps capability a brand may hold. Connections
+     * an event need every GameOps capability a brand may hold (the
+     * catalogue's servers included). Connections
      * are operator-only (`Permission::operatorOnly()`, final review M1), so
      * the role leaves them out. Materialised on activation and by
      * `permissions:sync` (ADR-0045).
@@ -143,6 +144,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 'game-ops.operator',
                 'GameOps Operator',
                 Permission::ManageCatalogue,
+                Permission::ManageServers,
                 Permission::ViewSessions,
                 Permission::OperateSessions,
             ),

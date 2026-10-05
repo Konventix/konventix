@@ -10,16 +10,20 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\GameOps\Data\GameInput;
+use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
+use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Identity\Models\User;
@@ -444,4 +448,59 @@ function gameOpsTmt2Connection(array $overrides = []): GameOpsConnection
 function gameOpsMetricsRendered(): string
 {
     return (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
+}
+
+/**
+ * A valid catalogue-server form (B12) with any field overridden. Both
+ * secrets are typed, the way a first save sends them.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function gameOpsStaticServerInput(array $overrides = []): StaticServerInput
+{
+    return StaticServerInput::from([
+        'name' => 'Hall A',
+        'gameId' => null,
+        'host' => '10.99.1.5',
+        'port' => 27015,
+        'tvPort' => 27020,
+        'rconPassword' => 'rcon-secret-1',
+        'serverPassword' => 'join-secret-1',
+        'notes' => 'Behind the stage',
+        ...$overrides,
+    ]);
+}
+
+/**
+ * A waiting session of `$game` with named sides (the label the catalogue
+ * names a holder by is "<side A> vs <side B>"). The factory creates the
+ * game's mode. Needs the brand in context.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function gameOpsNamedSession(Game $game, string $sideA = 'Team Alpha', string $sideB = 'Team Beta', array $attributes = []): MatchSession
+{
+    return MatchSession::factory()->create([
+        'game_id' => $game->getKey(),
+        'sides' => [
+            ['entrant_id' => (string) Str::ulid(), 'name' => $sideA, 'member_user_ids' => []],
+            ['entrant_id' => (string) Str::ulid(), 'name' => $sideB, 'member_user_ids' => []],
+        ],
+        ...$attributes,
+    ]);
+}
+
+/**
+ * A manual deployment of `$session` that holds the catalogue server `$server`
+ * (ready unless said otherwise), without going through `AttachManualServer`.
+ */
+function gameOpsBookStaticServer(StaticServer $server, MatchSession $session, DeploymentState $state = DeploymentState::Ready): Deployment
+{
+    return Deployment::factory()->manual()->create([
+        'match_session_id' => $session->getKey(),
+        'state' => $state,
+        'static_server_id' => $server->getKey(),
+        'host' => $server->host,
+        'port' => $server->port,
+    ]);
 }

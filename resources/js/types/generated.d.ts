@@ -2167,6 +2167,18 @@ declare namespace Konventix {
                 readonly members: number;
                 readonly linked: number;
             };
+            export type StaticServerInput = {
+                readonly name: string;
+                readonly host: string;
+                readonly port: number;
+                readonly gameId: string | null;
+                readonly tvPort: number | null;
+                readonly rconPassword: string | null;
+                readonly serverPassword: string | null;
+                readonly clearRconPassword: boolean;
+                readonly clearServerPassword: boolean;
+                readonly notes: string | null;
+            };
             export type TemplateOptionData = {
                 readonly name: string;
                 readonly readyServers: number;
@@ -2207,6 +2219,7 @@ declare namespace Konventix {
             export type Permission =
                 | 'game-ops.manage-catalogue'
                 | 'game-ops.manage-connections'
+                | 'game-ops.manage-servers'
                 | 'game-ops.view-sessions'
                 | 'game-ops.operate-sessions';
         }

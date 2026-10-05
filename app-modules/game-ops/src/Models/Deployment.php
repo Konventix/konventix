@@ -17,7 +17,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 /**
  * One server a session used (spec §4.5). A Spawnpoint lease or a hand-run
  * server; `manual_secrets` is the only place a credential is ever stored,
- * encrypted, and it is wiped on release (spec §8.3).
+ * encrypted, and it is wiped on release (spec §8.3). `static_server_id` names
+ * the catalogue server a manual deployment was copied from (B12).
  *
  * @property string $id
  * @property string $brand_id
@@ -29,6 +30,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $host
  * @property int|null $port
  * @property int|null $tv_port
+ * @property string|null $static_server_id
  * @property array{rcon_password?: string, server_password?: string|null}|null $manual_secrets
  * @property CarbonImmutable|null $allocated_at
  * @property CarbonImmutable|null $expires_at

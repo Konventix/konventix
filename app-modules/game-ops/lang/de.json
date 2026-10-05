@@ -158,5 +158,8 @@
     "sessions": "Sessions",
     "Something went wrong on our side. Please try again.": "Bei uns ist etwas schiefgelaufen. Bitte versuch es noch einmal.",
     "Too late for automatic start": "Zu spät für den automatischen Start",
-    "Start the server by hand if the match is still on.": "Starte den Server von Hand, wenn das Match noch läuft."
+    "Start the server by hand if the match is still on.": "Starte den Server von Hand, wenn das Match noch läuft.",
+    "This brand already has a server with that name.": "Diese Brand hat schon einen Server mit diesem Namen.",
+    "Choose a game of this brand.": "Wähle ein Spiel dieser Brand.",
+    "This server is attached to :match and cannot be deleted.": "Dieser Server ist an :match angehängt und kann nicht gelöscht werden."
 }
