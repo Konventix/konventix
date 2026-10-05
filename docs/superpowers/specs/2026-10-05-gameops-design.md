@@ -5,7 +5,7 @@ Issues: #179 (SPEC consolidation, closed by this design plus slice 1), #114 (ser
 Touches: GameOps (owner), Competition (discipline fields, catalogue picker, a widened `MatchScheduled`, the new `MatchCancelled`, consumers of GameOps events, connect details), Identity (one widened backfill event), Platform (nothing new; the dispatcher, metrics, nav), konventix-helm (one optional NetworkPolicy rule).
 Decisions this rests on: ADR-0003 (activation), ADR-0004 (events are the only coupling), ADR-0009 (typed Data), ADR-0010 (brand scope), ADR-0012 amended (GameOps orchestration, D-GOP-01..04), ADR-0013 (capabilities), ADR-0014 (ULIDs), ADR-0015 amended 2026-09-30 (authorizing Actions, Queries, dispatcher), ADR-0028 (encrypted per-brand rows), ADR-0029 (operator console), ADR-0059 (metrics and alerts), ADR-0062 (the discipline is the source of contest defaults), ADR-0068 (i18n), ADR-0075 (tables), D-BATCH-7, D-CMP-11, D-CMP-12.
 
-External contracts: Spawnpoint `api/openapi/spawnpoint.yaml` at tag `api-v0.2.1` and `docs/konventix-integration.md` (repo `~/git/Spawnpoint/Spawnpoint`); TMT2 backend API 2.0.0 (OpenAPI copy in LanCore `docs/tmt2-backend.json`).
+External contracts: Spawnpoint `api/openapi/spawnpoint.yaml` at tag `api-v0.2.2` (no schema change against 0.2.1, only server URLs) and `docs/konventix-integration.md` (repo `~/git/Spawnpoint/Spawnpoint`); TMT2 backend API 2.0.0 (OpenAPI copy in LanCore `docs/tmt2-backend.json`).
 
 ---
 
@@ -32,8 +32,9 @@ Verified 2026-10-05 on `develop` (f46a9286).
 - **Encrypted per-brand rows** (ADR-0028): `BrandMailSettings` (`encrypted:array`), `SettlementAccount` (provider discriminator + `encrypted:array credentials`); write-only secret forms (`MailSettingsAdminController`, "whether, never what").
 - **Webhooks.** Only Commerce's PSP webhooks exist (`routes/api/commerce.php`, throttle + `RecordWebhookMetrics`). `api` routes resolve no brand from the host (`ResolveBrand` fronts only `web`), so in-cluster Service hostnames work. No dedupe table exists anywhere.
 - **Queues.** `default`, `waiting-room`, `messaging`; adding one touches `config/horizon.php` (every environment arm), `ObservabilityServiceProvider::QUEUES`, `HorizonQueueCoverageTest` (supervisor timeout < `retry_after` 90) and `docs/helm-chart-requirements.md`.
-- **Spawnpoint** (contract 0.2.1): leases `Pending → Allocating → Ready → Released | Expired`, `Allocating → Failed`; `POST /v1/leases` with required `Idempotency-Key` (lease id = `lease-` + 16 hex of SHA-256 of the key; same key + same body = 200 replay, different body = 422, while releasing = 409); `GET/DELETE /v1/leases/{id}`; `GET …/credentials` (only `Ready`, audited, `rconPassword` + `serverPassword`); `POST …/renew` (new total TTL, grow-only, capped by the template's `maxTTLSeconds`); `GET /v1/leases?label=k=v&phase=…`; `GET /v1/templates[/{name}]` (`defaultTTLSeconds`, `maxTTLSeconds`, `readyServers`, `activeBuild`). Auth: Authentik client credentials (`client_id` + service account `username` + app-password `password`, scopes `spawnpoint:leases spawnpoint:credentials`), token cached until shortly before expiry, one refresh on 401. Webhooks: one URL per Spawnpoint install, `X-Spawnpoint-Signature: sha256=<hex HMAC of raw body>`, `X-Spawnpoint-Event-Id`, at least once, only the current phase, no ordering. Base URLs today are in-cluster only (`spawnpoint-api.cs2.svc…`, `…cs2-dev…`), and its NetworkPolicy admits only namespace `konventix` (not staging). **The operator is proposing a public, authenticated endpoint on the Spawnpoint side (2026-10-05)**; this design works with either (§8.4).
+- **Spawnpoint** (contract 0.2.2): leases `Pending → Allocating → Ready → Released | Expired`, `Allocating → Failed`; `POST /v1/leases` with required `Idempotency-Key` (lease id = `lease-` + 16 hex of SHA-256 of the key; same key + same body = 200 replay, different body = 422, while releasing = 409); `GET/DELETE /v1/leases/{id}`; `GET …/credentials` (only `Ready`, audited, `rconPassword` + `serverPassword`); `POST …/renew` (new total TTL, grow-only, capped by the template's `maxTTLSeconds`); `GET /v1/leases?label=k=v&phase=…`; `GET /v1/templates[/{name}]` (`defaultTTLSeconds`, `maxTTLSeconds`, `readyServers`, `activeBuild`). Auth: Authentik client credentials (`client_id` + service account `username` + app-password `password`, scopes `spawnpoint:leases spawnpoint:credentials`), token cached until shortly before expiry, one refresh on 401. Webhooks: one URL per Spawnpoint install, `X-Spawnpoint-Signature: sha256=<hex HMAC of raw body>`, `X-Spawnpoint-Event-Id`, at least once, only the current phase, no ordering. Base URLs (2026-10-05): the internal ingress, TLS, reachable from 10.0.0.0/8 only, `/v1/...` routed: production `https://spawnpoint-api.example.org`, development `https://spawnpoint-api-dev.example.org` (the in-cluster Service is no longer the way in). Staging reaches it like any other instance on 10/8.
 - **TMT2** (API 2.0.0): `POST /api/matches` with `passthrough`, `mapPool`, `teamA/teamB {name, passthrough, playerSteamIds64}`, `electionSteps`, `gameServer {ip, port, rconPassword}`, `webhookUrl`, `webhookHeaders`, `matchEndAction`, `mode`; `GET/DELETE /api/matches/{id}`; webhooks carry `type` (`MATCH_END` with `wonMapsTeamA/B`, `winnerTeam`, `mapResults`; `MAP_END`, `ROUND_END`, …) and `matchPassthrough`. Bearer token auth. TMT2 cannot sign webhooks; it can send headers we choose. Its log address is configured cluster-wide (`http://tmt2.cs2.svc.cluster.local:8080`).
+- **Spawnpoint guide §4.6 (TMT2 handling)**: always pass `gameServer` explicitly (never TMT2's own server pool); `matchEndAction: NONE` (`QUIT_SERVER` looks like a crash to Agones and fails the lease with `GameServerLost`); leave `tmtLogAddress` unset; TMT2 `MATCH_END` **and `MATCH_STOP`** release the lease; `lease.expired` **or `lease.failed`** while a TMT2 match runs means the server is gone: stop the TMT2 match, then let Competition decide; release the lease on every exit path. TMT2 is at `http://tmt2.cs2.svc.cluster.local:8080` in-cluster and `https://tmt.example.org` on the internal ingress; Konventix needs its own TMT2 admin token.
 - **LanCore's TMT2 integration** (`app/Domain/Orchestration`) is the reference and the warning: its webhook route authenticated nothing (the job ULID was the "secret"), its handler matched on a `metadata['engine']` column that did not exist, and its state machine was never enforced.
 
 ## 3. Decisions at a glance
@@ -50,7 +51,7 @@ Decision IDs continue ADR-0012's series. ADR-0012 gets an amendment block listin
 | D-GOP-10 | **Event contract**: `GameCatalogued`/`GameRetired`, `MatchSessionLive` (with `serverPassword` and `tvPort`), `MatchSessionFailed` (with a reason; folds in the SPEC's `DeploymentProvisioningFailed`), `SessionUnhealthy`/`SessionRecovered`, `MatchSessionResultReported` (renamed: Competition already owns a `MatchResultReported`), `DeploymentDestroyed` (without `returned_to_pool`). | §5.3 |
 | D-GOP-11 | **`MatchCancelled` is a Competition contract event** emitted for redraws, emptied slots, voids that re-announce (cancel first, then announce) and any announced match moving to `Cancelled`. Competition records `announced_at` so it retracts only what it announced. | §9.3 |
 | D-GOP-12 | **Results**: TMT2's `MATCH_END` becomes `MatchSessionResultReported`; the lease is released at once. Competition records it as a handler result (D-CMP-11) only if the match is `scheduled` or `live`; otherwise it writes a history note for the desk. | §6.5, §9.4 |
-| D-GOP-13 | **Failure handling**: two allocation retries (30 s, 2 min), then `MatchSessionFailed(provisioning_failed)` to the desk (D-GOP-02). Missing Steam accounts fail the session (`missing_game_accounts`) with a "configure anyway" action. A lease expiring mid-match fails it (`lease_expired`); a desk retry starts a fresh server and TMT2 match. Liveness: no handler sign for 10 min emits `SessionUnhealthy`, the next sign `SessionRecovered`; never an automatic teardown after `live` (D-GOP-03). | §6 |
+| D-GOP-13 | **Failure handling**: two allocation retries (30 s, 2 min), then `MatchSessionFailed(provisioning_failed)` to the desk (D-GOP-02). Missing Steam accounts fail the session (`missing_game_accounts`) with a "configure anyway" action. A lease expiring or failing mid-match (`lease_expired`, `server_lost`) first stops the TMT2 match, then fails the session; a desk retry starts a fresh server and TMT2 match. A match stopped in TMT2 (`MATCH_STOP`) releases the lease and fails the session (`handler_lost`). Liveness: no handler sign for 10 min emits `SessionUnhealthy`, the next sign `SessionRecovered`; never an automatic teardown after `live` (D-GOP-03). | §6 |
 | D-GOP-14 | **Webhook authentication**: Spawnpoint by HMAC over the raw body plus a dedupe table on the event id; TMT2 by a random per-session token sent back in a header we set, stored hashed, dead once the session is terminal. A ULID in the URL authenticates nothing. | §8 |
 | D-GOP-15 | **ADR-0015 throughout GameOps**: every write is an `AuthorizingAction` dispatched through `ActionDispatcher`, every console read a `Query`, affordances from `$dispatcher->can()`. No `Gate::authorize` in GameOps controllers. Non-HTTP entry points dispatch as named system actors. An arch test enforces it. | §10 |
 | D-GOP-16 | **Connection details** (host, port, server password) are shown to the match's roster members on "Next games" and the match page, and to the desk. A public CSTV link is a follow-up. | §9.5 |
@@ -123,6 +124,8 @@ requested ──▶ allocating ──▶ ready ──▶ in_use ──▶ releas
                 failed                 expired
 ```
 
+`failed` is reached from `allocating` (no server in time) and from `ready`/`in_use` (the server was lost, Spawnpoint `lease.failed` with `GameServerLost`).
+
 Spawnpoint credentials are never stored; they are fetched when configuring and handed straight to TMT2.
 
 **Reclaim rule (#179).** A deployment is released automatically while its session was never `live`. After `live` it is released only on `MATCH_END`, `MatchFinished`, `MatchCancelled`, or a confirmed desk action.
@@ -184,7 +187,7 @@ interface MatchHandler
 }
 ```
 
-`MatchSpec` carries the session id, sides (entrant ULID, name, Steam IDs), `best_of` and map pool. `HandlerReport` is `kind (progress | map_end | match_end)`, `scores (entrant ULID ⇒ maps won)`, `winnerEntrantId`, `maps [{name, scores}]`, `occurredAt`. Sides are identified by the team `passthrough` (the entrant ULID), never by position, so swapped sides cannot misreport.
+`MatchSpec` carries the session id, sides (entrant ULID, name, Steam IDs), `best_of` and map pool. `HandlerReport` is `kind (progress | map_end | match_end | stopped)`, `scores (entrant ULID ⇒ maps won)`, `winnerEntrantId`, `maps [{name, scores}]`, `occurredAt`. Sides are identified by the team `passthrough` (the entrant ULID), never by position, so swapped sides cannot misreport.
 
 Drivers: `Tmt2\Tmt2MatchHandler`, `Testing\FakeMatchHandler`. `MatchHandlerResolver` maps `GameEngine` to a driver.
 
@@ -197,7 +200,7 @@ All in `Konventix\GameOps\Events`, `final readonly`, ULIDs and scalars, dispatch
 | `GameCatalogued` | A game or one of its modes is created or changed; also by `game-ops:announce-catalogue` (backfill) | `gameId, brandId, name, slug, ?iconMediaId, engine, modes: list<{key, name, teamSize}>` |
 | `GameRetired` | A game is deactivated or deleted | `gameId, brandId` |
 | `MatchSessionLive` | TMT2 accepted the match on a ready server | `matchSessionId, competitionMatchId, brandId, deploymentId, connectHost, connectPort, ?tvPort, ?serverPassword, startedAt` |
-| `MatchSessionFailed` | The session entered `failed` | `matchSessionId, competitionMatchId, brandId, reason (provisioning_failed, configure_failed, missing_game_accounts, lease_expired, handler_lost), failedAt` |
+| `MatchSessionFailed` | The session entered `failed` | `matchSessionId, competitionMatchId, brandId, reason (provisioning_failed, configure_failed, missing_game_accounts, lease_expired, server_lost, handler_lost), failedAt` |
 | `SessionUnhealthy` | No handler sign past the threshold while `live` | `matchSessionId, competitionMatchId, brandId, lastSeenAt, detectedAt` |
 | `SessionRecovered` | The next handler sign after `SessionUnhealthy` (a failed session that goes live again announces itself with `MatchSessionLive`) | `matchSessionId, competitionMatchId, brandId, recoveredAt` |
 | `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId, competitionMatchId, brandId, scores: array<entrantId, int>, ?winnerEntrantId, maps: list<{name, scores}>, reportedAt` |
@@ -282,6 +285,7 @@ The step builder is a pure class with a table-driven test for `b ∈ {1, 3, 5}` 
 - Every TMT2 webhook for a `live` session stamps `last_handler_seen_at` and clears `unhealthy_since` (→ `SessionRecovered` if it was set).
 - `MATCH_END` → `RecordHandlerReport` stores `result`, session `ended`, emits `MatchSessionResultReported`, queues `ReleaseDeployment`.
 - `MAP_END` → stored on the session's result log (the console shows it); no event.
+- `MATCH_STOP` (stopped or aborted in TMT2) → `FailSession(handler_lost, "stopped in TMT2")` and release the lease: a stop in TMT2 is a person's decision and counts as the confirmation the reclaim rule asks for.
 - A report for a session that is not `live` is kept on the session (`late_reports` inside `result`) and changes nothing else.
 - `MatchFinished` for a non-terminal session (the desk recorded by hand) → `EndSession`: `abort()` on TMT2, release, `ended`.
 - `MatchCancelled` → `CancelSession`: `abort()`, release, `cancelled`.
@@ -297,7 +301,7 @@ The step builder is a pure class with a table-driven test for `b ∈ {1, 3, 5}` 
 
 Every 5 minutes the same command runs the **resync** (guide §7): `leasesLabelled('konventix.brand-id', <brand>)`; a `Ready` lease whose session is terminal or unknown → `release`; a deployment expecting a lease that is missing, `Expired` or `Failed` → handled as that webhook. Old webhook receipts are pruned here.
 
-`lease.expired` while `in_use` → deployment `expired`, `DeploymentDestroyed`, `FailSession(lease_expired)`. The desk's retry acquires a fresh server and creates a fresh TMT2 match (restoring round backups is out of scope).
+`lease.expired` (or `lease.failed`, the server lost) while `ready`/`in_use` → deployment `expired`/`failed`, `DeploymentDestroyed`, then a job stops the TMT2 match (`abort()`) and `FailSession(lease_expired | server_lost)`. The desk's retry acquires a fresh server and creates a fresh TMT2 match (restoring round backups is out of scope).
 
 ## 7. Drivers
 
@@ -312,7 +316,7 @@ Every 5 minutes the same command runs the **resync** (guide §7): `leasesLabelle
 
 - `Http` with the connection's bearer token, `timeout(10)`.
 - `configure` → `POST /api/matches`, returns `id`. `state` → `GET /api/matches/{id}` (a 404 while `live` counts as no sign). `abort` → `DELETE /api/matches/{id}` (404 = success).
-- `parseWebhook`: `MATCH_END` → `match_end` with `wonMapsTeamA/B` mapped through the team passthroughs; `MAP_END` → `map_end`; `ROUND_END`, `MAP_START`, `KNIFE_END`, election events → `progress`; anything else → null.
+- `parseWebhook`: `MATCH_END` → `match_end` with `wonMapsTeamA/B` mapped through the team passthroughs; `MAP_END` → `map_end`; `MATCH_STOP` → `stopped`; `ROUND_END`, `MAP_START`, `KNIFE_END`, election events → `progress`; anything else → null.
 - Test connection: `GET /api/matches` with the token (a 401 is "token wrong", a connection error "unreachable").
 
 ## 8. Webhooks and security
@@ -344,7 +348,7 @@ The URL to give the Spawnpoint side is either the public brand host (`https://<b
 
 ### 8.4 Reachability
 
-- **Konventix → Spawnpoint**: the connection's `base_url` is whatever the Spawnpoint side exposes: the in-cluster Service or the proposed public, Authentik-protected endpoint. Plain `http` is accepted only for `*.svc.cluster.local` hosts and `localhost` (the Prism mock); anything else must be `https`.
+- **Konventix → Spawnpoint**: the connection's `base_url` is the internal ingress (`https://spawnpoint-api.example.org`, dev `https://spawnpoint-api-dev.example.org`). Plain `http` is accepted only for `*.svc.cluster.local` hosts and `localhost` (the Prism mock); anything else must be `https`.
 - **Spawnpoint → Konventix**: Spawnpoint posts every event to one URL. Exactly one Konventix instance (production, or dev while it is the target) receives webhooks; every other instance (staging, a second dev) leaves `webhook_hmac` empty and learns lease phases from the one-minute reconcile (§6.6). The cost is up to a minute of extra latency per phase change, nothing else.
 - **TMT2 → Konventix**: `webhook_base_url` on the TMT2 connection is the URL TMT2 can reach: the public brand host or the in-cluster Service.
 
@@ -457,7 +461,7 @@ One release (0.20.0). Each slice ends with a commit pushed to `develop` and a gr
 ## 14. Testing
 
 - **Core (slice 2)**: Pest feature tests per transition and per failure reason; `MatchScheduled` → `MatchSessionLive` → `MatchSessionResultReported` → `DeploymentDestroyed` end to end on the fakes; reschedule, reopen after cancel, manual server, configure anyway, reclaim, unhealthy/recovered; listeners short-circuit with the module off for the brand; jobs unique per session.
-- **Spawnpoint contract tests**: `spawnpoint.yaml` at `api-v0.2.1` vendored into `game-ops/tests/Fixtures/spawnpoint/`; every request the driver sends (captured from `Http::fake`) and every fixture response it handles is validated against it with `league/openapi-psr7-validator` (**new dev dependency, operator approval required**). Problem types: 401 refresh-once, 403, 409 `lease-releasing`, 422 `idempotency-key-mismatch`/`unknown-template`/`ttl-exceeds-max`, 503 `Retry-After`. The guide's HMAC example (`example-secret`) is the signature fixture.
+- **Spawnpoint contract tests**: `spawnpoint.yaml` at `api-v0.2.2` vendored into `game-ops/tests/Fixtures/spawnpoint/`; every request the driver sends (captured from `Http::fake`) and every fixture response it handles is validated against it with `league/openapi-psr7-validator` (**new dev dependency, operator approval required**). Problem types: 401 refresh-once, 403, 409 `lease-releasing`, 422 `idempotency-key-mismatch`/`unknown-template`/`ttl-exceeds-max`, 503 `Retry-After`. The guide's HMAC example (`example-secret`) is the signature fixture.
 - **TMT2**: fixtures derived from TMT2's OpenAPI 2.0.0 (create, get, delete, `MATCH_END`, `MAP_END`); passthrough mapping with swapped sides; election-step table test.
 - **Webhooks**: valid, invalid and missing signatures; wrong brand label; duplicate event id; TMT2 wrong token, terminal session (`410`), wrong passthrough; nothing secret in logs (log fake assertion).
 - **Competition**: each `MatchCancelled` path emits exactly once and only when announced; widened `MatchScheduled` fields; each consumer, including a hand-started match and a report on a voided match; connect details visible to roster members only.
@@ -473,13 +477,13 @@ One release (0.20.0). Each slice ends with a commit pushed to `develop` and a gr
 - More engines/handlers; Pelican; reservations (`placement`, Spawnpoint §11 "second capability").
 - Per-stage map pools or veto schemes (a stage `settings` override), per-competition match settings.
 - Competition `MatchRescheduled` as a distinct event.
-- The public Spawnpoint endpoint itself is the Spawnpoint side's change; until it exists, staging uses manual servers.
 
 ## 16. To agree with the Spawnpoint side
 
-Answers to its guide §11, to post on the integration thread once slice 3 lands, together with the operator's proposal of a public, authenticated API endpoint (§8.4):
+Answers to its guide §11 and §4.6, to post on the integration thread once slice 3 lands:
 
 - Webhook URL: the production (or, for `cs2-dev`, the dev) Konventix at `/api/game-ops/webhooks/spawnpoint`, public host or in-cluster Service, whichever the Spawnpoint side prefers.
 - Server password per match: not needed; Konventix reads it from `credentials` and shows it to the roster.
 - Labels: `konventix.match-id`, `konventix.session-id`, `konventix.brand-id`. Idempotency-Key: `konventix-<sessionId>-<attempt>` (not `konventix-match-<id>`, see D-GOP-17).
+- TMT2 network: Konventix's TMT2 webhook is `/api/game-ops/webhooks/tmt2/<session>` on the web Service, port 8000 (or the public brand host).
 - Templates: one `cs2-competitive` with `defaultTTLSeconds` 7200 and `maxTTLSeconds` 21600 is enough; the mode stores the template name, so more can come without code.
