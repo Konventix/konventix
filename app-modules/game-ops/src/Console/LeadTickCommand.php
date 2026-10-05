@@ -50,12 +50,13 @@ final class LeadTickCommand extends Command
             ->get();
 
         foreach ($due as $session) {
-            if (! ($active[$session->brand_id] ??= $gate->isActiveForBrand(GameOpsServiceProvider::moduleName(), $session->brand_id))) {
-                continue;
-            }
-
             try {
-                $this->asBrand($brands, $session->brand_id, fn (): mixed => $system->dispatch(AcquireServer::class, $session));
+                if (! ($active[$session->brand_id] ??= $gate->isActiveForBrand(GameOpsServiceProvider::moduleName(), $session->brand_id))) {
+                    continue;
+                }
+
+                $brand = Brand::query()->findOrFail($session->brand_id);
+                $brands->withBrand($brand, fn (): mixed => $system->dispatch(AcquireServer::class, $session));
                 $started++;
             } catch (IllegalSessionTransition) {
                 // Moved on under the lock (the desk was faster).
@@ -67,15 +68,5 @@ final class LeadTickCommand extends Command
         $this->info("Started {$started} server request(s).");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * @param  callable(): mixed  $callback
-     */
-    private function asBrand(BrandContext $brands, string $brandId, callable $callback): mixed
-    {
-        $brand = Brand::query()->find($brandId);
-
-        return $brand === null ? $callback() : $brands->withBrand($brand, $callback);
     }
 }

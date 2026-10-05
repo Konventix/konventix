@@ -25,6 +25,8 @@ final class ForgetSessionMember implements AuthorizesRows, AuthorizingAction
 {
     use AuthorizesBrandRows, LocksSessions;
 
+    public const CHUNK = 100;
+
     public static function capability(): BackedEnum
     {
         return Permission::OperateSessions;
@@ -37,7 +39,11 @@ final class ForgetSessionMember implements AuthorizesRows, AuthorizingAction
     {
         $changed = 0;
 
-        MatchSession::withoutBrandScope()->havingMember($userId)->orderBy('id')->each(function (MatchSession $found) use ($userId, &$changed): void {
+        // Keyset pagination: the callback shrinks the result set, and offset
+        // pages (`each()`) would skip the rows that slide into a passed page.
+        $sessions = MatchSession::withoutBrandScope()->havingMember($userId)->lazyById(self::CHUNK);
+
+        foreach ($sessions as $found) {
             DB::transaction(function () use ($found, $userId, &$changed): void {
                 $session = $this->lockSession($found);
 
@@ -55,7 +61,7 @@ final class ForgetSessionMember implements AuthorizesRows, AuthorizingAction
                     $changed++;
                 }
             });
-        });
+        }
 
         return $changed;
     }

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
@@ -12,6 +14,7 @@ use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\ReleaseLease;
+use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Models\Deployment;
@@ -167,4 +170,29 @@ it('leaves a brand alone that switched the module off', function (): void {
         ->and($this->provider->renewed)->toBe([])
         ->and($this->live->refresh()->state)->toBe(MatchSessionState::Live)
         ->and($this->inUse->refresh()->state)->toBe(DeploymentState::InUse);
+});
+
+it('does not ask for a renewal that buys no real time, as with a mode TTL under the renewal window', function (): void {
+    Carbon::setTestNow(now()->startOfSecond());
+    $this->mode->forceFill(['ttl_seconds' => 600])->save();
+    $allocated = now()->subMinutes(5)->toImmutable();
+    $this->inUse->forceFill(['allocated_at' => $allocated, 'expires_at' => $allocated->addSeconds(600)])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, FakeServerProvider::readyLease((string) $this->inUse->lease_id, [], $allocated, 600));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    expect($this->provider->renewed)->toHaveCount(1);
+
+    Carbon::setTestNow(now()->addMinute());
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->provider->renewed)->toHaveCount(1);
+});
+
+it('logs a handler that refuses the liveness probe, and stays silent about the payload', function (): void {
+    Log::spy();
+    $this->handler->failNext(new HandlerRejected('TMT2 refused the token.'));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => ($context['problem'] ?? null) === 'TMT2 refused the token.' && $context['session_id'] === $this->live->id)->once();
 });

@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\GameOps\Actions\ForgetSessionMember;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Identity\Events\UserAnonymized;
 
@@ -58,4 +59,19 @@ it('lists the sessions a person was on in the GDPR export, and removes them from
 
     expect($this->mine->refresh()->memberUserIds())->not->toContain($this->userId)
         ->and($handler->exportFor(SubjectRef::forUser($this->userId))['match_sessions'])->toBe([]);
+});
+
+it('reaches every session of a person on more than one chunk of sessions', function (): void {
+    $count = ForgetSessionMember::CHUNK * 2 + 5;
+    MatchSession::factory()->count($count)->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'sides' => [['entrant_id' => (string) Str::ulid(), 'name' => 'Team Alpha', 'member_user_ids' => [$this->userId]]],
+    ]);
+
+    $changed = gameOpsDispatch(ForgetSessionMember::class, $this->userId);
+
+    expect($changed)->toBe($count + 1)
+        ->and(MatchSession::withoutBrandScope()->havingMember($this->userId)->count())->toBe(0)
+        ->and(gameOpsDispatch(ForgetSessionMember::class, $this->userId))->toBe(0);
 });

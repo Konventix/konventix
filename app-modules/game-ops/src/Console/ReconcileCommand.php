@@ -66,6 +66,9 @@ final class ReconcileCommand extends Command
 
     protected $description = 'Probe live matches, read lease phases, renew leases running out and reclaim servers of stuck sessions.';
 
+    /** The least extra lifetime a renewal call may be worth. */
+    private const RENEWAL_MIN_GAIN_SECONDS = 120;
+
     /** @var array<string, bool> brand ULID => module on, per run */
     private array $active = [];
 
@@ -96,8 +99,11 @@ final class ReconcileCommand extends Command
                 } else {
                     $system->dispatch(RecordHandlerMiss::class, $session);
                 }
-            } catch (HandlerUnavailable|HandlerRejected) {
+            } catch (HandlerUnavailable) {
                 // No answer is no sign; the threshold below decides.
+            } catch (HandlerRejected $exception) {
+                // Same, but a refusal is a configuration problem worth a line.
+                Log::warning('The match handler refused a liveness probe during reconcile.', ['session_id' => $session->id, 'problem' => $exception->getMessage()]);
             }
         }
 
@@ -146,9 +152,17 @@ final class ReconcileCommand extends Command
 
         /** @var GameMode $mode */
         $mode = GameMode::withoutBrandScope()->findOrFail($session->game_mode_id);
+        $total = $this->renewalTotal($deployment, $mode, $now);
+
+        // A renewal must buy real time. A mode TTL under the renewal window
+        // (or a lease at its cap) would otherwise ask every minute for a
+        // minute more, or for nothing.
+        if ($deployment->expires_at !== null && $deployment->allocated_at->addSeconds($total)->lessThanOrEqualTo($deployment->expires_at->addSeconds(self::RENEWAL_MIN_GAIN_SECONDS))) {
+            return;
+        }
 
         try {
-            $renewed = $provider->renew($connection, (string) $deployment->lease_id, $this->renewalTotal($deployment, $mode, $now));
+            $renewed = $provider->renew($connection, (string) $deployment->lease_id, $total);
         } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected $exception) {
             Log::warning('GameOps could not renew a lease.', ['deployment_id' => $deployment->id, 'problem' => $exception->getMessage()]);
 
@@ -241,13 +255,12 @@ final class ReconcileCommand extends Command
         foreach ($rows as $row) {
             $brandId = $row->brand_id;
 
-            if (! ($this->active[$brandId] ??= $gate->isActiveForBrand(GameOpsServiceProvider::moduleName(), $brandId))) {
-                continue;
-            }
-
             try {
-                $brand = Brand::query()->find($brandId);
-                $brand === null ? $callback($row) : $brands->withBrand($brand, fn () => $callback($row));
+                if (! ($this->active[$brandId] ??= $gate->isActiveForBrand(GameOpsServiceProvider::moduleName(), $brandId))) {
+                    continue;
+                }
+
+                $brands->withBrand(Brand::query()->findOrFail($brandId), fn () => $callback($row));
             } catch (Throwable $exception) {
                 report($exception);
             }
