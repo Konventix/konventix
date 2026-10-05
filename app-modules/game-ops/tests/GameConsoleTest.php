@@ -209,6 +209,8 @@ it('lists only the games of brands in scope that run GameOps', function (): void
             ->where('games.data.0.name', 'Home Game')
             ->where('games.data.1.name', 'Sibling Game'));
 
+    $this->app->forgetScopedInstances();
+
     // Brand user of the home brand: the sibling is out of scope too.
     $this->actingAs($homeOnly)->get($url)->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page

@@ -232,6 +232,10 @@ it('lists only the brands in scope that run GameOps, never another brand\'s conn
     expect($operatorView->getContent())->not->toContain('off-brand-client')
         ->and($operatorView->getContent())->not->toContain('foreign-brand-client');
 
+    // The request boundary FPM and Octane give: a second full-page GET in one
+    // test would otherwise render the first page's SSR body, sibling brand included.
+    $this->app->forgetScopedInstances();
+
     $scopedView = $this->actingAs($scoped)->get("http://{$operator->admin_host}/admin/game-ops/connections");
     $scopedView->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
         ->has('brands', 1)
