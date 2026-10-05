@@ -20,7 +20,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * null without it for a bye. `scheduledAt` is an ISO-8601 instant — this
  * module stores match times as instants (§10a "Time"). `connect` is the
  * GameOps server of the match — the viewer's own, so always theirs to see —
- * or null (spec §9.5).
+ * or null (spec §9.5). `chatUrl` is the match page's chat anchor once both
+ * sides are drawn (the match room exists then), null before; `unread` is
+ * whether that room holds lines the viewer has not seen (spec A6).
  */
 #[TypeScript]
 final class NextGameData extends Data
@@ -36,5 +38,7 @@ final class NextGameData extends Data
         public readonly ?NextGameNudge $nudge,
         public readonly string $matchUrl,
         public readonly ?MatchConnectData $connect = null,
+        public readonly ?string $chatUrl = null,
+        public readonly bool $unread = false,
     ) {}
 }

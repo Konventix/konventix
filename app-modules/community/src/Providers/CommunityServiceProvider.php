@@ -38,6 +38,7 @@ use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Rooms\EventRoomSubject;
+use Konventix\Community\Rooms\RoomActivityReader;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionFinished;
 use Konventix\Competition\Events\MatchCancelled;
@@ -64,6 +65,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -149,6 +151,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->scoped(ConnectionState::class);
+        $this->app->scoped(RoomActivity::class, RoomActivityReader::class);
     }
 
     /**
@@ -313,6 +316,30 @@ class CommunityServiceProvider extends ModuleServiceProvider
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
                     <p>a moderator of {{ $brandName }} has hidden your profile after a report. Nobody can open the page for now.</p>
+                    <p>{{ $reasonLineEn }}</p>
+                    <p>If you think this is a mistake, please get in touch with the organisers of <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: self::noticeSample(),
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'community.profile-fields-reset',
+            subjects: [
+                'de' => 'Teile deines Profils wurden zurückgesetzt',
+                'en' => 'Parts of your profile have been reset',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>ein Moderator von {{ $brandName }} hat nach einer Meldung folgende Angaben deines Profils zurückgesetzt: {{ $fieldsDe }}.</p>
+                    <p>{{ $reasonLineDe }}</p>
+                    <p>Wenn du das für einen Irrtum hältst, wende dich bitte an die Veranstalter von <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>after a report, a moderator of {{ $brandName }} reset the following parts of your profile: {{ $fieldsEn }}.</p>
                     <p>{{ $reasonLineEn }}</p>
                     <p>If you think this is a mistake, please get in touch with the organisers of <a href="{{ $brandUrl }}">{{ $brandName }}</a>.</p>
                     BLADE,

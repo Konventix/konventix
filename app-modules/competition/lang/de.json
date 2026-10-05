@@ -1,5 +1,6 @@
 {
     "(done)": "(fertig)",
+    "(unread messages)": "(ungelesene Nachrichten)",
     "1 is a solo contest — a team of one.": "1 ist ein Einzelwettbewerb — ein Team aus einer Person.",
     "1 is a solo contest — a team of one. A roster below this is held as incomplete until signup closes.": "1 ist ein Einzelwettbewerb — ein Team aus einer Person. Ein kleineres Team gilt bis zum Anmeldeschluss als unvollständig.",
     ":checked of :total team(s) checked in.": ":checked von :total Team(s) eingecheckt.",
@@ -65,6 +66,7 @@
     "Cancel competition": "Wettbewerb absagen",
     "Cancel this competition?": "Diesen Wettbewerb absagen?",
     "Captains may check in from :time (:minutes minutes before the start) until the competition starts.": "Captains können von :time (:minutes Minuten vor Beginn) bis zum Beginn des Wettbewerbs einchecken.",
+    "Chat": "Chat",
     "Check in": "Einchecken",
     "Check-in": "Check-in",
     "Check-in desk": "Check-in-Desk",

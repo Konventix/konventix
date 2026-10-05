@@ -26,7 +26,10 @@ use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Pages\MatchPowers;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Rooms\RoomActivity;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The payload behind the hub's `competition.next-games` card (design §10a,
@@ -135,7 +138,18 @@ final class NextGamesCard
         $slug = $this->eventSlug($summary, $event);
         $now = now();
 
-        $games = $matches->map(function (CompetitionMatch $match) use ($competitions, $entrants, $drawn, $reports, $servers, $slug, $now): NextGameData {
+        // Spec A6: the unread dot, from the viewer's read markers — asked of
+        // Community through Platform's contract (ADR-0004), once for every
+        // row, so the card stays free of per-row queries.
+        $brandId = app(BrandContext::class)->id();
+        $activity = $brandId === null ? [] : app(RoomActivity::class)->summaries(
+            RoomSubjectKind::MatchRoom,
+            $brandId,
+            array_values(array_map(strval(...), $matches->modelKeys())),
+            $userId,
+        );
+
+        $games = $matches->map(function (CompetitionMatch $match) use ($competitions, $entrants, $drawn, $reports, $servers, $slug, $now, $activity): NextGameData {
             /** @var Competition $competition */
             $competition = $competitions->get($match->competition_id);
             $data = $drawn[$match->id];
@@ -161,6 +175,18 @@ final class NextGamesCard
             $others = array_values(array_filter($data->sides, fn (BracketSideData $side): bool => $side->entrantId !== $sideId));
             $names = array_values(array_filter(array_map(fn (BracketSideData $side): ?string => $side->teamName, $others)));
 
+            $matchUrl = $slug === null
+                ? ''
+                : route('competition.match.page', [
+                    'slug' => $slug,
+                    'competition' => $competition->slug,
+                    'match' => $match->id,
+                ], absolute: false);
+
+            // The match room exists once both sides are drawn
+            // (`MatchRoomSubject::exists()`'s rule, read from the same data).
+            $bothDrawn = collect($data->sides)->every(fn (BracketSideData $side): bool => $side->entrantId !== null);
+
             return new NextGameData(
                 matchId: $match->id,
                 competitionName: $competition->name,
@@ -170,14 +196,10 @@ final class NextGamesCard
                 awaitingOpponent: collect($others)->contains(fn (BracketSideData $side): bool => $side->awaiting),
                 scheduledAt: $match->scheduled_at?->toIso8601String(),
                 nudge: self::nudgeFor($match, MatchPowers::of($competition, $match, $data, $own, $opposing), $own, $opposing, $now),
-                matchUrl: $slug === null
-                    ? ''
-                    : route('competition.match.page', [
-                        'slug' => $slug,
-                        'competition' => $competition->slug,
-                        'match' => $match->id,
-                    ], absolute: false),
+                matchUrl: $matchUrl,
                 connect: MatchConnectData::ofServer($servers->get($match->id)),
+                chatUrl: $matchUrl !== '' && $bothDrawn ? $matchUrl.'#chat' : null,
+                unread: ($activity[$match->id] ?? null)?->unread > 0,
             );
         });
 

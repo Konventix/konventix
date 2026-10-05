@@ -1497,6 +1497,8 @@ declare namespace Konventix {
                 readonly nudge: Konventix.Competition.Enums.NextGameNudge | null;
                 readonly matchUrl: string;
                 readonly connect: Konventix.Competition.Data.MatchConnectData | null;
+                readonly chatUrl: string | null;
+                readonly unread: boolean;
             };
             export type NextGamesCardData = {
                 readonly games: Konventix.Competition.Data.NextGameData[];
@@ -3079,6 +3081,7 @@ declare namespace Konventix {
                     readonly commentState: Konventix.Platform.Enums.CommentState | null;
                     readonly removable: boolean;
                     readonly removeLabel: string | null;
+                    readonly resettableFields: Record<string, string>;
                 };
                 export type ReactionStateData = {
                     readonly count: number;
@@ -3132,7 +3135,11 @@ declare namespace Konventix {
             export type ReportReason =
                 'spam' | 'abuse' | 'personal_rights' | 'illegal' | 'other';
             export type ReportResolution =
-                'hidden' | 'removed' | 'subject_removed' | 'none';
+                | 'hidden'
+                | 'removed'
+                | 'subject_removed'
+                | 'fields_reset'
+                | 'none';
             export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h';
         }

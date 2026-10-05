@@ -83,6 +83,8 @@ use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Rooms\NoRoomActivity;
+use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\DiskResolver;
@@ -336,6 +338,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // with no implementation at all would make `OperatorPresence` throw
         // rather than say "no link".
         $this->app->singletonIf(PublicLegalTexts::class, NoPublicLegalTexts::class);
+
+        // Community binds the room activity reader; `singletonIf` so provider order cannot overwrite it.
+        $this->app->singletonIf(RoomActivity::class, NoRoomActivity::class);
 
         // "Which texts must a signup agree to?" starts out as "none" (#350);
         // Compliance binds the real answer, `singletonIf` for the reason above.
