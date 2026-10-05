@@ -69,3 +69,38 @@ it('skips images for a person with no membership on that brand and changes no co
     Event::assertNotDispatched(UserProfileUpdated::class);
     Event::assertNotDispatched(BrandMembershipProfileUpdated::class);
 });
+
+it('removes the banner and releases its media usage for that brand', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    $membership = BrandMembership::factory()->create(['user_id' => $user->getKey()]);
+    Storage::fake('media');
+    $this->actingAs($user);
+    app(UpdateMembershipImage::class)->set($user, 'banner', UploadedFile::fake()->image('wide.png', 1200, 300));
+    $mediaId = $membership->refresh()->banner_media_id;
+    expect($mediaId)->not->toBeNull()
+        ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $mediaId)->where('entity_id', $membership->getKey())->exists())->toBeTrue();
+
+    event(profileResetRequest($user, (string) $brand->getKey(), ['banner']));
+
+    expect($membership->refresh()->banner_media_id)->toBeNull()
+        ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $mediaId)->where('entity_id', $membership->getKey())->exists())->toBeFalse();
+});
+
+it('is idempotent when the same reset request is delivered twice', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create(['tagline' => 'Mine', 'status_emoji' => '🚀']);
+    $membership = BrandMembership::factory()->create(['user_id' => $user->getKey()]);
+    Storage::fake('media');
+    $this->actingAs($user);
+    app(UpdateMembershipImage::class)->set($user, 'avatar', UploadedFile::fake()->image('face.png', 400, 400));
+    $request = profileResetRequest($user, (string) $brand->getKey(), ['tagline', 'avatar']);
+
+    event($request);
+    event($request);
+
+    expect($user->refresh()->tagline)->toBeNull()
+        ->and($user->status_emoji)->toBe('🚀')
+        ->and($membership->refresh()->avatar_media_id)->toBeNull()
+        ->and(MediaUsage::withoutBrandScope()->where('entity_id', $membership->getKey())->count())->toBe(0);
+});

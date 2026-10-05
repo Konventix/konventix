@@ -392,3 +392,92 @@ it('fails closed when no console scope is resolved for a non-system caller', fun
         ->and(profileModerationMember($owner, $brandId)->hidden_at)->not->toBeNull()
         ->and($lift(Actor::system('test')))->toBeTrue();
 });
+
+it('refuses a reset of a field outside the vocabulary over HTTP with a 422', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    [$owner] = profileModerationReported($this, $brandId);
+    [$operator, $admin] = interactionsConsole($brand);
+
+    $this->actingAs($admin)
+        ->postJson("http://{$operator->admin_host}/admin/moderation/targets/community/profile/{$owner->getKey()}", [
+            'brand_id' => $brandId,
+            'decision' => 'upheld',
+            'resolution' => 'fields_reset',
+            'reason' => 'Nope',
+            'fields' => ['username'],
+        ])
+        ->assertUnprocessable();
+
+    expect($owner->refresh()->username)->toBe('wallowner')
+        ->and($owner->tagline)->toBe('Hello there')
+        ->and(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(0);
+});
+
+it('clears an account-wide field on every brand but only tells about what was reset on this one', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->create();
+    $this->activateModule('community', $brandB);
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    $owner = communityModeratedAccount($idA, 'wallowner');
+    event(communityWallMembershipFor((string) $owner->getKey(), $idB));
+    $moderator = (string) User::factory()->create()->getKey();
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $idA, ['tagline'], 'Reason', $moderator);
+
+    // The tagline is the account's: brand B reads it cleared too.
+    // (The reset event carries the account's real visibility, `internal`, so a member of B reads it.)
+    $viewerB = communityWallMakeAccount($idB, 'viewerb');
+    $onB = app(BrandContext::class)->withBrand($brandB, fn () => app(ProfileAccess::class)->resolve('wallowner', $viewerB));
+    expect($onB)->not->toBeNull()
+        ->and($onB['profile']->tagline)->toBeNull()
+        ->and($onB['profile']->status_emoji)->toBe('🚀');
+});
+
+it('names only the fields that were reset: an image field without a membership on the brand is left out', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->create();
+    $this->activateModule('community', $brandB);
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    $owner = communityModeratedAccount($idA, 'wallowner');
+    $moderator = (string) User::factory()->create()->getKey();
+    $system = app(ActionDispatcher::class)->as(Actor::system('test'));
+
+    // The person has no membership on brand B: the banner there is nothing to reset.
+    $system->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $idB, ['tagline', 'banner'], 'Reason', $moderator);
+
+    $notice = InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->sole();
+    expect($notice->body)->toMatch('/Tagline|Motto/')
+        ->and($notice->body)->not->toMatch('/Banner/');
+
+    // Nothing but a banner and no membership: nothing happened, nobody is told.
+    InboxNotification::withoutBrandScope()->delete();
+    $system->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $idB, ['banner'], 'Reason', $moderator);
+
+    expect(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(0);
+});
+
+it('tells the owner even when Identity\'s listener throws', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    Event::listen(ProfileFieldsResetRequested::class, function (): void {
+        throw new RuntimeException('Identity is down');
+    });
+
+    try {
+        app(ActionDispatcher::class)->as(Actor::system('test'))
+            ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['tagline'], 'Reason', (string) User::factory()->create()->getKey());
+    } catch (RuntimeException) {
+        // The failure is Identity's to report; the notice is what this test is about.
+    }
+
+    expect(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(1);
+});

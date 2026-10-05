@@ -186,7 +186,7 @@ maintains from them.
 | `DataExportRequested` | Compliance | Identity's `Gdpr/` handler contributes the account, social identities and session history to the export |
 | `UserDeletionRequested` | Compliance | Anonymize or erase the account per the requested mode, then emit `UserAnonymized` |
 | `BrandArchived` | Platform | Revoke sessions bound to the archived brand |
-| `ProfileFieldsResetRequested` | Community | Reset tagline, status emoji, social links, avatar or banner on a moderator's request and announce the result with `UserProfileUpdated` / `BrandMembershipProfileUpdated`; username and display name are never reset |
+| `ProfileFieldsResetRequested` | Community | Reset tagline, status emoji, social links, avatar or banner on a moderator's request and announce the result with `UserProfileUpdated` / `BrandMembershipProfileUpdated`; username and display name are never reset. Tagline, status emoji and social links are account-wide, so the reset clears them on every brand; avatar and banner are per brand (the brand named on the event) and need a membership there; delivering the same request twice changes nothing more |
 
 Identity maintains no read models of other modules' data. If it ever needs one,
 that is a signal the User model is being asked to grow again.

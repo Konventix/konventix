@@ -406,7 +406,7 @@ const columns = computed<ColumnDef<Row>[]>(() => [
             :description="
                 dialog?.mode === 'reset'
                     ? $t(
-                          'The chosen fields are emptied and the reports are closed. The person is told what you write here.',
+                          'The chosen fields are emptied and the reports are closed. Tagline, status emoji and links belong to the account and are emptied on every brand; avatar and banner only on this brand. The person is told what you write here.',
                       )
                     : $t(
                           'The reports are closed. The person is told what you write here.',

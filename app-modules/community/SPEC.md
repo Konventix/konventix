@@ -135,6 +135,15 @@ vocabulary fields (tagline, status_emoji, social_links, avatar, banner), emits
 Identity resets the columns and images and announces them, so the projection
 converges. Username and display name are not resettable.
 
+Scope of a reset: tagline, status emoji and social links are **account-wide**
+(columns on Identity's `users`), so a reset clears them on every brand the
+person belongs to, not only the brand the report was filed on; avatar and banner
+are **per brand** (the membership's images) and only the report's brand loses
+them. The owner's notice names only what was actually reset: avatar and banner
+are left out when the person has no membership on that brand (and with nothing
+else chosen there is no notice). The notice is registered before the event, so
+an Identity listener that throws cannot skip it.
+
 ## Consumes
 
 Events from other modules that this module listens to, and the read models it
