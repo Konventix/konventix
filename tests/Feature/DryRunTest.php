@@ -111,6 +111,12 @@ function dryRunSkippedRoutes(): array
         'entrance.signing-keys' => 'device-token API',
         'entrance.search' => 'device-token API',
 
+        // A protected proof image, not a screen (#322): both answer a file
+        // for a seeded-less media id, and a missing or unattached one is a 404
+        // by design. ProofReadTest covers both.
+        'competition.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
+        'admin.competitions.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
+
         // A JSON read addressed by a `{module}/{type}/{id}` subject (ADR-0076):
         // the comment thread's "load more", not a page. The pages that host a
         // thread embed its first page and are walked as screens;
