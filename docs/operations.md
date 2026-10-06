@@ -1120,6 +1120,8 @@ later needs no second run: the projection is not gated.
 
 **Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.
 
+**First run after 0.21.0 (and after any scheduler outage).** Before 0.21.0 `content:publish-scheduled` ran nowhere, so every entry left *Scheduled* in the past is still waiting, and the first tick publishes all of them. An entry is announced (in-app notification and mail wave) only when its scheduled moment is at most 15 minutes ago (`PublishScheduledEntries::ANNOUNCE_WINDOW_MINUTES`); an older one is published silently, without notifying anyone, and the run writes one info log line per such entry (`Scheduled entry published without announcement`, with `entry_id` and `scheduled_for`, no content). Entries stale like this appear on `/news` with their past date. Before the first deploy, `select id, brand_id, published_at from content_entries where state = 'scheduled' and published_at < now()` shows what will go live; an editor who does not want one live unpublishes it first.
+
 ## Shoutbox
 
 The event's wall (`app-modules/community`, design

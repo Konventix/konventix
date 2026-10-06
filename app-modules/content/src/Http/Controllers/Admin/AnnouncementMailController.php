@@ -15,6 +15,7 @@ use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Content\Queries\EditableEntriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Operators\ConsoleScope;
 use LogicException;
 
 /**
@@ -34,7 +35,7 @@ class AnnouncementMailController
     public function test(Request $request, string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
         /** @var ContentEntry $model */
-        $model = $dispatcher->query(EditableEntriesQuery::class)->findOrFail($entry);
+        $model = $dispatcher->query(EditableEntriesQuery::class, app(ConsoleScope::class)->brandIds())->findOrFail($entry);
 
         if ($model->type !== ContentType::Announcement) {
             throw ValidationException::withMessages([

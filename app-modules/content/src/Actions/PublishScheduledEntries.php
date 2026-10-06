@@ -6,6 +6,7 @@ namespace Konventix\Content\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
@@ -25,9 +26,23 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * announcement notifies people when it goes live and not a week early. Each
  * row is promoted in its own transaction under a row lock with the state
  * re-checked, and announced once that transaction has committed.
+ *
+ * An entry is only announced (in-app and mail wave) while its moment is at
+ * most `ANNOUNCE_WINDOW_MINUTES` ago. An older one is still published, since
+ * the operator scheduled it, but silently: the sweep was scheduled nowhere
+ * before 0.21.0, and its first run (or the first after an outage) must not
+ * send a notification wave for a backlog of stale news. The silent path still
+ * emits the `ContentEntryPublished` fact, which has no notification meaning,
+ * and writes one info line per entry (id only, no content).
  */
 final class PublishScheduledEntries implements AuthorizesRows, AuthorizingAction
 {
+    /**
+     * How long after its moment a scheduled entry may still be announced.
+     * Generous against the one-minute schedule, tight against a backlog.
+     */
+    public const int ANNOUNCE_WINDOW_MINUTES = 15;
+
     public static function capability(): BackedEnum
     {
         return Permission::PublishEntries;
@@ -63,7 +78,17 @@ final class PublishScheduledEntries implements AuthorizesRows, AuthorizingAction
             }
 
             // After the commit, and only for a row this run really promoted.
-            $this->publishEntry->announce($entry);
+            // Past the window the row is live but nobody is told.
+            $stale = $entry->published_at->lessThan(now()->subMinutes(self::ANNOUNCE_WINDOW_MINUTES));
+
+            if ($stale) {
+                Log::info('Scheduled entry published without announcement: its moment is past the announce window.', [
+                    'entry_id' => $entry->getKey(),
+                    'scheduled_for' => $entry->published_at->toIso8601String(),
+                ]);
+            }
+
+            $this->publishEntry->announce($entry, notify: ! $stale);
             $promoted++;
         }
 

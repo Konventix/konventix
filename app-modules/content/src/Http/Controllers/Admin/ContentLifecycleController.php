@@ -14,6 +14,7 @@ use Konventix\Content\Actions\UnpublishEntry;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Content\Queries\PublishableEntriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * One endpoint per lifecycle Action — the Actions own every guard and every
@@ -89,6 +90,6 @@ class ContentLifecycleController
     private function find(ActionDispatcher $dispatcher, string $entry): ContentEntry
     {
         /** @var ContentEntry */
-        return $dispatcher->query(PublishableEntriesQuery::class)->findOrFail($entry);
+        return $dispatcher->query(PublishableEntriesQuery::class, app(ConsoleScope::class)->brandIds())->findOrFail($entry);
     }
 }

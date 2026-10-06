@@ -19,10 +19,13 @@ use Konventix\Platform\Authorization\Query;
  * endpoints — and ADR-0015 puts the capability on the Query, not on the
  * controller. `EditableEntriesQuery` is the editor's.
  *
- * `withoutBrandScope()` is the console escape (ADR-0029): on the admin host
- * `BrandScope` hardens to zero rows, and for a brand user it narrows to the
- * brand they work in. The finder (`->findOrFail($id)`) reads through the same
- * builder.
+ * The brands of the console's scope are argument `[0]` (list of brand ULIDs,
+ * `ConsoleScope::brandIds()`) and *are* the row authorization (ADR-0015
+ * "Reads"); an empty list reads nothing. `withoutBrandScope()` is the console
+ * escape (ADR-0029): on the admin host `BrandScope` hardens to zero rows, and
+ * it narrows only a brand user, so an operator user would otherwise span
+ * every operator's brands. The finder (`->findOrFail($id)`) reads through the
+ * same builder, so another operator's entry answers 404.
  *
  * @implements Query<ContentEntry>
  */
@@ -35,6 +38,9 @@ final class EditableEntriesQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        return ContentEntry::withoutBrandScope();
+        /** @var list<string> $brandIds */
+        $brandIds = $arguments[0] ?? [];
+
+        return ContentEntry::withoutBrandScope()->whereIn('brand_id', $brandIds);
     }
 }

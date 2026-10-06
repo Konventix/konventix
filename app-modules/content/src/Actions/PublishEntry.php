@@ -88,7 +88,13 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
         });
     }
 
-    public function announce(ContentEntry $entry): void
+    /**
+     * @param  bool  $notify  false emits only the `ContentEntryPublished` fact
+     *                        and skips `AnnouncementPublished`, which Messaging
+     *                        turns into the in-app and mail wave
+     *                        (`PublishScheduledEntries` for a stale backlog).
+     */
+    public function announce(ContentEntry $entry, bool $notify = true): void
     {
         $published = new ContentEntryPublished(
             entryId: $entry->id,
@@ -103,7 +109,7 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
 
         DB::afterCommit(fn () => event($published));
 
-        if ($entry->type !== ContentType::Announcement) {
+        if (! $notify || $entry->type !== ContentType::Announcement) {
             return;
         }
 

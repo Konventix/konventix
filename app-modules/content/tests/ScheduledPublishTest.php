@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Konventix\Content\Actions\PublishScheduledEntries;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -63,4 +64,37 @@ it('does not announce an entry a person published by hand between the select and
     expect($promoted)->toBe(0);
     Event::assertNotDispatched(ContentEntryPublished::class);
     Event::assertNotDispatched(AnnouncementPublished::class);
+});
+
+it('publishes an entry long past due silently and announces one that is only just due', function (): void {
+    Event::fake([ContentEntryPublished::class, AnnouncementPublished::class]);
+    $this->withBrand();
+    $stale = ContentEntry::factory()->announcement()->create(['state' => PublicationState::Scheduled, 'published_at' => now()->subDays(2)]);
+    $fresh = ContentEntry::factory()->announcement()->create(['state' => PublicationState::Scheduled, 'published_at' => now()->subMinute()]);
+
+    $promoted = app(PublishScheduledEntries::class)->handle();
+
+    // Both are live: the operator scheduled them.
+    expect($promoted)->toBe(2)
+        ->and($stale->fresh()->state)->toBe(PublicationState::Published)
+        ->and($fresh->fresh()->state)->toBe(PublicationState::Published);
+
+    // Only the fresh one is announced: no wave for a backlog (a scheduler
+    // that never ran before this release must not mail old news).
+    Event::assertDispatched(AnnouncementPublished::class, 1);
+    Event::assertDispatched(AnnouncementPublished::class, fn (AnnouncementPublished $event): bool => $event->entryId === $fresh->id);
+    Event::assertNotDispatched(AnnouncementPublished::class, fn (AnnouncementPublished $event): bool => $event->entryId === $stale->id);
+});
+
+it('logs one info line per silent publish, with the id and no content', function (): void {
+    Log::spy();
+    $this->withBrand();
+    $stale = ContentEntry::factory()->announcement()->create(['title' => 'Stale secret title', 'state' => PublicationState::Scheduled, 'published_at' => now()->subDays(2)]);
+
+    app(PublishScheduledEntries::class)->handle();
+
+    Log::shouldHaveReceived('info')
+        ->once()
+        ->withArgs(fn (string $message, array $context = []): bool => ($context['entry_id'] ?? null) === $stale->id
+            && ! str_contains($message.json_encode($context), 'Stale secret title'));
 });

@@ -56,7 +56,7 @@ class ContentAdminController
     public function index(Request $request, ActionDispatcher $dispatcher, BrandUrl $brandUrl, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
         // The Query first: it is the capability check (`ViewEntries`).
-        $rows = $dispatcher->query(EntriesQuery::class);
+        $rows = $dispatcher->query(EntriesQuery::class, $scope->brandIds());
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
@@ -263,7 +263,7 @@ class ContentAdminController
     private function find(ActionDispatcher $dispatcher, string $entry): ContentEntry
     {
         /** @var ContentEntry */
-        return $dispatcher->query(EditableEntriesQuery::class)->findOrFail($entry);
+        return $dispatcher->query(EditableEntriesQuery::class, app(ConsoleScope::class)->brandIds())->findOrFail($entry);
     }
 
     /**
