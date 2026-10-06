@@ -11,6 +11,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Media\MediaLibrary;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * #285 (spec B8, operator 2026-10-05): Identity's own part of a merge
@@ -26,6 +27,7 @@ use Konventix\Platform\Media\MediaLibrary;
  * Roles: spatie's pivots, filtered on the User morph class so an API token's
  * roles (same table, ADR-0073) are never touched. A `(brand_id, role_id)`
  * both accounts hold is kept once — the primary key would refuse a second.
+ * Spatie's permission cache is forgotten after the commit (not in a preview).
  */
 final class MoveIdentityDataOnAccountsMerged
 {
@@ -38,6 +40,13 @@ final class MoveIdentityDataOnAccountsMerged
         $this->moveMemberships($event, $report);
         $this->movePivot(config('permission.table_names.model_has_roles'), 'role_id', 'Role assignments', 'Role held by both accounts', 'The surviving account keeps the role once.', $event, $report);
         $this->movePivot(config('permission.table_names.model_has_permissions'), 'permission_id', 'Direct permissions', 'Permission held by both accounts', 'The surviving account keeps the permission once.', $event, $report);
+
+        // Spatie caches every role and permission assignment; a stale entry
+        // would keep answering for the closed account. A cache forget cannot
+        // be rolled back, so not in a preview — and only once the merge commits.
+        if (! $report->isDryRun()) {
+            DB::afterCommit(static fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
+        }
     }
 
     private function moveMemberships(AccountsMerged $event, AccountMergeReport $report): void
