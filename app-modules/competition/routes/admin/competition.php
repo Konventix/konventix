@@ -28,6 +28,7 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
+use Konventix\Competition\Http\Controllers\Admin\DeskInboxController;
 use Konventix\Competition\Http\Controllers\Admin\DeskProofController;
 use Konventix\Competition\Http\Controllers\Admin\DeskResultController;
 use Konventix\Competition\Http\Controllers\Admin\DisciplineAdminController;
@@ -127,6 +128,13 @@ Route::delete('/entrants/{entrant}/check-in', [CheckInDeskController::class, 'un
  */
 Route::get('/competitions/{competition}/desk', [TournamentDeskController::class, 'show'])
     ->name('admin.competitions.desk');
+
+// The desk's chat inbox (0.21.0 spec A7.2): every room of the competition,
+// and its JSON refetch for the live list.
+Route::get('/competitions/{competition}/chat', [DeskInboxController::class, 'show'])
+    ->name('admin.competitions.chat');
+Route::get('/competitions/{competition}/chat/data', [DeskInboxController::class, 'data'])
+    ->name('admin.competitions.chat-data');
 
 Route::post('/competition-stages/{stage}/seed', [TournamentDeskController::class, 'seed'])
     ->name('admin.competition-stages.seed');

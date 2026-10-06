@@ -141,8 +141,7 @@
     "Said in the game:": "Im Spiel gesagt:",
     ":name (in game)": ":name (im Spiel)",
     ":name said in the game: :body": ":name hat im Spiel gesagt: :body",
-    "Staff": "Orga",
-    "Tournament desk": "Turnier-Desk",
+    "Tournament desk": "Turnierleitung",
     "Chat": "Chat",
     "The chat could not be loaded.": "Der Chat konnte nicht geladen werden.",
     "Loading the chat …": "Chat wird geladen …",
@@ -162,5 +161,9 @@
     "Mute in the same room": "Stummschaltung im selben Raum",
     "Both mutes were kept; the stronger one applies.": "Beide Stummschaltungen bleiben bestehen; es gilt die strengere.",
     "Profile block carried over": "Profilsperre übernommen",
-    "The closed account's profile block now applies to the surviving account.": "Die Profilsperre des geschlossenen Kontos gilt jetzt für das verbleibende Konto."
+    "The closed account's profile block now applies to the surviving account.": "Die Profilsperre des geschlossenen Kontos gilt jetzt für das verbleibende Konto.",
+    "Remove line": "Zeile entfernen",
+    "Mute author": "Verfasser stummschalten",
+    "Lock chat": "Chat sperren",
+    "Unlock chat": "Chat entsperren"
 }

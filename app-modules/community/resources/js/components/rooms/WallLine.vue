@@ -10,7 +10,7 @@ import { isTombstone } from './wall';
 
 /**
  * One line of a room as participants see it (spec A6). Web lines as before,
- * with a role chip in competition and match rooms (`A`, `B`, staff — German `Orga`); game
+ * with a role chip in competition and match rooms (`A`, `B`, and the desk's "Tournament desk" badge); game
  * lines with a controller icon, the player's handle when the account is
  * linked and otherwise the in-game name in italics with "(in game)"; system
  * lines centred and muted, worded on the client from the timeline's
@@ -57,7 +57,12 @@ const role = computed((): { chip: string; label: string } | null => {
         case 'side_b':
             return { chip: 'B', label: sideLabel('2') };
         case 'staff':
-            return { chip: trans('Staff'), label: trans('Tournament desk') };
+            // The desk's badge (spec A7.2): "Turnierleitung" in every
+            // competition and match room, never the generic "Staff".
+            return {
+                chip: trans('Tournament desk'),
+                label: trans('Tournament desk'),
+            };
         default:
             return null;
     }

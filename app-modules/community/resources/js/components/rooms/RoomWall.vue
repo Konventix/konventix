@@ -2,8 +2,10 @@
 import { Flag } from '@lucide/vue';
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import type { RoomDeskActions } from './deskActions';
 import LiveAnnouncer from './LiveAnnouncer.vue';
 import RoomCompose from './RoomCompose.vue';
+import RoomLineModeration from './RoomLineModeration.vue';
 import { systemLineText } from './systemLines';
 import { useRoomPresence } from './useRoomPresence';
 import type { RoomWallEndpoints } from './useRoomWall';
@@ -32,6 +34,13 @@ import WallLineItem from './WallLine.vue';
  * (A7.1). The scroll region is focusable so the keyboard can scroll it. A
  * line without an author (game line of an unlinked player, system line) and
  * the viewer's own line have no report button.
+ *
+ * **Desk mode** (`desk`, spec A7.2) is the console's inbox panel: no room
+ * channel (the admin host cannot join a brand app's channels; the wall polls
+ * and the inbox's pings bump `refreshKey`, which catches up), no presence
+ * beat, and per line the desk's own moderation (`RoomLineModeration`:
+ * remove, mute the author) instead of the report button. The lock lives
+ * above the wall (`RoomLockToggle`).
  */
 const props = withDefaults(
     defineProps<{
@@ -46,12 +55,21 @@ const props = withDefaults(
         composerHint?: string | null;
         /** Beat presence from here (a panel with no list of its own). */
         presenceUrl?: string;
+        /** Console desk mode (spec A7.2): inline moderation, no room channel (the admin host cannot join brand-app channels). */
+        desk?: boolean;
+        /** Desk mode: Community's console moderation URLs for this room. */
+        deskActions?: RoomDeskActions | null;
+        /** Bumped by the desk inbox when a ping names this room: catch up after the cursor. */
+        refreshKey?: number;
     }>(),
     {
         sideNames: () => ({}),
         reportable: false,
         readOnly: false,
         composerHint: null,
+        desk: false,
+        deskActions: null,
+        refreshKey: 0,
     },
 );
 
@@ -86,11 +104,18 @@ const {
     announcements,
     applyServerState,
     markSeen,
+    catchUp,
 } = useRoomWall(props.wall, props.endpoints, {
     announce,
     readOnly: props.readOnly,
     viewerId: props.viewerId === '' ? undefined : props.viewerId,
+    subscribe: !props.desk,
 });
+
+watch(
+    () => props.refreshKey,
+    () => void catchUp(),
+);
 
 // A panel that has no presence list of its own still beats (spec A5,
 // Review Focus 1): the beat keeps the wall's lock/mute state honest and a
@@ -117,6 +142,20 @@ function reportableLine(entry: WallEntry): WallLine | null {
         entry.source === 'system' ||
         entry.authorUserId === null ||
         entry.authorUserId === props.viewerId
+    ) {
+        return null;
+    }
+
+    return entry;
+}
+
+/** Desk mode: a line the desk may remove or mute — not a tombstone or a system line. */
+function deskLine(entry: WallEntry): WallLine | null {
+    if (
+        !props.desk ||
+        props.deskActions === null ||
+        isTombstone(entry) ||
+        entry.source === 'system'
     ) {
         return null;
     }
@@ -264,7 +303,18 @@ onBeforeUnmount(() => {
                     :entry="entry"
                     :side-names="props.sideNames"
                 >
-                    <template v-if="reportableLine(entry) !== null" #actions>
+                    <template v-if="deskLine(entry) !== null" #actions>
+                        <RoomLineModeration
+                            class="ml-auto"
+                            :line="entry as WallLine"
+                            :actions="props.deskActions as RoomDeskActions"
+                            @changed="catchUp"
+                        />
+                    </template>
+                    <template
+                        v-else-if="reportableLine(entry) !== null"
+                        #actions
+                    >
                         <button
                             type="button"
                             class="ml-auto text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
@@ -307,7 +357,7 @@ onBeforeUnmount(() => {
         </p>
 
         <p
-            v-if="pushState === 'down'"
+            v-if="pushState === 'down' && !props.desk"
             class="text-xs text-text-muted"
             role="status"
         >

@@ -1,0 +1,27 @@
+/**
+ * The desk's moderation URLs for one room (Community's console routes
+ * `admin.rooms.*`, Task 5.6). A plain type file so `RoomWall`,
+ * `RoomLineModeration` and `RoomLockToggle` share it without importing a
+ * `.vue` file's types.
+ */
+export type RoomDeskActions = {
+    remove: (messageId: string) => string;
+    mute: (userId: string) => string;
+    lock: string;
+    unlock: string;
+};
+
+/** What a refused console call answers with: Laravel's validation or business refusal. */
+type Refusal = {
+    message?: string;
+    errors?: Record<string, string[] | undefined>;
+};
+
+/** The sentence under a desk form after a refusal: the first field error, else the message. */
+export async function refusalOf(
+    response: Response,
+): Promise<string | undefined> {
+    const body = (await response.json().catch(() => ({}))) as Refusal;
+
+    return Object.values(body.errors ?? {})[0]?.[0] ?? body.message;
+}

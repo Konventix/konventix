@@ -382,6 +382,11 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
+      with filters, live pings, the open room in Community's desk panel and a
+      waiting game-server result per match (`Desk\DeskInbox`, `Chat.vue`).
+      Follow-up: `RoomActivityReader` still asks several queries per room;
+      batch it if a competition's inbox gets slow.
 - [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,
       page panels, Next games chat link and unread dot. Bridge, live state and
       desk inbox follow in slices 3–5.

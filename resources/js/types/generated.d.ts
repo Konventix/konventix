@@ -1326,6 +1326,28 @@ declare namespace Konventix {
                 readonly seed: number | null;
                 readonly state: Konventix.Competition.Enums.EntrantState;
             };
+            export type DeskInboxData = {
+                readonly competitionId: string;
+                readonly name: string;
+                readonly rooms: Konventix.Competition.Data.DeskInboxRoomData[];
+                readonly canRecord: boolean;
+            };
+            export type DeskInboxRoomData = {
+                readonly kind: string;
+                readonly subjectId: string;
+                readonly roomId: string | null;
+                readonly bracket: string | null;
+                readonly round: number | null;
+                readonly position: number | null;
+                readonly state: string;
+                readonly sideNames: string[];
+                readonly lastLineAt: string | null;
+                readonly preview: string | null;
+                readonly unread: number;
+                readonly lastAuthorRole: string | null;
+                readonly waitingForDesk: boolean;
+                readonly serverResult: Konventix.Competition.Data.DeskServerResultData | null;
+            };
             export type DeskMatchData = {
                 readonly id: string;
                 readonly bracket: string | null;
@@ -2353,6 +2375,7 @@ declare namespace Konventix {
                 readonly module: string;
                 readonly what: string;
                 readonly resolution: string;
+                readonly detail: string | null;
             };
             export type AccountMergeMoveData = {
                 readonly module: string;

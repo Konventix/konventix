@@ -94,6 +94,10 @@ const MAX_ANNOUNCEMENTS = 3;
  * the newest line that is not a tombstone as read — only while the tab is
  * visible, at most one write per 10 s (`readMarker.ts`); the caller calls it
  * only while the wall is on screen. Unmounting flushes what is pending.
+ *
+ * **The desk has no room channel** (spec A7.2): with `subscribe: false` the
+ * wall starts `'down'` — the 15 s poll runs from the first moment — and
+ * `catchUp()` is returned for the desk inbox's pings to call.
  */
 export type RoomWallEndpoints = {
     messages: string;
@@ -113,6 +117,12 @@ export type RoomWallOptions = {
      * state itself, does.
      */
     readOnly?: boolean;
+    /**
+     * Join the room's private channel (default). The console's desk panel
+     * passes `false`: the admin host cannot join a brand app's channels, so
+     * the wall polls from the start and the inbox's pings call `catchUp()`.
+     */
+    subscribe?: boolean;
 };
 
 /**
@@ -684,6 +694,14 @@ export function useRoomWall(
 
         const reverb = page.props.reverb as { key?: string | null } | undefined;
 
+        if (options.subscribe === false) {
+            // The desk (spec A7.2): no room channel and no mute channel — the
+            // poll carries the wall, and the inbox's pings call `catchUp()`.
+            goDown(false);
+
+            return;
+        }
+
         if (!reverb?.key) {
             // No brand Reverb app on this page (#340): there is nothing to
             // subscribe to, but the reader still deserves fresh lines.
@@ -810,6 +828,7 @@ export function useRoomWall(
         pushState,
         post,
         loadOlder,
+        catchUp,
         liveAnnouncement,
         announcements,
         applyServerState,

@@ -588,6 +588,23 @@ enabling `game-ops` without `competition` gives a brand nothing.
 
 ## Surfaces
 
+**The desk's chat inbox** (0.21.0, #116, spec A7.2, D-CHT-11) is
+`GET /admin/competitions/{competition}/chat` (`admin.competitions.chat`) and
+its JSON refetch `…/chat/data` (`admin.competitions.chat-data`), on the
+operator console for `competition.record-results` or
+`community.moderate-community` (Community's capability, by name). The
+competition's own brand must run `competition` and `community`
+(`ScopesToOperator`, then Community's `ModuleInactiveInConsole`); another
+operator's competition answers 404. `Desk\DeskInbox` lists the competition
+room, then the match rooms whose two slots hold an entrant — live,
+scheduled, pending, finished, cancelled — and asks Community for their
+activity once per room kind through Platform's `RoomActivity` (last line,
+unread for the console user, "waiting for desk"); a match whose game-server
+result waits for the desk carries it as `serverResult`. The open room is
+Community's `community/rooms/DeskRoomPanel`, resolved by its registered
+name; the page follows `competition-desk.{competitionId}` pings and polls
+every 15 seconds.
+
 **The competition board** (board design §117, ADR-0029) is
 `/admin/competitions/board`, on the operator console: `Gate::authorize()`
 against `ViewCompetitions` opens the page, its JSON refetch and the block

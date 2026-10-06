@@ -867,6 +867,24 @@ Without the flag the command touches no lifecycle state and is still the
 right one for the ticket read models (see **Backfilling the ticket's read
 models**), which now get the day set out of the same run.
 
+### The desk's chat inbox
+
+Console → a competition's desk → **Chat inbox**
+(`/admin/competitions/{competition}/chat`, `competition.record-results` or
+`community.moderate-community`; the brand needs `community` on). The
+competition room first, then every match room — live, scheduled, pending,
+finished — with the last line, unread count and **Waiting for the desk**
+when a team wrote and nobody from the desk answered for three minutes.
+Filters: Playing now, Waiting, Unread, Every room. The right-hand panel
+is the room itself: write as the desk (shown with the "Tournament
+desk" badge, German "Turnierleitung", and as `[Orga]` in a live CS2
+server), remove a line with a reason, mute its author, lock or unlock the
+room. A game-server result waiting for the desk is confirmed or rejected
+here or on the desk. The list follows pings on
+`competition-desk.{competitionId}` (operator Reverb app) and polls every
+15 seconds without them; the open room polls on its own every 15 seconds,
+because the console cannot join a brand's room channels.
+
 ### Tournaments in the programme
 
 Since 0.9.1 (#331) an organizer can put the event's tournaments into the

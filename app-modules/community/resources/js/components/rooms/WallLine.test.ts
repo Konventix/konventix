@@ -156,7 +156,9 @@ describe('WallLine', () => {
     it('marks the desk with the staff chip', () => {
         const wrapper = render(line({ authorRole: 'staff' }), names);
 
-        expect(wrapper.find('[aria-hidden="true"]').text()).toBe('Staff');
+        expect(wrapper.find('[aria-hidden="true"]').text()).toBe(
+            'Tournament desk',
+        );
         expect(wrapper.text()).toContain('Tournament desk');
     });
 

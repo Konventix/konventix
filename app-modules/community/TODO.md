@@ -53,6 +53,10 @@ starting point for that phase.
       `aria-live` region; leaving a room that was never opened no longer
       creates it. `useRoomWall` gained `notice`, `announcements` and
       `applyServerState`.
+- [x] #116 desk inbox (0.21.0 slice 5): `RoomWall` desk mode (no room channel, poll
+      plus `refreshKey`, inline remove and mute), `DeskRoomPanel`,
+      `RoomLockToggle`, and the "Tournament desk" (Turnierleitung) badge on
+      staff lines. The wall's presence beat and report button stay participant-only.
 - [x] #116 (Community side) competition and match chats (0.21.0 slice 2): rooms, timeline lines,
       page panels, Next games chat link and unread dot. Bridge, live state and
       desk inbox follow in slices 3–5.

@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/datetime';
 import { start as startMatch } from '@/routes/admin/competition-matches';
 import { close } from '@/routes/admin/competition-stages';
 import {
+    chat as chatInbox,
     checkIn as competitionCheckIn,
     desk as deskRoute,
     edit as editCompetition,
@@ -115,6 +116,12 @@ const stage = computed(() => props.desk.stage);
                 :href="competitionCheckIn(props.desk.competitionId).url"
                 class="underline underline-offset-4 hover:text-accent"
                 >{{ $t('Check-in desk') }}</Link
+            >
+            <Link
+                v-if="props.desk.powers.recordResults"
+                :href="chatInbox(props.desk.competitionId).url"
+                class="underline underline-offset-4 hover:text-accent"
+                >{{ $t('Chat inbox') }}</Link
             >
         </nav>
 
