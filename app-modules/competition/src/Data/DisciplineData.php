@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Data;
 
 use Konventix\Competition\Enums\DisciplineKind;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Competition\Models\Discipline;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
@@ -78,6 +79,9 @@ final class DisciplineData extends Data
         /** @var list<string>|null */
         #[Nullable, ArrayType, Max(50)]
         public readonly ?array $mapPool = null,
+
+        /** Spec A8: what a game-server result does in this discipline's competitions. */
+        public readonly GameServerResultMode $gameServerResults = GameServerResultMode::Automatic,
     ) {}
 
     /**
@@ -106,6 +110,7 @@ final class DisciplineData extends Data
             requiresLinkedProvider: $discipline->requires_linked_provider,
             gameMode: $discipline->game_mode,
             mapPool: $discipline->map_pool,
+            gameServerResults: $discipline->game_server_results,
         );
     }
 }

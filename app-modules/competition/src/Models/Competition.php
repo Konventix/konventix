@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Konventix\Competition\Database\Factories\CompetitionFactory;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
@@ -47,6 +48,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property bool $requires_event_check_in
  * @property ResultSubmissionMode $result_submission_mode
  * @property ProofPolicy $proof_policy
+ * @property GameServerResultMode|null $game_server_results the competition's own mode; null follows the discipline's (spec A8)
+ * @property int $game_server_confirm_minutes how long both sides have to confirm a game-server result before the desk gets it
  * @property Carbon|null $signup_opens_at
  * @property Carbon|null $signup_closes_at
  * @property Carbon|null $signup_opened_at when `SignupOpened` last went out; written by the lifecycle Actions only
@@ -70,7 +73,7 @@ class Competition extends Model
         'discipline_id', 'event_id', 'name', 'slug', 'description', 'rules',
         'max_entrants', 'signup_opens_at', 'signup_closes_at', 'starts_at', 'must_finish_by', 'published_at',
         'check_in_mode', 'check_in_opens_minutes_before', 'requires_event_check_in',
-        'result_submission_mode', 'proof_policy',
+        'result_submission_mode', 'proof_policy', 'game_server_results', 'game_server_confirm_minutes',
     ];
 
     /**
@@ -153,6 +156,36 @@ class Competition extends Model
     }
 
     /**
+     * The competition's own mode, else its discipline's (spec A8). Read
+     * without the brand scope: listeners and the scheduler call this.
+     */
+    public function gameServerResultMode(): GameServerResultMode
+    {
+        if ($this->game_server_results instanceof GameServerResultMode) {
+            return $this->game_server_results;
+        }
+
+        $default = Discipline::withoutBrandScope()->whereKey($this->discipline_id)->value('game_server_results');
+
+        return GameServerResultMode::tryFrom($default instanceof GameServerResultMode ? $default->value : (string) $default)
+            ?? GameServerResultMode::Automatic;
+    }
+
+    /**
+     * The mode as it can work here: `sides_confirm` on a `desk_only`
+     * competition goes to the desk, because there the sides may submit
+     * nothing — a confirm included (`GuardsSideMembership::guardParticipantsMayReport`).
+     */
+    public function gameServerResultModeInEffect(): GameServerResultMode
+    {
+        $mode = $this->gameServerResultMode();
+
+        return $mode === GameServerResultMode::SidesConfirm && $this->result_submission_mode !== ResultSubmissionMode::Participants
+            ? GameServerResultMode::DeskConfirm
+            : $mode;
+    }
+
+    /**
      * @return BelongsTo<Discipline, $this>
      */
     public function discipline(): BelongsTo
@@ -194,6 +227,8 @@ class Competition extends Model
             'requires_event_check_in' => 'boolean',
             'result_submission_mode' => ResultSubmissionMode::class,
             'proof_policy' => ProofPolicy::class,
+            'game_server_results' => GameServerResultMode::class,
+            'game_server_confirm_minutes' => 'integer',
             'signup_opens_at' => 'datetime',
             'signup_closes_at' => 'datetime',
             'signup_opened_at' => 'datetime',

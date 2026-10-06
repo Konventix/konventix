@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Konventix\Competition\Database\Factories\DisciplineFactory;
 use Konventix\Competition\Enums\DisciplineKind;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -42,6 +43,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int $team_size
  * @property bool $allow_draws
  * @property LinkedProvider|null $requires_linked_provider
+ * @property GameServerResultMode $game_server_results what a result the game server reports does here by default (spec A8)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -53,7 +55,7 @@ class Discipline extends Model
     use HasFactory, HasUlids;
 
     protected $fillable = [
-        'kind', 'name', 'slug', 'game_id', 'game_mode', 'map_pool', 'avg_match_minutes', 'team_size', 'allow_draws', 'requires_linked_provider',
+        'kind', 'name', 'slug', 'game_id', 'game_mode', 'map_pool', 'avg_match_minutes', 'team_size', 'allow_draws', 'requires_linked_provider', 'game_server_results',
     ];
 
     /** A solo discipline is one where a "team" is a single person (D-CMP-13). */
@@ -74,6 +76,7 @@ class Discipline extends Model
             'team_size' => 'integer',
             'allow_draws' => 'boolean',
             'requires_linked_provider' => LinkedProvider::class,
+            'game_server_results' => GameServerResultMode::class,
         ];
     }
 

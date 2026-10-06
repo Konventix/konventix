@@ -24,6 +24,7 @@ use Konventix\Competition\Data\CompetitionRowData;
 use Konventix\Competition\Data\StageRowData;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
@@ -336,7 +337,7 @@ class CompetitionAdminController
      * The disciplines the form may offer, with their brand so the create
      * form can narrow them to the brand being picked.
      *
-     * @return list<array{id: string, name: string, brandId: string, teamSize: int}>
+     * @return list<array{id: string, name: string, brandId: string, teamSize: int, hasGame: bool, gameServerResults: string}>
      */
     private function disciplineOptions(?string $brandId = null): array
     {
@@ -350,6 +351,8 @@ class CompetitionAdminController
                 'name' => $discipline->name,
                 'brandId' => $discipline->brand_id,
                 'teamSize' => $discipline->team_size,
+                'hasGame' => $discipline->game_id !== null,
+                'gameServerResults' => $discipline->game_server_results->value,
             ])
             ->all());
     }
@@ -373,6 +376,7 @@ class CompetitionAdminController
             'checkInMode' => array_column(CheckInMode::cases(), 'value'),
             'resultSubmissionMode' => array_column(ResultSubmissionMode::cases(), 'value'),
             'proofPolicy' => array_column(ProofPolicy::cases(), 'value'),
+            'gameServerResults' => array_column(GameServerResultMode::cases(), 'value'),
         ];
     }
 

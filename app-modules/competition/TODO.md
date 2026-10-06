@@ -375,6 +375,10 @@ Found on the way and not built. Each one is still true as of #302.
       call button, GDPR cache order, no-snapshot test, alert wording. The rest
       of #375 stays open.
 
+- [ ] 0.21.0: game-server results mode (spec A8, #116): the setting, its two
+      console forms and the new history kinds are in (slice 5, task 5.1); the
+      filing, confirming, escalating and the desk queue follow in tasks 5.2 to 5.5.
+
 ## Done
 
 - [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,

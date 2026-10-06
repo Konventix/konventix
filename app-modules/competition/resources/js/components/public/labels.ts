@@ -55,6 +55,13 @@ function historyKinds(): Record<string, string> {
         cancelled: trans('Called off'),
         session_live: trans('Server started'),
         session_failed: trans('Server error'),
+        server_result_pending: trans(
+            'Game server result waiting for confirmation',
+        ),
+        server_result_confirmed: trans('Game server result confirmed'),
+        server_result_escalated: trans('Game server result handed to the desk'),
+        server_result_rejected: trans('Game server result rejected'),
+        session_result: trans('Game server result noted'),
     };
 }
 
@@ -132,6 +139,18 @@ export function resultSubmissionModeLabel(mode: string): string {
     const labels: Record<string, string> = {
         desk_only: trans('The desk only'),
         participants: trans('The participants'),
+    };
+
+    return labels[mode] ?? mode;
+}
+
+/** What a result the game server reports does (`GameServerResultMode`, spec A8). */
+export function gameServerResultsLabel(mode: string): string {
+    const labels: Record<string, string> = {
+        automatic: trans('Take it over automatically'),
+        sides_confirm: trans('Both teams confirm it'),
+        desk_confirm: trans('The desk confirms it'),
+        off: trans('Only note it in the match history'),
     };
 
     return labels[mode] ?? mode;

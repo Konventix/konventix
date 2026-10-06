@@ -6,7 +6,6 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\GameCatalogueEntry;
-use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\GameRetired;
 use Konventix\Platform\Models\Brand;
 
@@ -17,26 +16,6 @@ use Konventix\Platform\Models\Brand;
  * discipline stores the game, the mode key and its map pool — the sporting
  * rules stay here (D-GOP-08).
  */
-function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2'): string
-{
-    $gameId ??= (string) Str::ulid();
-
-    event(new GameCatalogued(
-        gameId: $gameId,
-        brandId: $brandId,
-        name: $name,
-        slug: Str::slug($name),
-        iconMediaId: null,
-        engine: 'cs2',
-        modes: [
-            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
-            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
-        ],
-    ));
-
-    return $gameId;
-}
-
 it('projects a catalogued game once however often it is announced, and keeps the newest statement', function (): void {
     // Derivation: no activateModule() — the projection is ungated like every
     // projection in this module, so a brand switching tournaments on later

@@ -55,6 +55,7 @@ final class UpdateDiscipline implements AuthorizingAction
                 'avg_match_minutes' => $data->avgMatchMinutes,
                 'allow_draws' => $data->allowDraws,
                 'requires_linked_provider' => $data->requiresLinkedProvider,
+                'game_server_results' => $data->gameServerResults,
             ])->save();
 
             return $discipline;

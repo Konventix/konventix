@@ -15,6 +15,7 @@ use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Data\DisciplineRowData;
 use Konventix\Competition\Data\GameCatalogueOptionData;
 use Konventix\Competition\Enums\DisciplineKind;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -190,7 +191,7 @@ class DisciplineAdminController
      * may require everyone to have linked (design §5.6). The select adds
      * "None" itself.
      *
-     * @return array{kind: list<string>, linkedProvider: list<array{value: string, label: string}>}
+     * @return array{kind: list<string>, linkedProvider: list<array{value: string, label: string}>, gameServerResults: list<string>}
      */
     private function kindOptions(): array
     {
@@ -200,6 +201,7 @@ class DisciplineAdminController
                 static fn (LinkedProvider $provider): array => ['value' => $provider->value, 'label' => $provider->label()],
                 LinkedProvider::cases(),
             ),
+            'gameServerResults' => array_column(GameServerResultMode::cases(), 'value'),
         ];
     }
 }

@@ -204,6 +204,16 @@ export function systemLineText(
             return trans('The game server is live.');
         case 'session_failed':
             return trans('The game server reported a problem.');
+        case 'server_result_pending':
+            return trans('Game server result waiting for confirmation');
+        case 'server_result_confirmed':
+            return trans('Game server result confirmed');
+        case 'server_result_escalated':
+            return trans('Game server result handed to the desk');
+        case 'server_result_rejected':
+            return trans('Game server result rejected');
+        case 'session_result':
+            return trans('Game server result noted');
         default:
             return trans('The match was updated.');
     }

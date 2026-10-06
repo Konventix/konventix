@@ -690,5 +690,19 @@
     "Screenshot as JPEG, PNG, GIF or WebP, up to 8 MB. Only the two teams and the organizers can see it.": "Screenshot als JPEG, PNG, GIF oder WebP, bis 8 MB. Nur die beiden Teams und die Turnierleitung können ihn sehen.",
     "Overview": "Überblick",
     "Tournament sections": "Turnierbereiche",
-    "Also shown in the game server": "Wird auch auf dem Gameserver angezeigt"
+    "Also shown in the game server": "Wird auch auf dem Gameserver angezeigt",
+    "Game server result waiting for confirmation": "Gameserver-Ergebnis wartet auf Bestätigung",
+    "Game server result confirmed": "Gameserver-Ergebnis bestätigt",
+    "Game server result handed to the desk": "Gameserver-Ergebnis an die Turnierleitung übergeben",
+    "Game server result rejected": "Gameserver-Ergebnis abgelehnt",
+    "Game server result noted": "Gameserver-Ergebnis vermerkt",
+    "Take it over automatically": "Automatisch übernehmen",
+    "Both teams confirm it": "Beide Teams bestätigen es",
+    "The desk confirms it": "Die Turnierleitung bestätigt es",
+    "Only note it in the match history": "Nur in der Match-Historie vermerken",
+    "Results from the game server": "Ergebnisse vom Gameserver",
+    "The default for every competition of this discipline.": "Die Voreinstellung für jedes Turnier dieser Disziplin.",
+    "As in the discipline (:mode)": "Wie in der Disziplin (:mode)",
+    "Minutes the teams have to confirm": "Minuten, die die Teams zum Bestätigen haben",
+    "After that the desk gets the result. Nothing is recorded on its own.": "Danach bekommt die Turnierleitung das Ergebnis. Von selbst wird nichts eingetragen."
 }

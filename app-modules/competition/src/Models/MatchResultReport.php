@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -32,13 +33,20 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `Date::use(CarbonImmutable::class)` is app-wide and `CarbonImmutable` does
  * not extend `Illuminate\Support\Carbon` (#312).
  *
+ * Since 0.21.0 (spec A8) a row may also be the game server's result
+ * (`source = game_server`, no entrant, no person): it waits for both sides'
+ * confirmation or the desk, and every reader of the sides' claims ignores it.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $competition_match_id
- * @property string $entrant_id
+ * @property string|null $entrant_id null for a game-server report
  * @property string|null $reported_by_user_id null once the reporter was erased (GDPR)
  * @property array<int|string, int|null> $scores
  * @property string|null $proof_media_id
+ * @property ReportSource $source
+ * @property list<int>|null $confirmed_positions the slot positions whose side confirmed a game-server report
+ * @property CarbonInterface|null $escalated_at when a game-server report went to the desk
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  */
@@ -49,6 +57,7 @@ class MatchResultReport extends Model
 
     protected $fillable = [
         'competition_match_id', 'entrant_id', 'reported_by_user_id', 'scores', 'proof_media_id',
+        'source', 'confirmed_positions', 'escalated_at',
     ];
 
     /**
@@ -83,6 +92,25 @@ class MatchResultReport extends Model
         return $this->normalisedScores() === $other->normalisedScores();
     }
 
+    public function isFromGameServer(): bool
+    {
+        return $this->source === ReportSource::GameServer;
+    }
+
+    /**
+     * The slot positions whose side confirmed a game-server report, as
+     * integers, ascending.
+     *
+     * @return list<int>
+     */
+    public function confirmedPositions(): array
+    {
+        $positions = array_map(intval(...), $this->confirmed_positions ?? []);
+        sort($positions);
+
+        return array_values(array_unique($positions));
+    }
+
     /**
      * @return BelongsTo<CompetitionMatch, $this>
      */
@@ -104,6 +132,11 @@ class MatchResultReport extends Model
      */
     protected function casts(): array
     {
-        return ['scores' => 'array'];
+        return [
+            'scores' => 'array',
+            'source' => ReportSource::class,
+            'confirmed_positions' => 'array',
+            'escalated_at' => 'datetime',
+        ];
     }
 }

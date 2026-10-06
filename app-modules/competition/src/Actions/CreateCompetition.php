@@ -62,6 +62,8 @@ final class CreateCompetition
                 'requires_event_check_in' => $data->requiresEventCheckIn,
                 'result_submission_mode' => $data->resultSubmissionMode,
                 'proof_policy' => $data->proofPolicy,
+                'game_server_results' => $data->gameServerResults,
+                'game_server_confirm_minutes' => $data->gameServerConfirmMinutes,
                 'published_at' => null,
             ])->save();
 

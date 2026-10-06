@@ -6,6 +6,7 @@ namespace Konventix\Competition\Data;
 
 use Carbon\CarbonImmutable;
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Models\Competition;
@@ -113,6 +114,14 @@ final class CompetitionData extends Data
          */
         #[Nullable, Date]
         public readonly ?string $mustFinishBy = null,
+
+        /** Spec A8: null follows the discipline. */
+        #[Nullable]
+        public readonly ?GameServerResultMode $gameServerResults = null,
+
+        /** Spec A8: how long both sides have to confirm a game-server result before the desk gets it. */
+        #[IntegerType, Min(1), Max(120)]
+        public readonly int $gameServerConfirmMinutes = 10,
     ) {}
 
     public function signupOpensAtInstant(): ?CarbonImmutable
@@ -163,6 +172,8 @@ final class CompetitionData extends Data
             startsAt: $competition->starts_at?->toIso8601String(),
             stageSettings: $stage?->settings,
             mustFinishBy: $competition->must_finish_by?->toIso8601String(),
+            gameServerResults: $competition->game_server_results,
+            gameServerConfirmMinutes: $competition->game_server_confirm_minutes,
         );
     }
 

@@ -2,7 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
@@ -29,6 +29,7 @@ import {
     checkInModeLabel,
     consoleStatusLabel,
     formatLabel,
+    gameServerResultsLabel,
     proofPolicyLabel,
     resultSubmissionModeLabel,
 } from '../../../components/public/labels';
@@ -61,12 +62,15 @@ type Props = {
         name: string;
         brandId: string;
         teamSize: number;
+        hasGame: boolean;
+        gameServerResults: string;
     }[];
     options: {
         stageFormat: string[];
         checkInMode: string[];
         resultSubmissionMode: string[];
         proofPolicy: string[];
+        gameServerResults: string[];
     };
     transitions: { status: string; label: string }[];
     stages: Konventix.Competition.Data.StageRowData[];
@@ -96,7 +100,22 @@ const form = useForm({
     requiresEventCheckIn: props.competition.requiresEventCheckIn,
     resultSubmissionMode: props.competition.resultSubmissionMode,
     proofPolicy: props.competition.proofPolicy,
+    gameServerResults: (props.competition.gameServerResults ?? null) as
+        string | null,
+    gameServerConfirmMinutes: props.competition.gameServerConfirmMinutes,
 });
+
+const selectedDiscipline = computed(
+    () =>
+        props.disciplines.find((each) => each.id === form.disciplineId) ?? null,
+);
+
+const gameServerModeInEffect = computed(
+    () =>
+        form.gameServerResults ??
+        selectedDiscipline.value?.gameServerResults ??
+        'automatic',
+);
 
 useUnsavedChanges(() => form.isDirty);
 
@@ -598,6 +617,70 @@ function move(status: string): void {
                             </select>
                             <InputError :message="form.errors.proofPolicy" />
                         </div>
+                        <template v-if="selectedDiscipline?.hasGame">
+                            <div class="grid gap-2">
+                                <Label for="game-server-results">{{
+                                    $t('Results from the game server')
+                                }}</Label>
+                                <select
+                                    id="game-server-results"
+                                    v-model="form.gameServerResults"
+                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                                >
+                                    <option :value="null">
+                                        {{
+                                            $t('As in the discipline (:mode)', {
+                                                mode: gameServerResultsLabel(
+                                                    selectedDiscipline.gameServerResults,
+                                                ),
+                                            })
+                                        }}
+                                    </option>
+                                    <option
+                                        v-for="value in props.options
+                                            .gameServerResults"
+                                        :key="value"
+                                        :value="value"
+                                    >
+                                        {{ gameServerResultsLabel(value) }}
+                                    </option>
+                                </select>
+                                <InputError
+                                    :message="form.errors.gameServerResults"
+                                />
+                            </div>
+                            <div
+                                v-if="
+                                    gameServerModeInEffect === 'sides_confirm'
+                                "
+                                class="grid gap-2"
+                            >
+                                <Label for="game-server-confirm-minutes">{{
+                                    $t('Minutes the teams have to confirm')
+                                }}</Label>
+                                <Input
+                                    id="game-server-confirm-minutes"
+                                    v-model.number="
+                                        form.gameServerConfirmMinutes
+                                    "
+                                    type="number"
+                                    min="1"
+                                    max="120"
+                                />
+                                <p class="text-xs text-text-muted">
+                                    {{
+                                        $t(
+                                            'After that the desk gets the result. Nothing is recorded on its own.',
+                                        )
+                                    }}
+                                </p>
+                                <InputError
+                                    :message="
+                                        form.errors.gameServerConfirmMinutes
+                                    "
+                                />
+                            </div>
+                        </template>
                     </CardContent>
                 </Card>
 

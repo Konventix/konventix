@@ -188,6 +188,11 @@ describe('systemLineText', () => {
             'cancelled',
             'session_live',
             'session_failed',
+            'server_result_pending',
+            'server_result_confirmed',
+            'server_result_escalated',
+            'server_result_rejected',
+            'session_result',
         ];
 
         for (const kind of kinds) {
@@ -195,6 +200,15 @@ describe('systemLineText', () => {
                 'The match was updated.',
             );
         }
+    });
+
+    it('words the game-server result kinds', () => {
+        expect(systemLineText('server_result_pending', {}, {})).toBe(
+            'Game server result waiting for confirmation',
+        );
+        expect(systemLineText('session_result', {}, {})).toBe(
+            'Game server result noted',
+        );
     });
 
     it('has a sentence for a kind it does not know yet', () => {

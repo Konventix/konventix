@@ -20,6 +20,7 @@ use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaAccess;
@@ -492,4 +493,28 @@ function competitionRoomEntrant(Competition $competition): User
 function competitionRoomGrant(User $user, string $brandId, string $permission): User
 {
     return roomsGrant($user, $brandId, $permission);
+}
+
+/**
+ * Announces a game the way GameOps does (`GameCatalogued`), so Competition's
+ * catalogue projection holds it; returns the game id.
+ */
+function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2'): string
+{
+    $gameId ??= (string) Str::ulid();
+
+    event(new GameCatalogued(
+        gameId: $gameId,
+        brandId: $brandId,
+        name: $name,
+        slug: Str::slug($name),
+        iconMediaId: null,
+        engine: 'cs2',
+        modes: [
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+        ],
+    ));
+
+    return $gameId;
 }

@@ -14,7 +14,10 @@ import {
     update as updateDiscipline,
 } from '@/routes/admin/disciplines';
 import DisciplineGameFields from '../../../components/admin/DisciplineGameFields.vue';
-import { disciplineKindLabel } from '../../../components/public/labels';
+import {
+    disciplineKindLabel,
+    gameServerResultsLabel,
+} from '../../../components/public/labels';
 
 /**
  * One discipline (ADR-0024, ADR-0062): its identity and the contest
@@ -43,6 +46,7 @@ type Props = {
     options: {
         kind: string[];
         linkedProvider: { value: string; label: string }[];
+        gameServerResults: string[];
     };
     competitions: number;
     catalogue: Konventix.Competition.Data.GameCatalogueOptionData[];
@@ -63,6 +67,7 @@ function seed() {
         mapPool: [...(props.discipline.mapPool ?? [])] as string[],
         requiresLinkedProvider: (props.discipline.requiresLinkedProvider ??
             null) as string | null,
+        gameServerResults: props.discipline.gameServerResults as string,
     };
 }
 
@@ -175,6 +180,36 @@ function submit(): void {
                                     }
                                 "
                             />
+
+                            <div v-if="form.gameId" class="mt-4 grid gap-2">
+                                <Label for="discipline-game-server-results">{{
+                                    $t('Results from the game server')
+                                }}</Label>
+                                <select
+                                    id="discipline-game-server-results"
+                                    v-model="form.gameServerResults"
+                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                                >
+                                    <option
+                                        v-for="value in props.options
+                                            .gameServerResults"
+                                        :key="value"
+                                        :value="value"
+                                    >
+                                        {{ gameServerResultsLabel(value) }}
+                                    </option>
+                                </select>
+                                <p class="text-xs text-text-muted">
+                                    {{
+                                        $t(
+                                            'The default for every competition of this discipline.',
+                                        )
+                                    }}
+                                </p>
+                                <InputError
+                                    :message="form.errors.gameServerResults"
+                                />
+                            </div>
                         </div>
                     </CardContent>
                 </Card>

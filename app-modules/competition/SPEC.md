@@ -386,7 +386,8 @@ review asked for (design §14, "`MatchScheduled` has no retraction yet").
 
 Competition's own `MatchResultReported` is a participant's claim and waits
 for the other side (§8.2). GameOps' handler report is a different event,
-`MatchSessionResultReported`, and records directly (D-CMP-11).
+`MatchSessionResultReported`, which is taken over per the competition's
+results mode (D-CMP-11 as amended by D-CHT-13; `automatic` records directly).
 
 The resolution note of `MatchDisputeResolved` is deliberately **not** on the
 payload. §8.4 requires it and both sides are shown it, but it is free text one
@@ -409,10 +410,35 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 | `AgendaItemPublished` / `AgendaItemRescheduled` / `AgendaItemCancelled` / `AgendaItemAnnounced` (#364) | Agenda | `Listeners\ProjectAgendaPause` projects a programme item flagged "pauses tournaments" into `competition_pauses` on `agenda_item_id` (board design §8.2): a publish or reschedule that carries both times and the flag upserts the pause; a cancel, a reschedule without the flag, or an unpublished announcement deletes it. Ungated — a brand that switches Competition on later finds its pauses already in place. Every write dispatches `BoardInputChanged` and, if the module is active for that brand, re-announces the event's projected ends via `AnnounceProjectedEnd::forEvent()`. `agenda:announce-items` backfills it. |
 | `GameCatalogued` / `GameRetired` (0.20.0) | GameOps | Maintains `competition_game_catalogue`, the discipline editor's game and mode picker (ADR-0062). Ungated like every projection here; `game-ops:announce-catalogue` backfills it. |
 | `MatchSessionLive` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ProjectMatchSessionLive`: upserts the connection details into `competition_match_servers` (password encrypted, `session_state` `live`), writes `session_live` once per session start, and starts the match at the session's `startedAt` through `StartMatch` unless somebody already started it. Gated on `competition` for the event's brand; idempotent. |
-| `MatchSessionResultReported` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\RecordReportedResult`: dispatches `RecordMatchResult` as `competition:game-ops` (D-CMP-11, no desk gate) while the match is `scheduled` or `live` and the reported sides are the match's; any other state (voided, finished, cancelled), re-routed sides, a winner who is neither side or a draw the stage cannot carry (`GuardsMatchOutcome::guardDrawIsPossible`, as on every other result path) becomes a `session_failed` history note for the desk, never the result (§9.4). A redelivery of a recorded result does nothing. |
+| `MatchSessionResultReported` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\RecordReportedResult`: takes the result over per the competition's `GameServerResultMode` (D-CMP-11 as amended by D-CHT-13: `automatic` records directly through `RecordMatchResult` as `competition:game-ops`; `sides_confirm` and `desk_confirm` file a game-server report; `off` writes a `session_result` history entry) while the match is `scheduled` or `live` and the reported sides are the match's; any other state (voided, finished, cancelled), re-routed sides, a winner who is neither side or a draw the stage cannot carry (`GuardsMatchOutcome::guardDrawIsPossible`, as on every other result path) becomes a `session_failed` history note for the desk, never the result (§9.4). A redelivery of a recorded result does nothing. |
 | `MatchSessionFailed` / `SessionUnhealthy` / `SessionRecovered` / `MatchSessionClosed` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ProjectSessionState`: the failure reason (every GameOps `FailureReason` value) or `unhealthy` lands in `competition_match_servers.session_state`, which fills `DeskMatchData.sessionState` for the board badge; a failure also writes `session_failed` with a note. A recovery only clears `unhealthy` (to `live`); a failure clears on the next `MatchSessionLive`, on `MatchSessionClosed` (GameOps' abandon, cancel and reset) and on this module's own `MatchFinished` and `MatchCancelled` (#423, 0.21.0); an event older than the row's `state_at`, or of another session at the same instant, is dropped. Every change dispatches `BoardInputChanged`. |
 | `DeploymentDestroyed` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ClearMatchServer`: clears host, ports and password so nobody is told to connect to a dead server; `session_state` stays for the timeline. |
 | `EventArchived` *(proposed)* | Event | Freezes competitions, results, and standings as history. Heard today only as a lifecycle state on the event summary. |
+
+### Results from the game server (0.21.0, spec A8, D-CHT-13)
+
+What happens to a result the game server reports is a setting, not a fixed
+rule: `GameServerResultMode`, one of four values. The discipline carries the
+default (`disciplines.game_server_results`, `automatic` unless changed; ADR-0062:
+the discipline is the source of contest defaults) and a competition may
+override it (`competitions.game_server_results`, null follows the discipline).
+Both forms show the setting only when the discipline runs a GameOps game.
+
+| Mode | The reported result |
+|---|---|
+| `automatic` | is recorded directly, as since 0.20.0 |
+| `sides_confirm` | is filed as a game-server report (`match_result_reports.source = game_server`, no entrant, no person); **both** sides must confirm it. It is never recorded on its own |
+| `desk_confirm` | is filed straight into the desk's queue |
+| `off` | is kept on the match timeline only (`session_result`), never a report |
+
+A `sides_confirm` report that is not confirmed by both sides within the
+competition's window (`competitions.game_server_confirm_minutes`, default 10,
+1 to 120) goes to the desk (`server_result_escalated`); the desk confirms or
+rejects it, and nothing is recorded without a person's decision. On a
+`desk_only` competition the sides may submit nothing, so `sides_confirm` acts
+as `desk_confirm` there (`Competition::gameServerResultModeInEffect()`). At
+most one game-server report exists per match (a partial unique index); every
+reader of the sides' claims ignores it.
 
 ## Capabilities
 
@@ -575,7 +601,8 @@ on Identity's `UserAnonymized` — both through the shared
   `MatchResultReported` writes result state or only proposes it.~~ **Decision
   log Round 6 (D-CMP-11):** handler results record directly and advance the
   bracket; the desk holds a correction capability rather than gating every
-  result.
+  result. **Amended 0.21.0 (D-CHT-13):** "directly" became "per the
+  competition's mode" (`GameServerResultMode`).
 - ~~Is there a protest or dispute workflow, and does a corrected result emit
   `MatchFinished` a second time or a distinct correction event? GameOps must
   not tear a server down twice.~~ **Decision log Round 6 (D-CMP-12):** a

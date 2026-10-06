@@ -1250,6 +1250,8 @@ declare namespace Konventix {
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
                 readonly mustFinishBy: string | null;
+                readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode | null;
+                readonly gameServerConfirmMinutes: number;
             };
             export type CompetitionDetailData = {
                 readonly id: string;
@@ -1403,6 +1405,7 @@ declare namespace Konventix {
                 readonly requiresLinkedProvider: Konventix.Competition.Enums.LinkedProvider | null;
                 readonly gameMode: string | null;
                 readonly mapPool: string[] | null;
+                readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode;
             };
             export type DisciplineRowData = {
                 readonly id: string;
@@ -1637,6 +1640,8 @@ declare namespace Konventix {
                 | 'checked_in'
                 | 'withdrawn'
                 | 'disqualified';
+            export type GameServerResultMode =
+                'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
             export type LinkedProvider = 'steam';
@@ -1656,7 +1661,12 @@ declare namespace Konventix {
                 | 'voided_by_correction'
                 | 'cancelled'
                 | 'session_live'
-                | 'session_failed';
+                | 'session_failed'
+                | 'server_result_pending'
+                | 'server_result_confirmed'
+                | 'server_result_escalated'
+                | 'server_result_rejected'
+                | 'session_result';
             export type MatchState =
                 'pending' | 'scheduled' | 'live' | 'finished' | 'cancelled';
             export type NextGameNudge =
@@ -1677,6 +1687,7 @@ declare namespace Konventix {
                 | 'competition.correct-results'
                 | 'competition.view-entrant-contacts';
             export type ProofPolicy = 'none' | 'optional' | 'required';
+            export type ReportSource = 'participant' | 'game_server';
             export type ResultSubmissionMode = 'desk_only' | 'participants';
             export type SlackState =
                 'ahead' | 'on_track' | 'behind' | 'critical';
