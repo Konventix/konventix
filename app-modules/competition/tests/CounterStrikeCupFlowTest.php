@@ -49,8 +49,8 @@ use Konventix\Competition\Models\Standing;
  * (§8.2) in one match, and disputed by a counter-report and resolved by the
  * desk (§8.4) in the other. The final is played, then the desk corrects
  * round one's first match, which voids the final (§8.5). The final is played
- * again between the right teams, and `MatchFinished` goes out once per match
- * across all of it (D-CMP-12).
+ * again between the right teams, and `MatchFinished` goes out once per
+ * play-through across all of it (D-CMP-12, amended by #421).
  *
  * The draw is random, so no seed is assumed: the sides are read out of each
  * match (`competitionSidesOf()`), and every expected value below is derived
@@ -260,9 +260,10 @@ it('runs a 2v2 cup from signup to final standings, through a fill-up, a dispute 
         && $event->entrantIds === [$b, $c]);
 
     /*
-     * The final is played again: C wins 16:14 this time. It is a new result
-     * for a match GameOps already tore down once, so no second MatchFinished
-     * goes out (D-CMP-12).
+     * The final is played again: C wins 16:14 this time. The void announced
+     * it again (above), so GameOps reopened its session and the replay is
+     * owed its own MatchFinished (D-CMP-12 amended by #421) — even when the
+     * re-announcement fell into the first emission's second, as it does here.
      */
     $sides = competitionSidesOf($final);
 
@@ -272,7 +273,7 @@ it('runs a 2v2 cup from signup to final standings, through a fill-up, a dispute 
     expect($final->fresh()->state)->toBe(MatchState::Finished)
         ->and($final->fresh()->winner_entrant_id)->toBe($c);
 
-    Event::assertDispatchedTimes(MatchFinished::class, 3);
+    Event::assertDispatchedTimes(MatchFinished::class, 4);
 
     app(FinishCompetition::class)->handle($competition->refresh());
 

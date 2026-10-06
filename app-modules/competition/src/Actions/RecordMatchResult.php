@@ -110,12 +110,16 @@ final class RecordMatchResult implements AuthorizingAction
 
             // GameOps is owed one `MatchFinished` per play-through (D-CMP-12,
             // #421): the first time a match finishes, and again when a void
-            // re-announced it since — `announced_at` newer than the last
+            // re-announced it since — `announced_at` at or after the last
             // emission means GameOps reopened its session for this replay. A
             // void that was not announced again leaves `announced_at` null (or
-            // older), so such a replay emits nothing.
+            // at the announcement before the play), so such a replay emits
+            // nothing. "At or after", not "after": both columns hold whole
+            // seconds, and a re-announcement in the emission's own second was
+            // read as "not since" — whether GameOps heard about the replay
+            // then depended on the clock (main pipeline 2513).
             $owesTheEvent = $match->finished_event_emitted_at === null
-                || ($match->announced_at !== null && $match->announced_at->greaterThan($match->finished_event_emitted_at));
+                || ($match->announced_at !== null && $match->announced_at->greaterThanOrEqualTo($match->finished_event_emitted_at));
 
             $match->forceFill([
                 'state' => MatchState::Finished,
