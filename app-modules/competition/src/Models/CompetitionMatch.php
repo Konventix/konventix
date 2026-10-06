@@ -20,13 +20,21 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `competition_matches`.
  *
  * `finished_event_emitted_at` is the guard behind D-CMP-12's "MatchFinished
- * fires exactly once per match": a correction rewrites the score and
+ * fires once per play-through": a correction rewrites the score and
  * re-derives standings without re-emitting, so GameOps — which tears a
  * deployment down on `MatchFinished` — never tears the same one down twice.
- * It survives a void as well (design §8.5): a match a correction took the
- * result away from is played *again*, and that replay owes GameOps no second
- * teardown either. `RecordMatchResult` reads it, `CorrectMatchResult` leaves
- * it alone, and nothing clears it.
+ *
+ * It survives a void (design §8.5) and is moved forward only by an emission.
+ * A voided match is played *again*; that replay owes GameOps no second
+ * teardown unless the void announced the match again (`announced_at` newer
+ * than this column, #421), because GameOps reopens its session for exactly
+ * that case. `RecordMatchResult` compares the two, `CorrectMatchResult`
+ * leaves both alone, and nothing clears this one.
+ *
+ * `announced_at` is when `MatchScheduled` last went out
+ * (`ScheduleMatch::announceWith()`), and null again once `MatchCancelled`
+ * took it back (`Concerns\RetractsAnnouncement`) — the retraction is owed only
+ * for what was announced.
  *
  * `reported_at`, `disputed_at` and `dispute_resolved_at` are §8.2's and
  * §8.4's marks on the match itself: a side has claimed a result, the sides
@@ -53,6 +61,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property CarbonInterface|null $started_at
  * @property CarbonInterface|null $finished_at
  * @property CarbonInterface|null $finished_event_emitted_at
+ * @property CarbonInterface|null $announced_at
  * @property CarbonInterface|null $reported_at
  * @property CarbonInterface|null $disputed_at
  * @property CarbonInterface|null $dispute_resolved_at
@@ -137,6 +146,7 @@ class CompetitionMatch extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'finished_event_emitted_at' => 'datetime',
+            'announced_at' => 'datetime',
             'reported_at' => 'datetime',
             'disputed_at' => 'datetime',
             'dispute_resolved_at' => 'datetime',

@@ -253,14 +253,16 @@ final class BoardProjection
             $dispersion = Dispersion::of($projection->estimate, $input->facts);
             $status = StageStatusResolver::of($projection, $input->facts, $pauseActive, $now);
             $openRosters = [];
+            $openSessionFailed = [];
 
             foreach ($input->facts as $fact) {
                 if ($fact->isOpen() && ! $fact->isBye && count($fact->entrantIds) === 2) {
                     $openRosters[] = array_merge(...array_map(static fn (string $id): array => $rosterOf[$id] ?? [], $fact->entrantIds));
+                    $openSessionFailed[] = Blocking::sessionFailed($fact->sessionState);
                 }
             }
 
-            $blocking = Blocking::of((string) $competition->getKey(), $openRosters, $activeRosters, $busyIn);
+            $blocking = Blocking::of((string) $competition->getKey(), $openRosters, $activeRosters, $busyIn, $openSessionFailed);
             $reserves += $projection->remainingReserveMinutes();
             $stalled = $stalled || $status === BlockStatus::Stalled;
             $leaderboard = $input->stage->isLeaderboard();

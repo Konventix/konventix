@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions;
 
+use BackedEnum;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Gallery\Enums\ImageProcessingState;
+use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Jobs\ProcessGalleryImage;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ProtectedMedia;
@@ -24,9 +30,21 @@ use Konventix\Platform\Media\ProtectedMedia;
  * name is kept, stripped of path and control characters and cut to 255, so
  * the console's original download has a name to wear.
  */
-final class UploadGalleryImage
+final class UploadGalleryImage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(private readonly ProtectedMedia $media, private readonly MediaLibrary $library) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageGalleries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public static function sanitizeFilename(string $name): ?string
     {

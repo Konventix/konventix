@@ -1,0 +1,12 @@
+{
+    "id": "tmt-7f3a9c",
+    "state": "ELECTION",
+    "passthrough": "__SESSION__",
+    "mapPool": ["de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_train"],
+    "teamA": { "name": "__NAME_A__", "passthrough": "__ENTRANT_A__", "advantage": 0, "playerSteamIds64": ["76561198000000001"] },
+    "teamB": { "name": "__NAME_B__", "passthrough": "__ENTRANT_B__", "advantage": 0, "playerSteamIds64": ["76561198000000002"] },
+    "isStopped": false,
+    "isLive": false,
+    "mode": "SINGLE",
+    "createdAt": 1795283400000
+}

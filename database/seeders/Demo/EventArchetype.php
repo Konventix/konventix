@@ -55,7 +55,7 @@ enum EventArchetype: string
     /**
      * Gateable modules switched on for the brand. Kernel and Core modules are
      * always on and never appear here; the remaining scaffolds — `newsletter`,
-     * `game-ops`, `extensibility` — stay off, which is what
+     * `extensibility` — stay off, which is what
      * makes the gate visible on the brand page. `competition` is the one
      * module deliberately toggled between archetypes to demonstrate the gate
      * (ADR-0003) — `community` runs on both, the same way `resources`/
@@ -70,12 +70,15 @@ enum EventArchetype: string
      * (0.14.0): a LAN has sponsors and a trade fair's exhibitors are not
      * that, so the fair keeps it off and the gate stays visible there.
      *
+     * `game-ops` runs for the LAN only: a trade fair has no game servers to
+     * lease, so its GameOps console screens are the gate's 404.
+     *
      * @return list<string>
      */
     public function activeModules(): array
     {
         return match ($this) {
-            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring', 'gallery'],
+            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring', 'gallery', 'game-ops'],
             self::Convention => ['resources', 'staffing', 'community', 'agenda'],
         };
     }

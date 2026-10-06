@@ -531,3 +531,40 @@ it('keeps the gallery module to Platform and other modules\' events', function (
 
     expect($violations)->toBe([], "Gallery reaches other modules through Platform contracts and events only (ADR-0077):\n".implode("\n", $violations));
 });
+
+it('never builds a library media URL in Competition, so a proof can only be reached through its own routes', function (): void {
+    // Only code is judged: comments may name the route. Token-based, so a
+    // `//` inside a string (a URL) neither hides code nor counts as a comment.
+    $libraryUrlIn = static function (string $source): bool {
+        $code = '';
+
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+
+            $code .= is_array($token) ? $token[1] : $token;
+        }
+
+        return preg_match('/platform\.media\.show|(?:->|\?->|::)\s*(?:urlFor|urlsFor|publicUrl|publicUrls|referenceFor|dataUriFor|dataUriForPreferring)\s*\(/', $code) === 1;
+    };
+
+    // The guard itself: instance, nullsafe and static calls and the route name
+    // are caught; a comment or doc comment naming them is not.
+    expect($libraryUrlIn('<?php $library->urlFor($id);'))->toBeTrue()
+        ->and($libraryUrlIn('<?php $library?->urlsFor($ids);'))->toBeTrue()
+        ->and($libraryUrlIn('<?php MediaLibrary::urlFor($id);'))->toBeTrue()
+        ->and($libraryUrlIn("<?php route('platform.media.show');"))->toBeTrue()
+        ->and($libraryUrlIn("<?php \$u = 'https://x.test'; \$library->urlFor(\$id);"))->toBeTrue()
+        ->and($libraryUrlIn("<?php // \$library->urlFor(\$id);\n/* ->publicUrl( */\n/** ::urlFor( */"))->toBeFalse();
+
+    $violations = [];
+
+    foreach (Finder::create()->files()->in(projectPath('app-modules/competition/src'))->name('*.php') as $file) {
+        if ($libraryUrlIn($file->getContents())) {
+            $violations[] = str_replace(projectPath().'/', '', $file->getRealPath());
+        }
+    }
+
+    expect($violations)->toBe([], "A proof is protected media: Competition links it through competition.proofs.show / admin.competitions.proofs.show only (#322, ADR-0077):\n".implode("\n", $violations));
+});

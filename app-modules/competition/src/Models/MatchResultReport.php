@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -32,13 +33,20 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `Date::use(CarbonImmutable::class)` is app-wide and `CarbonImmutable` does
  * not extend `Illuminate\Support\Carbon` (#312).
  *
+ * Since 0.21.0 (spec A8) a row may also be the game server's result
+ * (`source = game_server`, no entrant, no person): it waits for both sides'
+ * confirmation or the desk, and every reader of the sides' claims ignores it.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $competition_match_id
- * @property string $entrant_id
+ * @property string|null $entrant_id null for a game-server report
  * @property string|null $reported_by_user_id null once the reporter was erased (GDPR)
  * @property array<int|string, int|null> $scores
  * @property string|null $proof_media_id
+ * @property ReportSource $source
+ * @property array<int|string, mixed>|null $confirmed_positions slot position => the entrant ULID that confirmed a game-server report from it (json; read through confirmedPositions())
+ * @property CarbonInterface|null $escalated_at when a game-server report went to the desk
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  */
@@ -47,8 +55,20 @@ class MatchResultReport extends Model
     use BelongsToBrand;
     use HasUlids;
 
+    /**
+     * A row is a side's claim unless the game server filed it (spec A8): the
+     * model says so too, not only the column default, so a freshly built
+     * report reads its source before it is refreshed.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'source' => 'participant',
+    ];
+
     protected $fillable = [
         'competition_match_id', 'entrant_id', 'reported_by_user_id', 'scores', 'proof_media_id',
+        'source', 'confirmed_positions', 'escalated_at',
     ];
 
     /**
@@ -83,6 +103,65 @@ class MatchResultReport extends Model
         return $this->normalisedScores() === $other->normalisedScores();
     }
 
+    public function isFromGameServer(): bool
+    {
+        return $this->source === ReportSource::GameServer;
+    }
+
+    /**
+     * The slot positions whose side confirmed a game-server report, as
+     * integers, ascending. Given the match's sides now (`position => entrant
+     * ULID`), only the confirmations still standing count: one given by a
+     * team a correction has since moved out of the slot does not.
+     *
+     * @param  array<int, string>|null  $sidesByPosition
+     * @return list<int>
+     */
+    public function confirmedPositions(?array $sidesByPosition = null): array
+    {
+        $confirmations = $sidesByPosition === null
+            ? $this->confirmations()
+            : $this->standingConfirmations($sidesByPosition);
+
+        return array_keys($confirmations);
+    }
+
+    /**
+     * The confirmations given by the team that stands in the slot now,
+     * `position => entrant ULID`, ascending by position.
+     *
+     * @param  array<int, string>  $sidesByPosition
+     * @return array<int, string>
+     */
+    public function standingConfirmations(array $sidesByPosition): array
+    {
+        return array_filter(
+            $this->confirmations(),
+            static fn (string $entrantId, int $position): bool => ($sidesByPosition[$position] ?? null) === $entrantId,
+            ARRAY_FILTER_USE_BOTH,
+        );
+    }
+
+    /**
+     * Every recorded confirmation, `position => entrant ULID`, ascending.
+     *
+     * @return array<int, string>
+     */
+    private function confirmations(): array
+    {
+        $confirmations = [];
+
+        foreach ($this->confirmed_positions ?? [] as $position => $entrantId) {
+            if (is_string($entrantId)) {
+                $confirmations[(int) $position] = $entrantId;
+            }
+        }
+
+        ksort($confirmations);
+
+        return $confirmations;
+    }
+
     /**
      * @return BelongsTo<CompetitionMatch, $this>
      */
@@ -104,6 +183,11 @@ class MatchResultReport extends Model
      */
     protected function casts(): array
     {
-        return ['scores' => 'array'];
+        return [
+            'scores' => 'array',
+            'source' => ReportSource::class,
+            'confirmed_positions' => 'array',
+            'escalated_at' => 'datetime',
+        ];
     }
 }

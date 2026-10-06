@@ -8,6 +8,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
@@ -24,6 +25,8 @@ use Konventix\Extensibility\Http\Middleware\IdempotencyKey;
 use Konventix\Extensibility\Http\Middleware\ImportRequest;
 use Konventix\Extensibility\Http\Middleware\ResolveApiBrand;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
+use Konventix\Extensibility\Listeners\ReportApiTokensOnAccountsMerged;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -84,6 +87,12 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new ExtensibilityGdprHandler);
+    }
+
+    protected function registerListeners(): void
+    {
+        // #285: list the closed account's live API tokens in the merge report. Ungated.
+        Event::listen(AccountsMerged::class, ReportApiTokensOnAccountsMerged::class);
     }
 
     protected function registerNavigation(): void

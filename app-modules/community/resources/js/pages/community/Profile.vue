@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import ReportController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReportController';
 import CommentThread from '@/components/interactions/CommentThread.vue';
+import ReportDialog from '@/components/interactions/ReportDialog.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { useInitials } from '@/composables/useInitials';
 import { formatCalendarDate } from '@/lib/datetime';
 
@@ -36,11 +39,24 @@ type Props = {
     viewerIsMember: boolean;
     comments: Konventix.Platform.Data.Interactions.CommentPageData | null;
     commentSubjectId: string | null;
+    canReport: boolean;
+    reportSubjectId: string | null;
 };
 
 const props = defineProps<Props>();
 
 const { getInitials } = useInitials();
+
+const reporting = ref(false);
+const reportUrl = computed(() =>
+    props.reportSubjectId === null
+        ? null
+        : ReportController.subject({
+              module: 'community',
+              type: 'profile',
+              id: props.reportSubjectId,
+          }).url,
+);
 
 /**
  * Where each social key resolves to on the open web. `discord` has no
@@ -120,6 +136,17 @@ const memberSinceLabel = computed(() =>
                     {{ $t('Member since :date', { date: memberSinceLabel }) }}
                 </p>
             </div>
+
+            <Button
+                v-if="canReport"
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="self-start sm:ml-auto sm:self-end"
+                @click="reporting = true"
+            >
+                {{ $t('Report') }}
+            </Button>
         </div>
 
         <p v-if="profile.tagline" class="max-w-prose text-text">
@@ -159,6 +186,13 @@ const memberSinceLabel = computed(() =>
                 id: props.commentSubjectId,
             }"
             :initial="props.comments"
+        />
+
+        <ReportDialog
+            :open="reporting"
+            :url="reportUrl"
+            :excerpt="profile.tagline"
+            @close="reporting = false"
         />
     </div>
 </template>

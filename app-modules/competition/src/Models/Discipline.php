@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Konventix\Competition\Database\Factories\DisciplineFactory;
 use Konventix\Competition\Enums\DisciplineKind;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -21,11 +22,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * consumer needs a null-game fallback chain.
  *
  * `game_id` is the module's single GameOps reference — a plain ULID, null for
- * every kind that is not a video game. There is deliberately **no catalogue
- * read model yet**: its producer does not exist, and neither does its
- * contract (GameOps' SPEC lists no catalogue event even as proposed, and
- * disagrees with D-GOP-04 on the fields). ADR-0024 sanctions shipping the
- * table and the reference now and adding the projection later.
+ * every kind that is not a video game. The editor picks it from
+ * `competition_game_catalogue`, Competition's projection of GameOps'
+ * `GameCatalogued` (ADR-0062). `game_mode` is one of that game's mode keys
+ * and `map_pool` the maps its veto runs over (GameOps design §9.1, D-GOP-08).
  *
  * `requires_linked_provider` is the linked-account signup rule (design §5.6):
  * a provider everyone who enters or joins a team for this discipline must
@@ -37,10 +37,13 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $name
  * @property string $slug
  * @property string|null $game_id
+ * @property string|null $game_mode
+ * @property list<string>|null $map_pool
  * @property int $avg_match_minutes
  * @property int $team_size
  * @property bool $allow_draws
  * @property LinkedProvider|null $requires_linked_provider
+ * @property GameServerResultMode $game_server_results what a result the game server reports does here by default (spec A8)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -52,7 +55,7 @@ class Discipline extends Model
     use HasFactory, HasUlids;
 
     protected $fillable = [
-        'kind', 'name', 'slug', 'game_id', 'avg_match_minutes', 'team_size', 'allow_draws', 'requires_linked_provider',
+        'kind', 'name', 'slug', 'game_id', 'game_mode', 'map_pool', 'avg_match_minutes', 'team_size', 'allow_draws', 'requires_linked_provider', 'game_server_results',
     ];
 
     /** A solo discipline is one where a "team" is a single person (D-CMP-13). */
@@ -68,10 +71,12 @@ class Discipline extends Model
     {
         return [
             'kind' => DisciplineKind::class,
+            'map_pool' => 'array',
             'avg_match_minutes' => 'integer',
             'team_size' => 'integer',
             'allow_draws' => 'boolean',
             'requires_linked_provider' => LinkedProvider::class,
+            'game_server_results' => GameServerResultMode::class,
         ];
     }
 

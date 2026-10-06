@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { callToPlay } from '@/routes/admin/competition-stages';
 import { roundLabel } from '../desk/matchLabel';
+import { canCallBlock, canCallRound } from './callToPlay';
 
 /**
  * Call to play (board design §7.4): one button per open round and one for
@@ -61,7 +62,7 @@ function call(roundKey: string | null): void {
                 >
             </span>
             <Button
-                v-if="props.canManage"
+                v-if="props.canManage && canCallRound(round)"
                 size="sm"
                 :disabled="blocked(round.key)"
                 @click="call(round.key)"
@@ -83,7 +84,7 @@ function call(roundKey: string | null): void {
                 >
             </span>
             <Button
-                v-if="props.canManage"
+                v-if="props.canManage && canCallBlock(props.block.rounds)"
                 size="sm"
                 :disabled="blocked(null)"
                 @click="call(null)"

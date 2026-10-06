@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { sectionLabel } from '../bracket/bracketModel';
+import ConnectDetails from '../public/ConnectDetails.vue';
 import { formatEventDateTime } from '../public/eventTime';
 
 /**
@@ -191,6 +192,26 @@ function opponentLabel(game: Konventix.Competition.Data.NextGameData): string {
                         }}
                     </span>
                 </component>
+                <Link
+                    v-if="game.chatUrl"
+                    :href="game.chatUrl"
+                    class="mt-1 inline-flex items-center gap-1.5 px-3 text-sm text-accent underline-offset-4 hover:underline"
+                >
+                    {{ $t('Chat') }}
+                    <span
+                        v-if="game.unread"
+                        class="inline-block size-2 rounded-full bg-accent"
+                        aria-hidden="true"
+                    />
+                    <span v-if="game.unread" class="sr-only">{{
+                        $t('(unread messages)')
+                    }}</span>
+                </Link>
+                <ConnectDetails
+                    v-if="game.connect"
+                    :connect="game.connect"
+                    class="mt-2 px-3"
+                />
             </li>
         </ul>
         <p v-else class="text-sm text-text-muted">

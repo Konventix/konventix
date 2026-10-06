@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Gdpr;
 
+use Illuminate\Support\Facades\Log;
 use Konventix\Community\Models\CommunityEventParticipation;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
@@ -11,10 +12,13 @@ use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Models\RoomRead;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Platform\Interactions\SubjectPurger;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Throwable;
 
 /**
  * Community's contribution to GDPR export and deletion: the profile-wall
@@ -51,11 +55,23 @@ use Konventix\Platform\Interactions\SubjectPurger;
  * - **Their ULID in a moderator column on somebody else's row is nulled,
  *   and the row stays**: who removed a line (`deleted_by_user_id`), who
  *   locked a room (`locked_by_user_id`), who muted somebody
- *   (`muted_by_user_id`).
+ *   (`muted_by_user_id`), who blocked a profile (`hidden_by_user_id` on the
+ *   brand membership, #110).
  *   The act is a fact about the other person's line or room; who did it is
  *   the subject's.
+ * - **Read markers** (0.21.0) are the person's own and go with them.
  * - **Mutes held against the subject are exported and deleted.** The row
  *   is about nobody else, and the account it silences is being erased.
+ *
+ * **Lines from every room kind are covered** (0.21.0, spec A7.4): the
+ * export keeps the key `shoutbox_messages` so earlier exports and tests stay
+ * stable, and each line now carries its `source` and the `room_title` its
+ * subject module gives it. Export and erasure are keyed on
+ * `author_user_id` only. `author_label` — the in-game name on a line the
+ * game relayed — is deliberately not a key: it holds the in-game names of
+ * players with no linked account (no user id on the line), so it cannot be
+ * tied to a person here, and a line that does carry an `author_user_id` is
+ * covered by that key already.
  *
  * The connection state — online, away, active in a room — is never on
  * disk (ADR-0067 decision 3), so there is nothing here for it: it is a
@@ -99,6 +115,8 @@ final class CommunityGdprHandler implements GdprHandler
                     'member_since' => $member->member_since->toIso8601String(),
                     'avatar_url' => $member->avatar_url,
                     'banner_url' => $member->banner_url,
+                    'hidden_at' => $member->hidden_at?->toIso8601String(),
+                    'hidden_reason' => $member->hidden_reason,
                 ])
                 ->all(),
             'event_participations' => CommunityEventParticipation::withoutBrandScope()
@@ -125,15 +143,20 @@ final class CommunityGdprHandler implements GdprHandler
      */
     private function exportShoutbox(string $subjectId): array
     {
+        $messages = Message::withoutBrandScope()->where('author_user_id', $subjectId)->orderBy('id')->get();
+        $reads = RoomRead::withoutBrandScope()->where('user_id', $subjectId)->orderBy('id')->get();
+
+        // One read of the rooms for every line and marker, not one per marker.
+        $titles = $this->roomTitles($messages->pluck('room_id')->merge($reads->pluck('room_id'))->unique()->values()->all());
+
         return [
-            'shoutbox_messages' => Message::withoutBrandScope()
-                ->where('author_user_id', $subjectId)
-                ->orderBy('id')
-                ->get()
+            'shoutbox_messages' => $messages
                 ->map(fn (Message $message): array => [
                     'id' => $message->id,
                     'brand_id' => $message->brand_id,
                     'room_id' => $message->room_id,
+                    'room_title' => $titles[$message->room_id] ?? null,
+                    'source' => $message->source->value,
                     'body' => $message->body,
                     'posted_at' => $message->created_at?->toIso8601String(),
                     'removed_at' => $message->deleted_at?->toIso8601String(),
@@ -151,6 +174,15 @@ final class CommunityGdprHandler implements GdprHandler
                     'expires_at' => $mute->expires_at?->toIso8601String(),
                 ])
                 ->all(),
+            'room_reads' => $reads
+                ->map(fn (RoomRead $read): array => [
+                    'brand_id' => $read->brand_id,
+                    'room_id' => $read->room_id,
+                    'room_title' => $titles[$read->room_id] ?? null,
+                    'last_read_message_id' => $read->last_read_message_id,
+                    'updated_at' => $read->updated_at?->toIso8601String(),
+                ])
+                ->all(),
             'event_presence' => EventPresence::withoutBrandScope()
                 ->where('user_id', $subjectId)
                 ->orderBy('id')
@@ -164,6 +196,39 @@ final class CommunityGdprHandler implements GdprHandler
                 ])
                 ->all(),
         ];
+    }
+
+    /**
+     * Spec A7.4: "GDPR export includes lines from all rooms with the room's
+     * title" — the subject module's own words for it, `null` when nobody
+     * answers for the kind any more or the subject cannot be described.
+     *
+     * @param  array<int, mixed>  $roomIds
+     * @return array<string, string>
+     */
+    private function roomTitles(array $roomIds): array
+    {
+        $titles = [];
+
+        foreach (Room::withoutBrandScope()->whereIn('id', $roomIds)->get() as $room) {
+            $type = app(RoomSubjectRegistry::class)->find($room->subject_type);
+            $title = null;
+
+            if ($type !== null) {
+                try {
+                    $title = $type->describe($room->subject_id)->title;
+                } catch (Throwable) {
+                    // The id only, never text: the room's lines are personal data.
+                    Log::warning('community.room.describe_failed', ['room_id' => $room->id]);
+                }
+            }
+
+            if (is_string($title)) {
+                $titles[$room->id] = $title;
+            }
+        }
+
+        return $titles;
     }
 
     public function delete(SubjectRef $subject, DeletionMode $mode): void
@@ -181,6 +246,9 @@ final class CommunityGdprHandler implements GdprHandler
         $this->eraseShoutbox($subjectId);
 
         CommunityEventParticipation::withoutBrandScope()->where('user_id', $subjectId)->delete();
+        // A moderator's own ULID on somebody else's blocked membership is nulled, the
+        // block stays (the act is a fact about that profile; who did it is the subject's).
+        CommunityMember::withoutBrandScope()->where('hidden_by_user_id', $subjectId)->update(['hidden_by_user_id' => null]);
         CommunityMember::withoutBrandScope()->where('user_id', $subjectId)->delete();
         CommunityProfile::query()->whereKey($subjectId)->delete();
     }
@@ -209,6 +277,7 @@ final class CommunityGdprHandler implements GdprHandler
             ->update(['muted_by_user_id' => null]);
 
         RoomMute::withoutBrandScope()->where('user_id', $subjectId)->delete();
+        RoomRead::withoutBrandScope()->where('user_id', $subjectId)->delete();
         EventPresence::withoutBrandScope()->where('user_id', $subjectId)->delete();
     }
 }

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Konventix\Platform\Media\ImageRenderer;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Media\VariantFit;
 use Konventix\Platform\Media\VariantSpec;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
 function platformStoreProtected(string $brandId, MediaAccess $access, string $bytes): string
@@ -274,4 +276,161 @@ it('hands out a public URL only for public media', function (): void {
     $media->renderVariants($public, [new VariantSpec('thumb', VariantFit::Square, 360)]);
 
     expect($media->publicUrl($public, 'thumb'))->toBeString()->toEndWith('.thumb.webp');
+});
+
+it('stores a GIF under a .gif key, protected, with a neutral name', function (): void {
+    $brand = $this->withBrand();
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    // The smallest valid GIF: the type is detected from the bytes, not the name.
+    file_put_contents($path, (string) base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'));
+
+    $id = app(ProtectedMedia::class)->store((string) $brand->getKey(), new UploadedFile($path, 'IMG_Erika.gif', 'image/gif', null, true), MediaAccess::Protected, null);
+    $item = MediaItem::withoutBrandScope()->findOrFail($id);
+
+    expect($item->path)->toMatch('#^'.$brand->getKey().'/protected/[a-z0-9]{40}/[a-z0-9]{26}\.gif$#')
+        ->and($item->mime_type)->toBe('image/gif')
+        ->and($item->original_filename)->toBe('image.gif');
+});
+
+it('says an item is an unclaimed protected upload of a user only when every condition holds', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    $media = app(ProtectedMedia::class);
+    $uploader = (string) Str::ulid();
+
+    $upload = static function (MediaAccess $access) use ($brandId, $uploader): string {
+        $path = tempnam(sys_get_temp_dir(), 'kvx');
+        file_put_contents($path, platformJpegWithExif(100, 100));
+
+        return app(ProtectedMedia::class)->store($brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $uploader);
+    };
+
+    $mine = $upload(MediaAccess::Protected);
+
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeTrue()
+        // Somebody else, another brand, an unknown id.
+        ->and($media->isUnclaimedUploadBy($mine, $brandId, (string) Str::ulid(), 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy($mine, (string) Str::ulid(), $uploader, 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy((string) Str::ulid(), $brandId, $uploader, 'competition'))->toBeFalse()
+        // Public and library items are not protected uploads.
+        ->and($media->isUnclaimedUploadBy($upload(MediaAccess::Public), $brandId, $uploader, 'competition'))->toBeFalse()
+        ->and($media->isUnclaimedUploadBy($upload(MediaAccess::Library), $brandId, $uploader, 'competition'))->toBeFalse();
+
+    // Another module's claim (a gallery image) rules it out; the asking module's own claim does not.
+    app(MediaLibrary::class)->recordUsage($mine, 'competition', 'score_entry', (string) Str::ulid());
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeTrue();
+
+    app(MediaLibrary::class)->recordUsage($mine, 'gallery', 'image', (string) Str::ulid());
+    expect($media->isUnclaimedUploadBy($mine, $brandId, $uploader, 'competition'))->toBeFalse();
+});
+
+it('protects a library item written before it was protected: restricts it and moves every key under the protected prefix, idempotently', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'original-bytes');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'thumb-bytes');
+    $item = MediaItem::factory()->create([
+        'path' => "{$brandId}/legacy.png",
+        'variants' => ['thumb' => "{$brandId}/legacy.thumb.webp"],
+    ]);
+    $media = app(ProtectedMedia::class);
+
+    $this->get("/media/{$item->id}")->assertOk();
+
+    expect($media->protect($item->id))->toBeTrue();
+
+    $moved = MediaItem::withoutBrandScope()->findOrFail($item->id);
+
+    expect($moved->access)->toBe(MediaAccess::Protected)
+        ->and($moved->path)->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/legacy\.png$#')
+        ->and($moved->variants['thumb'])->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/legacy\.thumb\.webp$#')
+        ->and(explode('/', $moved->variants['thumb'])[2])->not->toBe(explode('/', $moved->path)[2])
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.png"))->toBeFalse()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.thumb.webp"))->toBeFalse()
+        ->and(Storage::disk('media')->get($moved->path))->toBe('original-bytes')
+        ->and(Storage::disk('media')->get($moved->variants['thumb']))->toBe('thumb-bytes');
+
+    $this->get("/media/{$item->id}")->assertNotFound();
+
+    // A second run has nothing to do and leaves the keys alone; an unknown id is no error.
+    expect($media->protect($item->id))->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->findOrFail($item->id)->path)->toBe($moved->path)
+        ->and($media->protect((string) Str::ulid()))->toBeFalse();
+});
+
+it('removes a stale public copy at the old library keys of an item that is already protected and keyed', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'original-bytes');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'thumb-bytes');
+    $item = MediaItem::factory()->create([
+        'path' => "{$brandId}/legacy.png",
+        'variants' => ['thumb' => "{$brandId}/legacy.thumb.webp"],
+    ]);
+    $media = app(ProtectedMedia::class);
+
+    expect($media->protect($item->id))->toBeTrue();
+
+    $moved = MediaItem::withoutBrandScope()->findOrFail($item->id);
+
+    // An interrupted run left the old keys behind.
+    Storage::disk('media')->put("{$brandId}/legacy.png", 'stale-original');
+    Storage::disk('media')->put("{$brandId}/legacy.thumb.webp", 'stale-thumb');
+
+    expect($media->protect($item->id))->toBeTrue()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.png"))->toBeFalse()
+        ->and(Storage::disk('media')->exists("{$brandId}/legacy.thumb.webp"))->toBeFalse()
+        // The protected keys are untouched.
+        ->and(MediaItem::withoutBrandScope()->findOrFail($item->id)->path)->toBe($moved->path)
+        ->and(Storage::disk('media')->get($moved->path))->toBe('original-bytes')
+        ->and($media->protect($item->id))->toBeFalse();
+});
+
+it('deletes the unclaimed protected uploads of a user and leaves every other item alone', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    $media = app(ProtectedMedia::class);
+    $uploader = (string) Str::ulid();
+
+    $otherBrandId = (string) Brand::factory()->create()->getKey();
+
+    $upload = static function (MediaAccess $access, ?string $by, ?string $forBrand = null) use ($brandId): string {
+        $path = tempnam(sys_get_temp_dir(), 'kvx');
+        file_put_contents($path, platformJpegWithExif(100, 100));
+
+        return app(ProtectedMedia::class)->store($forBrand ?? $brandId, new UploadedFile($path, 'a.jpg', 'image/jpeg', null, true), $access, $by);
+    };
+
+    $loose = $upload(MediaAccess::Protected, $uploader);
+    $ownClaim = $upload(MediaAccess::Protected, $uploader);
+    app(MediaLibrary::class)->recordUsage($ownClaim, 'competition', 'score_entry', (string) Str::ulid());
+    $kept = $upload(MediaAccess::Protected, $uploader);
+    $gallery = $upload(MediaAccess::Protected, $uploader);
+    app(MediaLibrary::class)->recordUsage($gallery, 'gallery', 'image', (string) Str::ulid());
+    $library = $upload(MediaAccess::Library, $uploader);
+    $someoneElses = $upload(MediaAccess::Protected, (string) Str::ulid());
+    // The same user's loose upload in another brand is swept too.
+    $looseElsewhere = $upload(MediaAccess::Protected, $uploader, $otherBrandId);
+    $loosePath = MediaItem::withoutBrandScope()->findOrFail($loose)->path;
+    $asked = [];
+
+    $deleted = $media->deleteUnclaimedUploadsBy($uploader, 'competition', function (string $id, string $itemBrandId) use ($kept, &$asked): bool {
+        $asked[$id] = $itemBrandId;
+
+        return $id === $kept;
+    });
+
+    // The callback learns each item's own brand, never the ambient one.
+    ksort($asked);
+    $expectedAsked = [$loose => $brandId, $ownClaim => $brandId, $kept => $brandId, $looseElsewhere => $otherBrandId];
+    ksort($expectedAsked);
+
+    expect($asked)->toBe($expectedAsked)
+        ->and($deleted)->toBe(3)
+        ->and(MediaItem::withoutBrandScope()->whereKey($looseElsewhere)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($loose)->exists())->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey($ownClaim)->exists())->toBeFalse()
+        ->and(Storage::disk('media')->exists($loosePath))->toBeFalse()
+        ->and(MediaItem::withoutBrandScope()->whereKey([$kept, $gallery, $library, $someoneElses])->count())->toBe(4)
+        ->and($media->deleteUnclaimedUploadsBy($uploader, 'competition', fn (string $id): bool => $id === $kept))->toBe(0);
 });

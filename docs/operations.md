@@ -365,6 +365,39 @@ event:replay-details` (cluster: the `kubectl exec` form in this file) fills it
 for every existing event; without it the gallery console's event select is
 empty until an event is edited. Safe to re-run.
 
+### Protecting proof images — the post-deploy step for 0.21.0
+
+Proof images are protected media from 0.21.0 (#322, ADR-0077): `/media/{id}`
+answers 404 for them, and only the two teams of a match and the desk can open
+one, through Competition's own routes. Proofs uploaded before that are plain
+library media. **Every deploy runs `competition:protect-proofs`**, from
+`konventix:migrate` after `themes:backfill`: it restricts every media id a
+report or a score entry references and moves the file under the protected key
+prefix, so neither `/media/{id}` nor a public bucket's old key serves it any
+more. It is idempotent and quick on a second run (one `exists()` per old key
+and item: an item that is already protected is still checked for a public copy
+at its old keys, which a delete that failed or was interrupted leaves behind,
+and that copy is removed). A proof that cannot be moved or cleaned up is
+reported (`Protected n proof image(s).` followed by a warning), logged by media
+id only, and tried again on the next run, so on the next deploy; the command
+never fails the deploy, not even when it cannot read the references at all. A
+referenced item that another module has claimed (a gallery image attached as a
+proof by id) is not touched: the command skips it, warns with the count and
+logs its media id. A referenced item whose stored type is not an image (jpeg,
+png, gif, webp) is restricted so `/media/{id}` answers 404, but not moved, and
+the proof routes answer 404 for it too; the command warns with the count and
+logs its media id, and someone has to look at it by hand. With
+`AUTO_MIGRATE=false`, run it by hand after the migrations:
+
+    vendor/bin/sail artisan competition:protect-proofs
+    kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:protect-proofs
+
+Until it has run, an old proof is still fetchable by its ULID. New proofs need
+no step. A proof an uploader attached to nothing stays as an unreferenced
+protected item until its uploader is erased: erasure removes a person's loose
+proof uploads along with the proofs they filed. The time-based sweep for the
+rest is #426.
+
 ### Backfilling Competition's linked accounts — the post-deploy step for 0.9.0
 
 A discipline can require a linked Steam account of everyone who enters or
@@ -453,6 +486,12 @@ the exception — it writes a stage's own plan row directly, once:
   start and end on `competition_event_summaries`; until it has run the board
   has no event window and shows no slack for an event created before the
   deploy.
+- Since 0.21.0, `event:replay-details --with-state` also fills Community's
+  `community_event_summaries`. The 0.21.0 migration backfills it once from
+  `events`, but an event inserted directly afterwards (the hand-run Eventula
+  import, a seeder) has no row: its shoutbox and event room answer 404 until
+  a replay or the event's first admission adds it. Run
+  `event:replay-details --with-state` after any direct import.
 - `competition:board-backfill-plans` gives every stage older than the
   Competition Board (#362) its plan row. Once after the deploy; safe to
   re-run. Until it has run the board uses the format's defaults for such a
@@ -505,6 +544,13 @@ and announces `SignupOpened` once when a window opens. Brands with
 `competition` off are skipped. A competition reopened without moving its
 close date is therefore closed again within a minute: move the date first.
 Safe to run by hand; a second run changes nothing.
+
+`competition:signup-tick` (every minute) also hands a game-server result
+both teams have not confirmed within the competition's window (default 10
+minutes) to the desk; nothing is recorded on its own — the desk confirms or
+rejects it on the competition desk (0.21.0). A pending game-server result
+whose match was cancelled or closed meanwhile is dropped instead, its
+`server_result_pending` entry staying on the match timeline.
 
 **The board's clock.** The scheduler runs `competition:board-tick` every
 five minutes. For every running event of a brand with `competition` on it
@@ -827,6 +873,24 @@ Without the flag the command touches no lifecycle state and is still the
 right one for the ticket read models (see **Backfilling the ticket's read
 models**), which now get the day set out of the same run.
 
+### The desk's chat inbox
+
+Console → a competition's desk → **Chat inbox**
+(`/admin/competitions/{competition}/chat`, `competition.record-results` or
+`community.moderate-community`; the brand needs `community` on). The
+competition room first, then every match room — live, scheduled, pending,
+finished — with the last line, unread count and **Waiting for the desk**
+when a team wrote and nobody from the desk answered for three minutes.
+Filters: Playing now, Waiting, Unread, Every room. The right-hand panel
+is the room itself: write as the desk (shown with the "Tournament
+desk" badge, German "Turnierleitung", and as `[Orga]` in a live CS2
+server), remove a line with a reason, mute its author, lock or unlock the
+room. A game-server result waiting for the desk is confirmed or rejected
+here or on the desk. The list follows pings on
+`competition-desk.{competitionId}` (operator Reverb app) and polls every
+15 seconds without them; the open room polls on its own every 15 seconds,
+because the console cannot join a brand's room channels.
+
 ### Tournaments in the programme
 
 Since 0.9.1 (#331) an organizer can put the event's tournaments into the
@@ -1058,6 +1122,12 @@ other modules' event summaries, so do not run it during an event's doors
 (see the caution under *Backfilling the ticket's read models*). Switching the module on
 later needs no second run: the projection is not gated.
 
+## News and announcements
+
+**Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.
+
+**First run after 0.21.0 (and after any scheduler outage).** Before 0.21.0 `content:publish-scheduled` ran nowhere, so every entry left *Scheduled* in the past is still waiting, and the first tick publishes all of them. An entry is announced (in-app notification and mail wave) only when its scheduled moment is at most 15 minutes ago (`PublishScheduledEntries::ANNOUNCE_WINDOW_MINUTES`); an older one is published silently, without notifying anyone, and the run writes one info log line per such entry (`Scheduled entry published without announcement`, with `entry_id` and `scheduled_for`, no content). Entries stale like this appear on `/news` with their past date. Before the first deploy, `select id, brand_id, published_at from content_entries where state = 'scheduled' and published_at < now()` shows what will go live; an editor who does not want one live unpublishes it first.
+
 ## Shoutbox
 
 The event's wall (`app-modules/community`, design
@@ -1077,13 +1147,12 @@ readable for participants: the same events end their hub access
 finds its room through the member's *running* event, so once that listener
 has run, the page and its feed answer 404 to every participant and the hub
 card is gone. Only the desk still reads a closed wall.
-`community:sweep-shoutbox` runs **daily** (`withoutOverlapping()`) and, for every room closed at least
-30 days ago, deletes its messages, the reports on them and its mutes. The
+`community:sweep-rooms` (alias `community:sweep-shoutbox` until 0.22) runs **daily** (`withoutOverlapping()`) and deletes the lines, the reports on them, the mutes and (from 0.21) the read markers of every room past its retention after it closed: event shoutbox and competition rooms 30 days, match rooms 90 days (`describe()->retentionDays` of the room's subject; a kind nobody registers keeps 90). Every room of an event — shoutbox, competition, match — closes when the event concludes or is cancelled. The
 room row stays as a tombstone, so the desk URL still opens onto an empty,
 closed room rather than a 404. No participant URL names a room, so for
 participants nothing changes at the sweep: the wall was already gone. The
 sweep runs across every brand and is not gated on `community`: switching
-the module off does not stop a closed wall's clock. It is safe to run by hand at any time (`php artisan community:sweep-shoutbox`
+the module off does not stop a closed wall's clock. It is safe to run by hand at any time (`php artisan community:sweep-rooms`
 in the scheduler or web pod); a room already swept has nothing left to
 delete. If the scheduler role was down for days, the next run catches up —
 there is no window it can miss.
@@ -1097,17 +1166,17 @@ lifecycle event, which for an archived event is `EventArchived`. Set the
 room's clock by hand from the event's own instant instead:
 
 ```
-kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("subject_type", "event")->where("subject_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
+kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("event_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
 ```
 
-It prints the number of rooms it closed (0 or 1), touches a room only while
+It prints the number of rooms it closed (one per room of the event: shoutbox, competition and match rooms), touches a room only while
 its `closed_at` is empty, and leaves it empty for an event that has neither
-concluded nor been cancelled. The next daily sweep deletes the room's
-contents once 30 days have passed since that instant — at once, if they
+concluded nor been cancelled. The next daily sweep deletes each room's
+contents once its kind's days (30 or 90) have passed since that instant — at once, if they
 already have.
 
 **A dropped push channel polls instead of freezing (#340).** The wall
-(`useShoutboxWall.ts`) marks its channel down — and starts asking for new
+(`useRoomWall.ts`, formerly `useShoutboxWall.ts`) marks its channel down — and starts asking for new
 lines every 15 seconds while the tab stays visible — on a
 `pusher:subscription_error`, on ten seconds with no `subscribed` at all, or
 outright when the page carries no Reverb key; it reverts and stops polling
@@ -1124,6 +1193,31 @@ Sekunden."). On the server, a broadcast that fails leaves both a
 `Shoutbox broadcast failed` warning (`room_id`, `brand_id`, `failure` —
 the exception class) in the web pod's log, so an outage shows up without a
 metric query.
+
+**Live state and who is here (0.21.0, #352).** A lock, unlock, close or
+reopen of any room reaches open clients as `room.locked|unlocked|closed|reopened`
+on the room channel (`Rooms\AnnounceRoomStateChanges`, an observer on `Room`,
+so every path that saves the model pushes — the desk's lock, the event
+concluding, a match finishing or being scheduled again); a mute or its lift
+reaches the muted person as `room.mute.changed` on their own user channel.
+All of it goes out through `BroadcastToRoom`, so a Reverb outage shows in
+`community_shoutbox_broadcasts_total{outcome="failed"}` and the
+`Shoutbox broadcast failed` warning exactly like a failed line. The presence
+heartbeat (`POST …/presence`, every 60 s per open page and the hub card) is
+throttled to 6 a minute per account (`community-presence`): a 429 on it is the
+throttle absorbing tab flips, not an outage: the client keeps its list and backs
+off for 30 s (the tab flips and reconnects that would add beats wait; the 60 s
+interval carries on). Its
+answer also carries the room's lock and the viewer's mute, so a push the
+socket dropped is healed within a beat. A **404 on the heartbeat** means the
+account may no longer read that room (withdrawn entrant, roster change,
+access ended); the page closes the room, and the person drops off the list
+within one beat. The lists live in Redis only, under
+`community:{brand}:room:{room}:active` and `…:hub` (one sorted set each,
+entries older than 150 s are not listed) and `community:{brand}:connection:{account}`;
+nothing about presence is on disk, and a Reverb or Redis restart empties them,
+correctly. To see who the server thinks is in a room:
+`redis-cli ZRANGE community:BRAND:room:ROOM:active 0 -1 WITHSCORES`.
 
 **GDPR.** Community's handler exports the subject's own lines (removed ones
 too), the reports they filed, the mutes held against them and their
@@ -1546,6 +1640,213 @@ form's own limiter, `support-report`, is a different budget.
 Nothing else revokes a link inside its 30 days, and a link grants read and
 reply on **one** report. Once the retention sweep has purged a report, its
 link answers 404 and a re-issue sends nothing.
+
+## GameOps
+
+Game servers from Spawnpoint, matches through TMT2 (`app-modules/game-ops`,
+design `docs/superpowers/specs/2026-10-05-gameops-design.md`, ADR-0012 as
+amended by D-GOP-05…17). The module is gateable: a brand with `game-ops`
+off runs its tournaments by hand exactly as before, and none of GameOps'
+listeners do anything for it.
+
+### Setting a brand up
+
+1. Switch `game-ops` on for the brand (console: Brands → the brand →
+   Modules). `competition` must be on too — every trigger comes from it.
+2. Give the desk the role `GameOps Operator` (or a role with
+   `game-ops.view-sessions` and `game-ops.operate-sessions`); the
+   catalogue needs `game-ops.manage-catalogue` and the server catalogue
+   `game-ops.manage-servers` (both are in the role). The connections page needs
+   `game-ops.manage-connections`, which is operator-only: only an
+   operator-scope role holds it, never a brand role. Changing a
+   connection's base URL or token URL clears the stored password, webhook
+   secret or TMT2 token unless you type it in again in the same save.
+3. **Connections** (`/admin/game-ops/connections`):
+   - **Spawnpoint**: the base URL is Spawnpoint's internal ingress (TLS,
+     reachable from 10.0.0.0/8 only, `/v1/...` routed, contract
+     `api-v0.2.2`): production `https://spawnpoint-api.example.org`,
+     development `https://spawnpoint-api-dev.example.org`. Then the
+     Authentik token URL (`https://idp.example.org/application/o/token/`),
+     client id, service account and app password (OpenBAO
+     `kv/workloads/konventix/spawnpoint`), and — only on the one
+     instance Spawnpoint posts to — the webhook HMAC
+     (`kv/workloads/spawnpoint/webhook`, field `hmac`).
+   - **TMT2**: the base URL — production runs in namespace `tmt2`
+     (`http://tmt2.tmt2.svc.cluster.local:8080` in-cluster,
+     `https://tmt.example.org` on the internal ingress), development in
+     `tmt2-dev` (`http://tmt2.tmt2-dev.svc.cluster.local:8080`,
+     `https://tmt-dev.example.org`); the game servers themselves run in
+     `cs2` / `cs2-dev`. Then Konventix' **own TMT2 admin token** — the
+     operator creates it in TMT2 (`storage/access_tokens.json`) and keeps it
+     in OpenBAO (`kv/workloads/konventix/tmt2`, dev
+     `.../konventix/tmt2-dev`, field `token`); it is entered here, per brand.
+     Also the URL TMT2 can reach this instance on (the public brand host, or
+     the web Service on port 8000).
+   - Press **Test connection** on both cards.
+4. **Games** (`/admin/game-ops/games`): a game with engine `cs2` and a mode
+   per match type, each with its Spawnpoint template (picked from the live
+   list), TTL and lead minutes.
+5. **Game servers** (`/admin/game-ops/servers`, optional): the hand-run
+   servers the desk can pick when Spawnpoint cannot deliver — a name, the
+   game (or any game), address, port, the TV port if the server has one,
+   the RCON password and the join password if it has one. The passwords
+   are stored encrypted and never shown again: a blank field keeps the
+   stored one, a changed address or port clears a blank one (type it in
+   again), and a checkbox removes one. A server cannot be deleted while a
+   match holds it; disabling it only stops the desk being offered it.
+6. In Competition, pick the game, the mode and the map pool on every
+   video-game discipline that should run automatically.
+
+### The webhook URL to give Spawnpoint
+
+Spawnpoint posts every lease event to one URL:
+`<host>/api/game-ops/webhooks/spawnpoint`, where `<host>` is either a public
+brand host of the receiving instance (`https://sxlan.de`) or its in-cluster
+Service (`http://<release>-web.<namespace>.svc.cluster.local:8000`). The
+route answers on any host. Only one instance can be the target; every other
+instance (staging, a second dev) leaves the webhook HMAC empty and learns
+lease phases from the one-minute `game-ops:reconcile` (and the five-minute
+`game-ops:resync`) — at most a minute slower, otherwise the same. With the chart's
+NetworkPolicy on and in-cluster delivery, list the namespaces the webhooks
+come **from** in `networkPolicy.extraIngress`: Spawnpoint's own release
+namespace (`spawnpoint`, dev `spawnpoint-dev`) and TMT2's (`tmt2`, dev
+`tmt2-dev`). The game servers' namespaces (`cs2`, `cs2-dev`) send nothing
+to Konventix. The two in-cluster URLs, with `<release>` and `<namespace>`
+of this Konventix install:
+
+- Spawnpoint: `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/spawnpoint`
+- TMT2 (the connection's "Konventix URL for TMT2" is the part before
+  `/api`): `http://<release>-web.<namespace>.svc.cluster.local:8000/api/game-ops/webhooks/tmt2/<session>`
+
+(Namespaces as of the Spawnpoint guide of 2026-10-05, which moved Spawnpoint
+and TMT2 out of `cs2`.)
+
+### The chat bridge
+
+On a CS2 match with a live GameOps session, the game's all-chat appears in
+the match room (controller icon) and what the rosters and the desk write in
+the match room is said in the server as `[Web] <handle>: <text>` or
+`[Orga] <handle>: <text>` (0.21.0 spec A4). Team chat, console lines,
+TMT2/plugin commands (`.ready`, `!gg`) and empty lines are dropped on the
+way in. On the way out a line is reduced to letters, digits, spaces and
+`.,!?:()+-_/'#@&%*=<>[]`, cut to 120 characters, and limited to one line
+every two seconds and 20 a minute per match (`GAME_OPS_CHAT_RELAY_PER_2S`,
+`GAME_OPS_CHAT_RELAY_PER_MINUTE`); the excess stays on the web and is
+counted `throttled`. A line TMT2 refuses is retried once after three
+seconds and then dropped (`failed`). A match without a GameOps session, or
+a session without a TMT2 match (not configured yet, configure failed), has no
+bridge; a manual server is configured through TMT2 and is bridged like any
+other. Dashboard: Platform → GameOps → "Chat lines per
+minute" and "Chat relay p95". No line text, SteamID or rcon command is ever
+logged. What Telescope (dev and staging only) guarantees: it does not record
+the two chat events; the queued jobs' chat report and relay line are masked
+there (session and message ids stay); and a query on the player-account
+lookup or an insert into `community_messages` is recorded without its SQL
+text and bindings (table name and duration only). The chat jobs
+(`HandleHandlerWebhook`, `RelayChatLine`) are queued encrypted, so what the
+Redis recorder, Horizon and `failed_jobs` hold is ciphertext. A failed chat
+job therefore keeps an encrypted payload in `failed_jobs`; Konventix does not
+prune that table, and running `queue:prune-failed` (for example
+`--hours=168`) is an operator decision. Not covered: a log or database
+snapshot you take yourself, and the match room's own `community_messages`
+rows, which hold the line by design.
+
+The names sent to TMT2 are filtered on our side as well, because TMT2 turns a
+team name into `mp_teamname` rcon commands: team names keep only letters,
+digits, space and `-_.` (NFKC first, at most 32 characters, "Team 1"/"Team 2"
+when nothing is left), map names `A-Za-z0-9_.-/`, and SteamIDs must be digits.
+
+### When Spawnpoint cannot deliver: manual servers
+
+A session that could not get a server lands on the desk ("Needs the desk",
+reason *No server could be leased*). On its page, **Attach manual server**
+offers two ways. **From catalogue** lists the brand's enabled servers for
+the match's game (and the any-game ones) from *Game servers*; a server
+another match holds is greyed out with that match named, and one without an
+RCON password stored cannot be picked. Picking one sends only its id: GameOps
+copies the address, the ports and the passwords server-side, so the desk never
+sees them. **Enter details** takes any reachable CS2 server's address, port
+and RCON password (and the join password if it has one) by hand. Either way
+GameOps releases whatever lease it still holds and sets the match up on that
+server through TMT2. The passwords are stored encrypted on the deployment and
+wiped when it is released; the catalogue entry keeps its own. If the server
+turns out to be held after all (two desk members at once), the dialog says by
+which match and nothing changes. A server is free again as soon as its match
+is released, ended or failed.
+
+**Release server** and **Abandon session** on a live match ask first and
+are refused without that confirmation: after a match went live, its server
+goes only on a desk decision. Releasing the server of a session that still
+needed it (provisioning, configuring or live) also fails the session with
+*The server was lost* ("Released by the desk."), and a live match is
+stopped in TMT2; **Retry** or **Attach manual server** then brings it back.
+On a session that has already failed, release only gives the server back.
+
+### Cloned instances and one Spawnpoint
+
+Never point two Konventix instances that share a cloned database at the same
+Spawnpoint (a restored staging copy next to production, a second dev built
+from a dump). `game-ops:resync` releases every lease labelled with the brand
+that no open deployment of *its own* database owns, so each instance would
+release the other's servers. Give the clone its own GameOps connection (or
+none) before its scheduler runs; an instance label that makes the resync
+ignore foreign leases is deferred (#424).
+
+### A match nobody leased a server for
+
+The lead tick leases no server for a session scheduled more than
+`GAME_OPS_LEAD_FLOOR_MINUTES` (60) ago, so switching GameOps on late does not
+lease servers for matches that were due hours ago. Such a session stays
+*Waiting* and its page says *Too late for automatic start*. If the match is
+still to be played, press **Start server now**; otherwise abandon it.
+
+## Merging two accounts
+
+Console → Users → the account that should **survive** → "Merge accounts"
+(`identity.manage-users`). Enter the other account's address and press
+"Preview the merge": the console runs the whole merge as a dry run and rolls
+it back, then lists what will move per module and every row both accounts
+hold ("Held by both accounts") with how it is resolved. The merge button
+unlocks only for the address you previewed; the same list is shown again
+after the merge with what actually moved.
+
+Before confirming, read the conflicts:
+
+- **Registration for an event both accounts registered for** — both stay on
+  the survivor. Cancel the one the person does not want, with them.
+- **Open data-subject request** — stays on the closed account. Finish it
+  there (Compliance → Requests) and tell the person.
+- **Open cart on the same brand** — the closed account's cart is released by
+  the next `commerce:expire-carts` run (every minute).
+- **Shift role both accounts were assigned to** — the closed account's
+  assignment shows as released in the roster. A crew admission that came
+  with it moved to the survivor, who may now hold two for that event —
+  check Admission and void the spare one.
+- **API token issued by the closed account — still active, review** — the
+  token keeps working on behalf of the closed (merged) account. Revoke it
+  (Console → API tokens) and issue a new one as the survivor if it is still
+  needed.
+
+Protected uploads (competition proofs, gallery images, theme fonts) the
+closed account made keep their original uploader
+(`media_items.uploaded_by_user_id` is an actor column, like every approver
+and moderator): an attached file stays reachable and attributed to the
+closed account, it is not moved to the survivor. An upload of the closed
+account that is not attached to anything yet can no longer be attached by
+the survivor, because only its uploader may do that.
+
+A merge and a preview both hold row locks on the two accounts and on the
+person's rows in about 40 tables (and on every live game-ops match whose
+roster lists the closed account) until they commit or roll back. Game-server
+webhooks and desk actions on those rows wait meanwhile, so avoid running
+either during live matches. After the commit the closed account is signed out
+everywhere (its sessions are destroyed) and its remember-me token is cleared.
+
+A merge cannot be undone. If one module fails, nothing is merged and the
+console shows the error; the failure is in the application log with the
+module's listener in the trace. The audit trail records
+`identity.accounts.merged` with the counts per module (no ids of other
+people).
 
 ## Releasing a version
 
@@ -1980,6 +2281,71 @@ shows the open disputes per brand over time.
 A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
 
 Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
+
+### KonventixGameOpsProvisioningFailing
+
+GameOps gave up getting a server for at least one match of the brand in the
+last 15 minutes: Spawnpoint answered `Failed` (no server within its
+allocation deadline) three times in a row, or refused the request outright
+(unknown template, missing scope). The match is on the desk with the reason
+*No server could be leased*.
+
+Open *Game sessions* in the console, filter *Needs the desk*. The session's
+page shows each attempt and its note. A configuration refusal (unknown
+template, `insufficient-scope`) names the problem: fix the mode's template
+or the connection and press **Retry**. Repeated `Failed` leases mean the
+cluster has no free CS2 server — check the Spawnpoint templates card on the
+connections page (`readyServers`) and ask the Spawnpoint side; meanwhile
+attach manual servers.
+
+### KonventixGameOpsWebhookRejected
+
+Webhooks were refused with 401 in the last ten minutes. For `spawnpoint`
+the signature did not match any brand's webhook HMAC, or matched one whose
+brand does not own the lease; for `tmt2` the per-session token was wrong.
+Usually the HMAC on the connections page is not the one Spawnpoint signs
+with (OpenBAO `kv/workloads/spawnpoint/webhook`) — re-enter it.
+Nothing is lost while this lasts: `game-ops:reconcile` still reads every
+lease phase every minute (and `game-ops:resync` every five). Rejections nobody can explain are forgeries;
+the warning log line names the event id prefix, never the body.
+
+### KonventixGameOpsSpawnpointSilent
+
+The instance Spawnpoint posts to has had no Spawnpoint webhook for 30
+minutes while matches are live. Webhooks come only when a lease changes
+phase, so one long final with nothing else going on can fire this —
+otherwise matches end and start often enough that half an hour of silence
+means delivery broke (Spawnpoint's webhook URL, the NetworkPolicy, the
+ingress). GameOps keeps working on the one-minute `game-ops:reconcile` and the
+five-minute `game-ops:resync`; the alert is
+about latency, not lost state. Check the Spawnpoint side's delivery log and
+`kubectl --context rancher -n ingress-public logs` for the webhook path.
+
+### KonventixGameOpsSessionsUnhealthy
+
+A live match has not been heard from by TMT2 for 20 minutes (10 minutes to
+flag it, 10 more for the alert). GameOps never tears a live match down on
+its own (D-GOP-03); the desk decides. Ask the teams whether they are
+playing: a long tactical pause is harmless. If TMT2 lost the match (it
+restarted), the session moves to *TMT2 lost or stopped the match* after two
+consecutive "unknown match" answers and **Retry** sets it up on a fresh
+server. A match someone stopped in TMT2's own UI (`MATCH_STOP`) lands there
+at once, with its server already released. A match TMT2 still lists as
+finished or stopped while the session is live means its `MATCH_END` or
+`MATCH_STOP` webhook never arrived: it counts as silence and raises this
+alert. Check the result in TMT2 and record it on the match in the
+tournament desk; that ends the session and gives the server back.
+
+### KonventixGameOpsChatRelayFailing
+
+More than half of the match-room lines GameOps tried to say in the game
+servers failed over ten minutes, with at least five attempts (see **The
+chat bridge**). Matches are unaffected — the relay never touches a session —
+but players in the server no longer see the web side. Check the TMT2
+connection's **Test connection** in the console and TMT2's own logs: a 401
+means the brand's TMT2 token was rotated; a 5xx or no answer means TMT2 or
+the game server's rcon is down. Nothing needs replaying: lost lines are
+still in the match room.
 
 ### KonventixRoleUnavailable
 

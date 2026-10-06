@@ -14,6 +14,7 @@ use Konventix\Identity\Actions\LockUserAccount;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Actions\UnlockUserAccount;
 use Konventix\Identity\Actions\UpdateUserAccount;
+use Konventix\Identity\Data\AccountMergeReportData;
 use Konventix\Identity\Data\AdminUpdateUserData;
 use Konventix\Identity\Data\MergeUserAccountData;
 use Konventix\Identity\Enums\Permission;
@@ -90,7 +91,7 @@ class UserAdminController
         ]);
     }
 
-    public function edit(User $user, ConsoleScope $scope): Response
+    public function edit(User $user, ConsoleScope $scope, Request $request): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
 
@@ -174,6 +175,11 @@ class UserAdminController
                 ])
                 ->values()
                 ->all(),
+            // #285: the preview the operator asked for, and after a merge
+            // what moved — one request each, read from the session flash.
+            'canMerge' => Gate::allows(Permission::ManageUsers->value),
+            'mergePreview' => $request->session()->get('accountMergePreview'),
+            'mergeResult' => $request->session()->get('accountMergeResult'),
         ]);
     }
 
@@ -215,6 +221,25 @@ class UserAdminController
     }
 
     /**
+     * #285: what merging `$data->email` into `$user` would move and where it
+     * would collide — the same transaction, rolled back. `ManageUsers`, like
+     * the merge itself: a preview reads across every module's rows.
+     */
+    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+
+        /** @var User $operator */
+        $operator = $request->user();
+
+        $report = $action->preview($user, $data->email, $operator);
+
+        $request->session()->flash('accountMergePreview', AccountMergeReportData::ofReport($data->email, $report)->toArray());
+
+        return to_route('admin.users.edit', $user);
+    }
+
+    /**
      * #81: `$user` is the account that survives — see `MergeUserAccounts`'s
      * docblock for why the direction is "whichever account this page is
      * open on" rather than something this method infers. `ManageUsers` is
@@ -228,13 +253,9 @@ class UserAdminController
         /** @var User $operator */
         $operator = $request->user();
 
-        $action->handle(
-            $user,
-            $data->email,
-            $operator,
-            acknowledgedClosedAccountHistoryStaysBehind: $data->acknowledgedClosedAccountHistoryStaysBehind,
-        );
+        $report = $action->handle($user, $data->email, $operator);
 
+        $request->session()->flash('accountMergeResult', AccountMergeReportData::ofReport($data->email, $report)->toArray());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Accounts merged.')]);
 
         return to_route('admin.users.edit', $user);

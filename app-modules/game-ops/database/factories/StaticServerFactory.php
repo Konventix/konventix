@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Database\Factories;
+
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
+use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\StaticServer;
+
+/**
+ * An enabled any-game server with both secrets set. `brand_id` is left out:
+ * `BelongsToBrand` stamps the brand in context.
+ *
+ * @extends Factory<StaticServer>
+ */
+class StaticServerFactory extends Factory
+{
+    /** @var class-string<StaticServer> */
+    protected $model = StaticServer::class;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'name' => 'Server '.Str::upper(Str::random(5)),
+            'game_id' => null,
+            'host' => '10.99.1.5',
+            'port' => 27015,
+            'tv_port' => 27020,
+            'secrets' => ['rcon_password' => 'static-rcon-secret', 'server_password' => 'static-join-secret'],
+            'is_enabled' => true,
+            'notes' => null,
+        ];
+    }
+
+    public function disabled(): static
+    {
+        return $this->state(fn (): array => ['is_enabled' => false]);
+    }
+
+    public function forGame(Game $game): static
+    {
+        return $this->state(fn (): array => ['game_id' => $game->getKey()]);
+    }
+}

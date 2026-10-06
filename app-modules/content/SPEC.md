@@ -90,6 +90,7 @@ maintains from them.
 | Event | Owning module | Why |
 |---|---|---|
 | `UserRegistered`, `UserProfileUpdated` | Identity | Maintain the author and commenter read model behind bylines (`Models\Author`, projected by `Listeners\ProjectAuthor`). Display name only — a byline needs a name, not an address, and a read model holding contact data it never shows is a liability with no upside |
+| `AccountsMerged` (#285) | Identity | ungated; `Listeners\MoveContentDataOnAccountsMerged` moves `content_entries.author_user_id` to the surviving account inside the merge transaction. It writes this module's primary table directly (design spec Part D4: a merge listener is a data move inside the merge transaction, not a domain action); the closed account's `Author` name projection stays |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler: authored entries and comments need an explicit anonymize-or-remove answer |
 | `EventPublished`, `EventUpdated`, `EventArchived` (proposed) | Event | Maintain the event read model for event-scoped entries and stop surfacing content for archived events |
 | `BrandCreated` (proposed) | Platform | Seed the brand's default content types and taxonomy |
@@ -106,6 +107,15 @@ editor), viewing unpublished and scheduled entries, managing content types and
 taxonomy, posting comments, moderating comments, and reacting to comments (no
 capability: any signed-in reader who is not the author). Content never
 references another module's `Permission` enum.
+
+**Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
+is an `AuthorizingAction` (with a row rule: the console scope; the scheduled
+publish accepts system actors only) reached through `ActionDispatcher`; every
+controller read is a `Query`; Content controllers never call `Gate::authorize`
+and never query a model. The reader's surfaces (`/news`, the banner feed) read
+through `PublicEntriesQuery` under `Capability::Authenticated`, a visitor as
+the named `content:public` actor; the audience rule lives in that one builder.
+An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 

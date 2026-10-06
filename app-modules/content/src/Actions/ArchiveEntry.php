@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Retires an entry for good.
@@ -19,8 +25,20 @@ use Konventix\Content\Models\ContentEntry;
  * its comments attached, and a deletion is a Compliance concern with its own
  * machinery (retention, tombstones), not an editor button.
  */
-final class ArchiveEntry
+final class ArchiveEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEntries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(ContentEntry $entry): ContentEntry
     {
         return DB::transaction(function () use ($entry): ContentEntry {

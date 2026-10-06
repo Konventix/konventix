@@ -55,6 +55,13 @@ function historyKinds(): Record<string, string> {
         cancelled: trans('Called off'),
         session_live: trans('Server started'),
         session_failed: trans('Server error'),
+        server_result_pending: trans(
+            'Game server result waiting for confirmation',
+        ),
+        server_result_confirmed: trans('Game server result confirmed'),
+        server_result_escalated: trans('Game server result handed to the desk'),
+        server_result_rejected: trans('Game server result rejected'),
+        session_result: trans('Game server result noted'),
     };
 }
 
@@ -137,6 +144,18 @@ export function resultSubmissionModeLabel(mode: string): string {
     return labels[mode] ?? mode;
 }
 
+/** What a result the game server reports does (`GameServerResultMode`, spec A8). */
+export function gameServerResultsLabel(mode: string): string {
+    const labels: Record<string, string> = {
+        automatic: trans('Take it over automatically'),
+        sides_confirm: trans('Both teams confirm it'),
+        desk_confirm: trans('The desk confirms it'),
+        off: trans('Only note it in the match history'),
+    };
+
+    return labels[mode] ?? mode;
+}
+
 /** Whether a result carries a proof image (`ProofPolicy`). */
 export function proofPolicyLabel(policy: string): string {
     const labels: Record<string, string> = {
@@ -158,6 +177,24 @@ export function matchStateLabel(state: string): string {
 
 export function historyLabel(kind: string): string {
     return historyKinds()[kind] ?? kind;
+}
+
+/**
+ * A history row's head: the kind, then the team it is about. A team's
+ * confirm of a game-server result reads as that team confirming (spec A8),
+ * so one side's confirm never looks like the result being confirmed; the
+ * desk's confirm has no team and keeps the plain label.
+ */
+export function historyRowLabel(kind: string, teamName: string | null): string {
+    if (kind === 'server_result_confirmed' && teamName) {
+        return trans(':team confirmed the game server result.', {
+            team: teamName,
+        });
+    }
+
+    return teamName
+        ? `${historyLabel(kind)} · ${teamName}`
+        : historyLabel(kind);
 }
 
 /** "1v1", "5v5" — how a LAN names a team size. */

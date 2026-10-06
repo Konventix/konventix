@@ -32,6 +32,8 @@ use Konventix\Event\Models\Venue;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\GameOps\Models\Game;
+use Konventix\GameOps\Models\MatchSession;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
@@ -108,6 +110,12 @@ function dryRunSkippedRoutes(): array
         'entrance.delta' => 'device-token API',
         'entrance.signing-keys' => 'device-token API',
         'entrance.search' => 'device-token API',
+
+        // A protected proof image, not a screen (#322): both answer a file
+        // for a seeded-less media id, and a missing or unattached one is a 404
+        // by design. ProofReadTest covers both.
+        'competition.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
+        'admin.competitions.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
 
         // A JSON read addressed by a `{module}/{type}/{id}` subject (ADR-0076):
         // the comment thread's "load more", not a page. The pages that host a
@@ -203,6 +211,16 @@ function dryRunSkippedRoutes(): array
         // for an admitted participant and for a stranger.
         'community.shoutbox.show' => 'room page for an admitted participant; 404s for anyone else by design',
         'community.shoutbox.messages' => 'JSON catch-up feed for an admitted participant; 404s for anyone else by design',
+
+        // The generic chat rooms (spec A3, ADR-0078) are addressed by
+        // `{kind}/{subject}`, and the one GET is the JSON wall catch-up, not a
+        // screen: it answers 404 to anyone the subject module does not admit.
+        // The pages that host a room are walked as screens. `RoomAccessTest`
+        // and `MatchRoomAccessTest` pin the endpoint itself.
+        'community.rooms.messages' => 'JSON wall endpoint keyed by kind+subject, not a screen; covered by RoomAccessTest / MatchRoomAccessTest',
+
+        // The console's twin of it, for the desk inbox's panel (spec A7.2).
+        'admin.rooms.lines' => 'JSON wall of a competition/match room for the desk inbox, keyed by kind+subject, not a screen; covered by RoomDeskTest',
 
         // The *Nächste Spiele* card's own refresh (competition design §10a)
         // uses the live hub's gate the same way: it answers only a member
@@ -499,7 +517,7 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // The public programme resolves its slug against Agenda's own
             // read model (ADR-0004 — the route never sees Event's model) and
             // 404s for an event whose lifecycle state is not public, exactly
-            // as `EventSummary::hasPublicProgramme()` decides. A published
+            // as `ProgrammeEventsQuery` decides. A published
             // event of the brand is what makes this page a page; an empty
             // programme still renders, because having planned nothing yet is
             // not an error.
@@ -660,6 +678,20 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'image' => GalleryImage::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->where('processing_state', ImageProcessingState::Ready)
+                ->value('id'),
+            // The GameOps game editor (`admin.game-ops.games.edit`), where
+            // `{game}` is a plain ULID (the route never binds a model).
+            // `DemoGameOpsSeeder` gives the LAN archetype Counter-Strike 2
+            // with one mode; the fair runs no GameOps, and this walk runs
+            // the console against the LAN.
+            $parameter === 'game' => Game::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->value('id'),
+            // The GameOps session page (`admin.game-ops.sessions.show`),
+            // `{session}` a plain ULID. `DemoGameOpsSeeder` gives the LAN
+            // archetype one session that needs the desk.
+            $parameter === 'session' && str_starts_with($name, 'admin.game-ops.sessions.') => MatchSession::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
                 ->value('id'),
             // The board's block modal (`admin.competition-stages.board`).
             $parameter === 'stage' => Stage::withoutBrandScope()

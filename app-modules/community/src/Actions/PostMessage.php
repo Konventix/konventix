@@ -4,17 +4,28 @@ declare(strict_types=1);
 
 namespace Konventix\Community\Actions;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
+use Konventix\Community\Metrics\RoomLineMetrics;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Rooms\MatchRoomRelay;
+use Konventix\Community\Rooms\RoomAccess;
+use Konventix\Community\Rooms\RoomActivityPings;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * Accepts one shoutbox line (spec §6, D-COM-09; ADR-0015 — an Action per
@@ -38,24 +49,18 @@ use Konventix\Community\Models\RoomMute;
  * else. It never looks at `community_event_presence`: that table is a
  * badge Community displays and never enforces (ADR-0067 decision 2), and
  * the access gate — whether this person may be in this room at all — is
- * Platform's `ActiveEventContext`, applied by the surface before this
- * Action is ever reached.
+ * `authorize()` — `RoomAccess::mayWrite()` — which the dispatcher applies
+ * before `handle()` runs.
  *
  * The rate limit is a second axis on top of the route's `throttle:
  * shoutbox-post` (`CommunityServiceProvider`): only the Action has resolved
  * the room, so only the Action can hold a per-room budget, and only the
  * Action is reached by a caller who skipped the route.
  *
- * Before any of the four, one invariant: the room's subject must be an
- * **event**. `ShoutboxMessagePosted` publishes `eventId` on the module's
- * contract (spec §9) and this Action is what fills it, from
- * `$room->subject_id`. That is every room 0.9.0 creates — and the day
- * sub-project B creates a match room it would stop being true silently, a
- * `competition_matches` ULID travelling in a field named for an event, with
- * nothing raised and nothing logged. The guard makes that a decision B has
- * to take rather than a wrong value it inherits.
+ * `ShoutboxMessagePosted.eventId` is the room's `event_id` — the event its
+ * subject belongs to, for every kind (ADR-0078).
  */
-final class PostMessage
+final class PostMessage implements AuthorizesRows, AuthorizingAction
 {
     /**
      * D-COM-09: 5 messages per 10 seconds, per person, per room. Enough for
@@ -67,17 +72,42 @@ final class PostMessage
 
     public const int WINDOW_SECONDS = 10;
 
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Spec D2: a participant posts in their own name into a room they may
+     * write. `handle()` keeps every business rule (lock, close, mute,
+     * length, rate) and its own refusal; this is only "may this person
+     * write here at all".
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $room = $arguments[0] ?? null;
+
+        return $room instanceof Room
+            && $actor->principal !== null
+            && ($arguments[1] ?? null) === $actor->id
+            && app(RoomAccess::class)->mayWrite($actor->principal, $room);
+    }
+
     /**
      * @throws ShoutboxWriteException when the room, a mute, the length or
      *                                the rate limit refuses the post
-     * @throws InvalidArgumentException when the room's subject is not an
-     *                                  event, which `eventId` assumes
+     * @throws InvalidArgumentException when a room that is not an event room
+     *                                  has no `event_id`
      */
     public function handle(Room $room, string $authorUserId, PostMessageData $data): Message
     {
         $now = CarbonImmutable::now()->utc();
 
-        $this->guardRoomSubjectIsEvent($room);
+        $eventId = $this->eventIdOf($room);
         $this->guardRoomAcceptsPosts($room);
         $this->guardNotMuted($room, $authorUserId, $now);
         $body = $this->guardBody($data->body);
@@ -86,6 +116,7 @@ final class PostMessage
         $message = DB::transaction(function () use ($room, $authorUserId, $body): Message {
             $message = new Message([
                 'room_id' => $room->id,
+                'source' => MessageSource::Web,
                 'author_user_id' => $authorUserId,
                 'body' => $body,
             ]);
@@ -118,34 +149,56 @@ final class PostMessage
             messageId: $message->id,
             roomId: $room->id,
             brandId: $room->brand_id,
-            eventId: $room->subject_id,
+            eventId: $eventId,
             authorUserId: $authorUserId,
             postedAt: $now->toIso8601String(),
         );
 
         DB::afterCommit(static fn () => event($posted));
 
+        // A web line of a match room also goes to the game server (spec
+        // A4.2) — only web lines: a game line must not go back.
+        $relay = app(MatchRoomRelay::class)->eventFor($room, $message, $authorUserId);
+
+        if ($relay !== null) {
+            DB::afterCommit(static fn () => event($relay));
+        }
+
+        // The desk's inbox hears that this room changed (spec A7.2): ids
+        // only, after the commit, never throwing into this post.
+        app(RoomActivityPings::class)->afterStored($room);
+
+        $kind = $room->subject_type;
+        DB::afterCommit(static fn () => RoomLineMetrics::count($kind, MessageSource::Web));
+
         return $message;
     }
 
     /**
-     * The one invariant behind `ShoutboxMessagePosted.eventId` (spec §9).
-     * English and an `InvalidArgumentException`, because a room whose
-     * subject is not an event is a programmer's decision that has not been
-     * taken yet, not an answer a participant is owed (ADR-0001).
+     * `ShoutboxMessagePosted.eventId` is the room's event (spec §9, A3.3).
+     * Every room `RoomResolver` creates has one from its subject's
+     * `describe()`, and event rooms were backfilled. An event room an old pod
+     * created mid-rollout may still lack it: its event is its own subject, so
+     * that is the answer (`RoomResolver::find()` also writes it back). Any
+     * other room without one is a programmer's error, never a participant's
+     * (ADR-0001).
      */
-    private function guardRoomSubjectIsEvent(Room $room): void
+    private function eventIdOf(Room $room): string
     {
-        if ($room->subject_type !== RoomSubject::Event) {
-            throw new InvalidArgumentException(sprintf(
-                'Room [%s] hangs off a %s, not an event, so `ShoutboxMessagePosted.eventId` would carry that '
-                .'id in a field named for an event (spec §9). Decide what the payload says for a %s room '
-                .'before this Action accepts a post in one.',
-                $room->id,
-                $room->subject_type->value,
-                $room->subject_type->value,
-            ));
+        if ($room->event_id !== null) {
+            return $room->event_id;
         }
+
+        if ($room->subject_type === RoomSubjectKind::Event) {
+            return $room->subject_id;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'Room [%s] (%s) has no event_id, so `ShoutboxMessagePosted.eventId` would carry nothing true. '
+            .'Rooms are created through RoomResolver::ensure(), which takes it from the subject\'s describe().',
+            $room->id,
+            $room->subject_type->value,
+        ));
     }
 
     /**

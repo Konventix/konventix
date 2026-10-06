@@ -21,6 +21,8 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -62,6 +64,7 @@ use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
 use Konventix\Platform\Listeners\Metrics\RecordInteractionMetrics;
+use Konventix\Platform\Listeners\MovePlatformDataOnAccountsMerged;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -83,6 +86,9 @@ use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Rooms\NoRoomActivity;
+use Konventix\Platform\Rooms\RoomActivity;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
@@ -291,6 +297,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+
+        // #285: one merge's collector. Scoped, so a merge never reads the
+        // lines of an earlier request in the same Octane worker.
+        $this->app->scoped(AccountMergeReport::class);
+
         $this->app->scoped(ImportContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
@@ -310,6 +321,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
         $this->app->singleton(SubjectTypeRegistry::class);
+        $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
         $this->app->singleton(HubRegistry::class);
 
@@ -334,6 +346,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // with no implementation at all would make `OperatorPresence` throw
         // rather than say "no link".
         $this->app->singletonIf(PublicLegalTexts::class, NoPublicLegalTexts::class);
+
+        // Community binds the room activity reader; `singletonIf` so provider order cannot overwrite it.
+        $this->app->singletonIf(RoomActivity::class, NoRoomActivity::class);
 
         // "Which texts must a signup agree to?" starts out as "none" (#350);
         // Compliance binds the real answer, `singletonIf` for the reason above.
@@ -418,6 +433,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         Event::listen(ReportFiled::class, [RecordInteractionMetrics::class, 'filed']);
         Event::listen(ReportResolved::class, [RecordInteractionMetrics::class, 'resolved']);
+
+        // #285: what Platform holds about a person follows an account merge
+        // (Identity's contract event; ungated, inside the merge transaction).
+        Event::listen(AccountsMerged::class, MovePlatformDataOnAccountsMerged::class);
     }
 
     /**

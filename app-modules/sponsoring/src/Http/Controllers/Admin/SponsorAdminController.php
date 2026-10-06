@@ -6,9 +6,9 @@ namespace Konventix\Sponsoring\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
@@ -23,10 +23,10 @@ use Konventix\Sponsoring\Actions\UpdateSponsor;
 use Konventix\Sponsoring\Data\SponsorEditData;
 use Konventix\Sponsoring\Data\SponsorInput;
 use Konventix\Sponsoring\Data\SponsorRowData;
-use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
+use Konventix\Sponsoring\Queries\SponsorsQuery;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
 /**
@@ -34,6 +34,11 @@ use Konventix\Sponsoring\Support\SponsorReferences;
  * "Sponsors"). The list spans the brands in scope that run Sponsoring, with
  * the usual brand filter defaulting to the console selection; the form works
  * on one brand, whose media library feeds both logo pickers.
+ *
+ * Dispatcher-only (ADR-0015, spec Part D): reads go through `SponsorsQuery`,
+ * writes through `CreateSponsor`, `UpdateSponsor` and `DeleteSponsor`, whose
+ * capability and row rule the dispatcher checks. `SponsorReferences` only
+ * counts who still uses a sponsor the Query has already returned.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SponsorAdminController
@@ -41,11 +46,12 @@ final class SponsorAdminController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, ConsoleSelection $selection, MediaLibrary $library, SponsorReferences $references): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection, MediaLibrary $library, SponsorReferences $references): Response
     {
-        Gate::authorize(Permission::ManageSponsors->value);
-
         $brandIds = $this->operatorBrandIds();
+        // The Query first: it is the capability check, so a person without it
+        // is told 403 before the module's "not enabled" 404.
+        $rows = $dispatcher->query(SponsorsQuery::class, $brandIds);
         throw_if($brandIds === [], new ModuleInactiveInConsole(SponsoringServiceProvider::moduleName()));
 
         $perPage = $this->resolvePerPage($request);
@@ -57,8 +63,7 @@ final class SponsorAdminController
 
         $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($brandIds));
 
-        $sponsors = Sponsor::withoutBrandScope()
-            ->whereIn('brand_id', $brandIds)
+        $sponsors = $rows
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.addcslashes((string) $request->string('search')->trim(), '\\%_').'%');
             })
@@ -89,9 +94,9 @@ final class SponsorAdminController
      * else the first such brand. Switching the brand reloads this page, so
      * the picker always offers the chosen brand's own images.
      */
-    public function create(Request $request, ConsoleSelection $selection, MediaLibrary $library): Response
+    public function create(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection, MediaLibrary $library): Response
     {
-        Gate::authorize(Permission::ManageSponsors->value);
+        $this->requireManageSponsors($dispatcher);
 
         $brandIds = $this->operatorBrandIds();
         throw_if($brandIds === [], new ModuleInactiveInConsole(SponsoringServiceProvider::moduleName()));
@@ -113,25 +118,24 @@ final class SponsorAdminController
         ]);
     }
 
-    public function store(Request $request, CreateSponsor $createSponsor): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSponsors->value);
+        $this->requireManageSponsors($dispatcher);
 
         $brandId = (string) $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
-        $sponsor = $createSponsor->handle($brandId, SponsorInput::validateAndCreate($request->all()));
+        /** @var Sponsor $sponsor */
+        $sponsor = $dispatcher->dispatch(CreateSponsor::class, $brandId, SponsorInput::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Sponsor created.')]);
 
         return to_route('admin.sponsors.edit', $sponsor->getKey());
     }
 
-    public function edit(string $sponsor, MediaLibrary $library, SponsorReferences $references): Response
+    public function edit(string $sponsor, ActionDispatcher $dispatcher, MediaLibrary $library, SponsorReferences $references): Response
     {
-        Gate::authorize(Permission::ManageSponsors->value);
-
-        $model = $this->findSponsor($sponsor);
+        $model = $this->findSponsor($dispatcher, $sponsor);
 
         return Inertia::render('admin/sponsors/Edit', [
             'sponsor' => SponsorEditData::ofModel($model, $references->eventCount($model), $references->pageCount($model))->toArray(),
@@ -141,13 +145,11 @@ final class SponsorAdminController
         ]);
     }
 
-    public function update(Request $request, string $sponsor, UpdateSponsor $updateSponsor): RedirectResponse
+    public function update(Request $request, string $sponsor, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSponsors->value);
+        $model = $this->findSponsor($dispatcher, $sponsor);
 
-        $model = $this->findSponsor($sponsor);
-
-        $updateSponsor->handle($model, SponsorInput::validateAndCreate($request->all()));
+        $dispatcher->dispatch(UpdateSponsor::class, $model, SponsorInput::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Sponsor saved.')]);
 
@@ -158,11 +160,9 @@ final class SponsorAdminController
      * A refusal (D-SPO-05) comes back as the `sponsor` form error on the
      * page the request came from; the page says to deactivate instead.
      */
-    public function destroy(string $sponsor, DeleteSponsor $deleteSponsor): RedirectResponse
+    public function destroy(string $sponsor, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSponsors->value);
-
-        $deleteSponsor->handle($this->findSponsor($sponsor));
+        $dispatcher->dispatch(DeleteSponsor::class, $this->findSponsor($dispatcher, $sponsor));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Sponsor deleted.')]);
 

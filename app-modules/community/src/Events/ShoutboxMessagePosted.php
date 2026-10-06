@@ -9,6 +9,9 @@ use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\ShoutboxLineData;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
+use Konventix\Community\Models\Room;
+use Konventix\Community\Rooms\WallReader;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * A shoutbox line was accepted (spec §9).
@@ -26,7 +29,7 @@ use Konventix\Community\Models\Message;
  * classifier is and without the desk's workflow changing.
  *
  * `eventId` is the room's subject id. In 0.9.0 every room's subject is an
- * event (`RoomSubject::Event`) — per-match and per-competition rooms wait on
+ * event (`RoomSubjectKind::Event`) — per-match and per-competition rooms wait on
  * sub-project B, and the field needs revisiting when they arrive.
  *
  * `postedAt` is an ISO-8601 string, not a Carbon: a payload carries scalars
@@ -130,7 +133,7 @@ final readonly class ShoutboxMessagePosted
             ->where('brand_id', $this->brandId)
             ->find($this->messageId);
 
-        return (new ShoutboxLineData(
+        $line = (new ShoutboxLineData(
             id: $this->messageId,
             roomId: $this->roomId,
             authorUserId: $this->authorUserId,
@@ -138,6 +141,15 @@ final readonly class ShoutboxMessagePosted
             body: $message?->body,
             postedAt: $this->postedAt,
         ))->toArray();
+
+        // The author's role chip outside event rooms (spec A3.3): added to
+        // the wire payload only, never to this event's own properties.
+        $room = $message === null ? null : Room::withoutBrandScope()->find($message->room_id);
+        $role = $room === null || $room->subject_type === RoomSubjectKind::Event
+            ? null
+            : app(WallReader::class)->roleOfAuthor($room, $this->authorUserId);
+
+        return $role === null ? $line : [...$line, 'authorRole' => $role];
     }
 
     /**

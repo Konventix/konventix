@@ -6,6 +6,9 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Str;
+use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Platform\Accounts\AccountMergeReport;
 
 /*
 |--------------------------------------------------------------------------
@@ -65,4 +68,48 @@ function identityPendingSteamSignup(array $overrides = []): array
         'avatarUrl' => null,
         'email' => null,
     ], $overrides);
+}
+
+/**
+ * #285: dispatch `AccountsMerged` the way `MergeUserAccounts` does — with a
+ * fresh `AccountMergeReport` bound for the dispatch — and hand the report
+ * back. Every module's merge test calls this; user ids may be bare ULIDs.
+ *
+ * `$dryRun: true` only switches the report to dry-run mode (what a listener
+ * skips, such as a cache forget). It does NOT roll anything back: the rows
+ * move for real. A "preview changes nothing" proof uses
+ * `MergeUserAccounts::preview()`, which wraps the dispatch in a transaction
+ * it rolls back.
+ */
+function identityMergeDispatch(string $survivorId, string $mergedId, bool $dryRun = false): AccountMergeReport
+{
+    $report = new AccountMergeReport($dryRun);
+    app()->instance(AccountMergeReport::class, $report);
+
+    try {
+        event(new AccountsMerged(
+            survivingUserId: $survivorId,
+            mergedUserId: $mergedId,
+            performedByUserId: (string) Str::ulid(),
+            mergedAt: now()->toIso8601String(),
+        ));
+    } finally {
+        app()->forgetInstance(AccountMergeReport::class);
+    }
+
+    return $report;
+}
+
+/**
+ * #285: one module's lines of a report. A real dispatch runs every
+ * module's listener, so a module's test asserts only its own lines.
+ *
+ * @return list<array<string, int|string>>
+ */
+function identityMergeLines(AccountMergeReport $report, string $module, string $kind = 'moved'): array
+{
+    return array_values(array_filter(
+        $report->toArray()[$kind],
+        static fn (array $line): bool => $line['module'] === $module,
+    ));
 }

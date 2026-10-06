@@ -143,3 +143,24 @@ it('blocks a match on a person live or due elsewhere, counting a person once per
         ->and(Blocking::of('here', [['u1', 'u2'], ['u3', 'u4'], ['u5', 'u6', 'u5'], ['u9', 'u8']], [['u1'], ['u2'], ['u5', 'u5']], $busy))
         ->toBe(['share' => 0.5, 'entrantsElsewhere' => 2]);
 });
+
+it('blocks a match whose game-server session failed or went unhealthy, besides people busy elsewhere (#423)', function (): void {
+    expect(Blocking::sessionFailed('unhealthy'))->toBeTrue()
+        ->and(Blocking::sessionFailed('server_lost'))->toBeTrue()
+        ->and(Blocking::sessionFailed('missing_game_accounts'))->toBeTrue()
+        ->and(Blocking::sessionFailed('live'))->toBeFalse()
+        ->and(Blocking::sessionFailed(null))->toBeFalse();
+
+    // Four open matches: u1 is busy elsewhere, the third one's server is lost,
+    // the fourth is both. Without the flags only two are blocked.
+    $busy = ['u1' => ['other']];
+    $rosters = [['u1', 'u2'], ['u3', 'u4'], ['u5', 'u6'], ['u1', 'u7']];
+
+    expect(Blocking::of('here', $rosters, [], $busy))->toBe(['share' => 0.5, 'entrantsElsewhere' => 0])
+        ->and(Blocking::of('here', $rosters, [], $busy, [false, false, true, true]))->toBe(['share' => 0.75, 'entrantsElsewhere' => 0]);
+});
+
+it('carries a session state on the fact, null by default', function (): void {
+    expect(metricsFact('single|1', MatchState::Scheduled)->sessionState)->toBeNull()
+        ->and((new MatchFact('m', 'single|1', MatchState::Scheduled, false, null, null, null, 0, [], 'handler_lost'))->sessionState)->toBe('handler_lost');
+});

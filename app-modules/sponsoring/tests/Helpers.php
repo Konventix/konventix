@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\StoreMediaUpload;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -129,4 +132,28 @@ function sponsoringEvent(Brand $brand, ?string $eventId = null, string $name = '
 function sponsoringSelectionOf(string $eventId): array
 {
     return EventSponsor::withoutBrandScope()->where('event_id', $eventId)->orderBy('position')->pluck('sponsor_id')->all();
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, and
+ * an audited `authorization.denied` carrying the Action's class and
+ * capability with the person as actor.
+ */
+function sponsoringAssertDenied(string $action, mixed ...$arguments): void
+{
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 }

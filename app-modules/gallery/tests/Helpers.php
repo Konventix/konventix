@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Models\Event;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Media\VariantFit;
@@ -72,4 +75,28 @@ function galleryReadyImage(Gallery $gallery, array $attributes = []): GalleryIma
 function galleryConsole(Brand $brand, ?array $permissions = null, string $host = 'admin.gallery.test'): array
 {
     return interactionsConsole($brand, $permissions ?? ['platform.access-admin', 'gallery.manage-galleries'], $host);
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, and
+ * an audited `authorization.denied` carrying the Action's class and
+ * capability with the person as actor.
+ */
+function galleryAssertDenied(string $action, mixed ...$arguments): void
+{
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 }

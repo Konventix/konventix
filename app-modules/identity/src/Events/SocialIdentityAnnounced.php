@@ -20,11 +20,11 @@ namespace Konventix\Identity\Events;
  * `RegistrationOwnershipAnnounced` and `AdmissionOwnershipAnnounced`.
  * **Only a projection may ever listen to it.**
  *
- * It carries no `provider_user_id`. A backfilled consumer needs to know that
- * the link exists and when it was made, not the provider's identifier for
- * the person. A consumer that genuinely needs the id (GameOps'
- * `PlayerGameAccount`) should widen this event on purpose rather than
- * receive the id by default.
+ * It carries `providerUserId` since GameOps 0.20.0, widened on purpose for
+ * the one consumer that needs it: GameOps' `game_ops_player_accounts`, the
+ * SteamID64s a match handler configures a server with (GameOps design
+ * §4.3). Nullable, so an announcement built without it stays valid; every
+ * other consumer ignores it.
  *
  * Scalars only (ADR-0004).
  */
@@ -34,5 +34,6 @@ final readonly class SocialIdentityAnnounced
         public string $userId,
         public string $provider,
         public string $linkedAt,
+        public ?string $providerUserId = null,
     ) {}
 }

@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Content\Actions\Concerns\GuardsNotificationAudience;
 use Konventix\Content\Actions\Concerns\GuardsUniqueSlug;
 use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
+use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates an entry as a draft.
@@ -24,10 +30,21 @@ use Konventix\Content\Models\ContentEntry;
  * context, because the operator console creates entries for a brand it is not
  * currently resolved into (ADR-0029).
  */
-final class CreateEntry
+final class CreateEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsNotificationAudience;
     use GuardsUniqueSlug;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[0] ?? ''));
+    }
 
     public function handle(string $brandId, ContentEntryData $data, ?string $authorUserId = null): ContentEntry
     {

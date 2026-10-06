@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Lock, LockOpen } from '@lucide/vue';
-import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
-import { index as registrationsForAddress } from '@/routes/admin/registrations';
 import {
     edit as editUser,
     lock as lockUser,
-    merge as mergeUser,
     unlock as unlockUser,
     update as updateUser,
 } from '@/routes/admin/users';
@@ -29,9 +26,7 @@ import { accountStateLabel } from './columns';
  *
  * `mergedInto`/`mergedAccounts` are #81's account-merge trail: which
  * account absorbed this one, if any, and which accounts this one has
- * absorbed. Merging only ever combines login methods — see the "Merge
- * accounts" card's own copy for what it does not move, in the same words
- * `Actions\MergeUserAccounts`'s docblock uses.
+ * absorbed. The merge itself lives in `MergeAccountsCard` (#285).
  */
 type Props = {
     user: {
@@ -50,6 +45,10 @@ type Props = {
     memberships: { brand: string; firstSeenAt: string }[];
     roles: { name: string; brand: string }[];
     mergedAccounts: { id: string; email: string; mergedAt: string | null }[];
+    /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
+    canMerge: boolean;
+    mergePreview: Konventix.Identity.Data.AccountMergeReportData | null;
+    mergeResult: Konventix.Identity.Data.AccountMergeReportData | null;
 };
 
 const props = defineProps<Props>();
@@ -66,24 +65,8 @@ const form = useForm({
 const page = usePage();
 
 const lockForm = useForm({ reason: '' });
-const mergeForm = useForm({
-    email: '',
-    acknowledgedClosedAccountHistoryStaysBehind: false,
-});
 
 useUnsavedChanges(() => form.isDirty);
-
-/**
- * A quick, honest check before an irreversible merge (correction on #81):
- * Registration's admin list is the one module with a live search by email
- * already (`RegistrationAdminController::index()`'s free-text `search`).
- * Commerce and Admission have no equivalent admin search yet, so this link
- * covers registrations only — it is a partial check, not a full "what does
- * this account hold" view, and nothing here claims otherwise.
- */
-const registrationsForEmailHref = computed(() =>
-    registrationsForAddress.url({ query: { search: mergeForm.email } }),
-);
 
 function submit(): void {
     form.put(updateUser(props.user.id).url, { preserveScroll: true });
@@ -98,13 +81,6 @@ function submitLock(): void {
 
 function submitUnlock(): void {
     lockForm.post(unlockUser(props.user.id).url, { preserveScroll: true });
-}
-
-function submitMerge(): void {
-    mergeForm.post(mergeUser(props.user.id).url, {
-        preserveScroll: true,
-        onSuccess: () => mergeForm.reset(),
-    });
 }
 </script>
 
@@ -318,100 +294,12 @@ function submitMerge(): void {
                     </CardContent>
                 </Card>
 
-                <Card v-if="user.state !== 'merged'">
-                    <CardHeader>
-                        <CardTitle>{{ $t('Merge accounts') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <p class="text-sm text-text-muted">
-                            {{
-                                $t(
-                                    "Combines a duplicate account's Steam or password sign-in into this one — the shape most migrated accounts hit if they sign in with Steam before being recognised. This account is kept; the other one closes and can no longer sign in.",
-                                )
-                            }}
-                        </p>
-                        <p class="text-sm text-text-muted">
-                            {{
-                                $t(
-                                    'Only sign-in methods move. Brand memberships and roles are not moved either. Only run this after the person has asked for it, you have confirmed they control both addresses, and you are sure which account should survive — this cannot be undone from here.',
-                                )
-                            }}
-                        </p>
-                        <form
-                            class="flex flex-col gap-3"
-                            @submit.prevent="submitMerge"
-                        >
-                            <div class="grid gap-2">
-                                <Label for="merge-email">
-                                    {{ $t("Other account's email") }}
-                                </Label>
-                                <Input
-                                    id="merge-email"
-                                    v-model="mergeForm.email"
-                                    type="email"
-                                    :placeholder="'other-account@example.test'"
-                                />
-                                <InputError :message="mergeForm.errors.email" />
-                                <a
-                                    v-if="mergeForm.email"
-                                    :href="registrationsForEmailHref"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="text-xs text-accent underline underline-offset-2"
-                                >
-                                    {{
-                                        $t(
-                                            "Check this address's registrations before merging",
-                                        )
-                                    }}
-                                </a>
-                            </div>
-                            <div class="flex items-start gap-2">
-                                <Checkbox
-                                    id="merge-acknowledge"
-                                    class="mt-0.5"
-                                    aria-describedby="merge-acknowledge-error"
-                                    :model-value="
-                                        mergeForm.acknowledgedClosedAccountHistoryStaysBehind
-                                    "
-                                    @update:model-value="
-                                        (value: boolean | 'indeterminate') =>
-                                            (mergeForm.acknowledgedClosedAccountHistoryStaysBehind =
-                                                value === true)
-                                    "
-                                />
-                                <Label
-                                    for="merge-acknowledge"
-                                    class="text-sm font-normal"
-                                >
-                                    {{
-                                        $t(
-                                            "I understand the closed account's registrations, orders, admissions and consent records will not move — they'll stay behind and become unreachable.",
-                                        )
-                                    }}
-                                </Label>
-                            </div>
-                            <InputError
-                                id="merge-acknowledge-error"
-                                :message="
-                                    mergeForm.errors
-                                        .acknowledgedClosedAccountHistoryStaysBehind
-                                "
-                            />
-                            <Button
-                                type="submit"
-                                variant="destructive"
-                                class="self-start"
-                                :disabled="
-                                    mergeForm.processing ||
-                                    !mergeForm.acknowledgedClosedAccountHistoryStaysBehind
-                                "
-                            >
-                                {{ $t('Merge into this account') }}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                <MergeAccountsCard
+                    v-if="user.state !== 'merged' && canMerge"
+                    :user-id="user.id"
+                    :preview="mergePreview"
+                    :result="mergeResult"
+                />
 
                 <Card v-if="mergedAccounts.length > 0">
                     <CardHeader>

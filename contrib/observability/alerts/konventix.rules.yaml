@@ -214,8 +214,59 @@ groups:
         for: 45m
         labels: {severity: warning, team: konventix}
         annotations:
-          summary: "A tournament stage for {{ $labels.brand }} has had no result for 45 minutes"
+          summary: "A tournament stage for {{ $labels.brand }} has been stalled for 45 minutes"
           runbook: "docs/operations.md#konventixcompetitionstagesstalled"
+
+      - alert: KonventixGameOpsProvisioningFailing
+        expr: |
+          sum by (brand) (increase(konventix_game_ops_sessions_failed_total{job="__RELEASE__", namespace="__NAMESPACE__", reason="provisioning_failed"}[15m])) > 0
+        for: 1m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "GameOps could not get a game server for a {{ $labels.brand }} match"
+          runbook: "docs/operations.md#konventixgameopsprovisioningfailing"
+
+      - alert: KonventixGameOpsWebhookRejected
+        expr: |
+          sum by (source) (increase(konventix_game_ops_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="rejected"}[10m])) > 0
+        for: 1m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "{{ $labels.source }} webhooks are being rejected"
+          runbook: "docs/operations.md#konventixgameopswebhookrejected"
+
+      - alert: KonventixGameOpsSpawnpointSilent
+        expr: |
+          (time() - max by (source) (konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"})) > 1800
+          and on ()
+          (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
+        for: 5m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "No Spawnpoint webhook for 30 minutes while matches are live"
+          runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
+
+      - alert: KonventixGameOpsSessionsUnhealthy
+        expr: |
+          max by (brand) (konventix_game_ops_sessions_unhealthy{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 10m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "A live {{ $labels.brand }} match has not been heard from by TMT2 for 20 minutes"
+          runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
+
+      - alert: KonventixGameOpsChatRelayFailing
+        expr: |
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome="failed"}[10m]))
+          /
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m]))
+          > 0.5
+          and sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m])) >= 5
+        for: 5m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "Most match-room lines did not reach the game servers in 10 minutes"
+          runbook: "docs/operations.md#konventixgameopschatrelayfailing"
 
   - name: konventix.platform
     rules:

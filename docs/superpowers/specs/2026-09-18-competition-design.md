@@ -597,7 +597,7 @@ organizer's mandatory `note`, and the standings are recomputed. The user's
 words: a correction "results in new matches/pairings". `MatchFinished` is
 **not** re-emitted for a voided match when it is played again — the
 `finished_event_emitted_at` guard keeps D-CMP-12 true; GameOps' teardown
-happened once and is not owed a second time. (A voided match that GameOps
+happened once and is not owed a second time. **Amended 2026-10-05 (#421):** when the void re-announces the match (it keeps its time and gets its new sides), GameOps reopens its session, so the replay *does* emit a second `MatchFinished`; the guard compares `announced_at` with `finished_event_emitted_at`. (A voided match that GameOps
 provisioned is a desk problem in this slice and a GameOps rule under #115.)
 
 ### 8.6 Match history
@@ -1027,7 +1027,7 @@ the match is now between different teams:
 
 And one thing it deliberately does not do: `finished_event_emitted_at` is
 untouched, which is the whole of D-CMP-12 and is what `CorrectionCascadeTest`
-pins.
+pins. (Amended #421: it is compared with `announced_at`; a replay of an announced void emits again.)
 
 `AdvanceBracket` was left alone. It fills slots and skips an edge whose
 outcome is null, because "not known yet" is the normal state of a bracket
@@ -1459,7 +1459,7 @@ GameOps 0.10 must add it before it provisions on `MatchScheduled`:
    `MatchFinished`.** `CorrectMatchResult::void()` re-announces a timed
    voided match with its new sides. When it is played again,
    `finished_event_emitted_at` keeps D-CMP-12 true, so GameOps never hears the
-   replay end and gets no teardown for a second deployment.
+   replay end and gets no teardown for a second deployment. Amended #421: a replay of a void that was announced again emits `MatchFinished` again, because GameOps reopened the session.
 
 The controller ruled on 2026-09-23 that 0.9.0 documents this and does not
 build `MatchCancelled`. Nothing consumes `MatchScheduled` before GameOps 0.10,

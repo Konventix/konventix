@@ -8,7 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { confirm, dispute, report, start } from '@/routes/competition/matches';
+import { confirm as confirmServerResult } from '@/routes/competition/matches/server-result';
 import { sideName } from '../bracket/bracketModel';
+import ProofUpload from './ProofUpload.vue';
 
 /**
  * Report, confirm, dispute — for a member of a side (design §8.2, §8.4).
@@ -25,12 +27,15 @@ import { sideName } from '../bracket/bracketModel';
  *   the server (fix wave B, item 12); the panel says so beside the button.
  * - **Dispute** needs a reason, and lands where the desk already looks —
  *   its open-dispute panel (§8.4).
+ * - **Game server result** (spec A8, `sides_confirm`): what the server
+ *   reported waits for both teams' confirm. A team may dispute it instead,
+ *   or report its own result, which replaces the server's. Where the desk
+ *   confirms (`desk_confirm`, or past the confirm window) the panel says so
+ *   and offers no confirm.
  *
- * **No proof upload** (carry ruling, #322): while a proof is readable by
- * anyone holding its ULID the participant pages offer no upload control.
- * Where a competition requires one, the panel says so and that the desk
- * collects it — the report form is not offered, because a report without the
- * owed proof would only be refused.
+ * **Proof**: where the competition takes proofs (`proofAccepted`) the report
+ * form carries the upload control; where it requires one the Report button
+ * waits for it, and the server decides again (#322).
  */
 const props = defineProps<{
     competition: Konventix.Competition.Data.CompetitionDetailData;
@@ -38,23 +43,31 @@ const props = defineProps<{
     viewer: Konventix.Competition.Data.MatchViewerData;
 }>();
 
-const reportForm = useForm<{ scores: Record<number, string> }>({
+const reportForm = useForm<{
+    scores: Record<number, string>;
+    proofMediaId: string | null;
+}>({
     scores: Object.fromEntries(
         props.match.sides.map((side) => [
             side.position,
             String(props.viewer.ownReport?.[side.position] ?? ''),
         ]),
     ),
+    proofMediaId: null,
 });
 
 const disputeForm = useForm({ reason: '' });
+
+// A proof still travelling must not be left behind by a Report pressed meanwhile.
+const proofUploading = ref(false);
 
 useUnsavedChanges(() => reportForm.isDirty || disputeForm.isDirty);
 
 const confirmError = ref<string | undefined>();
 const startError = ref<string | undefined>();
+const serverConfirmError = ref<string | undefined>();
 
-function url(route: typeof report): string {
+function url(route: typeof report | typeof confirmServerResult): string {
     return route({
         competition: props.competition.id,
         match: props.match.id,
@@ -70,8 +83,12 @@ function submitReport(): void {
                     score === '' ? null : Number(score),
                 ]),
             ),
+            proofMediaId: data.proofMediaId,
         }))
-        .post(url(report), { preserveScroll: true });
+        .post(url(report), {
+            preserveScroll: true,
+            onSuccess: () => reportForm.reset('proofMediaId'),
+        });
 }
 
 function submitStart(): void {
@@ -96,6 +113,19 @@ function submitConfirm(): void {
         {
             preserveScroll: true,
             onError: (errors) => (confirmError.value = errors.result),
+        },
+    );
+}
+
+function submitServerConfirm(): void {
+    serverConfirmError.value = undefined;
+
+    router.post(
+        url(confirmServerResult),
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => (serverConfirmError.value = errors.result),
         },
     );
 }
@@ -130,17 +160,6 @@ function claim(scores: Record<number, number | null>): string {
             {{
                 $t(
                     'In this tournament, the organizers enter the results. Come to the tournament desk after the match.',
-                )
-            }}
-        </p>
-
-        <p
-            v-else-if="props.competition.proofRequired"
-            class="text-sm text-text"
-        >
-            {{
-                $t(
-                    'This tournament requires proof (such as a screenshot) with every result. The organizers take the result and the proof at the tournament desk.',
                 )
             }}
         </p>
@@ -186,6 +205,47 @@ function claim(scores: Record<number, number | null>): string {
                 <Button @click="submitStart">{{ $t('Start match') }}</Button>
             </div>
             <InputError :message="startError" role="alert" />
+        </div>
+
+        <div
+            v-if="props.viewer.serverReport"
+            class="flex flex-col gap-1"
+            role="status"
+        >
+            <p
+                v-if="props.viewer.serverReportWithDesk"
+                class="text-sm text-text"
+            >
+                {{
+                    $t(
+                        'The game server reported :score. The organizers decide on it; you can still dispute it or report your own result.',
+                        { score: claim(props.viewer.serverReport) },
+                    )
+                }}
+            </p>
+            <p v-else class="text-sm text-text">
+                {{
+                    $t(
+                        'The game server reported :score. Confirm it or dispute it.',
+                        { score: claim(props.viewer.serverReport) },
+                    )
+                }}
+            </p>
+            <p
+                v-if="
+                    props.viewer.serverReportConfirmedByYou &&
+                    !props.viewer.serverReportWithDesk
+                "
+                class="text-sm text-text-muted"
+            >
+                {{ $t('Your team confirmed. Waiting for the other team.') }}
+            </p>
+            <div v-if="props.viewer.canConfirmServer">
+                <Button @click="submitServerConfirm">{{
+                    $t('Confirm the game server result')
+                }}</Button>
+            </div>
+            <InputError :message="serverConfirmError" role="alert" />
         </div>
 
         <div v-if="props.viewer.canConfirm" class="flex flex-col gap-1">
@@ -243,8 +303,34 @@ function claim(scores: Record<number, number | null>): string {
                 </div>
             </div>
             <InputError id="report-error" :message="reportForm.errors.scores" />
+            <ProofUpload
+                v-if="props.competition.proofAccepted && props.viewer.entrantId"
+                v-model="reportForm.proofMediaId"
+                v-model:uploading="proofUploading"
+                :refused="reportForm.errors.proofMediaId"
+                :competition-id="props.competition.id"
+                :entrant-id="props.viewer.entrantId"
+                :required="props.competition.proofRequired"
+            />
+            <p
+                v-if="props.competition.proofRequired"
+                class="text-sm text-text-muted"
+            >
+                {{
+                    $t('This tournament needs a proof image with every result.')
+                }}
+            </p>
+            <InputError :message="reportForm.errors.proofMediaId" />
             <div class="flex flex-wrap items-center gap-3">
-                <Button type="submit" :disabled="reportForm.processing">
+                <Button
+                    type="submit"
+                    :disabled="
+                        reportForm.processing ||
+                        proofUploading ||
+                        (props.competition.proofRequired &&
+                            reportForm.proofMediaId === null)
+                    "
+                >
                     {{ $t('Report') }}
                 </Button>
                 <span

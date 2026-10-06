@@ -866,9 +866,18 @@ declare namespace Konventix {
     }
     namespace Community {
         namespace Data {
+            export type HiddenProfileData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly username: string;
+                readonly displayName: string;
+                readonly hiddenAt: string;
+                readonly hiddenReason: string | null;
+            };
             export type ModerationLineData = {
                 readonly id: string;
-                readonly authorUserId: string;
+                readonly authorUserId: string | null;
                 readonly authorDisplayName: string | null;
                 readonly body: string;
                 readonly postedAt: string;
@@ -895,11 +904,44 @@ declare namespace Konventix {
             export type PostMessageData = {
                 readonly body: string;
             };
+            export type RoomHeartbeatData = {
+                readonly leave: boolean;
+                readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly hub: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly state: Konventix.Community.Data.RoomLiveStateData | null;
+            };
+            export type RoomLiveStateData = {
+                readonly notice: string | null;
+                readonly mute: string | null;
+                readonly retryAfterSeconds: number | null;
+            };
+            export type RoomSnapshotData = {
+                readonly roomId: string;
+                readonly channel: string;
+                readonly kind: Konventix.Platform.Rooms.RoomSubjectKind;
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasOlder: boolean;
+                readonly notice: string | null;
+                readonly mute: string | null;
+                readonly retryAfterSeconds: number | null;
+                readonly maxLength: number;
+                readonly syncedAt: string;
+                readonly canWrite: boolean;
+                readonly canModerate: boolean;
+                readonly readOnlyReason: Konventix.Community.Enums.RoomReadOnlyReason | null;
+                readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
+                readonly viewerRole: string | null;
+                readonly lastReadMessageId: string | null;
+            };
             export type ShoutboxCardData = {
                 readonly wall: Konventix.Community.Data.ShoutboxWallData;
                 readonly roomUrl: string;
                 readonly messagesUrl: string;
                 readonly postUrl: string;
+                readonly presenceUrl: string;
             };
             export type ShoutboxFeedData = {
                 readonly lines: Array<
@@ -913,10 +955,16 @@ declare namespace Konventix {
             export type ShoutboxLineData = {
                 readonly id: string;
                 readonly roomId: string;
-                readonly authorUserId: string;
+                readonly authorUserId: string | null;
                 readonly authorDisplayName: string | null;
                 readonly body: string | null;
                 readonly postedAt: string;
+                readonly source:
+                    Konventix.Community.Enums.MessageSource | undefined;
+                readonly authorRole: undefined | string | null;
+                readonly authorLabel: undefined | string | null;
+                readonly systemKind: undefined | string | null;
+                readonly params: Record<string, unknown> | null;
             };
             export type ShoutboxModerationData = {
                 readonly eventId: string;
@@ -930,6 +978,7 @@ declare namespace Konventix {
                 readonly displayName: string | null;
                 readonly status: Konventix.Community.Enums.ConnectionStatus;
                 readonly checkedIn: boolean;
+                readonly ref: string;
             };
             export type ShoutboxRoomData = {
                 readonly eventName: string | null;
@@ -957,15 +1006,20 @@ declare namespace Konventix {
         }
         namespace Enums {
             export type ConnectionStatus = 'online' | 'away' | 'offline';
+            export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
-            export type RoomSubject = 'event' | 'match' | 'competition';
+            export type PresenceScope = 'room' | 'hub';
+            export type RoomReadOnlyReason = 'closed' | 'locked' | 'read_only';
+            export type RoomTransition =
+                'locked' | 'unlocked' | 'closed' | 'reopened';
             export type ShoutboxRefusal =
                 | 'room_locked'
                 | 'room_closed'
                 | 'muted'
                 | 'message_empty'
                 | 'message_too_long'
-                | 'too_many_messages';
+                | 'too_many_messages'
+                | 'read_only';
         }
     }
     namespace Competition {
@@ -1100,6 +1154,7 @@ declare namespace Konventix {
                 readonly wave: number;
                 readonly matches: number;
                 readonly openMatches: number;
+                readonly callableMatches: number;
                 readonly expectedMaps: number;
                 readonly playMinutes: number;
                 readonly turnaround: number;
@@ -1195,6 +1250,8 @@ declare namespace Konventix {
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
                 readonly mustFinishBy: string | null;
+                readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode | null;
+                readonly gameServerConfirmMinutes: number;
             };
             export type CompetitionDetailData = {
                 readonly id: string;
@@ -1216,6 +1273,7 @@ declare namespace Konventix {
                 readonly heats: number | null;
                 readonly requiredLinkedAccount: string | null;
                 readonly decimals: number | null;
+                readonly proofAccepted: boolean;
             };
             export type CompetitionPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;
@@ -1249,6 +1307,7 @@ declare namespace Konventix {
                 readonly interested: boolean;
                 readonly canSubmitScore: boolean;
                 readonly missingLinkedAccount: boolean;
+                readonly entrantId: string | null;
             };
             export type DeskDisputeData = {
                 readonly matchId: string;
@@ -1259,12 +1318,35 @@ declare namespace Konventix {
                 readonly reason: string | null;
                 readonly recorded: boolean;
                 readonly reports: Konventix.Competition.Data.DeskReportData[];
+                readonly serverReport: Konventix.Competition.Data.DeskServerReportData | null;
             };
             export type DeskEntrantData = {
                 readonly id: string;
                 readonly teamName: string;
                 readonly seed: number | null;
                 readonly state: Konventix.Competition.Enums.EntrantState;
+            };
+            export type DeskInboxData = {
+                readonly competitionId: string;
+                readonly name: string;
+                readonly rooms: Konventix.Competition.Data.DeskInboxRoomData[];
+                readonly canRecord: boolean;
+            };
+            export type DeskInboxRoomData = {
+                readonly kind: string;
+                readonly subjectId: string;
+                readonly roomId: string | null;
+                readonly bracket: string | null;
+                readonly round: number | null;
+                readonly position: number | null;
+                readonly state: string;
+                readonly sideNames: string[];
+                readonly lastLineAt: string | null;
+                readonly preview: string | null;
+                readonly unread: number;
+                readonly lastAuthorRole: string | null;
+                readonly waitingForDesk: boolean;
+                readonly serverResult: Konventix.Competition.Data.DeskServerResultData | null;
             };
             export type DeskMatchData = {
                 readonly id: string;
@@ -1277,6 +1359,7 @@ declare namespace Konventix {
                 readonly sides: Konventix.Competition.Data.DeskSideData[];
                 readonly startedAt: string | null;
                 readonly sessionState: string | null;
+                readonly serverPassword: string | null;
             };
             export type DeskPowersData = {
                 readonly checkInEntrants: boolean;
@@ -1300,6 +1383,21 @@ declare namespace Konventix {
                 readonly note: string | null;
                 readonly proofUrl: string | null;
                 readonly submittedAt: string;
+            };
+            export type DeskServerReportData = {
+                readonly scores: (number | null)[];
+                readonly winnerEntrantId: string | null;
+                readonly reportedAt: string;
+            };
+            export type DeskServerResultData = {
+                readonly matchId: string;
+                readonly reportId: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly position: number;
+                readonly scores: (number | null)[];
+                readonly reportedAt: string;
+                readonly escalatedAt: string;
             };
             export type DeskSideData = {
                 readonly position: number;
@@ -1343,6 +1441,9 @@ declare namespace Konventix {
                 readonly allowDraws: boolean;
                 readonly gameId: string | null;
                 readonly requiresLinkedProvider: Konventix.Competition.Enums.LinkedProvider | null;
+                readonly gameMode: string | null;
+                readonly mapPool: string[] | null;
+                readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode;
             };
             export type DisciplineRowData = {
                 readonly id: string;
@@ -1373,9 +1474,26 @@ declare namespace Konventix {
                 readonly competitions: Konventix.Competition.Data.TournamentCardData[];
                 readonly pollSeconds: number | null;
             };
+            export type GameCatalogueModeData = {
+                readonly key: string;
+                readonly name: string;
+                readonly teamSize: number;
+            };
+            export type GameCatalogueOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly engine: string;
+                readonly retired: boolean;
+                readonly modes: Konventix.Competition.Data.GameCatalogueModeData[];
+            };
             export type InterestedPersonData = {
                 readonly displayName: string;
                 readonly note: string | null;
+            };
+            export type MatchConnectData = {
+                readonly host: string;
+                readonly port: number;
+                readonly password: string | null;
             };
             export type MatchHistoryRowData = {
                 readonly kind: Konventix.Competition.Enums.MatchHistoryKind;
@@ -1383,6 +1501,7 @@ declare namespace Konventix {
                 readonly teamName: string | null;
                 readonly scores: (number | null)[] | null;
                 readonly note: string | null;
+                readonly proofUrl: string | null;
             };
             export type MatchPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;
@@ -1391,6 +1510,8 @@ declare namespace Konventix {
                 readonly history: Konventix.Competition.Data.MatchHistoryRowData[];
                 readonly viewer: Konventix.Competition.Data.MatchViewerData;
                 readonly pollSeconds: number | null;
+                readonly connect: Konventix.Competition.Data.MatchConnectData | null;
+                readonly gameChatBridged: boolean;
             };
             export type MatchViewerData = {
                 readonly position: number | null;
@@ -1400,6 +1521,11 @@ declare namespace Konventix {
                 readonly canConfirm: boolean;
                 readonly canDispute: boolean;
                 readonly canStart: boolean;
+                readonly entrantId: string | null;
+                readonly serverReport: (number | null)[] | null;
+                readonly serverReportConfirmedByYou: boolean;
+                readonly canConfirmServer: boolean;
+                readonly serverReportWithDesk: boolean;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;
@@ -1432,6 +1558,9 @@ declare namespace Konventix {
                 readonly scheduledAt: string | null;
                 readonly nudge: Konventix.Competition.Enums.NextGameNudge | null;
                 readonly matchUrl: string;
+                readonly connect: Konventix.Competition.Data.MatchConnectData | null;
+                readonly chatUrl: string | null;
+                readonly unread: boolean;
             };
             export type NextGamesCardData = {
                 readonly games: Konventix.Competition.Data.NextGameData[];
@@ -1532,6 +1661,7 @@ declare namespace Konventix {
                 readonly queue: Konventix.Competition.Data.DeskScoreEntryData[];
                 readonly powers: Konventix.Competition.Data.DeskPowersData;
                 readonly stages: Konventix.Competition.Data.DeskStageData[];
+                readonly serverResults: Konventix.Competition.Data.DeskServerResultData[];
             };
         }
         namespace Enums {
@@ -1553,9 +1683,13 @@ declare namespace Konventix {
                 | 'checked_in'
                 | 'withdrawn'
                 | 'disqualified';
+            export type GameServerResultMode =
+                'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
             export type LinkedProvider = 'steam';
+            export type MatchCancellationReason =
+                'redrawn' | 'side_removed' | 'voided' | 'cancelled';
             export type MatchHistoryKind =
                 | 'scheduled'
                 | 'rescheduled'
@@ -1570,7 +1704,12 @@ declare namespace Konventix {
                 | 'voided_by_correction'
                 | 'cancelled'
                 | 'session_live'
-                | 'session_failed';
+                | 'session_failed'
+                | 'server_result_pending'
+                | 'server_result_confirmed'
+                | 'server_result_escalated'
+                | 'server_result_rejected'
+                | 'session_result';
             export type MatchState =
                 'pending' | 'scheduled' | 'live' | 'finished' | 'cancelled';
             export type NextGameNudge =
@@ -1591,6 +1730,7 @@ declare namespace Konventix {
                 | 'competition.correct-results'
                 | 'competition.view-entrant-contacts';
             export type ProofPolicy = 'none' | 'optional' | 'required';
+            export type ReportSource = 'participant' | 'game_server';
             export type ResultSubmissionMode = 'desk_only' | 'participants';
             export type SlackState =
                 'ahead' | 'on_track' | 'behind' | 'critical';
@@ -1994,8 +2134,260 @@ declare namespace Konventix {
             export type Permission = 'gallery.manage-galleries';
         }
     }
+    namespace GameOps {
+        namespace Data {
+            export type ConnectionBrandData = {
+                readonly id: string;
+                readonly name: string;
+                readonly cards: Konventix.GameOps.Data.ConnectionCardData[];
+            };
+            export type ConnectionCardData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly kind: Konventix.GameOps.Enums.ConnectionKind;
+                readonly configured: boolean;
+                readonly baseUrl: string | null;
+                readonly tokenUrl: string | null;
+                readonly clientId: string | null;
+                readonly username: string | null;
+                readonly webhookBaseUrl: string | null;
+                readonly passwordSet: boolean;
+                readonly webhookHmacSet: boolean;
+                readonly tokenSet: boolean;
+                readonly lastTestedAt: string | null;
+                readonly lastTestOutcome: string | null;
+            };
+            export type ConnectionInput = {
+                readonly baseUrl: string;
+                readonly tokenUrl: string | null;
+                readonly clientId: string | null;
+                readonly username: string | null;
+                readonly password: string | null;
+                readonly webhookHmac: string | null;
+                readonly token: string | null;
+                readonly webhookBaseUrl: string | null;
+                readonly clearWebhookHmac: boolean;
+            };
+            export type ConnectionTestData = {
+                readonly ok: boolean;
+                readonly outcome: string;
+                readonly message: string;
+                readonly testedAt: string | null;
+            };
+            export type DeploymentRowData = {
+                readonly id: string;
+                readonly attempt: number;
+                readonly provider: string;
+                readonly state: string;
+                readonly leaseId: string | null;
+                readonly endpoint: string | null;
+                readonly allocatedAt: string | null;
+                readonly expiresAt: string | null;
+                readonly releasedAt: string | null;
+                readonly failureDetail: string | null;
+            };
+            export type GameEditData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly iconMediaId: string | null;
+                readonly isActive: boolean;
+                readonly modes: Konventix.GameOps.Data.GameModeInput[];
+            };
+            export type GameInput = {
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly modes: Konventix.GameOps.Data.GameModeInput[];
+                readonly iconMediaId: string | null;
+                readonly isActive: boolean;
+            };
+            export type GameModeInput = {
+                readonly key: string;
+                readonly name: string;
+                readonly teamSize: number;
+                readonly spawnpointTemplate: string;
+                readonly ttlSeconds: number;
+                readonly leadMinutes: number;
+                readonly id: string | null;
+            };
+            export type GameOptionData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly name: string;
+            };
+            export type GameRowData = {
+                readonly id: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly engine: Konventix.GameOps.Enums.GameEngine;
+                readonly isActive: boolean;
+                readonly modeCount: number;
+            };
+            export type ManualServerInput = {
+                readonly host: string;
+                readonly port: number;
+                readonly rconPassword: string;
+                readonly serverPassword: string | null;
+            };
+            export type SessionDetailData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly label: string;
+                readonly gameLabel: string;
+                readonly eventName: string | null;
+                readonly scheduledAt: string | null;
+                readonly state: string;
+                readonly failureReason: string | null;
+                readonly failureDetail: string | null;
+                readonly attempt: number;
+                readonly bestOf: number;
+                readonly mapPool: string[];
+                readonly sides: Konventix.GameOps.Data.SessionSideData[];
+                readonly unhealthySince: string | null;
+                readonly lastHandlerSeenAt: string | null;
+                readonly liveAt: string | null;
+                readonly endedAt: string | null;
+                readonly scores: Record<string, number>;
+                readonly maps: {
+                    name: string;
+                    scores: Record<string, number>;
+                }[];
+                readonly lateReports: number;
+                readonly deployments: Konventix.GameOps.Data.DeploymentRowData[];
+                readonly serverEndsAt: string | null;
+                readonly serverTimeCapped: boolean;
+                readonly tooLateForAutomaticStart: boolean;
+            };
+            export type SessionRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly gameLabel: string;
+                readonly brandName: string;
+                readonly eventName: string | null;
+                readonly scheduledAt: string | null;
+                readonly state: string;
+                readonly unhealthy: boolean;
+                readonly failureReason: string | null;
+                readonly provider: string | null;
+                readonly endpoint: string | null;
+                readonly expiresAt: string | null;
+            };
+            export type SessionSideData = {
+                readonly entrantId: string;
+                readonly name: string;
+                readonly members: number;
+                readonly linked: number;
+            };
+            export type StaticServerInput = {
+                readonly name: string;
+                readonly host: string;
+                readonly port: number;
+                readonly gameId: string | null;
+                readonly tvPort: number | null;
+                readonly rconPassword: string | null;
+                readonly serverPassword: string | null;
+                readonly clearRconPassword: boolean;
+                readonly clearServerPassword: boolean;
+                readonly notes: string | null;
+            };
+            export type StaticServerOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly address: string;
+                readonly gameName: string | null;
+                readonly inUse: boolean;
+                readonly inUseBy: string | null;
+                readonly hasRconPassword: boolean;
+            };
+            export type StaticServerPick = {
+                readonly staticServerId: string;
+            };
+            export type StaticServerRowData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly gameId: string | null;
+                readonly gameName: string | null;
+                readonly host: string;
+                readonly port: number;
+                readonly tvPort: number | null;
+                readonly isEnabled: boolean;
+                readonly notes: string | null;
+                readonly rconPasswordSet: boolean;
+                readonly serverPasswordSet: boolean;
+                readonly inUseSessionId: string | null;
+                readonly inUseBy: string | null;
+            };
+            export type TemplateOptionData = {
+                readonly name: string;
+                readonly readyServers: number;
+                readonly activeBuild: string | null;
+                readonly buildPolicy: string;
+                readonly defaultTtlSeconds: number;
+                readonly maxTtlSeconds: number;
+            };
+        }
+        namespace Enums {
+            export type ConnectionKind = 'spawnpoint' | 'tmt2';
+            export type DeploymentProvider = 'spawnpoint' | 'manual';
+            export type DeploymentState =
+                | 'requested'
+                | 'allocating'
+                | 'ready'
+                | 'in_use'
+                | 'releasing'
+                | 'released'
+                | 'failed'
+                | 'expired';
+            export type FailureReason =
+                | 'provisioning_failed'
+                | 'configure_failed'
+                | 'missing_game_accounts'
+                | 'lease_expired'
+                | 'handler_lost'
+                | 'server_lost';
+            export type GameEngine = 'cs2';
+            export type MatchSessionState =
+                | 'waiting'
+                | 'provisioning'
+                | 'configuring'
+                | 'live'
+                | 'ended'
+                | 'cancelled'
+                | 'failed';
+            export type Permission =
+                | 'game-ops.manage-catalogue'
+                | 'game-ops.manage-connections'
+                | 'game-ops.manage-servers'
+                | 'game-ops.view-sessions'
+                | 'game-ops.operate-sessions';
+        }
+    }
     namespace Identity {
         namespace Data {
+            export type AccountMergeConflictData = {
+                readonly module: string;
+                readonly what: string;
+                readonly resolution: string;
+                readonly detail: string | null;
+            };
+            export type AccountMergeMoveData = {
+                readonly module: string;
+                readonly what: string;
+                readonly count: number;
+            };
+            export type AccountMergeReportData = {
+                readonly email: string;
+                readonly dryRun: boolean;
+                readonly moved: Konventix.Identity.Data.AccountMergeMoveData[];
+                readonly conflicts: Konventix.Identity.Data.AccountMergeConflictData[];
+            };
             export type AccountMergedClosedMailData = {
                 readonly survivorEmail: string;
             };
@@ -2030,7 +2422,6 @@ declare namespace Konventix {
             };
             export type MergeUserAccountData = {
                 readonly email: string;
-                readonly acknowledgedClosedAccountHistoryStaysBehind: boolean;
             };
             export type PasskeyData = {
                 readonly id: string;
@@ -2194,6 +2585,7 @@ declare namespace Konventix {
                 readonly body: string;
                 readonly url: string | null;
                 readonly readAt: string | null;
+                readonly archivedAt: string | null;
                 readonly createdAt: string;
             };
             export type SaveTemplateOverrideData = {
@@ -2776,6 +3168,8 @@ declare namespace Konventix {
                     readonly commentId: string | null;
                     readonly commentState: Konventix.Platform.Enums.CommentState | null;
                     readonly removable: boolean;
+                    readonly removeLabel: string | null;
+                    readonly resettableFields: Record<string, string>;
                 };
                 export type ReactionStateData = {
                     readonly count: number;
@@ -2829,9 +3223,16 @@ declare namespace Konventix {
             export type ReportReason =
                 'spam' | 'abuse' | 'personal_rights' | 'illegal' | 'other';
             export type ReportResolution =
-                'hidden' | 'removed' | 'subject_removed' | 'none';
+                | 'hidden'
+                | 'removed'
+                | 'subject_removed'
+                | 'fields_reset'
+                | 'none';
             export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h';
+        }
+        namespace Rooms {
+            export type RoomSubjectKind = 'event' | 'competition' | 'match';
         }
     }
     namespace Registration {

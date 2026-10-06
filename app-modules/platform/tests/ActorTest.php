@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\ActsOnBehalfOfUser;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -56,4 +60,39 @@ it('restores the previous actor after runAs, also when the callback throws', fun
     });
 
     expect($context->current())->toBeNull();
+});
+
+it('grants Authenticated to every user actor and to a system actor, without any role', function (): void {
+    $user = User::factory()->create();
+
+    expect(Actor::fromPrincipal($user)->can(Capability::Authenticated))->toBeTrue()
+        ->and(Actor::fromPrincipal($user)->can('platform.authenticated'))->toBeTrue()
+        ->and(Actor::system('community:test')->can(Capability::Authenticated))->toBeTrue()
+        // Still nothing else: Authenticated is not a wildcard.
+        ->and(Actor::fromPrincipal($user)->can(Permission::ViewBrands))->toBeFalse();
+});
+
+it('does not grant Authenticated to an API token (spec D2)', function (): void {
+    // A token that would answer yes to every ability: only the explicit
+    // Authenticated rule keeps it out.
+    $token = new class(['id' => 'token-1']) extends GenericUser implements ActsOnBehalfOfUser, Authorizable
+    {
+        public function can($abilities, $arguments = []): bool
+        {
+            return true;
+        }
+
+        public function actorType(): ActorType
+        {
+            return ActorType::ApiToken;
+        }
+
+        public function onBehalfOfUserId(): ?string
+        {
+            return null;
+        }
+    };
+
+    expect(Actor::fromPrincipal($token)->can(Permission::ViewBrands))->toBeTrue()
+        ->and(Actor::fromPrincipal($token)->can(Capability::Authenticated))->toBeFalse();
 });

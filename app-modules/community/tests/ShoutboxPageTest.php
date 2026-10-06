@@ -13,13 +13,14 @@ use Konventix\Community\Actions\PostMessage;
 use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Presence\PresenceRef;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The participant's surfaces (design §8, D-COM-03): the hub card
@@ -92,7 +93,7 @@ it('lets an admitted participant post to the wall and read it, creating the room
     $room = Room::withoutBrandScope()->sole();
 
     expect($room->brand_id)->toBe($brand->getKey())
-        ->and($room->subject_type)->toBe(RoomSubject::Event)
+        ->and($room->subject_type)->toBe(RoomSubjectKind::Event)
         ->and($room->subject_id)->toBe($eventId);
 
     $this->actingAs($ada)
@@ -157,7 +158,8 @@ it('puts the shoutbox card on the hub of an admitted participant', function (): 
         ->and($cards['community.shoutbox']['payload']['wall']['lines'])->toBe([])
         ->and($cards['community.shoutbox']['payload']['roomUrl'])->toBe('/live/shoutbox')
         ->and($cards['community.shoutbox']['payload']['messagesUrl'])->toBe('/live/shoutbox/messages')
-        ->and($cards['community.shoutbox']['payload']['postUrl'])->toBe('/live/shoutbox/messages');
+        ->and($cards['community.shoutbox']['payload']['postUrl'])->toBe('/live/shoutbox/messages')
+        ->and($cards['community.shoutbox']['payload']['presenceUrl'])->toBe('/live/shoutbox/presence');
 });
 
 it('shows no card and no room while community is switched off for the brand', function (): void {
@@ -433,14 +435,13 @@ it('records the heartbeat and answers with who is here, the badge beside the dot
         // was checked in at the door too, but has not opened the room, so he
         // is not listed (ADR-0064: being scanned in is no consent to be
         // named to every participant). No row carries an account id.
-        $this->actingAs($ada)
-            ->postJson('/live/shoutbox/presence', ['status' => 'online'])
-            ->assertOk()
-            ->assertExactJson([
-                ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true],
-            ]);
+        $beat = $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
 
         $room = Room::withoutBrandScope()->sole();
+
+        expect($beat->json('presence'))->toBe([
+            ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)],
+        ]);
 
         expect(app(ConnectionState::class)->forRoom($room))->toHaveKey($ada->id);
 
@@ -480,15 +481,14 @@ it('lists the people present in the room with their badge, and not a checked-in 
     try {
         $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
 
-        $beat = $this->actingAs($bob)
-            ->postJson('/live/shoutbox/presence', ['status' => 'away'])
-            ->assertOk()
-            ->assertExactJson([
-                ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true],
-                ['displayName' => 'Bob', 'status' => 'away', 'checkedIn' => true],
-            ]);
+        $beat = $this->actingAs($bob)->postJson('/live/shoutbox/presence', ['status' => 'away'])->assertOk();
 
-        expect($beat->getContent())->not->toContain('Cara')
+        $room = Room::withoutBrandScope()->sole();
+        $adaRow = ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)];
+        $bobRow = ['displayName' => 'Bob', 'status' => 'away', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $bob->id)];
+
+        expect($beat->json('presence'))->toBe([$adaRow, $bobRow])
+            ->and($beat->getContent())->not->toContain('Cara')
             ->and($beat->getContent())->not->toContain($cara->id)
             ->and($beat->getContent())->not->toContain($ada->id);
 
@@ -498,8 +498,8 @@ it('lists the people present in the room with their badge, and not a checked-in 
             ->assertInertia(fn (Assert $page) => $page
                 ->component('community/live/Room')
                 ->has('room.presence', 2)
-                ->where('room.presence.0', ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true])
-                ->where('room.presence.1', ['displayName' => 'Bob', 'status' => 'away', 'checkedIn' => true]));
+                ->where('room.presence.0', $adaRow)
+                ->where('room.presence.1', $bobRow));
     } finally {
         $room = Room::withoutBrandScope()->first();
 
@@ -514,13 +514,13 @@ it('lists the people present in the room with their badge, and not a checked-in 
 });
 
 /**
- * The heartbeat has no gate of its own: `enterRoom()` authorises through
- * `RoomChannel::join()` and throws without writing, and the route owes the
- * 403 (carry ruling 1). A room derived from the viewer's own admission is
+ * The heartbeat's second net: `enterRoom()` authorises through
+ * `RoomChannel::join()` and throws without writing, and the heartbeat then
+ * answers 404 `{leave: true}` on both routes (slice 3 unified them). A room derived from the viewer's own admission is
  * one `join()` lets in, so the refusal is staged by binding a channel that
  * says no — `enterRoom()` resolves it from the container.
  */
-it('answers a heartbeat the room channel refuses with a 403 and records nothing', function (): void {
+it('answers a heartbeat the room channel refuses with a 404 that tells the client to leave on both routes, and records nothing', function (): void {
     if (! shoutboxPageRedisReachable()) {
         $this->markTestSkipped('Redis is not reachable from this test process.');
     }
@@ -539,9 +539,16 @@ it('answers a heartbeat the room channel refuses with a 403 and records nothing'
         }
     });
 
-    $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertForbidden();
+    $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])
+        ->assertNotFound()
+        ->assertJson(['leave' => true]);
 
     $room = Room::withoutBrandScope()->sole();
+
+    $this->actingAs($ada)
+        ->postJson(route('community.rooms.presence', ['kind' => 'event', 'subject' => $room->subject_id]), ['status' => 'online'])
+        ->assertNotFound()
+        ->assertJson(['leave' => true]);
 
     // `exists()` answers a count on phpredis and predis alike; falsy either way.
     expect(Redis::connection()->exists(ConnectionState::connectionKey($brand->getKey(), $ada->id)))->toBeFalsy()

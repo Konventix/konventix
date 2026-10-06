@@ -13,6 +13,8 @@ use Konventix\Gallery\Data\GalleryInput;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Jobs\ProcessGalleryImage;
 use Konventix\Gallery\Models\Gallery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Models\Brand;
 
@@ -32,9 +34,7 @@ final class DemoGallerySeeder
     private const string SLUG = 'impressions';
 
     public function __construct(
-        private readonly CreateGallery $create,
-        private readonly UploadGalleryImage $upload,
-        private readonly PublishGallery $publish,
+        private readonly ActionDispatcher $dispatcher,
     ) {}
 
     public function handle(Brand $brand, ?Event $event): void
@@ -43,7 +43,9 @@ final class DemoGallerySeeder
             return;
         }
 
-        $gallery = $this->create->handle((string) $brand->getKey(), new GalleryInput(
+        $system = $this->dispatcher->as(Actor::system('gallery:demo-seed'));
+
+        $gallery = $system->dispatch(CreateGallery::class, (string) $brand->getKey(), new GalleryInput(
             name: "{$brand->name} Impressions",
             slug: self::SLUG,
             description: 'Snapshots from the hall.',
@@ -53,11 +55,11 @@ final class DemoGallerySeeder
         ));
 
         foreach ([[37, 99, 235], [16, 185, 129], [234, 88, 12]] as $index => $colour) {
-            $image = $this->upload->handle($gallery, $this->photo('impression-'.($index + 1).'.jpg', $colour), null);
+            $image = $system->dispatch(UploadGalleryImage::class, $gallery, $this->photo('impression-'.($index + 1).'.jpg', $colour), null);
             ProcessGalleryImage::dispatchSync($image->id);
         }
 
-        $this->publish->handle($gallery->refresh());
+        $system->dispatch(PublishGallery::class, $gallery->refresh());
     }
 
     /**

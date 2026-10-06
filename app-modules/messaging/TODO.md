@@ -134,6 +134,12 @@
 
 ## Done
 
+- [x] Reply notifications (#413): topic `interactions.replies` (in-app default,
+      mail opt-in via `Topic::$optInChannels`, mail digestable, in-app
+      immediate via `Topic::$immediateChannels`), template
+      `messaging.comment-reply`, `Listeners\NotifyAuthorOfReply` on
+      Platform's `CommentPosted` / `CommentModerated`, once per reply;
+      Platform's `ReplyNotices` decides who is told.
 - [x] The shared mail budget's day rolls over at UTC midnight (Round 4,
       Task 24, D-MSG-10): `MailQuota::scopeFor()` gives the shared
       `default` scope the timezone `UTC`, so its `d:<Ymd>` counter and the
@@ -284,7 +290,14 @@
       answer either reader — JSON to the bell's `fetch`, a redirect back to
       the page's Inertia visit. The bell gained a per-item mark-read control
       and a link to the page; there is deliberately no dismiss/archive
-      concept and no schema change behind it.
+      concept and no schema change behind it — superseded by #315: archive
+      added.
+- [x] The notification archive, server side (#315): `archived_at` plus an
+      inbox index, `ArchiveNotification` / `UnarchiveNotification` /
+      `ArchiveReadNotifications`, the `NotificationArchived` contract event,
+      the `inbox.changed` browser broadcast (skipped without a brand, i.e. on
+      the admin host), `?view=archive` on the inbox page. The bell and page UI
+      follow in Task 9.7.
 - [x] Delivery outcomes as the `messages_total` metric (ADR-0059, #173).
 - [x] Mail-settings console (`/admin/mail-settings`, gated by
       `ManageSenderIdentity`): per-brand sender identity, quiet-hours

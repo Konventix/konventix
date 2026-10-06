@@ -252,6 +252,19 @@ return [
             'maxProcesses' => 1,
             'timeout' => 75,
         ],
+
+        // GameOps (design §12): every job is one bounded HTTP call to
+        // Spawnpoint or TMT2 — lease, configure, release — so `timeout: 60`
+        // covers a 10-second client timeout with its retries and stays below
+        // the redis connection's `retry_after` of 90, or a second worker
+        // would request a second lease while the first is still waiting.
+        'game-ops' => [
+            'connection' => 'redis',
+            'queue' => ['game-ops'],
+            'balance' => 'auto',
+            'maxProcesses' => 1,
+            'timeout' => 60,
+        ],
     ],
 
     'environments' => [
@@ -269,6 +282,10 @@ return [
             'messaging' => [
                 'maxProcesses' => 2,
             ],
+
+            'game-ops' => [
+                'maxProcesses' => 2,
+            ],
         ],
 
         'local' => [
@@ -281,6 +298,10 @@ return [
             ],
 
             'messaging' => [
+                'maxProcesses' => 1,
+            ],
+
+            'game-ops' => [
                 'maxProcesses' => 1,
             ],
         ],
@@ -303,6 +324,10 @@ return [
             ],
 
             'messaging' => [
+                'maxProcesses' => 1,
+            ],
+
+            'game-ops' => [
                 'maxProcesses' => 1,
             ],
         ],

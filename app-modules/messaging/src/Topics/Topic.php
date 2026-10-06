@@ -27,11 +27,22 @@ use Konventix\Messaging\Enums\TopicAudience;
  * offers an operator topic only to accounts that can reach the console.
  * Defaults to participant, so a declaration that never thought about the
  * console is a participant notice — the safe reading.
+ *
+ * `immediateChannels` exempt a channel from the digest window of a
+ * digestable topic (#413: a reply's in-app row appears at once, only the
+ * mail coalesces).
+ *
+ * `optInChannels` are offered on the preferences page but off until the
+ * recipient turns them on (#413: mail for a reply is a choice, in-app is
+ * not); `SendMessage` fans out to one only for a recipient whose preference
+ * row says `enabled = true`.
  */
 final readonly class Topic
 {
     /**
-     * @param  list<Channel>  $defaultChannels
+     * @param  list<Channel>  $defaultChannels  delivered unless the recipient opted out
+     * @param  list<Channel>  $optInChannels  offered, delivered only for a recipient who enabled them
+     * @param  list<Channel>  $immediateChannels  never held by the digest window, even on a digestable topic
      */
     public function __construct(
         public string $key,
@@ -40,6 +51,8 @@ final readonly class Topic
         public bool $suppressible = true,
         public bool $digestable = false,
         public TopicAudience $audience = TopicAudience::Participant,
+        public array $optInChannels = [],
+        public array $immediateChannels = [],
     ) {
         if ($defaultChannels === []) {
             throw new InvalidArgumentException(sprintf(
@@ -47,10 +60,19 @@ final readonly class Topic
                 $key,
             ));
         }
+
+        if (array_filter($optInChannels, static fn (Channel $channel): bool => in_array($channel, $defaultChannels, true)) !== []) {
+            throw new InvalidArgumentException(sprintf('Topic [%s] lists a channel as both default and opt-in.', $key));
+        }
+    }
+
+    public function holdsInDigestWindow(Channel $channel): bool
+    {
+        return $this->digestable && ! in_array($channel, $this->immediateChannels, true);
     }
 
     public function allowsChannel(Channel $channel): bool
     {
-        return in_array($channel, $this->defaultChannels, true);
+        return in_array($channel, $this->defaultChannels, true) || in_array($channel, $this->optInChannels, true);
     }
 }

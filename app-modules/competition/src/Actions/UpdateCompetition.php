@@ -12,6 +12,7 @@ use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\StageFormat;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
@@ -36,7 +37,8 @@ use Konventix\Competition\Models\Stage;
  * `starts_at` moving is a fact other modules hold: Agenda's programme
  * renders the block at that time (timetable design §4). It emits
  * `CompetitionRescheduled` — but not for a draft, because nothing outside
- * this module has heard of a draft competition yet.
+ * this module has heard of a draft competition yet. Name, slug and event
+ * moving emit `CompetitionDetailsChanged` on the same terms (#332).
  */
 final class UpdateCompetition
 {
@@ -52,9 +54,13 @@ final class UpdateCompetition
             $this->guardSlug($competition->brand_id, $data->eventId, $data->slug, exceptId: (string) $competition->getKey());
             $this->guardDiscipline($competition->brand_id, $data->disciplineId);
             $this->guardStageFormat($data);
+            $this->guardDeadline($data);
             $this->guardFrozenEvent($competition, $data);
 
             $previousStartsAt = $competition->starts_at?->toIso8601String();
+            $previousName = $competition->name;
+            $previousSlug = $competition->slug;
+            $previousEventId = $competition->event_id;
             $startsAt = $data->startsAtInstant();
             $previousMustFinishBy = $competition->getOriginal('must_finish_by');
 
@@ -75,6 +81,8 @@ final class UpdateCompetition
                 'requires_event_check_in' => $data->requiresEventCheckIn,
                 'result_submission_mode' => $data->resultSubmissionMode,
                 'proof_policy' => $data->proofPolicy,
+                'game_server_results' => $data->gameServerResults,
+                'game_server_confirm_minutes' => $data->gameServerConfirmMinutes,
             ])->save();
 
             $this->syncFirstStage($competition, $data);
@@ -89,6 +97,29 @@ final class UpdateCompetition
                         eventId: $competition->event_id,
                         brandId: $competition->brand_id,
                         previousStartsAt: $previousStartsAt,
+                        startsAt: $startsAt?->toIso8601String(),
+                        at: now()->toIso8601String(),
+                    ));
+                });
+            }
+
+            // Name, slug and event are facts the programme holds (#332): a
+            // rename or a move of an announced competition is told after
+            // commit, like a start move — and not for a draft.
+            $renamed = $previousName !== $competition->name
+                || $previousSlug !== $competition->slug
+                || $previousEventId !== $competition->event_id;
+
+            if ($renamed && $announced) {
+                DB::afterCommit(static function () use ($competition, $previousEventId, $startsAt): void {
+                    event(new CompetitionDetailsChanged(
+                        competitionId: $competition->id,
+                        brandId: $competition->brand_id,
+                        eventId: $competition->event_id,
+                        previousEventId: $previousEventId !== $competition->event_id ? $previousEventId : null,
+                        name: $competition->name,
+                        slug: $competition->slug,
+                        status: $competition->status->value,
                         startsAt: $startsAt?->toIso8601String(),
                         at: now()->toIso8601String(),
                     ));

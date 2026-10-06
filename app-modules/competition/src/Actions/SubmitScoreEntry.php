@@ -87,9 +87,16 @@ final class SubmitScoreEntry
             $this->guardSubmissionMode($competition, $asOrganizer);
             $this->guardHeat($stage, $data, $asOrganizer);
 
-            $proofMediaId = $this->proofs->resolve($competition, $stage->brand_id, $data->proofMediaId, asOrganizer: $asOrganizer);
-
             $entry = $this->existing($stage, $entrant, $data->heat);
+
+            $proofMediaId = $this->proofs->resolve(
+                $competition,
+                $stage->brand_id,
+                $data->proofMediaId,
+                asOrganizer: $asOrganizer,
+                actorUserId: $submittedByUserId,
+                replacing: $entry,
+            );
 
             if ($entry !== null && $entry->isVerified() && ! $asOrganizer) {
                 throw ValidationException::withMessages([

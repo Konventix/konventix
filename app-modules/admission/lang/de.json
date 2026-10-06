@@ -375,5 +375,11 @@
     "Log": "Protokoll",
     "Removed check": "Entfernte Prüfung",
     "Open buyer": "Käufer öffnen",
-    "More actions for :name": "Weitere Aktionen für :name"
+    "More actions for :name": "Weitere Aktionen für :name",
+    "Claimed ticket links": "Eingelöste Ticket-Links",
+    "Event presence": "Anwesenheit bei Events",
+    "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
+    "Presence at an event": "Anwesenheit bei einem Event",
+    "Tickets bought": "Gekaufte Tickets",
+    "Tickets held": "Gehaltene Tickets"
 }

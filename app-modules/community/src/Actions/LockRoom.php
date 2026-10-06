@@ -7,7 +7,11 @@ namespace Konventix\Community\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Models\Room;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Shuts the wall without shutting the room (spec §6, D-COM-08; ADR-0015).
@@ -38,11 +42,19 @@ use Konventix\Community\Models\Room;
  * reason, this one is not shown to a named person, and an operator shutting
  * a wall at 03:00 should not have to write an essay first.
  *
- * The capability gate is `Permission::ModerateCommunity` and is the
- * surface's job (D-COM-04).
+ * The gate is `authorize()` — `RoomAccess::mayModerate()` through
+ * `AuthorizesRoomModeration` — which the dispatcher applies before
+ * `handle()` runs (D-COM-04, spec 0.21.0 D2).
  */
-final class LockRoom
+final class LockRoom implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesRoomModeration;
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->moderates($actor, $arguments[0] ?? null, is_string($arguments[1] ?? null) ? $arguments[1] : null);
+    }
+
     /**
      * The `varchar(255)` of `community_rooms.locked_reason` (spec §4.1),
      * checked here rather than left to the column: an overflow is a 500,

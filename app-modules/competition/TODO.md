@@ -65,20 +65,17 @@ ADR-0062). The build order for #32, each item its own merge request:
       its 30-minute alert and the dashboard row (§13); `MatchCancelled` and
       `MatchRescheduled` as events — `ScheduleMatch` writes the history rows
       but emits neither, and a match cancellation has no Action at all.
-- [ ] **Owed by Platform before proofs ship (design §8.7).** The media
-      library takes the upload — `StoreProofImage` hands the file to
-      `StoreMediaUpload` (ADR-0035) after checking the policy and the roster,
-      so a `none` competition refuses before a byte is stored. What it does
-      **not** have is the read half §8.7 asks for: a private disk and
-      per-object read authorization, "readable only by the two sides and the
-      desk through a proxied route". `MediaFileController` is deliberately
-      unauthenticated and brand-agnostic, and there is no per-item privacy
-      flag. Until Platform grows one, a proof is readable by anyone holding
-      its ULID. §8.7 is explicit that this is a Platform change and not a
-      Competition workaround; recorded in the design's §14. The upload route
-      (`competition.proofs.store`) is **live ahead of it**, behind `auth` and
-      `throttle:competition-participant`; the participant screens must not offer an upload
-      control until the read half lands.
+- [x] **Proofs are protected media (design §8.7, #322, 0.21.0).** `StoreProofImage`
+      stores through Platform's `ProtectedMedia` as `protected`; `/media/{id}`
+      answers 404 for it. Competition reads it itself: `ProofReadController`
+      (roster of either side, `auth` + `throttle:competition-participant`) and
+      `Admin\DeskProofController` (`RecordResults` or `CorrectResults`), both
+      through `Proofs\ProofReaders`, every refusal a 404, `private, no-store`.
+      The upload control is back on the report and score forms
+      (`ProofUpload.vue`); the desk still has none. Proofs written before
+      0.21.0 are restricted and re-keyed by `competition:protect-proofs`
+      (run by `konventix:migrate`, docs/operations.md). Left: an upload nobody
+      attaches stays as an unreferenced protected item, there is no sweep.
 - [x] Tournament desk (D-CMP-20, D-CMP-21, #301 first half):
       `…/{competition}/desk` with the open disputes and their resolve dialog,
       the seed-order drag and shuffle, generate / draw again / reset
@@ -92,8 +89,8 @@ ADR-0062). The build order for #32, each item its own merge request:
       controller is held to the admin host's own brands
       (`ScopesToOperator`). Left: the check-in list keeps its own screen and
       the desk links to it (§14); `MatchRescheduled` is not emitted, because a
-      reschedule re-emits `MatchScheduled` (#302's reconciliation); no proof
-      upload anywhere on the desk (#322).
+      reschedule re-emits `MatchScheduled` (#302's reconciliation); the desk views
+      proofs but has no upload of its own (#322).
 - [x] Public pages (D-CMP-22, #301 second half): LanBrackets' canvas
       bracket ported onto semantic tokens (`components/bracket/`) with the
       table view as its accessible alternative, both from one `BracketData`;
@@ -107,9 +104,7 @@ ADR-0062). The build order for #32, each item its own merge request:
       `ReportMatchResult` now refuses a report while the other side is still
       to come, as the desk does. Competition keeps its own
       `competition_event_summaries` (slug and name) for the `{slug}` routes,
-      backfilled by `event:replay-details`. Left: no proof upload control
-      anywhere until #322 — a `required` competition says the desk collects
-      the proof; the refusal causes were still English (German since #302); the
+      backfilled by `event:replay-details`. Left: the refusal causes were still English (German since #302); the
       hub cards followed.
 - [x] Hub cards (§10a, D-HUB-07): *Nächste Spiele* — the viewer's open
       matches at the running event, soonest first, five at most, each with
@@ -183,10 +178,12 @@ Found on the way and not built. Each one is still true as of #302.
       the fact with the narrow, projection-only `CompetitionAnnounced`.
 - [x] **Two notices §12 names** (fix round): `competition.match-disputed`
       to the other side of a dispute, `competition.checked-in` to the roster.
-- [ ] **A retraction for `MatchScheduled`** before GameOps consumes it:
-      redraws, a correction that empties a slot and a re-announced void all
-      go unannounced today. GameOps 0.10 (#179) adds `MatchCancelled`
-      (design §14, "`MatchScheduled` has no retraction yet").
+- [x] **A retraction for `MatchScheduled`** (#179): redraws, a correction
+      that empties a slot and a re-announced void went unannounced.
+      GameOps 0.20.0 slice 1 added `MatchCancelled` (design §14,
+      "`MatchScheduled` has no retraction yet"): emitted on redraws, emptied
+      slots, voids (before the re-announcement) and cancelled competitions,
+      keyed on `announced_at`.
 - [ ] **A contact view** behind `ViewEntrantContacts`, once a read model
       carries contact data (design §14).
 - [ ] **The admin navigation's module gate**: the console entries stay
@@ -309,6 +306,11 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Backlog
 
+- [ ] Convert StartMatch to an AuthorizingAction once participants have an
+      authorization path (a roster-member row check): `ProjectMatchSessionLive`
+      (GameOps, #115) left it plain because `MatchPageController` starts
+      matches for side members who hold no capability.
+- [ ] Count a match whose sessionState is a failure or unhealthy as blocked in the board's metrics (board design §8.4 point 3); today only the badge shows it — Blocking measures people busy elsewhere.
 - [ ] Swiss pairing: greedy first-fit stays (D-CMP-24). Replacing it with a
       minimum-weight perfect matching (Edmonds' blossom) pairs some rounds
       differently for identical input, so it needs a decision when a Swiss
@@ -320,14 +322,17 @@ Found on the way and not built. Each one is still true as of #302.
 - [ ] Free-for-all heats as matches with N slots — a generator and a
       placement-points calculator. The leaderboard with heats covers Fall
       Guys and PUBG by hand until then.
-- [ ] GameOps catalogue picker read model (ADR-0062): `competition_game_
-      catalogue` from the catalogue event #179 defines. Not needed to run a
-      tournament; needed to link a video-game discipline to its game.
-- [ ] Consume GameOps' `MatchSessionLive`, `MatchResultReported` and
-      `MatchSessionFailed` (#115); per D-CMP-11 a handler-reported score
-      writes result state directly. Decide there what happens when a
-      handler reports on a match the desk has already voided (§8.5 of the
-      design).
+- [x] GameOps catalogue picker read model (ADR-0062): `competition_game_
+      catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, #33,
+      #179). Not needed to run a tournament; needed to link a video-game
+      discipline to its game. The editor's game/mode/map-pool picker reads
+      it.
+- [x] Consume GameOps' `MatchSessionLive`, `MatchSessionResultReported`,
+      `MatchSessionFailed`, `SessionUnhealthy`, `SessionRecovered` and
+      `DeploymentDestroyed` (0.20.0 slice 4, #115): `competition_match_servers`,
+      the desk badge, direct result recording (D-CMP-11); a result for a
+      voided, finished or cancelled match becomes a history note (§9.4).
+- [x] A GameOps session that recovers `failed -> waiting` (and one that is abandoned or cancelled) emits `MatchSessionClosed`; `ProjectSessionState` clears `session_state` on it, on `MatchFinished` and on `MatchCancelled` (#423, 0.21.0).
 - [ ] Reverb broadcasting for the desk and the public bracket; polling is
       the contract until then (D-CMP-22).
 - [ ] OBS overlay with a public `share_token` route surviving brand
@@ -366,8 +371,32 @@ Found on the way and not built. Each one is still true as of #302.
       follow-up, carried from the slice 1 final review, I7): only the first
       stage's settings are editable on the competition form today; a later
       stage's are fixed once added.
+- [x] #375 quick bundle (0.21.0): deadline after start, uncounted calls, hidden
+      call button, GDPR cache order, no-snapshot test, alert wording. The rest
+      of #375 stays open.
+
+- [x] 0.21.0: game-server results mode (spec A8, #116): the setting and its
+      console forms (5.1), filing per mode (5.2), both sides confirming and the
+      clock (5.3) and the desk's queue with confirm and reject (5.4) are in.
+      The inbox reuses the queue in 5.7.
 
 ## Done
+
+- [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
+      with filters, live pings, the open room in Community's desk panel and a
+      waiting game-server result per match (`Desk\DeskInbox`, `Chat.vue`).
+      The activity reader answers a page with one grouped query per fact
+      (775 queries for a 64-room inbox became ~210; what is left is
+      `MatchRoomSubject::roleOf`, 3 per room: a batch `roleOf` on the
+      room-subject contract would remove it). Pings, subscription and refocus
+      coalesce into one refetch (1.5 s trailing debounce, aborting the one in
+      flight).
+- [ ] Desk inbox: the Chat inbox nav link on the desk shows only for
+      `competition.record-results`; a `community.moderate-community`-only
+      console user opens the page by URL (it admits them) but has no link.
+- [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,
+      page panels, Next games chat link and unread dot. Bridge, live state and
+      desk inbox follow in slices 3–5.
 
 - [x] **Board slice 4 — Personen-Schicht** (#365, board design §5.3, §7.4,
       §8.5, §9.4). The lens: `Board\People\PersonLens` (pure) lists every

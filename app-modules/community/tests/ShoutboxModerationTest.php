@@ -13,12 +13,12 @@ use Konventix\Community\Actions\RemoveMessage;
 use Konventix\Community\Actions\UnmuteParticipant;
 use Konventix\Community\Data\MuteData;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Enums\RoomSubject;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The three moderation verbs and reports through the interactions service (design §4.2–§4.4, §6,
@@ -60,7 +60,7 @@ it('leaves event_id null on a report about a line in a match room', function ():
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
     $matchId = (string) Str::ulid();
-    $room = Room::factory()->create(['subject_type' => RoomSubject::Match, 'subject_id' => $matchId]);
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'subject_id' => $matchId]);
     $message = Message::factory()->for($room)->create();
 
     $description = app(SubjectTypeRegistry::class)->find('community', 'message')->describe($message->id);

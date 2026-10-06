@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Database\Seeders\Demo;
 
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Sponsoring\Actions\CreateSponsor;
@@ -27,8 +29,7 @@ use Konventix\Sponsoring\Models\Sponsor;
 final class DemoSponsoringSeeder
 {
     public function __construct(
-        private readonly CreateSponsor $create,
-        private readonly SyncEventSponsors $sync,
+        private readonly ActionDispatcher $dispatcher,
     ) {}
 
     /**
@@ -42,7 +43,7 @@ final class DemoSponsoringSeeder
             return;
         }
 
-        $this->create->handle((string) $brand->getKey(), SponsorInput::from([
+        $this->system()->dispatch(CreateSponsor::class, (string) $brand->getKey(), SponsorInput::from([
             'name' => 'Hexatech',
             'url' => 'https://hexatech.example',
             'logoMediaId' => (string) $logo->getKey(),
@@ -50,6 +51,15 @@ final class DemoSponsoringSeeder
             'description' => "Hexatech builds the switches this LAN runs on.\n\nFind them at the network desk.",
             'active' => true,
         ]));
+    }
+
+    /**
+     * The converted Actions authorize (ADR-0015): the seed writes as a named
+     * system actor, which passes the row rule and shows in the audit trail.
+     */
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('sponsoring:demo-seed'));
     }
 
     /**
@@ -69,6 +79,6 @@ final class DemoSponsoringSeeder
             return;
         }
 
-        $this->sync->handle($summary, array_values(Sponsor::query()->orderBy('name')->pluck('id')->map(strval(...))->all()));
+        $this->system()->dispatch(SyncEventSponsors::class, $summary, array_values(Sponsor::query()->orderBy('name')->pluck('id')->map(strval(...))->all()));
     }
 }

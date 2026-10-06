@@ -2,7 +2,7 @@
 import { Head, router } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { computed, h } from 'vue';
+import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
@@ -23,6 +23,7 @@ import type { RowAction } from '@/lib/rowActions';
 import { index as moderationIndex } from '@/routes/admin/moderation';
 import { moderate } from '@/routes/admin/moderation/comments';
 import { resolve } from '@/routes/admin/moderation/targets';
+import ModerationActionDialog from '../../../components/dialogs/ModerationActionDialog.vue';
 
 /**
  * The one moderation queue (ADR-0076, D-INT-07): reported targets, one row
@@ -125,20 +126,46 @@ const reasonLabels: Record<
     other: () => trans('Something else'),
 };
 
-function post(url: string, data: Record<string, string> = {}): void {
+function post(url: string, data: Record<string, string | string[]> = {}): void {
     router.post(url, data, { preserveScroll: true });
 }
 
 function decide(
     row: Row,
     decision: 'upheld' | 'dismissed',
-    resolution: 'hidden' | 'removed' | 'subject_removed' | 'none',
+    resolution:
+        'hidden' | 'removed' | 'subject_removed' | 'fields_reset' | 'none',
+    extra: { reason?: string; fields?: string[] } = {},
 ): void {
     post(resolve([row.module, row.type, row.id]).url, {
         brand_id: row.brandId,
         decision,
         resolution,
+        ...(extra.reason ? { reason: extra.reason } : {}),
+        ...(extra.fields?.length ? { fields: extra.fields } : {}),
     });
+}
+
+const dialog = ref<{ row: Row; mode: 'block' | 'reset' } | null>(null);
+
+function confirmDialog(payload: { reason: string; fields: string[] }): void {
+    const current = dialog.value;
+    dialog.value = null;
+
+    if (current === null) {
+        return;
+    }
+
+    if (current.mode === 'reset') {
+        decide(current.row, 'upheld', 'fields_reset', {
+            reason: payload.reason,
+            fields: payload.fields,
+        });
+    } else {
+        decide(current.row, 'upheld', 'subject_removed', {
+            reason: payload.reason,
+        });
+    }
 }
 
 function actionsFor(row: Row): RowAction[] {
@@ -211,23 +238,52 @@ function actionsFor(row: Row): RowAction[] {
             }),
             onSelect: () => decide(row, 'upheld', 'none'),
         },
-        ...(row.removable
+        ...(Object.keys(row.resettableFields).length > 0
             ? [
                   {
-                      label: trans('Remove :subject', { subject }),
-                      destructive: true,
-                      onSelect: () => decide(row, 'upheld', 'subject_removed'),
-                      confirm: {
-                          title: trans('Remove :subject?', { subject }),
-                          body: trans(
-                              'The reports are closed and the content is taken down.',
-                          ),
-                          confirmLabel: trans('Remove'),
-                          cancelLabel: trans('Keep it'),
+                      label: trans('Reset fields…'),
+                      ariaLabel: trans('Reset fields on :subject', {
+                          subject,
+                      }),
+                      onSelect: () => {
+                          dialog.value = { row, mode: 'reset' };
                       },
                   } satisfies RowAction,
               ]
             : []),
+        // A subject with its own wording (a profile is blocked, not removed)
+        // asks for a reason in a dialog, which is its confirmation.
+        ...(row.removable && row.removeLabel !== null
+            ? [
+                  {
+                      label: row.removeLabel,
+                      ariaLabel: trans(':action for :subject', {
+                          action: row.removeLabel,
+                          subject,
+                      }),
+                      onSelect: () => {
+                          dialog.value = { row, mode: 'block' };
+                      },
+                  } satisfies RowAction,
+              ]
+            : row.removable
+              ? [
+                    {
+                        label: trans('Remove :subject', { subject }),
+                        destructive: true,
+                        onSelect: () =>
+                            decide(row, 'upheld', 'subject_removed'),
+                        confirm: {
+                            title: trans('Remove :subject?', { subject }),
+                            body: trans(
+                                'The reports are closed and the content is taken down.',
+                            ),
+                            confirmLabel: trans('Remove'),
+                            cancelLabel: trans('Keep it'),
+                        },
+                    } satisfies RowAction,
+                ]
+              : []),
     ];
 }
 
@@ -338,6 +394,39 @@ const columns = computed<ColumnDef<Row>[]>(() => [
             :empty="{ message: $t('Nothing to moderate.') }"
             :allowed-sorts="filters.sortable"
             @update:page="setPage"
+        />
+
+        <ModerationActionDialog
+            :open="dialog !== null"
+            :title="
+                dialog?.mode === 'reset'
+                    ? $t('Reset fields')
+                    : (dialog?.row.removeLabel ?? '')
+            "
+            :description="
+                dialog?.mode === 'reset'
+                    ? $t(
+                          'The chosen fields are emptied and the reports are closed. Tagline, status emoji and links belong to the account and are emptied on every brand; avatar and banner only on this brand. The person is told what you write here.',
+                      )
+                    : $t(
+                          'The reports are closed. The person is told what you write here.',
+                      )
+            "
+            :confirm-label="
+                dialog?.mode === 'reset'
+                    ? $t('Reset fields')
+                    : (dialog?.row.removeLabel ?? '')
+            "
+            :fields="
+                dialog?.mode === 'reset'
+                    ? Object.entries(dialog.row.resettableFields).map(
+                          ([key, label]) => ({ key, label }),
+                      )
+                    : null
+            "
+            :reason-required="dialog?.mode !== 'reset'"
+            @close="dialog = null"
+            @confirm="confirmDialog"
         />
     </div>
 </template>

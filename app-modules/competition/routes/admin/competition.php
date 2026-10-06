@@ -28,6 +28,8 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
+use Konventix\Competition\Http\Controllers\Admin\DeskInboxController;
+use Konventix\Competition\Http\Controllers\Admin\DeskProofController;
 use Konventix\Competition\Http\Controllers\Admin\DeskResultController;
 use Konventix\Competition\Http\Controllers\Admin\DisciplineAdminController;
 use Konventix\Competition\Http\Controllers\Admin\EntrantAdminController;
@@ -127,6 +129,13 @@ Route::delete('/entrants/{entrant}/check-in', [CheckInDeskController::class, 'un
 Route::get('/competitions/{competition}/desk', [TournamentDeskController::class, 'show'])
     ->name('admin.competitions.desk');
 
+// The desk's chat inbox (0.21.0 spec A7.2): every room of the competition,
+// and its JSON refetch for the live list.
+Route::get('/competitions/{competition}/chat', [DeskInboxController::class, 'show'])
+    ->name('admin.competitions.chat');
+Route::get('/competitions/{competition}/chat/data', [DeskInboxController::class, 'data'])
+    ->name('admin.competitions.chat-data');
+
 Route::post('/competition-stages/{stage}/seed', [TournamentDeskController::class, 'seed'])
     ->name('admin.competition-stages.seed');
 Route::post('/competition-stages/{stage}/shuffle', [TournamentDeskController::class, 'shuffle'])
@@ -152,9 +161,20 @@ Route::post('/competition-matches/{match}/correct', [DeskResultController::class
     ->name('admin.competition-matches.correct');
 Route::post('/competition-matches/{match}/resolve', [DeskResultController::class, 'resolve'])
     ->name('admin.competition-matches.resolve');
+// Spec A8: a game-server result waiting for the desk. `RecordResults`.
+Route::post('/competition-matches/{match}/server-result/confirm', [DeskResultController::class, 'confirmServerResult'])
+    ->name('admin.competition-matches.server-result.confirm');
+Route::post('/competition-matches/{match}/server-result/reject', [DeskResultController::class, 'rejectServerResult'])
+    ->name('admin.competition-matches.server-result.reject');
 Route::post('/competition-stages/{stage}/score-entries', [DeskResultController::class, 'enterScore'])
     ->name('admin.competition-stages.score-entries');
 Route::post('/competition-score-entries/{entry}/verify', [DeskResultController::class, 'verify'])
     ->name('admin.competition-score-entries.verify');
 Route::post('/competition-score-entries/{entry}/reject', [DeskResultController::class, 'reject'])
     ->name('admin.competition-score-entries.reject');
+
+// A proof image a report or a score entry carries (§8.7, #322): the desk
+// views it here, through `RecordResults` or `CorrectResults`.
+Route::get('/competitions/{competition}/proofs/{media}', DeskProofController::class)
+    ->whereUlid('media')
+    ->name('admin.competitions.proofs.show');

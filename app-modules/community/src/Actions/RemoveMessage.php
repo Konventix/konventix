@@ -7,8 +7,12 @@ namespace Konventix\Community\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Models\Message;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Removes one shoutbox line (spec §6, D-COM-08; ADR-0015).
@@ -32,12 +36,22 @@ use Konventix\Community\Models\Message;
  * `ShoutboxMessageRemoved` would put one act in a consumer's hands twice
  * while quietly rewriting who removed it and why.
  *
- * The capability gate is `Permission::ModerateCommunity` and is the
- * surface's job (D-COM-04): moderation deliberately does **not** require
- * admission, so nothing here reads `community_event_presence`.
+ * The gate is `authorize()` — `RoomAccess::mayModerate()` through
+ * `AuthorizesRoomModeration`, applied by the dispatcher (D-COM-04, spec
+ * 0.21.0 D2); the moderation queue reaches it as
+ * `Actor::system('community:moderation-queue')`. Moderation deliberately
+ * does **not** require admission, so nothing here reads
+ * `community_event_presence`.
  */
-final class RemoveMessage
+final class RemoveMessage implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesRoomModeration;
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->moderates($actor, $arguments[0] ?? null, is_string($arguments[1] ?? null) ? $arguments[1] : null);
+    }
+
     /**
      * The `varchar(255)` of `community_messages.deleted_reason` (spec §4.2),
      * checked here rather than left to the column: an overflow is a 500 and,

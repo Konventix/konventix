@@ -10,7 +10,9 @@ use Konventix\Competition\Actions\Concerns\ClosesADispute;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
 use Konventix\Competition\Actions\Concerns\RecomputesStageStandings;
+use Konventix\Competition\Actions\Concerns\RetractsAnnouncement;
 use Konventix\Competition\Data\MatchHistoryPayload;
+use Konventix\Competition\Enums\MatchCancellationReason;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Events\MatchResultCorrected;
@@ -26,7 +28,7 @@ use Konventix\Competition\Models\MatchSlot;
  *
  * Rewrites a finished match's recorded result and emits
  * `MatchResultCorrected` — **never a second `MatchFinished`**. That is the
- * entire mechanism behind "MatchFinished fires exactly once per match": a
+ * entire mechanism behind "MatchFinished fires once per play-through": a
  * correction is a different event because it means something different, and
  * because GameOps tears a deployment down on the first one.
  *
@@ -65,11 +67,12 @@ use Konventix\Competition\Models\MatchSlot;
  * 4. The standings are recomputed at the end, once, for the whole stage —
  *    never row by row, for the reason `CalculateStandings` gives.
  *
- * **`finished_event_emitted_at` is never cleared by a void.** It is the whole
- * of D-CMP-12: a voided match that is played again records a new result and
- * advances the bracket, and emits **no** second `MatchFinished`, because
- * GameOps' teardown happened once and is not owed again. A sister module's
- * 0.10 work is built on that promise, and `CorrectionCascadeTest` pins it.
+ * **`finished_event_emitted_at` is never cleared by a void.** It is the
+ * record D-CMP-12 rests on: a voided match that is played again records a new
+ * result and advances the bracket, and emits **no** second `MatchFinished`
+ * unless the void announced it again (`announced_at` newer than this column,
+ * #421) — then GameOps reopened its session and the replay is a new
+ * play-through. `CorrectionCascadeTest` pins both halves.
  *
  * ## Why the note is checked mid-walk
  *
@@ -86,6 +89,7 @@ final class CorrectMatchResult
     use GuardsCompetitionLifecycle;
     use GuardsMatchOutcome;
     use RecomputesStageStandings;
+    use RetractsAnnouncement;
 
     public function __construct(
         private readonly RecordMatchHistory $history,
@@ -284,6 +288,16 @@ final class CorrectMatchResult
 
             $slot->forceFill(['entrant_id' => null])->save();
             $touched[] = $edge->target_match_id;
+
+            // An announced match that lost a side and was not played is off
+            // (D-GOP-11). A played one is voided by the cascade instead, and
+            // retracted there.
+            /** @var CompetitionMatch|null $target */
+            $target = CompetitionMatch::withoutBrandScope()->whereKey($edge->target_match_id)->first();
+
+            if ($target !== null && ! $this->hasRecordedResult($target)) {
+                $this->retractAnnouncement($target, MatchCancellationReason::SideRemoved);
+            }
         }
 
         return array_values(array_unique($touched));
@@ -322,8 +336,9 @@ final class CorrectMatchResult
      * between other teams and confirming one of them afterwards would record
      * a result nobody played. `finished_event_emitted_at` stays, and it is the
      * only column here that does: D-CMP-12 is that GameOps hears
-     * `MatchFinished` once per match, and a replay of this match must not be a
-     * second teardown.
+     * `MatchFinished` once per play-through — a replay that is not announced
+     * again must not be a second teardown, and `RecordMatchResult` compares
+     * this column with `announced_at` to tell the two apart (#421).
      */
     private function void(CompetitionMatch $match, string $sourceMatchId, string $note, ?string $correctedByUserId): void
     {
@@ -366,6 +381,9 @@ final class CorrectMatchResult
         // still `finished`, which announces nothing, so it is announced here,
         // once its state says it will be played (design §14, "§12
         // reconciled"). With a side still to come it waits, as any match does.
+        // The old announcement is taken back first (D-GOP-11): whatever ran
+        // for the old pairing ends before the new one is announced.
+        $this->retractAnnouncement($match, MatchCancellationReason::Voided);
         app(ScheduleMatch::class)->announce($match);
     }
 

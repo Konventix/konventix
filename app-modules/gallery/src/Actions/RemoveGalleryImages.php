@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Jobs\DeleteGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Interactions\SubjectPurger;
 use Konventix\Platform\Media\ProtectedMedia;
 
@@ -22,9 +28,21 @@ use Konventix\Platform\Media\ProtectedMedia;
  * commit, with the ids captured up front: however many images go, the
  * request does no storage work and cannot time out half-way through it.
  */
-final class RemoveGalleryImages
+final class RemoveGalleryImages implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(private readonly ProtectedMedia $media, private readonly SubjectPurger $purger) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageGalleries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @param  list<string>  $imageIds

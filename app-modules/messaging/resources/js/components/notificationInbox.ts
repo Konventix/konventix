@@ -43,6 +43,8 @@ export type InboxState = {
     failed: boolean;
     notifications: InboxNotification[];
     unread: number;
+    /** Bumped when another tab changed the inbox, so a page can refetch. */
+    revision: number;
 };
 
 /** What the bell's list area shows, decided once here rather than in the template. */
@@ -58,6 +60,7 @@ export function emptyInbox(ownerId: string | null = null): InboxState {
         failed: false,
         notifications: [],
         unread: 0,
+        revision: 0,
     };
 }
 
@@ -144,6 +147,40 @@ export function markAllRead(
         entry.readAt = entry.readAt ?? readAt;
     });
     state.unread = 0;
+}
+
+/**
+ * Archiving implies read: the entry leaves the short list and, if it was
+ * unread, the count. Returns whether anything changed.
+ */
+export function archive(state: InboxState, id: string): boolean {
+    const index = state.notifications.findIndex((entry) => entry.id === id);
+
+    if (index === -1) {
+        return false;
+    }
+
+    const [removed] = state.notifications.splice(index, 1);
+
+    if (!removed.readAt) {
+        state.unread = Math.max(0, state.unread - 1);
+    }
+
+    return true;
+}
+
+/** "Archive read": every read entry in the short list. Returns their ids. */
+export function archiveRead(state: InboxState): string[] {
+    const archived = state.notifications.filter((entry) => entry.readAt);
+
+    state.notifications = state.notifications.filter((entry) => !entry.readAt);
+
+    return archived.map((entry) => entry.id);
+}
+
+/** Another tab archived or unarchived something. */
+export function bumpRevision(state: InboxState): void {
+    state.revision += 1;
 }
 
 /**

@@ -46,9 +46,9 @@ use Konventix\Competition\Models\ParticipantProfile;
  * A fourth thing, not a database write: the **cached board** (board design
  * §9.4) carries this person's display name in its lens and in any team or
  * opponent name it renders, for every event they hold a roster place in. It
- * is forgotten — all three box sizes, via `BoardCache::forget()` — before the
- * roster lookup below can be affected by anything else this method does, so
- * the events are still found. The per-event gauge snapshot
+ * is forgotten — all three box sizes, via `BoardCache::forget()` — last, after
+ * the tombstone is written, so a rebuild in between cannot cache the old name
+ * again (#375); the events are read first. The per-event gauge snapshot
  * (`BoardCache::gaugeKey()`) holds only slugs and counts, never a name, so it
  * needs no erasure (ruling P2).
  */
@@ -56,19 +56,14 @@ final class ForgetPerson
 {
     public static function forever(string $userId, CarbonInterface $anonymizedAt): void
     {
-        // Read the roster first — the tombstone below does not change which
-        // teams this person belongs to, but running the cache forget last
-        // would be one query further from where a future edit could put
-        // something that does.
+        // The events whose boards name this person, read first: the writes
+        // below do not change which teams they belong to, but the cache must
+        // be forgotten last (below) and the roster is cheap to read once.
         $teamIds = CompetitionTeamMember::withoutBrandScope()->where('user_id', $userId)->pluck('competition_team_id');
         $eventIds = Competition::withoutBrandScope()
             ->whereIn('id', Entrant::withoutBrandScope()->whereIn('competition_team_id', $teamIds)->select('competition_id'))
             ->distinct()
             ->pluck('event_id');
-
-        foreach ($eventIds as $eventId) {
-            app(BoardCache::class)->forget((string) $eventId);
-        }
 
         ParticipantProfile::query()->updateOrCreate(
             ['user_id' => $userId],
@@ -87,5 +82,11 @@ final class ForgetPerson
         AdmissionPresence::withoutBrandScope()
             ->where('holder_user_id', $userId)
             ->update(['holder_user_id' => null]);
+
+        // After the tombstone (#375): a board rebuilt between the forget and
+        // the write would read the old name and cache it for five minutes.
+        foreach ($eventIds as $eventId) {
+            app(BoardCache::class)->forget((string) $eventId);
+        }
     }
 }

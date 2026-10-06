@@ -21,9 +21,8 @@ import { disciplineKindLabel } from '../public/labels';
 /**
  * Creating a discipline asks for what it *is* — brand, kind, name, slug and
  * the contest defaults every competition of it inherits (ADR-0024,
- * ADR-0062). The GameOps game id belongs to the editor on the next screen:
- * there is no catalogue picker yet, because GameOps publishes no catalogue
- * event to build one from.
+ * ADR-0062). The game, its mode and the map pool belong to the editor on
+ * the next screen, which picks them from GameOps' catalogue (ADR-0062).
  *
  * The linked-account requirement (design §5.6) is a select of None or a
  * provider; None sends null.

@@ -18,6 +18,7 @@ use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -37,6 +38,7 @@ use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Events\ShiftPublished;
 use Konventix\Staffing\Gdpr\StaffingGdprHandler;
 use Konventix\Staffing\Listeners\ForgetCrewSectionCache;
+use Konventix\Staffing\Listeners\MoveStaffingDataOnAccountsMerged;
 use Konventix\Staffing\Listeners\ProjectEventSummary;
 use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
@@ -168,6 +170,10 @@ class StaffingServiceProvider extends ModuleServiceProvider
 
         Event::listen(UserProfileUpdated::class, [ForgetCrewSectionCache::class, 'handleProfileUpdated']);
         Event::listen(BrandMembershipProfileUpdated::class, [ForgetCrewSectionCache::class, 'handleMembershipUpdated']);
+
+        // #285: crew memberships and assignments follow an account merge,
+        // inside the merge transaction. Ungated, like the projections above.
+        Event::listen(AccountsMerged::class, MoveStaffingDataOnAccountsMerged::class);
     }
 
     /**

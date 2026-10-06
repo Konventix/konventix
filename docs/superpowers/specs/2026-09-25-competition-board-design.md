@@ -241,7 +241,7 @@ Nothing is built for GameOps here. Three things are fixed so #179 and the 0.10 G
 
 1. `MatchSessionLive` will be consumed by a Competition listener that calls `StartMatch` with the session's `started_at`, writing `session_live` beside `started`. A match started by hand before the session comes up is left alone.
 2. The plan never emits `MatchScheduled`. Only **Apply plan to round** (`ScheduleRound`) does, and it announces exactly as today.
-3. `MatchSessionFailed` and `SessionUnhealthy` will show as a badge on the match in the Tree tab and count the match as blocked; the board reserves the field (`DeskMatchData.sessionState`, nullable) and writes nothing to it now.
+3. `MatchSessionFailed` and `SessionUnhealthy` will show as a badge on the match in the Tree tab and count the match as blocked; the board reserves the field (`DeskMatchData.sessionState`, nullable) and writes nothing to it now. **Delivered 0.21.0 (#423):** `ProjectSessionState` writes the badge, a session that closes or a match that ends clears it, and `Blocking::of()` counts a match whose session failed or is unhealthy as blocked.
 
 ### 8.5 Messaging: the call to play
 

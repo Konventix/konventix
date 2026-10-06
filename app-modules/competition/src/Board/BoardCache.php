@@ -30,9 +30,18 @@ final class BoardCache
     /** @var list<int> */
     public const array BOXES = [15, 30, 60];
 
+    /**
+     * Bumped whenever `BoardData` gains or changes a field: a projection
+     * cached by the previous release lacks it, and unserializing that into
+     * the new class would read an incomplete board for up to `TTL_SECONDS`
+     * after a rollout (#375). The prefix stays `competition:board:`, which
+     * the GDPR forget and its test match on.
+     */
+    public const string KEY_VERSION = 'v2';
+
     public static function key(string $eventId, int $boxMinutes): string
     {
-        return "competition:board:{$eventId}:{$boxMinutes}";
+        return 'competition:board:'.self::KEY_VERSION.":{$eventId}:{$boxMinutes}";
     }
 
     public static function gaugeKey(string $eventId): string

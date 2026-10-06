@@ -28,8 +28,10 @@ use Konventix\Event\Events\EventConcluded;
  * - `EventConcluded` closes the room (`closed_at`, the conclusion instant),
  *   and so does `EventCancelled` (the cancellation instant) — a cancelled
  *   event never concludes; a closed room refuses every post.
- * - `community:sweep-shoutbox` deletes the room's messages, mutes and
- *   reports (interactions) **30 days** after that instant and keeps the room row as a
+ * - `community:sweep-rooms` (the 0.9.0 name `community:sweep-shoutbox` is an
+ *   alias) deletes the room's messages, mutes and reports (interactions)
+ *   **30 days** after that instant — an event room's own clock; competition
+ *   30, match 90, see RoomRetentionTest — and keeps the room row as a
  *   tombstone. Time is frozen explicitly around the boundary, and the day
  *   arithmetic is written out where it is used.
  * - GDPR export carries the subject's own lines (plus their mutes and
@@ -173,7 +175,7 @@ it('closes the room of a cancelled event at the cancellation instant, and the sw
 
     $eventId = (string) Str::ulid();
     $filled = shoutboxRetentionFilledRoom(null);
-    $filled['room']->forceFill(['subject_id' => $eventId])->save();
+    $filled['room']->forceFill(['subject_id' => $eventId, 'event_id' => $eventId])->save();
 
     event(new EventCancelled(eventId: $eventId, brandId: $brand->getKey(), reasonCode: 'venue_lost', cancelledAt: '2026-10-17T15:00:00+00:00'));
 
@@ -213,7 +215,7 @@ it('closes the room of a cancelled event at the cancellation instant, and the sw
 
 it('runs the sweep daily, without overlapping, and names the 30 days the spec gives', function (): void {
     $events = collect(app(Schedule::class)->events())
-        ->filter(fn ($e): bool => str_contains($e->command ?? '', 'community:sweep-shoutbox'));
+        ->filter(fn ($e): bool => str_contains($e->command ?? '', 'community:sweep-rooms'));
 
     expect($events)->toHaveCount(1)
         ->and($events->first()->expression)->toBe('0 0 * * *')

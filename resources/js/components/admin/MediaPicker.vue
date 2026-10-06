@@ -124,33 +124,36 @@ function submitUpload(): void {
     upload.alt_text = uploadAlt.value;
     uploadError.value = null;
 
-    upload.post(MediaAdminController.quickStore.url(), {
-        onSuccess: (item) => {
-            candidates.value = prependCandidate(candidates.value, item);
-            uploadFile.value = null;
-            uploadAlt.value = '';
-            choose(item.id);
-        },
-        onError: (errors) => {
-            const first = Object.values(errors as Record<string, string>)[0];
+    // `post()` rejects on a network error or an HTTP failure after the
+    // callbacks ran (a callback's `return false` does not stop that): the
+    // sentence they set is the answer, the rejection is swallowed.
+    upload
+        .post(MediaAdminController.quickStore.url(), {
+            onSuccess: (item) => {
+                candidates.value = prependCandidate(candidates.value, item);
+                uploadFile.value = null;
+                uploadAlt.value = '';
+                choose(item.id);
+            },
+            onError: (errors) => {
+                const first = Object.values(
+                    errors as Record<string, string>,
+                )[0];
 
-            uploadError.value = first ?? trans('The upload was refused.');
-        },
-        onNetworkError: () => {
-            uploadError.value = trans(
-                'The upload did not reach the server. Try again.',
-            );
-
-            return false;
-        },
-        onHttpException: () => {
-            uploadError.value = trans(
-                'The upload failed on the server. Try again.',
-            );
-
-            return false;
-        },
-    });
+                uploadError.value = first ?? trans('The upload was refused.');
+            },
+            onNetworkError: () => {
+                uploadError.value = trans(
+                    'The upload did not reach the server. Try again.',
+                );
+            },
+            onHttpException: () => {
+                uploadError.value = trans(
+                    'The upload failed on the server. Try again.',
+                );
+            },
+        })
+        .catch(() => undefined);
 }
 </script>
 

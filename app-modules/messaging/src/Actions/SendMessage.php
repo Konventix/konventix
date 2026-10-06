@@ -214,9 +214,10 @@ final class SendMessage
     }
 
     /**
-     * The topic decides the channels (ADR-0041): its declared defaults,
-     * minus what is structurally impossible — a channel that needs an
-     * account this recipient does not have, or one no driver serves yet.
+     * The topic decides the channels (ADR-0041): its declared defaults, plus
+     * the opt-in channels the recipient enabled, minus what is structurally
+     * impossible — a channel that needs an account this recipient does not
+     * have, or one no driver serves yet.
      * No topic means the pre-topic contract: exactly one mail envelope.
      * Refusals (preferences, suppression list) are NOT filtered here — they
      * produce a suppressed log row and `MessageSuppressed`, never silence.
@@ -229,8 +230,25 @@ final class SendMessage
             return [Channel::Mail];
         }
 
+        $topic = $this->topics->get($request->topicKey);
+        $channels = $topic->defaultChannels;
+
+        if ($topic->optInChannels !== [] && $request->recipientId !== null) {
+            $optedIn = NotificationPreference::query()
+                ->where('recipient_id', $request->recipientId)
+                ->where('topic_key', $topic->key)
+                ->where('enabled', true)
+                ->get()
+                ->map(static fn (NotificationPreference $preference): Channel => $preference->channel)
+                ->all();
+
+            // An opt-in channel is no refusal: without a preference it simply is not
+            // part of the topic for this person, so it leaves no log row.
+            $channels = [...$channels, ...array_filter($topic->optInChannels, static fn (Channel $channel): bool => in_array($channel, $optedIn, true))];
+        }
+
         return array_values(array_filter(
-            $this->topics->get($request->topicKey)->defaultChannels,
+            $channels,
             fn (Channel $channel): bool => $this->channels->supports($channel)
                 && ! ($channel->requiresRecipientId() && $request->recipientId === null),
         ));

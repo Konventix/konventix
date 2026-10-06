@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
+import { nextTick } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,11 @@ import {
     index as disciplinesIndex,
     update as updateDiscipline,
 } from '@/routes/admin/disciplines';
-import { disciplineKindLabel } from '../../../components/public/labels';
+import DisciplineGameFields from '../../../components/admin/DisciplineGameFields.vue';
+import {
+    disciplineKindLabel,
+    gameServerResultsLabel,
+} from '../../../components/public/labels';
 
 /**
  * One discipline (ADR-0024, ADR-0062): its identity and the contest
@@ -29,9 +34,9 @@ import { disciplineKindLabel } from '../../../components/public/labels';
  * changes no entrant or roster that already exists, and it applies at the
  * next entry or join.
  *
- * The game id is typed by hand on purpose: GameOps publishes no catalogue
- * event yet, so there is nothing to build a picker from (ADR-0024). Null for
- * every kind that is not a video game.
+ * The game is picked from Competition's copy of GameOps' catalogue
+ * (ADR-0062), together with one of its modes and the map pool the veto runs
+ * over (GameOps design §9.1). Null for every kind that is not a video game.
  */
 type Props = {
     discipline: Konventix.Competition.Data.DisciplineData & {
@@ -41,23 +46,43 @@ type Props = {
     options: {
         kind: string[];
         linkedProvider: { value: string; label: string }[];
+        gameServerResults: string[];
     };
     competitions: number;
+    catalogue: Konventix.Competition.Data.GameCatalogueOptionData[];
 };
 
 const props = defineProps<Props>();
 
-const form = useForm({
-    kind: props.discipline.kind,
-    name: props.discipline.name,
-    slug: props.discipline.slug,
-    teamSize: props.discipline.teamSize,
-    avgMatchMinutes: props.discipline.avgMatchMinutes,
-    allowDraws: props.discipline.allowDraws,
-    gameId: props.discipline.gameId ?? '',
-    requiresLinkedProvider: (props.discipline.requiresLinkedProvider ??
-        null) as string | null,
-});
+function seed() {
+    return {
+        kind: props.discipline.kind,
+        name: props.discipline.name,
+        slug: props.discipline.slug,
+        teamSize: props.discipline.teamSize,
+        avgMatchMinutes: props.discipline.avgMatchMinutes,
+        allowDraws: props.discipline.allowDraws,
+        gameId: props.discipline.gameId ?? '',
+        gameMode: (props.discipline.gameMode ?? null) as string | null,
+        mapPool: [...(props.discipline.mapPool ?? [])] as string[],
+        requiresLinkedProvider: (props.discipline.requiresLinkedProvider ??
+            null) as string | null,
+        gameServerResults: props.discipline.gameServerResults as string,
+    };
+}
+
+const form = useForm(seed());
+
+// A save redirects back to this page, which keeps the component (and its
+// form) alive: the server may have trimmed or de-duplicated the map pool or
+// dropped a mode, so take the saved values from the fresh props. Only on
+// success: a validation error keeps the person's edits.
+function reseed(): void {
+    void nextTick(() => {
+        form.defaults(seed());
+        form.reset();
+    });
+}
 
 useUnsavedChanges(() => form.isDirty);
 
@@ -67,8 +92,10 @@ function submit(): void {
     form.transform((data) => ({
         ...data,
         gameId: data.gameId === '' ? null : data.gameId,
+        mapPool: data.mapPool.length === 0 ? null : data.mapPool,
     })).put(updateDiscipline(props.discipline.id).url, {
         preserveScroll: true,
+        onSuccess: reseed,
     });
 }
 </script>
@@ -140,23 +167,49 @@ function submit(): void {
                             </select>
                             <InputError :message="form.errors.kind" />
                         </div>
-                        <div class="grid gap-2">
-                            <Label for="discipline-game">{{
-                                $t('GameOps game id')
-                            }}</Label>
-                            <Input
-                                id="discipline-game"
-                                v-model="form.gameId"
-                                :placeholder="$t('ULID, video games only')"
+                        <div class="sm:col-span-2">
+                            <DisciplineGameFields
+                                v-model:game-id="form.gameId"
+                                v-model:game-mode="form.gameMode"
+                                v-model:map-pool="form.mapPool"
+                                :catalogue="props.catalogue"
+                                :errors="form.errors as Record<string, string>"
+                                @suggest-team-size="
+                                    (size) => {
+                                        if (!frozen) form.teamSize = size;
+                                    }
+                                "
                             />
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        'Leave empty for every kind that is not a video game.',
-                                    )
-                                }}
-                            </p>
-                            <InputError :message="form.errors.gameId" />
+
+                            <div v-if="form.gameId" class="mt-4 grid gap-2">
+                                <Label for="discipline-game-server-results">{{
+                                    $t('Results from the game server')
+                                }}</Label>
+                                <select
+                                    id="discipline-game-server-results"
+                                    v-model="form.gameServerResults"
+                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                                >
+                                    <option
+                                        v-for="value in props.options
+                                            .gameServerResults"
+                                        :key="value"
+                                        :value="value"
+                                    >
+                                        {{ gameServerResultsLabel(value) }}
+                                    </option>
+                                </select>
+                                <p class="text-xs text-text-muted">
+                                    {{
+                                        $t(
+                                            'The default for every competition of this discipline.',
+                                        )
+                                    }}
+                                </p>
+                                <InputError
+                                    :message="form.errors.gameServerResults"
+                                />
+                            </div>
                         </div>
                     </CardContent>
                 </Card>

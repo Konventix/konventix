@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\LocationData;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\Location;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Replaces an event's whole set of places with the one the editor posted
@@ -32,8 +38,20 @@ use Konventix\Agenda\Models\Location;
  * `venue_id` is Event's venue by ULID and without a foreign key
  * (ADR-0014) — display context, written through unverified.
  */
-final class SaveLocations
+final class SaveLocations implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''));
+    }
+
     /**
      * @param  list<LocationData>  $locations
      */

@@ -5,20 +5,24 @@ declare(strict_types=1);
 namespace Konventix\Agenda\Http\Controllers;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Agenda\Models\EventSummary;
 use Konventix\Agenda\Programme\ProgrammeBuilder;
+use Konventix\Agenda\Queries\ProgrammeEventsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * The public programme (design §6): one grid per event day, a day
  * switcher, a track filter.
  *
- * **No authentication and no capability, on purpose.** A programme is an
- * announcement — gating it behind an account would defeat the point of
- * publishing one (design §6). The only gate it passes is the module's own
- * per-brand activation, applied to the whole route file by
- * `ModuleServiceProvider` (ADR-0003); nothing is checked here.
+ * A programme is an announcement — gating it behind an account would defeat
+ * the point of publishing one (design §6). It is still read through a Query
+ * (spec D2): a visitor reads as the named `agenda:public` actor, a signed-in
+ * person as themselves; the module's per-brand activation is applied to the
+ * route file by `ModuleServiceProvider` (ADR-0003).
  *
  * The route hands over a **slug, not a bound model**: `{event:slug}` would
  * need Event's Eloquent model, which this module may not import
@@ -34,17 +38,21 @@ use Konventix\Agenda\Programme\ProgrammeBuilder;
  */
 final class ProgrammeController
 {
-    public function __invoke(string $slug, ProgrammeBuilder $builder): Response
+    public function __invoke(Request $request, string $slug, ProgrammeBuilder $builder, ActionDispatcher $dispatcher): Response
     {
-        /** @var EventSummary $summary */
-        $summary = EventSummary::query()->where('slug', $slug)->firstOrFail();
+        $reader = $request->user() === null ? $dispatcher->as(Actor::system('agenda:public')) : $dispatcher;
 
-        // A programme is only an announcement once the event itself is one.
-        // A draft event's schedule is a workbench: reachable by guessing a
-        // slug, it would publish next year's half-finished plan by accident.
-        // The *editor* stays open for exactly that event — that is where a
-        // programme gets built.
-        abort_unless($summary->hasPublicProgramme(), 404);
+        // A programme is only an announcement once the event itself is one:
+        // `ProgrammeEventsQuery` carries that rule (a system actor passes the
+        // capability check, so the builder is the only gate). A draft event's
+        // schedule is a workbench, reachable by guessing a slug it would
+        // publish next year's half-finished plan by accident. The *editor*
+        // stays open for exactly that event — that is where a programme gets
+        // built.
+        /** @var EventSummary|null $summary */
+        $summary = $reader->query(ProgrammeEventsQuery::class)->where('slug', $slug)->first();
+
+        abort_if($summary === null, 404);
 
         $timezone = $summary->eventTimezone();
 

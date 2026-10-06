@@ -7,14 +7,15 @@ namespace Konventix\Content\Http\Controllers\Admin;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Konventix\Content\Actions\SendEntryTestMail;
 use Konventix\Content\Enums\ContentType;
-use Konventix\Content\Enums\Permission;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Messaging\Actions\SendAnnouncementTestMail;
+use Konventix\Content\Queries\EditableEntriesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Operators\ConsoleScope;
 use LogicException;
 
 /**
@@ -31,12 +32,10 @@ use LogicException;
  */
 class AnnouncementMailController
 {
-    public function test(Request $request, string $entry, SendAnnouncementTestMail $send): RedirectResponse
+    public function test(Request $request, string $entry, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageEntries->value);
-
         /** @var ContentEntry $model */
-        $model = ContentEntry::withoutBrandScope()->findOrFail($entry);
+        $model = $dispatcher->query(EditableEntriesQuery::class, app(ConsoleScope::class)->brandIds())->findOrFail($entry);
 
         if ($model->type !== ContentType::Announcement) {
             throw ValidationException::withMessages([
@@ -44,7 +43,6 @@ class AnnouncementMailController
             ]);
         }
 
-        /** @var array{addresses: array<array-key, string>} $validated a keyed payload validates too, hence `array_values()` below */
         $validated = $request->validate([
             'addresses' => ['required', 'array', 'min:1', 'max:10'],
             // Case-insensitive: `Ada@Example.test` is the same mailbox.
@@ -53,14 +51,7 @@ class AnnouncementMailController
 
         $this->spendAddressBudget($request, count($validated['addresses']));
 
-        $queued = $send->handle(
-            $model->brand_id,
-            (string) $model->getKey(),
-            $model->slug,
-            $model->title,
-            $model->mailBody(),
-            array_values($validated['addresses']),
-        );
+        $queued = $dispatcher->dispatch(SendEntryTestMail::class, $model, array_values($validated['addresses']));
 
         // Messaging counts only what it accepted: an address on the
         // suppression list or one that can never receive mail is logged and

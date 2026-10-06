@@ -6,6 +6,7 @@ namespace Konventix\Competition\Listeners;
 
 use Carbon\CarbonImmutable;
 use Konventix\Competition\Actions\ForgetPerson;
+use Konventix\Competition\Jobs\DeletePersonsProofsJob;
 use Konventix\Identity\Events\UserAnonymized;
 
 /**
@@ -30,6 +31,9 @@ use Konventix\Identity\Events\UserAnonymized;
  * call for the same id updates the same tombstone and matches no row on the
  * two nulling statements.
  *
+ * It also deletes the person's proof images (`Jobs\DeletePersonsProofsJob`, queued: tries 3 with a backoff, #322),
+ * the same action the handler calls synchronously; a second run finds nothing left.
+ *
  * **Not gated** on the module flag, unlike the door-presence projection and
  * for the identical reason the eligibility and name projections are not
  * (`Providers\CompetitionServiceProvider::registerListeners()`): a
@@ -46,5 +50,12 @@ final class ForgetAnonymizedParticipant
     public function handle(UserAnonymized $event): void
     {
         ForgetPerson::forever($event->userId, CarbonImmutable::parse($event->anonymizedAt)->utc());
+
+        // The proof images they filed and their loose uploads go on this path
+        // too (#322): the handler is not the only way an erasure arrives, and
+        // a screenshot with names in it is exactly what must not outlive it.
+        // Queued, so a storage failure retries on its own and never breaks
+        // Identity's anonymization fan-out.
+        DeletePersonsProofsJob::dispatch($event->userId);
     }
 }

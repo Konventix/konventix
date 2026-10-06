@@ -30,7 +30,7 @@ not cosmetic — they force generic data models instead of relabeled LAN concept
 | **Staffing** | OrgaTeam | Differentiator: teams, shifts, shift roles, assignments, staffer read-model |
 | **Resources** | Seating | Seat becomes one resource type with a **time dimension**; rooms, devices, booth space are future types. Since ADR-0060 the hall plan, the seat picker and seat claims are surfaces of this module: a place is a unit-mode resource, a category is a resource type, and the plan document is a typed JSON column projected into `resources` |
 | **Competition** | Competition, CompetitionSchedule | Match results state stays here |
-| **GameOps** | Orchestration, Games | The explicitly LAN-specific plugin; proves the plugin architecture. See ADR-0006 companion notes in `docs/decisions/` |
+| **GameOps** | Orchestration, Games | The explicitly LAN-specific plugin: game catalogue, Spawnpoint leases and TMT2 matches for Competition's scheduled matches (ADR-0012 amended, D-GOP-05…17). Couples to Competition through events only |
 | **Agenda** | Program | |
 | **Community** | Chat, Presence, Achievements | Cross-event participant community |
 | **Sponsoring** | Sponsoring | Thin in LanCore; port late |

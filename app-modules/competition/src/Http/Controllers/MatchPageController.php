@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\ConfirmMatchResult;
+use Konventix\Competition\Actions\ConfirmServerResult;
 use Konventix\Competition\Actions\DisputeMatchResult;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\StartMatch;
@@ -20,6 +21,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Rooms\ChatSlots;
 
 /**
  * A match's page (design §10) and §8.2/§8.4's three participant writes:
@@ -39,12 +41,18 @@ final class MatchPageController
 {
     use AnswersTheParticipant;
 
-    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages): Response
+    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat): Response
     {
         $event = $pages->event($slug);
+        $owner = $pages->competition($event, $competition);
+        $page = $pages->matchPage($event, $owner, $match, $this->viewerId($request));
+
+        /** @var CompetitionMatch $model */
+        $model = CompetitionMatch::query()->where('competition_id', $owner->id)->whereKey($match)->firstOrFail();
 
         return Inertia::render('competition/Match', [
-            'page' => $pages->matchPage($event, $pages->competition($event, $competition), $match, $this->viewerId($request)),
+            'page' => $page,
+            'chat' => $chat->forMatch($model, $request->user()),
         ]);
     }
 
@@ -74,6 +82,19 @@ final class MatchPageController
         $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
 
         return $this->done(__('Result confirmed.'));
+    }
+
+    /**
+     * The viewer's side agrees with the game server's pending result (spec
+     * A8, `sides_confirm`); it is recorded once every side has.
+     */
+    public function confirmServer(Request $request, string $competition, string $match, TournamentPages $pages, ConfirmServerResult $confirm): RedirectResponse
+    {
+        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+
+        $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
+
+        return $this->done(__('Game server result confirmed.'));
     }
 
     public function dispute(Request $request, string $competition, string $match, TournamentPages $pages, DisputeMatchResult $dispute): RedirectResponse

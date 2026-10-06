@@ -2,21 +2,36 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ReportSource;
+use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\GameOps\Events\GameCatalogued;
+use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Media\MediaAccess;
+use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -348,4 +363,230 @@ function competitionAdminPayload(string $eventId, string $disciplineId, array $o
         'resultSubmissionMode' => 'desk_only',
         'proofPolicy' => 'none',
     ], $overrides);
+}
+
+/**
+ * The bytes of a 1x1 PNG: what `competitionStoredProof()` stores and what the
+ * proof routes must hand back.
+ */
+function competitionProofBytes(): string
+{
+    return (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+}
+
+/**
+ * A real account on an entrant's roster. `competitionFieldWithRosters()` makes
+ * its captains bare ULIDs, which cannot sign in; the proof routes need an
+ * account (#322).
+ */
+function competitionProofMember(Entrant $entrant): User
+{
+    $user = User::factory()->create();
+
+    $member = new CompetitionTeamMember([
+        'competition_team_id' => $entrant->competition_team_id,
+        'user_id' => (string) $user->getKey(),
+        'role' => TeamRole::Member,
+    ]);
+    $member->forceFill(['brand_id' => $entrant->brand_id])->save();
+
+    return $user;
+}
+
+/**
+ * A proof stored the way `StoreProofImage` stores one: protected media on the
+ * brand's media disk. The caller fakes the disk (`Storage::fake('media')`).
+ */
+function competitionStoredProof(string $brandId, ?string $uploadedByUserId = null): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'kvx');
+    file_put_contents($path, competitionProofBytes());
+
+    return app(ProtectedMedia::class)->store(
+        $brandId,
+        new UploadedFile($path, 'proof.png', 'image/png', null, true),
+        MediaAccess::Protected,
+        $uploadedByUserId,
+    );
+}
+
+/**
+ * A four-entrant bracket whose first match carries a report of side 1 (16 : 9)
+ * with a proof attached. The event is public, so the participant pages and
+ * routes answer.
+ *
+ * @param  array<string, mixed>  $competitionAttributes
+ * @return array{0: Competition, 1: CompetitionMatch, 2: array<int, string>, 3: string, 4: array<string, string>}
+ */
+function competitionMatchWithProof(string $brandId, array $competitionAttributes = []): array
+{
+    [$competition, , $members] = competitionFieldWithRosters(4, [
+        'event_id' => competitionPublicEvent($brandId),
+        'result_submission_mode' => ResultSubmissionMode::Participants,
+        'proof_policy' => ProofPolicy::Optional,
+        ...$competitionAttributes,
+    ]);
+
+    $match = competitionMatchAt(competitionGeneratedStage($competition), 1, 1);
+    $sides = competitionSidesOf($match);
+    $proof = competitionStoredProof($brandId, $members[$sides[1]]);
+
+    /** @var Entrant $entrant */
+    $entrant = Entrant::query()->findOrFail($sides[1]);
+
+    app(ReportMatchResult::class)->handle(
+        $match,
+        $entrant,
+        new MatchReportData(scores: [1 => 16, 2 => 9], proofMediaId: $proof),
+        $members[$sides[1]],
+    );
+
+    return [$competition, $match->refresh(), $sides, $proof, $members];
+}
+
+/**
+ * A running two-entrant competition with its one generated match and a real
+ * account on each side — what the room tests act as (spec A3.2). Members are
+ * created with the roster's own ULIDs so `actingAs()` works.
+ *
+ * @return array{competition: Competition, match: CompetitionMatch, entrantA: Entrant, entrantB: Entrant, sideA: User, sideB: User}
+ */
+function competitionRoomMatch(CompetitionStatus $status = CompetitionStatus::Running): array
+{
+    [$competition, , $members] = competitionFieldWithRosters(2);
+    $stage = competitionGeneratedStage($competition);
+    $match = competitionMatchAt($stage, 1, 1);
+    $sides = competitionSidesOf($match);
+
+    $competition->forceFill(['status' => $status])->save();
+
+    return [
+        'competition' => $competition->refresh(),
+        'match' => $match->refresh(),
+        'entrantA' => Entrant::query()->findOrFail($sides[1]),
+        'entrantB' => Entrant::query()->findOrFail($sides[2]),
+        'sideA' => User::factory()->create(['id' => $members[$sides[1]]]),
+        'sideB' => User::factory()->create(['id' => $members[$sides[2]]]),
+    ];
+}
+
+/**
+ * Another active entrant of the competition, playing in none of the given
+ * match's slots — the spectator the match room must not let in. Returns the
+ * captain's account.
+ */
+function competitionRoomEntrant(Competition $competition): User
+{
+    $user = User::factory()->create();
+    $team = CompetitionTeam::factory()->forEvent($competition->event_id)->create();
+
+    $member = new CompetitionTeamMember([
+        'competition_team_id' => $team->getKey(),
+        'user_id' => $user->id,
+        'role' => TeamRole::Captain,
+    ]);
+    $member->forceFill(['brand_id' => $team->brand_id])->save();
+
+    Entrant::factory()->create(['competition_id' => $competition->getKey(), 'competition_team_id' => $team->getKey()]);
+
+    return $user;
+}
+
+/**
+ * One brand-scoped capability, granted the way production does (ADR-0013).
+ * Delegates to Community's `roomsGrant()` — the one grant helper the room
+ * tests share, which also sets the permissions team (pre-flight A6/S15-1).
+ */
+function competitionRoomGrant(User $user, string $brandId, string $permission): User
+{
+    return roomsGrant($user, $brandId, $permission);
+}
+
+/**
+ * Announces a game the way GameOps does (`GameCatalogued`), so Competition's
+ * catalogue projection holds it; returns the game id.
+ */
+function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2'): string
+{
+    $gameId ??= (string) Str::ulid();
+
+    event(new GameCatalogued(
+        gameId: $gameId,
+        brandId: $brandId,
+        name: $name,
+        slug: Str::slug($name),
+        iconMediaId: null,
+        engine: 'cs2',
+        modes: [
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+        ],
+    ));
+
+    return $gameId;
+}
+
+/**
+ * A running single-elimination competition of four with rosters, its first
+ * match scheduled, `competition` on for the brand and the discipline's
+ * game-server mode set (0.21.0 spec A8). Participants report by default —
+ * `sides_confirm` needs them to.
+ *
+ * @param  array<string, mixed>  $competitionAttributes
+ * @return array{competition: Competition, match: CompetitionMatch, sides: array<int, string>, members: array<string, string>}
+ */
+function serverResultMatch(Brand $brand, array $competitionAttributes = [], string $disciplineMode = 'automatic'): array
+{
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('competition'));
+
+    [$competition, , $members] = competitionFieldWithRosters(4, ['result_submission_mode' => 'participants', ...$competitionAttributes]);
+    Discipline::withoutBrandScope()->whereKey($competition->discipline_id)->update(['game_server_results' => $disciplineMode]);
+
+    $stage = competitionGeneratedStage($competition);
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+
+    $match = competitionMatchAt($stage, 1, 1);
+    $match->forceFill(['state' => MatchState::Scheduled, 'scheduled_at' => now()->addMinutes(10)])->save();
+
+    return ['competition' => $competition->refresh(), 'match' => $match->refresh(), 'sides' => competitionSidesOf($match), 'members' => $members];
+}
+
+/**
+ * GameOps' `MatchSessionResultReported` as GameOps emits it: maps won per
+ * entrant ULID.
+ *
+ * @param  array<string, int>  $scores
+ */
+function serverResultReported(CompetitionMatch $match, array $scores, ?string $winner, string $at = '2026-11-21T19:42:10+00:00'): MatchSessionResultReported
+{
+    return new MatchSessionResultReported('01JSESSION0000000000000000', $match->id, $match->brand_id, $scores, $winner, [], $at);
+}
+
+/**
+ * The match's timeline as its kinds, oldest first.
+ *
+ * @return list<string>
+ */
+function serverResultHistory(CompetitionMatch $match): array
+{
+    return MatchHistoryEntry::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->orderBy('created_at')
+        ->orderBy('id')
+        ->pluck('kind')
+        ->map(fn ($kind): string => $kind instanceof MatchHistoryKind ? $kind->value : (string) $kind)
+        ->values()
+        ->all();
+}
+
+/**
+ * The match's game-server report, if one is pending.
+ */
+function serverResultPending(CompetitionMatch $match): ?MatchResultReport
+{
+    /** @var MatchResultReport|null */
+    return MatchResultReport::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->where('source', ReportSource::GameServer->value)
+        ->first();
 }

@@ -56,6 +56,17 @@ None yet.
 Declared in `src/Enums/Permission.php`: `gallery.manage-galleries`. Default
 role: Gallery Editor.
 
+**Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
+is an `AuthorizingAction` (with a row rule: the console scope plus the module
+switched on for the brand) reached through `ActionDispatcher`; every
+controller read is a `Query`, the protected-media route included. The public
+pages and the media route read through `ViewableGalleriesQuery` /
+`ViewableImagesQuery` under `Capability::Authenticated` — a visitor as the
+named `gallery:public` actor — with the audience rule (D-GAL-02) in one builder
+shared with the blocks and the hub; a refusal is an absent row, answered 404.
+Moderation removes a reported image through `RemoveGalleryImages` as the named
+`gallery:moderation` actor. An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
+
 ## Activation
 
 Pennant feature `gallery`. Off: no gallery routes, navigation or blocks; the

@@ -630,9 +630,8 @@ describe('proofs (§8.1, §8.7)', function (): void {
             $members[$sides[1]],
         ))->toThrow(ValidationException::class);
 
-        // A real item of this brand's library: `ProofGate` refuses an id that
-        // names none (see the foreign-id test below).
-        $proofId = (string) MediaItem::factory()->create()->getKey();
+        Storage::fake('media');
+        $proofId = competitionStoredProof((string) $match->brand_id, $members[$sides[1]]);
 
         app(ReportMatchResult::class)->handle(
             $match->fresh(),
@@ -750,7 +749,7 @@ describe('proofs (§8.1, §8.7)', function (): void {
 });
 
 describe('match history (§8.6)', function (): void {
-    it('carries exactly the kinds §8.6 lists, GameOps\' two included', function (): void {
+    it('carries exactly the kinds §8.6 lists, GameOps\' and the game-server results mode\'s included', function (): void {
         // The set is closed and shipped whole, so a timeline a page renders
         // does not change shape when GameOps starts writing into it in 0.10.
         expect(array_column(MatchHistoryKind::cases(), 'value'))->toBe([
@@ -768,10 +767,15 @@ describe('match history (§8.6)', function (): void {
             'cancelled',
             'session_live',
             'session_failed',
+            'server_result_pending',
+            'server_result_confirmed',
+            'server_result_escalated',
+            'server_result_rejected',
+            'session_result',
         ]);
     });
 
-    it('writes none of the three reserved kinds while a whole match is played out', function (): void {
+    it('writes none of the four reserved kinds while a whole match is played out', function (): void {
         $this->withBrand();
 
         [, $match, $sides, $members] = reportTestMatch();

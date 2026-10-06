@@ -40,6 +40,11 @@
 
 ## Done
 
+- [x] `PublishScheduledEntries` was scheduled nowhere, so a future-dated entry
+      never went live by itself. Found while converting Content to ADR-0015;
+      fixed in 0.21.0: `content:publish-scheduled` runs every minute as
+      `Actor::system('content:scheduled-publish')` (`ScheduledPublishTest`).
+
 - [x] `AnnouncementPublished` carries the entry's `slug` beside its intent
       (bugfix round 2026-09-21, Task 11) so Messaging can link the
       notification to `/news/{slug}`. Still intent-only: the slug is the

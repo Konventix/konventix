@@ -88,6 +88,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | Event | Owning module | Why |
 |---|---|---|
 | — | — | Support maintains no read model from other modules in this design. The typed subject reference is filled by the caller of the future UI slot, not by a listener. |
+| `AccountsMerged` (#285) | Identity | `MoveSupportDataOnAccountsMerged`, ungated, inside the merge transaction: `support_requests.user_id` and the replies the person wrote (`support_request_messages.author_user_id`) move to the surviving account; the desk's `assigned_to_user_id` and the filing-time `context.userId` snapshot stay. Writes its own tables directly (design spec Part D4) |
 
 ## Capabilities
 

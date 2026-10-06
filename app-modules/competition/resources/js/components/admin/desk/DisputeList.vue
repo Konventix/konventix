@@ -11,7 +11,9 @@ import { matchLabel } from './matchLabel';
  * bracket up and §13's alert fires on one older than half an hour.
  *
  * Both claims side by side with the reason the dispute was raised; a proof a
- * side attached can be opened, none can be added here (§8.7, #322).
+ * side attached can be opened, none can be added here (§8.7, #322). A
+ * pending game-server result is listed beneath them as evidence, read-only
+ * and never as a claim (spec A8).
  * Resolving opens the result dialog, which demands the note both teams will
  * read.
  */
@@ -35,6 +37,23 @@ function sideName(matchId: string, position: number): string {
             .get(matchId)
             ?.sides.find((side) => side.position === position)?.teamName ??
         trans('Side :position', { position: String(position) })
+    );
+}
+
+/** The team the game server named as the winner, when it is a side of the match. */
+function serverWinner(
+    dispute: Konventix.Competition.Data.DeskDisputeData,
+): string | null {
+    const winner = dispute.serverReport?.winnerEntrantId;
+
+    if (!winner) {
+        return null;
+    }
+
+    return (
+        matchesById.value
+            .get(dispute.matchId)
+            ?.sides.find((side) => side.entrantId === winner)?.teamName ?? null
     );
 }
 
@@ -111,7 +130,35 @@ function canResolve(
                         >{{ $t('View proof') }}</a
                     >
                 </li>
-                <li v-if="dispute.reports.length === 0" class="text-text-muted">
+                <li
+                    v-if="dispute.serverReport"
+                    class="flex flex-wrap items-baseline gap-2"
+                >
+                    <span class="font-medium text-text">{{
+                        $t('The game server reports:')
+                    }}</span>
+                    <span class="text-text">
+                        {{
+                            Object.entries(dispute.serverReport.scores)
+                                .map(
+                                    ([position, score]) =>
+                                        `${sideName(dispute.matchId, Number(position))} ${score ?? '–'}`,
+                                )
+                                .join(' : ')
+                        }}
+                    </span>
+                    <span v-if="serverWinner(dispute)" class="text-text">
+                        · {{ $t('Winner') }}: {{ serverWinner(dispute) }}
+                    </span>
+                    <span class="text-text-muted">
+                        {{ formatDateTime(dispute.serverReport.reportedAt) }} ·
+                        {{ $t("for reference, not a team's claim") }}
+                    </span>
+                </li>
+                <li
+                    v-if="dispute.reports.length === 0 && !dispute.serverReport"
+                    class="text-text-muted"
+                >
                     {{
                         $t(
                             'Raised against the recorded result; no claims filed.',

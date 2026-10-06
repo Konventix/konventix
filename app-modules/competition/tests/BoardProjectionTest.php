@@ -12,8 +12,10 @@ use Konventix\Competition\Data\BoardData;
 use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Enums\BlockStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\Stage;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
@@ -141,6 +143,20 @@ it('caches per event and box, and forgets every box at once', function (): void 
         ->and(BoardCache::box('17'))->toBe(30);
 });
 
+it('never reads a board cached before the key version moved on (#375)', function (): void {
+    $brand = $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4);
+
+    // What the previous release left behind: the unversioned key.
+    Cache::put("competition:board:{$competition->event_id}:30", 'pre-rollout board', 300);
+
+    $board = app(BoardCache::class)->remember($brand->getKey(), $competition->event_id, 30);
+
+    expect($board)->toBeInstanceOf(BoardData::class)
+        ->and(BoardCache::key($competition->event_id, 30))->toContain(':'.BoardCache::KEY_VERSION.':')
+        ->and(BoardCache::key($competition->event_id, 30))->not->toBe("competition:board:{$competition->event_id}:30");
+});
+
 /**
  * P5 regression (I2, final review dated 2026-09-29): the suite's array
  * store never serialises, so `config/cache.php`'s `serializable_classes`
@@ -191,4 +207,74 @@ it('lists every Data class nested in BoardData on cache.serializable_classes', f
     foreach ($classes as $class) {
         expect(config('cache.serializable_classes'))->toContain($class);
     }
+});
+
+it('counts an open match whose game-server session failed as blocked on the board (#423)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = competitionPublicEvent($brand->getKey());
+    [, $stage] = projectionHalfDoneGroups($eventId);
+    $now = CarbonImmutable::parse('2026-11-20 20:00', 'UTC');
+
+    $before = app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->blockingShare;
+
+    // Group B is untouched: six open matches, every side known. One lost its server.
+    $open = CompetitionMatch::withoutBrandScope()->where('stage_id', $stage->id)->where('bracket', 'group-B')->orderBy('round')->orderBy('position')->get();
+    $server = new MatchServer;
+    $server->forceFill(['brand_id' => $brand->getKey(), 'match_id' => $open->first()->id, 'session_state' => 'server_lost', 'state_at' => now()->subMinutes(5)])->save();
+
+    $after = app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->blockingShare;
+
+    expect($before)->toBe(0.0)
+        ->and($after)->toEqualWithDelta(1 / 6, 0.0001);
+
+    // The match finishes through the real path: the listener clears the badge
+    // (#423) and the match is no longer open.
+    $sides = competitionSidesOf($open->first());
+    app(RecordMatchResult::class)->handle($open->first(), [$sides[1] => 1, $sides[2] => 0], $sides[1]);
+
+    expect($server->refresh()->session_state)->toBeNull()
+        ->and(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->blockingShare)->toBe(0.0);
+});
+
+it('counts, per round, the matches a call to play can still reach (#375)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    [, $stage] = projectionHalfDoneGroups($eventId);
+    $now = CarbonImmutable::parse('2026-11-20 20:00', 'UTC');
+
+    // Group B's first round is under way: both its matches are live.
+    CompetitionMatch::withoutBrandScope()->where('stage_id', $stage->id)->where('bracket', 'group-B')->where('round', 1)
+        ->update(['state' => MatchState::Live->value]);
+
+    $rounds = collect(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, $now)->rows[0]->blocks[0]->rounds);
+    $first = $rounds->firstWhere('round', 1);
+    $second = $rounds->firstWhere('round', 2);
+
+    expect($first->openMatches)->toBeGreaterThan(0)
+        ->and($first->callableMatches)->toBe(0)
+        ->and($second->callableMatches)->toBe($second->openMatches)
+        ->and($second->callableMatches)->toBeGreaterThan(0);
+});
+
+it('does not count a round as callable while neither side of its match is known (#375)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionPublicEvent($brand->getKey());
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Running,
+        'event_id' => $eventId,
+        'starts_at' => '2026-11-20 18:00:00',
+    ]);
+    competitionGeneratedStage($competition);
+
+    $rounds = collect(app(BoardProjection::class)->for($brand->getKey(), $eventId, 30, CarbonImmutable::parse('2026-11-20 20:00', 'UTC'))->rows[0]->blocks[0]->rounds);
+    $first = $rounds->firstWhere('round', 1);
+    $final = $rounds->firstWhere('round', 2);
+
+    // The final is open but waits for both semi-final winners: a call to it
+    // would reach nobody, so the button must not be offered (CallToPlay
+    // enforces the same rule server-side).
+    expect($first->callableMatches)->toBe(2)
+        ->and($final->openMatches)->toBe(1)
+        ->and($final->callableMatches)->toBe(0);
 });

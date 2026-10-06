@@ -1,5 +1,13 @@
 # Competition / GameOps — LanCore inventory
 
+> **Superseded for GameOps (2026-10-05).** The GameOps parts of this inventory
+> are history. What GameOps is and how it is built is
+> `app-modules/game-ops/SPEC.md`, ADR-0012 as amended (D-GOP-05…17) and
+> `docs/superpowers/specs/2026-10-05-gameops-design.md`. The LanCore findings
+> below (unauthenticated TMT2 webhook, the `metadata['engine']` lookup, the
+> unenforced state machine) are why D-GOP-06, D-GOP-14 and the enforced
+> session transitions exist.
+
 Input for the deepening of `app-modules/competition/SPEC.md` and
 `app-modules/game-ops/SPEC.md`. It records what LanCore actually does — measured,
 not remembered — and what that implies for the port.

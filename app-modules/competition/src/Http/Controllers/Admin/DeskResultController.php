@@ -7,9 +7,11 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Konventix\Competition\Actions\ConfirmServerResultAtDesk;
 use Konventix\Competition\Actions\CorrectMatchResult;
 use Konventix\Competition\Actions\RecordResultAtDesk;
 use Konventix\Competition\Actions\RejectScoreEntry;
+use Konventix\Competition\Actions\RejectServerResult;
 use Konventix\Competition\Actions\ResolveDispute;
 use Konventix\Competition\Actions\SubmitScoreEntry;
 use Konventix\Competition\Actions\VerifyScoreEntry;
@@ -35,9 +37,9 @@ use Konventix\Competition\Models\Stage;
  * `CorrectResults` after"). The participant side of §8 — report, confirm,
  * dispute — is not here; it is §10's.
  *
- * No endpoint here takes an upload. A proof already attached to a report or
- * a score is shown to the desk; offering the desk a way to add one would
- * put images behind a read Platform does not guard yet (§8.7, #322).
+ * No endpoint here takes an upload: a proof is the participants' to attach.
+ * One already attached to a report or a score is opened through the desk's
+ * proof route (DeskProofController, #322).
  *
  * Every row this is handed must belong to one of the admin host's own brands
  * (`ScopesToOperator`); the capability check is always the first line.
@@ -117,6 +119,38 @@ class DeskResultController
         ));
 
         return $this->done(__('Dispute resolved.'));
+    }
+
+    /** Take the game server's result over (spec A8); `reportId` is the result the desk saw. */
+    public function confirmServerResult(Request $request, string $match, ConfirmServerResultAtDesk $confirm): RedirectResponse
+    {
+        Gate::authorize(Permission::RecordResults->value);
+
+        $model = $this->findMatch($match);
+
+        $reportId = $request->validate(['reportId' => ['required', 'string']])['reportId'];
+
+        $this->attempt(fn () => $confirm->handle($model, $this->actorId($request), $reportId));
+
+        return $this->done(__('Game server result recorded.'));
+    }
+
+    /**
+     * Turn the game server's result down (spec A8); `reportId` is the result
+     * the desk saw. The note is optional; the desk page sends none (its
+     * confirm dialog takes no input), an API caller may.
+     */
+    public function rejectServerResult(Request $request, string $match, RejectServerResult $reject): RedirectResponse
+    {
+        Gate::authorize(Permission::RecordResults->value);
+
+        $model = $this->findMatch($match);
+        $data = $request->validate(['reportId' => ['required', 'string'], 'note' => ['nullable', 'string', 'max:500']]);
+        $note = $data['note'] ?? null;
+
+        $this->attempt(fn () => $reject->handle($model, $this->actorId($request), $data['reportId'], is_string($note) ? $note : null));
+
+        return $this->done(__('Game server result rejected.'));
     }
 
     /** A score the desk enters itself is verified on creation (§8.3). */

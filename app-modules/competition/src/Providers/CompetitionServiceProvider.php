@@ -21,6 +21,7 @@ use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
+use Konventix\Community\Events\RoomActivityPinged;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -34,11 +35,13 @@ use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
 use Konventix\Competition\Console\BackfillStagePlansCommand;
 use Konventix\Competition\Console\BoardTickCommand;
+use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionFinished;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
@@ -47,6 +50,7 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Events\EntrantWithdrawn;
+use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchResultCorrected;
 use Konventix\Competition\Events\MatchScheduled;
@@ -54,16 +58,26 @@ use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
+use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
 use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
+use Konventix\Competition\Listeners\ProjectGameCatalogue;
 use Konventix\Competition\Listeners\ProjectLinkedIdentity;
+use Konventix\Competition\Listeners\ProjectMatchSessionLive;
 use Konventix\Competition\Listeners\ProjectParticipantProfile;
+use Konventix\Competition\Listeners\ProjectSessionState;
+use Konventix\Competition\Listeners\RebroadcastRoomActivity;
+use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
+use Konventix\Competition\Rooms\CompetitionRoomSubject;
+use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Competition\Rooms\RoomAnswerMemo;
 use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
@@ -84,6 +98,15 @@ use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
+use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\GameCatalogued;
+use Konventix\GameOps\Events\GameRetired;
+use Konventix\GameOps\Events\MatchSessionClosed;
+use Konventix\GameOps\Events\MatchSessionFailed;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\GameOps\Events\SessionRecovered;
+use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
@@ -101,6 +124,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -168,12 +192,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
 
         // The signup clock of design §4, scheduled in registerSchedule() and
         // runnable by hand from docs/operations.md; and the backfill for a
-        // read model built after competitions were published (#331).
+        // read model built after competitions were published (#331), and the
+        // one-off that protects proofs written before 0.21.0 (#322).
         $this->commands([
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
             BackfillStagePlansCommand::class,
             BoardTickCommand::class,
+            ProtectProofsCommand::class,
         ]);
     }
 
@@ -234,6 +260,12 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         RateLimiter::for('competition-participant', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('competition-participant:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
+        // Opening a proof image (§8.7, #322): sixty a minute per account, so
+        // a match page with several proofs and a browser re-fetching them
+        // never spends the participant write budget.
+        RateLimiter::for('competition-proof-read', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('competition-proof-read:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
         // The hub card's refresh (design §10a): one fetch a minute per open
         // tab, so twelve leaves room for a few tabs and a reconnect burst.
         RateLimiter::for('competition-hub', fn (Request $request): Limit => Limit::perMinute(12)
@@ -291,6 +323,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // Scoped, never singleton: under Octane a singleton would carry one
         // request's pending events into the next and skip its pings.
         $this->app->scoped(BoardPingCoalescer::class);
+
+        // The room subjects' per-request answers (#116). Scoped for the same
+        // reason: a singleton would answer one request's rooms in the next.
+        $this->app->scoped(RoomAnswerMemo::class);
     }
 
     /**
@@ -369,6 +405,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         );
     }
 
+    /**
+     * The competition and match rooms (spec A3.2, ADR-0078): Community owns
+     * the rooms; Competition answers who may read, write and moderate them.
+     */
+    protected function registerRoomSubjects(): void
+    {
+        $registry = $this->app->make(RoomSubjectRegistry::class);
+        $registry->register(new CompetitionRoomSubject);
+        $registry->register(new MatchRoomSubject);
+    }
+
     protected function registerListeners(): void
     {
         Event::listen(
@@ -416,6 +463,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityUnlinked::class, [ProjectLinkedIdentity::class, 'handleUnlinked']);
         Event::listen(SocialIdentityAnnounced::class, [ProjectLinkedIdentity::class, 'handleAnnounced']);
         Event::listen(AccountsMerged::class, [ProjectLinkedIdentity::class, 'handleAccountsMerged']);
+
+        // #285: the person's tournament rows move with an account merge,
+        // inside the merge transaction. Ungated, like the projection above.
+        Event::listen(AccountsMerged::class, MoveCompetitionDataOnAccountsMerged::class);
+
+        // GameOps' catalogue, for the discipline editor's game and mode
+        // picker (ADR-0062, GameOps design §9.1). Ungated like the
+        // projections above; `game-ops:announce-catalogue` backfills it.
+        Event::listen(GameCatalogued::class, [ProjectGameCatalogue::class, 'handleCatalogued']);
+        Event::listen(GameRetired::class, [ProjectGameCatalogue::class, 'handleRetired']);
 
         // The event's slug and name for the public tournament pages (design
         // §10): `/events/{slug}/tournaments` resolves against this module's
@@ -495,6 +552,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             EntrantCheckedIn::class,
             CompetitionPublished::class,
             CompetitionRescheduled::class,
+            CompetitionDetailsChanged::class,
             CompetitionStarted::class,
             CompetitionFinished::class,
             CompetitionCancelled::class,
@@ -513,6 +571,26 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AgendaItemRescheduled::class, [ProjectAgendaPause::class, 'handleRescheduled']);
         Event::listen(AgendaItemCancelled::class, [ProjectAgendaPause::class, 'handleCancelled']);
         Event::listen(AgendaItemAnnounced::class, [ProjectAgendaPause::class, 'handleAnnounced']);
+
+        // GameOps' sessions (GameOps spec §9.4, board design §8.4). Gated per
+        // event brand inside each listener. The `Konventix\GameOps\Events\`
+        // imports are the sanctioned exception (ADR-0004, GameOpsBoundaryTest).
+        Event::listen(MatchSessionLive::class, [ProjectMatchSessionLive::class, 'handle']);
+        Event::listen(MatchSessionResultReported::class, [RecordReportedResult::class, 'handle']);
+        Event::listen(MatchSessionFailed::class, [ProjectSessionState::class, 'handleFailed']);
+        Event::listen(SessionUnhealthy::class, [ProjectSessionState::class, 'handleUnhealthy']);
+        Event::listen(SessionRecovered::class, [ProjectSessionState::class, 'handleRecovered']);
+
+        // The badge follows the session (#423): GameOps closing it, and this
+        // module's own end of the match, both clear what a failure left.
+        Event::listen(MatchSessionClosed::class, [ProjectSessionState::class, 'handleClosed']);
+        Event::listen(MatchFinished::class, [ProjectSessionState::class, 'handleFinished']);
+        Event::listen(MatchCancelled::class, [ProjectSessionState::class, 'handleCancelled']);
+        Event::listen(DeploymentDestroyed::class, [ClearMatchServer::class, 'handle']);
+
+        // Community's "a line landed in a room" becomes the desk inbox's
+        // live ping for the competition the room belongs to (0.21.0, A7.2).
+        Event::listen(RoomActivityPinged::class, [RebroadcastRoomActivity::class, 'handle']);
     }
 
     /**
@@ -726,7 +804,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     {{ __($bracketLabel, $bracketLabelParams) }} ·
                     @endisset
                     {{ __($roundLabel, $roundLabelParams) }} gegen <strong>{{ $opponentName }}</strong>.</p>
-                    <p>Bitte meldet euch am Turnier-Desk oder startet das Match.</p>
+                    <p>Bitte meldet euch bei der Turnierleitung oder startet das Match.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>

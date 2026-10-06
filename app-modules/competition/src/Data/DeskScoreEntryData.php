@@ -11,8 +11,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * One unverified score in a leaderboard's verification queue (design §8.3,
  * §9). It does not count until the desk verifies it.
  *
- * `proofUrl` shows an existing proof to the desk; nothing here uploads one
- * (§8.7, #322).
+ * `proofUrl` is the desk's proof route for an existing proof; nothing here
+ * uploads one (§8.7, #322).
  */
 #[TypeScript]
 final class DeskScoreEntryData extends Data

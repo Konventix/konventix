@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Mail\AuthMailer;
+use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Sessions\SessionRepository;
+use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
  * Combine two accounts that belong to the same person into one (#81): the
@@ -46,153 +50,58 @@ use Konventix\Identity\Models\User;
  * account wins" heuristic; an operator's judgment decides, the same as
  * locking does.
  *
- * **What moves.** Only what Identity owns and can reassign inside its own
- * transaction: the closed account's `SocialIdentity` rows (its Steam
- * connection, if it had one) move to the survivor, refused outright if the
- * survivor already has a connection for the same provider — reassigning
- * past that conflict would silently orphan one of the two rather than
- * merge them, and `social_identities` carries a `(user_id, provider)`
- * unique index that would turn a silent choice into a 500 instead. The
- * closed account's credentials (password hash, two-factor secret, recovery
- * codes, remember token) are cleared, which is what makes the account
- * unreachable from here on — see `AccountState::Merged`'s docblock for why
- * that is a narrower scrub than GDPR anonymization's.
+ * **What moves (#285).** Identity moves the closed account's
+ * `SocialIdentity` and `Passkey` rows itself (refused when both accounts hold the same
+ * provider) and clears its credentials — see `AccountState::Merged`'s
+ * docblock for why that is a narrower scrub than GDPR anonymization's.
+ * Everything else the person holds moves through `AccountsMerged`, which is
+ * dispatched *inside* this transaction: every module's
+ * `Move<Module>DataOnAccountsMerged` listener runs in it, so one listener
+ * that throws rolls the merge back and nothing is half-moved. What waits for
+ * the commit goes through `Platform\Accounts\AfterMergeCommit`, which reports a failure
+ * instead of turning a committed merge into a 500. After the commit the
+ * closed account's sessions are destroyed (see `handle()`). Identity's
+ * own listener moves brand memberships and role assignments. What stays is
+ * listed in Identity's SPEC.md ("Account merge"): actor and audit columns,
+ * invoices and credit notes, messaging suppressions, open data-subject
+ * requests (flagged).
  *
- * **What does NOT move, deliberately, in this slice.** Everything else
- * about the closed account stays exactly where it is:
+ * **The report.** A fresh `AccountMergeReport` is bound for the duration of
+ * the transaction; listeners write counts and conflicts into it, the
+ * console shows it, and `AccountsMerged::auditEntry()` records its counts.
+ * `preview()` runs the very same code in dry-run mode inside a transaction
+ * that is always rolled back, and sends no mail.
  *
- * - **Registrations, orders, admissions and consent records** — owned by
- *   Registration, Commerce, Admission and Compliance respectively
- *   (ADR-0004). This class fires `AccountsMerged`, the contract event those
- *   modules would listen to in order to move their own rows, but no such
- *   listener exists yet in any of the four. A person merged this way keeps
- *   their history on the closed account, reachable by nobody until it
- *   ships — a real, current limitation, not a hypothetical one, and the
- *   reason the admin screen says so in the same words.
- * - **Brand memberships and roles** — `brand_memberships` is Identity's own
- *   table and *could* be reassigned inside this same transaction, but
- *   correctly de-duplicating it (a shared brand on both accounts, avatar/
- *   banner `MediaUsage` rows, `first_seen_at` precedence) is its own piece
- *   of work, and role grants (`model_has_roles`, ADR-0013) are Platform's
- *   data, not Identity's, and carry real permission consequences a mere
- *   account merge should not confer silently. The survivor keeps only the
- *   brands and roles it already had; it may not show membership on a brand
- *   only the closed account ever visited.
- * - **The closed account's email address, name and username.** Left alone
- *   rather than nulled: the address stays reserved (nobody can register it
- *   out from under the real owner the way an anonymized account's freed
- *   handle is guarded against, ADR-0051 §9's same concern), and the row
- *   stays a legible audit trail instead of a scrubbed tombstone.
- *
- * A GitLab follow-up should track the cross-module listeners; this class's
- * own docblock and TODO.md are where a reader looking for "did the merge
- * move my registration" will find the honest answer today.
- *
- * **The acknowledgement gate.** Because the paragraph above is a real,
- * current limitation and not a hypothetical one, `handle()` refuses to run
- * at all unless `$acknowledgedClosedAccountHistoryStaysBehind` is true — the
- * same refusal shape as an anonymized account or a provider conflict below,
- * a `ValidationException` an operator can act on, not an exception to
- * catch. Nothing about this is enforceable client-side alone: the console
- * disables its submit button until the "Merge accounts" card's own
- * checkbox is ticked, but this gate is what actually stops a
- * would-be-wrong-direction merge reaching the transaction below, ticked box
- * or not.
+ * **The closed account's email address, name and username** stay on the
+ * tombstone row: the address stays reserved (nobody can register it out
+ * from under the real owner the way an anonymized account's freed handle is
+ * guarded against, ADR-0051 §9's same concern), and the row stays a legible
+ * audit trail instead of a scrubbed tombstone.
  */
 final class MergeUserAccounts
 {
-    public function __construct(private readonly AuthMailer $mailer) {}
+    public function __construct(
+        private readonly AuthMailer $mailer,
+        private readonly SessionRepository $sessions,
+    ) {}
 
     /**
-     * @throws ValidationException when the two accounts cannot be merged as asked, or the operator has not acknowledged what the merge leaves behind
+     * @throws ValidationException when the two accounts cannot be merged as asked
      */
-    public function handle(User $survivor, string $otherEmail, User $performedBy, bool $acknowledgedClosedAccountHistoryStaysBehind): User
+    public function handle(User $survivor, string $otherEmail, User $performedBy): AccountMergeReport
     {
-        if (! $acknowledgedClosedAccountHistoryStaysBehind) {
-            throw ValidationException::withMessages([
-                'acknowledgedClosedAccountHistoryStaysBehind' => [__("Confirm that the closed account's registrations, orders, admissions and consent records will not move before merging.")],
-            ]);
-        }
+        $report = new AccountMergeReport;
 
-        $closed = DB::transaction(function () use ($survivor, $otherEmail, $performedBy): User {
-            $other = User::query()->where('email', $otherEmail)->first();
+        $closed = $this->collecting($report, fn (): User => DB::transaction(
+            fn (): User => $this->merge($survivor, $otherEmail, $performedBy),
+        ));
 
-            if (! $other instanceof User) {
-                throw ValidationException::withMessages([
-                    'email' => [__('No account was found with that address.')],
-                ]);
-            }
-
-            if ($other->is($survivor)) {
-                throw ValidationException::withMessages([
-                    'email' => [__('That is this account — name the other one to merge in.')],
-                ]);
-            }
-
-            if (in_array($other->state, [AccountState::Anonymized, AccountState::Merged], true)) {
-                throw ValidationException::withMessages([
-                    'email' => [__('That account cannot be merged — it has already been anonymized or merged.')],
-                ]);
-            }
-
-            if ($survivor->state !== AccountState::Active) {
-                throw ValidationException::withMessages([
-                    'email' => [__('Only an active account can absorb a merge.')],
-                ]);
-            }
-
-            // Locked together in ascending id order regardless of which is
-            // the survivor and which is the one named: two operators
-            // merging the same pair from opposite ends must not deadlock
-            // each other over which row each transaction locked first.
-            $locked = User::query()
-                ->whereIn('id', [$survivor->getKey(), $other->getKey()])
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            $survivor = $locked->get($survivor->getKey()) ?? $survivor;
-            $other = $locked->get($other->getKey()) ?? $other;
-
-            $movingProviders = SocialIdentity::query()
-                ->where('user_id', $other->getKey())
-                ->pluck('provider');
-
-            $conflicting = SocialIdentity::query()
-                ->where('user_id', $survivor->getKey())
-                ->whereIn('provider', $movingProviders)
-                ->pluck('provider');
-
-            if ($conflicting->isNotEmpty()) {
-                throw ValidationException::withMessages([
-                    'email' => [__('Both accounts have :provider connected — disconnect one before merging.', [
-                        'provider' => ucfirst((string) $conflicting->first()),
-                    ])],
-                ]);
-            }
-
-            SocialIdentity::query()->where('user_id', $other->getKey())->update(['user_id' => $survivor->getKey()]);
-
-            $other->forceFill([
-                'state' => AccountState::Merged,
-                'merged_into_user_id' => $survivor->getKey(),
-                'password' => null,
-                'remember_token' => null,
-                'two_factor_secret' => null,
-                'two_factor_recovery_codes' => null,
-                'two_factor_confirmed_at' => null,
-            ])->save();
-
-            event(new AccountsMerged(
-                survivingUserId: $survivor->getKey(),
-                mergedUserId: $other->getKey(),
-                performedByUserId: $performedBy->getKey(),
-                mergedAt: now()->toIso8601String(),
-            ));
-
-            return $other;
-        });
+        // The closed account must not stay signed in: every session it still
+        // has would act as an empty `Merged` user, and whatever it wrote
+        // would be stranded on an account no merge can ever move again. Its
+        // remember-me token was cleared in the transaction. Reported, never
+        // thrown, like every step after the commit.
+        rescue(fn () => $this->sessions->revokeOthers($closed, ''), report: true);
 
         // Outside the transaction: a courtesy receipt is not a reason to
         // roll the merge back if Messaging cannot be reached, and
@@ -200,6 +109,136 @@ final class MergeUserAccounts
         $this->mailer->sendAccountMergedSurvivorNotice($survivor, $closed->email);
         $this->mailer->sendAccountMergedClosedNotice($closed, $survivor->email);
 
-        return $closed;
+        return $report;
+    }
+
+    /**
+     * What `handle()` would move and where it would collide, without moving
+     * anything: the same transaction body and the same listeners, rolled
+     * back unconditionally. Sends no mail.
+     *
+     * @throws ValidationException exactly where `handle()` would
+     */
+    public function preview(User $survivor, string $otherEmail, User $performedBy): AccountMergeReport
+    {
+        $report = new AccountMergeReport(dryRun: true);
+
+        DB::beginTransaction();
+
+        try {
+            $this->collecting($report, fn (): User => $this->merge($survivor, $otherEmail, $performedBy));
+        } finally {
+            DB::rollBack();
+        }
+
+        return $report;
+    }
+
+    /**
+     * Bind `$report` for the duration of `$run`, so the listeners of the
+     * `AccountsMerged` dispatch inside it write into this merge's report.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $run
+     * @return T
+     */
+    private function collecting(AccountMergeReport $report, Closure $run): mixed
+    {
+        app()->instance(AccountMergeReport::class, $report);
+
+        try {
+            return $run();
+        } finally {
+            app()->forgetInstance(AccountMergeReport::class);
+        }
+    }
+
+    private function merge(User $survivor, string $otherEmail, User $performedBy): User
+    {
+        $other = User::query()->where('email', $otherEmail)->first();
+
+        if (! $other instanceof User) {
+            throw ValidationException::withMessages([
+                'email' => [__('No account was found with that address.')],
+            ]);
+        }
+
+        if ($other->is($survivor)) {
+            throw ValidationException::withMessages([
+                'email' => [__('That is this account — name the other one to merge in.')],
+            ]);
+        }
+
+        if (in_array($other->state, [AccountState::Anonymized, AccountState::Merged], true)) {
+            throw ValidationException::withMessages([
+                'email' => [__('That account cannot be merged — it has already been anonymized or merged.')],
+            ]);
+        }
+
+        if ($survivor->state !== AccountState::Active) {
+            throw ValidationException::withMessages([
+                'email' => [__('Only an active account can absorb a merge.')],
+            ]);
+        }
+
+        // Locked together in ascending id order regardless of which is
+        // the survivor and which is the one named: two operators
+        // merging the same pair from opposite ends must not deadlock
+        // each other over which row each transaction locked first.
+        $locked = User::query()
+            ->whereIn('id', [$survivor->getKey(), $other->getKey()])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $survivor = $locked->get($survivor->getKey()) ?? $survivor;
+        $other = $locked->get($other->getKey()) ?? $other;
+
+        $movingProviders = SocialIdentity::query()
+            ->where('user_id', $other->getKey())
+            ->pluck('provider');
+
+        $conflicting = SocialIdentity::query()
+            ->where('user_id', $survivor->getKey())
+            ->whereIn('provider', $movingProviders)
+            ->pluck('provider');
+
+        if ($conflicting->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'email' => [__('Both accounts have :provider connected — disconnect one before merging.', [
+                    'provider' => ucfirst((string) $conflicting->first()),
+                ])],
+            ]);
+        }
+
+        SocialIdentity::query()->where('user_id', $other->getKey())->update(['user_id' => $survivor->getKey()]);
+
+        // A passkey is a sign-in method like a social identity, so it moves
+        // too. `credential_id` is unique across every account and the row
+        // keeps it, so the move cannot collide.
+        app(AccountMergeReport::class)->record('identity', 'Passkeys', Passkey::query()
+            ->where('user_id', $other->getKey())
+            ->update(['user_id' => $survivor->getKey()]));
+
+        $other->forceFill([
+            'state' => AccountState::Merged,
+            'merged_into_user_id' => $survivor->getKey(),
+            'password' => null,
+            'remember_token' => null,
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+        ])->save();
+
+        event(new AccountsMerged(
+            survivingUserId: $survivor->getKey(),
+            mergedUserId: $other->getKey(),
+            performedByUserId: $performedBy->getKey(),
+            mergedAt: now()->toIso8601String(),
+        ));
+
+        return $other;
     }
 }

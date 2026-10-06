@@ -19,6 +19,7 @@ use Konventix\Competition\Data\EnteredTeamData;
 use Konventix\Competition\Data\EventRefData;
 use Konventix\Competition\Data\EventTournamentsPageData;
 use Konventix\Competition\Data\InterestedPersonData;
+use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\MatchHistoryRowData;
 use Konventix\Competition\Data\MatchPageData;
 use Konventix\Competition\Data\MatchViewerData;
@@ -28,8 +29,10 @@ use Konventix\Competition\Data\TeamPageData;
 use Konventix\Competition\Data\TournamentCardData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
@@ -45,10 +48,12 @@ use Konventix\Competition\Models\LinkedIdentity;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Rooms\MatchRoomSubject;
 
 /**
  * The read side of the public and participant pages (design §10, D-CMP-22).
@@ -219,6 +224,7 @@ final class TournamentPages
 
         $bracketMatch = $this->bracketMatches($competition, new Collection([$match]))[0];
         $viewer = $this->matchViewer($competition, $match, $bracketMatch, $userId);
+        $server = MatchServer::query()->where('match_id', $match->id)->first();
 
         return new MatchPageData(
             event: $this->eventRef($event),
@@ -228,7 +234,42 @@ final class TournamentPages
             history: $viewer->position === null ? [] : $this->history($match),
             viewer: $viewer,
             pollSeconds: $this->pollFor($competition),
+            // GameOps spec §9.5: where to play, for a side still playing
+            // (as the hub card counts it — a withdrawn or disqualified
+            // entrant's team does not get the password), and only while the
+            // match can still be played.
+            connect: $viewer->position === null
+                || $userId === null
+                || ! in_array($match->state, [MatchState::Pending, MatchState::Scheduled, MatchState::Live], true)
+                || ! $this->playsInMatch($match, $userId)
+                ? null
+                : MatchConnectData::ofServer($server),
+            // 0.21.0 spec A4.2: what is written in the room is also said in
+            // the game while GameOps' session is live on TMT2 (`unhealthy` is
+            // only a missing handler sign; the session is still live) — told
+            // only to somebody who can write in the room (a side or the
+            // desk, while the match is not over: pending, scheduled or live),
+            // never to a guest, who must not learn session liveness.
+            gameChatBridged: $server !== null
+                && $server->match_session_id !== null
+                && in_array($server->session_state, ['live', 'unhealthy'], true)
+                && $this->mayWriteInMatchRoom($match, $userId),
         );
+    }
+
+    /**
+     * Whether the signed-in viewer can post in the match's room: the room's
+     * own answer (a side or the desk, the match not finished or cancelled,
+     * the competition not ended).
+     */
+    private function mayWriteInMatchRoom(CompetitionMatch $match, ?string $userId): bool
+    {
+        $user = auth()->user();
+
+        return $userId !== null
+            && $user !== null
+            && (string) $user->getAuthIdentifier() === $userId
+            && (new MatchRoomSubject)->canWrite($user, $match->id);
     }
 
     /**
@@ -359,6 +400,7 @@ final class TournamentPages
             signupOpen: $competition->signupIsOpen(),
             resultSubmissionMode: $competition->result_submission_mode,
             proofRequired: $competition->proof_policy === ProofPolicy::Required,
+            proofAccepted: $competition->proof_policy->acceptsProof(),
             unit: $settings?->unit,
             heats: $settings?->heats,
             requiredLinkedAccount: $discipline?->requires_linked_provider?->label(),
@@ -411,6 +453,25 @@ final class TournamentPages
                 ->select('competition_team_id')
                 ->where('user_id', $userId))
             ->first();
+    }
+
+    /**
+     * Whether the user is on the roster of an entrant that still plays in
+     * the match (registered or checked in) — `ownSide()` without the
+     * withdrawn and disqualified, which only the connect details need.
+     */
+    private function playsInMatch(CompetitionMatch $match, string $userId): bool
+    {
+        return Entrant::query()
+            ->whereIn('id', MatchSlot::query()
+                ->select('entrant_id')
+                ->where('competition_match_id', $match->id)
+                ->whereNotNull('entrant_id'))
+            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
+            ->whereIn('competition_team_id', CompetitionTeamMember::query()
+                ->select('competition_team_id')
+                ->where('user_id', $userId))
+            ->exists();
     }
 
     /**
@@ -560,10 +621,10 @@ final class TournamentPages
                 && $stage->isLeaderboard()
                 && $competition->status === CompetitionStatus::Running
                 && $competition->result_submission_mode === ResultSubmissionMode::Participants
-                && $competition->proof_policy !== ProofPolicy::Required
                 && $entered !== null
                 && $entered->isActive(),
             missingLinkedAccount: $this->missingLinkedAccount($competition, $userId),
+            entrantId: $entered !== null && $entered->isActive() ? $entered->id : null,
         );
     }
 
@@ -634,6 +695,7 @@ final class TournamentPages
                 canConfirm: false,
                 canDispute: false,
                 canStart: false,
+                entrantId: null,
             );
         }
 
@@ -655,7 +717,12 @@ final class TournamentPages
         $own = $reports->first(fn (MatchResultReport $report): bool => $report->entrant_id === $side->id);
         $opposing = $reports->first(fn (MatchResultReport $report): bool => $report->entrant_id !== $side->id);
 
-        $powers = MatchPowers::of($competition, $match, $data, $own, $opposing);
+        $server = MatchResultReport::query()
+            ->where('competition_match_id', $match->id)
+            ->where('source', ReportSource::GameServer->value)
+            ->first();
+
+        $powers = MatchPowers::of($competition, $match, $data, $own, $opposing, $server, $position);
 
         return new MatchViewerData(
             position: $position,
@@ -665,6 +732,11 @@ final class TournamentPages
             canConfirm: $powers->canConfirm,
             canDispute: $powers->canDispute,
             canStart: $powers->canStart,
+            entrantId: $side->id,
+            serverReport: $server?->normalisedScores(),
+            serverReportConfirmedByYou: $server !== null && $position !== null && ($server->standingConfirmations([$position => $side->id])[$position] ?? null) === $side->id,
+            canConfirmServer: $powers->canConfirmServer,
+            serverReportWithDesk: $powers->serverWithDesk,
         );
     }
 
@@ -683,7 +755,16 @@ final class TournamentPages
         $teamIds = Entrant::query()->whereIn('id', $entrantIds)->pluck('competition_team_id', 'id');
         $teamNames = CompetitionTeam::query()->whereIn('id', $teamIds->unique())->pluck('name', 'id');
 
-        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($payloads, $teamIds, $teamNames): MatchHistoryRowData {
+        // A history row keeps the proof id it was filed with; the proof route
+        // opens it only while a report of this match still carries it. After
+        // a re-report without it, the row would link to a 404.
+        $carried = MatchResultReport::query()
+            ->where('competition_match_id', $match->id)
+            ->whereNotNull('proof_media_id')
+            ->pluck('proof_media_id')
+            ->flip();
+
+        return array_values($rows->map(function (MatchHistoryEntry $row, int $index) use ($match, $payloads, $teamIds, $teamNames, $carried): MatchHistoryRowData {
             $payload = $payloads[$index];
             $teamId = $payload->entrantId === null ? null : ($teamIds[$payload->entrantId] ?? null);
 
@@ -693,6 +774,9 @@ final class TournamentPages
                 teamName: $teamId === null ? null : ($teamNames[$teamId] ?? null),
                 scores: $payload->scores,
                 note: $payload->note,
+                proofUrl: $row->kind === MatchHistoryKind::Reported && $payload->proofMediaId !== null && $carried->has($payload->proofMediaId)
+                    ? route('competition.proofs.show', ['competition' => $match->competition_id, 'media' => $payload->proofMediaId], false)
+                    : null,
             );
         })->all());
     }

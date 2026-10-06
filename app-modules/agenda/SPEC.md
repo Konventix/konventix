@@ -128,7 +128,7 @@ Listeners are idempotent and replayable (ADR-0004).
 |---|---|---|
 | `EventCreated`, `EventDetailsUpdated`, `EventRescheduled`, `EventDaysChanged` | Event | slug, name, timezone and the day set the switcher is built from |
 | `EventAnnounced`, `EventPublished`, `EventUnpublished`, `EventStarted`, `EventConcluded`, `EventCancelled`, `EventArchived` | Event | the lifecycle state that decides whether the public programme page resolves at all |
-| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced`, `CompetitionEndProjected` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); the backfill's restatement of all of it; and the projected end that closes the block, D-AGD-03. **Ungated, like `ProjectEventSummary`**, for the same reason |
+| `CompetitionPublished`, `CompetitionRescheduled`, `CompetitionDetailsChanged`, `CompetitionCancelled`, `CompetitionUnpublished`, `CompetitionAnnounced`, `CompetitionEndProjected` | Competition | `agenda_competitions`: a published competition's name, slug and start; a moved start; a rename, a new slug or an event move of an announced competition (the block follows; the old programme's selection is deleted on a move, #332); a cancellation (the block stays, struck); an unpublish (the row goes, the selection stays); the backfill's restatement of all of it; and the projected end that closes the block, D-AGD-03. **Ungated, like `ProjectEventSummary`**, for the same reason |
 
 `Listeners\ProjectEventSummary` and `Listeners\ProjectProgrammeCompetition` are
 deliberately **not** short-circuited on the Pennant gate, unlike a listener
@@ -140,10 +140,7 @@ selectable rather than wait for someone to run
 competition for a brand without Agenda, holding what the competition's own
 public page already shows (design §8, amended 2026-09-23).
 
-**Not propagated:** renaming or re-slugging an announced competition, or
-moving it to another event. No contract event carries those, so the block
-keeps the old name, or a dead link, until `competition:announce-competitions`
-runs again (#332).
+**Propagated (0.21.0, #332):** `CompetitionDetailsChanged` updates the name, slug and event of an existing block. On an event move the organizer's selection in the old programme is deleted, not re-keyed; the new programme's organizer decides placement. The start still travels on `CompetitionRescheduled`.
 
 **The backfill can race a live change.** `competition:announce-competitions`
 reads a chunk of competitions before it emits, so a publish, unpublish or
@@ -167,6 +164,17 @@ Reading a published programme needs **no capability at all**.
 The default role `agenda.programme-editor` ("Programme Editor", ADR-0045)
 carries it, materialized per brand by `permissions:sync` and on activation.
 Platform's `platform.brand-admin` is `everything` and therefore holds it too.
+
+**Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
+is an `AuthorizingAction` (with a row rule: the console scope plus the module
+switched on for the brand) reached through `ActionDispatcher`; every console
+and public read is a `Query`; Agenda controllers never call `Gate::authorize`
+and never query a model. The public programme reads as the named `agenda:public`
+actor for a visitor and under `Capability::Authenticated` for a signed-in
+person (ADR-0015 amendment, participant operations); `ProgrammeEventsQuery`
+itself carries the public-state rule, because a system actor passes every
+capability check.
+An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation
 

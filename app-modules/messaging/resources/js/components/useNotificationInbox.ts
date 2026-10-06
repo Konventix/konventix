@@ -1,9 +1,12 @@
 import { echo } from '@laravel/echo-vue';
 import type { Ref } from 'vue';
-import { reactive, readonly, watch } from 'vue';
+import { computed, reactive, readonly, watch } from 'vue';
 import type { InboxNotification, InboxState } from './notificationInbox';
 import {
     applyFeed,
+    archive as applyArchive,
+    archiveRead as applyArchiveRead,
+    bumpRevision,
     emptyInbox,
     failFeed,
     markAllRead as applyMarkAllRead,
@@ -34,7 +37,7 @@ import {
  * long as the page lived.
  */
 /**
- * The three URLs the inbox talks to. The bell hands them in from the
+ * The URLs the inbox talks to. The bell hands them in from the
  * Wayfinder helpers (`@/routes/notifications`); the composable imports
  * none itself, so it stays a module vitest can load without the generated
  * route files — they are not committed and absent in the pipeline's
@@ -44,6 +47,8 @@ export type InboxEndpoints = {
     feed: string;
     read: (notificationId: string) => string;
     readAll: string;
+    archive: (notificationId: string) => string;
+    archiveRead: string;
 };
 
 const state = reactive<InboxState>(emptyInbox());
@@ -65,8 +70,8 @@ const channelFor = (userId: string): string =>
 
 /**
  * The request shape every inbox call shares. The URL is never a parameter
- * here: each caller hands `fetch()` one of the three endpoints the bell took
- * from the Wayfinder routes, so what is fetched is always one of the three
+ * here: each caller hands `fetch()` one of the endpoints the bell took
+ * from the Wayfinder routes, so what is fetched is always one of the
  * named routes and nothing a value could steer.
  */
 function requestInit(method: 'get' | 'post'): RequestInit {
@@ -127,6 +132,12 @@ function subscribe(userId: string, reverbKey: string | null): void {
             .private(channelFor(userId))
             .listen('.notification.received', (incoming: InboxNotification) => {
                 receive(state, incoming);
+            })
+            // #315: another tab archived or unarchived — refetch the short
+            // list and tell any open inbox page to reload.
+            .listen('.inbox.changed', () => {
+                bumpRevision(state);
+                void loadFeed(userId);
             });
         subscribedTo = userId;
     } catch {
@@ -142,7 +153,7 @@ function loadFeed(userId: string): Promise<void> {
     // SAST analyzer traces the XSRF cookie from `requestInit()` into the
     // request headers and reports the call as a server-side request with a
     // user-controlled URL (v0.6.4, pipeline 1828); there is no server and
-    // no URL a value could steer, so the finding is excluded on the three
+    // no URL a value could steer, so the finding is excluded on the
     // fetch lines and nowhere else. The tag is unscoped on purpose: the
     // analyzer (2.55.0) matched none of the rule ids its own report names
     // for this finding, and GitLab documents the ids as unstable.
@@ -229,6 +240,57 @@ async function markAllRead(): Promise<void> {
     }
 }
 
+async function archive(id: string): Promise<void> {
+    if (!applyArchive(state, id)) {
+        return;
+    }
+
+    try {
+        // See the feed fetch above.
+        // gitlab-advanced-sast-exclude
+        await fetch(endpointsOrThrow().archive(id), requestInit('post')).then(
+            parseJson,
+        );
+    } catch {
+        // The row was removed optimistically and the server kept it: ask the
+        // server what the list really is, which puts the entry back.
+        void reload();
+
+        return;
+    }
+
+    // Without a socket nothing tells this tab the short list has a free slot
+    // now (an older entry slides in); with one, the server's push does.
+    if (subscribedTo === null) {
+        await reload();
+    }
+}
+
+/**
+ * The server archives everything already read, including rows the short list
+ * does not hold, so the list is refilled from the feed afterwards.
+ */
+async function archiveRead(): Promise<void> {
+    applyArchiveRead(state);
+
+    try {
+        // See the feed fetch above.
+        // gitlab-advanced-sast-exclude
+        await fetch(endpointsOrThrow().archiveRead, requestInit('post')).then(
+            parseJson,
+        );
+    } catch {
+        // See archive.
+    }
+
+    await reload();
+}
+
+/** The inbox page watches this to refetch when another tab changed things. */
+export function useInboxRevision() {
+    return computed(() => state.revision);
+}
+
 /**
  * `userId` is the shared auth prop's id, `undefined` for a guest. Reactive
  * so the inbox tracks a sign-in or sign-out that happens without a full
@@ -236,7 +298,7 @@ async function markAllRead(): Promise<void> {
  * brand's Reverb app key, `null` where there is no brand (the operator
  * console host). It is read when the account changes, not watched — a key
  * changes with the host, and a host changes with a full page load.
- * `routes` are the inbox's three URLs (`InboxEndpoints`).
+ * `routes` are the inbox's URLs (`InboxEndpoints`).
  */
 export function useNotificationInbox(
     userId: Ref<string | undefined>,
@@ -253,6 +315,8 @@ export function useNotificationInbox(
         inbox: readonly(state),
         markRead,
         markAllRead,
+        archive,
+        archiveRead,
         reload,
     };
 }

@@ -181,7 +181,6 @@ return [
         'acceptedEntryConditionIds.*' => 'Teilnahmebedingung',
         'acceptedLegalTexts' => 'Rechtstexte',
         'accessKeyId' => 'Access Key ID',
-        'acknowledgedClosedAccountHistoryStaysBehind' => 'Bestätigung zum Kontoverlauf',
         'addressLine' => 'Straße und Hausnummer',
         'bucket' => 'Bucket',
         'cards' => 'Karten',

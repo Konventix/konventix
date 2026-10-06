@@ -7,6 +7,7 @@ namespace Konventix\Competition\Board\Listeners;
 use Konventix\Competition\Actions\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\BoardPingCoalescer;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 
@@ -18,7 +19,9 @@ use Konventix\Competition\Models\Competition;
  * ends. The console's `useBoardFeed.ts` refetches on that ping and keeps its
  * 60-second poll as the fallback. Not gated: forgetting a cache key of a
  * brand without the module costs nothing, and the channel and the board's
- * own endpoints are gated.
+ * own endpoints are gated. A competition's name, slug or event changing
+ * (`CompetitionDetailsChanged`) is one of the inputs; a move to another
+ * event forgets and pings the old event's board as well (#332).
  *
  * The coalescer is resolved inside `handle()`, never injected: the event
  * dispatcher builds listeners with the worker's base container, and a
@@ -47,6 +50,12 @@ final class RefreshBoard
 
         if ($event instanceof CompetitionRescheduled) {
             $this->reannounceProjectedEnd($event);
+        }
+
+        // An event move leaves the old event's board stale too (#332).
+        if ($event instanceof CompetitionDetailsChanged && $event->previousEventId !== null) {
+            app(BoardCache::class)->forget($event->previousEventId);
+            app(BoardPingCoalescer::class)->touch($event->previousEventId);
         }
 
         app(BoardPingCoalescer::class)->touch($eventId);

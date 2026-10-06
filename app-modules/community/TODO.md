@@ -16,15 +16,21 @@ starting point for that phase.
 
 - [ ] Slice 26 (galleries) is the next Community work in `docs/ROADMAP.md`;
       groups and clans come after it. Nothing else scheduled.
-- [ ] A shoutbox room is closed only by `EventConcluded` while `community` is
-      on for the brand (ADR-0003's listener gate), so a brand that switches
-      the module off between opening its wall and concluding the event keeps
-      that room open and outside the 30-day sweep. `docs/operations.md`
+- [ ] Every room of an event (shoutbox, competition, match) is closed only by
+      `EventConcluded` or `EventCancelled` while `community` is on for the
+      brand (ADR-0003's listener gate), so a brand that switches the module
+      off between opening its rooms and concluding the event keeps those
+      rooms open and outside the retention sweep. `docs/operations.md`
       ("Shoutbox") has the manual repair (a tinker line, since
       `event:replay-details --with-state` replays only the current lifecycle
       event and so cannot reach an archived event's conclusion); decide whether the close belongs
       outside the gate, since it builds no read model and only starts a
       retention clock on rows that already exist.
+- [ ] An attendee-list entry stays after a block (Registration's opt-in, not the
+      profile) — revisit if moderators ask (#110).
+- [ ] Slice 8 (account merge, #285): a `hidden_*` block on the closed account's
+      `community_members` row must carry onto the survivor's row for the same
+      brand (R8-D4) — a merge must not lift a block. No code until slice 8.
 
 ## Backlog (not before Phase 3)
 
@@ -35,6 +41,37 @@ starting point for that phase.
 
 ## Done
 
+- [x] Live state for every room (0.21.0 slice 3, #352, part of #324).
+      `AnnounceRoomStateChanges` observes `Room` and pushes `room.locked`,
+      `room.unlocked`, `room.closed` and `room.reopened`; `MuteChanged` pushes
+      `room.mute.changed` to the muted person's user channel; the presence
+      heartbeat answers one object (lists, hub visitors, live state), reads
+      one `MGET`, is throttled to 6 a minute (`community-presence`), evicts a
+      person who lost access with a 404, and `presence.changed` pushes list
+      deltas keyed by an opaque `ref`. The event room lists hub visitors as a
+      second group; the wall announces only live lines in a dedicated
+      `aria-live` region; leaving a room that was never opened no longer
+      creates it. `useRoomWall` gained `notice`, `announcements` and
+      `applyServerState`.
+- [x] #116 desk inbox (0.21.0 slice 5): `RoomWall` desk mode (no room channel, poll
+      plus `refreshKey`, inline remove and mute), `DeskRoomPanel`,
+      `RoomLockToggle`, and the "Tournament desk" (Turnierleitung) badge on
+      staff lines. The wall's presence beat and report button stay participant-only.
+- [x] #116 (Community side) competition and match chats (0.21.0 slice 2): rooms, timeline lines,
+      page panels, Next games chat link and unread dot. Bridge, live state and
+      desk inbox follow in slices 3–5.
+
+- [x] #110 report, block, reset: a moderator resets chosen profile fields
+      (`RequestProfileFieldsReset` → `ProfileFieldsResetRequested` → Identity's
+      `ResetProfileFields`) and the owner is told in-app (0.21.0 Task 9.3).
+- [x] A moderator blocks a reported profile per brand (`HideProfile`, via the
+      moderation queue's `subject_removed` on a profile), the owner is told
+      in-app, and the console's "Blocked profiles" page lists and unblocks
+      (`UnhideProfile`) — `community_members.hidden_*` (0.21.0 Task 9.2, #110).
+
+- [x] Community converted to ADR-0015 (0.21.0 Task 1.2): Actions, Queries
+      (room lines, moderation desk, profile page), `RoomAccess`,
+      `tests/AuthorizationArchitectureTest.php`.
 - [x] Profile walls and shoutbox reports moved onto Platform's interactions
       service (ADR-0076, #409): `ProfileController` embeds the first comment
       page and `Profile.vue` hosts `CommentThread`; reports are filed through
@@ -48,7 +85,7 @@ starting point for that phase.
 - [x] Shoutbox retention, gating, GDPR and observability (0.9.0 sub-project D
       Task 6, design §7 and §12 items 7-10, ADR-0059, ADR-0067).
       `CloseRoomOnEventClosed` sets `closed_at` from the conclusion or
-      cancellation instant (gated, idempotent); `community:sweep-shoutbox` runs daily without
+      cancellation instant (gated, idempotent); `community:sweep-shoutbox` (0.21: `community:sweep-rooms`, per-kind retention, closes every room of the event) runs daily without
       overlapping and deletes a room's messages, reports and mutes 30 days
       later, keeping the room tombstone. `CommunityGdprHandler` exports the
       subject's lines, reports, mutes and admission badges; erasure deletes

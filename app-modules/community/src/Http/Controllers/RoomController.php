@@ -5,45 +5,55 @@ declare(strict_types=1);
 namespace Konventix\Community\Http\Controllers;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Community\Actions\LeavePresence;
+use Konventix\Community\Actions\LockRoom;
+use Konventix\Community\Actions\MarkRoomRead;
 use Konventix\Community\Actions\PostMessage;
+use Konventix\Community\Actions\RecordPresenceBeat;
 use Konventix\Community\Data\PostMessageData;
-use Konventix\Community\Data\ShoutboxPresenceData;
+use Konventix\Community\Data\RoomHeartbeatData;
+use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxRoomData;
 use Konventix\Community\Enums\ConnectionStatus;
+use Konventix\Community\Enums\PresenceScope;
+use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
+use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
-use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Queries\RoomMessagesQuery;
+use Konventix\Community\Queries\RoomQuery;
 use Konventix\Community\Rooms\EventRooms;
+use Konventix\Community\Rooms\RoomAccess;
+use Konventix\Community\Rooms\RoomWriteState;
 use Konventix\Community\Rooms\WallReader;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Hub\ActiveEventContext;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
- * The participant's room at `/live/shoutbox` (design §8) and the few JSON
- * endpoints the room page and the hub card talk to.
+ * The participant's room at `/live/shoutbox` (design §8) and its JSON
+ * endpoints — dispatcher-only (spec D1): reads through `RoomMessagesQuery`,
+ * writes through `PostMessage`, `RecordPresenceBeat`, `LeavePresence`. A read
+ * the room refuses is a 404 (D2); a refused heartbeat answers 404 with
+ * `leave: true` (#352).
  *
- * **Admitted participants only** (D-COM-03). Every method resolves the room
- * through `EventRooms`, which derives it from the member's own running
- * event and lets them in only when `RoomChannel::join()` does; anyone else
- * gets a 404 — "there is no wall for you here", the same answer whether the
- * member was never admitted or the admission ended. The presence heartbeat
- * is the one exception, and says why.
+ * The shoutbox's room is always derived from the member's running event,
+ * never named by the client (D-COM-03).
  *
- * **Thin** (ADR-0015): the writes are `PostMessage` (reports are Platform's, ADR-0076),
- * the reads are `WallReader`'s. A refusal from either Action becomes a
- * validation error on the field it names, through
- * `ShoutboxWriteException::toValidationException()` — this class never
- * branches on a cause and never reads the sentence.
- *
- * The JSON endpoints answer the room page's and the card's `fetch()`
- * calls; the page itself is an Inertia visit.
+ * And the same for every room kind under `live/rooms/{kind}/{subject}`
+ * (spec A3, contract): the room is found or lazily created through
+ * `RoomQuery`, which asks the subject's module first, so a stranger never
+ * makes a room appear and every refusal is a 404. A person who may read a
+ * room but not write it is told so (`ShoutboxRefusal::ReadOnly`, 422).
  */
 final class RoomController
 {
@@ -52,14 +62,15 @@ final class RoomController
         private readonly WallReader $wall,
     ) {}
 
-    public function show(Request $request): Response
+    public function show(Request $request, ActionDispatcher $dispatcher): Response
     {
-        $room = $this->room($request);
+        $room = $this->eventRoom();
+        $messages = $this->readable($dispatcher, $room);
 
         return Inertia::render('community/live/Room', [
             'room' => new ShoutboxRoomData(
                 eventName: app(ActiveEventContext::class)->current()?->eventName,
-                wall: $this->wall->wall($room, $this->viewerId($request), WallReader::PAGE_SIZE),
+                wall: $this->wall->wall($room, $messages, $this->viewerId($request), WallReader::PAGE_SIZE),
                 presence: $this->wall->presence($room),
             ),
         ]);
@@ -71,9 +82,10 @@ final class RoomController
      * `since` — the `syncedAt` of the client's previous answer — adds the
      * removals of lines it already holds (`WallReader::after()`).
      */
-    public function messages(Request $request): JsonResponse
+    public function messages(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $room = $this->room($request);
+        $room = $this->eventRoom();
+        $messages = $this->readable($dispatcher, $room);
 
         $validated = $request->validate([
             'after' => ['required_without:before', 'nullable', 'ulid'],
@@ -81,15 +93,7 @@ final class RoomController
             'since' => ['nullable', 'date'],
         ]);
 
-        $after = $validated['after'] ?? null;
-        $before = $validated['before'] ?? null;
-        $since = $validated['since'] ?? null;
-
-        $feed = is_string($after)
-            ? $this->wall->after($room, $after, is_string($since) ? CarbonImmutable::parse($since)->utc() : null)
-            : $this->wall->before($room, (string) $before);
-
-        return new JsonResponse($feed->toArray());
+        return new JsonResponse($this->feed($room, $messages, $validated)->toArray());
     }
 
     /**
@@ -97,14 +101,190 @@ final class RoomController
      * D-COM-09's budget; `PostMessage` holds the per-room half and every
      * other rule.
      */
-    public function store(Request $request, PostMessage $postMessage): JsonResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $room = $this->room($request);
+        $room = $this->eventRoom();
+        $this->readable($dispatcher, $room);
+
+        return $this->post($request, $dispatcher, $room);
+    }
+
+    /**
+     * The shoutbox page's heartbeat: the event room of the member's running
+     * event (D-COM-03 — the client never names the room). Same answer as
+     * `roomPresence()`; no running event is the same 404 `leave: true`.
+     */
+    public function presence(Request $request, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $event = app(ActiveEventContext::class)->current();
+
+        if ($event === null) {
+            return new JsonResponse(RoomHeartbeatData::makeGone()->toArray(), 404);
+        }
+
+        return $this->roomPresence($request, RoomSubjectKind::Event->value, $event->eventId, $dispatcher);
+    }
+
+    public function leave(Request $request, ActionDispatcher $dispatcher): HttpResponse
+    {
+        $event = app(ActiveEventContext::class)->current();
+
+        return $event === null
+            ? response()->noContent()
+            : $this->roomLeave($request, RoomSubjectKind::Event->value, $event->eventId, $dispatcher);
+    }
+
+    /**
+     * Without a cursor: the room as a panel opens it (`RoomSnapshotData`).
+     * With `after`/`before`: one page, exactly as the shoutbox's feed.
+     */
+    public function roomMessages(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $messages = $this->readable($dispatcher, $room);
+
+        $validated = $request->validate([
+            'after' => ['nullable', 'ulid'],
+            'before' => ['nullable', 'ulid'],
+            'since' => ['nullable', 'date'],
+        ]);
+
+        if (is_string($validated['after'] ?? null) || is_string($validated['before'] ?? null)) {
+            return new JsonResponse($this->feed($room, $messages, $validated)->toArray());
+        }
+
+        $viewerId = $this->viewerId($request);
+
+        return new JsonResponse($this->wall->snapshot(
+            $room,
+            $messages,
+            $viewerId,
+            canWrite: $dispatcher->can(PostMessage::class, $room, $viewerId),
+            canModerate: $dispatcher->can(LockRoom::class, $room, $viewerId),
+            viewerRole: app(RoomAccess::class)->roleOf($this->viewer($request), $room),
+        )->toArray());
+    }
+
+    /**
+     * `throttle:shoutbox-post` and `PostMessage`'s per-room budget, as
+     * `store()`.
+     */
+    public function roomStore(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $this->readable($dispatcher, $room);
+
+        return $this->post($request, $dispatcher, $room);
+    }
+
+    /**
+     * The presence heartbeat (spec A5): this account is connected and looking
+     * at this room. Answers with `RoomHeartbeatData` — the room's list, the
+     * hub's visitors and the viewer's live state.
+     *
+     * **The dispatcher decides** (`RecordPresenceBeat::authorize()` asks the
+     * room's subject type). A denial — no such room for this person, not a
+     * reader any more — writes nothing, takes the person off the list
+     * (`LeavePresence`) and answers 404 with `leave: true`, which tells their
+     * open client to close the room. 404 rather than 403: whether a room
+     * exists for somebody is not for them to learn.
+     */
+    public function roomPresence(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([ConnectionStatus::Online->value, ConnectionStatus::Away->value])],
+            'scope' => ['sometimes', Rule::in([PresenceScope::Room->value, PresenceScope::Hub->value])],
+        ]);
+
+        try {
+            $result = $dispatcher->dispatch(
+                RecordPresenceBeat::class,
+                $kind,
+                $subject,
+                ConnectionStatus::from((string) $validated['status']),
+                PresenceScope::tryFrom((string) ($validated['scope'] ?? '')) ?? PresenceScope::Room,
+            );
+        } catch (AuthorizationDenied) {
+            // Off both lists, whichever group the beat was for.
+            $dispatcher->dispatch(LeavePresence::class, $kind, $subject);
+
+            return new JsonResponse(RoomHeartbeatData::makeGone()->toArray(), 404);
+        }
+
+        return new JsonResponse($result->toArray(), $result->leave ? 404 : 200);
+    }
+
+    /**
+     * The wall is visible and has shown this line (spec A7.1); the client
+     * debounces to one call per 10 s.
+     */
+    public function roomRead(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
+    {
+        $room = $this->subjectRoom($dispatcher, $kind, $subject);
+        $validated = $request->validate(['message' => ['required', 'ulid']]);
+
+        try {
+            $dispatcher->dispatch(MarkRoomRead::class, $room, $this->viewerId($request), (string) $validated['message']);
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+
+        return response()->noContent();
+    }
+
+    /**
+     * Leaving needs no room authorisation: it only ever removes the caller's
+     * own entry (`LeavePresence`), and never creates a room (#324). `scope`
+     * is a query parameter (a `keepalive` DELETE carries no body); an absent
+     * or unknown one means the room group.
+     */
+    public function roomLeave(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): HttpResponse
+    {
+        $dispatcher->dispatch(
+            LeavePresence::class,
+            $kind,
+            $subject,
+            PresenceScope::tryFrom((string) $request->query('scope', '')) ?? PresenceScope::Room,
+        );
+
+        return response()->noContent();
+    }
+
+    /**
+     * @param  Builder<Message>  $messages
+     * @param  array<string, mixed>  $validated
+     */
+    private function feed(Room $room, Builder $messages, array $validated): ShoutboxFeedData
+    {
+        $after = $validated['after'] ?? null;
+        $since = $validated['since'] ?? null;
+
+        return is_string($after)
+            ? $this->wall->after($room, $messages, $after, is_string($since) ? CarbonImmutable::parse($since)->utc() : null)
+            : $this->wall->before($room, $messages, (string) ($validated['before'] ?? ''));
+    }
+
+    private function post(Request $request, ActionDispatcher $dispatcher, Room $room): JsonResponse
+    {
         $data = PostMessageData::from($request);
 
         try {
-            $message = $postMessage->handle($room, $this->viewerId($request), $data);
+            /** @var Message $message */
+            $message = $dispatcher->dispatch(PostMessage::class, $room, $this->viewerId($request), $data);
         } catch (ShoutboxWriteException $refusal) {
+            throw $refusal->toValidationException();
+        } catch (AuthorizationDenied) {
+            // Every caller ran `readable()` first: a write denial here is
+            // "may read, may not write" — the subject no longer takes this
+            // person's lines (spec A3.2) — not a stranger. The sentence is
+            // the one the composer shows, in `RoomWriteState`'s ruled order:
+            // a room closed *and* whose match ended says closed, not read-only.
+            $refusal = match (RoomWriteState::refusal($room, canWrite: false)) {
+                ShoutboxRefusal::RoomClosed => ShoutboxWriteException::roomClosed(),
+                ShoutboxRefusal::RoomLocked => ShoutboxWriteException::roomLocked(),
+                default => ShoutboxWriteException::readOnly(),
+            };
+
             throw $refusal->toValidationException();
         }
 
@@ -112,76 +292,46 @@ final class RoomController
     }
 
     /**
-     * The room page's heartbeat (design §5): this account is connected and
-     * looking at this room. Answers with the presence list, so the page
-     * refreshes it on the same beat.
-     *
-     * **No gate of its own, and that is deliberate.** `enterRoom()`
-     * authorises itself through `RoomChannel::join()` and throws without
-     * writing anything; this turns that into the 403 it is. Only the room
-     * is resolved here — from the member's running event, never from the
-     * client — and the connection axis is written after `enterRoom()` has
-     * said yes, so a refused heartbeat records nothing at all.
+     * @return Builder<Message>
      */
-    public function presence(Request $request, ConnectionState $connections): JsonResponse
+    private function readable(ActionDispatcher $dispatcher, Room $room): Builder
     {
-        $room = $this->unauthorisedRoom();
+        try {
+            return $dispatcher->query(RoomMessagesQuery::class, $room);
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+    }
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::in([ConnectionStatus::Online->value, ConnectionStatus::Away->value])],
-        ]);
+    /**
+     * The room of `$kind/$subject` for a reader, created on first read
+     * (`RoomQuery`). 404 for an unknown kind and for every refusal.
+     */
+    private function subjectRoom(ActionDispatcher $dispatcher, string $kind, string $subject): Room
+    {
+        $kindValue = RoomSubjectKind::tryFrom($kind) ?? abort(404);
 
         try {
-            $connections->enterRoom($room, $this->viewer($request));
-        } catch (AuthorizationException) {
-            abort(403);
+            /** @var Room|null $room */
+            $room = $dispatcher->query(RoomQuery::class, $kindValue, $subject)->first();
+        } catch (AuthorizationDenied) {
+            abort(404);
         }
 
-        if ($validated['status'] === ConnectionStatus::Away->value) {
-            $connections->away($room->brand_id, $this->viewer($request));
-        } else {
-            $connections->online($room->brand_id, $this->viewer($request));
-        }
-
-        return new JsonResponse(array_map(
-            static fn (ShoutboxPresenceData $row): array => $row->toArray(),
-            $this->wall->presence($room),
-        ));
+        return $room ?? abort(404);
     }
 
     /**
-     * Leaving needs no authorisation: it only ever removes the caller's own
-     * entry (`ConnectionState::leaveRoom()`).
+     * The running event's room, created on first read. 404 for a member
+     * with no running event: there is no room to name.
      */
-    public function leave(Request $request, ConnectionState $connections): HttpResponse
-    {
-        $connections->leaveRoom($this->unauthorisedRoom(), $this->viewer($request));
-
-        return response()->noContent();
-    }
-
-    private function room(Request $request): Room
-    {
-        return $this->rooms->forViewer($this->viewer($request)) ?? abort(404);
-    }
-
-    /**
-     * The running event's room without the channel's decision — for the two
-     * presence endpoints, whose `ConnectionState` methods decide for
-     * themselves. Still 404 for a member with no running event: there is no
-     * room to name.
-     */
-    private function unauthorisedRoom(): Room
+    private function eventRoom(): Room
     {
         $event = app(ActiveEventContext::class)->current() ?? abort(404);
 
         return $this->rooms->ofEvent($event->eventId) ?? abort(404);
     }
 
-    /**
-     * Every route here sits behind `auth`; the 401 only makes that visible
-     * to the type checker.
-     */
     private function viewer(Request $request): Authenticatable
     {
         return $request->user() ?? abort(401);

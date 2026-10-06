@@ -37,9 +37,33 @@ final class InboxScope
     public function __construct(private readonly TopicRegistry $topics) {}
 
     /**
+     * The inbox: what the bell, the page and the unread count read — the
+     * rows this host serves, archived ones left out (#315).
+     *
      * @return Builder<InboxNotification>
      */
     public function for(string $recipientId): Builder
+    {
+        return $this->including($recipientId)->whereNull('archived_at');
+    }
+
+    /**
+     * The archive view (#315).
+     *
+     * @return Builder<InboxNotification>
+     */
+    public function archivedFor(string $recipientId): Builder
+    {
+        return $this->including($recipientId)->whereNotNull('archived_at');
+    }
+
+    /**
+     * Every row the host serves this recipient, archived or not — what the
+     * archive endpoints address (#315).
+     *
+     * @return Builder<InboxNotification>
+     */
+    public function including(string $recipientId): Builder
     {
         $operatorKeys = $this->topics->keysFor(TopicAudience::Operator);
         $operator = app(OperatorContext::class);

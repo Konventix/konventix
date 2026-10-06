@@ -8,31 +8,41 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Community\Data\PostMessageData;
+use Konventix\Community\Data\RoomLiveStateData;
+use Konventix\Community\Data\RoomSnapshotData;
 use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxLineData;
 use Konventix\Community\Data\ShoutboxPresenceData;
 use Konventix\Community\Data\ShoutboxTombstoneData;
 use Konventix\Community\Data\ShoutboxWallData;
 use Konventix\Community\Enums\ConnectionStatus;
-use Konventix\Community\Enums\RoomSubject;
+use Konventix\Community\Enums\MessageSource;
+use Konventix\Community\Enums\RoomReadOnlyReason;
+use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Models\RoomRead;
 use Konventix\Community\Presence\ConnectionState;
+use Konventix\Community\Presence\PresenceRef;
+use Konventix\Platform\Rooms\RoomSubjectKind;
+use Spatie\LaravelData\Optional;
 
 /**
  * The participant's read side of one room (design §8): the wall, the pages
  * before and after a cursor, and the presence list.
  *
- * **Every method assumes the caller already holds an authorised room** —
- * `EventRooms::authorised()` or `ConnectionState::enterRoom()` — and none of
- * them checks again. `ConnectionState::forRoom()` in particular makes no
- * room check of its own; `presence()` is only ever reached from a surface
- * that did.
+ * **Every method takes the builder `RoomMessagesQuery` answered — the read
+ * is authorised there, and nothing here checks again** (spec 0.21.0 D1).
+ * `presence()` takes the room alone and is only ever reached from a surface
+ * that ran that Query or `RecordPresenceBeat` first; `ConnectionState::forRoom()`
+ * makes no room check of its own.
  *
  * **A removed line leaves here as a tombstone and nothing else.** The row
  * still holds its body, its author and the desk's reason (spec §4.2), and
@@ -45,9 +55,8 @@ use Konventix\Community\Presence\ConnectionState;
  * minted, so `id > cursor` is "everything since that line" and runs on the
  * `(room_id, id)` index — no timestamp to trust and no new column.
  *
- * The room's brand scope is the ambient one: these reads run on the brand
- * host inside a request that resolved the room's own brand, which
- * `RoomChannel::join()` has already asserted.
+ * The brand is the Query's: it pins the room's own brand on the builder,
+ * which `RoomAccess` has already asserted is the resolved one.
  */
 final class WallReader
 {
@@ -60,21 +69,71 @@ final class WallReader
     /** How many lines one reconciliation fetch returns before it says "there is more". */
     public const int CATCH_UP_LIMIT = 100;
 
-    public function wall(Room $room, string $viewerId, int $lines): ShoutboxWallData
+    /**
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
+     */
+    public function wall(Room $room, Builder $messages, string $viewerId, int $lines): ShoutboxWallData
     {
         $syncedAt = $this->syncInstant();
-        $rows = $this->messages($room)->orderByDesc('id')->limit($lines + 1)->get();
+        $rows = (clone $messages)->orderByDesc('id')->limit($lines + 1)->get();
         $mute = $this->muteRefusal($room, $viewerId);
 
         return new ShoutboxWallData(
             roomId: $room->id,
-            lines: $this->present($rows->take($lines)->reverse()),
+            lines: $this->present($room, $rows->take($lines)->reverse()),
             hasOlder: $rows->count() > $lines,
             notice: $this->roomNotice($room),
             mute: $mute?->getMessage(),
             retryAfterSeconds: $mute?->retryAfterSeconds,
             maxLength: PostMessageData::MAX_BODY_LENGTH,
             syncedAt: $syncedAt,
+        );
+    }
+
+    /**
+     * The room as a panel opens it (`GET live/rooms/{kind}/{subject}/messages`
+     * without a cursor): the wall, the channel, who is here, and the
+     * viewer's affordances as the dispatcher answered them. The composer's
+     * state is `RoomWriteState`'s: closed, then read-only because the subject
+     * ended, then locked, then read-only because the subject does not take
+     * this viewer's lines (`$canWrite` false). The heartbeat and
+     * the `room.*` push say the same thing.
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
+     */
+    public function snapshot(Room $room, Builder $messages, string $viewerId, bool $canWrite, bool $canModerate, ?string $viewerRole): RoomSnapshotData
+    {
+        $wall = $this->wall($room, $messages, $viewerId, self::PAGE_SIZE);
+
+        $refusal = RoomWriteState::refusal($room, $canWrite);
+        $reason = match ($refusal) {
+            ShoutboxRefusal::RoomClosed => RoomReadOnlyReason::Closed,
+            ShoutboxRefusal::RoomLocked => RoomReadOnlyReason::Locked,
+            ShoutboxRefusal::ReadOnly => RoomReadOnlyReason::ReadOnly,
+            default => null,
+        };
+
+        return new RoomSnapshotData(
+            roomId: $room->id,
+            channel: RoomChannel::nameFor($room->id),
+            kind: $room->subject_type,
+            lines: $wall->lines,
+            hasOlder: $wall->hasOlder,
+            notice: $this->noticeOf($refusal),
+            mute: $wall->mute,
+            retryAfterSeconds: $wall->retryAfterSeconds,
+            maxLength: $wall->maxLength,
+            syncedAt: $wall->syncedAt,
+            canWrite: $reason === null,
+            canModerate: $canModerate,
+            readOnlyReason: $reason,
+            presence: $this->presence($room),
+            viewerRole: $viewerRole,
+            lastReadMessageId: RoomRead::withoutBrandScope()
+                ->forBrand($room->brand_id)
+                ->where('room_id', $room->id)
+                ->where('user_id', $viewerId)
+                ->value('last_read_message_id'),
         );
     }
 
@@ -92,18 +151,20 @@ final class WallReader
      * second — a removal in the same second as the last answer is sent
      * again rather than missed, and applying a tombstone twice changes
      * nothing. A row filter over the room's own index; no new column.
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function after(Room $room, string $cursor, ?CarbonInterface $since = null): ShoutboxFeedData
+    public function after(Room $room, Builder $messages, string $cursor, ?CarbonInterface $since = null): ShoutboxFeedData
     {
         $syncedAt = $this->syncInstant();
 
-        $rows = $this->messages($room)
+        $rows = (clone $messages)
             ->where('id', '>', $cursor)
             ->orderBy('id')
             ->limit(self::CATCH_UP_LIMIT + 1)
             ->get();
 
-        $removed = $since === null ? [] : $this->messages($room)
+        $removed = $since === null ? [] : (clone $messages)
             ->where('id', '<=', $cursor)
             ->where('deleted_at', '>=', $since)
             ->orderBy('id')
@@ -112,7 +173,7 @@ final class WallReader
             ->all();
 
         return new ShoutboxFeedData(
-            lines: $this->present($rows->take(self::CATCH_UP_LIMIT)),
+            lines: $this->present($room, $rows->take(self::CATCH_UP_LIMIT)),
             hasMore: $rows->count() > self::CATCH_UP_LIMIT,
             removed: $removed,
             syncedAt: $syncedAt,
@@ -121,17 +182,19 @@ final class WallReader
 
     /**
      * One page before `$cursor`, oldest first — scrolling upward.
+     *
+     * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function before(Room $room, string $cursor): ShoutboxFeedData
+    public function before(Room $room, Builder $messages, string $cursor): ShoutboxFeedData
     {
-        $rows = $this->messages($room)
+        $rows = (clone $messages)
             ->where('id', '<', $cursor)
             ->orderByDesc('id')
             ->limit(self::PAGE_SIZE + 1)
             ->get();
 
         return new ShoutboxFeedData(
-            lines: $this->present($rows->take(self::PAGE_SIZE)->reverse()),
+            lines: $this->present($room, $rows->take(self::PAGE_SIZE)->reverse()),
             hasMore: $rows->count() > self::PAGE_SIZE,
             removed: [],
             syncedAt: $this->syncInstant(),
@@ -139,11 +202,28 @@ final class WallReader
     }
 
     /**
-     * The line a post just created, as its author's compose box receives it.
+     * The line a post or a listener just stored, as the room's channel and the
+     * author's compose box receive it.
      */
     public function line(Message $message): ShoutboxLineData
     {
-        return $this->lineOf($message, $this->displayNames([$message->author_user_id]));
+        $room = Room::withoutBrandScope()->find($message->room_id);
+        $authors = $message->author_user_id === null ? [] : [$message->author_user_id];
+
+        return $this->lineOf(
+            $message,
+            $this->displayNames($authors),
+            $room === null ? [] : $this->rolesIn($room, $authors),
+        );
+    }
+
+    /**
+     * The role label of one author in a room (`ShoutboxMessagePosted`'s
+     * broadcast asks this), or null in an event room and for nobody.
+     */
+    public function roleOfAuthor(Room $room, ?string $userId): ?string
+    {
+        return $userId === null ? null : ($this->rolesIn($room, [$userId])[$userId] ?? null);
     }
 
     /**
@@ -160,8 +240,9 @@ final class WallReader
      * review (I1); whether absent people who opted in may appear, by
      * username, is the operator's open question (#324).
      *
-     * No account ULID leaves here either (ADR-0064 §3): the page renders a
-     * name, a dot and a badge, and needs nothing to address a row by.
+     * No account ULID leaves here either (ADR-0064 §3): a row is a name, a
+     * dot, a badge and `ref`, the opaque per-room handle a live delta is
+     * keyed by (`PresenceRef`).
      *
      * The badge is read from Community's own projection and only displayed
      * (ADR-0067 decision 2); nothing here decides anything on it.
@@ -172,14 +253,26 @@ final class WallReader
     {
         // Reported, not raised: Redis being unreachable empties the list,
         // never the page.
-        $connections = rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []);
+        return $this->presenceOf($room, rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []));
+    }
+
+    /**
+     * Rows for a set of connections the caller already read — the room's
+     * members, or the hub's visitors. Same badge and ordering rules for
+     * both; `ref` is the handle a live delta is keyed by.
+     *
+     * @param  array<string, ConnectionStatus>  $connections  account ULID => status
+     * @return list<ShoutboxPresenceData>
+     */
+    public function presenceOf(Room $room, array $connections): array
+    {
         $userIds = array_map(strval(...), array_keys($connections));
 
         if ($userIds === []) {
             return [];
         }
 
-        $badged = $room->subject_type === RoomSubject::Event
+        $badged = $room->subject_type === RoomSubjectKind::Event
             ? array_flip(array_values(array_filter(EventPresence::query()
                 ->where('event_id', $room->subject_id)
                 ->where('checked_in', true)
@@ -194,6 +287,7 @@ final class WallReader
             displayName: $names[$userId] ?? null,
             status: $connections[$userId],
             checkedIn: isset($badged[$userId]),
+            ref: PresenceRef::of($room->id, $userId),
         ), $userIds);
 
         $rank = [ConnectionStatus::Online->value => 0, ConnectionStatus::Away->value => 1, ConnectionStatus::Offline->value => 2];
@@ -205,11 +299,31 @@ final class WallReader
     }
 
     /**
-     * @return Builder<Message>
+     * One person's row, as a delta carries it. Same badge and name rules as
+     * the list.
      */
-    private function messages(Room $room): Builder
+    public function presenceRow(Room $room, string $userId, ConnectionStatus $status): ShoutboxPresenceData
     {
-        return Message::query()->where('room_id', $room->id);
+        return $this->presenceOf($room, [$userId => $status])[0];
+    }
+
+    /**
+     * What stops this viewer posting right now — the room's notice and the
+     * viewer's mute, as the viewer's own sentences. The heartbeat carries it
+     * (`RoomHeartbeatData::$state`). Built from the same `RoomWriteState`
+     * and mute refusal as `wall()` and `snapshot()`, so a page, a push and a
+     * beat cannot disagree. `$canWrite` is the viewer's answer from the
+     * room's subject type; the default is "nothing but the room's own state".
+     */
+    public function liveState(Room $room, string $viewerId, bool $canWrite = true): RoomLiveStateData
+    {
+        $mute = $this->muteRefusal($room, $viewerId);
+
+        return new RoomLiveStateData(
+            notice: $this->roomNotice($room, $canWrite),
+            mute: $mute?->getMessage(),
+            retryAfterSeconds: $mute?->retryAfterSeconds,
+        );
     }
 
     /**
@@ -219,17 +333,22 @@ final class WallReader
      * @param  iterable<Message>  $messages
      * @return array<int, array<string, mixed>>
      */
-    private function present(iterable $messages): array
+    private function present(Room $room, iterable $messages): array
     {
         $messages = Collection::make($messages)->values();
-        $names = $this->displayNames($messages->reject(fn (Message $message): bool => $message->isRemoved())
+        $authors = $messages->reject(fn (Message $message): bool => $message->isRemoved())
             ->pluck('author_user_id')
-            ->all());
+            ->filter(static fn (mixed $id): bool => is_string($id))
+            ->unique()
+            ->values()
+            ->all();
+        $names = $this->displayNames($authors);
+        $roles = $this->rolesIn($room, $authors);
 
         return $messages
             ->map(fn (Message $message): array => ($message->isRemoved()
                 ? $this->tombstoneOf($message)
-                : $this->lineOf($message, $names))->toArray())
+                : $this->lineOf($message, $names, $roles))->toArray())
             ->all();
     }
 
@@ -257,17 +376,61 @@ final class WallReader
 
     /**
      * @param  array<string, string>  $names
+     * @param  array<string, string>  $roles
      */
-    private function lineOf(Message $message, array $names): ShoutboxLineData
+    private function lineOf(Message $message, array $names, array $roles): ShoutboxLineData
     {
+        $source = $message->source;
+        $author = $message->author_user_id;
+
         return new ShoutboxLineData(
             id: $message->id,
             roomId: $message->room_id,
-            authorUserId: $message->author_user_id,
-            authorDisplayName: $names[$message->author_user_id] ?? null,
-            body: $message->body,
+            authorUserId: $author,
+            authorDisplayName: $author === null ? null : ($names[$author] ?? null),
+            body: $source === MessageSource::System ? null : $message->body,
             postedAt: $message->created_at?->toIso8601String() ?? '',
+            source: $source === MessageSource::Web ? new Optional : $source,
+            authorRole: $author !== null && isset($roles[$author]) ? $roles[$author] : new Optional,
+            authorLabel: $source === MessageSource::Game ? $message->author_label : new Optional,
+            systemKind: $source === MessageSource::System ? $message->system_kind : new Optional,
+            params: $source === MessageSource::System ? ($message->params ?? []) : new Optional,
         );
+    }
+
+    /**
+     * Role labels of the given authors in this room, asked of the room's
+     * subject module (`roleOf()`), for competition and match rooms only —
+     * an event room has no roles. A label is a display fact, never a
+     * permission. One account read per distinct author on the page.
+     *
+     * @param  array<int, string>  $authorIds
+     * @return array<string, string>
+     */
+    private function rolesIn(Room $room, array $authorIds): array
+    {
+        if ($room->subject_type === RoomSubjectKind::Event || $authorIds === []) {
+            return [];
+        }
+
+        $type = app(RoomResolver::class)->typeFor($room);
+
+        if ($type === null) {
+            return [];
+        }
+
+        $roles = [];
+
+        foreach ($authorIds as $authorId) {
+            $author = Auth::getProvider()->retrieveById($authorId);
+            $role = $author === null ? null : $type->roleOf($author, $room->subject_id);
+
+            if ($role !== null) {
+                $roles[$authorId] = $role;
+            }
+        }
+
+        return $roles;
     }
 
     /**
@@ -294,13 +457,19 @@ final class WallReader
 
     /**
      * The sentence a refused post would carry, told before anybody types:
-     * closed outranks locked, as it does in `PostMessage`.
+     * `RoomWriteState`'s answer, as a sentence.
      */
-    private function roomNotice(Room $room): ?string
+    private function roomNotice(Room $room, bool $canWrite = true): ?string
     {
-        return match (true) {
-            $room->closed_at !== null => ShoutboxWriteException::roomClosed()->getMessage(),
-            $room->locked_at !== null => ShoutboxWriteException::roomLocked()->getMessage(),
+        return $this->noticeOf(RoomWriteState::refusal($room, $canWrite));
+    }
+
+    private function noticeOf(?ShoutboxRefusal $refusal): ?string
+    {
+        return match ($refusal) {
+            ShoutboxRefusal::RoomClosed => ShoutboxWriteException::roomClosed()->getMessage(),
+            ShoutboxRefusal::RoomLocked => ShoutboxWriteException::roomLocked()->getMessage(),
+            ShoutboxRefusal::ReadOnly => ShoutboxWriteException::readOnly()->getMessage(),
             default => null,
         };
     }

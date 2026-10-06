@@ -125,6 +125,29 @@ final class MatchHistoryPayload extends Data
         };
     }
 
+    /**
+     * The payload as the match room may show it (spec A3.4): sides as slot
+     * positions, scores, times — and nothing that names or identifies a
+     * person: no entrant ids, no note text (a dispute reason is a
+     * participant's free text), no proof id.
+     *
+     * @param  array<string, int>  $positionsByEntrant  entrant ULID => slot position
+     * @return array<string, mixed>
+     */
+    public function roomParams(array $positionsByEntrant): array
+    {
+        $side = static fn (?string $entrantId): ?int => $entrantId === null ? null : ($positionsByEntrant[$entrantId] ?? null);
+
+        return array_filter([
+            'side' => $side($this->entrantId),
+            'scores' => $this->scores,
+            'winnerSide' => $side($this->winnerEntrantId),
+            'previousWinnerSide' => $side($this->previousWinnerEntrantId),
+            'scheduledAt' => $this->scheduledAt,
+            'previousScheduledAt' => $this->previousScheduledAt,
+        ], static fn (mixed $value): bool => $value !== null);
+    }
+
     private static function stringOrNull(mixed $value): ?string
     {
         return is_string($value) ? $value : null;

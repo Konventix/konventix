@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Media\ProtectedMedia;
 use Throwable;
 
 /**
@@ -31,27 +34,19 @@ use Throwable;
  *
  * ## What this does not do
  *
- * It does not store the file. Proofs go through Platform's media library
- * (ADR-0035) and a module that built its own upload path would be exactly the
- * workaround §8.7 forbids; `StoreProofImage` authorises and then hands the
- * file to Platform's own `StoreMediaUpload`.
+ * It does not store the file. Proofs go through Platform's protected media
+ * (ADR-0035, ADR-0077, #322) and `StoreProofImage` authorises and then hands
+ * the file to `ProtectedMedia`. It does not decide who reads one either:
+ * `Proofs\ProofReaders` answers that from this module's own tables, and the
+ * two proof routes are the only readers.
  *
- * What §8.7 asks for on top — **per-object read authorization**, so a proof is
- * "readable only by the two sides and the desk through a proxied route" — the
- * library does not have: `MediaFileController` is deliberately
- * unauthenticated and brand-agnostic, and there is no private-disk flag per
- * item. §8.7 says what follows in so many words: "that becomes a Platform
- * change *before* proofs ship, not a Competition workaround". It is recorded
- * as owed in the design's §14 and in this module's TODO, and nothing here
- * will have to move when it lands — a media ULID is a media ULID whichever
- * door it came in through.
- *
- * **A proof id must name one of the brand's own media items.** The id is
+ * **A proof id must name the submitter's own fresh upload.** The id is
  * participant-supplied, and a ULID from anywhere in the deployment — another
  * brand's sponsor artwork, another team's proof — would otherwise be stored
  * and shown to the opposing side and the desk as this side's evidence.
  * `resolve()` refuses it, so the refusal rolls back the submission it came
- * with.
+ * with. Since #322 it must be the submitting user's own fresh protected
+ * upload, not yet attached to any other report or score entry (`mayAttach()`).
  *
  * Usage references are recorded (ADR-0035) so the library knows a proof is
  * referenced. That write stays best effort: by the time it runs the id has
@@ -62,6 +57,8 @@ final class ProofGate
 {
     public function __construct(
         private readonly MediaLibrary $media,
+        private readonly ProofReferences $references,
+        private readonly ProtectedMedia $protectedMedia,
     ) {}
 
     /**
@@ -70,23 +67,29 @@ final class ProofGate
      * Three outcomes, and the policy decides which: the submitted id, `null`
      * where none was submitted and none is owed, or a refusal — a required
      * proof that is missing, a proof sent to a competition that takes none,
-     * or an id that is not one of `$brandId`'s media items.
+     * or an id that is not the submitting user's own fresh, protected,
+     * unclaimed upload in `$brandId` (#322, `mayAttach()`).
      *
      * **The desk is exempt from the demand** (design §14, fix round). A
      * `required` policy is what participants owe; the desk has no upload
-     * control (#322) and the participant pages tell people the desk collects
-     * the proof, so an organizer entering a result without one is the
-     * designed path, not a gap. A proof the desk does send is still checked
-     * like any other. The refusals speak the caller's language (ADR-0001):
+     * control of its own — a proof is the participants' to attach — so an
+     * organizer entering a result without one is the designed path, not a gap. A
+     * proof the desk does send is still checked like any other. The refusals speak the caller's language (ADR-0001):
      * English to the desk, German to a participant.
+     *
+     * Must be called inside a transaction: the advisory lock it takes for an
+     * attached id is held to the transaction's end (`mayAttach()`).
      *
      * @param  string  $brandId  the brand the submission belongs to, from its parent row (ADR-0010)
      * @param  string  $field  the form field a refusal is attributed to
      * @param  bool  $asOrganizer  the desk's path: no proof is demanded, and refusals are English
+     * @param  string|null  $actorUserId  the user submitting; a proof is taken only from the user who uploaded it (#322)
+     * @param  MatchResultReport|ScoreEntry|null  $replacing  the row this submission overwrites, whose own proof may be sent again
      *
      * @throws ValidationException when a required proof is missing, an
-     *                             unsolicited one is refused, or the id names
-     *                             media the brand does not own
+     *                             unsolicited one is refused, or the id is not the
+     *                             submitter's own fresh protected upload that no
+     *                             other report or score entry carries
      */
     public function resolve(
         ?Competition $competition,
@@ -94,6 +97,8 @@ final class ProofGate
         ?string $proofMediaId,
         string $field = 'proofMediaId',
         bool $asOrganizer = false,
+        ?string $actorUserId = null,
+        MatchResultReport|ScoreEntry|null $replacing = null,
     ): ?string {
         // A competition that cannot be resolved is not a reason to refuse a
         // result: `Optional` is the reading that neither demands nor drops.
@@ -117,9 +122,10 @@ final class ProofGate
             ]);
         }
 
-        // Unknown and foreign are one refusal: telling them apart would
-        // answer whether a ULID names another brand's media.
-        if (! $this->media->belongsToBrand($proofMediaId, $brandId)) {
+        // Unknown, foreign, somebody else's, claimed and not-a-proof are one
+        // refusal: telling them apart would answer whether a ULID names a
+        // brand's media, a gallery image or another team's proof (#322).
+        if (! $this->mayAttach($proofMediaId, $brandId, $actorUserId, $replacing)) {
             throw ValidationException::withMessages([
                 $field => $asOrganizer
                     ? __('That proof image is not one of this brand\'s media items.')
@@ -128,6 +134,34 @@ final class ProofGate
         }
 
         return $proofMediaId;
+    }
+
+    /**
+     * A proof is attached only by the person who uploaded it, only while it
+     * is a fresh protected upload and only once (#322): the sides read what a
+     * report references, so an id that could name another match's proof, a
+     * gallery image or a library item would be a read of something that was
+     * never theirs. The one row this submission replaces may keep its own
+     * proof; every other report or score entry that carries the id rules it
+     * out.
+     *
+     * Must be called inside a transaction (the lock is transaction-scoped).
+     */
+    private function mayAttach(string $mediaId, string $brandId, ?string $actorUserId, MatchResultReport|ScoreEntry|null $replacing): bool
+    {
+        if ($actorUserId === null) {
+            return false;
+        }
+
+        // Check-then-attach is a race: two submissions by the same uploader
+        // could both see a fresh upload and both attach it, giving two
+        // matches one proof. The lock is held to the end of the caller's
+        // transaction (both Actions resolve inside `DB::transaction()`), so
+        // the second submission waits for the first's row and then sees it.
+        DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['competition-proof:'.$mediaId]);
+
+        return $this->protectedMedia->isUnclaimedUploadBy($mediaId, $brandId, $actorUserId, 'competition')
+            && ! $this->references->isReferenced($brandId, $mediaId, $replacing);
     }
 
     /**

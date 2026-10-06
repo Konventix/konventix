@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace Konventix\Community\Listeners;
 
 use Carbon\CarbonImmutable;
-use Konventix\Community\Enums\RoomSubject;
+use Illuminate\Database\Eloquent\Builder;
 use Konventix\Community\Models\Room;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
- * A closed event closes its room (design §7): `closed_at` is set to the
- * instant the event concluded **or was cancelled**, and that instant is what
- * starts the 30-day clock `community:sweep-shoutbox` runs on. A closed room
- * refuses every post (`PostMessage`) and stays readable until the sweep;
- * the row itself is never deleted.
+ * A closed event closes every room hanging off it (design §7, spec A7.4) —
+ * shoutbox, competition and match rooms alike, found by `event_id`: `closed_at`
+ * is set to the instant the event concluded **or was cancelled**, and that
+ * instant is what starts the retention clock `community:sweep-rooms` runs on
+ * (per kind, `describe()->retentionDays`). A closed room refuses every post
+ * (`PostMessage`) and stays readable until the sweep; the row itself is never
+ * deleted.
  *
  * **Both ways an event ends, not only the one the spec names.** Spec §7
  * says `EventConcluded`, but a running event can also be cancelled — and
@@ -37,12 +40,13 @@ use Konventix\Platform\Modules\ModuleGate;
  *
  * **Idempotent.** Only a room that is still open is touched, so a replayed
  * lifecycle event — or a cancellation arriving after a conclusion — cannot
- * move the clock and restart the 30 days. An event whose wall nobody ever
- * opened has no room — rooms are created on first read (spec §4.1) — and
- * there is nothing to close.
+ * move the clock and restart it. An event whose wall nobody ever opened has
+ * no room — rooms are created on first read (spec §4.1) — and there is
+ * nothing to close. An event room still lacking its `event_id` (created by a
+ * pod from before 0.21.0) is found by its `subject_id`.
  *
  * Synchronous: both events are raised inside their Action's transaction,
- * so this one-row write commits or rolls back with the closing itself.
+ * so these writes commit or roll back with the closing itself.
  */
 final class CloseRoomOnEventClosed
 {
@@ -62,20 +66,29 @@ final class CloseRoomOnEventClosed
             return;
         }
 
-        $room = Room::withoutBrandScope()
-            ->forBrand($brandId)
-            ->where('subject_type', RoomSubject::Event)
-            ->where('subject_id', $eventId)
-            ->whereNull('closed_at')
-            ->first();
-
-        if ($room === null) {
-            return;
-        }
+        $at = CarbonImmutable::parse($closedAt)->utc();
 
         // `closed_at` is off `$fillable` on purpose — it starts the
-        // retention clock — so it is written through `forceFill`, and from
-        // the event's own instant rather than this listener's clock.
-        $room->forceFill(['closed_at' => CarbonImmutable::parse($closedAt)->utc()])->save();
+        // retention clock — so it is written through `forceFill`, from the
+        // event's own instant rather than this listener's clock, and per
+        // room through `save()`, never a bulk `update()`: the `Room`
+        // observer turns the change into `room.closed`. This listener
+        // writes only `closed_at`; `subject_closed_at` is the subject
+        // listeners'.
+        Room::withoutBrandScope()
+            ->forBrand($brandId)
+            ->where(fn (Builder $rooms) => $rooms
+                ->where('event_id', $eventId)
+                // Rollout heal: an event room an old pod created has no
+                // `event_id` yet (only `RoomResolver::find()` backfills it),
+                // and its event is its own subject. Other kinds never fall
+                // back — their `subject_id` is not an event.
+                ->orWhere(fn (Builder $legacy) => $legacy
+                    ->whereNull('event_id')
+                    ->where('subject_type', RoomSubjectKind::Event)
+                    ->where('subject_id', $eventId)))
+            ->whereNull('closed_at')
+            ->get()
+            ->each(fn (Room $room): bool => $room->forceFill(['closed_at' => $at])->save());
     }
 }

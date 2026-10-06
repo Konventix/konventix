@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
 use Konventix\Competition\Data\DisciplineData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates a discipline from the console (design §9, ADR-0024/ADR-0062).
@@ -16,12 +20,21 @@ use Konventix\Competition\Models\Discipline;
  * resolves none (ADR-0029), so `brand_id` is force-filled before the save
  * and `BelongsToBrand`'s creating hook finds it already set.
  */
-final class CreateDiscipline
+final class CreateDiscipline implements AuthorizingAction
 {
+    use GuardsDisciplineGame;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageDisciplines;
+    }
+
     public function handle(string $brandId, DisciplineData $data): Discipline
     {
         return DB::transaction(function () use ($brandId, $data): Discipline {
             $this->guardSlug($brandId, $data->slug);
+            $mapPool = $this->normalisedMapPool($data);
+            $this->guardGame($brandId, $data, $mapPool);
 
             $discipline = new Discipline;
             $discipline->forceFill([
@@ -30,10 +43,13 @@ final class CreateDiscipline
                 'name' => $data->name,
                 'slug' => $data->slug,
                 'game_id' => $data->gameId,
+                'game_mode' => $data->gameMode,
+                'map_pool' => $mapPool,
                 'team_size' => $data->teamSize,
                 'avg_match_minutes' => $data->avgMatchMinutes,
                 'allow_draws' => $data->allowDraws,
                 'requires_linked_provider' => $data->requiresLinkedProvider,
+                'game_server_results' => $data->gameServerResults,
             ])->save();
 
             return $discipline;

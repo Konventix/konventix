@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Community\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Models\Room;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Reopens a locked wall (spec §6, D-COM-08; ADR-0015).
@@ -21,8 +25,15 @@ use Konventix\Community\Models\Room;
  * is harmless but meaningless, so this leaves it exactly as it found it
  * rather than suggesting the wall is open.
  */
-final class UnlockRoom
+final class UnlockRoom implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesRoomModeration;
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->moderates($actor, $arguments[0] ?? null, null);
+    }
+
     public function handle(Room $room): Room
     {
         if ($room->locked_at === null || $room->closed_at !== null) {

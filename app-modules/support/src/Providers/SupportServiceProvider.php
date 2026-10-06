@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -37,6 +38,7 @@ use Konventix\Support\Gdpr\SupportGdprHandler;
 use Konventix\Support\Http\Middleware\RenderExpiredSupportLink;
 use Konventix\Support\Listeners\AcknowledgeReporterOnRequestOpened;
 use Konventix\Support\Listeners\Metrics\RecordSupportMetrics;
+use Konventix\Support\Listeners\MoveSupportDataOnAccountsMerged;
 use Konventix\Support\Listeners\NotifyOperatorsOnReporterReply;
 use Konventix\Support\Listeners\NotifyOperatorsOnRequestOpened;
 use Konventix\Support\Listeners\NotifyReporterOnReply;
@@ -315,6 +317,9 @@ class SupportServiceProvider extends ModuleServiceProvider
         Event::listen(SupportRequestStateChanged::class, NotifyReporterOnStateChanged::class);
         Event::listen(SupportRequestMessagePosted::class, NotifyReporterOnReply::class);
         Event::listen(SupportRequestMessagePosted::class, NotifyOperatorsOnReporterReply::class);
+
+        // #285: requests and replies follow an account merge. Ungated.
+        Event::listen(AccountsMerged::class, MoveSupportDataOnAccountsMerged::class);
     }
 
     /**

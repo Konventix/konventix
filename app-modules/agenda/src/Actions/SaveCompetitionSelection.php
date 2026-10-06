@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\CompetitionEntryData;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Agenda\Models\Track;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Replaces an event's competition selection with the one the programme
@@ -44,8 +50,20 @@ use Konventix\Agenda\Models\Track;
  * (ADR-0029), and a scoped read would find no existing entries and try to
  * insert a second copy of each against the unique (event_id, competition_id).
  */
-final class SaveCompetitionSelection
+final class SaveCompetitionSelection implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''));
+    }
+
     /**
      * @param  list<CompetitionEntryData>  $entries
      */

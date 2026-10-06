@@ -19,6 +19,8 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\PostComment;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
 use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\Brand;
@@ -42,8 +44,7 @@ use Konventix\Platform\Models\Brand;
 final class DemoContentSeeder
 {
     public function __construct(
-        private readonly CreateEntry $createEntry,
-        private readonly PublishEntry $publishEntry,
+        private readonly ActionDispatcher $dispatcher,
         private readonly PostComment $postComment,
         private readonly RemoveComment $removeComment,
         private readonly Report $report,
@@ -129,7 +130,8 @@ final class DemoContentSeeder
             return $existing;
         }
 
-        $entry = $this->createEntry->handle(
+        $entry = $this->system()->dispatch(
+            CreateEntry::class,
             $brand->getKey(),
             new ContentEntryData(
                 type: $type,
@@ -147,7 +149,16 @@ final class DemoContentSeeder
 
         // Publication is a separate act, never a side effect of creation:
         // it emits, and for an announcement it notifies.
-        return $publish ? $this->publishEntry->handle($entry) : $entry;
+        return $publish ? $this->system()->dispatch(PublishEntry::class, $entry) : $entry;
+    }
+
+    /**
+     * The converted Actions authorize (ADR-0015): the seed writes as a named
+     * system actor, which passes the row rule and shows in the audit trail.
+     */
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('content:demo-seed'));
     }
 
     /**

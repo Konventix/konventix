@@ -26,8 +26,8 @@ keeps as its own read model.
   `pending` is covered by `email_verified_at` instead of its own state.
   `Anonymized` is written by the `Gdpr/` handler; `Merged` (#81) is written
   by `Actions\MergeUserAccounts` and carries `merged_into_user_id` — see
-  that Action's docblock for what an operator-performed merge moves and, at
-  length, what it deliberately does not.
+  that Action's docblock for what an operator-performed merge moves and what
+  it deliberately leaves (#285: every module's listener moves its own rows).
 - **Authentication**: registration of accounts, login and logout, password
   reset, email verification, remember-me, and lockout after failed attempts.
   Fortify's `LoginResponse` and `TwoFactorLoginResponse` are rebound in
@@ -161,20 +161,61 @@ event class lands.
 | `TwoFactorEnabled` | 2FA enrolment is confirmed | `user_id`, `enabled_at` | proposed |
 | `TwoFactorDisabled` | 2FA is switched off or reset | `user_id`, `disabled_at` | proposed |
 | `UserAnonymized` | Identity's own records for a subject are scrubbed | `user_id`, `anonymized_at` | shipped |
-| `AccountsMerged` | An operator merges two accounts belonging to the same person (#81) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `merged_at` | shipped |
+| `AccountsMerged` | An operator merges two accounts belonging to the same person (#81); dispatched inside the merge transaction, auditable (`identity.accounts.merged`) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `merged_at` | shipped |
 
 `UserAnonymized` reports completion of Identity's part of a deletion. It is not
 a signal for other modules to delete their data — that fan-out is Compliance's
 (ADR-0004).
 
-`AccountsMerged` is the same shape of seam: it reports that Identity's own
-part of a merge is done (the login methods), not that any other module has
-moved anything. No listener exists yet in Registration, Commerce, Admission
-or Compliance — a merged account's registrations, orders, admissions and
-consent records stay on the closed account until one lands (TODO.md
-Backlog). Importing a Steam identifier for a migrated account (the fourth
-gap #81 named) is a separate, narrower piece of work blocked on #87 and is
-not touched here either.
+`AccountsMerged` is dispatched **inside** the merge transaction (#285): every
+module that holds a person's rows moves them in its own
+`Listeners\Move<Module>DataOnAccountsMerged`, ungated, and a listener that
+throws rolls the whole merge back. Each listener writes counts and conflicts
+into Platform's `AccountMergeReport`; the console previews the report
+(`MergeUserAccounts::preview()`, a dry run in a rolled-back transaction) and
+shows it after the merge, and the audit entry carries its counts.
+`tests/Feature/AccountMergeCoverageTest.php` holds every module with a GDPR
+handler to it. Binding the confirm to the preview is a client-side UX gate
+only: the server's `ManageUsers` gate on the merge route is the security
+boundary. A merge listener writes its own module's primary tables directly
+(a set-based `update`), like a projection listener — it is not an Action and
+does not go through `ActionDispatcher` (ADR-0015 conversion; design spec
+Part D4).
+
+### Account merge — what moves and what stays
+
+- **Moves:** sign-in methods (social identities and passkeys), brand memberships and role assignments
+  (Identity); registrations, waitlist entries, declarations; orders and carts;
+  tickets held and bought, claimed links, presence; consents; team
+  memberships, interests, eligibility, scores, result reports, game accounts
+  and roster snapshots; community participations, presence, mutes, member
+  rows, chat lines, read markers; authored news and pages; comments, likes,
+  reports, hub access, theme choices, console favourites; notifications, the
+  delivery log, push devices, preferences; crew memberships and assignments;
+  seat claims and operator-held places; support requests and replies.
+- **Conflicts** (one row per person): the survivor's row stays and the
+  closed account's goes — memberships on a shared brand also take over the
+  closed account's images where the survivor has none, roles end as the
+  union, a shared team keeps the captaincy, a second open cart is left on the
+  closed account due now for the cart sweep, a second live assignment in a
+  shift role is released (and flagged). Two live registrations for one
+  event, or two live waitlist entries for one type, are both kept and
+  flagged. Every still-usable API token the closed account issued is
+  flagged "still active, review".
+- **Stays:** every actor and audit column, the audit log, invoices and credit
+  notes (ADR-0031), messaging suppressions, data-subject requests (open ones
+  are flagged), the closed account's name projections, and API tokens it
+  issued (`issued_by_user_id` is an actor column). Protected uploads
+  (competition proofs, gallery images, theme fonts) keep their original
+  uploader (`media_items.uploaded_by_user_id` is an actor column, design spec
+  Part D4): an attached file stays reachable, an unattached upload of the
+  closed account can no longer be attached by the survivor. The closed
+  account's community profile is deleted with its wall, so `/u/{old}`
+  answers 404.
+
+Importing a Steam identifier for a migrated account (the fourth gap #81
+named) is a separate, narrower piece of work blocked on #87 and is not
+touched here.
 
 ## Consumes
 
@@ -186,6 +227,7 @@ maintains from them.
 | `DataExportRequested` | Compliance | Identity's `Gdpr/` handler contributes the account, social identities and session history to the export |
 | `UserDeletionRequested` | Compliance | Anonymize or erase the account per the requested mode, then emit `UserAnonymized` |
 | `BrandArchived` | Platform | Revoke sessions bound to the archived brand |
+| `ProfileFieldsResetRequested` | Community | Reset tagline, status emoji, social links, avatar or banner on a moderator's request and announce the result with `UserProfileUpdated` / `BrandMembershipProfileUpdated`; username and display name are never reset. Tagline, status emoji and social links are account-wide, so the reset clears them on every brand; avatar and banner are per brand (the brand named on the event) and need a membership there; delivering the same request twice changes nothing more |
 
 Identity maintains no read models of other modules' data. If it ever needs one,
 that is a signal the User model is being asked to grow again.
@@ -261,6 +303,9 @@ Kernel module. Always active for every brand and not gateable: its provider sets
 `$gateable = false` and its routes carry no `ensure-module` middleware. There is
 no configuration of the system in which authentication is optional. Which social
 login drivers a brand offers is per-brand configuration, not module activation.
+
+The settings page exposes a `settings.profile` UI slot; modules contribute to it
+without Identity knowing them.
 
 ## Open questions
 

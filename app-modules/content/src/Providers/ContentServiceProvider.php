@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace Konventix\Content\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Content\Blocks\Types\LatestNewsBlock;
+use Konventix\Content\Console\PublishScheduledEntriesCommand;
 use Konventix\Content\Data\AnnouncementsCardData;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Gdpr\ContentGdprHandler;
 use Konventix\Content\Hub\AnnouncementsCard;
 use Konventix\Content\Interactions\EntrySubjectType;
+use Konventix\Content\Listeners\MoveContentDataOnAccountsMerged;
 use Konventix\Content\Listeners\ProjectAuthor;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -63,7 +67,28 @@ class ContentServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->commands([PublishScheduledEntriesCommand::class]);
+
         $this->configureRateLimiting();
+    }
+
+    /**
+     * A scheduled entry goes live within a minute of its moment (ruling
+     * CN9). `withoutOverlapping(10)`: a slow announcement wave must not let
+     * a second run start beside it, but the mutex only has to survive a
+     * genuinely stuck run — ten minutes, not the default day, or a run killed
+     * mid-way (OOM, pod eviction) would hold every later minute's promotion
+     * back until tomorrow (the `competition:board-tick` precedent). Two runs
+     * that do meet cannot announce a row twice either way: each row is
+     * promoted under a row lock with its state re-read.
+     * `callAfterResolving` so the scheduler is only built in the role that
+     * runs it.
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PublishScheduledEntriesCommand::class)->everyMinute()->withoutOverlapping(10);
+        });
     }
 
     /**
@@ -106,6 +131,8 @@ class ContentServiceProvider extends ModuleServiceProvider
     {
         Event::listen(UserRegistered::class, ProjectAuthor::class);
         Event::listen(UserProfileUpdated::class, ProjectAuthor::class);
+        // #285: authored entries follow an account merge. Ungated.
+        Event::listen(AccountsMerged::class, MoveContentDataOnAccountsMerged::class);
     }
 
     /**

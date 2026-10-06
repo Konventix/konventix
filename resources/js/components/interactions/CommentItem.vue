@@ -53,7 +53,7 @@ async function remove(event: Event): Promise<void> {
 </script>
 
 <template>
-    <article class="flex flex-col gap-1">
+    <article :id="`comment-${comment.id}`" class="flex flex-col gap-1">
         <header class="flex flex-wrap items-baseline gap-2 text-sm">
             <template v-if="comment.body !== null">
                 <span v-if="comment.authorDeleted" class="text-text-muted">{{

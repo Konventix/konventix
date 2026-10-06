@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { tournaments } from '@/routes/competition/event';
 import BracketView from '../../components/bracket/BracketView.vue';
 import EntryPanel from '../../components/public/EntryPanel.vue';
@@ -26,11 +28,55 @@ import { usePollWhile } from '../../components/public/usePollWhile';
  * with raw HTML stripped and unsafe link targets dropped
  * (`TournamentPages::markdown()`), which is what makes `v-html` safe here.
  */
+type SlotContribution = {
+    module: string;
+    component: string;
+    props: Record<string, unknown>;
+};
+
+type Tab = 'overview' | 'chat';
+
 const props = defineProps<{
     page: Konventix.Competition.Data.CompetitionPageData;
+    /** Community's room panel, only for readers of the competition room (spec A6). */
+    chat: SlotContribution[];
 }>();
 
 usePollWhile(() => props.page.pollSeconds);
+
+// The Chat tab exists only for readers of the room (spec A6). A link to
+// `#chat` opens it directly; read in onMounted, never during SSR.
+const active = ref<Tab>('overview');
+
+// The panel mounts on the first visit to the tab, so the wall is visible
+// when it opens (it scrolls to the newest line) and a reader who never opens
+// the tab neither fetches nor subscribes. A reader who lost access (the
+// next poll brings an empty `chat`) is shown the overview again.
+const chatOpened = ref(false);
+const shown = computed<Tab>(() =>
+    props.chat.length > 0 ? active.value : 'overview',
+);
+
+onMounted(async () => {
+    if (props.chat.length > 0 && window.location.hash === '#chat') {
+        await select('chat');
+        await nextTick();
+        document.getElementById('chat')?.scrollIntoView?.();
+    }
+});
+
+async function select(tab: Tab, focus = false): Promise<void> {
+    active.value = tab;
+
+    if (tab === 'chat') {
+        chatOpened.value = true;
+    }
+
+    if (focus) {
+        await nextTick();
+        document.getElementById(`competition-tab-${tab}`)?.focus();
+    }
+}
 </script>
 
 <template>
@@ -91,129 +137,184 @@ usePollWhile(() => props.page.pollSeconds);
             </p>
         </div>
 
-        <!-- eslint-disable-next-line vue/no-v-html -->
         <div
-            v-if="props.page.competition.descriptionHtml"
-            class="flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-            :lang="
-                $page.props.contentLocale !== $page.props.locale
-                    ? $page.props.contentLocale
-                    : undefined
-            "
-            v-html="props.page.competition.descriptionHtml"
-        />
-
-        <details
-            v-if="props.page.competition.rulesHtml"
-            class="rounded-surfaces edge-surfaces border-border p-4 shadow-surfaces-flat"
+            v-if="props.chat.length > 0"
+            role="tablist"
+            :aria-label="$t('Tournament sections')"
+            class="flex gap-1 border-b border-border"
         >
-            <summary class="cursor-pointer font-medium text-text">
-                {{ $t('Rules') }}
-            </summary>
+            <button
+                v-for="tab in ['overview', 'chat'] as const"
+                :id="`competition-tab-${tab}`"
+                :key="tab"
+                type="button"
+                role="tab"
+                :aria-selected="shown === tab"
+                :aria-controls="`competition-panel-${tab}`"
+                :tabindex="shown === tab ? 0 : -1"
+                class="-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                :class="
+                    shown === tab
+                        ? 'border-accent text-text'
+                        : 'border-transparent text-text-muted hover:text-text'
+                "
+                @click="select(tab)"
+                @keydown.right.prevent="
+                    select(tab === 'overview' ? 'chat' : 'overview', true)
+                "
+                @keydown.left.prevent="
+                    select(tab === 'overview' ? 'chat' : 'overview', true)
+                "
+            >
+                {{ tab === 'overview' ? $t('Overview') : $t('Chat') }}
+            </button>
+        </div>
+
+        <div
+            id="competition-panel-overview"
+            v-show="shown === 'overview'"
+            :role="props.chat.length > 0 ? 'tabpanel' : undefined"
+            :aria-labelledby="
+                props.chat.length > 0 ? 'competition-tab-overview' : undefined
+            "
+            class="flex flex-col gap-8"
+        >
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div
-                class="mt-3 flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                v-if="props.page.competition.descriptionHtml"
+                class="flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
                 :lang="
                     $page.props.contentLocale !== $page.props.locale
                         ? $page.props.contentLocale
                         : undefined
                 "
-                v-html="props.page.competition.rulesHtml"
+                v-html="props.page.competition.descriptionHtml"
             />
-        </details>
 
-        <EntryPanel
-            v-if="
-                props.page.competition.status === 'published' ||
-                props.page.viewer.enteredTeamName
-            "
-            :event="props.page.event"
-            :competition="props.page.competition"
-            :viewer="props.page.viewer"
-        />
-
-        <template v-if="props.page.competition.format === 'leaderboard'">
-            <ScoreEntryForm
-                v-if="props.page.viewer.canSubmitScore"
-                :competition="props.page.competition"
-            />
-            <p
-                v-else-if="
-                    props.page.viewer.enteredTeamName &&
-                    props.page.competition.status === 'running' &&
-                    props.page.competition.proofRequired
-                "
-                class="text-sm text-text"
+            <details
+                v-if="props.page.competition.rulesHtml"
+                class="rounded-surfaces edge-surfaces border-border p-4 shadow-surfaces-flat"
             >
-                {{
-                    $t(
-                        'This tournament requires proof with every result. The organizers take the result and the proof at the tournament desk.',
-                    )
-                }}
-            </p>
-
-            <section
-                class="flex flex-col gap-3"
-                aria-labelledby="board-heading"
-            >
-                <h2 id="board-heading" class="text-lg font-medium text-text">
-                    {{ $t('Leaderboard') }}
-                </h2>
-                <Standings
-                    :standings="props.page.standings"
-                    :unit="props.page.competition.unit"
-                    :decimals="props.page.competition.decimals"
+                <summary class="cursor-pointer font-medium text-text">
+                    {{ $t('Rules') }}
+                </summary>
+                <!-- eslint-disable-next-line vue/no-v-html -->
+                <div
+                    class="mt-3 flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                    :lang="
+                        $page.props.contentLocale !== $page.props.locale
+                            ? $page.props.contentLocale
+                            : undefined
+                    "
+                    v-html="props.page.competition.rulesHtml"
                 />
-            </section>
-        </template>
+            </details>
 
-        <template v-else>
-            <section
-                class="flex flex-col gap-3"
-                aria-labelledby="bracket-heading"
-            >
-                <h2 id="bracket-heading" class="text-lg font-medium text-text">
-                    {{ $t('Bracket') }}
-                </h2>
-                <BracketView
+            <EntryPanel
+                v-if="
+                    props.page.competition.status === 'published' ||
+                    props.page.viewer.enteredTeamName
+                "
+                :event="props.page.event"
+                :competition="props.page.competition"
+                :viewer="props.page.viewer"
+            />
+
+            <template v-if="props.page.competition.format === 'leaderboard'">
+                <ScoreEntryForm
+                    v-if="props.page.viewer.canSubmitScore"
+                    :competition="props.page.competition"
+                    :entrant-id="props.page.viewer.entrantId"
+                />
+
+                <section
+                    class="flex flex-col gap-3"
+                    aria-labelledby="board-heading"
+                >
+                    <h2
+                        id="board-heading"
+                        class="text-lg font-medium text-text"
+                    >
+                        {{ $t('Leaderboard') }}
+                    </h2>
+                    <Standings
+                        :standings="props.page.standings"
+                        :unit="props.page.competition.unit"
+                        :decimals="props.page.competition.decimals"
+                    />
+                </section>
+            </template>
+
+            <template v-else>
+                <section
+                    class="flex flex-col gap-3"
+                    aria-labelledby="bracket-heading"
+                >
+                    <h2
+                        id="bracket-heading"
+                        class="text-lg font-medium text-text"
+                    >
+                        {{ $t('Bracket') }}
+                    </h2>
+                    <BracketView
+                        v-if="props.page.bracket"
+                        :bracket="props.page.bracket"
+                        :event-slug="props.page.event.slug"
+                        :competition-slug="props.page.competition.slug"
+                        :event-timezone="props.page.event.timezone"
+                    />
+                    <p v-else class="text-sm text-text-muted">
+                        {{ $t('The bracket is drawn after signup closes.') }}
+                    </p>
+                </section>
+
+                <ScheduleList
                     v-if="props.page.bracket"
-                    :bracket="props.page.bracket"
                     :event-slug="props.page.event.slug"
                     :competition-slug="props.page.competition.slug"
+                    :matches="props.page.bracket.matches"
                     :event-timezone="props.page.event.timezone"
                 />
-                <p v-else class="text-sm text-text-muted">
-                    {{ $t('The bracket is drawn after signup closes.') }}
-                </p>
-            </section>
 
-            <ScheduleList
-                v-if="props.page.bracket"
+                <section
+                    class="flex flex-col gap-3"
+                    aria-labelledby="standings-heading"
+                >
+                    <h2
+                        id="standings-heading"
+                        class="text-lg font-medium text-text"
+                    >
+                        {{ $t('Standings') }}
+                    </h2>
+                    <Standings :standings="props.page.standings" :unit="null" />
+                </section>
+            </template>
+
+            <FieldList
                 :event-slug="props.page.event.slug"
                 :competition-slug="props.page.competition.slug"
-                :matches="props.page.bracket.matches"
-                :event-timezone="props.page.event.timezone"
+                :teams="props.page.teams"
+                :interested="props.page.interested"
             />
+        </div>
 
-            <section
-                class="flex flex-col gap-3"
-                aria-labelledby="standings-heading"
-            >
-                <h2
-                    id="standings-heading"
-                    class="text-lg font-medium text-text"
-                >
-                    {{ $t('Standings') }}
-                </h2>
-                <Standings :standings="props.page.standings" :unit="null" />
-            </section>
-        </template>
-
-        <FieldList
-            :event-slug="props.page.event.slug"
-            :competition-slug="props.page.competition.slug"
-            :teams="props.page.teams"
-            :interested="props.page.interested"
-        />
+        <div
+            v-if="props.chat.length > 0"
+            id="competition-panel-chat"
+            v-show="shown === 'chat'"
+            role="tabpanel"
+            aria-labelledby="competition-tab-chat"
+        >
+            <template v-if="chatOpened">
+                <template v-for="slot in props.chat" :key="slot.component">
+                    <component
+                        :is="resolveRegisteredComponent(slot.component)"
+                        v-if="resolveRegisteredComponent(slot.component)"
+                        v-bind="slot.props"
+                        :show-heading="false"
+                    />
+                </template>
+            </template>
+        </div>
     </div>
 </template>

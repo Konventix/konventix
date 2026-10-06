@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/datetime';
 import { start as startMatch } from '@/routes/admin/competition-matches';
 import { close } from '@/routes/admin/competition-stages';
 import {
+    chat as chatInbox,
     checkIn as competitionCheckIn,
     desk as deskRoute,
     edit as editCompetition,
@@ -18,6 +19,7 @@ import ResultDialog from '../../../../components/admin/desk/ResultDialog.vue';
 import type { ResultMode } from '../../../../components/admin/desk/ResultDialog.vue';
 import ScheduleMatchDialog from '../../../../components/admin/desk/ScheduleMatchDialog.vue';
 import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
+import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
@@ -115,6 +117,12 @@ const stage = computed(() => props.desk.stage);
                 class="underline underline-offset-4 hover:text-accent"
                 >{{ $t('Check-in desk') }}</Link
             >
+            <Link
+                v-if="props.desk.powers.recordResults"
+                :href="chatInbox(props.desk.competitionId).url"
+                class="underline underline-offset-4 hover:text-accent"
+                >{{ $t('Chat inbox') }}</Link
+            >
         </nav>
 
         <nav
@@ -168,6 +176,15 @@ const stage = computed(() => props.desk.stage);
                 :matches="props.desk.matches"
                 :powers="props.desk.powers"
                 @resolve="(match) => openResult(match, 'resolve')"
+            />
+
+            <ServerResultQueue
+                v-if="
+                    !stage.isLeaderboard && props.desk.serverResults.length > 0
+                "
+                :results="props.desk.serverResults"
+                :matches="props.desk.matches"
+                :can-record="props.desk.powers.recordResults"
             />
 
             <SeedingPanel

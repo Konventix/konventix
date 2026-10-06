@@ -68,7 +68,9 @@ class EventSummary extends Model
     private const PUBLIC_STATES = ['published', 'running', 'concluded'];
 
     /**
-     * Whether the public programme page resolves for this event.
+     * The states whose programme is public — the one rule behind
+     * `ProgrammeEventsQuery`, the only reader that applies it (the public
+     * page resolves its event through that Query).
      *
      * A `null` state is "nobody has told us yet", and the answer to that is
      * no — refusing is the safe default when we cannot tell, the same call
@@ -87,10 +89,12 @@ class EventSummary extends Model
      *
      * The editor deliberately does not ask this question — a draft event is
      * exactly when a programme gets built.
+     *
+     * @return list<string>
      */
-    public function hasPublicProgramme(): bool
+    public static function publicProgrammeStates(): array
     {
-        return in_array($this->state, self::PUBLIC_STATES, true);
+        return self::PUBLIC_STATES;
     }
 
     /**

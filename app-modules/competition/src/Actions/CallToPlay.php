@@ -142,6 +142,16 @@ final class CallToPlay
                 array_push($addressed, ...$userIds);
             }
 
+            // A call that reached nobody — no open match with both sides
+            // known, or rosters nobody is on — is not a call (#375): it
+            // neither counts in `competition_calls_to_play_total` nor starts
+            // the 15-minute window, so the desk can press again the moment
+            // there is somebody to ask. The counter increment below sits
+            // beside the `PlayCall` write and is skipped by the same return.
+            if ($addressed === []) {
+                return 0;
+            }
+
             $call = new PlayCall(['stage_id' => $stage->id, 'bracket' => $bracket, 'round' => $round, 'issued_by' => $issuedBy, 'issued_at' => now()]);
             $call->forceFill(['brand_id' => $stage->brand_id])->save();
 

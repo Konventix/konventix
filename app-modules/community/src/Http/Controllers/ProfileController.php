@@ -7,7 +7,11 @@ namespace Konventix\Community\Http\Controllers;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Community\Http\Concerns\ResolvesProfiles;
+use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Queries\ProfileQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Interactions\Subjects;
 
@@ -15,24 +19,43 @@ use Konventix\Platform\Interactions\Subjects;
  * `GET /u/{username}` — Community's first routed page, the brand-hosted
  * account page ADR-0051 §7 promised and ADR-0052 gave a visibility gate to.
  *
- * The full gate lives in `ResolvesProfiles`; `viewerIsMember` decides
- * comment-eligibility — ADR-0052 §2, comments stay internal-scope regardless
- * of the page's own visibility. `comments` is computed ONLY when the viewer
- * passes that same internal check: a guest or non-member on a `public`
- * profile gets `comments: null` and the page renders no comments section at
- * all — the interactions endpoints 404 them the same way
- * (`ProfileSubjectType`).
+ * Dispatcher-only (spec 0.21.0 D1): the read is `ProfileQuery`, which holds
+ * the whole gate through `ProfileAccess`. A guest reads as
+ * `Actor::system('community:public')`, which the Query treats as no viewer;
+ * every refusal is a 404 — never 403, never a login redirect, because the
+ * route is deliberately not in an `auth` group.
+ *
+ * `viewerIsMember` — read off the Query's row (`viewer_is_member`, the
+ * `internal` check) — decides comment-eligibility: ADR-0052 §2, comments
+ * stay internal-scope regardless of the page's own visibility. `comments`
+ * is computed ONLY when the viewer passes that same check: a guest or
+ * non-member on a `public` profile gets `comments: null` and the page
+ * renders no comments section at all — the interactions endpoints 404 them
+ * the same way (`ProfileSubjectType`).
  */
 final class ProfileController
 {
-    use ResolvesProfiles;
-
-    public function show(Request $request, string $username): Response
+    public function show(Request $request, string $username, ActionDispatcher $dispatcher): Response
     {
-        ['profile' => $profile, 'member' => $member, 'viewerIsMember' => $viewerIsMember] = $this->resolveProfileOrFail($request, $username);
+        $viewer = $request->user();
+        $reader = $viewer === null ? $dispatcher->as(Actor::system('community:public')) : $dispatcher;
 
-        $viewerId = $request->user()?->getAuthIdentifier();
+        try {
+            $profile = $reader->query(ProfileQuery::class, $username)->firstOrFail();
+        } catch (AuthorizationDenied) {
+            abort(404);
+        }
+
+        $member = $profile->member;
+        abort_unless($member instanceof CommunityMember, 404);
+
+        $viewerIsMember = (bool) $profile->getAttribute('viewer_is_member');
+
+        $viewerId = $viewer?->getAuthIdentifier();
         $viewerId = $viewerId === null ? null : (string) $viewerId;
+
+        $isSelf = $viewerId !== null && $profile->getKey() === $viewerId;
+        $canReport = $viewerIsMember && ! $isSelf;
 
         return Inertia::render('community/Profile', [
             'profile' => [
@@ -44,7 +67,7 @@ final class ProfileController
                 'avatarUrl' => $member->avatar_url,
                 'bannerUrl' => $member->banner_url,
                 'memberSince' => $member->member_since->toDateString(),
-                'isSelf' => $viewerId !== null && $profile->getKey() === $viewerId,
+                'isSelf' => $isSelf,
             ],
             'viewerIsMember' => $viewerIsMember,
             // The wall is Platform's (ADR-0076): the first page is embedded for
@@ -53,11 +76,16 @@ final class ProfileController
             // the endpoint with it (ADR-0065).
             'comments' => $viewerIsMember
                 ? app(InteractionsReader::class)->commentPage(
-                    app(Subjects::class)->resolve('community', 'profile', $profile->getKey(), $request->user()),
-                    $request->user(),
+                    app(Subjects::class)->resolve('community', 'profile', $profile->getKey(), $viewer),
+                    $viewer,
                 )->toArray()
                 : null,
             'commentSubjectId' => $viewerIsMember ? $profile->getKey() : null,
+            // A member reports someone else's page through Platform's endpoint;
+            // like the wall's id, the target's id goes out only to a member who
+            // may use it (ADR-0065). Never offered on one's own page.
+            'canReport' => $canReport,
+            'reportSubjectId' => $canReport ? $profile->getKey() : null,
         ]);
     }
 }

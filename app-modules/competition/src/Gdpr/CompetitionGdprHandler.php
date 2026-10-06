@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Gdpr;
 
+use Konventix\Competition\Actions\DeletePersonsProofs;
 use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\CompetitionInterest;
@@ -27,7 +28,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * knows they have linked, the result reports they filed for their side, the
  * score entries they submitted, verified or rejected, and every row of a
  * match's history that names them as the actor. Proofs are exported as the
- * media ULID; the image is Platform's and its handler's (ADR-0035).
+ * media ULID.
  *
  * Seven things **are** scrubbed on deletion. Two of them hold something other
  * than ULIDs: the `ParticipantProfile` row, which carries a display name and
@@ -82,6 +83,15 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * person to a registration at an event. It is nulled and the row stays, as
  * Resources does for its own registration projection. Registration's handler
  * deals with the registration itself.
+ *
+ * **The proof an erased person filed is deleted, not nulled** (#322): the
+ * image — a screenshot that may carry names and chat lines — is deleted
+ * through `Actions\DeletePersonsProofs` (shared with
+ * `Listeners\ForgetAnonymizedParticipant`) and every reference to it is nulled, the
+ * history row's copy included. The report's scores and the score entry's
+ * value stay (design §14). So does a proof they uploaded and never attached:
+ * `ProtectedMedia::deleteUnclaimedUploadsBy()` removes those too, leaving what
+ * a report or entry of anybody's still carries (R-PF6).
  *
  * What erasure does **not** reach is free text. A dispute reason, a
  * resolution note, a correction note or a score entry's note keeps its words
@@ -226,6 +236,10 @@ final class CompetitionGdprHandler implements GdprHandler
         // shared with `Listeners\ForgetAnonymizedParticipant` so the two
         // paths that forget a person cannot drift apart.
         ForgetPerson::forever($subject->userId, now());
+
+        // The proof objects first: the references that say whose they are
+        // are nulled further down.
+        DeletePersonsProofs::forever($subject->userId);
 
         $this->handOverCaptaincy($subject->userId);
 

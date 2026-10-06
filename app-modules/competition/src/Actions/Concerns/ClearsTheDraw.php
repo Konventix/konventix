@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions\Concerns;
 
+use Konventix\Competition\Enums\MatchCancellationReason;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchSlot;
@@ -18,6 +19,9 @@ use Konventix\Competition\Models\Standing;
  * so is refused while the competition runs, a redraw puts a new bracket in
  * the same transaction and is not.
  *
+ * It also retracts every announced match before deleting it
+ * (`RetractsAnnouncement`, D-GOP-11).
+ *
  * Refuses once a result is recorded (D-CMP-20). **Seeds are not touched.**
  *
  * Matches are deleted explicitly even though the schema cascades. The cascade
@@ -29,7 +33,7 @@ use Konventix\Competition\Models\Standing;
  */
 trait ClearsTheDraw
 {
-    use RefusesOnceAResultIsRecorded;
+    use RefusesOnceAResultIsRecorded, RetractsAnnouncement;
 
     private function clearDraw(Stage $stage): Stage
     {
@@ -40,6 +44,15 @@ trait ClearsTheDraw
             ->where('stage_id', $stage->id)
             ->pluck('id')
             ->all();
+
+        // A redraw takes back every match it announced (D-GOP-11) before the
+        // rows go: GameOps may already hold a server for one of them.
+        CompetitionMatch::withoutBrandScope()
+            ->whereIn('id', $matchIds)
+            ->whereNotNull('announced_at')
+            ->orderBy('id')
+            ->get()
+            ->each(fn (CompetitionMatch $match) => $this->retractAnnouncement($match, MatchCancellationReason::Redrawn));
 
         MatchConnection::withoutBrandScope()
             ->where(fn ($query) => $query

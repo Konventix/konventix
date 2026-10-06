@@ -45,7 +45,7 @@ final class ProjectEventSummary
      * `EventCreated` says nothing about the state, so neither does this:
      * `state` stays null and `project()`'s `array_filter` leaves the column
      * alone. For a genuinely new event that is a `null` state, which
-     * `EventSummary::hasPublicProgramme()` reads exactly as it would read
+     * `ProgrammeEventsQuery` reads exactly as it would read
      * `draft` — and a draft is what `CreateEvent`, the only emitter, always
      * makes.
      *
@@ -79,7 +79,7 @@ final class ProjectEventSummary
      * not to nothing.
      *
      * This is what keeps a draft event's programme off the public web
-     * (`EventSummary::hasPublicProgramme()`); the editor is deliberately
+     * (`ProgrammeEventsQuery`); the editor is deliberately
      * not gated on it.
      */
     public function handleLifecycle(

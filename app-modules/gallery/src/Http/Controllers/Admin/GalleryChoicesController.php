@@ -6,38 +6,46 @@ namespace Konventix\Gallery\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
-use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Gallery\Models\Gallery;
-use Konventix\Platform\Enums\Permission as PlatformPermission;
+use Konventix\Gallery\Queries\GalleriesQuery;
+use Konventix\Gallery\Queries\PageEditorGalleriesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
 /**
- * The page brand's galleries for the "Galleries" block editor: Platform's
- * editor context knows nothing of galleries, so the editor fetches this once.
- * Anyone who composes pages or manages galleries may ask; a brand outside the
- * scope or with Gallery off answers an empty list rather than a 404. Drafts
- * and restricted galleries are listed with their state, so the editor can say
- * why a pick may show nothing.
+ * The page brand's galleries for the two block editors: Platform's editor
+ * context knows nothing of galleries and must not, so the editors fetch this
+ * once. Anyone who composes pages or manages galleries may ask — two Queries,
+ * one builder: gallery managers first, then Platform's page-editor capability;
+ * a person holding neither gets the dispatcher's refusal (403). A brand
+ * outside the scope or with Gallery off answers an empty list rather than a
+ * 404, because the editor only needs "nothing to pick".
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class GalleryChoicesController
 {
     use ScopesToOperator;
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        abort_unless(Gate::any([Permission::ManageGalleries->value, PlatformPermission::ManageStaticPages->value]), 403);
+        $brandIds = $this->operatorBrandIds();
+
+        try {
+            $rows = $dispatcher->query(GalleriesQuery::class, $brandIds);
+        } catch (AuthorizationDenied) {
+            $rows = $dispatcher->query(PageEditorGalleriesQuery::class, $brandIds);
+        }
 
         $brandId = $request->string('brand')->toString();
 
-        if ($brandId === '' || ! in_array($brandId, $this->operatorBrandIds(), true)) {
+        if ($brandId === '' || ! in_array($brandId, $brandIds, true)) {
             return response()->json([]);
         }
 
-        $choices = Gallery::withoutBrandScope()
+        $choices = $rows
             ->where('brand_id', $brandId)
             ->orderBy('name')
             ->get()

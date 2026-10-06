@@ -295,6 +295,8 @@ it('seeds brand theming, module activation, roles and favorites', function () {
         ->and(Feature::for($brand)->active($gate->featureName('agenda')))->toBeTrue()
         // On for the LAN since the event sponsors feature (0.14.0).
         ->and(Feature::for($brand)->active($gate->featureName('sponsoring')))->toBeTrue()
+        // On for the LAN with a game and both connections (GameOps console).
+        ->and(Feature::for($brand)->active($gate->featureName('game-ops')))->toBeTrue()
         // Still a scaffold, and the one that keeps the gate visible here.
         ->and(Feature::for($brand)->active($gate->featureName('newsletter')))->toBeFalse();
 

@@ -96,7 +96,8 @@ maintains from them.
 
 | Event | Owning module | Why |
 |---|---|---|
-| None yet; see Open questions | | |
+| `AccountsMerged` (#285) | Identity | `ReportApiTokensOnAccountsMerged`, ungated, inside the merge transaction: moves nothing (`api_tokens` holds only the actor columns `issued_by_user_id` / `revoked_by_user_id`, which stay) and lists every token the closed account issued that is still usable as a merge-report conflict "Still active, review". It is a report-only listener, so it is not a `Move<Module>DataOnAccountsMerged` and the coverage test allow-lists the module. Writes nothing |
+| Others: none yet; see Open questions | | |
 
 In principle Extensibility subscribes to every module's public events — that is
 what an outbound webhook tier is for. The concrete list cannot be fixed while

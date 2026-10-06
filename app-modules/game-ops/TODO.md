@@ -6,52 +6,96 @@
 
 ## Next
 
-- [ ] Implement per the amended ADR-0012 (decision log Round 6, D-GOP-01
-      through D-GOP-03): pool reuse configurable per server pool
-      (fresh-per-match default, reuse mode needs a `MatchHandler` reset
-      hook), bounded-retry-then-desk-handoff on failed provisioning, and
-      provider-status-plus-heartbeat session liveness emitting
-      `SessionUnhealthy` past threshold. They shape the schema and the job
-      design, so they come before the migrations.
-- [ ] Declare the contracts in `src/Contracts/`: `GameServerProvider`
-      (provision/destroy/getStatus), `MatchHandler`
-      (configure/start/getState/getResult), `MatchHandlerResolver`, and
-      `DeploymentStrategyResolver` — with fake implementations for tests before
-      any real driver exists.
-- [ ] Add migrations for `games`, `game_modes`, `server_pools`, `deployments`,
-      `match_sessions`, and `player_game_accounts`: ULID primary keys,
-      `BelongsToBrand`, and `competition_match_id` as a `ulid` column with no FK
-      constraint (ADR-0012, ADR-0014).
+- [ ] Hand the drafted answers to the Spawnpoint side (design §16): webhook
+      URL, labels, key format, template, TMT2 network. The operator sends
+      them; the module needs nothing more from it.
+- [ ] Tournament lead's review of the desk hand-off paths on dev before
+      #179 is closed (retry, manual server, configure anyway, release,
+      abandon).
+- [ ] Verify TMT2's `POST /api/matches` bearer handling and an empty-body
+      `state` answer against a real TMT2 (the handler is tested against its
+      documented API only).
 
 ## Backlog
 
-- [ ] Define the capability catalog in `src/Enums/Permission.php` (manage games,
-      manage pools, configure credentials, view deployments, operate
-      deployments, operate sessions) and make `permissions:sync` pick it up
-      (ADR-0013).
-- [ ] Implement the `MatchScheduled` listener and the provisioning pipeline as
-      Actions and queued jobs: resolve handler and strategy, provision or claim
-      from the pool, configure, start, emit `MatchSessionLive`. Runs on its own
-      queue with an extended timeout, gated on the `game-ops` feature, and
-      idempotent per `competition_match_id`.
-- [ ] Implement the teardown path on `MatchFinished` (and the proposed
-      `MatchCancelled`), emitting `DeploymentDestroyed` including whether the
-      deployment returned to its pool.
-- [ ] Write the first two drivers behind the contracts: Pelican Panel for
-      `GameServerProvider` and the TMT2 API client for `MatchHandler`, with
-      brand-scoped encrypted credentials and recorded HTTP fixtures in tests.
-- [ ] Build the operations surface: deployments and match sessions with their
-      state, connection details, and manual retry or force-teardown actions,
-      backed by `Data` objects (ADR-0009); register nav entries with Platform.
-- [ ] Add `src/Gdpr/` handling for `PlayerGameAccount` and session logs, and an
-      arch test proving this module imports no Competition model.
-- [ ] Feature test for the Phase 2 definition of done: `MatchScheduled` through
-      to `MatchSessionLive` and back to `DeploymentDestroyed` against the fake
-      provider and handler, plus a test proving the listeners short-circuit when
-      the `game-ops` feature is off for the brand.
+Product follow-ups (design §15):
+
+- [ ] Public CSTV link for spectators on the match page.
+- [ ] A catalogue server's reachability check (RCON ping from the console)
+      and a gauge of free versus held catalogue servers.
+- [ ] Reverb push for the sessions console; polling is the contract today.
+- [ ] Restore TMT2 round backups onto the replacement server after
+      `lease_expired`.
+- [x] 0.21.0: chat bridge both ways (#116): in-game all-chat into the match room, match-room lines said in the server.
+- [ ] Per-stage map pools or veto schemes (a stage `settings` override).
+- [ ] Reservations / `placement` once Spawnpoint offers them (its §11
+      "second capability"); more engines and handlers.
+- [ ] A competition name on `MatchScheduled`, so the sessions console can
+      filter by competition (it filters by brand, event, state and team
+      search today).
+
+Found while building, not yet done:
+
+- [x] A session that goes `failed -> waiting` now emits `MatchSessionClosed` (reason `reset`), as do `AbandonSession` and `CancelSession`; Competition clears the badge on it (#423).
+- [x] Competition compares the `match_session_id` of a late `Failed` /
+      `Unhealthy` / `Closed` with the row's (#423).
+- [ ] A `Destroyed` that arrives before its own `Live` leaves a dead
+      server's details.
+- [ ] A retry reuses an open TMT2 match on the same server (and stops
+      others), but does not reconfigure it when the roster or pool changed
+      inside the retry window, and a `PATCH` refusal on it leaves it with
+      the old token (the desk's configure anyway heals this); aborting a
+      match on an old server runs TMT2's end commands there.
+- [x] The reconcile's liveness pass now runs after the lease, renewal, reclaim and resume passes (#424).
+- [x] `ProjectPlayerAccount` projects only `steam` (`PROVIDERS`), so a
+      second provider with long ids never reaches the short columns (final
+      review F-STEAM).
+- [ ] `KonventixGameOpsWebhookRejected` fires on one scanner probe; the
+      gauge decrypts every Spawnpoint connection on each scrape.
+- [ ] A connection's `base_url` may name any `*.svc.cluster.local` Service
+      (design §8.4 behaviour); `manage-connections` is operator-only since
+      the final review (M1), so only operator-scope roles can point it.
+- [x] Authentik's token request records the client id in Telescope (no
+      longer: GameOps' provider calls are recorded without bodies, SEC-T).
 
 ## Done
 
-<!-- Move completed items here with the PR that finished them. -->
-
+- [x] Static server catalogue and desk picker (#114, spec B12, 0.21.0): the
+      `game_ops_static_servers` table, the `manage-servers` capability, the
+      "Game servers" console page, `AttachManualServer` by catalogue id with
+      the double-booking refusal and the "From catalogue" picker in the
+      manual-server dialog. Nothing is leased from the catalogue.
+- [x] TMT2 handler, election steps, TMT2 webhook with per-session token, Competition consumers and connect details (#115, slice 4)
+- [x] `SpawnpointDriver` against the pinned contract `api-v0.2.2`, Authentik
+      token cache, the signed Spawnpoint webhook with receipts, template
+      list and cap on renewal, the five-minute `game-ops:resync` and receipt
+      pruning — slice 3 (#114)
+- [x] Contracts `Servers\ServerProvider` (+ `RenewsLeases`) and
+      `Matches\MatchHandler` with in-memory fakes and engine/kind-keyed
+      resolvers — slice 2 (#114)
+- [x] Migrations for `match_sessions` and `deployments` (the catalogue,
+      connections and player-account tables are slice 1's) — slice 2 (#114)
+- [x] The `MatchScheduled` listener and the provisioning pipeline: lead tick,
+      lease, configure, live — slice 2 (#114)
+- [x] The teardown path on `MatchFinished`, `MatchCancelled`, a handler stop,
+      a lost or expired lease and the desk's abandon — slice 2 (#114)
+- [x] Reconcile every minute: liveness, lease phases (incl. `releasing`),
+      renewal, reclaim of never-live failed sessions — slice 2 (#114)
+- [x] GDPR for session rosters: the export lists a person's sessions and an
+      erasure strips the ULID from every snapshot — slice 2 (#114)
+- [x] End-to-end lifecycle test on the fakes (`LifecycleTest`) — slice 2
+      (#114)
 - [x] Write `SPEC.md` — purpose, ownership boundary, event contract.
+- [x] Rewrite `SPEC.md` for Spawnpoint and TMT2 (#179, 2026-10-05).
+- [x] Slice 1 (#179, #33): permissions and the GameOps Operator role,
+      config, queue, architecture tests; the game catalogue and its console;
+      connections; player game accounts; Competition's picker, widened
+      `MatchScheduled`, `MatchCancelled`; the `GameCatalogued` /
+      `GameRetired` events (ADR-0062) and `game-ops:announce-catalogue`
+- [x] Slice 5 (#114, #115): the sessions console (list, page, start, retry,
+      manual server, configure anyway, release, abandon, confirmations for a
+      live match), the template list and the server-time cap warning,
+      metrics, the platform dashboard row, four alerts with their runbook,
+      the `game-ops` queue and the chart's NetworkPolicy ingress
+- [x] `SPEC.md`, this file, Competition's TODO and the module map describe
+      the module as shipped (#114, #115, #179)

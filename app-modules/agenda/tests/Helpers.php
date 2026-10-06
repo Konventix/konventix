@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Agenda\Data\AgendaItemData;
 use Konventix\Agenda\Enums\Permission as AgendaPermission;
@@ -13,6 +14,8 @@ use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -192,4 +195,29 @@ function agendaAdminOperator(Brand $brand, ?array $permissions = null, ?Operator
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability at all
+ * and asserts the whole refusal (ADR-0015 "Denials"): the dispatcher throws
+ * `AuthorizationDenied`, and the denial is audited as `authorization.denied`
+ * with the Action's class and capability and the person as actor. Prefixed
+ * `agenda`: helper names are process-global across modules.
+ */
+function agendaAssertDenied(string $action, mixed ...$arguments): void
+{
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 }

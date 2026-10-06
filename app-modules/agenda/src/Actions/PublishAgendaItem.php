@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Enums\ItemState;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Models\AgendaItem;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Puts a programme entry on the public page (design §4.2, §7).
@@ -20,8 +26,20 @@ use Konventix\Agenda\Models\AgendaItem;
  * it; a live item carrying "Referent krank" would be read off the page as
  * gospel.
  */
-final class PublishAgendaItem
+final class PublishAgendaItem implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(AgendaItem $item): AgendaItem
     {
         if ($item->state === ItemState::Published) {

@@ -6,9 +6,11 @@ namespace Konventix\Agenda\Listeners;
 
 use Carbon\CarbonImmutable;
 use Konventix\Agenda\Enums\CompetitionBlockState;
+use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
@@ -17,13 +19,13 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 /**
  * Keeps `agenda_competitions`, Agenda's read model of the event's publicly
  * announced competitions (timetable design §4.5, D-AGD-03), in step with
- * Competition's six contract events. Every
+ * Competition's seven contract events. Every
  * `Konventix\Competition\Events\*` import is the one sanctioned
  * cross-module dependency (ADR-0004); nothing past this line sees
  * Competition's models.
  *
  * `handleEndProjected()` guards against the one ordering hazard the other
- * five handlers do not have: a competition's start and its projected end
+ * handlers do not have: a competition's start and its projected end
  * are announced by two separate events (board design §14, controller ruling
  * P3), so a start move and its fresh end can cross in flight. A projected
  * end earlier than the block's own current start is stale and is dropped
@@ -31,10 +33,13 @@ use Konventix\Competition\Events\CompetitionUnpublished;
  * before its own start — and the fresh end the start move provokes lands
  * right after.
  *
- * Only the read model is touched. The organizer's selection
- * (`CompetitionEntry`, D-AGD-02) belongs to the programme editor, and
- * Competition may not delete it: unpublishing removes the block, and
- * republishing brings it back where the organizer put it.
+ * Only the read model is touched, with one exception. The organizer's
+ * selection (`CompetitionEntry`, D-AGD-02) belongs to the programme editor,
+ * and Competition may not delete it: unpublishing removes the block, and
+ * republishing brings it back where the organizer put it. When a competition
+ * moves to another event (`CompetitionDetailsChanged` with a
+ * `previousEventId`, #332), Agenda deletes its own selection entry of the
+ * old programme, since that programme no longer lists the competition.
  *
  * Every handler is idempotent — a replayed lifecycle event or a second run
  * of `competition:announce-competitions` leaves the same row.
@@ -99,6 +104,40 @@ final class ProjectProgrammeCompetition
         }
 
         $row->forceFill(['starts_at' => $startsAt, 'ends_at' => $endsAt])->save();
+    }
+
+    /**
+     * Competition renamed, re-slugged or moved an announced competition
+     * (#332). Updates an existing block only — the event is not a lifecycle
+     * event, so an unknown competition is the backfill's to learn — and
+     * leaves the start to `CompetitionRescheduled`.
+     *
+     * An event move deletes the organizer's selection in the old programme
+     * rather than re-keying it: a move is possible only before anybody
+     * entered, and the new programme's organizer decides placement. A replay
+     * rewrites the same row and finds no selection left to delete.
+     */
+    public function handleDetailsChanged(CompetitionDetailsChanged $event): void
+    {
+        $row = $this->find($event->brandId, $event->competitionId);
+
+        if ($row === null) {
+            return;
+        }
+
+        $row->forceFill([
+            'event_id' => $event->eventId,
+            'name' => $event->name,
+            'slug' => $event->slug,
+        ])->save();
+
+        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
+            CompetitionEntry::withoutBrandScope()
+                ->where('brand_id', $event->brandId)
+                ->where('competition_id', $event->competitionId)
+                ->where('event_id', $event->previousEventId)
+                ->delete();
+        }
     }
 
     /**

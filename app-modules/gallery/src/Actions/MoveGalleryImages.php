@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Gallery\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Gallery\Enums\Permission;
 use Konventix\Gallery\Exceptions\GalleryRefused;
 use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\ProtectedMedia;
 
 /**
@@ -21,9 +27,21 @@ use Konventix\Platform\Media\ProtectedMedia;
  * queued after commit, moves them to fresh keys in bounded slices. Nothing
  * is re-keyed inside the web request, however many images move.
  */
-final class MoveGalleryImages
+final class MoveGalleryImages implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(private readonly ProtectedMedia $media) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageGalleries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @param  list<string>  $imageIds

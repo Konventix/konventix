@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Media;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,6 +55,7 @@ final class ProtectedMedia
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
             'image/webp' => 'webp',
+            'image/gif' => 'gif',
             default => 'bin',
         };
         $path = self::keyFor($brandId, $extension);
@@ -140,6 +142,69 @@ final class ProtectedMedia
     }
 
     /**
+     * Make an item that was stored as plain library media fully protected:
+     * `protected` access, and the original and every variant moved under
+     * `{brand}/protected/{random}/…` in two different segments, so the key
+     * `/media` or a public bucket once handed out stops answering (#322). The
+     * access flips first: the library stops serving the item before its keys
+     * move, and a crash in between leaves it restricted at keys that still
+     * resolve, never public at keys that do not.
+     *
+     * Idempotent: an item that is already protected and keyed keeps its keys.
+     * It is still checked for a stale public copy at the old library keys —
+     * `rekey()` deletes them last, so a delete that failed or a crash after
+     * the row moved leaves one, and nothing else would ever look for it
+     * again: a public bucket keeps serving it. One `exists()` per key per
+     * run buys that retry. Returns whether anything changed (a move, or a
+     * stale copy removed); an unknown id is false, not an error.
+     */
+    public function protect(string $mediaId): bool
+    {
+        $item = MediaItem::withoutBrandScope()->find($mediaId);
+
+        if ($item === null) {
+            return false;
+        }
+
+        $keyed = self::segmentOf($item->path) !== null;
+
+        if ($item->access === MediaAccess::Protected && $keyed) {
+            return $this->deleteStaleLegacyKeys($item);
+        }
+
+        $this->restrict([$mediaId]);
+
+        if (! $keyed) {
+            $this->rekey($mediaId);
+        }
+
+        return true;
+    }
+
+    /**
+     * The old library keys of a protected, keyed item (`{brand}/{file}`: the
+     * key with its `protected/{segment}/` stripped, for the original and each
+     * variant, which is where the library kept them) that still exist: they
+     * are deleted. Returns whether any was.
+     */
+    private function deleteStaleLegacyKeys(MediaItem $item): bool
+    {
+        $disk = $this->disks->filesystem($item->disk);
+        $removed = false;
+
+        foreach ([$item->path, ...array_values($item->variants)] as $key) {
+            $legacy = (string) preg_replace('#/protected/[^/]+/#', '/', $key, 1);
+
+            if ($legacy !== $key && $disk->exists($legacy)) {
+                $disk->delete($legacy);
+                $removed = true;
+            }
+        }
+
+        return $removed;
+    }
+
+    /**
      * Copy the original and the variants to two fresh segments, point the row
      * there, then delete the old keys — a crash in between leaves the item
      * readable at its new keys and a stray old copy, never a row pointing at
@@ -187,6 +252,107 @@ final class ProtectedMedia
     public function publicUrls(array $mediaIds, string $variant): array
     {
         return app(MediaLibrary::class)->urlsFor($mediaIds, $variant, MediaAccess::Public);
+    }
+
+    /**
+     * The stored mime type of each of these items, keyed by id; an unknown id
+     * is absent. For a module that decides from the type whether it may serve
+     * or move an item it only references by ULID (#322).
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, string>
+     */
+    public function mimeTypesOf(array $mediaIds): array
+    {
+        return MediaItem::withoutBrandScope()->whereKey($mediaIds)->pluck('mime_type', 'id')->all();
+    }
+
+    /**
+     * Which of these items another module than `$module` has claimed (a
+     * `MediaUsage` row of its own): those are not the asking module's to
+     * restrict or move.
+     *
+     * @param  list<string>  $mediaIds
+     * @return list<string>
+     */
+    public function claimedByOtherThan(array $mediaIds, string $module): array
+    {
+        return array_values(MediaUsage::withoutBrandScope()
+            ->whereIn('media_item_id', $mediaIds)
+            ->where('module', '!=', $module)
+            ->distinct()
+            ->pluck('media_item_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
+    /**
+     * Whether an item is a protected upload of this user that no other module
+     * has claimed — the shape of a proof a participant has just uploaded and
+     * not yet attached (#322). A module that lets a person reference a
+     * protected item by id, and then shows it to other people, asks this
+     * instead of trusting the id: protected, in this brand, uploaded by the
+     * asking user, and with no `MediaUsage` row from a module other than
+     * `$module` (a gallery image is claimed by `gallery`, so it never
+     * qualifies). One answer for every "no": the caller says nothing about
+     * which condition failed.
+     */
+    public function isUnclaimedUploadBy(string $mediaId, string $brandId, string $userId, string $module): bool
+    {
+        $protectedUpload = MediaItem::withoutBrandScope()
+            ->whereKey($mediaId)
+            ->where('brand_id', $brandId)
+            ->where('uploaded_by_user_id', $userId)
+            ->where('access', MediaAccess::Protected->value)
+            ->exists();
+
+        return $protectedUpload
+            && ! MediaUsage::withoutBrandScope()
+                ->where('media_item_id', $mediaId)
+                ->where('module', '!=', $module)
+                ->exists();
+    }
+
+    /**
+     * Deletes every protected upload of a user that no other module has
+     * claimed — the leftovers of a person who uploaded a file and never
+     * attached it, which an erasure must not leave behind (#322). The same
+     * shape `isUnclaimedUploadBy()` answers for one item: protected, uploaded
+     * by this user, with no `MediaUsage` row from a module other than
+     * `$module`, in any brand. A gallery image (claimed by `gallery`) and a
+     * library item are never touched.
+     *
+     * Platform knows nothing of the asking module's own tables, so the module
+     * passes `$isReferenced(mediaId, brandId)` to keep what one of its rows
+     * still carries (a proof another person attached is not this user's to
+     * erase). Idempotent. Returns how many items were deleted.
+     *
+     * @param  (Closure(string, string): bool)|null  $isReferenced
+     */
+    public function deleteUnclaimedUploadsBy(string $userId, string $module, ?Closure $isReferenced = null): int
+    {
+        $items = MediaItem::withoutBrandScope()
+            ->where('uploaded_by_user_id', $userId)
+            ->where('access', MediaAccess::Protected->value)
+            ->whereNotExists(fn ($usage) => $usage
+                ->selectRaw('1')
+                ->from((new MediaUsage)->getTable())
+                ->whereColumn('media_item_id', (new MediaItem)->getQualifiedKeyName())
+                ->where('module', '!=', $module))
+            ->get(['id', 'brand_id']);
+
+        $deleted = 0;
+
+        foreach ($items as $item) {
+            if ($isReferenced !== null && $isReferenced($item->id, (string) $item->brand_id)) {
+                continue;
+            }
+
+            $this->delete($item->id);
+            $deleted++;
+        }
+
+        return $deleted;
     }
 
     public function respond(string $mediaId, ?string $variant, string $cacheControl, ?string $downloadName = null): StreamedResponse
@@ -242,7 +408,13 @@ final class ProtectedMedia
 
     private static function inSegment(string $key, string $segment): string
     {
-        return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+        if (preg_match('#/protected/[^/]+/#', $key) === 1) {
+            return (string) preg_replace('#/protected/[^/]+/#', "/protected/{$segment}/", $key, 1);
+        }
+
+        // An item stored as library media sits at `{brand}/{file}`: it enters
+        // the protected layout here (`protect()`, #322).
+        return (string) preg_replace('#^([^/]+)/#', '${1}/protected/'.$segment.'/', $key, 1);
     }
 
     private static function segmentOf(string $key): ?string

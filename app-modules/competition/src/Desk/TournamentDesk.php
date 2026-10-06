@@ -13,6 +13,8 @@ use Konventix\Competition\Data\DeskMatchData;
 use Konventix\Competition\Data\DeskPowersData;
 use Konventix\Competition\Data\DeskReportData;
 use Konventix\Competition\Data\DeskScoreEntryData;
+use Konventix\Competition\Data\DeskServerReportData;
+use Konventix\Competition\Data\DeskServerResultData;
 use Konventix\Competition\Data\DeskSideData;
 use Konventix\Competition\Data\DeskStageData;
 use Konventix\Competition\Data\DeskStandingData;
@@ -21,6 +23,7 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -29,6 +32,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
@@ -111,6 +115,24 @@ final class TournamentDesk
             ->map(fn (MatchConnection $edge): string => $edge->target_match_id.'|'.$edge->target_slot)
             ->flip();
 
+        // GameOps' badge (board design §8.4 point 3) and, for the desk, the
+        // join password: one read for the whole stage, keyed by match.
+        $servers = MatchServer::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('match_id', $matches->pluck('id'))
+            ->get(['match_id', 'session_state', 'server_password'])
+            ->keyBy('match_id');
+        // A typed lookup, not `$servers->get()?->…`: Larastan types
+        // `Collection::get()` as never-null and reports the nullsafe.
+        $serverOf = static fn (string $matchId): ?MatchServer => $servers->get($matchId);
+        // Asked once per desk build, not per row: the join password is the
+        // desk's to see, not every console reader's.
+        $mayRecordResults = Gate::allows(Permission::RecordResults->value);
+        $mayCorrectResults = Gate::allows(Permission::CorrectResults->value);
+        // The two capabilities the desk's proof route accepts (#322): a link
+        // is offered only to an account that route would answer.
+        $mayOpenProofs = $mayRecordResults || $mayCorrectResults;
+
         return new TournamentDeskData(
             competitionId: (string) $competition->getKey(),
             name: $competition->name,
@@ -134,33 +156,39 @@ final class TournamentDesk
                 },
                 $this->fieldOf($stage),
             ),
-            matches: $matches->map(fn (CompetitionMatch $match): DeskMatchData => new DeskMatchData(
-                id: $match->id,
-                bracket: $match->bracket,
-                round: $match->round,
-                position: $match->position,
-                state: $match->state,
-                scheduledAt: $match->scheduled_at?->toIso8601String(),
-                disputed: $match->isDisputed(),
-                startedAt: $match->started_at?->toIso8601String(),
-                sides: array_values(($slots->get($match->id) ?? new Collection)->map(
-                    fn (MatchSlot $slot): DeskSideData => new DeskSideData(
-                        position: $slot->position,
-                        entrantId: $slot->entrant_id,
-                        teamName: $slot->entrant_id === null ? null : $nameOf($slot->entrant_id),
-                        score: $slot->score,
-                        winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
-                        awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
-                    ),
-                )->all()),
-            ))->values()->all(),
-            disputes: $this->disputes($competition, $matches->filter->isDisputed(), $nameOf),
+            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited): DeskMatchData {
+                $server = $serverOf($match->id);
+
+                return new DeskMatchData(
+                    id: $match->id,
+                    bracket: $match->bracket,
+                    round: $match->round,
+                    position: $match->position,
+                    state: $match->state,
+                    scheduledAt: $match->scheduled_at?->toIso8601String(),
+                    disputed: $match->isDisputed(),
+                    startedAt: $match->started_at?->toIso8601String(),
+                    sessionState: $server?->session_state,
+                    serverPassword: $mayRecordResults ? $server?->server_password : null,
+                    sides: array_values(($slots->get($match->id) ?? new Collection)->map(
+                        fn (MatchSlot $slot): DeskSideData => new DeskSideData(
+                            position: $slot->position,
+                            entrantId: $slot->entrant_id,
+                            teamName: $slot->entrant_id === null ? null : $nameOf($slot->entrant_id),
+                            score: $slot->score,
+                            winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
+                            awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
+                        ),
+                    )->all()),
+                );
+            })->values()->all(),
+            disputes: $this->disputes($competition, $matches->filter->isDisputed(), $nameOf, $mayOpenProofs),
             standings: $stage === null ? [] : $this->standings($stage, $nameOf),
-            queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf),
+            queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf, $mayOpenProofs),
             powers: new DeskPowersData(
                 checkInEntrants: Gate::allows(Permission::CheckInEntrants->value),
-                recordResults: Gate::allows(Permission::RecordResults->value),
-                correctResults: Gate::allows(Permission::CorrectResults->value),
+                recordResults: $mayRecordResults,
+                correctResults: $mayCorrectResults,
                 manageSchedule: Gate::allows(Permission::ManageSchedule->value),
             ),
             stages: Stage::withoutBrandScope()
@@ -170,6 +198,7 @@ final class TournamentDesk
                 ->get()
                 ->map(fn (Stage $each): DeskStageData => $this->stageData($each))
                 ->all(),
+            serverResults: $this->serverResults($competition, $matches),
         );
     }
 
@@ -241,7 +270,7 @@ final class TournamentDesk
      * @param  callable(?string): string  $nameOf
      * @return list<DeskDisputeData>
      */
-    private function disputes(Competition $competition, Collection $disputed, callable $nameOf): array
+    private function disputes(Competition $competition, Collection $disputed, callable $nameOf, bool $mayOpenProofs): array
     {
         if ($disputed->isEmpty()) {
             return [];
@@ -252,10 +281,33 @@ final class TournamentDesk
         $reports = MatchResultReport::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_match_id', $ids)
+            // The sides' claims only: a game-server report has no entrant and
+            // is shown in the desk's own queue, never as a side's claim (spec A8).
+            ->where('source', ReportSource::Participant->value)
             ->orderBy('created_at')
             ->orderBy('id')
             ->get()
             ->groupBy('competition_match_id');
+
+        // The game server's pending result, as evidence beside the claims
+        // (spec A8). The winner it named is on its `server_result_pending`
+        // entry; the report itself keeps only the score line.
+        $serverReports = MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $ids)
+            ->where('source', ReportSource::GameServer->value)
+            ->get()
+            ->keyBy('competition_match_id');
+
+        $serverWinners = MatchHistoryEntry::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $serverReports->keys())
+            ->where('kind', MatchHistoryKind::ServerResultPending->value)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->keyBy('competition_match_id')
+            ->map(fn (MatchHistoryEntry $entry): ?string => $entry->payloadData()->winnerEntrantId);
 
         $reasons = MatchHistoryEntry::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
@@ -279,11 +331,72 @@ final class TournamentDesk
                     entrantId: $report->entrant_id,
                     teamName: $nameOf($report->entrant_id),
                     scores: $report->normalisedScores(),
-                    proofUrl: $this->proofUrl($report->proof_media_id),
+                    proofUrl: $mayOpenProofs ? $this->proofUrl($competition->id, $report->proof_media_id) : null,
                     reportedAt: $report->updated_at?->toIso8601String() ?? '',
                 ),
             )->all()),
+            serverReport: $this->serverReportEvidence($serverReports->get($match->id), $serverWinners->get($match->id)),
         ))->all());
+    }
+
+    private function serverReportEvidence(?MatchResultReport $report, ?string $winnerEntrantId): ?DeskServerReportData
+    {
+        if ($report === null) {
+            return null;
+        }
+
+        return new DeskServerReportData(
+            scores: $report->normalisedScores(),
+            winnerEntrantId: $winnerEntrantId,
+            reportedAt: $report->created_at?->toIso8601String() ?? '',
+        );
+    }
+
+    /**
+     * Game-server results the desk has to decide (spec A8): escalated ones
+     * (`desk_confirm` at once, `sides_confirm` after the window), oldest
+     * first, for the stage on screen. Only those of a match still open
+     * (scheduled or live): a `desk_confirm` report is filed escalated, so the
+     * tick never drops it when its match is cancelled, and a dead match has
+     * nothing left to confirm.
+     *
+     * @param  Collection<int, CompetitionMatch>  $matches
+     * @return list<DeskServerResultData>
+     */
+    private function serverResults(Competition $competition, Collection $matches): array
+    {
+        $open = $matches
+            ->filter(static fn (CompetitionMatch $match): bool => in_array($match->state, [MatchState::Scheduled, MatchState::Live], true))
+            ->keyBy('id');
+
+        if ($open->isEmpty()) {
+            return [];
+        }
+
+        return array_values(MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $open->keys())
+            ->where('source', ReportSource::GameServer->value)
+            ->whereNotNull('escalated_at')
+            ->orderBy('escalated_at')
+            ->orderBy('id')
+            ->get()
+            ->map(function (MatchResultReport $report) use ($open): DeskServerResultData {
+                /** @var CompetitionMatch $match */
+                $match = $open->get($report->competition_match_id);
+
+                return new DeskServerResultData(
+                    matchId: $match->id,
+                    reportId: $report->id,
+                    bracket: $match->bracket,
+                    round: $match->round,
+                    position: $match->position,
+                    scores: $report->normalisedScores(),
+                    reportedAt: $report->created_at?->toIso8601String() ?? '',
+                    escalatedAt: $report->escalated_at?->toIso8601String() ?? '',
+                );
+            })
+            ->all());
     }
 
     /**
@@ -321,7 +434,7 @@ final class TournamentDesk
      * @param  callable(?string): string  $nameOf
      * @return list<DeskScoreEntryData>
      */
-    private function queue(Stage $stage, callable $nameOf): array
+    private function queue(Stage $stage, callable $nameOf, bool $mayOpenProofs): array
     {
         return array_values(ScoreEntry::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
@@ -338,18 +451,22 @@ final class TournamentDesk
                 heat: $entry->heat,
                 value: (float) $entry->value,
                 note: $entry->note,
-                proofUrl: $this->proofUrl($entry->proof_media_id),
+                proofUrl: $mayOpenProofs ? $this->proofUrl($stage->competition_id, $entry->proof_media_id) : null,
                 submittedAt: $entry->updated_at?->toIso8601String() ?? '',
             ))
             ->all());
     }
 
     /**
-     * Where the desk can look at a proof: Platform's media route, which the
-     * admin host serves too. Viewing only — the desk offers no upload.
+     * Where the desk can look at a proof: Competition's own desk route, which
+     * checks the capability and that the media is this competition's proof
+     * (#322). Path-only, so it resolves on whichever console host the desk is
+     * open on. Viewing only — the desk offers no upload.
      */
-    private function proofUrl(?string $mediaId): ?string
+    private function proofUrl(string $competitionId, ?string $mediaId): ?string
     {
-        return $mediaId === null ? null : route('platform.media.show', ['media' => $mediaId]);
+        return $mediaId === null
+            ? null
+            : route('admin.competitions.proofs.show', ['competition' => $competitionId, 'media' => $mediaId], false);
     }
 }

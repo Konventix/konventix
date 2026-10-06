@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Agenda\Actions;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\AgendaItemData;
 use Konventix\Agenda\Enums\CompetitionPauseFlag;
 use Konventix\Agenda\Enums\ItemState;
+use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Agenda\Models\AgendaItem;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Writes one programme entry, new or existing (design §4.2).
@@ -41,8 +47,25 @@ use Konventix\Agenda\Models\AgendaItem;
  *
  * `state` is not written here on purpose — see `AgendaItemData`.
  */
-final class SaveAgendaItem
+final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAgenda;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        // The posted brand, and — for an existing item — the item's own: the
+        // brand a caller names must not be a way to edit somebody else's row.
+        $item = $arguments[3] ?? null;
+
+        return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''))
+            && ($item === null || $this->mayActOnRows($actor, [$item]));
+    }
+
     public function handle(string $eventId, string $brandId, AgendaItemData $data, ?AgendaItem $item = null): AgendaItem
     {
         $startsAt = self::instant($data->startsAt);

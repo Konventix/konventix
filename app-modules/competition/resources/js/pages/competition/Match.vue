@@ -2,9 +2,11 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { page as competitionPage } from '@/routes/competition';
 import { page as teamPage } from '@/routes/competition/team';
 import { sectionLabel, sideName } from '../../components/bracket/bracketModel';
+import ConnectDetails from '../../components/public/ConnectDetails.vue';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import { matchStateLabel } from '../../components/public/labels';
 import MatchHistory from '../../components/public/MatchHistory.vue';
@@ -19,8 +21,16 @@ import { usePollWhile } from '../../components/public/usePollWhile';
  * shown on the event's wall clock (ADR-0027, §10a "Time"), as the hub card
  * shows it.
  */
+type SlotContribution = {
+    module: string;
+    component: string;
+    props: Record<string, unknown>;
+};
+
 const props = defineProps<{
     page: Konventix.Competition.Data.MatchPageData;
+    /** Community's room panel, only for readers of the match room (spec A6). */
+    chat: SlotContribution[];
 }>();
 
 usePollWhile(() => props.page.pollSeconds);
@@ -119,6 +129,28 @@ function teamHref(teamId: string): string {
                 </li>
             </ul>
         </section>
+
+        <section
+            v-if="props.page.connect"
+            class="rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+            aria-labelledby="server-heading"
+        >
+            <h2 id="server-heading" class="sr-only">{{ $t('Game server') }}</h2>
+            <ConnectDetails :connect="props.page.connect" />
+        </section>
+
+        <template v-for="slot in props.chat" :key="slot.component">
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="resolveRegisteredComponent(slot.component)"
+                v-bind="{
+                    ...slot.props,
+                    composerHint: props.page.gameChatBridged
+                        ? $t('Also shown in the game server')
+                        : null,
+                }"
+            />
+        </template>
 
         <MatchResultPanel
             v-if="onASide"

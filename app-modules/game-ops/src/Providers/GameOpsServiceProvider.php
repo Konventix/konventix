@@ -4,7 +4,61 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Client\Events\ConnectionFailed;
+use Illuminate\Http\Client\Events\ResponseReceived;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
+use Konventix\Community\Events\MatchRoomMessagePosted;
+use Konventix\Competition\Events\MatchCancelled;
+use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Events\MatchScheduled;
+use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\GameOps\Console\AnnounceCatalogueCommand;
+use Konventix\GameOps\Console\LeadTickCommand;
+use Konventix\GameOps\Console\ReconcileCommand;
+use Konventix\GameOps\Console\ResyncCommand;
+use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\MatchSessionFailed;
+use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\GameOps\Events\MatchSessionResultReported;
+use Konventix\GameOps\Gdpr\PlayerAccountsExporter;
+use Konventix\GameOps\Http\GameOpsWebhookThrottle;
+use Konventix\GameOps\Http\Middleware\RecordGameOpsWebhookMetrics;
+use Konventix\GameOps\Listeners\CancelSessionOnMatchCancelled;
+use Konventix\GameOps\Listeners\EndSessionOnMatchFinished;
+use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
+use Konventix\GameOps\Listeners\ForgetSessionMembers;
+use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
+use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
+use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
+use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
+use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
+use Konventix\GameOps\Matches\MatchHandlerResolver;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
+use Konventix\GameOps\Metrics\GameOpsGauges;
+use Konventix\GameOps\Metrics\GameOpsMetrics;
+use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
+use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\SocialIdentityAnnounced;
+use Konventix\Identity\Events\SocialIdentityLinked;
+use Konventix\Identity\Events\SocialIdentityUnlinked;
+use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Navigation\NavigationItem;
+use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Permissions\DefaultRole;
+use Spatie\Prometheus\Facades\Prometheus;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -21,5 +75,196 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'game-ops';
+    }
+
+    /**
+     * The base provider's wiring, then the module's own commands: the
+     * catalogue backfill (design §9.1), the lead tick and the reconcile net.
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->registerMetrics();
+
+        RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
+
+        $this->commands([
+            AnnounceCatalogueCommand::class,
+            LeadTickCommand::class,
+            ReconcileCommand::class,
+            ResyncCommand::class,
+        ]);
+    }
+
+    /**
+     * ADR-0059: the catalogue entries, then the gauges answered at scrape
+     * time. The counters' recorders are registered with the listeners.
+     */
+    protected function registerMetrics(): void
+    {
+        $this->app->make(MetricCatalog::class)->register(...GameOpsMetrics::definitions());
+
+        Prometheus::registerCollectorClasses([GameOpsGauges::class]);
+
+        // The router sorts middleware by its priority list, and the throttle
+        // is on it: unlisted, the recorder would run inside the throttle and
+        // never see a 429. Listed first, it wraps the throttle as the route
+        // file reads.
+        $this->app->make(HttpKernel::class)->prependToMiddlewarePriority(RecordGameOpsWebhookMetrics::class);
+    }
+
+    /**
+     * The lead tick and the reconcile net (spec §6.2, §6.6), every minute,
+     * and the list-based lease resync every five minutes.
+     * `withoutOverlapping(10)`, not the default 24 h, so a killed run cannot
+     * block the next ones for a day. The module gate is asked per brand
+     * inside the commands: the scheduler has no brand.
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(LeadTickCommand::class)->everyMinute()->withoutOverlapping(10);
+            $schedule->command(ReconcileCommand::class)->everyMinute()->withoutOverlapping(10);
+            $schedule->command(ResyncCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
+        });
+    }
+
+    /**
+     * One starting role (design §10): the people who run the servers during
+     * an event need every GameOps capability a brand may hold (the
+     * catalogue's servers included). Connections
+     * are operator-only (`Permission::operatorOnly()`, final review M1), so
+     * the role leaves them out. Materialised on activation and by
+     * `permissions:sync` (ADR-0045).
+     *
+     * @return list<DefaultRole>
+     */
+    public function defaultRoles(): array
+    {
+        return [
+            DefaultRole::of(
+                'game-ops.operator',
+                'GameOps Operator',
+                Permission::ManageCatalogue,
+                Permission::ManageServers,
+                Permission::ViewSessions,
+                Permission::OperateSessions,
+            ),
+        ];
+    }
+
+    /**
+     * The driver maps of spec §5 (D-GOP-06): Spawnpoint connections get the
+     * `SpawnpointDriver`, and CS2 games get the
+     * `Tmt2MatchHandler`. `bind`, not
+     * `singleton`: the resolvers hold nothing, and tests swap them with
+     * `app()->instance()`.
+     */
+    protected function registerBindings(): void
+    {
+        $this->app->bind(ServerProviderResolver::class, fn (Application $app): ServerProviderResolver => new ServerProviderResolver($app, [
+            ConnectionKind::Spawnpoint->value => SpawnpointDriver::class,
+        ]));
+
+        $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
+            GameEngine::Cs2->value => Tmt2MatchHandler::class,
+        ]));
+    }
+
+    /**
+     * The console entries (design §11). Admin entries carry no brand gate —
+     * there is no brand on that host — so the capability is the filter, and
+     * Platform hides an entry while the module is off for every brand in
+     * scope (#420).
+     */
+    protected function registerNavigation(): void
+    {
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game catalogue',
+                url: '/admin/game-ops/games',
+                icon: 'joystick',
+                order: 40,
+                permission: Permission::ManageCatalogue->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'GameOps connections',
+                url: '/admin/game-ops/connections',
+                icon: 'plug',
+                order: 41,
+                permission: Permission::ManageConnections->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game sessions',
+                url: '/admin/game-ops/sessions',
+                icon: 'monitor-play',
+                order: 42,
+                permission: Permission::ViewSessions->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'game-ops',
+                label: 'Game servers',
+                url: '/admin/game-ops/servers',
+                icon: 'server',
+                order: 43,
+                permission: Permission::ManageServers->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+    }
+
+    /**
+     * Registered explicitly — modular's event discovery is off and must stay
+     * off (.ai/rules/listeners.md).
+     *
+     * The player-account projection is ungated: Identity's events carry no
+     * brand to gate on, and a brand switching GameOps on must find the
+     * accounts already there. `identity:announce-social-identities` is the
+     * backfill. The gated session listeners (`MatchScheduled`,
+     * `MatchFinished`, `MatchCancelled`) live here too.
+     */
+    protected function registerListeners(): void
+    {
+        Event::listen(SocialIdentityLinked::class, [ProjectPlayerAccount::class, 'handleLinked']);
+        Event::listen(SocialIdentityUnlinked::class, [ProjectPlayerAccount::class, 'handleUnlinked']);
+        Event::listen(SocialIdentityAnnounced::class, [ProjectPlayerAccount::class, 'handleAnnounced']);
+        // #285: game accounts and roster snapshots follow an account merge,
+        // inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveGameOpsDataOnAccountsMerged::class);
+        Event::listen(UserAnonymized::class, [ForgetPlayerAccounts::class, 'handle']);
+        Event::listen(UserAnonymized::class, [ForgetSessionMembers::class, 'handle']);
+        Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
+        Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
+        Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
+        Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
+
+        // Metrics (ADR-0059): ungated, like every recorder on a module's own events.
+        Event::listen(MatchSessionLive::class, [RecordGameOpsMetrics::class, 'handleLive']);
+        Event::listen(MatchSessionFailed::class, [RecordGameOpsMetrics::class, 'handleFailed']);
+        Event::listen(MatchSessionResultReported::class, [RecordGameOpsMetrics::class, 'handleResultReported']);
+        Event::listen(DeploymentDestroyed::class, [RecordGameOpsMetrics::class, 'handleDestroyed']);
+        Event::listen(ResponseReceived::class, [RecordProviderCalls::class, 'handleResponse']);
+        Event::listen(ConnectionFailed::class, [RecordProviderCalls::class, 'handleConnectionFailed']);
+    }
+
+    protected function registerGdprExporters(): void
+    {
+        $this->app->make(GdprHandlerRegistry::class)->register(new PlayerAccountsExporter);
     }
 }

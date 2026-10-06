@@ -149,7 +149,10 @@ return [
 
         Watchers\CacheWatcher::class => [
             'enabled' => env('TELESCOPE_CACHE_WATCHER', true),
-            'hidden' => [],
+            // Values of these keys are recorded as ******** (Str::is patterns).
+            // GameOps' Authentik bearer tokens live under this prefix
+            // (SpawnpointToken::CACHE_PREFIX).
+            'hidden' => ['game-ops:spawnpoint-token:*'],
             'ignore' => [],
         ],
 
@@ -170,7 +173,12 @@ return [
 
         Watchers\EventWatcher::class => [
             'enabled' => env('TELESCOPE_EVENT_WATCHER', true),
-            'ignore' => [],
+            // The two domain events that carry chat text (0.21.0 spec A3.4):
+            // a chat line never reaches Telescope on dev or staging.
+            'ignore' => [
+                'Konventix\\GameOps\\Events\\GameChatReceived',
+                'Konventix\\Community\\Events\\MatchRoomMessagePosted',
+            ],
         ],
 
         Watchers\ExceptionWatcher::class => env('TELESCOPE_EXCEPTION_WATCHER', true),

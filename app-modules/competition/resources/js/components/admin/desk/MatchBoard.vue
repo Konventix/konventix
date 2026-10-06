@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import {
 } from '@/lib/datetime';
 import { scheduleRound } from '@/routes/admin/competition-stages';
 import { matchStateLabel } from '../../public/labels';
+import DeskServerPassword from './DeskServerPassword.vue';
 import { roundLabel } from './matchLabel';
 import type { ResultMode } from './ResultDialog.vue';
 
@@ -42,6 +44,24 @@ const emit = defineEmits<{
     schedule: [match: Match];
     start: [match: Match];
 }>();
+
+/**
+ * GameOps' badge (board design §8.4 point 3): a failure or an unresponsive
+ * server, in the desk's words. `live` and no GameOps at all show nothing.
+ */
+function sessionBadge(match: Match): string | null {
+    const labels: Record<string, string> = {
+        unhealthy: trans('Server not responding'),
+        provisioning_failed: trans('No game server'),
+        configure_failed: trans('Server setup failed'),
+        missing_game_accounts: trans('Steam accounts missing'),
+        lease_expired: trans('Server time ran out'),
+        server_lost: trans('Game server lost'),
+        handler_lost: trans('Match tracker stopped'),
+    };
+
+    return match.sessionState ? (labels[match.sessionState] ?? null) : null;
+}
 
 type Round = {
     key: string;
@@ -193,6 +213,10 @@ function canResolve(match: Match): boolean {
                                 </span>
                             </template>
                         </span>
+                        <DeskServerPassword
+                            v-if="match.serverPassword"
+                            :password="match.serverPassword"
+                        />
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -202,6 +226,16 @@ function canResolve(match: Match): boolean {
                         <Badge v-else variant="outline">{{
                             matchStateLabel(match.state)
                         }}</Badge>
+                        <Badge
+                            v-if="sessionBadge(match)"
+                            :variant="
+                                match.sessionState === 'unhealthy'
+                                    ? 'outline'
+                                    : 'destructive'
+                            "
+                        >
+                            {{ sessionBadge(match) }}
+                        </Badge>
 
                         <Button
                             v-if="

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Actions\Concerns\ReadsPendingServerReport;
 use Konventix\Competition\Actions\Concerns\SettlesAMatch;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Data\MatchHistoryPayload;
@@ -61,6 +62,7 @@ final class ReportMatchResult
     use GuardsCompetitionLifecycle;
     use GuardsSideMembership;
     use NotifiesRosterMembers;
+    use ReadsPendingServerReport;
     use SettlesAMatch;
 
     public function __construct(
@@ -109,9 +111,21 @@ final class ReportMatchResult
             // side to confirm a result that could never be recorded.
             $this->guardDrawIsPossible($match, $this->winnerFromScores($match, $scores));
 
-            $proofMediaId = $this->proofs->resolve($competition, $match->brand_id, $data->proofMediaId);
+            $proofMediaId = $this->proofs->resolve(
+                $competition,
+                $match->brand_id,
+                $data->proofMediaId,
+                actorUserId: $reportedByUserId,
+                replacing: $this->existingReport($match, $entrant),
+            );
 
             $report = $this->fileReport($match, $entrant, $scores, $proofMediaId, $reportedByUserId);
+
+            // A side's own claim replaces a pending game-server result (spec
+            // A8): from here the ordinary report/confirm flow decides. The
+            // history keeps the server's `server_result_pending` and this
+            // `reported` row side by side.
+            $this->pendingServerReport($match)?->delete();
 
             $this->proofs->recordUsage($proofMediaId, $match->brand_id, 'match_result_report', $report->id);
 
@@ -202,14 +216,7 @@ final class ReportMatchResult
         ?string $proofMediaId,
         string $reportedByUserId,
     ): MatchResultReport {
-        /** @var MatchResultReport|null $report */
-        $report = MatchResultReport::withoutBrandScope()
-            ->where('brand_id', $match->brand_id)
-            ->where('competition_match_id', $match->id)
-            ->where('entrant_id', $entrant->id)
-            ->first();
-
-        $report ??= new MatchResultReport;
+        $report = $this->existingReport($match, $entrant) ?? new MatchResultReport;
 
         $report->fill([
             'competition_match_id' => $match->id,
@@ -223,6 +230,18 @@ final class ReportMatchResult
         $report->forceFill(['brand_id' => $match->brand_id])->save();
 
         return $report->refresh();
+    }
+
+    private function existingReport(CompetitionMatch $match, Entrant $entrant): ?MatchResultReport
+    {
+        /** @var MatchResultReport|null $report */
+        $report = MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->where('entrant_id', $entrant->id)
+            ->first();
+
+        return $report;
     }
 
     /**

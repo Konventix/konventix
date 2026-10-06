@@ -22,6 +22,7 @@ use Konventix\Competition\Http\Controllers\InterestController;
 use Konventix\Competition\Http\Controllers\MatchPageController;
 use Konventix\Competition\Http\Controllers\MyTournamentsController;
 use Konventix\Competition\Http\Controllers\NextGamesController;
+use Konventix\Competition\Http\Controllers\ProofReadController;
 use Konventix\Competition\Http\Controllers\ProofUploadController;
 use Konventix\Competition\Http\Controllers\TeamJoinController;
 use Konventix\Competition\Http\Controllers\TeamPageController;
@@ -159,6 +160,10 @@ Route::middleware(['auth'])->group(function (): void {
             ->whereUlid(['competition', 'match'])
             ->name('competition.matches.confirm');
 
+        Route::post('/tournaments/{competition}/matches/{match}/server-result/confirm', [MatchPageController::class, 'confirmServer'])
+            ->whereUlid(['competition', 'match'])
+            ->name('competition.matches.server-result.confirm');
+
         Route::post('/tournaments/{competition}/matches/{match}/dispute', [MatchPageController::class, 'dispute'])
             ->whereUlid(['competition', 'match'])
             ->name('competition.matches.dispute');
@@ -181,12 +186,24 @@ Route::middleware(['auth'])->group(function (): void {
          * object behind. Who may attach a proof is membership in the side,
          * which the Action checks (§11).
          *
-         * Live ahead of #322: a proof stored here is readable by anyone
-         * holding its ULID until Platform's per-object read authorization
-         * lands (§8.7). No screen offers an upload until then.
+         * The stored proof is protected media: `/media/{id}` never serves it,
+         * and `competition.proofs.show` below is its participant reader (#322).
          */
         Route::post('/tournaments/{competition}/proofs', [ProofUploadController::class, 'store'])
             ->whereUlid('competition')
             ->name('competition.proofs.store');
     });
+
+    /*
+     * The proof's reader (design §8.7, #322): the roster of either side of
+     * the match the proof belongs to, or of the entrant that filed a
+     * leaderboard score. Every refusal is a 404 and the answer is
+     * `private, no-store`. Its own named budget, `competition-proof-read`:
+     * a match page shows a few proofs and a browser re-fetches them, so the
+     * ten-a-minute write budget would throttle reading a result.
+     */
+    Route::get('/tournaments/{competition}/proofs/{media}', ProofReadController::class)
+        ->middleware('throttle:competition-proof-read')
+        ->whereUlid(['competition', 'media'])
+        ->name('competition.proofs.show');
 });

@@ -4,38 +4,55 @@ declare(strict_types=1);
 
 namespace Konventix\Sponsoring\Http\Controllers\Admin\Concerns;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
+use Konventix\Sponsoring\Queries\EventSummariesQuery;
+use Konventix\Sponsoring\Queries\SponsorsQuery;
 
 /**
  * Keeps Sponsoring's console to the brands this console user may see
  * (ADR-0029, #163) that run Sponsoring. A copy of Staffing's concern, not an
  * import: a module never uses another module's non-event class (ADR-0004).
  *
- * Every console query here escapes `BrandScope`, which hardens to zero rows
- * on the admin host — so nothing else stops a console account of operator Y
- * that knows a sponsor ULID of operator X. A row outside the scope answers
- * **404, never 403**; the capability check stays first in every method.
+ * Since the ADR-0015 conversion every row is found through a Query narrowed
+ * to the console scope — the capability is checked first, by the Query, so a
+ * person without it is told 403 before any 404 — and the row's brand is then
+ * held to the module gate here. A row outside the scope answers **404, never
+ * 403**.
  *
- * It is also the console's module gate (ADR-0003): the admin host resolves
- * no brand, so `ensure-module:sponsoring` cannot be route middleware; a brand
+ * It is also the console's module gate (ADR-0003): the admin host resolves no
+ * brand, so `ensure-module:sponsoring` cannot be route middleware; a brand
  * with `sponsoring` off counts as a stranger's.
  */
 trait ScopesToOperator
 {
     /**
+     * The page's capability, asked before the request body or the module is
+     * looked at: a person without it gets 403 where the gate used to answer,
+     * never a 422 or a 404. The empty brand list reads nothing; the call *is*
+     * the check.
+     */
+    private function requireManageSponsors(ActionDispatcher $dispatcher): void
+    {
+        $dispatcher->query(SponsorsQuery::class, []);
+    }
+
+    /**
      * The event as Sponsoring knows it, if its brand is in the console scope
      * and runs Sponsoring; 404 otherwise, and 404 for an event this module
      * has no summary of (never announced, not yet backfilled).
      */
-    private function findEventSummary(string $event): EventSummary
+    private function findEventSummary(ActionDispatcher $dispatcher, string $event): EventSummary
     {
         /** @var EventSummary|null $summary */
-        $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->first();
+        $summary = $dispatcher->query(EventSummariesQuery::class, app(ConsoleScope::class)->brandIds())
+            ->where('event_id', $event)
+            ->first();
 
         abort_if($summary === null, 404);
 
@@ -44,10 +61,10 @@ trait ScopesToOperator
         return $summary;
     }
 
-    private function findSponsor(string $sponsor): Sponsor
+    private function findSponsor(ActionDispatcher $dispatcher, string $sponsor): Sponsor
     {
         /** @var Sponsor|null $model */
-        $model = Sponsor::withoutBrandScope()->find($sponsor);
+        $model = $dispatcher->query(SponsorsQuery::class, app(ConsoleScope::class)->brandIds())->find($sponsor);
 
         abort_if($model === null, 404);
 

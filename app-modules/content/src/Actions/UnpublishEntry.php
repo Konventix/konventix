@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Content\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Takes an entry back out of public view.
@@ -19,8 +25,20 @@ use Konventix\Content\Models\ContentEntry;
  * `published_at` is deliberately kept: it is the record of when this was last
  * live, and republishing should not pretend it never was.
  */
-final class UnpublishEntry
+final class UnpublishEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEntries;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(ContentEntry $entry): ContentEntry
     {
         return DB::transaction(function () use ($entry): ContentEntry {

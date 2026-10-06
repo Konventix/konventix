@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Konventix\Community\Database\Factories\MessageFactory;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -31,8 +32,13 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $id
  * @property string $brand_id
  * @property string $room_id
- * @property string $author_user_id
+ * @property MessageSource $source
+ * @property string|null $author_user_id
+ * @property string|null $author_label
  * @property string $body
+ * @property string|null $system_kind
+ * @property array<string, mixed>|null $params
+ * @property string|null $dedupe_key
  * @property CarbonImmutable|null $deleted_at
  * @property string|null $deleted_by_user_id
  * @property string|null $deleted_reason
@@ -61,13 +67,23 @@ class Message extends Model
      */
     protected $fillable = [
         'room_id',
+        'source',
         'author_user_id',
+        'author_label',
         'body',
+        'system_kind',
+        'params',
+        'dedupe_key',
     ];
 
     public function isRemoved(): bool
     {
         return $this->deleted_at !== null;
+    }
+
+    public function isSystemLine(): bool
+    {
+        return $this->source === MessageSource::System;
     }
 
     /**
@@ -84,6 +100,8 @@ class Message extends Model
     protected function casts(): array
     {
         return [
+            'source' => MessageSource::class,
+            'params' => 'array',
             'deleted_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

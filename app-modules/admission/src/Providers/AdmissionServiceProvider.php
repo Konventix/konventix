@@ -45,6 +45,7 @@ use Konventix\Admission\Listeners\Metrics\RecordConsoleCheckInMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
+use Konventix\Admission\Listeners\MoveAdmissionDataOnAccountsMerged;
 use Konventix\Admission\Listeners\ProjectAdmissionSeat;
 use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventSummary;
@@ -70,6 +71,7 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Contracts\AdmittedAudience;
@@ -409,6 +411,13 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(
             RegistrationOwnershipAnnounced::class,
             FillBuyerOnRegistrationOwnershipAnnounced::class,
+        );
+
+        // #285: an account merge moves tickets, claimed links and presence
+        // to the survivor inside the merge transaction. Ungated.
+        Event::listen(
+            AccountsMerged::class,
+            MoveAdmissionDataOnAccountsMerged::class,
         );
     }
 

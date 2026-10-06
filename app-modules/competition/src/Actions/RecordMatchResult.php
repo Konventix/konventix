@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Records a match result and finishes the match (D-CMP-11).
@@ -22,11 +27,14 @@ use Konventix\Competition\Models\MatchSlot;
  * the desk holds instead is a *correction* capability, which is
  * `CorrectMatchResult`.
  *
- * **`MatchFinished` is emitted at most once per match** (D-CMP-12), guarded
- * by `finished_event_emitted_at` rather than by the state alone. That is what
- * lets a correction rewrite the score without GameOps tearing the same
- * deployment down a second time — the guarantee is structural, not a habit
- * consumers must keep.
+ * **`MatchFinished` is emitted once per play-through** (D-CMP-12, amended
+ * 0.21.0, #421), guarded by `finished_event_emitted_at` rather than by the
+ * state alone: the first time a match finishes, and again when a void
+ * re-announced it (`announced_at` newer than `finished_event_emitted_at`) and
+ * it is then played again. That is what lets a correction rewrite the score
+ * without GameOps tearing the same deployment down a second time, while a
+ * replay on a freshly reopened session still ends it — the guarantee is
+ * structural, not a habit consumers must keep.
  *
  * ## Why the guard is read here and not only written here
  *
@@ -37,14 +45,17 @@ use Konventix\Competition\Models\MatchSlot;
  * state back to `pending`/`scheduled` — and then **played again**, which is a
  * perfectly legal second `RecordMatchResult` on the same match.
  *
- * `finished_event_emitted_at` survives that void on purpose (§8.5: "MatchFinished
- * is **not** re-emitted for a voided match when it is played again … GameOps'
- * teardown happened once and is not owed a second time"). So this Action asks
- * the column before emitting, and leaves it alone once it is set: the replay
- * writes the new score, finishes the match and advances the bracket, and
- * emits nothing.
+ * `finished_event_emitted_at` survives that void on purpose, so a void that
+ * is **not** announced again (the match was never timed, or a side is still
+ * to come) emits nothing when the match is played again: GameOps' teardown
+ * happened once. A void that **is** announced again is different (#421):
+ * GameOps reopens the session for the replay (D-GOP-11), so the replay is a
+ * new play-through and is owed its own `MatchFinished`. This Action therefore
+ * asks both columns before emitting — `finished_event_emitted_at` for "has it
+ * gone out", `announced_at` for "was the match put on again since" — and
+ * moves `finished_event_emitted_at` forward when it does emit.
  */
-final class RecordMatchResult
+final class RecordMatchResult implements AuthorizingAction
 {
     use GuardsCompetitionLifecycle;
 
@@ -56,6 +67,18 @@ final class RecordMatchResult
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    /**
+     * An authorizing Action since GameOps (ADR-0015 amendment, spec §9.4):
+     * its only callers outside the dispatcher are the Actions that settle a
+     * match (`SettlesAMatch`, `ForfeitsOpenMatches`), which the architecture
+     * rule allows, so the conversion moved no call site. GameOps' result
+     * arrives through the dispatcher as `competition:game-ops`.
+     */
+    public static function capability(): BackedEnum
+    {
+        return Permission::RecordResults;
+    }
 
     /**
      * @param  array<string, int|null>  $scores  entrant ULID => score
@@ -75,16 +98,33 @@ final class RecordMatchResult
 
             $this->writeScores($match, $scores);
 
-            // The first time a match finishes, and only then, GameOps is
-            // owed its one `MatchFinished` (D-CMP-12).
-            $owesTheEvent = $match->finished_event_emitted_at === null;
+            // A recorded result settles a pending game-server report too
+            // (spec A8): whichever way the match was recorded — both sides,
+            // the desk, a participant report, `automatic` — the report has
+            // nothing left to wait for. The timeline keeps what it said.
+            MatchResultReport::withoutBrandScope()
+                ->where('brand_id', $match->brand_id)
+                ->where('competition_match_id', $match->id)
+                ->where('source', ReportSource::GameServer->value)
+                ->delete();
+
+            // GameOps is owed one `MatchFinished` per play-through (D-CMP-12,
+            // #421): the first time a match finishes, and again when a void
+            // re-announced it since — `announced_at` newer than the last
+            // emission means GameOps reopened its session for this replay. A
+            // void that was not announced again leaves `announced_at` null (or
+            // older), so such a replay emits nothing.
+            $owesTheEvent = $match->finished_event_emitted_at === null
+                || ($match->announced_at !== null && $match->announced_at->greaterThan($match->finished_event_emitted_at));
 
             $match->forceFill([
                 'state' => MatchState::Finished,
                 'winner_entrant_id' => $winnerEntrantId,
                 'finished_at' => now(),
-                // Never moved once set: it is the record that the event went
-                // out, not the record of when this match last finished.
+                // Moved forward only when the event goes out: it is the record
+                // of the last `MatchFinished` GameOps was sent, which
+                // `announced_at` is compared against above. Not the record of
+                // when this match last finished.
                 'finished_event_emitted_at' => $owesTheEvent ? now() : $match->finished_event_emitted_at,
             ])->save();
 

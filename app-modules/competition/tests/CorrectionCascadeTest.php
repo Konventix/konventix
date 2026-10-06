@@ -9,11 +9,14 @@ use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\CorrectMatchResult;
 use Konventix\Competition\Actions\RecordMatchResult;
+use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchResultCorrected;
+use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
@@ -34,7 +37,7 @@ use Konventix\Competition\Models\Standing;
  * **The one column a void does not touch is `finished_event_emitted_at`**, and
  * the last test in this file is the reason this whole slice exists in the
  * order it does: a voided match that is played again records a new result and
- * advances the bracket, and emits **no** second `MatchFinished`. GameOps tears
+ * advances the bracket, and emits **no** second `MatchFinished` — unless the void announced it again (#421, last test). GameOps tears
  * a deployment down on that event and is not owed a second teardown.
  *
  * Every expected placement below is worked out by hand in the comment beside
@@ -162,6 +165,7 @@ it('voids the downstream result, recomputes the standings, and never re-emits Ma
     expect($voided->state)->toBe(MatchState::Pending)
         ->and($voided->winner_entrant_id)->toBeNull()
         ->and($voided->finished_at)->toBeNull()
+        ->and($voided->announced_at)->toBeNull()
         ->and($voided->finished_event_emitted_at)->not->toBeNull()
         ->and(cascadeTestScores($voided))->toBe([null, null])
         ->and(cascadeTestHistoryKinds($voided))->toBe(['recorded', 'voided_by_correction']);
@@ -182,8 +186,9 @@ it('voids the downstream result, recomputes the standings, and never re-emits Ma
     //    placement.
     expect(cascadeTestPlacements($stage))->toBe([]);
 
-    // 4. The final is replayed — and GameOps hears nothing. This is the test
-    //    a sister module's 0.10 work is built on.
+    // 4. The final is replayed — and GameOps hears nothing: it was never
+    //    timed, so nothing announced it again (#421: a replay is owed a
+    //    second MatchFinished only when the void re-announced the match).
     app(RecordMatchResult::class)->handle($final->fresh(), [$b => 0, $c => 2], $c);
 
     Event::assertDispatchedTimes(MatchFinished::class, 3);
@@ -373,4 +378,83 @@ it('clears started_at when a correction reopens a downstream match (M5)', functi
 
     expect($final->fresh()->state)->toBe(MatchState::Pending)
         ->and($final->fresh()->started_at)->toBeNull();
+});
+
+/*
+ * #421: D-CMP-12 is "once per play-through". A void that re-announces the
+ * match (it keeps its time and gets its new sides) makes GameOps reopen the
+ * session for the replay (D-GOP-11), and when the desk records the replay by
+ * hand that session must end — so the replay is owed its own MatchFinished.
+ * A void that is not announced again (the match was never timed) is the
+ * existing "no second MatchFinished" test above.
+ *
+ * `announced_at` is timestamptz and `finished_event_emitted_at` a plain
+ * timestamp, both to the second, so the clock is moved between the steps.
+ */
+it('owes GameOps a second MatchFinished when a voided, announced match is played again (#421)', function (): void {
+    $this->withBrand();
+
+    [$competition] = competitionFieldWithRosters(4);
+    $stage = competitionGeneratedStage($competition);
+
+    $first = competitionMatchAt($stage, 1, 1);
+    $second = competitionMatchAt($stage, 1, 2);
+    $final = competitionMatchAt($stage, 2, 1);
+
+    [$a, $b] = array_values(competitionSidesOf($first));
+    [$c] = array_values(competitionSidesOf($second));
+
+    Event::fake([MatchFinished::class, MatchScheduled::class, MatchCancelled::class, MatchResultCorrected::class]);
+
+    $this->travelTo('2026-11-20 18:00:00');
+
+    cascadeTestPlay($first);   // A beats B
+    cascadeTestPlay($second);  // C beats D
+
+    // Both semi-finals are decided, so the final has both sides: giving it a
+    // time announces it (`announced_at` = 18:00).
+    app(ScheduleMatch::class)->handle($final->fresh(), now()->addMinutes(30));
+
+    expect($final->fresh()->announced_at)->not->toBeNull();
+
+    cascadeTestPlay($final);   // A beats C: the third MatchFinished
+
+    Event::assertDispatchedTimes(MatchFinished::class, 3);
+
+    $firstFinish = $final->fresh()->finished_event_emitted_at;
+
+    // 18:30 — the desk finds the first semi-final was scored the wrong way
+    // round. The final is voided, keeps its time, and is announced again.
+    $this->travelTo('2026-11-20 18:30:00');
+
+    app(CorrectMatchResult::class)->handle(
+        $first->fresh(),
+        [$a => 1, $b => 2],
+        $b,
+        correctedByUserId: (string) Str::ulid(),
+        note: 'Der Screenshot zeigt 1:2.',
+    );
+
+    $voided = $final->fresh();
+
+    expect($voided->state)->toBe(MatchState::Scheduled)
+        ->and($voided->finished_event_emitted_at?->equalTo($firstFinish))->toBeTrue()
+        ->and($voided->announced_at?->greaterThan($firstFinish))->toBeTrue();
+    Event::assertDispatchedTimes(MatchCancelled::class, 1);
+    Event::assertDispatchedTimes(MatchFinished::class, 3);
+
+    // 18:45 — the desk records the replay by hand.
+    $this->travelTo('2026-11-20 18:45:00');
+
+    app(RecordMatchResult::class)->handle($final->fresh(), [$b => 0, $c => 2], $c);
+
+    Event::assertDispatchedTimes(MatchFinished::class, 4);
+    Event::assertDispatched(MatchFinished::class, fn (MatchFinished $event): bool => $event->matchId === $final->id
+        && $event->winnerEntrantId === $c);
+
+    $replayed = $final->fresh();
+
+    // The record moved forward with the emission, so a plain correction of
+    // the replay (no void, no new announcement) owes nothing again.
+    expect($replayed->finished_event_emitted_at?->greaterThan($replayed->announced_at))->toBeTrue();
 });

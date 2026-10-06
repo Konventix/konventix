@@ -101,5 +101,9 @@ restriction, and no bytes for a viewer who may not see the gallery.
   reachable, and there is no sweep yet.
 - Galleries are the first participant-gated content. Other modules that
   want the same ask `EventAudience`, not a second read model.
+- Competition proofs use the same protected media (0.21.0, #322): stored
+  through `ProtectedMedia` as `protected`, read only through Competition's
+  own routes, which check the match's sides or the desk's capability per
+  request and answer `Cache-Control: private, no-store`.
 - Follow-ups: community uploads (#407), reply notifications (#413), tags
   (#414), ZIP download (#415), video (#43).

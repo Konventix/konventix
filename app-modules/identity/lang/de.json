@@ -29,7 +29,6 @@
     "Confirm": "Bestätigen",
     "Confirm access to your account": "Bestätige den Zugriff auf dein Konto",
     "Confirm password": "Passwort bestätigen",
-    "Confirm that the closed account's registrations, orders, admissions and consent records will not move before merging.": "Bestätige vor dem Zusammenführen, dass Anmeldungen, Bestellungen, Einlässe und Einwilligungen des geschlossenen Kontos nicht übertragen werden.",
     "Confirm your password": "Bestätige dein Passwort",
     "Connect": "Verbinden",
     "Connect an account you already have, and use it to sign in.": "Verbinde ein Konto, das du schon hast, und logge dich damit ein.",
@@ -179,5 +178,19 @@
     "Your public handle: lowercase letters, numbers and hyphens only, starting and ending with a letter or number.": "Dein öffentlicher Handle: nur Kleinbuchstaben, Ziffern und Bindestriche, beginnend und endend mit einem Buchstaben oder einer Ziffer.",
     "log in": "Einloggen",
     "since :date": "seit :date",
-    "— you can connect :provider from your settings afterwards.": "— du kannst :provider danach in deinen Einstellungen verbinden."
+    "— you can connect :provider from your settings afterwards.": "— du kannst :provider danach in deinen Einstellungen verbinden.",
+    "Choose status emoji": "Status-Emoji wählen",
+    "Clear status emoji": "Status-Emoji entfernen",
+    "Loading…": "Wird geladen …",
+    "The emoji picker could not be loaded. Check your connection and try again.": "Die Emoji-Auswahl konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "Brand membership on the same brand": "Brand-Mitgliedschaft auf derselben Brand",
+    "Brand memberships": "Brand-Mitgliedschaften",
+    "Direct permissions": "Direkte Berechtigungen",
+    "Kept the surviving account's membership and took over the closed account's images where it had none.": "Die Mitgliedschaft des verbleibenden Kontos bleibt; fehlende Bilder wurden vom geschlossenen Konto übernommen.",
+    "Kept the surviving account's membership.": "Die Mitgliedschaft des verbleibenden Kontos bleibt.",
+    "Permission held by both accounts": "Berechtigung, die beide Konten haben",
+    "Role assignments": "Rollenzuweisungen",
+    "Role held by both accounts": "Rolle, die beide Konten haben",
+    "The surviving account keeps the permission once.": "Das verbleibende Konto behält die Berechtigung einmal.",
+    "The surviving account keeps the role once.": "Das verbleibende Konto behält die Rolle einmal."
 }

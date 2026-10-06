@@ -7,6 +7,10 @@ namespace Konventix\Community\Listeners;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Log;
+use Konventix\Community\Events\MuteChanged;
+use Konventix\Community\Events\PresenceChanged;
+use Konventix\Community\Events\RoomLineRecorded;
+use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Platform\Brands\BrandContext;
@@ -53,16 +57,27 @@ use Throwable;
  * metric's brand label comes from the brand row the send already read, so
  * no cache round trip can throw after the send either.
  *
- * Registered first for both events in
- * `CommunityServiceProvider::registerListeners()`, so the room hears about
- * a line before anything else reacts to it — the order the framework's own
- * broadcast-before-listeners dispatch gave. Not gated on `community`: both
- * events come only from Community's own Actions, which a brand with the
- * module off cannot reach.
+ * Registered first for the line events in
+ * `CommunityServiceProvider::registerListeners()` (`ShoutboxMessagePosted`,
+ * `ShoutboxMessageRemoved`, `RoomLineRecorded`), so the room hears about a
+ * line before anything else reacts to it — the order the framework's own
+ * broadcast-before-listeners dispatch gave.
+ *
+ * Also the sender for the live-state events of 0.21.0 (`RoomStateChanged`
+ * and `PresenceChanged` on the room channel, `MuteChanged` on the muted
+ * person's user channel): same brand signing, same report-and-count on
+ * failure. Every event it sends carries `roomId` and `brandId`, which is all
+ * this class reads. A mute is sent to a *user* channel but is signed for the
+ * room's brand all the same — the person's browser is subscribed on that
+ * brand's Reverb app.
+ *
+ * Not gated on `community`: every one of these events comes only from
+ * Community's own Actions, observer and presence code, which a brand with
+ * the module off cannot reach.
  */
 final class BroadcastToRoom
 {
-    public function handle(ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
+    public function handle(MuteChanged|PresenceChanged|RoomLineRecorded|RoomStateChanged|ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
     {
         $brand = null;
 

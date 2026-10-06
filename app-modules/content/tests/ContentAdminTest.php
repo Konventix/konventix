@@ -94,6 +94,58 @@ it('lists entries across brands and filters by state', function (): void {
             ->where('filters.state', 'draft'));
 });
 
+it('lists nothing of another operator\'s entries, however the brand filter is set', function (): void {
+    // The Query is the row authorization (ADR-0015): `brand=all` clears the
+    // brand filter, so the operator's own brand list is all that stands
+    // between an operator-X user and operator Y's titles and drafts.
+    [$operator, $admin] = contentOperator();
+
+    $mine = $this->withBrand(Brand::factory()->for($operator)->create());
+    $own = ContentEntry::factory()->create(['title' => 'Own piece']);
+    $foreignBrand = $this->withBrand(Brand::factory()->create(['operator_id' => Operator::factory()]));
+    expect($foreignBrand->operator_id)->not->toBe($operator->getKey());
+    ContentEntry::factory()->create(['title' => 'Foreign piece']);
+    $this->withBrand($mine);
+
+    $this->actingAs($admin)
+        ->get('http://admin.content.test/admin/content?brand=all')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entries.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$own->id]));
+});
+
+it('answers 404 to the edit page of another operator\'s entry', function (): void {
+    [$operator, $admin] = contentOperator();
+
+    $this->withBrand(Brand::factory()->for($operator)->create());
+    $own = ContentEntry::factory()->create();
+    $this->withBrand(Brand::factory()->create(['operator_id' => Operator::factory()]));
+    $foreign = ContentEntry::factory()->create(['title' => 'Secret draft']);
+
+    $this->actingAs($admin)->get("http://admin.content.test/admin/content/{$own->id}/edit")->assertOk();
+    $this->actingAs($admin)->get("http://admin.content.test/admin/content/{$foreign->id}/edit")->assertNotFound();
+});
+
+it('keeps a brand user to their own brand\'s entries', function (): void {
+    [$operator] = contentOperator();
+
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'bu-b']);
+    $this->withBrand($a);
+    $mine = ContentEntry::factory()->create(['title' => 'Mine']);
+    $this->withBrand($b);
+    $theirs = ContentEntry::factory()->create(['title' => 'Sibling']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'content.view-entries', 'content.manage-entries']);
+
+    $this->actingAs($user)
+        ->get('http://admin.content.test/admin/content?brand=all')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entries.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$mine->id]));
+
+    $this->actingAs($user)->get("http://admin.content.test/admin/content/{$theirs->id}/edit")->assertNotFound();
+});
+
 it('creates an entry as a draft, whatever the editor pressed', function (): void {
     [, $admin] = contentOperator();
 

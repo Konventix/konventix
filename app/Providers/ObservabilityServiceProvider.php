@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Observability\CorrelationId;
 use App\Observability\RequestContext;
+use Closure;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -35,7 +36,10 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
 use Konventix\Platform\Observability\MetricKind;
 use Konventix\Platform\Observability\Metrics;
+use Konventix\Platform\Observability\UnrecordedBodies;
 use Laravel\Horizon\Horizon;
+use Laravel\Telescope\EntryType;
+use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\TelescopeServiceProvider;
 use Prometheus\CollectorRegistry;
@@ -96,7 +100,7 @@ use Throwable;
 class ObservabilityServiceProvider extends ServiceProvider
 {
     /** The queues config/horizon.php gives a supervisor (HorizonQueueCoverageTest). */
-    public const array QUEUES = ['default', 'waiting-room', 'messaging'];
+    public const array QUEUES = ['default', 'waiting-room', 'messaging', 'game-ops'];
 
     public function register(): void
     {
@@ -156,6 +160,24 @@ class ObservabilityServiceProvider extends ServiceProvider
         return RedisNg::fromExistingConnection($client);
     }
 
+    /** The Telescope filter `scrubTelescopeEntries()` registers, once per process. */
+    private static ?Closure $telescopeRedaction = null;
+
+    /**
+     * Body keys GameOps' outgoing calls and the TMT2 payloads carry: the
+     * server's RCON and join passwords, TMT2's create body
+     * (`gameServer.rconPassword`) and the headers TMT2 echoes back to the
+     * webhook (`webhookHeaders` holds `X-Konventix-Session-Token`; the whole
+     * key is hidden because its shape is TMT2's, not ours).
+     */
+    private const array GAME_SERVER_SECRETS = [
+        'rconPassword',
+        'serverPassword',
+        'gameServer.rconPassword',
+        'gameServer.serverPassword',
+        'webhookHeaders',
+    ];
+
     /**
      * Telescope's published provider does this only outside `local`, on the
      * reasoning that a developer's own machine holds nothing worth hiding.
@@ -189,9 +211,127 @@ class ObservabilityServiceProvider extends ServiceProvider
             'publishable_key',
             'api_key',
             'private_key',
+            ...self::GAME_SERVER_SECRETS,
         ]);
 
-        Telescope::hideRequestHeaders(['cookie', 'x-csrf-token', 'x-xsrf-token', 'authorization']);
+        // The ClientRequestWatcher also records outgoing responses: Authentik's
+        // token answer and Spawnpoint's credentials answer carry the secrets
+        // GameOps handles (#114). Keys are matched with dot notation, as the
+        // request ones are.
+        Telescope::hideResponseParameters([
+            'access_token',
+            'refresh_token',
+            ...self::GAME_SERVER_SECRETS,
+        ]);
+
+        Telescope::hideRequestHeaders([
+            'cookie',
+            'x-csrf-token',
+            'x-xsrf-token',
+            'authorization',
+            'x-konventix-session-token',
+        ]);
+
+        // Hidden keys reach only known paths: a list response (TMT2's
+        // `GET /api/matches`, every match's RCON password) or a secret
+        // under a key nobody listed (`logSecret`, `tmtSecret`) slips past
+        // them. So a call marked `UnrecordedBodies` keeps its method, URL,
+        // status and duration and loses both bodies, and an event's
+        // password- or secret-named properties (`MatchSessionLive`'s
+        // `serverPassword`) are masked at any depth (#114, SEC-T).
+        // Once per process: the provider registers again for every test's
+        // application, and Telescope keeps its filters in a static list.
+        self::$telescopeRedaction ??= static function (IncomingEntry $entry): bool {
+            self::redactTelescopeEntry($entry);
+
+            return true;
+        };
+
+        if (! in_array(self::$telescopeRedaction, Telescope::$filterUsing, true)) {
+            Telescope::filter(self::$telescopeRedaction);
+        }
+    }
+
+    private static function redactTelescopeEntry(IncomingEntry $entry): void
+    {
+        if ($entry->type === EntryType::CLIENT_REQUEST) {
+            $headers = is_array($entry->content['headers'] ?? null) ? $entry->content['headers'] : [];
+
+            if (array_key_exists(strtolower(UnrecordedBodies::HEADER), array_change_key_case($headers))) {
+                foreach (['payload', 'response'] as $body) {
+                    if (array_key_exists($body, $entry->content)) {
+                        $entry->content[$body] = UnrecordedBodies::OMITTED;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if ($entry->type === EntryType::EVENT && is_array($entry->content['payload'] ?? null)) {
+            $entry->content['payload'] = self::maskSecretKeys($entry->content['payload']);
+        }
+
+        // A game chat line is somebody's words and carries their SteamID
+        // (0.21.0 spec A3.4/A4.1): the queued report's `chat` and the raw
+        // webhook body TMT2 posted never reach Telescope. The webhook body
+        // can also hold a match's RCON password, and Spawnpoint's a lease.
+        if ($entry->type === EntryType::JOB && is_array($entry->content['data']['report']['chat'] ?? null)) {
+            $entry->content['data']['report']['chat'] = array_map(
+                static fn (mixed $value): mixed => is_string($value) ? '********' : $value,
+                $entry->content['data']['report']['chat'],
+            );
+        }
+
+        // The relay job carries the sanitised line a match room's web
+        // author wrote (spec A4.2): the line, and only the line, is masked;
+        // the session and message ids stay for tracing.
+        if ($entry->type === EntryType::JOB
+            && ($entry->content['name'] ?? null) === 'Konventix\\GameOps\\Jobs\\RelayChatLine'
+            && is_string($entry->content['data']['line'] ?? null)) {
+            $entry->content['data']['line'] = '********';
+        }
+
+        // The query recorder inlines the bindings: the player-account lookup
+        // by SteamID (`RecordHandlerReport`) and the insert of a room line
+        // (a game line's text and in-game name, a web line's text) would
+        // otherwise sit in Telescope with the SteamID and the words in them.
+        // The entry stays for tracing (table and duration); SQL and bindings
+        // go.
+        if ($entry->type === EntryType::QUERY) {
+            $sql = strtolower((string) ($entry->content['sql'] ?? ''));
+            $table = match (true) {
+                str_contains($sql, 'game_ops_player_accounts') => 'game_ops_player_accounts',
+                str_contains($sql, 'insert into "community_messages"') => 'community_messages',
+                default => null,
+            };
+
+            if ($table !== null) {
+                $entry->content['sql'] = '[redacted query on '.$table.']';
+                $entry->content['bindings'] = [];
+            }
+        }
+
+        if ($entry->type === EntryType::REQUEST && str_contains((string) ($entry->content['uri'] ?? ''), '/api/game-ops/webhooks/')) {
+            $entry->content['payload'] = UnrecordedBodies::OMITTED;
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private static function maskSecretKeys(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && preg_match('/password|secret/i', $key) === 1 && $value !== null && $value !== '') {
+                $data[$key] = '********';
+            } elseif (is_array($value)) {
+                $data[$key] = self::maskSecretKeys($value);
+            }
+        }
+
+        return $data;
     }
 
     public function boot(): void

@@ -82,6 +82,7 @@ maintains from them.
 | `UserProfileUpdated` *(proposed)* | Identity | Keeps mirrored display data on `StafferProfile` current. The projection must be idempotent and replayable (ADR-0004). |
 | `AdmissionIssued` / `AdmissionHolderAssigned` *(proposed)* | Admission | An admission carrying a crew role identifies a person eligible for assignment. Registration's `RegistrationConfirmed` does not name the people it grants admissions to, so eligibility is read from Admission, not from Registration. |
 | `AdmissionRevoked` *(proposed)* | Admission | Someone who lost their access right cannot work the event; their open assignments are flagged for the team lead. |
+| `AccountsMerged` | Identity | Moves the closed account's crew memberships and assignments to the survivor (#285). An accepted assignment released because both accounts held the same shift role is announced as `AssignmentReleased` (reason `account_merged`) after the merge commits and never for a preview — the one sanctioned exception to "merge listeners dispatch nothing", because Admission revokes the crew badge on it. |
 | `EventArchived` *(proposed)* | Event | Closes the roster; shifts become read-only history. |
 | `DataExportRequested` / `UserDeletionRequested` *(proposed)* | Compliance | Fans out to `src/Gdpr/`: exports or anonymizes `StafferProfile` and assignment history, and reports completion back to Compliance. |
 

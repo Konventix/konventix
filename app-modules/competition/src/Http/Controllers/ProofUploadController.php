@@ -22,13 +22,12 @@ use Konventix\Competition\Models\EventSummary;
  * and the roster check live in the Action, where a console screen, a console
  * command or a later API reaches them too.
  *
- * The validation mirrors Platform's own upload endpoint
- * (`MediaAdminController::upload`) because it guards the same library, with
- * §8.7's tighter bounds: **8 MB**, **image types only**, and **never SVG**
- * (#252) — an SVG is an executable document and the media delivery route
- * answers from the brand's own origin. `mimes` judges the file's real type
- * rather than its name, and a file claiming a raster type also has to decode
- * as one, so the thumbnail step is never the first thing to notice.
+ * The validation is §8.7's: **8 MB**, **image types only**, and **never SVG**
+ * (#252) — an SVG is an executable document. `mimes` judges the file's real
+ * type rather than its name, and a file claiming a raster type also has to
+ * decode as one, so the thumbnail step is never the first thing to notice.
+ * The file is stored as protected media (`ProtectedMedia`, ADR-0077) and read
+ * back only through `competition.proofs.show` (#322).
  *
  * A 404 rather than a 403 for an entrant of another competition: a 403 on a
  * ULID is an answer about whether it names something.

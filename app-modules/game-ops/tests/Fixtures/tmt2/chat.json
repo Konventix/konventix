@@ -1,0 +1,10 @@
+{
+    "timestamp": "2026-11-21T18:30:00.000Z",
+    "matchId": "tmt-7f3a9c",
+    "matchPassthrough": "__SESSION__",
+    "type": "CHAT",
+    "player": { "steamId64": "76561198000000001", "name": "alpha1" },
+    "playerTeam": null,
+    "message": "glhf",
+    "isTeamChat": false
+}

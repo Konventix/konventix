@@ -11,6 +11,8 @@ use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Media\GalleryImageUrls;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Interactions\SubjectDescription;
 use Konventix\Platform\Interactions\SubjectType;
@@ -80,7 +82,16 @@ final class GalleryImageSubjectType implements SubjectType
         $image = GalleryImage::withoutBrandScope()->find($id);
 
         if ($image !== null) {
-            app(RemoveGalleryImages::class)->handle(Gallery::withoutBrandScope()->findOrFail($image->gallery_id), [$id]);
+            // Platform's report resolution has already checked the moderator's
+            // own capability (`platform.moderate-interactions`) and hands the
+            // moderator over only for this module's audit trail, so the
+            // removal runs as the named moderation actor: a moderator need not
+            // also hold `gallery.manage-galleries` (ADR-0015).
+            app(ActionDispatcher::class)->as(Actor::system('gallery:moderation'))->dispatch(
+                RemoveGalleryImages::class,
+                Gallery::withoutBrandScope()->findOrFail($image->gallery_id),
+                [$id],
+            );
         }
     }
 
