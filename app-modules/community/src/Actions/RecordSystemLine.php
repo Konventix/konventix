@@ -13,6 +13,7 @@ use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Metrics\RoomLineMetrics;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
+use Konventix\Community\Rooms\RoomActivityPings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
@@ -78,6 +79,8 @@ final class RecordSystemLine implements AuthorizesRows, AuthorizingAction
         } catch (UniqueConstraintViolationException) {
             return null;
         }
+
+        app(RoomActivityPings::class)->afterStored($room);
 
         AfterCommit::dispatch(new RoomLineRecorded(
             messageId: $message->id,

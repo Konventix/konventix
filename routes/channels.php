@@ -6,6 +6,7 @@ use Illuminate\Broadcasting\Broadcasters\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
 use Konventix\Community\Broadcasting\RoomChannel;
 use Konventix\Competition\Board\Broadcasting\BoardChannel;
+use Konventix\Competition\Desk\Broadcasting\DeskChannel;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Realtime\OperatorReverbApp;
 
@@ -48,6 +49,10 @@ Broadcast::channel(RoomChannel::PATTERN, RoomChannel::class);
  * therefore refuses it, as it always did. No APP_KEY, no operator
  * connection, nothing to register (`OperatorReverbApp`).
  *
+ * The desk inbox's `competition-desk.{competitionId}` (`DeskChannel`, 0.21.0
+ * spec A7.2) is registered next to it, on the same connection and for the
+ * same reasons.
+ *
  * Do not `Broadcast::purge('reverb-operator')` or `forgetDrivers()` after
  * boot: the registration lives on the built driver and is lost with it (the
  * #346 trap); nothing registers it again.
@@ -57,5 +62,7 @@ if (config()->has('broadcasting.connections.'.OperatorReverbApp::CONNECTION)) {
 
     if ($operatorBroadcaster instanceof Broadcaster) {
         $operatorBroadcaster->channel(BoardChannel::PATTERN, BoardChannel::class);
+        // The desk inbox's per-competition channel (0.21.0 spec A7.2).
+        $operatorBroadcaster->channel(DeskChannel::PATTERN, DeskChannel::class);
     }
 }

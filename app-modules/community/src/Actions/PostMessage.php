@@ -19,6 +19,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Rooms\MatchRoomRelay;
 use Konventix\Community\Rooms\RoomAccess;
+use Konventix\Community\Rooms\RoomActivityPings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -162,6 +163,10 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         if ($relay !== null) {
             DB::afterCommit(static fn () => event($relay));
         }
+
+        // The desk's inbox hears that this room changed (spec A7.2): ids
+        // only, after the commit, never throwing into this post.
+        app(RoomActivityPings::class)->afterStored($room);
 
         $kind = $room->subject_type;
         DB::afterCommit(static fn () => RoomLineMetrics::count($kind, MessageSource::Web));

@@ -55,6 +55,10 @@ of them.
   console scope: a room of a brand outside the scope or a subject that does not
   exist is 404, a console user who moderates neither is 403. On the console
   `RoomAccess` lets only a moderator read and write.
+  Community answers Platform's `RoomActivity` (`Rooms\RoomActivityReader`) for
+  Next games and the desk inbox: preview, unread, last author's role and
+  "waiting for desk" per subject. It announces every stored line of a
+  competition or match room as `RoomActivityPinged` (below), ids only.
 - **Presence** — the online/idle signal used in community surfaces. Ephemeral by
   nature.
 - **Achievements** — the per-brand catalog of achievements and the awards handed
@@ -113,6 +117,7 @@ Community is mostly a consumer. One row is proposed; the rest is undecided.
 | `ProfileUnhidden` (0.21.0, #110; audited `community.profile.unhidden`) | The console lifts that block | `user_id`, `brand_id`, `unhidden_by_user_id`, `unhidden_at` |
 | `ProfileFieldsResetRequested` (0.21.0, #110; audited `community.profile.fields-reset`, field names only) | A moderator resets parts of a profile; Identity does the reset | `user_id`, `brand_id`, `fields` (⊆ tagline, status_emoji, social_links, avatar, banner), `moderator_user_id` |
 | `MatchRoomMessagePosted` (0.21.0, #116, spec A4.2; after commit; **carries message text**, so it is on Telescope's ignore list and no listener logs it) | A web line is posted in a match room (never a game or system line, never another room kind) | `match_id`, `brand_id`, `room_id`, `message_id`, `author_handle` (the ADR-0065 handle), `is_staff` (the subject's `roleOf()` is `staff`), `body` |
+| `RoomActivityPinged` (0.21.0, #116, spec A7.2; after commit through `PushAfterCommit`, never throws into the post; **no text, no author**) | A line is stored in a competition or match room, whatever its source (web, game, system); never for an event room, never for a redelivery that stores nothing | `room_id`, `brand_id`, `kind` (`competition` or `match`), `subject_id`, `at` |
 
 **Live-state pushes (0.21.0, #352).** Not a contract with other modules — nothing outside Community reacts to them — but the wire names the browser relies on: on the room channel `room.locked`, `room.unlocked`, `room.closed`, `room.reopened` (`RoomStateChanged`, raised by the `Room` observer `AnnounceRoomStateChanges` after the commit; a room is closed while `closed_at` or `subject_closed_at` is set, and the notice is `Rooms\RoomWriteState`'s answer) and `presence.changed`; on the muted person's user channel `room.mute.changed` (`MuteChanged`). None carries message text, a lock reason or an account id; the mute reason is read at send time and goes only to the muted person. A path that changes a room's state must `save()` the model and must not dispatch these itself. A failed send is reported and counted (`community_shoutbox_broadcasts_total{outcome="failed"}`) and never reaches the caller.
 
@@ -179,6 +184,7 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | GameChatReceived | GameOps | gated on `community`; `Listeners\RecordGameChatLine` ensures the match room and dispatches `RecordGameLine` as `community:game-chat`, deduplicated on sha256(session \| saidAt \| text); refused on a closed room |
 | MatchScheduled | Competition | ensure the match room exists and clear its `subject_closed_at` (`FollowMatchRoomState`) |
 | MatchFinished, MatchCancelled; CompetitionFinished, CompetitionCancelled | Competition | set `subject_closed_at` on an existing match or competition room — display and broadcast state; `canWrite()` of the subject refuses lines, `closed_at` stays the event's retention clock |
+| AccountsMerged (#285) | Identity | ungated; `Listeners\MoveCommunityDataOnAccountsMerged` moves participations, presence, mutes, member rows, chat lines and read markers to the surviving account inside the merge transaction (survivor's row wins per event / brand / room, the newer read marker wins, both mutes of a room are kept, a profile block on the closed member row carries onto the survivor's when it has none). The closed profile row is deleted with its wall, so `/u/{old}` answers 404. Moderator columns stay, authorless system and game lines stay. The listener writes this module's primary tables directly (R8-D6: a merge listener is a data move inside the merge transaction, not a domain action) |
 
 ## Capabilities
 
