@@ -59,6 +59,11 @@ const panelProps = vi.hoisted(() => ({
     latest: null as null | Record<string, unknown>,
 }));
 
+vi.mock('@/routes/admin/competitions', () => ({
+    desk: (id: string) => ({ url: `/admin/competitions/${id}/desk` }),
+    chatData: (id: string) => ({ url: `/admin/competitions/${id}/chat/data` }),
+}));
+
 vi.mock('@/lib/moduleComponents', () => ({
     resolveRegisteredComponent: (name: string) =>
         name === 'community/rooms/DeskRoomPanel'

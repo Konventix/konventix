@@ -23,7 +23,7 @@ import { defineConfig } from 'vitest/config';
  * module's own `resources/js` is exactly the blind spot tsconfig, eslint and
  * prettier each had to be widened for, and it would have been this one too.
  */
-const wayfinderModule = /^@\/(routes|actions|wayfinder)(\/.*)?$/;
+const wayfinderModule = /(^@|\/resources\/js)\/(routes|actions|wayfinder)(\/[^?]*)?$/;
 const wayfinderStubPrefix = '\0wayfinder-stub:';
 
 /**
