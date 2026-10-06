@@ -57,6 +57,8 @@ it('reads every member\'s connection with one MGET and no per-member GET', funct
             ->and(array_count_values($commands)['mget'] ?? 0)->toBe(1)
             ->and($commands)->not->toContain('get');
     } finally {
+        // The hook sits on the shared event dispatcher; take it off again.
+        app('events')->forget(CommandExecuted::class);
         $redis->del(ConnectionState::roomKey($brandId, $room->id), ...array_map(fn (string $id): string => ConnectionState::connectionKey($brandId, $id), $ids));
     }
 });
@@ -233,6 +235,34 @@ it('lets an admitted account beat and leave through the dispatcher', function ()
         expect(app(ConnectionState::class)->forRoom(Room::withoutBrandScope()->sole()))->toBe([]);
     } finally {
         communityLiveRedisCleanup($brand->getKey(), Room::withoutBrandScope()->first(), $ada);
+    }
+});
+
+it('takes only the leaving person off the list and leaves every other member untouched', function (): void {
+    if (! communityLiveRedisReachable()) {
+        $this->markTestSkipped('Redis is not reachable from this test process.');
+    }
+
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $eventId = (string) Str::ulid();
+    $ada = communityLiveAdmitted($brand, $eventId, 'Ada');
+    $bob = communityLiveAdmitted($brand, $eventId, 'Bob');
+
+    try {
+        $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
+        $this->actingAs($bob)->postJson('/live/shoutbox/presence', ['status' => 'away'])->assertOk();
+
+        $this->actingAs($ada);
+        app(ActionDispatcher::class)->dispatch(LeavePresence::class, 'event', $eventId);
+
+        $room = Room::withoutBrandScope()->sole();
+
+        expect(app(ConnectionState::class)->forRoom($room))->toBe([$bob->id => ConnectionStatus::Away])
+            ->and(Redis::connection()->exists(ConnectionState::connectionKey($brand->getKey(), $bob->id)))->toBe(1);
+    } finally {
+        communityLiveRedisCleanup($brand->getKey(), Room::withoutBrandScope()->first(), $ada, $bob);
     }
 });
 

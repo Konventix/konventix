@@ -39,10 +39,13 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * registry cannot even resolve a room for answers the same, and the stale
  * member ages out by `ConnectionState::LISTED_SECONDS`.
  *
- * **The access check runs once per beat, for the person beating — not for
- * every member on every beat.** Each member's own beat is the re-check of
- * that member; a room of N people would otherwise cost N authorisation
- * queries per beat, N² a minute, which is the load #324 is about.
+ * **Access is checked for the person beating only — never for every member
+ * on every beat.** That is the join check in `ConnectionState::enter()` and
+ * the viewer's own `mayWrite()` for the live state: a constant number of
+ * checks per beat, whatever the room's size. Each member's own beat is the
+ * re-check of that member; a room of N people would otherwise cost N
+ * authorisation queries per beat, N² a minute, which is the load #324 is
+ * about.
  *
  * **Hub visitors** (`PresenceScope::Hub`) beat from `/live` and are listed
  * as their own group in the event room — and only there. A visitor who has

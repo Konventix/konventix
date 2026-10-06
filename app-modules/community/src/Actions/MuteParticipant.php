@@ -12,6 +12,7 @@ use Konventix\Community\Data\MuteData;
 use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
+use Konventix\Community\Rooms\PushAfterCommit;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -110,7 +111,7 @@ final class MuteParticipant implements AuthorizesRows, AuthorizingAction
             changedAt: $now->toIso8601String(),
         );
 
-        DB::afterCommit(static fn () => event($changed));
+        PushAfterCommit::dispatch($changed);
 
         return $mute;
     }

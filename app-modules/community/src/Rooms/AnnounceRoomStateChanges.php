@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Community\Rooms;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Konventix\Community\Enums\RoomTransition;
 use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Models\Room;
-use Throwable;
 
 /**
  * Turns a change of `locked_at`, `closed_at` or `subject_closed_at` into
- * `RoomStateChanged`
- * (spec A5, #352): one observer, so every path that moves a room's state
+ * `RoomStateChanged` (spec A5, #352): one observer, so every path that moves a room's state
  * pushes it — `LockRoom`/`UnlockRoom`, `CloseRoomOnEventClosed`, and the
  * listeners that close and reopen a match room on `MatchFinished`,
  * `MatchCancelled`, `CompetitionFinished`, `CompetitionCancelled` and
@@ -35,13 +32,13 @@ use Throwable;
  * never dispatch `RoomStateChanged` itself on top, or the room hears every
  * transition twice.
  *
- * Dispatched through `DB::afterCommit()` for the reason `PostMessage`
- * gives: the push must not leave before the row it describes is durable,
- * and must wait for an outer transaction too — `CloseRoomOnEventClosed`
- * saves the room inside the event's closing transaction. **It never throws
- * into the caller:** the send is `BroadcastToRoom`'s, which reports and
- * counts a failure instead of raising it, and the dispatch here is wrapped
- * as well, so a Reverb outage cannot roll back or fail the close, the
+ * Dispatched through `PushAfterCommit` for the reason `PostMessage` gives:
+ * the push must not leave before the row it describes is durable, and must
+ * wait for an outer transaction too — `CloseRoomOnEventClosed` saves the
+ * room inside the event's closing transaction. **It never throws into the
+ * caller:** the send is `BroadcastToRoom`'s, which reports and counts a
+ * failure instead of raising it, and `PushAfterCommit` wraps the dispatch as
+ * well, so a Reverb outage cannot roll back or fail the close, the
  * listeners that follow a match, or the desk's lock.
  *
  * What the room refuses after the save (`notice`) is `RoomWriteState`'s
@@ -76,8 +73,8 @@ final class AnnounceRoomStateChanges
             return;
         }
 
-        // What the room refuses *after* this save, whatever moved: closed
-        // outranks locked, as in `PostMessage` and `WallReader::roomNotice()`.
+        // What the room refuses *after* this save, whatever moved: closed,
+        // then an ended subject, then locked (`RoomWriteState`).
         $notice = RoomWriteState::refusal($room)?->value;
 
         $at = CarbonImmutable::now()->utc()->toIso8601String();
@@ -91,18 +88,7 @@ final class AnnounceRoomStateChanges
                 at: $at,
             );
 
-            DB::afterCommit(static function () use ($changed): void {
-                try {
-                    event($changed);
-                } catch (Throwable $e) {
-                    // `BroadcastToRoom` already counts and reports a failed
-                    // send; this is the last wall for anything else a
-                    // listener throws. The callers are the event's closing
-                    // transaction and the match listeners' afterCommit
-                    // callbacks — a push must never fail them.
-                    report($e);
-                }
-            });
+            PushAfterCommit::dispatch($changed);
         }
     }
 }

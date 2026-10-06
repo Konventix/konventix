@@ -32,14 +32,13 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
 
-/**
- * #352 / #324: lock, unlock, close, reopen and mute changes reach open
- * clients instead of waiting for the next post or a reload (spec A5).
- *
- * The wire payloads are pinned exactly: `notice` is the refusal now in
- * force (the client turns it into its own sentence), and the moderator's
- * lock reason and mute reason never travel on the room channel.
- */
+// #352 / #324: lock, unlock, close, reopen and mute changes reach open
+// clients instead of waiting for the next post or a reload (spec A5).
+//
+// The wire payloads are pinned exactly: `notice` is the refusal now in
+// force (the client turns it into its own sentence), and the moderator's
+// lock reason and mute reason never travel on the room channel.
+
 /**
  * Stands in for Reverb being down. Prefixed `communityLive*`: classes in a
  * test file are process-global across every module's suite
@@ -376,7 +375,7 @@ it('counts the room pushes under the room brand, sent and failed', function (): 
 
 // One answer to "what stops this viewer writing" for the push, the heartbeat
 // and the snapshot (S15-7); the observer asks it without a viewer.
-it('names what stops a writer: closed by the retention clock, then locked, then read-only (an ended subject is read-only)', function (): void {
+it('names what stops a writer: closed by the retention clock, then an ended subject (read-only), then locked, then a viewer who may not write', function (): void {
     $this->withBrand();
 
     $open = Room::factory()->create();
@@ -384,6 +383,10 @@ it('names what stops a writer: closed by the retention clock, then locked, then 
     $closed = Room::factory()->create(['closed_at' => now(), 'locked_at' => now()]);
     $subjectClosed = Room::factory()->create();
     $subjectClosed->forceFill(['subject_closed_at' => now()]);
+    $endedAndLocked = Room::factory()->create(['locked_at' => now()]);
+    $endedAndLocked->forceFill(['subject_closed_at' => now()]);
+    $endedAndClosed = Room::factory()->create(['closed_at' => now()]);
+    $endedAndClosed->forceFill(['subject_closed_at' => now()]);
 
     expect(RoomWriteState::refusal($open))->toBeNull()
         ->and(RoomWriteState::refusal($open, canWrite: false))->toBe(ShoutboxRefusal::ReadOnly)
@@ -391,6 +394,91 @@ it('names what stops a writer: closed by the retention clock, then locked, then 
         ->and(RoomWriteState::refusal($closed))->toBe(ShoutboxRefusal::RoomClosed)
         ->and(RoomWriteState::refusal($subjectClosed, canWrite: false))->toBe(ShoutboxRefusal::ReadOnly)
         ->and(RoomWriteState::refusal($subjectClosed))->toBe(ShoutboxRefusal::ReadOnly)
+        // An ended subject outranks a lock (controller ruling, 0.21.0): the match is over whatever the desk did to the wall.
+        ->and(RoomWriteState::refusal($endedAndLocked))->toBe(ShoutboxRefusal::ReadOnly)
+        ->and(RoomWriteState::refusal($endedAndClosed))->toBe(ShoutboxRefusal::RoomClosed)
         ->and(RoomWriteState::isClosed($subjectClosed))->toBeTrue()
         ->and(RoomWriteState::isClosed($open))->toBeFalse();
+});
+
+it('pushes a lock on a room whose subject has ended with the notice that still holds', function (): void {
+    $this->withBrand();
+    $room = Room::factory()->create(['subject_closed_at' => now()]);
+    $spy = communityLiveSpy();
+
+    communityLiveDispatch(LockRoom::class, $room, (string) Str::ulid());
+
+    expect($spy->sent)->toHaveCount(1)
+        ->and($spy->sent[0]['event'])->toBe('room.locked')
+        ->and($spy->sent[0]['payload']['notice'])->toBe('read_only');
+});
+
+// The desk's Action may run inside a larger transaction; if that rolls
+// back, nothing it described happened and nothing may have been pushed.
+it('sends no push for a lock, an unlock or a mute whose outer transaction rolls back', function (): void {
+    $this->withBrand();
+    $room = Room::factory()->create();
+    $userId = (string) Str::ulid();
+    $spy = communityLiveSpy();
+
+    foreach ([
+        fn () => communityLiveDispatch(LockRoom::class, $room, (string) Str::ulid()),
+        fn () => communityLiveDispatch(MuteParticipant::class, $room, $userId, (string) Str::ulid(), 'Spam', 10),
+    ] as $act) {
+        try {
+            DB::transaction(function () use ($act): void {
+                $act();
+
+                throw new RuntimeException('the desk failed after the action');
+            });
+        } catch (RuntimeException) {
+            // expected
+        }
+    }
+
+    expect($spy->sent)->toBe([])
+        ->and($room->refresh()->locked_at)->toBeNull()
+        ->and(RoomMute::query()->where('room_id', $room->id)->count())->toBe(0);
+});
+
+// A mute lifted on the operator admin host, with another brand's Reverb
+// credentials still on the worker, must still reach the room's own app.
+it('signs a mute change made without a resolved brand with the room brand\'s reverb app', function (): void {
+    $brand = $this->withBrand();
+    $room = Room::factory()->create();
+    $userId = (string) Str::ulid();
+
+    app(BrandBroadcasting::class)->useBrand(Brand::factory()->create());
+    app(BrandContext::class)->forget();
+
+    $spy = communityLiveSpy();
+
+    communityLiveDispatch(MuteParticipant::class, $room, $userId, (string) Str::ulid(), 'Spam', 10);
+    communityLiveDispatch(UnmuteParticipant::class, $room, $userId);
+
+    expect($spy->sent)->toHaveCount(2)
+        ->and($spy->sent[0]['appId'])->toBe($brand->getKey())
+        ->and($spy->sent[0]['key'])->toBe($brand->reverb_app_key)
+        ->and($spy->sent[1]['appId'])->toBe($brand->getKey());
+});
+
+// The unlock and mute Actions dispatch inside DB::afterCommit, where a
+// listener that throws would surface to the desk that already committed.
+it('does not let a failing listener turn a committed mute or lift into an error', function (): void {
+    $this->withBrand();
+    Exceptions::fake();
+    Event::listen(MuteChanged::class, function (): void {
+        throw new RuntimeException('a listener broke');
+    });
+
+    $room = Room::factory()->create();
+    $userId = (string) Str::ulid();
+
+    communityLiveDispatch(MuteParticipant::class, $room, $userId, (string) Str::ulid(), 'Spam', 10);
+    $lifted = communityLiveDispatch(UnmuteParticipant::class, $room, $userId);
+
+    expect($lifted)->toBe(1)
+        ->and(RoomMute::query()->where('room_id', $room->id)->count())->toBe(1);
+
+    Exceptions::assertReported(RuntimeException::class);
 });

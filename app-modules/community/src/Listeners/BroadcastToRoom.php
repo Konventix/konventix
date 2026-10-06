@@ -57,20 +57,23 @@ use Throwable;
  * metric's brand label comes from the brand row the send already read, so
  * no cache round trip can throw after the send either.
  *
- * Registered first for the three events in
- * `CommunityServiceProvider::registerListeners()`, so the room hears about
- * a line before anything else reacts to it — the order the framework's own
- * broadcast-before-listeners dispatch gave. Not gated on `community`: all three
- * events come only from Community's own Actions, which a brand with the
- * module off cannot reach.
+ * Registered first for the line events in
+ * `CommunityServiceProvider::registerListeners()` (`ShoutboxMessagePosted`,
+ * `ShoutboxMessageRemoved`, `RoomLineRecorded`), so the room hears about a
+ * line before anything else reacts to it — the order the framework's own
+ * broadcast-before-listeners dispatch gave.
  *
  * Also the sender for the live-state events of 0.21.0 (`RoomStateChanged`
- * on the room channel, `MuteChanged` on the muted person's user channel,
- * `PresenceChanged` on the room channel): same brand signing, same
- * report-and-count on failure. Every one of them carries `roomId` and
- * `brandId`, which is all this class reads. A mute is sent to a *user*
- * channel but is signed for the room's brand all the same — the person's
- * browser is subscribed on that brand's Reverb app.
+ * and `PresenceChanged` on the room channel, `MuteChanged` on the muted
+ * person's user channel): same brand signing, same report-and-count on
+ * failure. Every event it sends carries `roomId` and `brandId`, which is all
+ * this class reads. A mute is sent to a *user* channel but is signed for the
+ * room's brand all the same — the person's browser is subscribed on that
+ * brand's Reverb app.
+ *
+ * Not gated on `community`: every one of these events comes only from
+ * Community's own Actions, observer and presence code, which a brand with
+ * the module off cannot reach.
  */
 final class BroadcastToRoom
 {

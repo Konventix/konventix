@@ -94,9 +94,9 @@ final class WallReader
      * The room as a panel opens it (`GET live/rooms/{kind}/{subject}/messages`
      * without a cursor): the wall, the channel, who is here, and the
      * viewer's affordances as the dispatcher answered them. The composer's
-     * state is `RoomWriteState`'s: closed, then locked, then read-only — the
-     * subject has ended or no longer takes this viewer's lines (`$canWrite`
-     * false for a room that is neither closed nor locked). The heartbeat and
+     * state is `RoomWriteState`'s: closed, then read-only because the subject
+     * ended, then locked, then read-only because the subject does not take
+     * this viewer's lines (`$canWrite` false). The heartbeat and
      * the `room.*` push say the same thing.
      *
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room

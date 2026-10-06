@@ -21,8 +21,11 @@ use Konventix\Community\Models\Room;
  * that may be cleared again). What the room *refuses* tells them apart
  * (controller ruling, 0.21.0): `closed_at` is `room_closed`; the subject
  * ending alone is `read_only` — the wall is still there, its subject just no
- * longer takes lines, which is what a post to it is told. Closed outranks
- * locked outranks read-only. `$canWrite` is the *viewer's* answer from the
+ * longer takes lines, which is what a post to it is told. The order is
+ * closed, then an ended subject, then locked, then a viewer who may not
+ * write (controller ruling, 0.21.0: an ended subject outranks a lock — the
+ * match is over whatever the desk did to the wall afterwards, and "locked"
+ * would promise that unlocking helps). `$canWrite` is the *viewer's* answer from the
  * room's subject type; a caller without a viewer leaves it true and never
  * gets `ReadOnly` for that reason.
  *
@@ -41,8 +44,9 @@ final class RoomWriteState
     {
         return match (true) {
             $room->closed_at !== null => ShoutboxRefusal::RoomClosed,
+            $room->subject_closed_at !== null => ShoutboxRefusal::ReadOnly,
             $room->locked_at !== null => ShoutboxRefusal::RoomLocked,
-            $room->subject_closed_at !== null, ! $canWrite => ShoutboxRefusal::ReadOnly,
+            ! $canWrite => ShoutboxRefusal::ReadOnly,
             default => null,
         };
     }
