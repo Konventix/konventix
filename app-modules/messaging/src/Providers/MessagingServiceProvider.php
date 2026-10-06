@@ -10,6 +10,7 @@ use Konventix\Commerce\Events\DunningLevelRaised;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Content\Events\AnnouncementPublished;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
@@ -30,6 +31,7 @@ use Konventix\Messaging\Events\MessageSuppressed;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Imports\MessagingImportSummary;
 use Konventix\Messaging\Listeners\Metrics\RecordMessageMetrics;
+use Konventix\Messaging\Listeners\MoveMessagingDataOnAccountsMerged;
 use Konventix\Messaging\Listeners\NotifyAuthorOfReply;
 use Konventix\Messaging\Listeners\ProjectRecipient;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
@@ -208,6 +210,10 @@ class MessagingServiceProvider extends ModuleServiceProvider
 
         // ADR-0059: Messaging's own metrics, from its own events.
         Event::listen([MessageDelivered::class, MessageFailed::class, MessageSuppressed::class], RecordMessageMetrics::class);
+
+        // #285: inbox, delivery log, devices and preferences follow an
+        // account merge, inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveMessagingDataOnAccountsMerged::class);
     }
 
     /**
