@@ -14,6 +14,7 @@ use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -52,6 +53,22 @@ function identityAcrossModulesAdmin(): User
     return $admin;
 }
 
+/**
+ * What a second delivery still moves, apart from Messaging: the merge's own
+ * "accounts merged" receipt to the closed address is written after the commit
+ * and sits on the closed account's recipient id, so a replay legitimately
+ * finds that one delivery-log row. Every other module finds nothing.
+ *
+ * @return list<array<string, int|string>>
+ */
+function identityAcrossModulesMovedByReplay(AccountMergeReport $report): array
+{
+    return array_values(array_filter(
+        $report->toArray()['moved'],
+        static fn (array $line): bool => $line['module'] !== 'messaging',
+    ));
+}
+
 it('moves registrations, orders, tickets and consents to the surviving account', function (): void {
     Queue::fake();
     $this->withBrand();
@@ -77,7 +94,7 @@ it('moves registrations, orders, tickets and consents to the surviving account',
         ->and($ticket->buyer_user_id)->toBe($survivor->getKey())
         ->and($consent->refresh()->subject_id)->toBe($survivor->getKey());
 
-    expect(identityMergeDispatch($survivor->getKey(), $closed->getKey())->toArray()['moved'])->toBe([]);
+    expect(identityAcrossModulesMovedByReplay(identityMergeDispatch($survivor->getKey(), $closed->getKey())))->toBe([]);
 });
 
 /**
@@ -110,6 +127,8 @@ it('reports and resolves every collision at once, and previews them without chan
     $droppedPresence = EventPresence::factory()->create(['event_id' => $eventId, 'user_id' => $closedId]);
 
     $request = DataSubjectRequest::factory()->create(['subject_id' => $closedId, 'subject_email' => null, 'state' => DataSubjectRequestState::InProgress]);
+    $order = Order::factory()->forPayer($closedId)->paid()->create();
+    $ticket = Admission::factory()->create(['holder_user_id' => $closedId, 'buyer_user_id' => $closedId]);
 
     $expectedConflicts = [
         'Open cart on the same brand',
@@ -128,7 +147,10 @@ it('reports and resolves every collision at once, and previews them without chan
         ->and(Registration::withoutBrandScope()->where('registrant_user_id', $closedId)->count())->toBe(1)
         ->and(WaitlistEntry::withoutBrandScope()->where('registrant_user_id', $closedId)->count())->toBe(1)
         ->and($abandoned->refresh()->expires_at->equalTo($dueBefore))->toBeTrue()
-        ->and(EventPresence::withoutBrandScope()->whereKey($droppedPresence->getKey())->exists())->toBeTrue();
+        ->and(EventPresence::withoutBrandScope()->whereKey($droppedPresence->getKey())->exists())->toBeTrue()
+        ->and($order->refresh()->payer_user_id)->toBe($closedId)
+        ->and($ticket->refresh()->holder_user_id)->toBe($closedId)
+        ->and($ticket->buyer_user_id)->toBe($closedId);
 
     $report = app(MergeUserAccounts::class)->handle($survivor, 'collide@mergeacross.test', $performedBy);
 
@@ -141,6 +163,6 @@ it('reports and resolves every collision at once, and previews them without chan
         ->and(EventPresence::withoutBrandScope()->whereKey($droppedPresence->getKey())->exists())->toBeFalse()
         ->and($request->refresh()->subject_id)->toBe($closedId);
 
-    expect(identityMergeDispatch($survivorId, $closedId)->toArray()['moved'])->toBe([])
+    expect(identityAcrossModulesMovedByReplay(identityMergeDispatch($survivorId, $closedId)))->toBe([])
         ->and(Registration::withoutBrandScope()->where('registrant_user_id', $survivorId)->count())->toBe(2);
 });

@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\EventPresence;
+use Konventix\Platform\Models\Brand;
 
 /**
  * #285 (spec B8): the person's tickets — held and bought — claimed links
@@ -22,6 +23,13 @@ it('moves held and bought tickets, claimed links and presence', function (): voi
     $link = AdmissionClaimLink::factory()->claimed($closed)->create(['admission_id' => $mine->getKey()]);
     $presence = EventPresence::factory()->create(['user_id' => $closed, 'admission_id' => $mine->getKey(), 'event_id' => $mine->event_id]);
 
+    // A second brand's rows: the merge runs where BrandScope reads nothing,
+    // so only `withoutBrandScope()` finds them.
+    $this->withBrand(Brand::factory()->create());
+    $otherTicket = Admission::factory()->create(['holder_user_id' => $closed, 'buyer_user_id' => $closed]);
+    $otherLink = AdmissionClaimLink::factory()->claimed($closed)->create(['admission_id' => $otherTicket->getKey()]);
+    $otherPresence = EventPresence::factory()->create(['user_id' => $closed, 'admission_id' => $otherTicket->getKey(), 'event_id' => $otherTicket->event_id]);
+
     $report = identityMergeDispatch($survivor, $closed);
 
     expect($mine->refresh()->holder_user_id)->toBe($survivor)
@@ -30,11 +38,14 @@ it('moves held and bought tickets, claimed links and presence', function (): voi
         ->and($boughtForFriend->buyer_user_id)->toBe($survivor)
         ->and($link->refresh()->claimed_by_user_id)->toBe($survivor)
         ->and($presence->refresh()->user_id)->toBe($survivor)
+        ->and(Admission::withoutBrandScope()->whereKey($otherTicket->getKey())->value('holder_user_id'))->toBe($survivor)
+        ->and(AdmissionClaimLink::withoutBrandScope()->whereKey($otherLink->getKey())->value('claimed_by_user_id'))->toBe($survivor)
+        ->and(EventPresence::withoutBrandScope()->whereKey($otherPresence->getKey())->value('user_id'))->toBe($survivor)
         ->and(identityMergeLines($report, 'admission'))->toBe([
-            ['module' => 'admission', 'what' => 'Tickets held', 'count' => 1],
-            ['module' => 'admission', 'what' => 'Tickets bought', 'count' => 2],
-            ['module' => 'admission', 'what' => 'Claimed ticket links', 'count' => 1],
-            ['module' => 'admission', 'what' => 'Event presence', 'count' => 1],
+            ['module' => 'admission', 'what' => 'Tickets held', 'count' => 2],
+            ['module' => 'admission', 'what' => 'Tickets bought', 'count' => 3],
+            ['module' => 'admission', 'what' => 'Claimed ticket links', 'count' => 2],
+            ['module' => 'admission', 'what' => 'Event presence', 'count' => 2],
         ]);
 });
 

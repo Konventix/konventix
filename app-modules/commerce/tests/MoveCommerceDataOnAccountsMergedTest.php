@@ -64,6 +64,31 @@ it('abandons the closed account open cart when the survivor has one on the same 
         ]]);
 });
 
+it('abandons a closed cart only on the brand where the survivor also has an open one', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $due = now()->addMinutes(15)->startOfSecond();
+    $movesOnFirst = Cart::factory()->forPayer($closed)->create(['expires_at' => $due]);
+
+    // The survivor's only open cart is on the second brand: its brand must
+    // not count against the closed account's cart on the first.
+    $this->withBrand($other);
+    Cart::factory()->forPayer($survivor)->create();
+    $abandonedOnSecond = Cart::factory()->forPayer($closed)->create(['expires_at' => $due]);
+    $this->withBrand($brand);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($movesOnFirst->refresh()->payer_user_id)->toBe($survivor)
+        ->and($movesOnFirst->expires_at->equalTo($due))->toBeTrue()
+        ->and(Cart::withoutBrandScope()->find($abandonedOnSecond->getKey())->payer_user_id)->toBe($closed)
+        ->and(Cart::withoutBrandScope()->find($abandonedOnSecond->getKey())->expires_at->lessThanOrEqualTo(now()))->toBeTrue()
+        ->and(identityMergeLines($report, 'commerce', 'conflicts'))->toHaveCount(1)
+        ->and(identityMergeLines($report, 'commerce'))->toBe([['module' => 'commerce', 'what' => 'Carts', 'count' => 1]]);
+});
+
 it('changes nothing when the merge is delivered again', function (): void {
     $this->withBrand();
     $survivor = (string) Str::ulid();
