@@ -21,6 +21,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Authorization\ActorContext;
@@ -63,6 +64,7 @@ use Konventix\Platform\Legal\PublicLegalTexts;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Listeners\GuardNonProductionMail;
 use Konventix\Platform\Listeners\Metrics\RecordInteractionMetrics;
+use Konventix\Platform\Listeners\MovePlatformDataOnAccountsMerged;
 use Konventix\Platform\Listeners\ProjectHubAccess;
 use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -431,6 +433,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         Event::listen(ReportFiled::class, [RecordInteractionMetrics::class, 'filed']);
         Event::listen(ReportResolved::class, [RecordInteractionMetrics::class, 'resolved']);
+
+        // #285: what Platform holds about a person follows an account merge
+        // (Identity's contract event; ungated, inside the merge transaction).
+        Event::listen(AccountsMerged::class, MovePlatformDataOnAccountsMerged::class);
     }
 
     /**
