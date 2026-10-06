@@ -324,7 +324,10 @@ it('keeps a moderator who may read the room without being admitted, and tells th
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);
 
+    // The room exists (somebody admitted opened it): a moderator reads it, but
+    // never makes one appear (final review C1, `EventRoomCreationTest`).
     $eventId = (string) Str::ulid();
+    Room::factory()->create(['subject_id' => $eventId]);
     $moderator = roomsGrant(User::factory()->create(), $brand->getKey(), Permission::ModerateCommunity->value);
 
     try {

@@ -38,6 +38,7 @@ use Konventix\Community\Listeners\ProjectAdmissionBadge;
 use Konventix\Community\Listeners\ProjectCommunityMember;
 use Konventix\Community\Listeners\ProjectCommunityProfile;
 use Konventix\Community\Listeners\ProjectEventParticipation;
+use Konventix\Community\Listeners\ProjectEventSummary;
 use Konventix\Community\Listeners\RecordGameChatLine;
 use Konventix\Community\Listeners\RecordMatchTimeline;
 use Konventix\Community\Metrics\CommunityMetrics;
@@ -57,6 +58,8 @@ use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventRescheduled;
 use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
@@ -270,6 +273,13 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(ParticipantAdmitted::class, ProjectAdmissionBadge::class);
         Event::listen(ParticipantPresenceChanged::class, ProjectAdmissionBadge::class);
         Event::listen(ParticipantHubAccessEnded::class, ProjectAdmissionBadge::class);
+        // The events Community knows (final review C1/I1): before the room
+        // listeners, so a room created in the same breath finds its event.
+        Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+        Event::listen(ParticipantAdmitted::class, [ProjectEventSummary::class, 'handleAdmitted']);
+        Event::listen(EventConcluded::class, [ProjectEventSummary::class, 'handleConcluded']);
+        Event::listen(EventCancelled::class, [ProjectEventSummary::class, 'handleCancelled']);
         Event::listen(EventConcluded::class, [CloseRoomOnEventClosed::class, 'handleConcluded']);
         Event::listen(EventCancelled::class, [CloseRoomOnEventClosed::class, 'handleCancelled']);
         Event::listen(ShoutboxMessagePosted::class, BroadcastToRoom::class);

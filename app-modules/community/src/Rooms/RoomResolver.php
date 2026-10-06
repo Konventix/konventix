@@ -6,6 +6,7 @@ namespace Konventix\Community\Rooms;
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Community\Models\EventSummary;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Platform\Modules\ModuleGate;
@@ -24,6 +25,14 @@ use Konventix\Platform\Rooms\RoomSubjectType;
  * row; a row another brand holds is found by nobody here and refuses
  * (EventRooms' 0.9.0 reasoning, unchanged). The insert runs in its own
  * transaction so the violation rolls back a savepoint, not the caller.
+ *
+ * **A room of an ended event is born closed.** `Room::closed_at` starts the
+ * retention clock and only `CloseRoomOnEventClosed` ever writes it, from the
+ * moment the event ends — a room created later (a competition chat opened
+ * for the first time after the event concluded) would never see that event
+ * again and never be swept. `ensure()` therefore reads the instant Community
+ * projected from `EventConcluded`/`EventCancelled` (`EventSummary`) and
+ * creates the room with it, the same instant the listener uses.
  *
  * **Event rooms heal.** During a rollout an old pod can still create an event
  * room without `event_id` after the migration's backfill ran; an event room's
@@ -60,14 +69,24 @@ final class RoomResolver
             return null;
         }
 
+        // An event that already ended: the room is born closed, at the
+        // instant `CloseRoomOnEventClosed` would have stamped (I1) — nobody
+        // will ever send it that event again, and an open room would never
+        // be swept.
+        $closedAt = $description->eventId === null ? null : EventSummary::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $description->eventId)
+            ->first()
+            ?->closed_at;
+
         try {
-            return DB::transaction(function () use ($kind, $subjectId, $brandId, $description): Room {
+            return DB::transaction(function () use ($kind, $subjectId, $brandId, $description, $closedAt): Room {
                 $room = new Room([
                     'subject_type' => $kind,
                     'subject_id' => $subjectId,
                     'event_id' => $description->eventId,
                 ]);
-                $room->forceFill(['brand_id' => $brandId])->save();
+                $room->forceFill(['brand_id' => $brandId, 'closed_at' => $closedAt])->save();
 
                 return $room;
             });

@@ -72,7 +72,14 @@ final class RoomPresence
     public function beat(?RoomSubjectKind $kind, string $subjectId, Authenticatable $user, ConnectionStatus $status, PresenceScope $scope = PresenceScope::Room): RoomHeartbeatData
     {
         $scope = $kind === RoomSubjectKind::Event ? $scope : PresenceScope::Room;
-        $room = $this->resolve($kind, $subjectId, create: true);
+        $room = $this->resolve($kind, $subjectId, create: false);
+
+        // A room that does not exist yet is created only for somebody the
+        // subject itself lets read, never for the moderation shortcut (final
+        // review C1): the check is paid by the first beat only.
+        if ($room === null && $kind !== null && app(RoomAccess::class)->mayCreateRoom($user, $kind, $subjectId)) {
+            $room = $this->resolve($kind, $subjectId, create: true);
+        }
 
         if (! $room instanceof Room) {
             return RoomHeartbeatData::makeGone();

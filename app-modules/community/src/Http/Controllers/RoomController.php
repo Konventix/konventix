@@ -24,6 +24,7 @@ use Konventix\Community\Data\ShoutboxFeedData;
 use Konventix\Community\Data\ShoutboxRoomData;
 use Konventix\Community\Enums\ConnectionStatus;
 use Konventix\Community\Enums\PresenceScope;
+use Konventix\Community\Enums\ShoutboxRefusal;
 use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
@@ -31,6 +32,7 @@ use Konventix\Community\Queries\RoomMessagesQuery;
 use Konventix\Community\Queries\RoomQuery;
 use Konventix\Community\Rooms\EventRooms;
 use Konventix\Community\Rooms\RoomAccess;
+use Konventix\Community\Rooms\RoomWriteState;
 use Konventix\Community\Rooms\WallReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
@@ -274,8 +276,16 @@ final class RoomController
         } catch (AuthorizationDenied) {
             // Every caller ran `readable()` first: a write denial here is
             // "may read, may not write" — the subject no longer takes this
-            // person's lines (spec A3.2) — not a stranger.
-            throw ShoutboxWriteException::readOnly()->toValidationException();
+            // person's lines (spec A3.2) — not a stranger. The sentence is
+            // the one the composer shows, in `RoomWriteState`'s ruled order:
+            // a room closed *and* whose match ended says closed, not read-only.
+            $refusal = match (RoomWriteState::refusal($room, canWrite: false)) {
+                ShoutboxRefusal::RoomClosed => ShoutboxWriteException::roomClosed(),
+                ShoutboxRefusal::RoomLocked => ShoutboxWriteException::roomLocked(),
+                default => ShoutboxWriteException::readOnly(),
+            };
+
+            throw $refusal->toValidationException();
         }
 
         return new JsonResponse($this->wall->line($message)->toArray(), 201);

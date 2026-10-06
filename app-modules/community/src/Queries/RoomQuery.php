@@ -56,7 +56,14 @@ final class RoomQuery implements Query
             throw new AuthorizationDenied('This room is not readable for this person.');
         }
 
-        $room = app(RoomResolver::class)->ensure($kind, $subjectId, $brandId)
+        // A room that exists is read by anybody `readableSubject()` let in; one
+        // that does not is created only for a viewer the subject itself lets
+        // read, never for the moderation shortcut (final review C1).
+        $resolver = app(RoomResolver::class);
+        $room = $resolver->find($kind, $subjectId, $brandId)
+            ?? (app(RoomAccess::class)->mayCreateRoom($actor->principal, $kind, $subjectId)
+                ? $resolver->ensure($kind, $subjectId, $brandId)
+                : null)
             ?? throw new AuthorizationDenied('This room is not readable for this person.');
 
         return Room::withoutBrandScope()->whereKey($room->id);

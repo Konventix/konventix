@@ -68,6 +68,26 @@ final class RoomAccess
         return $this->reads($user, $type, $subjectId) ? $type : null;
     }
 
+    /**
+     * Whether this viewer may make a subject's room appear: only somebody who
+     * passes the subject's **own** read rule. The moderation shortcut reads a
+     * room that exists, never creates one (final review C1, 0.21.0): a
+     * moderator opening an event nobody was admitted to yet would otherwise
+     * decide when and for whom the room is born.
+     */
+    public function mayCreateRoom(Authenticatable $user, RoomSubjectKind $kind, string $subjectId): bool
+    {
+        $brandId = app(BrandContext::class)->id();
+
+        if ($brandId === null) {
+            return false;
+        }
+
+        $type = $this->typeOn($kind, $brandId);
+
+        return $type !== null && $type->exists($subjectId) && $type->canRead($user, $subjectId);
+    }
+
     public function mayRead(Authenticatable $user, Room $room): bool
     {
         if (app(BrandContext::class)->id() === null) {
