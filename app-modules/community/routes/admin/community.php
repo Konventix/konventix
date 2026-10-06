@@ -55,7 +55,7 @@ Route::prefix('/rooms/{kind}/{subject}')
     ->name('admin.rooms.')
     ->group(function (): void {
         Route::get('/lines', [RoomDeskController::class, 'lines'])->name('lines');
-        Route::post('/lines', [RoomDeskController::class, 'post'])->middleware('throttle:shoutbox-post')->name('post');
+        Route::post('/lines', [RoomDeskController::class, 'post'])->middleware('throttle:room-desk-post')->name('post');
         Route::post('/read', [RoomDeskController::class, 'read'])->name('read');
         Route::delete('/lines/{message}', [RoomDeskController::class, 'remove'])->whereUlid('message')->name('remove');
         Route::post('/mutes/{user}', [RoomDeskController::class, 'mute'])->whereUlid('user')->name('mute');

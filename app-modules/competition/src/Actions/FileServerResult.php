@@ -32,6 +32,13 @@ use Konventix\Competition\Models\MatchResultReport;
  * already holds a `server_result_pending` entry with this score line and
  * winner, and filing it again would undo what the sides or the desk
  * decided. A different score line is a new result and is filed.
+ *
+ * "Already holds" means in the match's CURRENT play-through: a replayed
+ * match (a void by an upstream correction, or a reschedule — GameOps
+ * reopens its session for either, #421) starts a new one, and its result
+ * is a new result even when it repeats the earlier score line and winner
+ * (final review I1). The boundary is the match's latest
+ * `voided_by_correction` or `rescheduled` entry.
  */
 final class FileServerResult
 {
@@ -93,10 +100,11 @@ final class FileServerResult
 
     /**
      * Whether the match's timeline already holds this server result — a
-     * `server_result_pending` entry with the same score line and winner.
-     * History rows are never removed, so the answer stays true once it is
-     * true; the listener asks it too, to tell a spent redelivery (nothing to
-     * do) from a match that moved on (a note for the desk).
+     * `server_result_pending` entry with the same score line and winner,
+     * written since the current play-through began (`playThroughStart()`).
+     * History rows are never removed, so within one play-through the answer
+     * stays true once it is true; the listener asks it too, to tell a spent
+     * redelivery (a note for the desk) from a match that moved on.
      *
      * @param  array<int, int|null>  $scoresByPosition
      */
@@ -110,6 +118,10 @@ final class FileServerResult
             ->where('brand_id', $match->brand_id)
             ->where('competition_match_id', $match->id)
             ->where('kind', MatchHistoryKind::ServerResultPending->value)
+            ->when(
+                ($start = $this->playThroughStart($match)) !== null,
+                static fn ($query) => $query->where('id', '>', $start),
+            )
             ->whereRaw("(payload::jsonb -> 'scores') = ?::jsonb", [json_encode($scoresByPosition, JSON_THROW_ON_ERROR)])
             ->when(
                 $winnerEntrantId === null,
@@ -117,5 +129,22 @@ final class FileServerResult
                 static fn ($query) => $query->whereRaw("(payload::jsonb ->> 'winnerEntrantId') = ?", [$winnerEntrantId]),
             )
             ->exists();
+    }
+
+    /**
+     * The id of the match's latest `voided_by_correction` or `rescheduled`
+     * entry — the point where its current play-through began — or null for a
+     * match that has had one play-through only. Entry ids are ULIDs, which
+     * sort in the order the rows were written.
+     */
+    public function playThroughStart(CompetitionMatch $match): ?string
+    {
+        $id = MatchHistoryEntry::withoutBrandScope()
+            ->where('brand_id', $match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->whereIn('kind', [MatchHistoryKind::VoidedByCorrection->value, MatchHistoryKind::Rescheduled->value])
+            ->max('id');
+
+        return $id === null ? null : (string) $id;
     }
 }

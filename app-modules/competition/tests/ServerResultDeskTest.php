@@ -95,7 +95,7 @@ it('does not file the same result again when the game server redelivers it after
     event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
 
     expect(serverResultPending($this->match))->toBeNull()
-        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_rejected']);
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_rejected', 'session_failed']);
 });
 
 it('refuses a console account without RecordResults', function (): void {

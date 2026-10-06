@@ -51,6 +51,24 @@ it('shows the desk the room\'s lines and takes a line from the desk', function (
         ->toBe('Restarting the server, 2 minutes');
 });
 
+it('lets the desk post into several match rooms in quick succession (final review M5)', function (): void {
+    // The participants' per-user budget (5 per 10 s across rooms) must not
+    // bind a desk that tells every running match "server ready".
+    $matches = [$this->match];
+
+    for ($i = 0; $i < 7; $i++) {
+        $matches[] = chatBridgeMatch($this->brand)['match'];
+    }
+
+    foreach ($matches as $match) {
+        $this->actingAs($this->desk)
+            ->postJson("http://admin.tournaments.test/admin/rooms/match/{$match->id}/lines", ['body' => 'Server ready'])
+            ->assertSuccessful();
+    }
+
+    expect(Message::withoutBrandScope()->where('author_user_id', $this->desk->getKey())->count())->toBe(8);
+});
+
 it('moves the desk\'s read marker', function (): void {
     $this->actingAs($this->desk)->postJson("{$this->base}/read", ['message' => $this->line->id])->assertNoContent();
 

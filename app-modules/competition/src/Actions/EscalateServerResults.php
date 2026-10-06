@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -15,6 +16,7 @@ use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchResultReport;
+use Throwable;
 
 /**
  * `sides_confirm`'s clock (spec A8): a game-server report both sides have
@@ -31,7 +33,10 @@ use Konventix\Competition\Models\MatchResultReport;
  * closed another way) is dropped instead: there is nothing left to confirm,
  * and a dead match does not belong in the desk's queue. A disputed match is
  * skipped: the dispute is already the desk's, and the server's report is not
- * escalated separately.
+ * escalated separately. A dropped report is logged with its ids.
+ *
+ * Each report is handled on its own: one that throws is reported and the
+ * pass goes on with the rest (final review M6).
  */
 final class EscalateServerResults
 {
@@ -61,8 +66,15 @@ final class EscalateServerResults
                 continue;
             }
 
-            if ($this->escalate($candidate, $now)) {
-                $moved++;
+            // One report that cannot be escalated (a transient database
+            // error, say) must not stop the pass: it is reported and the
+            // next report goes on; the next tick tries this one again.
+            try {
+                if ($this->escalate($candidate, $now)) {
+                    $moved++;
+                }
+            } catch (Throwable $e) {
+                report($e);
             }
         }
 
@@ -94,6 +106,13 @@ final class EscalateServerResults
             // `server_result_pending` entry stays on the timeline.
             if (! in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {
                 $report->delete();
+
+                Log::info('Dropped a game-server result: its match is no longer open.', [
+                    'report_id' => $report->id,
+                    'match_id' => $match->id,
+                    'competition_id' => $match->competition_id,
+                    'state' => $match->state->value,
+                ]);
 
                 return false;
             }

@@ -46,7 +46,7 @@ of them.
   The console serves a competition or match room to the desk inbox (spec A7.2)
   at `admin/rooms/{kind}/{subject}` (admin host, kind `competition|match`):
   `GET …/lines` (`admin.rooms.lines`, the same JSON as the participant route),
-  `POST …/lines` (`admin.rooms.post`, `throttle:shoutbox-post`), `POST …/read`
+  `POST …/lines` (`admin.rooms.post`, `throttle:room-desk-post`), `POST …/read`
   (`admin.rooms.read`), `DELETE …/lines/{message}` (`admin.rooms.remove`),
   `POST …/mutes/{user}` (`admin.rooms.mute`), `POST` / `DELETE …/lock`
   (`admin.rooms.lock` / `.unlock`). The room comes from `DeskRoomQuery`, which
@@ -222,13 +222,17 @@ community history unless the projections are backfilled (see open questions).
 
 ## Rate limits
 
-Two named limiters, configured in
+Three named limiters, configured in
 `CommunityServiceProvider::configureRateLimiting()` and keyed on the account
 with the IP as the fallback:
 
 - `shoutbox-post` — the event shoutbox's coarse half of D-COM-09's budget
   (5 messages / 10 seconds per person; the per-room half lives in
   `PostMessage`).
+- `room-desk-post` — the console's desk posts into match and competition
+  rooms: 120 per minute per account across rooms (a desk answering into many
+  rooms must not share the participants' 5 / 10 seconds; `PostMessage`'s
+  per-room half still applies).
 - `community-presence` — the presence heartbeat, 6 per minute per account
   (`RoomPresence::MAX_BEATS_PER_MINUTE`); the page beats once a minute and
   again when its tab is hidden or shown, and a 429 is ignored by the client.

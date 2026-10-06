@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\ConfirmMatchResult;
 use Konventix\Competition\Actions\ConfirmServerResult;
@@ -136,6 +138,54 @@ it('honours the competition\'s own confirm window', function (): void {
     $this->artisan('competition:signup-tick')->assertSuccessful();
 
     expect(serverResultPending($this->match)?->escalated_at)->not->toBeNull();
+});
+
+/** A second match of the same stage with its own pending server report, filed a minute after the first one's. */
+function serverConfirmSecondReport(object $test): CompetitionMatch
+{
+    $second = CompetitionMatch::withoutBrandScope()
+        ->where('stage_id', $test->match->stage_id)
+        ->where('round', 1)
+        ->where('position', 2)
+        ->firstOrFail();
+    $second->forceFill(['state' => MatchState::Scheduled, 'scheduled_at' => now()->addMinutes(10)])->save();
+
+    $test->travel(1)->minutes();
+    [$x, $y] = array_values(competitionSidesOf($second));
+    event(serverResultReported($second, [$x => 2, $y => 0], $x));
+
+    return $second->refresh();
+}
+
+it('lets one failing report not stop the escalation pass (final review M6)', function (): void {
+    Exceptions::fake();
+    $second = serverConfirmSecondReport($this);
+    $this->travel(11)->minutes();
+
+    // The older report (the first match) cannot be escalated.
+    Event::listen('eloquent.creating: '.MatchHistoryEntry::class, function (MatchHistoryEntry $entry): void {
+        if ($entry->competition_match_id === $this->match->id) {
+            throw new RuntimeException('transient failure');
+        }
+    });
+
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match)?->escalated_at)->toBeNull()
+        ->and(serverResultPending($second)?->escalated_at)->not->toBeNull();
+    Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'transient failure');
+});
+
+it('logs the ids when it drops a report whose match is no longer open (final review M6)', function (): void {
+    Log::spy();
+    CompetitionMatch::withoutBrandScope()->whereKey($this->match->id)->update(['state' => MatchState::Cancelled->value]);
+    $this->travel(11)->minutes();
+
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match))->toBeNull();
+    Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []): bool => ($context['match_id'] ?? null) === $this->match->id
+        && isset($context['report_id'], $context['competition_id']))->once();
 });
 
 it('hands the report to the desk when the escalation fires in the middle of the confirmations, and the desk records it once (Review Focus 4)', function (): void {
@@ -304,7 +354,7 @@ it('does not file a redelivered server result again once a side\'s own report re
 
     expect(serverResultPending($this->match))->toBeNull()
         ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled)
-        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported']);
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported', 'session_failed']);
 });
 
 it('does not file a redelivered server result again while the sides\' own reports are disputed', function (): void {
@@ -316,7 +366,7 @@ it('does not file a redelivered server result again while the sides\' own report
     event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
 
     expect(serverResultPending($this->match))->toBeNull()
-        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported', 'reported', 'disputed']);
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported', 'reported', 'disputed', 'session_failed']);
 });
 
 it('still files a different result the game server reports after a side\'s own report replaced the first', function (): void {

@@ -97,6 +97,9 @@ use Konventix\Registration\Events\RegistrationSubmitted;
  */
 class CommunityServiceProvider extends ModuleServiceProvider
 {
+    /** The desk's cap across all rooms, per account (`room-desk-post`). */
+    private const int DESK_POSTS_PER_MINUTE = 120;
+
     /**
      * The module's Pennant feature name and route-middleware key.
      */
@@ -196,6 +199,18 @@ class CommunityServiceProvider extends ModuleServiceProvider
             // The same refusal `PostMessage` throws, at 429: whichever half
             // of the budget refuses, the compose box reads one body — the
             // participant's sentence on `body` and the countdown's seconds.
+            ->response(static fn (Request $request, array $headers): JsonResponse => ShoutboxWriteException::tooManyMessages(
+                (int) ($headers['Retry-After'] ?? PostMessage::WINDOW_SECONDS),
+            )->toJsonResponse(429)->withHeaders($headers)));
+
+        // The console's desk posts (`admin.rooms.post`): one account that
+        // answers into many match rooms at once ("server ready" in twenty
+        // rooms) must not share the participants' budget. Still per account
+        // and still bounded; `PostMessage`'s per-room budget applies as
+        // always (final review M5).
+        RateLimiter::for('room-desk-post', fn (Request $request): Limit => Limit::perMinute(
+            self::DESK_POSTS_PER_MINUTE,
+        )->by('room-desk-post:'.(string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown'))
             ->response(static fn (Request $request, array $headers): JsonResponse => ShoutboxWriteException::tooManyMessages(
                 (int) ($headers['Retry-After'] ?? PostMessage::WINDOW_SECONDS),
             )->toJsonResponse(429)->withHeaders($headers)));

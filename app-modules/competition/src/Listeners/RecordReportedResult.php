@@ -113,13 +113,24 @@ final class RecordReportedResult
             note: $note,
         );
 
+        $this->noteFailure($match, $payload);
+    }
+
+    /**
+     * A `session_failed` row for the desk — once per play-through however
+     * often the same line is redelivered: the same score line, the same
+     * winner and the same note.
+     */
+    private function noteFailure(CompetitionMatch $match, MatchHistoryPayload $payload): void
+    {
         DB::transaction(function () use ($match, $payload): void {
-            // A redelivered report is the same score line, the same winner
-            // and the same note: one row is enough for the desk.
+            $start = app(FileServerResult::class)->playThroughStart($match);
+
             $seen = MatchHistoryEntry::withoutBrandScope()
                 ->where('brand_id', $match->brand_id)
                 ->where('competition_match_id', $match->id)
                 ->where('kind', MatchHistoryKind::SessionFailed->value)
+                ->when($start !== null, static fn ($query) => $query->where('id', '>', $start))
                 ->lockForUpdate()
                 ->get()
                 ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
@@ -159,12 +170,27 @@ final class RecordReportedResult
 
         $filer = app(FileServerResult::class);
 
-        // Null is either a match that moved on under the lock or a
-        // redelivery of a result the sides or the desk already dealt with
-        // (its report was replaced, disputed or rejected). Only the first is
-        // worth a note; the second is already on the timeline.
-        return $filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null
-            || $filer->wasFiledBefore($match, $byPosition, $winnerEntrantId);
+        // Null is either a match that moved on under the lock (false: the
+        // caller notes it) or a redelivery of a result the sides or the desk
+        // already dealt with in this play-through (its report was replaced,
+        // disputed or rejected). That one is not filed again, but it is not
+        // silent either: a note on the timeline, once (final review I1) —
+        // the score line and the winner's entrant id, no personal data.
+        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null) {
+            return true;
+        }
+
+        if (! $filer->wasFiledBefore($match, $byPosition, $winnerEntrantId)) {
+            return false;
+        }
+
+        $this->noteFailure($match, new MatchHistoryPayload(
+            scores: $byPosition === [] ? null : $byPosition,
+            winnerEntrantId: $winnerEntrantId,
+            note: __('The game server reported this result again. It was already dealt with and was not filed a second time.'),
+        ));
+
+        return true;
     }
 
     /**
