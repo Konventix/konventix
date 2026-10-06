@@ -11,6 +11,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Rooms\RoomSubjectType;
@@ -26,6 +27,10 @@ use Konventix\Platform\Rooms\RoomSubjectType;
  * and therefore reads — every room on its brand (D-COM-04); the subject
  * type may add its own staff (`canModerate`). Writing is the subject's
  * `canWrite` alone, which includes the subject's state.
+ *
+ * On the console (no resolved brand) reading and writing are a moderator's
+ * only, and only for a brand the console request reaches (desk inbox, 0.21.0
+ * spec A7.2).
  *
  * Nothing is projected (D-CHT-03): every call asks afresh.
  */
@@ -63,6 +68,11 @@ final class RoomAccess
 
     public function mayRead(Authenticatable $user, Room $room): bool
     {
+        if (app(BrandContext::class)->id() === null) {
+            // The console (desk inbox, spec A7.2): moderators only.
+            return $this->consoleReaches($room) && $this->mayModerate($user, $room);
+        }
+
         $type = $this->liveType($room, requireResolvedBrand: true);
 
         return $type !== null && $this->reads($user, $type, $room->subject_id);
@@ -70,6 +80,16 @@ final class RoomAccess
 
     public function mayWrite(Authenticatable $user, Room $room): bool
     {
+        if (app(BrandContext::class)->id() === null) {
+            // The desk writes from the console while the subject takes lines.
+            $type = $this->liveType($room, requireResolvedBrand: false);
+
+            return $type !== null
+                && $this->consoleReaches($room)
+                && $this->moderatesSubject($user, $type, $room->subject_id)
+                && $type->canWrite($user, $room->subject_id);
+        }
+
         $type = $this->liveType($room, requireResolvedBrand: true);
 
         return $type !== null && $type->canWrite($user, $room->subject_id);
@@ -79,7 +99,17 @@ final class RoomAccess
     {
         $type = $this->liveType($room, requireResolvedBrand: false);
 
-        return $type !== null && ($this->holdsModeration($user) || $type->canModerate($user, $room->subject_id));
+        return $type !== null && $this->moderatesSubject($user, $type, $room->subject_id);
+    }
+
+    /**
+     * Whether this person moderates a subject: `community.moderate-community`
+     * on the ambient team, or the type's own staff. The console's desk Query
+     * asks this before a room exists.
+     */
+    public function moderatesSubject(Authenticatable $user, RoomSubjectType $type, string $subjectId): bool
+    {
+        return $this->holdsModeration($user) || $type->canModerate($user, $subjectId);
     }
 
     /** The display label of the viewer in this room (`side_a`, `side_b`, `staff`) or null. */
@@ -90,9 +120,20 @@ final class RoomAccess
 
     private function reads(Authenticatable $user, RoomSubjectType $type, string $subjectId): bool
     {
-        return $this->holdsModeration($user)
-            || $type->canModerate($user, $subjectId)
-            || $type->canRead($user, $subjectId);
+        return $this->moderatesSubject($user, $type, $subjectId) || $type->canRead($user, $subjectId);
+    }
+
+    /**
+     * Does this console request reach the room's brand? A brand user reaches
+     * only the brand they work in, an operator user every brand of the
+     * operator: `community.moderate-community` on one brand never opens
+     * another brand's room (D-COM-04).
+     */
+    private function consoleReaches(Room $room): bool
+    {
+        $scope = app(ConsoleScope::class);
+
+        return $scope->isResolved() && $scope->allows($room->brand_id);
     }
 
     /**

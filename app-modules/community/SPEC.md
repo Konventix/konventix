@@ -43,6 +43,18 @@ of them.
   (`community.rooms.presence.leave`). The room is created lazily through
   `RoomQuery` only for a reader; every refusal is a 404, and a reader who may
   not write gets the `read_only` refusal (422).
+  The console serves a competition or match room to the desk inbox (spec A7.2)
+  at `admin/rooms/{kind}/{subject}` (admin host, kind `competition|match`):
+  `GET …/lines` (`admin.rooms.lines`, the same JSON as the participant route),
+  `POST …/lines` (`admin.rooms.post`, `throttle:shoutbox-post`), `POST …/read`
+  (`admin.rooms.read`), `DELETE …/lines/{message}` (`admin.rooms.remove`),
+  `POST …/mutes/{user}` (`admin.rooms.mute`), `POST` / `DELETE …/lock`
+  (`admin.rooms.lock` / `.unlock`). The room comes from `DeskRoomQuery`, which
+  asks the subject's module whether this console user moderates it (the
+  subject's own staff or `community.moderate-community`) and holds it to the
+  console scope: a room of a brand outside the scope or a subject that does not
+  exist is 404, a console user who moderates neither is 403. On the console
+  `RoomAccess` lets only a moderator read and write.
 - **Presence** — the online/idle signal used in community surfaces. Ephemeral by
   nature.
 - **Achievements** — the per-brand catalog of achievements and the awards handed

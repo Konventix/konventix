@@ -17,11 +17,16 @@ declare(strict_types=1);
  * `{event}` is the event's ULID as a plain string: this module may not
  * import Event's model for implicit binding (ADR-0004). `{user}` is an
  * account ULID for the same reason.
+ *
+ * `/rooms/{kind}/{subject}` is the desk inbox's room panel (0.21.0 spec
+ * A7.2); `RoomDeskController` is dispatcher-only and its Query asks the
+ * room's subject.
  */
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Community\Http\Controllers\HiddenProfilesController;
 use Konventix\Community\Http\Controllers\ModerationController;
+use Konventix\Community\Http\Controllers\RoomDeskController;
 
 Route::prefix('/events/{event}/shoutbox')
     ->whereUlid('event')
@@ -43,3 +48,17 @@ Route::prefix('/events/{event}/shoutbox')
 Route::get('/community/profiles', [HiddenProfilesController::class, 'index'])->name('admin.community.profiles.index');
 Route::delete('/community/profiles/{brand}/{user}/hidden', [HiddenProfilesController::class, 'destroy'])
     ->whereUlid(['brand', 'user'])->name('admin.community.profiles.unhide');
+
+Route::prefix('/rooms/{kind}/{subject}')
+    ->where(['kind' => 'competition|match'])
+    ->whereUlid('subject')
+    ->name('admin.rooms.')
+    ->group(function (): void {
+        Route::get('/lines', [RoomDeskController::class, 'lines'])->name('lines');
+        Route::post('/lines', [RoomDeskController::class, 'post'])->middleware('throttle:shoutbox-post')->name('post');
+        Route::post('/read', [RoomDeskController::class, 'read'])->name('read');
+        Route::delete('/lines/{message}', [RoomDeskController::class, 'remove'])->whereUlid('message')->name('remove');
+        Route::post('/mutes/{user}', [RoomDeskController::class, 'mute'])->whereUlid('user')->name('mute');
+        Route::post('/lock', [RoomDeskController::class, 'lock'])->name('lock');
+        Route::delete('/lock', [RoomDeskController::class, 'unlock'])->name('unlock');
+    });
