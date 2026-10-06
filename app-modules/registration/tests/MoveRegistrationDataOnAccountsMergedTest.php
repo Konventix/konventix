@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Models\EntryConditionAssertion;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -26,6 +27,14 @@ it('moves registrations, waitlist entries and declarations to the survivor', fun
     $declaration = EntryConditionAssertion::factory()->create(['subject_user_id' => $closed]);
     $someoneElse = Registration::factory()->forType($type)->forRegistrant((string) Str::ulid())->create();
 
+    // A second brand's rows: the merge runs where BrandScope reads nothing,
+    // so only `withoutBrandScope()` finds them.
+    $this->withBrand(Brand::factory()->create());
+    $otherType = RegistrationType::factory()->create();
+    $otherRegistration = Registration::factory()->forType($otherType)->forRegistrant($closed)->confirmed()->create();
+    $otherWaiting = WaitlistEntry::factory()->forType($otherType)->create(['registrant_user_id' => $closed]);
+    $otherDeclaration = EntryConditionAssertion::factory()->create(['subject_user_id' => $closed]);
+
     $report = identityMergeDispatch($survivor, $closed);
 
     expect($registration->refresh()->registrant_user_id)->toBe($survivor)
@@ -33,10 +42,13 @@ it('moves registrations, waitlist entries and declarations to the survivor', fun
         ->and($waiting->refresh()->registrant_user_id)->toBe($survivor)
         ->and($declaration->refresh()->subject_user_id)->toBe($survivor)
         ->and($someoneElse->refresh()->registrant_user_id)->not->toBe($survivor)
+        ->and(Registration::withoutBrandScope()->whereKey($otherRegistration->getKey())->value('registrant_user_id'))->toBe($survivor)
+        ->and(WaitlistEntry::withoutBrandScope()->whereKey($otherWaiting->getKey())->value('registrant_user_id'))->toBe($survivor)
+        ->and(EntryConditionAssertion::withoutBrandScope()->whereKey($otherDeclaration->getKey())->value('subject_user_id'))->toBe($survivor)
         ->and(identityMergeLines($report, 'registration'))->toBe([
-            ['module' => 'registration', 'what' => 'Registrations', 'count' => 1],
-            ['module' => 'registration', 'what' => 'Waitlist entries', 'count' => 1],
-            ['module' => 'registration', 'what' => 'Entry condition declarations', 'count' => 1],
+            ['module' => 'registration', 'what' => 'Registrations', 'count' => 2],
+            ['module' => 'registration', 'what' => 'Waitlist entries', 'count' => 2],
+            ['module' => 'registration', 'what' => 'Entry condition declarations', 'count' => 2],
         ]);
 });
 
