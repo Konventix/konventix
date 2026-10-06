@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Listeners;
 
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
@@ -82,7 +82,7 @@ final class MoveStaffingDataOnAccountsMerged
             ->update(['user_id' => $to]));
 
         if (! $report->isDryRun()) {
-            DB::afterCommit(static function () use ($closedCrewKeys, $to): void {
+            AfterMergeCommit::run(static function () use ($closedCrewKeys, $to): void {
                 foreach ([...$closedCrewKeys, ...ForgetCrewSectionCache::crewKeysOf($to)] as $key) {
                     Cache::forget($key);
                 }
@@ -153,7 +153,7 @@ final class MoveStaffingDataOnAccountsMerged
             releasedAt: now()->toIso8601String(),
         );
 
-        DB::afterCommit(static function () use ($released, $brand): void {
+        AfterMergeCommit::run(static function () use ($released, $brand): void {
             if ($brand === null) {
                 event($released);
 

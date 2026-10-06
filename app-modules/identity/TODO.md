@@ -535,3 +535,12 @@ person behind it. The value here is in what is left out.
       codes — but if administrative reset ever grows a "show them to the
       person" step it needs a grant of its own rather than a second reader of
       this key.
+
+- [ ] Nothing checks `users.state` on a request that is already authenticated.
+      A merge (#285) now destroys the closed account's sessions after the
+      commit, but `LockUserAccount` and any other state change still leave a
+      live session working until it idles out, because no web middleware logs
+      out an authenticated user whose state is not Active. Add one guard
+      (and the test: a locked or merged account's session request is a
+      guest) rather than a session sweep per action. Left out of the 0.21.0
+      merge fix round on purpose.

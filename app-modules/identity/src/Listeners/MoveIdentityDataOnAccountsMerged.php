@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Media\MediaLibrary;
 use Spatie\Permission\PermissionRegistrar;
@@ -45,7 +46,7 @@ final class MoveIdentityDataOnAccountsMerged
         // would keep answering for the closed account. A cache forget cannot
         // be rolled back, so not in a preview — and only once the merge commits.
         if (! $report->isDryRun()) {
-            DB::afterCommit(static fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
+            AfterMergeCommit::run(static fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
         }
     }
 

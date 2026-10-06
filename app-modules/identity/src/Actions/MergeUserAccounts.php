@@ -10,8 +10,10 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Mail\AuthMailer;
+use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
@@ -49,13 +51,16 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * locking does.
  *
  * **What moves (#285).** Identity moves the closed account's
- * `SocialIdentity` rows itself (refused when both accounts hold the same
+ * `SocialIdentity` and `Passkey` rows itself (refused when both accounts hold the same
  * provider) and clears its credentials — see `AccountState::Merged`'s
  * docblock for why that is a narrower scrub than GDPR anonymization's.
  * Everything else the person holds moves through `AccountsMerged`, which is
  * dispatched *inside* this transaction: every module's
  * `Move<Module>DataOnAccountsMerged` listener runs in it, so one listener
- * that throws rolls the merge back and nothing is half-moved. Identity's
+ * that throws rolls the merge back and nothing is half-moved. What waits for
+ * the commit goes through `Support\AfterMergeCommit`, which reports a failure
+ * instead of turning a committed merge into a 500. After the commit the
+ * closed account's sessions are destroyed (see `handle()`). Identity's
  * own listener moves brand memberships and role assignments. What stays is
  * listed in Identity's SPEC.md ("Account merge"): actor and audit columns,
  * invoices and credit notes, messaging suppressions, open data-subject
@@ -75,7 +80,10 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  */
 final class MergeUserAccounts
 {
-    public function __construct(private readonly AuthMailer $mailer) {}
+    public function __construct(
+        private readonly AuthMailer $mailer,
+        private readonly SessionRepository $sessions,
+    ) {}
 
     /**
      * @throws ValidationException when the two accounts cannot be merged as asked
@@ -87,6 +95,13 @@ final class MergeUserAccounts
         $closed = $this->collecting($report, fn (): User => DB::transaction(
             fn (): User => $this->merge($survivor, $otherEmail, $performedBy),
         ));
+
+        // The closed account must not stay signed in: every session it still
+        // has would act as an empty `Merged` user, and whatever it wrote
+        // would be stranded on an account no merge can ever move again. Its
+        // remember-me token was cleared in the transaction. Reported, never
+        // thrown, like every step after the commit.
+        rescue(fn () => $this->sessions->revokeOthers($closed, ''), report: true);
 
         // Outside the transaction: a courtesy receipt is not a reason to
         // roll the merge back if Messaging cannot be reached, and
@@ -199,6 +214,13 @@ final class MergeUserAccounts
         }
 
         SocialIdentity::query()->where('user_id', $other->getKey())->update(['user_id' => $survivor->getKey()]);
+
+        // A passkey is a sign-in method like a social identity, so it moves
+        // too. `credential_id` is unique across every account and the row
+        // keeps it, so the move cannot collide.
+        app(AccountMergeReport::class)->record('identity', 'Passkeys', Passkey::query()
+            ->where('user_id', $other->getKey())
+            ->update(['user_id' => $survivor->getKey()]));
 
         $other->forceFill([
             'state' => AccountState::Merged,

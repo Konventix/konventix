@@ -184,7 +184,7 @@ Part D4).
 
 ### Account merge — what moves and what stays
 
-- **Moves:** sign-in methods, brand memberships and role assignments
+- **Moves:** sign-in methods (social identities and passkeys), brand memberships and role assignments
   (Identity); registrations, waitlist entries, declarations; orders and carts;
   tickets held and bought, claimed links, presence; consents; team
   memberships, interests, eligibility, scores, result reports, game accounts

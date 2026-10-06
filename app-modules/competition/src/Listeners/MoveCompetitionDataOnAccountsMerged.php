@@ -14,6 +14,7 @@ use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
@@ -29,7 +30,7 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * survivor's row stays and becomes captain when the closed account was —
  * a team keeps exactly one captain. Same interest
  * (`unique(competition_id, user_id)`): the survivor's row stays. The Board
- * of every event whose rosters changed is forgotten (not in a preview).
+ * of every event whose rosters changed is forgotten after the commit (not in a preview).
  */
 final class MoveCompetitionDataOnAccountsMerged
 {
@@ -59,13 +60,21 @@ final class MoveCompetitionDataOnAccountsMerged
         $report->record(self::MODULE, 'Reported match results', MatchResultReport::withoutBrandScope()->where('reported_by_user_id', $from)->update(['reported_by_user_id' => $to]));
 
         if ($teamIds !== [] && ! $report->isDryRun()) {
-            $board = app(BoardCache::class);
-
-            CompetitionTeam::withoutBrandScope()
+            $eventIds = CompetitionTeam::withoutBrandScope()
                 ->whereIn('id', $teamIds)
                 ->distinct()
                 ->pluck('event_id')
-                ->each(fn (string $eventId) => $board->forget($eventId));
+                ->all();
+
+            // After the commit: a forget inside the transaction lets a board
+            // request re-cache the pre-merge rosters before they move.
+            AfterMergeCommit::run(static function () use ($eventIds): void {
+                $board = app(BoardCache::class);
+
+                foreach ($eventIds as $eventId) {
+                    $board->forget($eventId);
+                }
+            });
         }
     }
 

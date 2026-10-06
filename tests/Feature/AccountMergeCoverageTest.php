@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -42,6 +43,7 @@ function accountMergeCoverageAllowList(): array
 function accountMergeSchemaAllowList(): array
 {
     return [
+        'audit_log_entries.subject_id' => 'The audit log is append-only evidence of what was done to whom (spec B8 Stay); a data-subject request keeps its own `subject_id` handling in Compliance.',
         'api_tokens.issued_by_user_id' => 'Actor column (spec B8 Stay); ReportApiTokensOnAccountsMerged lists the live tokens as conflicts instead of moving them.',
         'api_tokens.revoked_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'assignments.assigned_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
@@ -56,19 +58,23 @@ function accountMergeSchemaAllowList(): array
         'community_rooms.locked_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'community_rooms.subject_id' => 'The room\'s subject (an event or a competition), not a person.',
         'competition_match_history.actor_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'competition_participant_profiles.user_id' => 'Competition\'s name read model of the account row itself, projected from UserRegistered / UserProfileUpdated: the closed account\'s name stays on its tombstone (MergeUserAccounts docblock) and the survivor has its own row; rosters point at the survivor once the team members move.',
         'competition_score_entries.rejected_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'competition_score_entries.verified_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'entrance_devices.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'game_ops_player_accounts.provider_user_id' => 'The game provider\'s own account id (Steam, Riot...), not a Konventix user.',
         'interaction_comments.moderated_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'interaction_subject_counters.subject_id' => 'The counted target of an interaction (a gallery item, a comment), not a person; the person\'s own reactions and comments move in MovePlatformDataOnAccountsMerged.',
         'interaction_reports.resolved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'media_items.uploaded_by_user_id' => 'Actor column: ProtectedMedia keys an unattached upload on its uploader (design spec D4); an attached upload stays reachable through its owner row.',
+        'messaging_suppressions.recipient_id' => 'Suppressions stay (spec B8): they belong to the address, not the account, and the closed account\'s address stays reserved.',
         'policy_bindings.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registration_entry_condition_assertions.decided_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registration_quantity_reductions.reduced_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registrations.approved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registrations.cancelled_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registrations.rejected_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'sessions.user_id' => 'Nothing moves: the closed account\'s sessions are destroyed after the commit (MergeUserAccounts::handle), on the database driver as on redis.',
         'social_identities.provider_user_id' => 'The identity provider\'s own account id, not a Konventix user; the sign-in method itself moves in MergeUserAccounts.',
         'support_requests.assigned_to_user_id' => 'Actor column: the desk member the thread is assigned to (spec B8 Stay: assigned_to).',
         'support_requests.subject_id' => 'A reserved reference to the record a thread is about (with subject_module), not a person.',
@@ -172,7 +178,12 @@ function accountMergeTableOwners(): array
     return $owners;
 }
 
-/** The source of every merge listener a module registers (`src/Listeners/*` that names `AccountsMerged`). */
+/**
+ * The source of every merge listener a module registers (`src/Listeners/*`
+ * that names `AccountsMerged`). Identity's own sign-in methods move in the
+ * `MergeUserAccounts` action, not in a listener, so that file counts for
+ * Identity.
+ */
 function accountMergeListenerSource(string $studlyModule): string
 {
     $source = '';
@@ -182,11 +193,79 @@ function accountMergeListenerSource(string $studlyModule): string
         $contents = (string) file_get_contents($file);
 
         if (str_contains($contents, 'AccountsMerged')) {
-            $source .= $contents;
+            $source .= accountMergeCode($contents);
         }
     }
 
+    if ($studlyModule === 'Identity') {
+        $source .= accountMergeCode((string) file_get_contents(base_path('app-modules/identity/src/Actions/MergeUserAccounts.php')));
+    }
+
     return $source;
+}
+
+/** PHP source without its comments: a docblock that mentions a table or column moves nothing. */
+function accountMergeCode(string $php): string
+{
+    $code = '';
+
+    foreach (token_get_all($php) as $token) {
+        if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+            continue;
+        }
+
+        $code .= is_array($token) ? $token[1] : $token;
+    }
+
+    return $code;
+}
+
+/**
+ * table => short class names of the Eloquent models over it, from every
+ * module's `src/Models`. A listener usually reaches a table through its model
+ * (`CompetitionInterest::query()`), not by the table name, so either one in
+ * the merge code counts as naming the table.
+ *
+ * @return array<string, list<string>>
+ */
+function accountMergeTableModels(): array
+{
+    $models = [];
+
+    foreach (glob(base_path('app-modules/*/src/Models/*.php')) ?: [] as $file) {
+        $class = 'Konventix\\'.Str::studly(basename(dirname($file, 3))).'\\Models\\'.basename($file, '.php');
+
+        if (class_exists($class) && is_subclass_of($class, Model::class) && ! (new ReflectionClass($class))->isAbstract()) {
+            $models[(new $class)->getTable()][] = basename($file, '.php');
+        }
+    }
+
+    return $models;
+}
+
+/**
+ * Whether a module's merge code names this exact `table.column`: the column as
+ * a quoted literal AND the table, by its name or by one of its models. A bare
+ * `'user_id'` somewhere in the file satisfies nothing on its own: the table
+ * has to be named too, so a column of another table cannot hide this one.
+ */
+function accountMergeNamesColumn(string $source, string $table, string $column): bool
+{
+    if (! str_contains($source, "'".$column."'")) {
+        return false;
+    }
+
+    if (str_contains($source, $table)) {
+        return true;
+    }
+
+    foreach (accountMergeTableModels()[$table] ?? [] as $model) {
+        if (preg_match('/\\b'.preg_quote($model, '/').'\\b/', $source) === 1) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 it('moves every person column in the schema, or names why it stays', function (): void {
@@ -215,9 +294,10 @@ it('moves every person column in the schema, or names why it stays', function ()
             continue;
         }
 
-        // A registered listener is not a moved column: the listener has to name it.
-        if (! str_contains(accountMergeListenerSource($module), "'".$column."'")) {
-            $offenders[] = $tableColumn.' ('.$module.'\'s merge listener never names "'.$column.'")';
+        // A registered listener is not a moved column: the module's merge code
+        // has to name the table and the column together.
+        if (! accountMergeNamesColumn(accountMergeListenerSource($module), $table, $column)) {
+            $offenders[] = $tableColumn.' ('.$module.'\'s merge code never names both "'.$table.'" and "'.$column.'")';
         }
     }
 

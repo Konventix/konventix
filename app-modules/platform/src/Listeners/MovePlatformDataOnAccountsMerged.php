@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Platform\Listeners;
 
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Interactions\Counters;
@@ -57,7 +57,7 @@ final class MovePlatformDataOnAccountsMerged
         if (! $report->isDryRun()) {
             // After the commit: a forget inside the transaction lets a
             // concurrent request re-cache the pre-merge rows before they move.
-            DB::afterCommit(static function () use ($brands, $from, $to): void {
+            AfterMergeCommit::run(static function () use ($brands, $from, $to): void {
                 foreach ($brands as $brandId) {
                     ActiveEventContext::forget($brandId, $from);
                     ActiveEventContext::forget($brandId, $to);

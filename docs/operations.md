@@ -1835,6 +1835,13 @@ closed account, it is not moved to the survivor. An upload of the closed
 account that is not attached to anything yet can no longer be attached by
 the survivor, because only its uploader may do that.
 
+A merge and a preview both hold row locks on the two accounts and on the
+person's rows in about 40 tables (and on every live game-ops match whose
+roster lists the closed account) until they commit or roll back. Game-server
+webhooks and desk actions on those rows wait meanwhile, so avoid running
+either during live matches. After the commit the closed account is signed out
+everywhere (its sessions are destroyed) and its remember-me token is cleared.
+
 A merge cannot be undone. If one module fails, nothing is merged and the
 console shows the error; the failure is in the application log with the
 module's listener in the trace. The audit trail records

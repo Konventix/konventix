@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Board\BoardCache;
@@ -182,6 +183,25 @@ it('forgets the board of an event whose roster changed, but not in a preview', f
         ->and(Cache::get($key))->toBe('warm');
 
     identityMergeDispatch((string) $survivor->getKey(), (string) $closedUser->getKey());
+
+    expect(Cache::has($key))->toBeFalse();
+});
+
+it('forgets the board only once the merge commits', function (): void {
+    $this->withBrand();
+    [$competition, , $members] = competitionFieldWithRosters(1);
+    $closed = array_values($members)[0];
+    $survivor = User::factory()->create();
+    $closedUser = User::factory()->create();
+    CompetitionTeamMember::withoutBrandScope()->where('user_id', $closed)->update(['user_id' => (string) $closedUser->getKey()]);
+    $key = BoardCache::key($competition->event_id, 30);
+    Cache::put($key, 'warm', 300);
+
+    DB::transaction(function () use ($survivor, $closedUser, $key): void {
+        identityMergeDispatch((string) $survivor->getKey(), (string) $closedUser->getKey());
+
+        expect(Cache::get($key))->toBe('warm');
+    });
 
     expect(Cache::has($key))->toBeFalse();
 });

@@ -12,8 +12,15 @@ use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Models\Passkey;
+use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Sessions\CacheSessionIndex;
+use Konventix\Identity\Sessions\RedisSessionIndexRepository;
+use Konventix\Identity\Sessions\SessionRepository;
+use Konventix\Identity\Support\AfterMergeCommit;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
@@ -140,4 +147,145 @@ it('sums two labels that slug to the same audit key instead of overwriting one',
     $entry = AuditLogEntry::query()->where('action', 'identity.accounts.merged')->sole();
 
     expect($entry->context['moved.fixture.chat_lines'])->toBe(7);
+});
+
+/**
+ * Index one session for a user on the cache-backed `SessionIndex` the redis
+ * driver's repository reads (the array store in tests), and bind that
+ * repository so the merge reaches it.
+ */
+function identityMergeIndexSession(string $id, User $user): void
+{
+    app(CacheSessionIndex::class)->record($id, (string) $user->getKey(), [
+        'user_id' => (string) $user->getKey(),
+        'ip_address' => '10.0.0.1',
+        'user_agent' => 'Test Browser',
+        'last_activity' => now()->getTimestamp(),
+    ], 7200);
+}
+
+function identityMergeUseIndexedSessions(): void
+{
+    app()->bind(SessionRepository::class, fn (): SessionRepository => new RedisSessionIndexRepository(app(CacheSessionIndex::class)));
+}
+
+it('ends every session of the closed account and its remember-me token, and leaves the survivor\'s alone', function (): void {
+    Queue::fake();
+    identityMergeUseIndexedSessions();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $closed->forceFill(['remember_token' => 'remember-me-of-the-closed-account'])->save();
+    identityMergeIndexSession('closed-phone', $closed);
+    identityMergeIndexSession('closed-laptop', $closed);
+    identityMergeIndexSession('survivor-phone', $survivor);
+
+    app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    $index = app(CacheSessionIndex::class);
+
+    expect($index->sessionIdsFor((string) $closed->getKey()))->toBe([])
+        ->and($index->meta('closed-phone'))->toBeNull()
+        ->and($index->sessionIdsFor((string) $survivor->getKey()))->toBe(['survivor-phone'])
+        ->and($closed->refresh()->remember_token)->toBeNull();
+});
+
+it('ends the closed account\'s database sessions too', function (): void {
+    Queue::fake();
+    config()->set('session.driver', 'database');
+    [$survivor, $closed, $admin] = identityMergePair();
+
+    foreach ([['closed-row', $closed], ['survivor-row', $survivor]] as [$id, $owner]) {
+        Session::updateOrCreate(['id' => $id], [
+            'user_id' => $owner->getKey(),
+            'ip_address' => '10.0.0.1',
+            'user_agent' => 'Test Browser',
+            'payload' => base64_encode(serialize([])),
+            'last_activity' => now()->timestamp,
+        ]);
+    }
+
+    app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    expect(Session::query()->whereKey('closed-row')->exists())->toBeFalse()
+        ->and(Session::query()->whereKey('survivor-row')->exists())->toBeTrue();
+});
+
+it('leaves the closed account\'s sessions and remember-me token alone in a preview', function (): void {
+    Queue::fake();
+    identityMergeUseIndexedSessions();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $closed->forceFill(['remember_token' => 'remember-me-of-the-closed-account'])->save();
+    identityMergeIndexSession('closed-phone', $closed);
+
+    app(MergeUserAccounts::class)->preview($survivor, 'closed@mergetx.test', $admin);
+
+    expect(app(CacheSessionIndex::class)->sessionIdsFor((string) $closed->getKey()))->toBe(['closed-phone'])
+        ->and($closed->refresh()->remember_token)->toBe('remember-me-of-the-closed-account');
+});
+
+it('moves the closed account\'s passkeys to the survivor and reports them', function (): void {
+    Queue::fake();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $keptOne = Passkey::factory()->for($survivor)->create();
+    $movingOne = Passkey::factory()->for($closed)->create();
+    $movingTwo = Passkey::factory()->for($closed)->create();
+
+    $report = app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    expect($movingOne->refresh()->user_id)->toBe($survivor->getKey())
+        ->and($movingTwo->refresh()->user_id)->toBe($survivor->getKey())
+        ->and($keptOne->refresh()->user_id)->toBe($survivor->getKey())
+        ->and($report->toArray()['moved'])->toContain(['module' => 'identity', 'what' => 'Passkeys', 'count' => 2]);
+});
+
+it('previews the passkeys it would move and leaves them in place', function (): void {
+    Queue::fake();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $passkey = Passkey::factory()->for($closed)->create();
+
+    $report = app(MergeUserAccounts::class)->preview($survivor, 'closed@mergetx.test', $admin);
+
+    expect($report->toArray()['moved'])->toContain(['module' => 'identity', 'what' => 'Passkeys', 'count' => 1])
+        ->and($passkey->refresh()->user_id)->toBe($closed->getKey());
+});
+
+it('keeps a committed merge when an after-commit callback throws, and still runs the others and the receipts', function (): void {
+    Queue::fake();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $ran = [];
+    Event::listen(AccountsMerged::class, function () use (&$ran): void {
+        AfterMergeCommit::run(function () use (&$ran): void {
+            $ran[] = 'first';
+
+            throw new RuntimeException('redis blipped');
+        });
+        AfterMergeCommit::run(function () use (&$ran): void {
+            $ran[] = 'second';
+        });
+    });
+
+    $report = app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    expect($report)->toBeInstanceOf(AccountMergeReport::class)
+        ->and($ran)->toBe(['first', 'second'])
+        ->and($closed->refresh()->state)->toBe(AccountState::Merged);
+
+    Queue::assertPushed(
+        SendQueuedMessage::class,
+        fn ($job): bool => $job->message->templateKey === 'identity.account-merged-survivor',
+    );
+});
+
+it('does not run an after-commit callback in a preview', function (): void {
+    Queue::fake();
+    [$survivor, , $admin] = identityMergePair();
+    $ran = false;
+    Event::listen(AccountsMerged::class, function () use (&$ran): void {
+        AfterMergeCommit::run(function () use (&$ran): void {
+            $ran = true;
+        });
+    });
+
+    app(MergeUserAccounts::class)->preview($survivor, 'closed@mergetx.test', $admin);
+
+    expect($ran)->toBeFalse();
 });
