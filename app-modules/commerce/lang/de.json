@@ -473,5 +473,8 @@
     "{1} :count person is currently waiting.|[0,*] :count people are currently waiting.": "{1} :count Person wartet gerade.|[0,*] :count Personen warten gerade.",
     "{1} Estimated wait: about :count minute|[2,*] Estimated wait: about :count minutes": "{1} Geschätzte Wartezeit: etwa :count Minute|[2,*] Geschätzte Wartezeit: etwa :count Minuten",
     "{1} Expires in :count minute|[0,*] Expires in :count minutes": "{1} Läuft in :count Minute ab|[0,*] Läuft in :count Minuten ab",
-    "— owed again until :date": "— erneut fällig bis :date"
+    "— owed again until :date": "— erneut fällig bis :date",
+    "Carts": "Warenkörbe",
+    "Open cart on the same brand": "Offener Warenkorb auf derselben Brand",
+    "The surviving account keeps its cart; the closed account's cart is released at the next cart sweep.": "Das verbleibende Konto behält seinen Warenkorb; der Warenkorb des geschlossenen Kontos wird beim nächsten Durchlauf freigegeben."
 }

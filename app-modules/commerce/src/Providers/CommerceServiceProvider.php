@@ -47,6 +47,7 @@ use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
+use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentFailed;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
@@ -94,6 +95,7 @@ use Konventix\Commerce\WaitingRoom\CommerceWaitingRoomGate;
 use Konventix\Commerce\WaitingRoom\RedisWaitingRoomStore;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -323,6 +325,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0057 point 9 / #6: money for an order the grace sweep already
         // cancelled. Operators only — what happens next is their decision.
         Event::listen(PaymentUnapplied::class, NotifyOperatorsOnPaymentUnapplied::class);
+
+        // #285: an account merge moves orders and carts to the surviving
+        // payer, inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveCommerceDataOnAccountsMerged::class);
 
         // ADR-0059: Commerce's own metrics, from its own events.
         Event::listen([OrderPlaced::class, OrderPaid::class, OrderCancelled::class], RecordOrderMetrics::class);
