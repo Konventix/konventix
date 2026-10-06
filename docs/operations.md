@@ -1698,10 +1698,13 @@ way in. On the way out a line is reduced to letters, digits, spaces and
 every two seconds and 20 a minute per match (`GAME_OPS_CHAT_RELAY_PER_2S`,
 `GAME_OPS_CHAT_RELAY_PER_MINUTE`); the excess stays on the web and is
 counted `throttled`. A line TMT2 refuses is retried once after three
-seconds and then dropped (`failed`). Manual matches without a GameOps
-session have no bridge. Dashboard: Platform → GameOps → "Chat lines per
+seconds and then dropped (`failed`). A match without a GameOps session, or
+a session without a TMT2 match (not configured yet, configure failed), has no
+bridge; a manual server is configured through TMT2 and is bridged like any
+other. Dashboard: Platform → GameOps → "Chat lines per
 minute" and "Chat relay p95". No line text, SteamID or rcon command is ever
-logged, and Telescope does not record the two chat events.
+logged, and Telescope does not record the two chat events; the queued
+relay job's line is masked there too (session and message ids stay).
 
 ### When Spawnpoint cannot deliver: manual servers
 
