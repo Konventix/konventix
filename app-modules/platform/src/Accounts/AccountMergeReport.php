@@ -54,7 +54,13 @@ final class AccountMergeReport
      */
     public function conflict(string $module, string $what, string $resolution, ?string $detail = null): void
     {
-        $this->conflicts[] = ['module' => $module, 'what' => $what, 'resolution' => $resolution, ...($detail === null ? [] : ['detail' => $detail])];
+        $line = ['module' => $module, 'what' => $what, 'resolution' => $resolution];
+
+        if ($detail !== null) {
+            $line['detail'] = $detail;
+        }
+
+        $this->conflicts[] = $line;
     }
 
     public function isDryRun(): bool
