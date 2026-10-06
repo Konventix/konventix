@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Models\Message;
@@ -130,4 +131,44 @@ it('answers nothing while community is off for the brand', function (): void {
     $brand = $this->withBrand();
 
     expect(app(RoomActivity::class)->summaries(RoomSubjectKind::MatchRoom, $brand->getKey(), [(string) Str::ulid()], (string) Str::ulid()))->toBe([]);
+});
+
+it('answers each room of a page from its own lines, one grouped query per fact', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    CarbonImmutable::setTestNow('2026-11-20T14:00:00Z');
+
+    $firstId = (string) Str::ulid();
+    $secondId = (string) Str::ulid();
+    $viewer = User::factory()->create();
+    $player = User::factory()->create();
+    roomsFreshRegistry(roomsFakeSubjectType(RoomSubjectKind::MatchRoom, 'competition', [$firstId, $secondId], new ArrayObject([
+        'roles' => [$viewer->id => 'staff', $player->id => 'side_a'],
+    ])));
+    $first = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'subject_id' => $firstId, 'event_id' => (string) Str::ulid()]);
+    $second = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom, 'subject_id' => $secondId, 'event_id' => (string) Str::ulid()]);
+
+    $seen = Message::factory()->for($first)->create(['author_user_id' => $player->id, 'body' => 'one']);
+    Message::factory()->for($first)->create(['author_user_id' => $player->id, 'body' => 'two']);
+    RoomRead::query()->forceCreate(['brand_id' => $first->brand_id, 'room_id' => $first->id, 'user_id' => $viewer->id, 'last_read_message_id' => $seen->id]);
+    Message::factory()->for($second)->count(3)->create(['author_user_id' => $player->id]);
+    Message::factory()->for($second)->create(['author_user_id' => null, 'source' => MessageSource::System, 'system_kind' => 'started', 'body' => '']);
+
+    CarbonImmutable::setTestNow('2026-11-20T14:10:00Z');
+    DB::enableQueryLog();
+    $summaries = app(RoomActivity::class)->summaries(RoomSubjectKind::MatchRoom, $brand->getKey(), [$firstId, $secondId], $viewer->id);
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($summaries[$firstId]->unread)->toBe(1)
+        ->and($summaries[$firstId]->preview)->toBe('two')
+        ->and($summaries[$firstId]->lastAuthorRole)->toBe('side_a')
+        ->and($summaries[$firstId]->waitingForDesk)->toBeTrue()
+        ->and($summaries[$secondId]->unread)->toBe(4)
+        ->and($summaries[$secondId]->lastAuthorRole)->toBe('system')
+        ->and($summaries[$secondId]->preview)->not->toBe('')
+        ->and($summaries[$secondId]->waitingForDesk)->toBeTrue()
+        // module gate, rooms, newest, spoken, newest web, unread, the one author: independent of the number of rooms.
+        ->and($queries)->toBeLessThanOrEqual(9);
 });

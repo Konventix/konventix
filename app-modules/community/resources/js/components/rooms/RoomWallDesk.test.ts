@@ -237,4 +237,43 @@ describe('RoomWall in desk mode', () => {
 
         wrapper.unmount();
     });
+
+    it('moves focus to the wall after a moderation action, since the focused control goes with the line', async () => {
+        const wrapper = mount(RoomWall, {
+            props: {
+                wall: {
+                    roomId: 'room-1',
+                    lines: [line('01J00000000000000000000001')],
+                    hasOlder: false,
+                    notice: null,
+                    mute: null,
+                    retryAfterSeconds: null,
+                    maxLength: 500,
+                    syncedAt: '2026-10-06T10:00:00+00:00',
+                },
+                endpoints: {
+                    messages: '/admin/rooms/match/m-1/lines',
+                    post: '/admin/rooms/match/m-1/lines',
+                },
+                viewerId: 'u-1',
+                desk: true,
+                deskActions: actions,
+            },
+            global: { mocks: { $t: interpolate } },
+            attachTo: document.body,
+        });
+
+        await wrapper
+            .get('button[aria-label="Remove line by Bob"]')
+            .trigger('click');
+        await wrapper.get('input').setValue('Spam');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(document.activeElement).toBe(
+            wrapper.get('[aria-label="Message history"]').element,
+        );
+
+        wrapper.unmount();
+    });
 });

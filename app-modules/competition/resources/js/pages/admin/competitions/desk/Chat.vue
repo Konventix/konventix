@@ -127,6 +127,14 @@ const filters = computed<{ value: InboxFilter; label: string }[]>(() => [
                     </button>
                 </div>
 
+                <p
+                    v-if="shown.length === 0"
+                    class="text-sm text-text-muted"
+                    role="status"
+                >
+                    {{ $t('No room matches this filter.') }}
+                </p>
+
                 <InboxRoomList
                     :rooms="shown"
                     :selected="selectedKey"

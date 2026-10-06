@@ -13,11 +13,25 @@ type Inbox = Konventix.Competition.Data.DeskInboxData;
  * console's `competition-desk.{competitionId}` channel (operator Reverb
  * app, like the board) refetches the list and reports the ping, so the
  * open room can refetch its lines; a 15-second poll runs all the time,
- * because a lost ping tells the page nothing. `live` is true only while the
+ * because a lost ping tells the page nothing, and a refocused tab asks
+ * once, since a hidden tab's timers are throttled. A busy event sends many
+ * pings a second and every desk tab asks the server for every room, so
+ * pings, subscriptions and refocus only *schedule* a refetch (a throttle:
+ * at once, then at most one per `COALESCE_MS` while they keep coming, and
+ * one after the last), and a request that starts aborts the one still in
+ * flight: at most one request is ever open. `live` is true only while the
  * socket is connected and the channel subscribed (`pushState`); no usable
  * Reverb key leaves it false and the poll carries the page.
  */
 const POLL_MS = 15_000;
+
+/**
+ * Pings, a (re)subscription and a refocus ask for a refetch at most once per
+ * this long: the first asks at once (leading edge), the rest wait for the
+ * window to pass and run once (trailing edge). A throttle, not a debounce:
+ * a steady stream of pings (a bridged CS2 chat) must not starve the list.
+ */
+export const COALESCE_MS = 1_500;
 
 export function useDeskInboxFeed(
     initial: Inbox,
@@ -35,9 +49,17 @@ export function useDeskInboxFeed(
     let subscribed = false;
     let connection = 'disconnected';
     let stopWatchingConnection: (() => void) | null = null;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    let lastStart = Number.NEGATIVE_INFINITY;
+    let inFlight: AbortController | null = null;
 
     async function refetch(): Promise<void> {
         const ticket = requests.begin();
+
+        lastStart = Date.now();
+        inFlight?.abort();
+        const controller = new AbortController();
+        inFlight = controller;
 
         try {
             // A same-origin console route the server handed us; nothing
@@ -50,6 +72,7 @@ export function useDeskInboxFeed(
                         'X-Requested-With': 'XMLHttpRequest',
                     },
                     credentials: 'same-origin',
+                    signal: controller.signal,
                 },
             );
 
@@ -64,7 +87,41 @@ export function useDeskInboxFeed(
                 inbox.value = next;
             }
         } catch {
-            // Offline for a moment: the next poll asks again.
+            // Offline for a moment, or superseded: the next poll asks again.
+        } finally {
+            if (inFlight === controller) {
+                inFlight = null;
+            }
+        }
+    }
+
+    /**
+     * Ask for a refetch: now when none started within `COALESCE_MS`, else
+     * once when that window ends. Asking again while one is waiting adds
+     * nothing.
+     */
+    function schedule(): void {
+        if (pending !== null) {
+            return;
+        }
+
+        const wait = lastStart + COALESCE_MS - Date.now();
+
+        if (wait <= 0) {
+            void refetch();
+
+            return;
+        }
+
+        pending = setTimeout(() => {
+            pending = null;
+            void refetch();
+        }, wait);
+    }
+
+    function onVisible(): void {
+        if (document.visibilityState === 'visible') {
+            schedule();
         }
     }
 
@@ -74,6 +131,8 @@ export function useDeskInboxFeed(
 
     onMounted(() => {
         timer = setInterval(() => void refetch(), POLL_MS);
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', schedule);
 
         try {
             const socket = echo();
@@ -97,7 +156,7 @@ export function useDeskInboxFeed(
                 .subscribed(() => {
                     subscribed = true;
                     showPush();
-                    void refetch();
+                    schedule();
                 })
                 .error(() => {
                     subscribed = false;
@@ -105,7 +164,7 @@ export function useDeskInboxFeed(
                 })
                 .listen('.desk.room.changed', (ping: DeskPing) => {
                     onPing(ping);
-                    void refetch();
+                    schedule();
                 });
         } catch {
             // No usable Reverb key on this page: the poll carries it.
@@ -119,6 +178,15 @@ export function useDeskInboxFeed(
             timer = null;
         }
 
+        document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('focus', schedule);
+
+        if (pending !== null) {
+            clearTimeout(pending);
+            pending = null;
+        }
+
+        inFlight?.abort();
         stopWatchingConnection?.();
 
         if (channel !== null) {

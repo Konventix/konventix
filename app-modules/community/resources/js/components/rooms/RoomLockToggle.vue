@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import type { RoomDeskActions } from './deskActions';
-import { refusalOf } from './deskActions';
+import { refusalOf, unreachable } from './deskActions';
 import { roomRequest } from './request';
 
 /** Lock or unlock the open room from the desk (spec A7.2, D-COM-08): readable, not writable, reversible. */
@@ -31,6 +31,8 @@ async function toggle(): Promise<void> {
         }
 
         emit('changed');
+    } catch {
+        error.value = unreachable();
     } finally {
         sending.value = false;
     }

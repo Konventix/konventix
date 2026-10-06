@@ -37,8 +37,14 @@ final class DeskInboxController
 
     public function show(Request $request, string $competition, DeskInbox $inbox): Response
     {
+        $data = $this->inbox($request, $competition, $inbox);
+
+        // The props carry previews of private team chat: keep them out of
+        // the browser's readable history after logout, like the desk page.
+        Inertia::encryptHistory();
+
         return Inertia::render('admin/competitions/desk/Chat', [
-            'inbox' => $this->inbox($request, $competition, $inbox),
+            'inbox' => $data,
         ]);
     }
 

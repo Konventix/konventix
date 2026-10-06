@@ -75,4 +75,18 @@ describe('RoomLockToggle', () => {
         expect(wrapper.get('[role="alert"]').text()).toBe('Not allowed.');
         expect(wrapper.emitted('changed')).toBeUndefined();
     });
+
+    it('says so when the server cannot be reached', async () => {
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+        const wrapper = render(false);
+
+        await wrapper.get('button').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toBe(
+            'The server could not be reached. Try again.',
+        );
+        expect(wrapper.emitted('changed')).toBeUndefined();
+        expect(wrapper.get('button').attributes('disabled')).toBeUndefined();
+    });
 });

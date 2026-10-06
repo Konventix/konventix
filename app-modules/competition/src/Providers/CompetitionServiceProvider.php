@@ -804,7 +804,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     {{ __($bracketLabel, $bracketLabelParams) }} ·
                     @endisset
                     {{ __($roundLabel, $roundLabelParams) }} gegen <strong>{{ $opponentName }}</strong>.</p>
-                    <p>Bitte meldet euch am Turnier-Desk oder startet das Match.</p>
+                    <p>Bitte meldet euch bei der Turnierleitung oder startet das Match.</p>
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>

@@ -385,8 +385,15 @@ Found on the way and not built. Each one is still true as of #302.
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
       with filters, live pings, the open room in Community's desk panel and a
       waiting game-server result per match (`Desk\DeskInbox`, `Chat.vue`).
-      Follow-up: `RoomActivityReader` still asks several queries per room;
-      batch it if a competition's inbox gets slow.
+      The activity reader answers a page with one grouped query per fact
+      (775 queries for a 64-room inbox became ~210; what is left is
+      `MatchRoomSubject::roleOf`, 3 per room: a batch `roleOf` on the
+      room-subject contract would remove it). Pings, subscription and refocus
+      coalesce into one refetch (1.5 s trailing debounce, aborting the one in
+      flight).
+- [ ] Desk inbox: the Chat inbox nav link on the desk shows only for
+      `competition.record-results`; a `community.moderate-community`-only
+      console user opens the page by URL (it admits them) but has no link.
 - [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,
       page panels, Next games chat link and unread dot. Bridge, live state and
       desk inbox follow in slices 3–5.

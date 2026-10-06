@@ -2,9 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Community\Models\Message;
+use Konventix\Community\Models\Room;
+use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchSlot;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Rooms\RoomActivity;
@@ -147,4 +155,72 @@ it('does not open another brand\'s competition to a console user of this one', f
 
     $this->actingAs($stranger)->get("http://admin.elsewhere.test/admin/competitions/{$competition->id}/chat")->assertNotFound();
     $this->actingAs($stranger)->getJson("http://admin.elsewhere.test/admin/competitions/{$competition->id}/chat/data")->assertNotFound();
+});
+
+/**
+ * A 64-team single elimination, every match room open (the later rounds'
+ * slots are filled with fixture entrants so each has both sides) and a
+ * web line from a side in each: the event-day inbox.
+ *
+ * @return array{0: Competition, 1: User}
+ */
+function deskInboxCrowd(Brand $brand): array
+{
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('community'));
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('competition'));
+
+    [$competition, $field, $members] = competitionFieldWithRosters(64);
+    $stage = competitionGeneratedStage($competition);
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+
+    $first = $field[0]->getKey();
+    $second = $field[1]->getKey();
+
+    foreach (MatchSlot::withoutBrandScope()->whereNull('entrant_id')->orderBy('id')->get() as $slot) {
+        $slot->forceFill(['entrant_id' => $slot->position === 1 ? $first : $second])->save();
+    }
+
+    $matches = CompetitionMatch::withoutBrandScope()->where('competition_id', $competition->id)->get();
+    $author = User::query()->find($members[$first]) ?? User::factory()->create();
+
+    foreach ($matches as $match) {
+        $row = Room::factory()->create([
+            'brand_id' => $brand->getKey(),
+            'subject_type' => RoomSubjectKind::MatchRoom,
+            'subject_id' => $match->id,
+            'event_id' => $competition->event_id,
+        ]);
+        Message::factory()->for($row)->count(3)->create(['author_user_id' => $author->id]);
+    }
+
+    return [$competition, $author];
+}
+
+it('reads a 64-team inbox in a bounded number of queries', function (): void {
+    [$competition] = deskInboxCrowd($this->brand);
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.record-results']);
+
+    // Warm the permission and brand lookups the first request pays once.
+    $this->actingAs($desk)->getJson("http://admin.tournaments.test/admin/competitions/{$competition->id}/chat/data")->assertOk();
+
+    DB::enableQueryLog();
+    $rooms = $this->actingAs($desk)->getJson("http://admin.tournaments.test/admin/competitions/{$competition->id}/chat/data")->assertOk()->json('rooms');
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($rooms)->toHaveCount(64)
+        ->and($rooms[1]['preview'])->not->toBeNull()
+        // Was 775 (about 12 per room, before the activity reader asked per
+        // page). What is left is the match room subject's own role lookup,
+        // 3 per room with a web line.
+        ->and($queries)->toBeLessThan(260);
+});
+
+it('keeps the inbox, which carries chat previews, out of the browser\'s readable history', function (): void {
+    ['competition' => $competition] = chatBridgeMatch($this->brand);
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.record-results']);
+
+    $response = $this->actingAs($desk)->get("http://admin.tournaments.test/admin/competitions/{$competition->id}/chat")->assertOk();
+
+    expect($response->viewData('page')['encryptHistory'])->toBeTrue();
 });

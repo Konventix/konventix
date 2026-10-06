@@ -163,6 +163,17 @@ function deskLine(entry: WallEntry): WallLine | null {
     return entry;
 }
 
+/**
+ * A removed line becomes a tombstone and the control that was focused goes
+ * with it: the desk lands on the wall's scroll region, where the keyboard
+ * can carry on.
+ */
+async function afterModeration(): Promise<void> {
+    await catchUp();
+    await nextTick();
+    scroller.value?.focus({ preventScroll: true });
+}
+
 function report(entry: WallEntry): void {
     const line = reportableLine(entry);
 
@@ -307,8 +318,12 @@ onBeforeUnmount(() => {
                         <RoomLineModeration
                             class="ml-auto"
                             :line="entry as WallLine"
+                            :author-name="
+                                (entry as WallLine).authorDisplayName ??
+                                (entry as WallLine).authorLabel
+                            "
                             :actions="props.deskActions as RoomDeskActions"
-                            @changed="catchUp"
+                            @changed="afterModeration"
                         />
                     </template>
                     <template

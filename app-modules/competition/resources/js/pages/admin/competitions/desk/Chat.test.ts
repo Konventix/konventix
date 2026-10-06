@@ -134,7 +134,7 @@ const inbox = {
                 bracket: null,
                 round: 1,
                 position: 2,
-                scores: { 1: 2, 2: 1 },
+                scores: [2, 1],
                 reportedAt: 'x',
                 escalatedAt: 'y',
             },
@@ -240,6 +240,20 @@ describe('desk chat inbox page', () => {
         });
         await flushPromises();
         expect(panelProps.latest!.refreshKey).toBe(before + 1);
+
+        wrapper.unmount();
+    });
+
+    it('says so when a filter matches no room', async () => {
+        const wrapper = render();
+
+        const unread = wrapper
+            .findAll('[role="group"] button')
+            .find((button) => button.text().startsWith('Unread'))!;
+        await unread.trigger('click');
+
+        expect(wrapper.findAll('li')).toHaveLength(0);
+        expect(wrapper.text()).toContain('No room matches this filter.');
 
         wrapper.unmount();
     });

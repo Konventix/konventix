@@ -20,10 +20,19 @@ const actions: RoomDeskActions = {
 
 function render(authorUserId: string | null = 'u-2') {
     return mount(RoomLineModeration, {
-        props: { line: { id: 'line-1', authorUserId }, actions },
+        props: {
+            line: { id: 'line-1', authorUserId },
+            authorName: 'Bob',
+            actions,
+        },
         global: {
             mocks: {
-                $t: (key: string) => key,
+                $t: (key: string, replace: Record<string, string> = {}) =>
+                    Object.entries(replace).reduce(
+                        (text, [name, value]) =>
+                            text.replace(`:${name}`, value),
+                        key,
+                    ),
             },
         },
     });
@@ -117,5 +126,44 @@ describe('RoomLineModeration', () => {
         );
         expect(wrapper.emitted('changed')).toBeUndefined();
         expect(wrapper.find('form').exists()).toBe(true);
+    });
+
+    it('says so when the server cannot be reached, and keeps the form', async () => {
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+        const wrapper = render();
+
+        await open(wrapper, 'Remove line');
+        await wrapper.get('input').setValue('Spam');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toBe(
+            'The server could not be reached. Try again.',
+        );
+        expect(wrapper.emitted('changed')).toBeUndefined();
+        expect(wrapper.find('form').exists()).toBe(true);
+    });
+
+    it('says something when the refusal carries no sentence', async () => {
+        fetchMock.mockResolvedValue(answer(500));
+        const wrapper = render();
+
+        await open(wrapper, 'Remove line');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toBe(
+            'That did not work. Try again.',
+        );
+    });
+
+    it('names the author on each button, for a screen reader', () => {
+        const wrapper = render();
+
+        expect(
+            wrapper
+                .findAll('button')
+                .map((button) => button.attributes('aria-label')),
+        ).toEqual(['Remove line by Bob', 'Mute Bob']);
     });
 });

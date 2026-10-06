@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { RoomDeskActions } from './deskActions';
-import { refusalOf } from './deskActions';
+import { refusalOf, unreachable } from './deskActions';
 import { roomRequest } from './request';
 
 /**
@@ -16,9 +17,13 @@ import { roomRequest } from './request';
  */
 const props = defineProps<{
     line: { id: string; authorUserId: string | null };
+    /** Who wrote it, so the buttons say which line they act on. */
+    authorName?: string | null;
     actions: RoomDeskActions;
 }>();
 const emit = defineEmits<{ changed: [] }>();
+
+const who = computed(() => props.authorName ?? trans('Unknown'));
 
 const open = ref<'remove' | 'mute' | null>(null);
 const reason = ref('');
@@ -50,7 +55,7 @@ async function send(
         reason.value = '';
         emit('changed');
     } catch {
-        error.value = undefined;
+        error.value = unreachable();
     } finally {
         sending.value = false;
     }
@@ -78,6 +83,7 @@ function submit(): void {
                 size="sm"
                 variant="ghost"
                 :aria-expanded="open === 'remove'"
+                :aria-label="$t('Remove line by :name', { name: who })"
                 @click="open = open === 'remove' ? null : 'remove'"
                 >{{ $t('Remove line') }}</Button
             >
@@ -87,6 +93,7 @@ function submit(): void {
                 size="sm"
                 variant="ghost"
                 :aria-expanded="open === 'mute'"
+                :aria-label="$t('Mute :name', { name: who })"
                 @click="open = open === 'mute' ? null : 'mute'"
                 >{{ $t('Mute author') }}</Button
             >

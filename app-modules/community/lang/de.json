@@ -165,5 +165,8 @@
     "Remove line": "Zeile entfernen",
     "Mute author": "Verfasser stummschalten",
     "Lock chat": "Chat sperren",
-    "Unlock chat": "Chat entsperren"
+    "Unlock chat": "Chat entsperren",
+    "The server could not be reached. Try again.": "Der Server ist nicht erreichbar. Versuch es noch einmal.",
+    "That did not work. Try again.": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "Remove line by :name": "Zeile von :name entfernen"
 }

@@ -61,11 +61,12 @@ function title(room: InboxRoom): string {
                     <span
                         v-if="room.unread > 0"
                         class="ml-auto rounded-full bg-accent px-2 text-xs text-on-accent"
-                        :aria-label="
-                            $t(':count unread', { count: String(room.unread) })
-                        "
-                        >{{ room.unread }}</span
                     >
+                        <span aria-hidden="true">{{ room.unread }}</span>
+                        <span class="sr-only">{{
+                            $t(':count unread', { count: String(room.unread) })
+                        }}</span>
+                    </span>
                 </span>
                 <span
                     v-if="room.sideNames.length > 0"
