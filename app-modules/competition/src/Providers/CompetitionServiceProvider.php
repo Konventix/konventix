@@ -21,6 +21,7 @@ use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
+use Konventix\Community\Events\RoomActivityPinged;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -60,6 +61,7 @@ use Konventix\Competition\Hub\NextGamesCard;
 use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
+use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
 use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
@@ -69,6 +71,7 @@ use Konventix\Competition\Listeners\ProjectLinkedIdentity;
 use Konventix\Competition\Listeners\ProjectMatchSessionLive;
 use Konventix\Competition\Listeners\ProjectParticipantProfile;
 use Konventix\Competition\Listeners\ProjectSessionState;
+use Konventix\Competition\Listeners\RebroadcastRoomActivity;
 use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
@@ -461,6 +464,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityAnnounced::class, [ProjectLinkedIdentity::class, 'handleAnnounced']);
         Event::listen(AccountsMerged::class, [ProjectLinkedIdentity::class, 'handleAccountsMerged']);
 
+        // #285: the person's tournament rows move with an account merge,
+        // inside the merge transaction. Ungated, like the projection above.
+        Event::listen(AccountsMerged::class, MoveCompetitionDataOnAccountsMerged::class);
+
         // GameOps' catalogue, for the discipline editor's game and mode
         // picker (ADR-0062, GameOps design §9.1). Ungated like the
         // projections above; `game-ops:announce-catalogue` backfills it.
@@ -580,6 +587,10 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(MatchFinished::class, [ProjectSessionState::class, 'handleFinished']);
         Event::listen(MatchCancelled::class, [ProjectSessionState::class, 'handleCancelled']);
         Event::listen(DeploymentDestroyed::class, [ClearMatchServer::class, 'handle']);
+
+        // Community's "a line landed in a room" becomes the desk inbox's
+        // live ping for the competition the room belongs to (0.21.0, A7.2).
+        Event::listen(RoomActivityPinged::class, [RebroadcastRoomActivity::class, 'handle']);
     }
 
     /**

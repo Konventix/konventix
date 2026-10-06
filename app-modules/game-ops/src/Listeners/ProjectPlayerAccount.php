@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Models\PlayerGameAccount;
-use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
@@ -71,30 +70,6 @@ final class ProjectPlayerAccount
             ->where('user_id', $event->userId)
             ->where('provider', $event->provider)
             ->delete();
-    }
-
-    /**
-     * Identity's merge moves the closed account's identities to the survivor
-     * with a plain update and emits no `SocialIdentityLinked`. A provider the
-     * survivor already has here wins; the closed account's row goes.
-     */
-    public function handleAccountsMerged(AccountsMerged $event): void
-    {
-        DB::transaction(function () use ($event): void {
-            $survivorProviders = PlayerGameAccount::query()
-                ->where('user_id', $event->survivingUserId)
-                ->pluck('provider')
-                ->all();
-
-            PlayerGameAccount::query()
-                ->where('user_id', $event->mergedUserId)
-                ->whereIn('provider', $survivorProviders)
-                ->delete();
-
-            PlayerGameAccount::query()
-                ->where('user_id', $event->mergedUserId)
-                ->update(['user_id' => $event->survivingUserId]);
-        });
     }
 
     /**

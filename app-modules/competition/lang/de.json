@@ -721,5 +721,21 @@
     "The organizers decide on this game server result.": "Die Turnierleitung entscheidet über dieses Gameserver-Ergebnis.",
     "The game server reported :score. The organizers decide on it; you can still dispute it or report your own result.": "Der Gameserver hat :score gemeldet. Die Turnierleitung entscheidet darüber; du kannst noch widersprechen oder dein eigenes Ergebnis melden.",
     "The game server reports:": "Der Gameserver meldet:",
-    "for reference, not a team's claim": "zur Einordnung, keine Meldung eines Teams"
+    "for reference, not a team's claim": "zur Einordnung, keine Meldung eines Teams",
+    "Reject this game server result?": "Dieses Gameserver-Ergebnis ablehnen?",
+    "The match goes back to normal reporting. The same result will not be filed again.": "Das Match geht zurück ins normale Melden. Dasselbe Ergebnis wird nicht noch einmal eingereicht.",
+    "Confirm result for :teams": "Ergebnis bestätigen für :teams",
+    "Reject result for :teams": "Ergebnis ablehnen für :teams",
+    "This game server result has changed. Reload the desk to see the current one.": "Dieses Gameserver-Ergebnis hat sich geändert. Lade die Turnierleitung neu, um das aktuelle zu sehen.",
+    "The teams can still confirm this game server result.": "Die Teams können dieses Gameserver-Ergebnis noch bestätigen.",
+    "Interest in the same tournament": "Interesse am selben Turnier",
+    "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
+    "Kept the surviving account's membership; the captaincy stays with the person.": "Die Mitgliedschaft des verbleibenden Kontos bleibt; die Kapitänsrolle bleibt bei der Person.",
+    "Membership in the same team": "Mitgliedschaft im selben Team",
+    "Reported match results": "Gemeldete Spielergebnisse",
+    "Submitted scores": "Eingereichte Wertungen",
+    "Team memberships": "Team-Mitgliedschaften",
+    "Tournament check-in presence": "Turnier-Anwesenheit",
+    "Tournament eligibility": "Turnier-Teilnahmeberechtigung",
+    "Tournament interests": "Turnier-Interessen"
 }

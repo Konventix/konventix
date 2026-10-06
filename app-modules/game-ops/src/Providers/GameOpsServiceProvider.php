@@ -38,6 +38,7 @@ use Konventix\GameOps\Listeners\ForgetPlayerAccounts;
 use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
 use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
+use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
@@ -243,7 +244,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(SocialIdentityLinked::class, [ProjectPlayerAccount::class, 'handleLinked']);
         Event::listen(SocialIdentityUnlinked::class, [ProjectPlayerAccount::class, 'handleUnlinked']);
         Event::listen(SocialIdentityAnnounced::class, [ProjectPlayerAccount::class, 'handleAnnounced']);
-        Event::listen(AccountsMerged::class, [ProjectPlayerAccount::class, 'handleAccountsMerged']);
+        // #285: game accounts and roster snapshots follow an account merge,
+        // inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveGameOpsDataOnAccountsMerged::class);
         Event::listen(UserAnonymized::class, [ForgetPlayerAccounts::class, 'handle']);
         Event::listen(UserAnonymized::class, [ForgetSessionMembers::class, 'handle']);
         Event::listen(MatchScheduled::class, [UpsertSessionOnMatchScheduled::class, 'handle']);
