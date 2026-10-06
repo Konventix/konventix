@@ -1369,6 +1369,7 @@ declare namespace Konventix {
             };
             export type DeskServerResultData = {
                 readonly matchId: string;
+                readonly reportId: string;
                 readonly bracket: string | null;
                 readonly round: number;
                 readonly position: number;

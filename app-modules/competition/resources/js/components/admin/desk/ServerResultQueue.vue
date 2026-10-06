@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDateTime } from '@/lib/datetime';
 import {
     confirm as confirmServerResult,
@@ -14,7 +15,10 @@ import { matchLabel } from './matchLabel';
  * Game-server results waiting for the desk (spec A8): `desk_confirm` at
  * once, `sides_confirm` once the teams' window ran out. Confirm records the
  * server's score through the desk; reject leaves the match to normal
- * reporting. A disputed match is decided in the dispute list, so its result
+ * reporting, after a confirmation (it cannot be undone). Both post the
+ * report id the row shows, so a stale row is refused rather than applied to
+ * a newer result. A row's buttons are off while its request is in flight. A
+ * disputed match is decided in the dispute list, so its result
  * offers no confirm. Shown on the competition desk and, per match, in the
  * chat inbox.
  */
@@ -47,17 +51,83 @@ function score(
         .join(' : ');
 }
 
-function confirmResult(matchId: string): void {
-    router.post(confirmServerResult(matchId).url, {}, { preserveScroll: true });
+const ask = useConfirm();
+const busy = ref<Set<string>>(new Set());
+
+function teams(
+    result: Konventix.Competition.Data.DeskServerResultData,
+): string {
+    const match = matchesById.value.get(result.matchId);
+    const names = (match?.sides ?? []).map(
+        (side) =>
+            side.teamName ??
+            trans('Side :position', { position: String(side.position) }),
+    );
+
+    return names.length > 0 ? names.join(' – ') : matchLabel(result);
 }
 
-function rejectResult(matchId: string): void {
-    router.post(rejectServerResult(matchId).url, {}, { preserveScroll: true });
+function post(
+    url: string,
+    result: Konventix.Competition.Data.DeskServerResultData,
+): void {
+    router.post(
+        url,
+        { reportId: result.reportId },
+        {
+            preserveScroll: true,
+            onStart: () => {
+                busy.value = new Set(busy.value).add(result.matchId);
+            },
+            onFinish: () => {
+                const next = new Set(busy.value);
+                next.delete(result.matchId);
+                busy.value = next;
+            },
+        },
+    );
+}
+
+function confirmResult(
+    result: Konventix.Competition.Data.DeskServerResultData,
+): void {
+    post(confirmServerResult(result.matchId).url, result);
+}
+
+async function rejectResult(
+    result: Konventix.Competition.Data.DeskServerResultData,
+    event: Event,
+): Promise<void> {
+    const confirmed = await ask(
+        {
+            title: trans('Reject this game server result?'),
+            body: trans(
+                'The match goes back to normal reporting. The same result will not be filed again.',
+            ),
+            confirmLabel: trans('Reject'),
+            destructive: true,
+        },
+        event.currentTarget as HTMLElement | null,
+    );
+
+    if (confirmed) {
+        post(rejectServerResult(result.matchId).url, result);
+    }
 }
 </script>
 
 <template>
-    <section class="flex flex-col gap-3" aria-labelledby="desk-server-results">
+    <section
+        class="flex flex-col gap-3"
+        :aria-labelledby="
+            props.heading !== false ? 'desk-server-results' : undefined
+        "
+        :aria-label="
+            props.heading === false
+                ? $t('Game server results for the desk')
+                : undefined
+        "
+    >
         <h2
             v-if="props.heading !== false"
             id="desk-server-results"
@@ -97,13 +167,25 @@ function rejectResult(matchId: string): void {
                     <Button
                         v-if="!matchesById.get(result.matchId)?.disputed"
                         size="sm"
-                        @click="confirmResult(result.matchId)"
+                        :disabled="busy.has(result.matchId)"
+                        :aria-label="
+                            $t('Confirm result for :teams', {
+                                teams: teams(result),
+                            })
+                        "
+                        @click="confirmResult(result)"
                         >{{ $t('Confirm') }}</Button
                     >
                     <Button
                         size="sm"
                         variant="outline"
-                        @click="rejectResult(result.matchId)"
+                        :disabled="busy.has(result.matchId)"
+                        :aria-label="
+                            $t('Reject result for :teams', {
+                                teams: teams(result),
+                            })
+                        "
+                        @click="rejectResult(result, $event)"
                         >{{ $t('Reject') }}</Button
                     >
                 </span>

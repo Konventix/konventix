@@ -387,6 +387,7 @@ final class TournamentDesk
 
                 return new DeskServerResultData(
                     matchId: $match->id,
+                    reportId: $report->id,
                     bracket: $match->bracket,
                     round: $match->round,
                     position: $match->position,

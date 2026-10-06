@@ -8,6 +8,7 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchResultReport;
 
 /**
  * Spec A8, the desk's side: `desk_confirm` files a game-server result
@@ -24,6 +25,12 @@ beforeEach(function (): void {
     [, $this->desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.record-results']);
 });
 
+/** The id of the match's pending game-server report, as the desk's row carries it. */
+function serverResultReportId(CompetitionMatch $match): string
+{
+    return (string) serverResultPending($match)?->id;
+}
+
 it('lists the server result in the desk\'s queue', function (): void {
     $this->actingAs($this->desk)
         ->get("http://admin.tournaments.test/admin/competitions/{$this->competition->id}/desk")
@@ -32,6 +39,7 @@ it('lists the server result in the desk\'s queue', function (): void {
             ->component('admin/competitions/desk/Desk')
             ->has('desk.serverResults', 1)
             ->where('desk.serverResults.0.matchId', $this->match->id)
+            ->where('desk.serverResults.0.reportId', serverResultReportId($this->match))
             ->where('desk.serverResults.0.scores.1', 2)
             ->where('desk.serverResults.0.scores.2', 1));
 });
@@ -53,8 +61,10 @@ it('records a confirmed server result through the desk, once', function (): void
     Event::fake([MatchFinished::class]);
     $url = "http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm";
 
-    $this->actingAs($this->desk)->post($url)->assertSessionHasNoErrors()->assertRedirect();
-    $this->actingAs($this->desk)->post($url)->assertSessionHasErrors('desk');
+    $reportId = serverResultReportId($this->match);
+
+    $this->actingAs($this->desk)->post($url, ['reportId' => $reportId])->assertSessionHasNoErrors()->assertRedirect();
+    $this->actingAs($this->desk)->post($url, ['reportId' => $reportId])->assertSessionHasErrors('desk');
 
     $match = $this->match->fresh();
     expect($match->state)->toBe(MatchState::Finished)
@@ -66,7 +76,7 @@ it('records a confirmed server result through the desk, once', function (): void
 
 it('rejects a server result with a note and leaves the match to normal reporting', function (): void {
     $this->actingAs($this->desk)
-        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['note' => 'Server crashed in map 2.'])
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['reportId' => serverResultReportId($this->match), 'note' => 'Server crashed in map 2.'])
         ->assertSessionHasNoErrors();
 
     $entry = MatchHistoryEntry::withoutBrandScope()->where('competition_match_id', $this->match->id)->orderByDesc('created_at')->orderByDesc('id')->first();
@@ -79,7 +89,7 @@ it('rejects a server result with a note and leaves the match to normal reporting
 
 it('does not file the same result again when the game server redelivers it after the desk rejected it', function (): void {
     $this->actingAs($this->desk)
-        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject")
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['reportId' => serverResultReportId($this->match)])
         ->assertSessionHasNoErrors();
 
     event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
@@ -91,12 +101,14 @@ it('does not file the same result again when the game server redelivers it after
 it('refuses a console account without RecordResults', function (): void {
     [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions'], host: 'admin.tournaments.test');
 
+    $body = ['reportId' => serverResultReportId($this->match)];
+
     $this->actingAs($viewer)
-        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm")
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm", $body)
         ->assertForbidden();
 
     $this->actingAs($viewer)
-        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject")
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", $body)
         ->assertForbidden();
 
     expect(serverResultPending($this->match))->not->toBeNull();
@@ -106,8 +118,46 @@ it('sends the desk to the dispute instead when the match is disputed', function 
     $this->match->forceFill(['disputed_at' => now()])->save();
 
     $this->actingAs($this->desk)
-        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm")
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm", ['reportId' => serverResultReportId($this->match)])
         ->assertSessionHasErrors('desk');
 
     expect($this->match->fresh()->state)->toBe(MatchState::Scheduled);
+});
+
+it('refuses a confirm or reject that names a report which is no longer the pending one, recording nothing', function (): void {
+    $staleId = serverResultReportId($this->match);
+    $base = "http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result";
+
+    // Another desk user rejected it; the server then reports a different score line.
+    $this->actingAs($this->desk)->post("{$base}/reject", ['reportId' => $staleId])->assertSessionHasNoErrors();
+    event(serverResultReported($this->match, [$this->a => 0, $this->b => 3], $this->b));
+
+    $newId = serverResultReportId($this->match);
+    expect($newId)->not->toBe($staleId);
+
+    $this->actingAs($this->desk)->post("{$base}/confirm", ['reportId' => $staleId])->assertSessionHasErrors('desk');
+    $this->actingAs($this->desk)->post("{$base}/reject", ['reportId' => $staleId])->assertSessionHasErrors('desk');
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultReportId($this->match))->toBe($newId)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_rejected', 'server_result_pending']);
+});
+
+it('needs the report id', function (): void {
+    $this->actingAs($this->desk)
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm")
+        ->assertSessionHasErrors('reportId');
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled);
+});
+
+it('refuses a confirm on a report the sides still own (not escalated)', function (): void {
+    MatchResultReport::withoutBrandScope()->whereKey(serverResultReportId($this->match))->update(['escalated_at' => null]);
+
+    $this->actingAs($this->desk)
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm", ['reportId' => serverResultReportId($this->match)])
+        ->assertSessionHasErrors('desk');
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultPending($this->match))->not->toBeNull();
 });

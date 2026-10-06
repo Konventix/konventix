@@ -121,27 +121,34 @@ class DeskResultController
         return $this->done(__('Dispute resolved.'));
     }
 
-    /** Take the game server's result over (spec A8). */
+    /** Take the game server's result over (spec A8); `reportId` is the result the desk saw. */
     public function confirmServerResult(Request $request, string $match, ConfirmServerResultAtDesk $confirm): RedirectResponse
     {
         Gate::authorize(Permission::RecordResults->value);
 
         $model = $this->findMatch($match);
 
-        $this->attempt(fn () => $confirm->handle($model, $this->actorId($request)));
+        $reportId = $request->validate(['reportId' => ['required', 'string']])['reportId'];
+
+        $this->attempt(fn () => $confirm->handle($model, $this->actorId($request), $reportId));
 
         return $this->done(__('Game server result recorded.'));
     }
 
-    /** Turn the game server's result down (spec A8); the note is optional. */
+    /**
+     * Turn the game server's result down (spec A8); `reportId` is the result
+     * the desk saw. The note is optional; the desk page sends none (its
+     * confirm dialog takes no input), an API caller may.
+     */
     public function rejectServerResult(Request $request, string $match, RejectServerResult $reject): RedirectResponse
     {
         Gate::authorize(Permission::RecordResults->value);
 
         $model = $this->findMatch($match);
-        $note = $request->validate(['note' => ['nullable', 'string', 'max:500']])['note'] ?? null;
+        $data = $request->validate(['reportId' => ['required', 'string'], 'note' => ['nullable', 'string', 'max:500']]);
+        $note = $data['note'] ?? null;
 
-        $this->attempt(fn () => $reject->handle($model, $this->actorId($request), is_string($note) ? $note : null));
+        $this->attempt(fn () => $reject->handle($model, $this->actorId($request), $data['reportId'], is_string($note) ? $note : null));
 
         return $this->done(__('Game server result rejected.'));
     }

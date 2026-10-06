@@ -413,6 +413,7 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 | `MatchSessionResultReported` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\RecordReportedResult`: takes the result over per the competition's `GameServerResultMode` (D-CMP-11 as amended by D-CHT-13: `automatic` records directly through `RecordMatchResult` as `competition:game-ops`; `sides_confirm` and `desk_confirm` file a game-server report; `off` writes a `session_result` history entry, once per score line however often it is redelivered) while the match is `scheduled` or `live` and the reported sides are the match's. The game-server report (`Actions\FileServerResult`, `source = game_server`, no entrant, no person, scores by slot position) is filed under the match's lock, at most once per match, with a `server_result_pending` history entry; `desk_confirm` files it with `escalated_at` set. A recorded result removes the pending game-server report (`RecordMatchResult`), whichever path recorded it; the timeline keeps what it said. The desk's dispute list shows participant reports only; any other state (voided, finished, cancelled), re-routed sides, a winner who is neither side or a draw the stage cannot carry (`GuardsMatchOutcome::guardDrawIsPossible`, as on every other result path) becomes a `session_failed` history note for the desk, never the result (§9.4). A redelivery of a recorded result does nothing. |
 | `MatchSessionFailed` / `SessionUnhealthy` / `SessionRecovered` / `MatchSessionClosed` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ProjectSessionState`: the failure reason (every GameOps `FailureReason` value) or `unhealthy` lands in `competition_match_servers.session_state`, which fills `DeskMatchData.sessionState` for the board badge; a failure also writes `session_failed` with a note. A recovery only clears `unhealthy` (to `live`); a failure clears on the next `MatchSessionLive`, on `MatchSessionClosed` (GameOps' abandon, cancel and reset) and on this module's own `MatchFinished` and `MatchCancelled` (#423, 0.21.0); an event older than the row's `state_at`, or of another session at the same instant, is dropped. Every change dispatches `BoardInputChanged`. |
 | `DeploymentDestroyed` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ClearMatchServer`: clears host, ports and password so nobody is told to connect to a dead server; `session_state` stays for the timeline. |
+| `RoomActivityPinged` (0.21.0, #116, spec A7.2) — **consumed** | Community | `Listeners\RebroadcastRoomActivity` (gated on `competition` for the event's brand) finds the competition a competition room or match room belongs to and broadcasts `DeskRoomChanged` (`desk.room.changed`: `roomId`, `kind`, `subjectId`, `at`, no text) on the private `competition-desk.{competitionId}` channel of the operator console's Reverb app. `Desk\Broadcasting\DeskChannel` admits a console user holding `competition.record-results` or `community.moderate-community` whose console scope reaches the competition's brand, with `competition` on for it; it is registered on the operator connection only (`routes/channels.php`), like the board's channel. |
 | `EventArchived` *(proposed)* | Event | Freezes competitions, results, and standings as history. Heard today only as a lifecycle state on the event summary. |
 
 ### Results from the game server (0.21.0, spec A8, D-CHT-13)
@@ -515,6 +516,15 @@ cancelled). The competition desk shows them below the dispute list
   report and writes `server_result_rejected` with the score line and the note.
   The match is left to normal reporting, and a redelivery of the same result
   is not filed again (`FileServerResult::wasFiledBefore()`).
+
+Both verbs post the `reportId` the queue row carries
+(`DeskServerResultData::$reportId`). An action whose report is not the match's
+current pending one (rejected meanwhile, replaced by a different result, gone)
+is refused with a "has changed, reload" error on `desk` and records nothing; a
+confirm on a report that has not gone to the desk (`escalated_at` null) is
+refused too, the sides still own it. The desk page's reject asks for a
+confirmation first and sends no note (the note field is for API callers); a
+row's buttons are disabled while its request is in flight.
 
 A disputed match's result in the queue offers no confirm: the dispute decides.
 

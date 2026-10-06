@@ -201,6 +201,38 @@ final class ResultSubmissionException extends RuntimeException
         );
     }
 
+    /**
+     * Spec A8: the desk acted on a game-server result it saw earlier (a stale
+     * tab, or another desk user got there first), but the match's pending
+     * report is not that one any more — gone, or a different result.
+     */
+    public static function serverResultChanged(string $matchId, string $reportId): self
+    {
+        return self::refusal(
+            sprintf(
+                'Game server report [%s] is not the pending one for match [%s] any more (spec A8).',
+                $reportId,
+                $matchId,
+            ),
+            __('This game server result has changed. Reload the desk to see the current one.'),
+        );
+    }
+
+    /**
+     * Spec A8: the desk confirmed a game-server result that has not gone to
+     * the desk (`escalated_at` is null): the sides' window is still theirs.
+     */
+    public static function serverResultStillWithTheSides(string $matchId): self
+    {
+        return self::refusal(
+            sprintf(
+                'The game server result for match [%s] has not gone to the desk; the sides can still confirm it (spec A8).',
+                $matchId,
+            ),
+            __('The teams can still confirm this game server result.'),
+        );
+    }
+
     public static function cannotConfirmOwnReport(string $matchId, string $entrantId): self
     {
         return self::refusal(

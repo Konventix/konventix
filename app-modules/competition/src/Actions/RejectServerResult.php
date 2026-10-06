@@ -17,6 +17,12 @@ use Konventix\Competition\Models\CompetitionMatch;
  * a `server_result_rejected` entry keeps what it said and the desk's note,
  * and the match is left to normal reporting. A redelivery of the same result
  * is not filed again (`FileServerResult::wasFiledBefore()`).
+ *
+ * The desk names the report it looked at (`$reportId`); one that is not the
+ * match's pending report any more is refused, so a stale tab cannot turn
+ * down a result nobody saw. There is no state guard: a leftover report on a
+ * match that is no longer open can still be rejected, which only tidies up
+ * (the history entry lands on a dead match, harmlessly).
  */
 final class RejectServerResult
 {
@@ -27,12 +33,17 @@ final class RejectServerResult
         private readonly RecordMatchHistory $history,
     ) {}
 
-    public function handle(CompetitionMatch $match, string $byUserId, ?string $note = null): CompetitionMatch
+    public function handle(CompetitionMatch $match, string $byUserId, string $reportId, ?string $note = null): CompetitionMatch
     {
-        return DB::transaction(function () use ($match, $byUserId, $note): CompetitionMatch {
+        return DB::transaction(function () use ($match, $byUserId, $reportId, $note): CompetitionMatch {
             $this->lockMatch($match);
 
             $report = $this->pendingServerReport($match) ?? throw ResultSubmissionException::nothingToConfirm($match->id);
+
+            if ($report->id !== $reportId) {
+                throw ResultSubmissionException::serverResultChanged($match->id, $reportId);
+            }
+
             $scores = $report->normalisedScores();
             $report->delete();
 

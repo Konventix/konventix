@@ -150,7 +150,7 @@ it('hands the report to the desk when the escalation fires in the middle of the 
         ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled)
         ->and(serverResultPending($this->match)?->confirmedPositions())->toBe([1]);
 
-    app(ConfirmServerResultAtDesk::class)->handle($this->match->fresh(), '01JDESK0000000000000000000');
+    app(ConfirmServerResultAtDesk::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', serverResultPending($this->match)->id);
     $this->artisan('competition:signup-tick')->assertSuccessful();
 
     expect($this->match->fresh()->state)->toBe(MatchState::Finished)
