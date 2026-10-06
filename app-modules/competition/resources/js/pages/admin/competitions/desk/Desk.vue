@@ -18,6 +18,7 @@ import ResultDialog from '../../../../components/admin/desk/ResultDialog.vue';
 import type { ResultMode } from '../../../../components/admin/desk/ResultDialog.vue';
 import ScheduleMatchDialog from '../../../../components/admin/desk/ScheduleMatchDialog.vue';
 import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
+import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
@@ -168,6 +169,15 @@ const stage = computed(() => props.desk.stage);
                 :matches="props.desk.matches"
                 :powers="props.desk.powers"
                 @resolve="(match) => openResult(match, 'resolve')"
+            />
+
+            <ServerResultQueue
+                v-if="
+                    !stage.isLeaderboard && props.desk.serverResults.length > 0
+                "
+                :results="props.desk.serverResults"
+                :matches="props.desk.matches"
+                :can-record="props.desk.powers.recordResults"
             />
 
             <SeedingPanel

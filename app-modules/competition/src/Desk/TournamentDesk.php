@@ -13,6 +13,7 @@ use Konventix\Competition\Data\DeskMatchData;
 use Konventix\Competition\Data\DeskPowersData;
 use Konventix\Competition\Data\DeskReportData;
 use Konventix\Competition\Data\DeskScoreEntryData;
+use Konventix\Competition\Data\DeskServerResultData;
 use Konventix\Competition\Data\DeskSideData;
 use Konventix\Competition\Data\DeskStageData;
 use Konventix\Competition\Data\DeskStandingData;
@@ -196,6 +197,7 @@ final class TournamentDesk
                 ->get()
                 ->map(fn (Stage $each): DeskStageData => $this->stageData($each))
                 ->all(),
+            serverResults: $this->serverResults($competition, $matches),
         );
     }
 
@@ -313,6 +315,52 @@ final class TournamentDesk
                 ),
             )->all()),
         ))->all());
+    }
+
+    /**
+     * Game-server results the desk has to decide (spec A8): escalated ones
+     * (`desk_confirm` at once, `sides_confirm` after the window), oldest
+     * first, for the stage on screen. Only those of a match still open
+     * (scheduled or live): a `desk_confirm` report is filed escalated, so the
+     * tick never drops it when its match is cancelled, and a dead match has
+     * nothing left to confirm.
+     *
+     * @param  Collection<int, CompetitionMatch>  $matches
+     * @return list<DeskServerResultData>
+     */
+    private function serverResults(Competition $competition, Collection $matches): array
+    {
+        $open = $matches
+            ->filter(static fn (CompetitionMatch $match): bool => in_array($match->state, [MatchState::Scheduled, MatchState::Live], true))
+            ->keyBy('id');
+
+        if ($open->isEmpty()) {
+            return [];
+        }
+
+        return array_values(MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $open->keys())
+            ->where('source', ReportSource::GameServer->value)
+            ->whereNotNull('escalated_at')
+            ->orderBy('escalated_at')
+            ->orderBy('id')
+            ->get()
+            ->map(function (MatchResultReport $report) use ($open): DeskServerResultData {
+                /** @var CompetitionMatch $match */
+                $match = $open->get($report->competition_match_id);
+
+                return new DeskServerResultData(
+                    matchId: $match->id,
+                    bracket: $match->bracket,
+                    round: $match->round,
+                    position: $match->position,
+                    scores: $report->normalisedScores(),
+                    reportedAt: $report->created_at?->toIso8601String() ?? '',
+                    escalatedAt: $report->escalated_at?->toIso8601String() ?? '',
+                );
+            })
+            ->all());
     }
 
     /**

@@ -473,10 +473,33 @@ reader of the sides' claims ignores it.
   alone, so a confirm and the tick at the same moment record at most once.
   The sides may still confirm an escalated report. A report whose match is
   no longer `scheduled`/`live` (cancelled, or closed another way) is dropped
-  rather than escalated. Nothing is recorded by the clock: the desk is the
-  only fallback (operator ruling 2026-10-05).
+  rather than escalated, and a **disputed** match is skipped (the dispute is
+  already the desk's; the server's report is not escalated separately).
+  Nothing is recorded by the clock: the desk is the only fallback (operator
+  ruling 2026-10-05).
 - The desk's dispute list (`TournamentDesk::disputes()`) shows participant
-  reports only; escalated server results have their own queue (Task 5.4).
+  reports only; escalated server results have their own queue (below).
+
+**The desk's queue** (0.21.0, Task 5.4): `TournamentDeskData::$serverResults`
+lists the stage's escalated game-server reports, oldest escalation first, and
+only those whose match is still `scheduled` or `live` (a `desk_confirm` report
+is filed already escalated, so the clock never drops it when its match is
+cancelled). The competition desk shows them below the dispute list
+(`ServerResultQueue`), with two verbs, both `RecordResults`:
+
+- **Confirm** (`POST admin/competition-matches/{match}/server-result/confirm`,
+  `ConfirmServerResultAtDesk`): writes `server_result_confirmed` and records
+  the server's score line through `RecordResultAtDesk`, so every desk rule
+  holds (a disputed match is resolved instead, a side still to come is
+  refused) and `RecordMatchResult` removes the report. A second confirm finds
+  nothing to confirm.
+- **Reject** (`POST admin/competition-matches/{match}/server-result/reject`,
+  `RejectServerResult`, optional `note` up to 500 characters): deletes the
+  report and writes `server_result_rejected` with the score line and the note.
+  The match is left to normal reporting, and a redelivery of the same result
+  is not filed again (`FileServerResult::wasFiledBefore()`).
+
+A disputed match's result in the queue offers no confirm: the dispute decides.
 
 ## Capabilities
 

@@ -29,7 +29,9 @@ use Konventix\Competition\Models\MatchResultReport;
  * so a confirmation and the tick at the same moment record at most once.
  * A report whose match is no longer `scheduled`/`live` (cancelled, or
  * closed another way) is dropped instead: there is nothing left to confirm,
- * and a dead match does not belong in the desk's queue.
+ * and a dead match does not belong in the desk's queue. A disputed match is
+ * skipped: the dispute is already the desk's, and the server's report is not
+ * escalated separately.
  */
 final class EscalateServerResults
 {
@@ -93,6 +95,15 @@ final class EscalateServerResults
             if (! in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {
                 $report->delete();
 
+                return false;
+            }
+
+            // A disputed match is already on the desk with the sides' own
+            // claims; the server's report waits beside it and is not
+            // escalated separately. The next tick looks again once the
+            // dispute is resolved (the match is then finished and the report
+            // dropped above).
+            if ($match->isDisputed()) {
                 return false;
             }
 

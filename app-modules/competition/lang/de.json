@@ -708,5 +708,13 @@
     "Game server result confirmed.": "Gameserver-Ergebnis bestätigt.",
     "The game server reported :score. Confirm it or dispute it.": "Der Gameserver hat :score gemeldet. Bestätige es oder widersprich.",
     "Your team confirmed. Waiting for the other team.": "Dein Team hat bestätigt. Wir warten auf das andere Team.",
-    "Confirm the game server result": "Gameserver-Ergebnis bestätigen"
+    "Confirm the game server result": "Gameserver-Ergebnis bestätigen",
+    "Game server result recorded.": "Gameserver-Ergebnis eingetragen.",
+    "Game server result rejected.": "Gameserver-Ergebnis abgelehnt.",
+    "Game server results for the desk": "Gameserver-Ergebnisse für die Turnierleitung",
+    "No game server result is waiting for the desk.": "Kein Gameserver-Ergebnis wartet auf die Turnierleitung.",
+    "Game server result :score": "Gameserver-Ergebnis :score",
+    "With the desk since :time": "Bei der Turnierleitung seit :time",
+    "The dispute decides this match.": "Der Einspruch entscheidet dieses Match.",
+    "Confirm": "Bestätigen"
 }

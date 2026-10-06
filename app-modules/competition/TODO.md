@@ -375,9 +375,10 @@ Found on the way and not built. Each one is still true as of #302.
       call button, GDPR cache order, no-snapshot test, alert wording. The rest
       of #375 stays open.
 
-- [ ] 0.21.0: game-server results mode (spec A8, #116): the setting, its two
-      console forms and the new history kinds are in (slice 5, task 5.1); the
-      filing, confirming, escalating and the desk queue follow in tasks 5.2 to 5.5.
+- [x] 0.21.0: game-server results mode (spec A8, #116): the setting and its
+      console forms (5.1), filing per mode (5.2), both sides confirming and the
+      clock (5.3) and the desk's queue with confirm and reject (5.4) are in.
+      The inbox reuses the queue in 5.7.
 
 ## Done
 

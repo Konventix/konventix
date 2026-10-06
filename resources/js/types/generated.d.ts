@@ -1361,6 +1361,15 @@ declare namespace Konventix {
                 readonly proofUrl: string | null;
                 readonly submittedAt: string;
             };
+            export type DeskServerResultData = {
+                readonly matchId: string;
+                readonly bracket: string | null;
+                readonly round: number;
+                readonly position: number;
+                readonly scores: (number | null)[];
+                readonly reportedAt: string;
+                readonly escalatedAt: string;
+            };
             export type DeskSideData = {
                 readonly position: number;
                 readonly entrantId: string | null;
@@ -1622,6 +1631,7 @@ declare namespace Konventix {
                 readonly queue: Konventix.Competition.Data.DeskScoreEntryData[];
                 readonly powers: Konventix.Competition.Data.DeskPowersData;
                 readonly stages: Konventix.Competition.Data.DeskStageData[];
+                readonly serverResults: Konventix.Competition.Data.DeskServerResultData[];
             };
         }
         namespace Enums {

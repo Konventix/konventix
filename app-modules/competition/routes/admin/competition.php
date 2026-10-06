@@ -153,6 +153,11 @@ Route::post('/competition-matches/{match}/correct', [DeskResultController::class
     ->name('admin.competition-matches.correct');
 Route::post('/competition-matches/{match}/resolve', [DeskResultController::class, 'resolve'])
     ->name('admin.competition-matches.resolve');
+// Spec A8: a game-server result waiting for the desk. `RecordResults`.
+Route::post('/competition-matches/{match}/server-result/confirm', [DeskResultController::class, 'confirmServerResult'])
+    ->name('admin.competition-matches.server-result.confirm');
+Route::post('/competition-matches/{match}/server-result/reject', [DeskResultController::class, 'rejectServerResult'])
+    ->name('admin.competition-matches.server-result.reject');
 Route::post('/competition-stages/{stage}/score-entries', [DeskResultController::class, 'enterScore'])
     ->name('admin.competition-stages.score-entries');
 Route::post('/competition-score-entries/{entry}/verify', [DeskResultController::class, 'verify'])

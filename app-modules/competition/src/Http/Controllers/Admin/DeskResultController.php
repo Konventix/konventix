@@ -7,9 +7,11 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Konventix\Competition\Actions\ConfirmServerResultAtDesk;
 use Konventix\Competition\Actions\CorrectMatchResult;
 use Konventix\Competition\Actions\RecordResultAtDesk;
 use Konventix\Competition\Actions\RejectScoreEntry;
+use Konventix\Competition\Actions\RejectServerResult;
 use Konventix\Competition\Actions\ResolveDispute;
 use Konventix\Competition\Actions\SubmitScoreEntry;
 use Konventix\Competition\Actions\VerifyScoreEntry;
@@ -117,6 +119,31 @@ class DeskResultController
         ));
 
         return $this->done(__('Dispute resolved.'));
+    }
+
+    /** Take the game server's result over (spec A8). */
+    public function confirmServerResult(Request $request, string $match, ConfirmServerResultAtDesk $confirm): RedirectResponse
+    {
+        Gate::authorize(Permission::RecordResults->value);
+
+        $model = $this->findMatch($match);
+
+        $this->attempt(fn () => $confirm->handle($model, $this->actorId($request)));
+
+        return $this->done(__('Game server result recorded.'));
+    }
+
+    /** Turn the game server's result down (spec A8); the note is optional. */
+    public function rejectServerResult(Request $request, string $match, RejectServerResult $reject): RedirectResponse
+    {
+        Gate::authorize(Permission::RecordResults->value);
+
+        $model = $this->findMatch($match);
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:500']])['note'] ?? null;
+
+        $this->attempt(fn () => $reject->handle($model, $this->actorId($request), is_string($note) ? $note : null));
+
+        return $this->done(__('Game server result rejected.'));
     }
 
     /** A score the desk enters itself is verified on creation (§8.3). */

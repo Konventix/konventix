@@ -224,3 +224,13 @@ it('drops a pending server result whose match was cancelled instead of handing i
     expect(serverResultPending($this->match))->toBeNull()
         ->and(serverResultHistory($this->match))->toBe(['server_result_pending']);
 });
+
+it('leaves a pending server result alone while its match is disputed: the dispute is already on the desk', function (): void {
+    CompetitionMatch::withoutBrandScope()->whereKey($this->match->id)->update(['disputed_at' => now()]);
+
+    $this->travel(11)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match)?->escalated_at)->toBeNull()
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending']);
+});
