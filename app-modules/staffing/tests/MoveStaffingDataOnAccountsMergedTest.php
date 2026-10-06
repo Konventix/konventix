@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Models\Admission;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Models\User;
@@ -95,23 +98,136 @@ it('moves a released, declined or no-show assignment in a role the survivor hold
         ->and(identityMergeLines($report, 'staffing', 'conflicts'))->toBe([]);
 });
 
-it('announces nothing while releasing the double assignment and forgets the crew section cache', function (): void {
+it('announces the release once the merge commits, but never a gap or an audit entry, and forgets the crew section cache', function (): void {
     $brand = $this->withBrand();
     $survivor = (string) Str::ulid();
     $closed = (string) Str::ulid();
     $role = ShiftRole::factory()->create();
     Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor]);
-    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed]);
-    $key = CrewSection::cacheKey($brand->getKey(), $role->shift()->withoutGlobalScopes()->firstOrFail()->event_id);
+    $double = Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed]);
+    $eventId = $role->shift()->withoutGlobalScopes()->firstOrFail()->event_id;
+    $key = CrewSection::cacheKey($brand->getKey(), $eventId);
     Cache::put($key, 'warm');
     Event::fake([AssignmentReleased::class, ShiftUnderstaffed::class, RosterActionRecorded::class]);
 
     identityMergeDispatch($survivor, $closed);
 
-    Event::assertNotDispatched(AssignmentReleased::class);
+    Event::assertDispatchedTimes(AssignmentReleased::class, 1);
+    Event::assertDispatched(AssignmentReleased::class, fn (AssignmentReleased $e): bool => $e->assignmentId === $double->getKey()
+        && $e->shiftId === $role->shift_id
+        && $e->eventId === $eventId
+        && $e->brandId === $brand->getKey()
+        && $e->userId === $survivor
+        && $e->reason === 'account_merged');
     Event::assertNotDispatched(ShiftUnderstaffed::class);
     Event::assertNotDispatched(RosterActionRecorded::class);
     expect(Cache::has($key))->toBeFalse();
+});
+
+it('revokes the crew badge of the released assignment and leaves the survivor one live badge for the role', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $role = ShiftRole::factory()->create();
+    $eventId = $role->shift()->withoutGlobalScopes()->firstOrFail()->event_id;
+    $kept = Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor]);
+    $double = Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed]);
+    $keptBadge = app(IssueCrewAdmission::class)->handle($kept->getKey(), $eventId, $brand->getKey(), $survivor, 'crew');
+    $orphanBadge = app(IssueCrewAdmission::class)->handle($double->getKey(), $eventId, $brand->getKey(), $closed, 'crew');
+
+    identityMergeDispatch($survivor, $closed);
+
+    expect($orphanBadge->refresh()->state)->toBe(AdmissionState::Revoked)
+        ->and($orphanBadge->holder_user_id)->toBe($survivor)
+        ->and($keptBadge->refresh()->state)->toBe(AdmissionState::Assigned)
+        ->and(Admission::withoutBrandScope()->where('holder_user_id', $survivor)->where('state', '!=', AdmissionState::Revoked->value)->pluck('id')->all())->toBe([$keptBadge->getKey()]);
+});
+
+it('revokes the badge in the brand of each released assignment', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $other = Brand::factory()->create();
+    $this->withBrand($other);
+    $role = ShiftRole::factory()->create();
+    $eventId = $role->shift()->withoutGlobalScopes()->firstOrFail()->event_id;
+    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor]);
+    $double = Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed]);
+    $badge = app(IssueCrewAdmission::class)->handle($double->getKey(), $eventId, $other->getKey(), $closed, 'crew');
+    $this->withBrand($brand);
+
+    identityMergeDispatch($survivor, $closed);
+
+    expect($badge->refresh()->state)->toBe(AdmissionState::Revoked);
+});
+
+it('previews a merge without announcing a release or revoking a badge', function (): void {
+    $brand = $this->withBrand();
+    $survivor = User::factory()->create(['email' => 'kept@staffingbadge.test']);
+    $closed = User::factory()->create(['email' => 'closed@staffingbadge.test']);
+    $admin = User::factory()->create();
+    $role = ShiftRole::factory()->create();
+    $eventId = $role->shift()->withoutGlobalScopes()->firstOrFail()->event_id;
+    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor->getKey()]);
+    $double = Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed->getKey()]);
+    $badge = app(IssueCrewAdmission::class)->handle($double->getKey(), $eventId, $brand->getKey(), (string) $closed->getKey(), 'crew');
+
+    app(MergeUserAccounts::class)->preview($survivor, 'closed@staffingbadge.test', $admin);
+
+    expect($badge->refresh()->state)->toBe(AdmissionState::Assigned)
+        ->and($badge->holder_user_id)->toBe((string) $closed->getKey());
+});
+
+it('previews a merge without dispatching AssignmentReleased', function (): void {
+    $this->withBrand();
+    $survivor = User::factory()->create(['email' => 'kept@staffingfake.test']);
+    $closed = User::factory()->create(['email' => 'closed@staffingfake.test']);
+    $admin = User::factory()->create();
+    $role = ShiftRole::factory()->create();
+    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor->getKey()]);
+    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed->getKey()]);
+    Event::fake([AssignmentReleased::class]);
+
+    app(MergeUserAccounts::class)->preview($survivor, 'closed@staffingfake.test', $admin);
+
+    Event::assertNotDispatched(AssignmentReleased::class);
+});
+
+it('declines an offer the closed account holds in a role the survivor already holds, as a decline would, with no announcement', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $role = ShiftRole::factory()->create();
+    Assignment::factory()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $survivor]);
+    $offer = Assignment::factory()->offered()->create(['shift_role_id' => $role->getKey(), 'shift_id' => $role->shift_id, 'user_id' => $closed]);
+    Event::fake([AssignmentReleased::class]);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($offer->refresh()->state)->toBe(AssignmentState::Declined)
+        ->and($offer->responded_at)->not->toBeNull()
+        ->and($offer->user_id)->toBe($survivor)
+        ->and(array_column(identityMergeLines($report, 'staffing', 'conflicts'), 'what'))->toBe(['Shift role both accounts were assigned to']);
+    Event::assertNotDispatched(AssignmentReleased::class);
+});
+
+it('leaves a completed assignment alone: it moves untouched, or stays on the closed account where the survivor holds the role', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $free = ShiftRole::factory()->create();
+    $held = ShiftRole::factory()->create();
+    Assignment::factory()->create(['shift_role_id' => $held->getKey(), 'shift_id' => $held->shift_id, 'user_id' => $survivor]);
+    $moves = Assignment::factory()->create(['shift_role_id' => $free->getKey(), 'shift_id' => $free->shift_id, 'user_id' => $closed, 'state' => AssignmentState::Completed]);
+    $stays = Assignment::factory()->create(['shift_role_id' => $held->getKey(), 'shift_id' => $held->shift_id, 'user_id' => $closed, 'state' => AssignmentState::Completed]);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($moves->refresh()->user_id)->toBe($survivor)
+        ->and($moves->state)->toBe(AssignmentState::Completed)
+        ->and($stays->refresh()->user_id)->toBe($closed)
+        ->and($stays->state)->toBe(AssignmentState::Completed)
+        ->and(array_column(identityMergeLines($report, 'staffing', 'conflicts'), 'what'))->toBe(['Shift role both accounts were assigned to']);
 });
 
 it('changes nothing when the merge is delivered again', function (): void {

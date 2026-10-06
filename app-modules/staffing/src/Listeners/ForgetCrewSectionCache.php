@@ -51,13 +51,30 @@ final class ForgetCrewSectionCache
      */
     public static function forgetCrewOf(string $userId, ?string $brandId = null): void
     {
-        Assignment::withoutBrandScope()
+        foreach (self::crewKeysOf($userId, $brandId) as $key) {
+            Cache::forget($key);
+        }
+    }
+
+    /**
+     * The cache keys {@see forgetCrewOf()} would drop: one per event the
+     * person holds an accepted assignment on. Public so the account merge
+     * can read them before the rows move and forget them after the commit.
+     *
+     * @return list<string>
+     */
+    public static function crewKeysOf(string $userId, ?string $brandId = null): array
+    {
+        $rows = Assignment::withoutBrandScope()
             ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
             ->where('assignments.user_id', $userId)
             ->where('assignments.state', AssignmentState::Accepted->value)
             ->when($brandId !== null, fn ($query) => $query->where('assignments.brand_id', $brandId))
             ->distinct()
-            ->get(['assignments.brand_id', 'shifts.event_id'])
-            ->each(static fn (Assignment $row): bool => Cache::forget(CrewSection::cacheKey((string) $row->brand_id, (string) $row->getAttribute('event_id'))));
+            ->get(['assignments.brand_id', 'shifts.event_id']);
+
+        return array_values($rows
+            ->map(static fn (Assignment $row): string => CrewSection::cacheKey((string) $row->brand_id, (string) $row->getAttribute('event_id')))
+            ->all());
     }
 }
