@@ -51,7 +51,9 @@ final class AccountsMerged implements AuditableEvent
         ];
 
         foreach ($report['moved'] as $line) {
-            $context['moved.'.$line['module'].'.'.Str::slug($line['what'], '_')] = $line['count'];
+            // Two labels can slug to one key: sum them, never overwrite.
+            $key = 'moved.'.$line['module'].'.'.Str::slug($line['what'], '_');
+            $context[$key] = ($context[$key] ?? 0) + $line['count'];
         }
 
         return new AuditEntry(

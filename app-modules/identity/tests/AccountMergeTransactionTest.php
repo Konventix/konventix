@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Models\AuditLogEntry;
@@ -12,6 +15,17 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
+
+/**
+ * The scoped binding is released once a merge is over: what the container
+ * hands out next is a fresh, empty report, not the one just returned.
+ */
+function identityMergeBindingIsReleased(?AccountMergeReport $last): bool
+{
+    $next = app(AccountMergeReport::class);
+
+    return $next !== $last && $next->toArray() === ['moved' => [], 'conflicts' => []] && ! $next->isDryRun();
+}
 
 /**
  * #285: the merge transaction around `AccountsMerged` — what the report
@@ -37,11 +51,15 @@ it('collects what the listeners report and returns it after the merge', function
 
     expect($report->isDryRun())->toBeFalse()
         ->and($report->toArray()['moved'])->toContain(['module' => 'fixture', 'what' => 'Things', 'count' => 2])
-        ->and($closed->refresh()->state)->toBe(AccountState::Merged);
+        ->and($closed->refresh()->state)->toBe(AccountState::Merged)
+        ->and(identityMergeBindingIsReleased($report))->toBeTrue();
 });
 
 it('previews a merge without changing anything or sending mail', function (): void {
     Queue::fake();
+    Mail::fake();
+    Notification::fake();
+    $messagesBefore = DB::table('messaging_messages')->count();
     [$survivor, $closed, $admin] = identityMergePair();
     Event::listen(AccountsMerged::class, function (): void {
         $report = app(AccountMergeReport::class);
@@ -54,9 +72,14 @@ it('previews a merge without changing anything or sending mail', function (): vo
         ->and($report->toArray()['moved'])->toBe([['module' => 'fixture', 'what' => 'Things', 'count' => 5]])
         ->and($closed->refresh()->state)->toBe(AccountState::Active)
         ->and($closed->socialIdentities()->count())->toBe(1)
-        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->exists())->toBeFalse();
+        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->exists())->toBeFalse()
+        ->and(DB::table('messaging_messages')->count())->toBe($messagesBefore)
+        ->and(identityMergeBindingIsReleased($report))->toBeTrue();
 
     Queue::assertNothingPushed();
+    Mail::assertNothingSent();
+    Mail::assertNothingQueued();
+    Notification::assertNothingSent();
 });
 
 it('refuses a preview the same way it refuses a merge', function (): void {
@@ -77,7 +100,8 @@ it('rolls the whole merge back when one listener throws', function (): void {
         ->and($closed->merged_into_user_id)->toBeNull()
         ->and($closed->socialIdentities()->count())->toBe(1)
         ->and($survivor->socialIdentities()->count())->toBe(0)
-        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->exists())->toBeFalse();
+        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->exists())->toBeFalse()
+        ->and(identityMergeBindingIsReleased(null))->toBeTrue();
 
     Queue::assertNothingPushed();
 });
@@ -101,4 +125,19 @@ it('audits the merge with the report counts and no ids of other people', functio
             'conflicts' => 1,
             'moved.fixture.brand_memberships' => 3,
         ]);
+});
+
+it('sums two labels that slug to the same audit key instead of overwriting one', function (): void {
+    Queue::fake();
+    [$survivor, , $admin] = identityMergePair();
+    Event::listen(AccountsMerged::class, function (): void {
+        app(AccountMergeReport::class)->record('fixture', 'Chat lines', 3);
+        app(AccountMergeReport::class)->record('fixture', 'Chat-lines', 4);
+    });
+
+    app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    $entry = AuditLogEntry::query()->where('action', 'identity.accounts.merged')->sole();
+
+    expect($entry->context['moved.fixture.chat_lines'])->toBe(7);
 });

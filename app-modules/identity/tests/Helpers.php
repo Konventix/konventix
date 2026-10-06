@@ -74,6 +74,12 @@ function identityPendingSteamSignup(array $overrides = []): array
  * #285: dispatch `AccountsMerged` the way `MergeUserAccounts` does — with a
  * fresh `AccountMergeReport` bound for the dispatch — and hand the report
  * back. Every module's merge test calls this; user ids may be bare ULIDs.
+ *
+ * `$dryRun: true` only switches the report to dry-run mode (what a listener
+ * skips, such as a cache forget). It does NOT roll anything back: the rows
+ * move for real. A "preview changes nothing" proof uses
+ * `MergeUserAccounts::preview()`, which wraps the dispatch in a transaction
+ * it rolls back.
  */
 function identityMergeDispatch(string $survivorId, string $mergedId, bool $dryRun = false): AccountMergeReport
 {
