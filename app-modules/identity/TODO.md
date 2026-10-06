@@ -124,22 +124,18 @@ person behind it. The value here is in what is left out.
       default provider already covers `Features::resetPasswords()` and manual
       password changes.
 
-- [ ] Cross-module data move for `AccountsMerged` (#81, #285): each module
-      moves its own rows in a `Move<Module>DataOnAccountsMerged` listener
-      inside the merge transaction (slice 8 of 0.21.0, one task per module;
-      Identity's own — brand memberships with the shared-brand rule, roles
-      and direct permissions — is done). The console previews, then
-      confirms, then shows what moved; the old "history stays behind"
-      acknowledgement is gone. A module whose listener has not landed yet
-      still leaves its rows on the closed account — the preview lists only
-      what the landed listeners would move.
+- [x] Cross-module data move for `AccountsMerged` (#81, #285): done in #285
+      (0.21.0) — one `Move<Module>DataOnAccountsMerged` listener per module,
+      the report, the preview and the audit entry; brand memberships on a
+      shared brand keep the survivor's row with images filled and the union
+      of roles; the acknowledgement checkbox is gone.
 - [ ] Self-service account merging (a person proving control of both
       accounts, e.g. an emailed confirmation to the other address) was the
       first design considered for #81 and is still the right shape for a
       person to request on their own — this slice built the operator-console
       version instead (`MergeUserAccounts`'s docblock has the full
-      reasoning). Worth reconsidering once the cross-module data move above
-      exists, since a self-service merge that cannot honestly say "your
+      reasoning). Worth reconsidering now that the cross-module data move
+      exists (#285), since a self-service merge that cannot honestly say "your
       history moved too" is not much of an improvement on asking support.
 - [ ] Importing Steam identifiers from the LanCore migration is blocked on
       #87 and untouched by #81 — a migrated account still gets recognised by

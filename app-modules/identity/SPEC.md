@@ -161,21 +161,55 @@ event class lands.
 | `TwoFactorEnabled` | 2FA enrolment is confirmed | `user_id`, `enabled_at` | proposed |
 | `TwoFactorDisabled` | 2FA is switched off or reset | `user_id`, `disabled_at` | proposed |
 | `UserAnonymized` | Identity's own records for a subject are scrubbed | `user_id`, `anonymized_at` | shipped |
-| `AccountsMerged` | An operator merges two accounts belonging to the same person (#81) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `merged_at` | shipped |
+| `AccountsMerged` | An operator merges two accounts belonging to the same person (#81); dispatched inside the merge transaction, auditable (`identity.accounts.merged`) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `merged_at` | shipped |
 
 `UserAnonymized` reports completion of Identity's part of a deletion. It is not
 a signal for other modules to delete their data — that fan-out is Compliance's
 (ADR-0004).
 
-`AccountsMerged` (#81, #285) is dispatched inside the merge transaction, so
-every module's own `Move<Module>DataOnAccountsMerged` listener moves that
-module's rows to the surviving account and writes what moved and what
-collided into Platform's `AccountMergeReport`; a throw rolls the whole merge
-back. Identity's own listener moves brand memberships, roles and direct
-permissions. The operator console previews a merge first (the same
-transaction, rolled back), unlocks the merge only for the previewed address
-and shows what moved afterwards; the audit entry carries the report's counts.
-Binding the confirm to the preview is a client-side UX gate only: the server's `ManageUsers` gate on the merge route is the security boundary.
+`AccountsMerged` is dispatched **inside** the merge transaction (#285): every
+module that holds a person's rows moves them in its own
+`Listeners\Move<Module>DataOnAccountsMerged`, ungated, and a listener that
+throws rolls the whole merge back. Each listener writes counts and conflicts
+into Platform's `AccountMergeReport`; the console previews the report
+(`MergeUserAccounts::preview()`, a dry run in a rolled-back transaction) and
+shows it after the merge, and the audit entry carries its counts.
+`tests/Feature/AccountMergeCoverageTest.php` holds every module with a GDPR
+handler to it. Binding the confirm to the preview is a client-side UX gate
+only: the server's `ManageUsers` gate on the merge route is the security
+boundary. A merge listener writes its own module's primary tables directly
+(a set-based `update`), like a projection listener — it is not an Action and
+does not go through `ActionDispatcher` (ledger R8-D6; ADR-0015 conversion,
+spec Part D4).
+
+### Account merge — what moves and what stays
+
+- **Moves:** sign-in methods, brand memberships and role assignments
+  (Identity); registrations, waitlist entries, declarations; orders and carts;
+  tickets held and bought, claimed links, presence; consents; team
+  memberships, interests, eligibility, scores, result reports, game accounts
+  and roster snapshots; community participations, presence, mutes, member
+  rows, chat lines, read markers; authored news and pages; comments, likes,
+  reports, hub access, theme choices, console favourites; notifications, the
+  delivery log, push devices, preferences; crew memberships and assignments;
+  seat claims and operator-held places; support requests and replies.
+- **Conflicts** (one row per person): the survivor's row stays and the
+  closed account's goes — memberships on a shared brand also take over the
+  closed account's images where the survivor has none, roles end as the
+  union, a shared team keeps the captaincy, a second open cart is left on the
+  closed account due now for the cart sweep, a second live assignment in a
+  shift role is released (and flagged). Two live registrations for one
+  event, or two live waitlist entries for one type, are both kept and
+  flagged. Every still-usable API token the closed account issued is
+  flagged "still active, review".
+- **Stays:** every actor and audit column, the audit log, invoices and credit
+  notes (ADR-0031), messaging suppressions, data-subject requests (open ones
+  are flagged), the closed account's name projections, and API tokens it
+  issued (`issued_by_user_id` is an actor column). Proofs keep their original
+  uploader (`uploaded_by` is an actor column, ledger R8-D7). The closed
+  account's community profile is deleted with its wall, so `/u/{old}`
+  answers 404.
+
 Importing a Steam identifier for a migrated account (the fourth gap #81
 named) is a separate, narrower piece of work blocked on #87 and is not
 touched here.

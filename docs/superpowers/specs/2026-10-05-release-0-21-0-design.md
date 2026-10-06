@@ -317,6 +317,10 @@ ADR-0015's capability check assumes a console permission; until now no participa
 
 One task per module (Agenda 7, Sponsoring 4, Content 7, Gallery 11 Actions after counting only real Actions and adding the missing `DeleteAgendaItem` / `SendEntryTestMail`, their controllers and console reads), each with its architecture test; then the push task. Gallery's protected-media reads (`GalleryMediaController`) become a participant Query under D2.
 
+## D4. Merge listeners write their module's tables directly (ledger R8-D6)
+
+The `Move<Module>DataOnAccountsMerged` listeners of B8 are not Actions. Like the read-model projection listeners (D1), a merge listener writes its own module's primary tables directly — a set-based `update … where <user column> = merged` — inside the merge transaction, and is not reached through `ActionDispatcher`. Converted modules (Community, Agenda, Sponsoring, Content, Gallery) keep this: the merge is an operator-gated whole-person operation whose gate (`identity.manage-users`) is checked once, on the merge route. The per-module `AuthorizationArchitectureTest` pins Actions and controllers only, so a listener's own-table write is not a violation.
+
 ---
 
 # Part C — Slices, testing, release

@@ -16,6 +16,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
@@ -58,6 +59,7 @@ use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAwaitingDeferredSett
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
 use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
+use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
 use Konventix\Resources\Listeners\ProjectEventWindow;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
@@ -484,6 +486,10 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             RecordBookingMetrics::class,
         );
         Event::listen([PlanSaved::class, PlanSaveRefused::class], RecordPlanMetrics::class);
+
+        // #285: claims, seating tickets and operator-held places follow an
+        // account merge, inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveResourcesDataOnAccountsMerged::class);
     }
 
     /**

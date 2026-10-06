@@ -1759,6 +1759,44 @@ lease servers for matches that were due hours ago. Such a session stays
 *Waiting* and its page says *Too late for automatic start*. If the match is
 still to be played, press **Start server now**; otherwise abandon it.
 
+## Merging two accounts
+
+Console → Users → the account that should **survive** → "Merge accounts"
+(`identity.manage-users`). Enter the other account's address and press
+"Preview the merge": the console runs the whole merge as a dry run and rolls
+it back, then lists what will move per module and every row both accounts
+hold ("Held by both accounts") with how it is resolved. The merge button
+unlocks only for the address you previewed; the same list is shown again
+after the merge with what actually moved.
+
+Before confirming, read the conflicts:
+
+- **Registration for an event both accounts registered for** — both stay on
+  the survivor. Cancel the one the person does not want, with them.
+- **Open data-subject request** — stays on the closed account. Finish it
+  there (Compliance → Requests) and tell the person.
+- **Open cart on the same brand** — the closed account's cart is released by
+  the next `commerce:expire-carts` run (every minute).
+- **Shift role both accounts were assigned to** — the closed account's
+  assignment shows as released in the roster. A crew admission that came
+  with it moved to the survivor, who may now hold two for that event —
+  check Admission and void the spare one.
+- **API token issued by the closed account — still active, review** — the
+  token keeps working on behalf of the closed (merged) account. Revoke it
+  (Console → API tokens) and issue a new one as the survivor if it is still
+  needed.
+
+Competition proofs the closed account uploaded keep their original uploader
+(`uploaded_by` is an actor column, like every approver and moderator): the
+file stays reachable and attributed to the closed account, it is not moved
+to the survivor.
+
+A merge cannot be undone. If one module fails, nothing is merged and the
+console shows the error; the failure is in the application log with the
+module's listener in the trace. The audit trail records
+`identity.accounts.merged` with the counts per module (no ids of other
+people).
+
 ## Releasing a version
 
 A release is a tag on `main`; the tag pipeline consists of one job,

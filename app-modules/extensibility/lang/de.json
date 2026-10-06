@@ -1,5 +1,6 @@
 {
     "30 days (until :date)": "30 Tage (bis :date)",
+    "API token issued by the closed account": "API-Token, ausgestellt vom geschlossenen Konto",
     "API tokens": "API-Tokens",
     "Actions": "Aktionen",
     "Active": "Aktiv",
@@ -30,6 +31,7 @@
     "Roles of :token": "Rollen von :token",
     "Save changes": "Änderungen speichern",
     "Status": "Status",
+    "Still active, review": "Noch aktiv, bitte prüfen",
     "The token acts with exactly these roles from its next request.": "Der Token handelt ab seiner nächsten Anfrage mit genau diesen Rollen.",
     "The token stays valid until someone revokes it.": "Der Token bleibt gültig, bis ihn jemand widerruft.",
     "This secret is shown once. Store it now.": "Dieses Geheimnis wird nur einmal angezeigt. Speichere es jetzt.",

@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Str;
+use Konventix\Identity\Actions\MergeUserAccounts;
+use Konventix\Identity\Models\User;
+use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Models\SupportRequestMessage;
+
+/**
+ * #285 (spec B8): the person's support requests and the replies they
+ * wrote follow a merge, so the reporter still reaches their thread. The
+ * desk's assignee stays, and so does the context snapshot taken at filing.
+ */
+it('moves requests and the person\'s own replies', function (): void {
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $desk = (string) Str::ulid();
+    $request = SupportRequest::factory()->byUser($closed)->create(['assigned_to_user_id' => $desk]);
+    $reply = SupportRequestMessage::factory()->for($request, 'request')->byUser($closed)->create();
+    $deskReply = SupportRequestMessage::factory()->for($request, 'request')->byUser($desk)->create();
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($request->refresh()->user_id)->toBe($survivor)
+        ->and($request->assigned_to_user_id)->toBe($desk)
+        ->and($reply->refresh()->author_user_id)->toBe($survivor)
+        ->and($deskReply->refresh()->author_user_id)->toBe($desk)
+        ->and(identityMergeLines($report, 'support'))->toBe([
+            ['module' => 'support', 'what' => 'Support requests', 'count' => 1],
+            ['module' => 'support', 'what' => 'Support messages written', 'count' => 1],
+        ]);
+
+    expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});
+
+it('previews a merge without moving anything', function (): void {
+    $survivor = User::factory()->create(['email' => 'kept@supportmerge.test']);
+    $closed = User::factory()->create(['email' => 'closed@supportmerge.test']);
+    $admin = User::factory()->create();
+    $request = SupportRequest::factory()->byUser((string) $closed->getKey())->create();
+    $reply = SupportRequestMessage::factory()->for($request, 'request')->byUser((string) $closed->getKey())->create();
+
+    $report = app(MergeUserAccounts::class)->preview($survivor, 'closed@supportmerge.test', $admin);
+
+    expect(identityMergeLines($report, 'support'))->toBe([
+        ['module' => 'support', 'what' => 'Support requests', 'count' => 1],
+        ['module' => 'support', 'what' => 'Support messages written', 'count' => 1],
+    ])
+        ->and($request->refresh()->user_id)->toBe((string) $closed->getKey())
+        ->and($reply->refresh()->author_user_id)->toBe((string) $closed->getKey());
+});
