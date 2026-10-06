@@ -30,7 +30,9 @@ use Konventix\Platform\Rooms\RoomSubjectType;
  *
  * On the console (no resolved brand) reading and writing are a moderator's
  * only, and only for a brand the console request reaches (desk inbox, 0.21.0
- * spec A7.2).
+ * spec A7.2). That branch covers every kind of room, event rooms included,
+ * always inside the resolved `ConsoleScope`: where none is resolved (a queue
+ * worker, a request that never ran `ResolveConsoleScope`) it stays shut.
  *
  * Nothing is projected (D-CHT-03): every call asks afresh.
  */

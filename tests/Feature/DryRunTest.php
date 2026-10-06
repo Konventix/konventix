@@ -219,6 +219,9 @@ function dryRunSkippedRoutes(): array
         // and `MatchRoomAccessTest` pin the endpoint itself.
         'community.rooms.messages' => 'JSON wall endpoint keyed by kind+subject, not a screen; covered by RoomAccessTest / MatchRoomAccessTest',
 
+        // The console's twin of it, for the desk inbox's panel (spec A7.2).
+        'admin.rooms.lines' => 'JSON wall of a competition/match room for the desk inbox, keyed by kind+subject, not a screen; covered by RoomDeskTest',
+
         // The *Nächste Spiele* card's own refresh (competition design §10a)
         // uses the live hub's gate the same way: it answers only a member
         // admitted to the running event and 404s for anyone else. The

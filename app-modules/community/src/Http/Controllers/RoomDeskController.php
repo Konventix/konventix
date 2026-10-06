@@ -20,6 +20,7 @@ use Konventix\Community\Exceptions\ShoutboxWriteException;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Queries\DeskRoomMessageQuery;
+use Konventix\Community\Queries\DeskRoomParticipantQuery;
 use Konventix\Community\Queries\DeskRoomQuery;
 use Konventix\Community\Queries\RoomMessagesQuery;
 use Konventix\Community\Rooms\RoomAccess;
@@ -39,6 +40,11 @@ use Konventix\Platform\Operators\SelectionClass;
  * `before()` / `line()` over `RoomMessagesQuery`, as `RoomController`
  * answers `community.rooms.messages`), so the shared `RoomWall` renders it
  * unchanged. Console copy.
+ *
+ * Classed `EventAddressed` like the other id-addressed event-scoped desk
+ * controllers (`TournamentDeskController`, `DeskProofController`): the URL
+ * names the subject (`{kind}/{subject}`), nothing is filtered by the
+ * selection bar, and no page is served (JSON for the desk inbox's panel).
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class RoomDeskController
@@ -88,10 +94,16 @@ final class RoomDeskController
             $message = $dispatcher->dispatch(PostMessage::class, $room, (string) $user->getAuthIdentifier(), PostMessageData::from($request));
         } catch (ShoutboxWriteException $refusal) {
             throw $refusal->toValidationException();
-        } catch (AuthorizationDenied) {
-            // `room()` already proved the desk moderates this room: a write
-            // denial here is "the subject takes no lines" (a finished match),
-            // as on the participant surface — not a stranger.
+        } catch (AuthorizationDenied $denial) {
+            // `room()` proved the room and the scope. A desk that moderates
+            // the room but may not write it — the subject takes no lines
+            // (a finished match) or the person is no staff of the subject —
+            // is told "read-only", as on the participant surface
+            // (`RoomWriteState`). Any other denial stays a 403.
+            if (! $dispatcher->can(LockRoom::class, $room, (string) $user->getAuthIdentifier())) {
+                throw $denial;
+            }
+
             throw ShoutboxWriteException::readOnly()->toValidationException();
         }
 
@@ -126,6 +138,10 @@ final class RoomDeskController
     {
         $room = $this->room($dispatcher, $kind, $subject);
         $data = MuteData::from($request);
+
+        // An account Community knows, not any ULID: a mistyped id is a 404
+        // and writes no mute.
+        $dispatcher->query(DeskRoomParticipantQuery::class, $room, $user)->firstOrFail();
 
         $dispatcher->dispatch(MuteParticipant::class, $room, $user, (string) $request->user()?->getAuthIdentifier(), $data->reason, $data->minutes);
 

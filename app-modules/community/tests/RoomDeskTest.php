@@ -7,9 +7,13 @@ use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Models\RoomRead;
+use Konventix\Community\Rooms\RoomAccess;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
@@ -141,4 +145,53 @@ it('keeps a console user of one brand out of a sibling brand\'s room, moderator 
 
     // The operator's own desk reaches both brands.
     $this->actingAs($this->desk)->getJson("{$foreign}/lines")->assertOk()->assertJsonFragment(['body' => 'sibling line']);
+});
+
+it('tells a community moderator who is not the match\'s staff that the room is read-only for them, not that it is forbidden', function (): void {
+    [, $moderator] = competitionOperator(['platform.access-admin', 'community.moderate-community']);
+
+    $this->actingAs($moderator)->postJson("{$this->base}/lines", ['body' => 'hello'])
+        ->assertUnprocessable()
+        ->assertJsonPath('cause', 'read_only');
+
+    expect(Message::withoutBrandScope()->where('room_id', $this->room->id)->count())->toBe(1);
+});
+
+it('mutes only an account that exists, and writes nothing for a stranger\'s id', function (): void {
+    $this->actingAs($this->desk)->postJson('http://admin.tournaments.test/admin/rooms/match/'.$this->match->id.'/mutes/'.Str::ulid(), ['reason' => 'Insults', 'minutes' => 15])
+        ->assertNotFound();
+
+    expect(RoomMute::withoutBrandScope()->where('room_id', $this->room->id)->exists())->toBeFalse();
+
+    $this->actingAs($this->desk)->postJson("{$this->base}/mutes/{$this->sides[2]->getKey()}", ['reason' => 'Insults', 'minutes' => 15])->assertNoContent();
+
+    expect(RoomMute::withoutBrandScope()->where('room_id', $this->room->id)->where('user_id', $this->sides[2]->getKey())->exists())->toBeTrue();
+});
+
+it('opens the console branch of RoomAccess only to a resolved console scope', function (): void {
+    $access = app(RoomAccess::class);
+
+    // A console request: no resolved brand, the console scope resolved.
+    app(BrandContext::class)->forget();
+    $this->actingAs($this->desk)->getJson("{$this->base}/lines")->assertOk();
+    expect(app(ConsoleScope::class)->isResolved())->toBeTrue()
+        ->and($access->mayRead($this->desk, $this->room))->toBeTrue()
+        ->and($access->mayWrite($this->desk, $this->room))->toBeTrue();
+
+    // No resolved brand and no console scope (a queue worker, a request that
+    // never ran `ResolveConsoleScope`): the branch stays shut, even for the
+    // desk, even for a community moderator.
+    $this->app->forgetScopedInstances();
+    app(BrandContext::class)->forget();
+
+    expect(app(ConsoleScope::class)->isResolved())->toBeFalse()
+        ->and($access->mayRead($this->desk, $this->room))->toBeFalse()
+        ->and($access->mayWrite($this->desk, $this->room))->toBeFalse();
+
+    // A brand host resolves the room's brand and keeps the participant rule:
+    // a side writes, a stranger reads nothing.
+    $this->withBrand($this->brand);
+
+    expect($access->mayWrite($this->sides[1], $this->room))->toBeTrue()
+        ->and($access->mayRead(User::factory()->create(), $this->room))->toBeFalse();
 });
