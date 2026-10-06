@@ -21,6 +21,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -294,6 +295,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+
+        // #285: one merge's collector. Scoped, so a merge never reads the
+        // lines of an earlier request in the same Octane worker.
+        $this->app->scoped(AccountMergeReport::class);
+
         $this->app->scoped(ImportContext::class);
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);

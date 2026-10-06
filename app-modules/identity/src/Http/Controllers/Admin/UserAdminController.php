@@ -228,12 +228,7 @@ class UserAdminController
         /** @var User $operator */
         $operator = $request->user();
 
-        $action->handle(
-            $user,
-            $data->email,
-            $operator,
-            acknowledgedClosedAccountHistoryStaysBehind: $data->acknowledgedClosedAccountHistoryStaysBehind,
-        );
+        $action->handle($user, $data->email, $operator);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Accounts merged.')]);
 

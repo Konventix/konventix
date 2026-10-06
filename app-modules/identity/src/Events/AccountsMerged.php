@@ -4,23 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Events;
 
+use Illuminate\Support\Str;
+use Konventix\Compliance\Audit\AuditableEvent;
+use Konventix\Compliance\Audit\AuditEntry;
+use Konventix\Platform\Accounts\AccountMergeReport;
+
 /**
  * Contract event (SPEC.md): two accounts belonging to the same person were
  * combined into one (#81, `Actions\MergeUserAccounts`). `survivingUserId`
  * keeps its ULID and stays reachable; `mergedUserId` is now a tombstone
  * (`AccountState::Merged`) with its credentials cleared.
  *
- * This event reports only that Identity's own part is done — the login
- * methods. It is deliberately NOT a signal that every trace of the merged
- * account has moved: registrations, orders, admissions and consent records
- * are owned by other modules (ADR-0004) and this event is the seam for them
- * to listen on, exactly the way `UserAnonymized`'s docblock already says for
- * anonymization. No listener exists yet in Registration, Commerce, Admission
- * or Compliance — seeing this event fire is not evidence any of the four
- * moved anything. See `Actions\MergeUserAccounts`'s docblock for the full
- * account of what this issue's slice does and does not reach.
+ * Dispatched inside the merge transaction (spec B8): every module's
+ * `Move<Module>DataOnAccountsMerged` listener runs in it, and a throw rolls
+ * the merge back. Auditable: Compliance's wildcard subscriber runs after
+ * every specific listener of the same dispatch (`Dispatcher::getListeners()`
+ * appends wildcards), so `auditEntry()` reads the finished report.
  */
-final class AccountsMerged
+final class AccountsMerged implements AuditableEvent
 {
     public function __construct(
         public readonly string $survivingUserId,
@@ -34,4 +35,30 @@ final class AccountsMerged
         public readonly string $performedByUserId,
         public readonly string $mergedAt,
     ) {}
+
+    /**
+     * Counts only — never an id of another person (spec B8). The report is
+     * read at call time: the wildcard audit subscriber runs after the
+     * modules' listeners have written into it.
+     */
+    public function auditEntry(): AuditEntry
+    {
+        $report = app(AccountMergeReport::class)->toArray();
+
+        $context = [
+            'merged_user_id' => $this->mergedUserId,
+            'conflicts' => count($report['conflicts']),
+        ];
+
+        foreach ($report['moved'] as $line) {
+            $context['moved.'.$line['module'].'.'.Str::slug($line['what'], '_')] = $line['count'];
+        }
+
+        return new AuditEntry(
+            action: 'identity.accounts.merged',
+            subjectId: $this->survivingUserId,
+            actorUserId: $this->performedByUserId,
+            context: $context,
+        );
+    }
 }
