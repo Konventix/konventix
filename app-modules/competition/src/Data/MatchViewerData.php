@@ -34,5 +34,7 @@ final class MatchViewerData extends Data
         public readonly ?array $serverReport = null,
         public readonly bool $serverReportConfirmedByYou = false,
         public readonly bool $canConfirmServer = false,
+        /** The pending game-server result is the desk's to confirm now (spec A8): the sides may dispute it or report their own. */
+        public readonly bool $serverReportWithDesk = false,
     ) {}
 }

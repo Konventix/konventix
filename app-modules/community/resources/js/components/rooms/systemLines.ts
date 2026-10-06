@@ -207,7 +207,12 @@ export function systemLineText(
         case 'server_result_pending':
             return trans('Game server result waiting for confirmation');
         case 'server_result_confirmed':
-            return trans('Game server result confirmed');
+            // A side's confirm names the side; the desk's has none (spec A8).
+            return hasPosition(params, 'side')
+                ? trans(':side confirmed the game server result.', {
+                      side: side(),
+                  })
+                : trans('Game server result confirmed');
         case 'server_result_escalated':
             return trans('Game server result handed to the desk');
         case 'server_result_rejected':

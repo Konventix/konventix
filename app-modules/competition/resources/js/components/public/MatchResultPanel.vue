@@ -29,7 +29,9 @@ import ProofUpload from './ProofUpload.vue';
  *   its open-dispute panel (§8.4).
  * - **Game server result** (spec A8, `sides_confirm`): what the server
  *   reported waits for both teams' confirm. A team may dispute it instead,
- *   or report its own result, which replaces the server's.
+ *   or report its own result, which replaces the server's. Where the desk
+ *   confirms (`desk_confirm`, or past the confirm window) the panel says so
+ *   and offers no confirm.
  *
  * **Proof**: where the competition takes proofs (`proofAccepted`) the report
  * form carries the upload control; where it requires one the Report button
@@ -210,7 +212,18 @@ function claim(scores: Record<number, number | null>): string {
             class="flex flex-col gap-1"
             role="status"
         >
-            <p class="text-sm text-text">
+            <p
+                v-if="props.viewer.serverReportWithDesk"
+                class="text-sm text-text"
+            >
+                {{
+                    $t(
+                        'The game server reported :score. The organizers decide on it; you can still dispute it or report your own result.',
+                        { score: claim(props.viewer.serverReport) },
+                    )
+                }}
+            </p>
+            <p v-else class="text-sm text-text">
                 {{
                     $t(
                         'The game server reported :score. Confirm it or dispute it.',
@@ -219,7 +232,10 @@ function claim(scores: Record<number, number | null>): string {
                 }}
             </p>
             <p
-                v-if="props.viewer.serverReportConfirmedByYou"
+                v-if="
+                    props.viewer.serverReportConfirmedByYou &&
+                    !props.viewer.serverReportWithDesk
+                "
                 class="text-sm text-text-muted"
             >
                 {{ $t('Your team confirmed. Waiting for the other team.') }}

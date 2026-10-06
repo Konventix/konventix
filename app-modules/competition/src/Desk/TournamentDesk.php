@@ -13,6 +13,7 @@ use Konventix\Competition\Data\DeskMatchData;
 use Konventix\Competition\Data\DeskPowersData;
 use Konventix\Competition\Data\DeskReportData;
 use Konventix\Competition\Data\DeskScoreEntryData;
+use Konventix\Competition\Data\DeskServerReportData;
 use Konventix\Competition\Data\DeskServerResultData;
 use Konventix\Competition\Data\DeskSideData;
 use Konventix\Competition\Data\DeskStageData;
@@ -288,6 +289,26 @@ final class TournamentDesk
             ->get()
             ->groupBy('competition_match_id');
 
+        // The game server's pending result, as evidence beside the claims
+        // (spec A8). The winner it named is on its `server_result_pending`
+        // entry; the report itself keeps only the score line.
+        $serverReports = MatchResultReport::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $ids)
+            ->where('source', ReportSource::GameServer->value)
+            ->get()
+            ->keyBy('competition_match_id');
+
+        $serverWinners = MatchHistoryEntry::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $serverReports->keys())
+            ->where('kind', MatchHistoryKind::ServerResultPending->value)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->keyBy('competition_match_id')
+            ->map(fn (MatchHistoryEntry $entry): ?string => $entry->payloadData()->winnerEntrantId);
+
         $reasons = MatchHistoryEntry::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_match_id', $ids)
@@ -314,7 +335,21 @@ final class TournamentDesk
                     reportedAt: $report->updated_at?->toIso8601String() ?? '',
                 ),
             )->all()),
+            serverReport: $this->serverReportEvidence($serverReports->get($match->id), $serverWinners->get($match->id)),
         ))->all());
+    }
+
+    private function serverReportEvidence(?MatchResultReport $report, ?string $winnerEntrantId): ?DeskServerReportData
+    {
+        if ($report === null) {
+            return null;
+        }
+
+        return new DeskServerReportData(
+            scores: $report->normalisedScores(),
+            winnerEntrantId: $winnerEntrantId,
+            reportedAt: $report->created_at?->toIso8601String() ?? '',
+        );
     }
 
     /**

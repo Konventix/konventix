@@ -211,6 +211,15 @@ describe('systemLineText', () => {
         );
     });
 
+    it("names the side that confirmed a game-server result, and words the desk's confirm without one", () => {
+        expect(
+            systemLineText('server_result_confirmed', { side: 2 }, names),
+        ).toBe('Team Blau confirmed the game server result.');
+        expect(systemLineText('server_result_confirmed', {}, names)).toBe(
+            'Game server result confirmed',
+        );
+    });
+
     it('has a sentence for a kind it does not know yet', () => {
         expect(systemLineText('a_kind_from_a_newer_server', {}, names)).toBe(
             'The match was updated.',

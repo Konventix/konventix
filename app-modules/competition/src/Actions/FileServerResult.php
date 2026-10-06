@@ -104,17 +104,18 @@ final class FileServerResult
     {
         ksort($scoresByPosition);
 
+        // In SQL (Postgres jsonb): jsonb equality ignores key order, and
+        // `forStorage()` leaves a null winner out of the payload.
         return MatchHistoryEntry::withoutBrandScope()
             ->where('brand_id', $match->brand_id)
             ->where('competition_match_id', $match->id)
             ->where('kind', MatchHistoryKind::ServerResultPending->value)
-            ->get()
-            ->contains(static function (MatchHistoryEntry $entry) use ($scoresByPosition, $winnerEntrantId): bool {
-                $payload = MatchHistoryPayload::ofStoredPayload($entry->payload);
-                $stored = $payload->scores ?? [];
-                ksort($stored);
-
-                return $payload->winnerEntrantId === $winnerEntrantId && $stored === $scoresByPosition;
-            });
+            ->whereRaw("(payload::jsonb -> 'scores') = ?::jsonb", [json_encode($scoresByPosition, JSON_THROW_ON_ERROR)])
+            ->when(
+                $winnerEntrantId === null,
+                static fn ($query) => $query->whereRaw("(payload::jsonb ->> 'winnerEntrantId') IS NULL"),
+                static fn ($query) => $query->whereRaw("(payload::jsonb ->> 'winnerEntrantId') = ?", [$winnerEntrantId]),
+            )
+            ->exists();
     }
 }

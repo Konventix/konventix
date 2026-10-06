@@ -45,7 +45,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property array<int|string, int|null> $scores
  * @property string|null $proof_media_id
  * @property ReportSource $source
- * @property list<int>|null $confirmed_positions the slot positions whose side confirmed a game-server report
+ * @property array<int|string, mixed>|null $confirmed_positions slot position => the entrant ULID that confirmed a game-server report from it (json; read through confirmedPositions())
  * @property CarbonInterface|null $escalated_at when a game-server report went to the desk
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -110,16 +110,56 @@ class MatchResultReport extends Model
 
     /**
      * The slot positions whose side confirmed a game-server report, as
-     * integers, ascending.
+     * integers, ascending. Given the match's sides now (`position => entrant
+     * ULID`), only the confirmations still standing count: one given by a
+     * team a correction has since moved out of the slot does not.
      *
+     * @param  array<int, string>|null  $sidesByPosition
      * @return list<int>
      */
-    public function confirmedPositions(): array
+    public function confirmedPositions(?array $sidesByPosition = null): array
     {
-        $positions = array_map(intval(...), $this->confirmed_positions ?? []);
-        sort($positions);
+        $confirmations = $sidesByPosition === null
+            ? $this->confirmations()
+            : $this->standingConfirmations($sidesByPosition);
 
-        return array_values(array_unique($positions));
+        return array_keys($confirmations);
+    }
+
+    /**
+     * The confirmations given by the team that stands in the slot now,
+     * `position => entrant ULID`, ascending by position.
+     *
+     * @param  array<int, string>  $sidesByPosition
+     * @return array<int, string>
+     */
+    public function standingConfirmations(array $sidesByPosition): array
+    {
+        return array_filter(
+            $this->confirmations(),
+            static fn (string $entrantId, int $position): bool => ($sidesByPosition[$position] ?? null) === $entrantId,
+            ARRAY_FILTER_USE_BOTH,
+        );
+    }
+
+    /**
+     * Every recorded confirmation, `position => entrant ULID`, ascending.
+     *
+     * @return array<int, string>
+     */
+    private function confirmations(): array
+    {
+        $confirmations = [];
+
+        foreach ($this->confirmed_positions ?? [] as $position => $entrantId) {
+            if (is_string($entrantId)) {
+                $confirmations[(int) $position] = $entrantId;
+            }
+        }
+
+        ksort($confirmations);
+
+        return $confirmations;
     }
 
     /**

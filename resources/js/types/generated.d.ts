@@ -1318,6 +1318,7 @@ declare namespace Konventix {
                 readonly reason: string | null;
                 readonly recorded: boolean;
                 readonly reports: Konventix.Competition.Data.DeskReportData[];
+                readonly serverReport: Konventix.Competition.Data.DeskServerReportData | null;
             };
             export type DeskEntrantData = {
                 readonly id: string;
@@ -1360,6 +1361,11 @@ declare namespace Konventix {
                 readonly note: string | null;
                 readonly proofUrl: string | null;
                 readonly submittedAt: string;
+            };
+            export type DeskServerReportData = {
+                readonly scores: (number | null)[];
+                readonly winnerEntrantId: string | null;
+                readonly reportedAt: string;
             };
             export type DeskServerResultData = {
                 readonly matchId: string;
@@ -1496,6 +1502,7 @@ declare namespace Konventix {
                 readonly serverReport: (number | null)[] | null;
                 readonly serverReportConfirmedByYou: boolean;
                 readonly canConfirmServer: boolean;
+                readonly serverReportWithDesk: boolean;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;

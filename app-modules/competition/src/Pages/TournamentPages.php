@@ -734,8 +734,9 @@ final class TournamentPages
             canStart: $powers->canStart,
             entrantId: $side->id,
             serverReport: $server?->normalisedScores(),
-            serverReportConfirmedByYou: $server !== null && $position !== null && in_array($position, $server->confirmedPositions(), true),
+            serverReportConfirmedByYou: $server !== null && $position !== null && ($server->standingConfirmations([$position => $side->id])[$position] ?? null) === $side->id,
             canConfirmServer: $powers->canConfirmServer,
+            serverReportWithDesk: $powers->serverWithDesk,
         );
     }
 

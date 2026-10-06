@@ -179,6 +179,24 @@ export function historyLabel(kind: string): string {
     return historyKinds()[kind] ?? kind;
 }
 
+/**
+ * A history row's head: the kind, then the team it is about. A team's
+ * confirm of a game-server result reads as that team confirming (spec A8),
+ * so one side's confirm never looks like the result being confirmed; the
+ * desk's confirm has no team and keeps the plain label.
+ */
+export function historyRowLabel(kind: string, teamName: string | null): string {
+    if (kind === 'server_result_confirmed' && teamName) {
+        return trans(':team confirmed the game server result.', {
+            team: teamName,
+        });
+    }
+
+    return teamName
+        ? `${historyLabel(kind)} · ${teamName}`
+        : historyLabel(kind);
+}
+
 /** "1v1", "5v5" — how a LAN names a team size. */
 export function teamSizeLabel(size: number): string {
     return `${size}v${size}`;

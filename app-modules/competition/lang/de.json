@@ -716,5 +716,10 @@
     "Game server result :score": "Gameserver-Ergebnis :score",
     "With the desk since :time": "Bei der Turnierleitung seit :time",
     "The dispute decides this match.": "Der Einspruch entscheidet dieses Match.",
-    "Confirm": "Bestätigen"
+    "Confirm": "Bestätigen",
+    ":team confirmed the game server result.": ":team hat das Gameserver-Ergebnis bestätigt.",
+    "The organizers decide on this game server result.": "Die Turnierleitung entscheidet über dieses Gameserver-Ergebnis.",
+    "The game server reported :score. The organizers decide on it; you can still dispute it or report your own result.": "Der Gameserver hat :score gemeldet. Die Turnierleitung entscheidet darüber; du kannst noch widersprechen oder dein eigenes Ergebnis melden.",
+    "The game server reports:": "Der Gameserver meldet:",
+    "for reference, not a team's claim": "zur Einordnung, keine Meldung eines Teams"
 }

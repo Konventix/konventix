@@ -16,7 +16,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * raised, because deciding between two score lines without seeing them is
  * guessing. `recorded` says whether a result already stands: resolving then
  * runs as a correction and asks `CorrectResults` rather than `RecordResults`
- * (§8.4).
+ * (§8.4). A pending game-server result is shown beside them as evidence
+ * (`serverReport`, spec A8) — never as one of the claims.
  */
 #[TypeScript]
 final class DeskDisputeData extends Data
@@ -36,5 +37,8 @@ final class DeskDisputeData extends Data
         /** @var array<int, DeskReportData> */
         #[DataCollectionOf(DeskReportData::class)]
         public readonly array $reports,
+
+        /** The game server's pending result for the match, as evidence (spec A8); null when there is none. */
+        public readonly ?DeskServerReportData $serverReport = null,
     ) {}
 }

@@ -443,14 +443,27 @@ reader of the sides' claims ignores it.
 **`sides_confirm`, step by step** (0.21.0, Task 5.3):
 
 - **Both sides confirm.** `ConfirmServerResult` keeps each side's confirm on
-  the report by slot position (`confirmed_positions`) and writes a
-  `server_result_confirmed` entry; a second confirm by the same side changes
-  nothing. Once every side has confirmed, the result is recorded through
-  `settleMatch()`, exactly like two agreeing claims (`MatchFinished` once,
-  the bracket advances, the report is removed). The match page shows the
-  server's score line to both sides with a confirm button
+  the report as `slot position => the entrant that confirmed`
+  (`confirmed_positions`) and writes a `server_result_confirmed` entry naming
+  the side (the match room reads ":side confirmed the game server result.";
+  the desk's confirm names no side and reads "Game server result
+  confirmed"). A second confirm by the same side changes nothing, and a
+  confirm given by a team a correction has since moved out of its slot no
+  longer counts. Once every side standing in the match has confirmed, the
+  result is recorded through `settleMatch()`, exactly like two agreeing
+  claims (`MatchFinished` once, the bracket advances, the report is
+  removed). The match page shows the server's score line to both sides with
+  a confirm button
   (`POST /tournaments/{competition}/matches/{match}/server-result/confirm`,
   `competition.matches.server-result.confirm`).
+- **Only while the sides own it.** A side may confirm only when the mode in
+  effect is `sides_confirm` (`gameServerResultModeInEffect()`, so neither a
+  `desk_confirm` competition nor a `desk_only` one) and the report has not
+  been escalated. Once escalated, the desk owns the result (operator ruling,
+  0.21.0 fix round 1): a side's confirm is refused ("the organizers decide"),
+  the match page says the desk decides and offers no confirm
+  (`MatchViewerData::$serverReportWithDesk`). A side may still dispute it or
+  report its own result, which replaces it.
 - **A side disputes.** `DisputeMatchResult` works on a server report as on a
   claim: the match is disputed, the report stays, further confirms are
   refused ("already disputed") and the desk resolves it with
@@ -462,7 +475,8 @@ reader of the sides' claims ignores it.
   confirm").
 - **A redelivery does not undo any of this.** `FileServerResult` does not
   file a result again whose `server_result_pending` entry (same score line,
-  same winner) is already on the timeline while its report is gone —
+  same winner, matched in SQL on the jsonb payload) is already on the
+  timeline while its report is gone —
   replaced by a side's report, disputed away, or rejected by the desk. A
   different score line is a new result and is filed.
 - **The clock.** `EscalateServerResults`, run every minute by
@@ -471,14 +485,17 @@ reader of the sides' claims ignores it.
   window. Idempotent on the report id: under the competition and match locks
   the report is re-read, and one that is gone or already escalated is left
   alone, so a confirm and the tick at the same moment record at most once.
-  The sides may still confirm an escalated report. A report whose match is
+  The sides can no longer confirm an escalated report. A report whose match is
   no longer `scheduled`/`live` (cancelled, or closed another way) is dropped
   rather than escalated, and a **disputed** match is skipped (the dispute is
   already the desk's; the server's report is not escalated separately).
   Nothing is recorded by the clock: the desk is the only fallback (operator
   ruling 2026-10-05).
 - The desk's dispute list (`TournamentDesk::disputes()`) shows participant
-  reports only; escalated server results have their own queue (below).
+  reports only as the claims; escalated server results have their own queue
+  (below). A disputed match's pending game-server report is shown beside the
+  claims as read-only evidence (`DeskDisputeData::$serverReport`: score line,
+  the winner the server named, when it reported).
 
 **The desk's queue** (0.21.0, Task 5.4): `TournamentDeskData::$serverResults`
 lists the stage's escalated game-server reports, oldest escalation first, and

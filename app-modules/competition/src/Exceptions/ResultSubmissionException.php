@@ -185,6 +185,22 @@ final class ResultSubmissionException extends RuntimeException
         );
     }
 
+    /**
+     * Spec A8: a game-server result the desk confirms (`desk_confirm`, or a
+     * `sides_confirm` one past its window) is not the sides' to confirm any
+     * more. They may still dispute it or report their own result.
+     */
+    public static function serverResultWithTheDesk(string $matchId): self
+    {
+        return self::refusal(
+            sprintf(
+                'The game server result for match [%s] is the desk\'s to confirm (spec A8).',
+                $matchId,
+            ),
+            __('The organizers decide on this game server result.'),
+        );
+    }
+
     public static function cannotConfirmOwnReport(string $matchId, string $entrantId): self
     {
         return self::refusal(

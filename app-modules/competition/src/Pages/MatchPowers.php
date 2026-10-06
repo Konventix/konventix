@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Konventix\Competition\Data\BracketMatchData;
 use Konventix\Competition\Data\BracketSideData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Models\Competition;
@@ -35,6 +36,8 @@ final readonly class MatchPowers
         public bool $canStart,
         /** A side may confirm the game server's pending result (spec A8); false once its side has. */
         public bool $canConfirmServer = false,
+        /** A pending game-server result is the desk's to confirm (`desk_confirm`, `desk_only`, or past its window). */
+        public bool $serverWithDesk = false,
     ) {}
 
     /**
@@ -90,6 +93,18 @@ final readonly class MatchPowers
             && ! $match->isDisputed()
             && in_array($competition->status, [CompetitionStatus::SignupClosed, CompetitionStatus::Running], true);
 
+        // Spec A8: the sides confirm a game-server result only in
+        // `sides_confirm` and only until it goes to the desk (fix round 1).
+        $serverWithDesk = $server !== null
+            && ($competition->gameServerResultModeInEffect() !== GameServerResultMode::SidesConfirm || $server->escalated_at !== null);
+        $sides = [];
+
+        foreach ($data->sides as $slot) {
+            if ($slot->entrantId !== null) {
+                $sides[$slot->position] = $slot->entrantId;
+            }
+        }
+
         return new self(
             canReport: $participants && $open && $everySide && ! $match->isDisputed(),
             // During a dispute the sides may still agree after all: the
@@ -115,8 +130,9 @@ final readonly class MatchPowers
                 && ($opposing !== null || $server !== null || $match->state === MatchState::Finished),
             everySide: $everySide,
             canStart: $canStart,
-            canConfirmServer: $participants && $open && $server !== null && ! $match->isDisputed()
-                && $viewerPosition !== null && ! in_array($viewerPosition, $server->confirmedPositions(), true),
+            canConfirmServer: $participants && $open && $server !== null && ! $serverWithDesk && ! $match->isDisputed()
+                && $viewerPosition !== null && ! in_array($viewerPosition, $server->confirmedPositions($sides), true),
+            serverWithDesk: $serverWithDesk,
         );
     }
 }

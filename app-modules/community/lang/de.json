@@ -119,6 +119,7 @@
     ":side reported a result.": ":side hat ein Ergebnis gemeldet.",
     ":side reported :score.": ":side hat :score gemeldet.",
     ":side confirmed the result.": ":side hat das Ergebnis bestätigt.",
+    ":side confirmed the game server result.": ":side hat das Gameserver-Ergebnis bestätigt.",
     ":side disputed the result. The organisers decide.": ":side hat das Ergebnis angefochten. Die Orga entscheidet.",
     "The organisers decided the dispute.": "Die Orga hat den Streitfall entschieden.",
     "The organisers decided the dispute: :score, :winner wins.": "Die Orga hat den Streitfall entschieden: :score, :winner gewinnt.",
