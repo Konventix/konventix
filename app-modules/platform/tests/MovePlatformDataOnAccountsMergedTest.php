@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Models\User;
@@ -105,7 +106,8 @@ it('keeps the survivor hub access, theme choice and favourite and forgets both h
     $eventId = (string) Str::ulid();
     event(hubAdmitted($brand->getKey(), $survivor, $eventId));
     event(hubAdmitted($brand->getKey(), $closed, $eventId));
-    themeChoiceFor($brand, $survivor, Theme::factory()->create());
+    $survivorTheme = Theme::factory()->create();
+    themeChoiceFor($brand, $survivor, $survivorTheme);
     themeChoiceFor($brand, $closed, Theme::factory()->create());
     AdminFavorite::factory()->create(['user_id' => $survivor, 'url' => '/admin/orders', 'position' => 0]);
     AdminFavorite::factory()->create(['user_id' => $closed, 'url' => '/admin/orders', 'position' => 0]);
@@ -117,6 +119,7 @@ it('keeps the survivor hub access, theme choice and favourite and forgets both h
 
     expect(HubAccess::withoutBrandScope()->where('event_id', $eventId)->pluck('user_id')->all())->toBe([$survivor])
         ->and(UserThemeChoice::withoutBrandScope()->where('user_id', $closed)->exists())->toBeFalse()
+        ->and(UserThemeChoice::withoutBrandScope()->where('user_id', $survivor)->pluck('theme_id')->all())->toBe([$survivorTheme->getKey()])
         ->and(AdminFavorite::query()->where('user_id', $survivor)->orderBy('position')->pluck('url')->all())->toBe(['/admin/orders', '/admin/users'])
         ->and(Cache::has(ActiveEventContext::key($brand->getKey(), $survivor)))->toBeFalse()
         ->and(Cache::has(ActiveEventContext::key($brand->getKey(), $closed)))->toBeFalse()
@@ -169,6 +172,47 @@ it('recounts a comment both accounts liked', function (): void {
     identityMergeDispatch($survivor, $closed);
 
     expect($comment->refresh()->reaction_count)->toBe(1);
+});
+
+it('recounts a comment both accounts reported', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $comment = InteractionComment::factory()->create();
+    $target = ['module' => InteractionComment::PLATFORM_MODULE, 'subject_type' => InteractionComment::COMMENT_TYPE, 'subject_id' => $comment->getKey()];
+    InteractionReport::factory()->create(['reporter_user_id' => $survivor, ...$target]);
+    InteractionReport::factory()->create(['reporter_user_id' => $closed, ...$target]);
+    app(Counters::class)->recountComment($comment);
+    expect($comment->refresh()->report_count)->toBe(2);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($comment->refresh()->report_count)->toBe(1)
+        ->and(array_column(identityMergeLines($report, 'platform', 'conflicts'), 'what'))->toBe(['Report on the same item']);
+});
+
+it('forgets the hub caches only once the merge commits', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    event(hubAdmitted($brand->getKey(), $closed, (string) Str::ulid()));
+    $keys = [ActiveEventContext::key($brand->getKey(), $survivor), ActiveEventContext::key($brand->getKey(), $closed)];
+
+    foreach ($keys as $key) {
+        Cache::put($key, 'warm');
+    }
+
+    DB::transaction(function () use ($survivor, $closed, $keys): void {
+        identityMergeDispatch($survivor, $closed);
+
+        foreach ($keys as $key) {
+            expect(Cache::get($key))->toBe('warm');
+        }
+    });
+
+    foreach ($keys as $key) {
+        expect(Cache::has($key))->toBeFalse();
+    }
 });
 
 it('previews a merge without moving anything or forgetting the hub caches', function (): void {

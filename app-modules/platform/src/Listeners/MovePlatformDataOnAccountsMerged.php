@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Listeners;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Hub\ActiveEventContext;
@@ -28,7 +29,7 @@ use Konventix\Platform\Models\UserThemeChoice;
  * per brand, a favourite per url. A dropped like or report changes its
  * target's counters, which are recounted the way the GDPR part does. A
  * moved favourite goes after the survivor's own. Both accounts' hub
- * caches are forgotten (not in a preview).
+ * caches are forgotten after the commit (not in a preview).
  */
 final class MovePlatformDataOnAccountsMerged
 {
@@ -54,10 +55,14 @@ final class MovePlatformDataOnAccountsMerged
         $this->moveFavourites($from, $to, $report);
 
         if (! $report->isDryRun()) {
-            foreach ($brands as $brandId) {
-                ActiveEventContext::forget($brandId, $from);
-                ActiveEventContext::forget($brandId, $to);
-            }
+            // After the commit: a forget inside the transaction lets a
+            // concurrent request re-cache the pre-merge rows before they move.
+            DB::afterCommit(static function () use ($brands, $from, $to): void {
+                foreach ($brands as $brandId) {
+                    ActiveEventContext::forget($brandId, $from);
+                    ActiveEventContext::forget($brandId, $to);
+                }
+            });
         }
     }
 
