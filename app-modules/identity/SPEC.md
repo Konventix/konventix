@@ -179,8 +179,8 @@ handler to it. Binding the confirm to the preview is a client-side UX gate
 only: the server's `ManageUsers` gate on the merge route is the security
 boundary. A merge listener writes its own module's primary tables directly
 (a set-based `update`), like a projection listener — it is not an Action and
-does not go through `ActionDispatcher` (ledger R8-D6; ADR-0015 conversion,
-spec Part D4).
+does not go through `ActionDispatcher` (ADR-0015 conversion; design spec
+Part D4).
 
 ### Account merge — what moves and what stays
 
@@ -205,8 +205,11 @@ spec Part D4).
 - **Stays:** every actor and audit column, the audit log, invoices and credit
   notes (ADR-0031), messaging suppressions, data-subject requests (open ones
   are flagged), the closed account's name projections, and API tokens it
-  issued (`issued_by_user_id` is an actor column). Proofs keep their original
-  uploader (`uploaded_by` is an actor column, ledger R8-D7). The closed
+  issued (`issued_by_user_id` is an actor column). Protected uploads
+  (competition proofs, gallery images, theme fonts) keep their original
+  uploader (`media_items.uploaded_by_user_id` is an actor column, design spec
+  Part D4): an attached file stays reachable, an unattached upload of the
+  closed account can no longer be attached by the survivor. The closed
   account's community profile is deleted with its wall, so `/u/{old}`
   answers 404.
 

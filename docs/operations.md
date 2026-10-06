@@ -1786,10 +1786,13 @@ Before confirming, read the conflicts:
   (Console → API tokens) and issue a new one as the survivor if it is still
   needed.
 
-Competition proofs the closed account uploaded keep their original uploader
-(`uploaded_by` is an actor column, like every approver and moderator): the
-file stays reachable and attributed to the closed account, it is not moved
-to the survivor.
+Protected uploads (competition proofs, gallery images, theme fonts) the
+closed account made keep their original uploader
+(`media_items.uploaded_by_user_id` is an actor column, like every approver
+and moderator): an attached file stays reachable and attributed to the
+closed account, it is not moved to the survivor. An upload of the closed
+account that is not attached to anything yet can no longer be attached by
+the survivor, because only its uploader may do that.
 
 A merge cannot be undone. If one module fails, nothing is merged and the
 console shows the error; the failure is in the application log with the
