@@ -26,8 +26,8 @@ keeps as its own read model.
   `pending` is covered by `email_verified_at` instead of its own state.
   `Anonymized` is written by the `Gdpr/` handler; `Merged` (#81) is written
   by `Actions\MergeUserAccounts` and carries `merged_into_user_id` — see
-  that Action's docblock for what an operator-performed merge moves and, at
-  length, what it deliberately does not.
+  that Action's docblock for what an operator-performed merge moves and what
+  it deliberately leaves (#285: every module's listener moves its own rows).
 - **Authentication**: registration of accounts, login and logout, password
   reset, email verification, remember-me, and lockout after failed attempts.
   Fortify's `LoginResponse` and `TwoFactorLoginResponse` are rebound in
@@ -167,14 +167,17 @@ event class lands.
 a signal for other modules to delete their data — that fan-out is Compliance's
 (ADR-0004).
 
-`AccountsMerged` is the same shape of seam: it reports that Identity's own
-part of a merge is done (the login methods), not that any other module has
-moved anything. No listener exists yet in Registration, Commerce, Admission
-or Compliance — a merged account's registrations, orders, admissions and
-consent records stay on the closed account until one lands (TODO.md
-Backlog). Importing a Steam identifier for a migrated account (the fourth
-gap #81 named) is a separate, narrower piece of work blocked on #87 and is
-not touched here either.
+`AccountsMerged` (#81, #285) is dispatched inside the merge transaction, so
+every module's own `Move<Module>DataOnAccountsMerged` listener moves that
+module's rows to the surviving account and writes what moved and what
+collided into Platform's `AccountMergeReport`; a throw rolls the whole merge
+back. Identity's own listener moves brand memberships, roles and direct
+permissions. The operator console previews a merge first (the same
+transaction, rolled back), unlocks the merge only for the previewed address
+and shows what moved afterwards; the audit entry carries the report's counts.
+Importing a Steam identifier for a migrated account (the fourth gap #81
+named) is a separate, narrower piece of work blocked on #87 and is not
+touched here.
 
 ## Consumes
 

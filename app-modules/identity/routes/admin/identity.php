@@ -17,3 +17,4 @@ Route::put('/users/{user}', [UserAdminController::class, 'update'])->name('admin
 Route::post('/users/{user}/lock', [UserAdminController::class, 'lock'])->name('admin.users.lock');
 Route::post('/users/{user}/unlock', [UserAdminController::class, 'unlock'])->name('admin.users.unlock');
 Route::post('/users/{user}/merge', [UserAdminController::class, 'merge'])->name('admin.users.merge');
+Route::post('/users/{user}/merge/preview', [UserAdminController::class, 'previewMerge'])->name('admin.users.merge.preview');

@@ -1484,6 +1484,9 @@ declare namespace Konventix {
                 readonly canDispute: boolean;
                 readonly canStart: boolean;
                 readonly entrantId: string | null;
+                readonly serverReport: (number | null)[] | null;
+                readonly serverReportConfirmedByYou: boolean;
+                readonly canConfirmServer: boolean;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;
@@ -2328,6 +2331,22 @@ declare namespace Konventix {
     }
     namespace Identity {
         namespace Data {
+            export type AccountMergeConflictData = {
+                readonly module: string;
+                readonly what: string;
+                readonly resolution: string;
+            };
+            export type AccountMergeMoveData = {
+                readonly module: string;
+                readonly what: string;
+                readonly count: number;
+            };
+            export type AccountMergeReportData = {
+                readonly email: string;
+                readonly dryRun: boolean;
+                readonly moved: Konventix.Identity.Data.AccountMergeMoveData[];
+                readonly conflicts: Konventix.Identity.Data.AccountMergeConflictData[];
+            };
             export type AccountMergedClosedMailData = {
                 readonly survivorEmail: string;
             };

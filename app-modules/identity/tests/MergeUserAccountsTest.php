@@ -249,3 +249,75 @@ it("shows a merged account's edit page which account absorbed it", function (): 
             ->where('user.mergedInto.id', $survivor->getKey())
             ->where('user.mergedInto.email', 'kept@mergeusers.test'));
 });
+
+it('previews what a merge would move without merging', function (): void {
+    $admin = mergeAdminOperator();
+    Queue::fake();
+    $survivor = User::factory()->create();
+    $closed = User::factory()->create(['email' => 'preview@mergeusers.test']);
+    givenAMergeTestBrandMembership($closed, Brand::factory()->create());
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge/preview", ['email' => 'preview@mergeusers.test'])
+        ->assertRedirect()
+        ->assertSessionHas('accountMergePreview', fn (array $preview): bool => $preview['email'] === 'preview@mergeusers.test'
+            && $preview['dryRun'] === true
+            && $preview['moved'] === [['module' => 'identity', 'what' => 'Brand memberships', 'count' => 1]]);
+
+    expect($closed->refresh()->state)->toBe(AccountState::Active)
+        ->and(BrandMembership::withoutBrandScope()->where('user_id', $closed->getKey())->count())->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+it('hands the flashed preview and result to the edit page', function (): void {
+    $admin = mergeAdminOperator();
+    $survivor = User::factory()->create();
+    $preview = ['email' => 'flash@mergeusers.test', 'dryRun' => true, 'moved' => [['module' => 'identity', 'what' => 'Brand memberships', 'count' => 1]], 'conflicts' => []];
+
+    $this->actingAs($admin)
+        ->withSession(['accountMergePreview' => $preview])
+        ->get("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/users/Edit')
+            ->where('mergePreview', $preview)
+            ->where('mergeResult', null));
+});
+
+it('refuses a preview for an address that names no account', function (): void {
+    $admin = mergeAdminOperator();
+    $survivor = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge/preview", ['email' => 'nobody@mergeusers.test'])
+        ->assertSessionHasErrors('email');
+});
+
+it('requires manage-users to preview a merge', function (): void {
+    $admin = mergeAdminOperator(permissions: ['platform.access-admin', 'identity.view-users']);
+    $survivor = User::factory()->create();
+    User::factory()->create(['email' => 'gated-preview@mergeusers.test']);
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge/preview", ['email' => 'gated-preview@mergeusers.test'])
+        ->assertForbidden();
+});
+
+it('flashes what moved after the merge', function (): void {
+    $admin = mergeAdminOperator();
+    Queue::fake();
+    $brand = Brand::factory()->create();
+    $survivor = User::factory()->create();
+    $closed = User::factory()->create(['email' => 'moved@mergeusers.test']);
+    givenAMergeTestBrandMembership($survivor, $brand);
+    givenAMergeTestBrandMembership($closed, $brand);
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge", ['email' => 'moved@mergeusers.test'])
+        ->assertRedirect()
+        ->assertSessionHas('accountMergeResult', fn (array $result): bool => $result['email'] === 'moved@mergeusers.test'
+            && $result['dryRun'] === false
+            && $result['conflicts'][0]['what'] === 'Brand membership on the same brand');
+
+    expect($closed->refresh()->state)->toBe(AccountState::Merged);
+});
