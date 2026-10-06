@@ -8,19 +8,26 @@ use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\GameOps\Events\GameCatalogued;
+use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaAccess;
@@ -517,4 +524,69 @@ function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $nam
     ));
 
     return $gameId;
+}
+
+/**
+ * A running single-elimination competition of four with rosters, its first
+ * match scheduled, `competition` on for the brand and the discipline's
+ * game-server mode set (0.21.0 spec A8). Participants report by default —
+ * `sides_confirm` needs them to.
+ *
+ * @param  array<string, mixed>  $competitionAttributes
+ * @return array{competition: Competition, match: CompetitionMatch, sides: array<int, string>, members: array<string, string>}
+ */
+function serverResultMatch(Brand $brand, array $competitionAttributes = [], string $disciplineMode = 'automatic'): array
+{
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('competition'));
+
+    [$competition, , $members] = competitionFieldWithRosters(4, ['result_submission_mode' => 'participants', ...$competitionAttributes]);
+    Discipline::withoutBrandScope()->whereKey($competition->discipline_id)->update(['game_server_results' => $disciplineMode]);
+
+    $stage = competitionGeneratedStage($competition);
+    $competition->forceFill(['status' => CompetitionStatus::Running])->save();
+
+    $match = competitionMatchAt($stage, 1, 1);
+    $match->forceFill(['state' => MatchState::Scheduled, 'scheduled_at' => now()->addMinutes(10)])->save();
+
+    return ['competition' => $competition->refresh(), 'match' => $match->refresh(), 'sides' => competitionSidesOf($match), 'members' => $members];
+}
+
+/**
+ * GameOps' `MatchSessionResultReported` as GameOps emits it: maps won per
+ * entrant ULID.
+ *
+ * @param  array<string, int>  $scores
+ */
+function serverResultReported(CompetitionMatch $match, array $scores, ?string $winner, string $at = '2026-11-21T19:42:10+00:00'): MatchSessionResultReported
+{
+    return new MatchSessionResultReported('01JSESSION0000000000000000', $match->id, $match->brand_id, $scores, $winner, [], $at);
+}
+
+/**
+ * The match's timeline as its kinds, oldest first.
+ *
+ * @return list<string>
+ */
+function serverResultHistory(CompetitionMatch $match): array
+{
+    return MatchHistoryEntry::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->orderBy('created_at')
+        ->orderBy('id')
+        ->pluck('kind')
+        ->map(fn ($kind): string => $kind instanceof MatchHistoryKind ? $kind->value : (string) $kind)
+        ->values()
+        ->all();
+}
+
+/**
+ * The match's game-server report, if one is pending.
+ */
+function serverResultPending(CompetitionMatch $match): ?MatchResultReport
+{
+    /** @var MatchResultReport|null */
+    return MatchResultReport::withoutBrandScope()
+        ->where('competition_match_id', $match->id)
+        ->where('source', ReportSource::GameServer->value)
+        ->first();
 }

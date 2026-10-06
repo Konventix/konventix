@@ -157,7 +157,9 @@ class Competition extends Model
 
     /**
      * The competition's own mode, else its discipline's (spec A8). Read
-     * without the brand scope: listeners and the scheduler call this.
+     * without the brand scope: listeners and the scheduler call this. An
+     * already loaded `discipline` relation is used as it is, so a caller
+     * walking many competitions eager-loads it once instead of a read each.
      */
     public function gameServerResultMode(): GameServerResultMode
     {
@@ -165,7 +167,10 @@ class Competition extends Model
             return $this->game_server_results;
         }
 
-        $default = Discipline::withoutBrandScope()->whereKey($this->discipline_id)->value('game_server_results');
+        $loaded = $this->relationLoaded('discipline') ? $this->getRelation('discipline') : null;
+        $default = $loaded instanceof Discipline
+            ? $loaded->game_server_results
+            : Discipline::withoutBrandScope()->whereKey($this->discipline_id)->value('game_server_results');
 
         return GameServerResultMode::tryFrom($default instanceof GameServerResultMode ? $default->value : (string) $default)
             ?? GameServerResultMode::Automatic;

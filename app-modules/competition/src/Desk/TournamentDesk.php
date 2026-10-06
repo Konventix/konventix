@@ -21,6 +21,7 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -277,6 +278,9 @@ final class TournamentDesk
         $reports = MatchResultReport::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_match_id', $ids)
+            // The sides' claims only: a game-server report has no entrant and
+            // is shown in the desk's own queue, never as a side's claim (spec A8).
+            ->where('source', ReportSource::Participant->value)
             ->orderBy('created_at')
             ->orderBy('id')
             ->get()

@@ -55,6 +55,17 @@ class MatchResultReport extends Model
     use BelongsToBrand;
     use HasUlids;
 
+    /**
+     * A row is a side's claim unless the game server filed it (spec A8): the
+     * model says so too, not only the column default, so a freshly built
+     * report reads its source before it is refreshed.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'source' => 'participant',
+    ];
+
     protected $fillable = [
         'competition_match_id', 'entrant_id', 'reported_by_user_id', 'scores', 'proof_media_id',
         'source', 'confirmed_positions', 'escalated_at',

@@ -6,14 +6,17 @@ namespace Konventix\Competition\Listeners;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
+use Konventix\Competition\Actions\FileServerResult;
 use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Data\MatchHistoryPayload;
+use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
@@ -23,9 +26,12 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
- * The handler saw the match end (spec §9.4, D-GOP-12). D-CMP-11: a handler
- * result records directly and advances the bracket — no desk gate, the
- * desk holds the correction. Scores are maps won, keyed by entrant.
+ * The handler saw the match end (spec §9.4, D-GOP-12). D-CMP-11 as amended
+ * by D-CHT-13 (0.21.0 spec A8): the result is taken over per the
+ * competition's `GameServerResultMode` — `automatic` records directly and
+ * advances the bracket, `sides_confirm`/`desk_confirm` file a game-server
+ * report (`FileServerResult`), `off` writes a `session_result` entry. Scores
+ * are maps won, keyed by entrant.
  *
  * Recorded only while the match is `scheduled` or `live` and the reported
  * sides are exactly the match's. Anything else — a voided, finished or
@@ -77,29 +83,27 @@ final class RecordReportedResult
             return;
         }
 
+        $byPosition = [];
+
+        foreach ($slots as $slot) {
+            if (array_key_exists((string) $slot->entrant_id, $scores)) {
+                $byPosition[(int) $slot->position] = $scores[(string) $slot->entrant_id];
+            }
+        }
+
         $note = __('The game server reported a result for a match that was not running. It was not recorded.');
 
         if ($sameSides && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {
             try {
                 $this->guardDrawIsPossible($match, $event->winnerEntrantId);
 
-                app(ActionDispatcher::class)
-                    ->as(Actor::system('competition:game-ops'))
-                    ->dispatch(RecordMatchResult::class, $match, $scores, $event->winnerEntrantId);
-
-                return;
+                if ($this->takeOver($match, $scores, $byPosition, $event->winnerEntrantId)) {
+                    return;
+                }
             } catch (ResultSubmissionException) {
                 $note = __('The game server reported a draw, which this stage cannot have. It was not recorded.');
             } catch (CompetitionLifecycleException|IllegalMatchStateTransitionException) {
                 // Finished or closed between the read and the lock: a note.
-            }
-        }
-
-        $byPosition = [];
-
-        foreach ($slots as $slot) {
-            if (array_key_exists((string) $slot->entrant_id, $scores)) {
-                $byPosition[(int) $slot->position] = $scores[(string) $slot->entrant_id];
             }
         }
 
@@ -122,6 +126,57 @@ final class RecordReportedResult
 
             if (! $seen) {
                 app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionFailed, $payload);
+            }
+        });
+    }
+
+    /**
+     * The result, taken over in the competition's mode (spec A8). False when
+     * the match moved on under the lock — the caller notes it instead.
+     *
+     * @param  array<string, int>  $scores  entrant ULID => maps won
+     * @param  array<int, int>  $byPosition
+     */
+    private function takeOver(CompetitionMatch $match, array $scores, array $byPosition, ?string $winnerEntrantId): bool
+    {
+        /** @var Competition $competition */
+        $competition = Competition::withoutBrandScope()->whereKey($match->competition_id)->firstOrFail();
+        $mode = $competition->gameServerResultModeInEffect();
+
+        if ($mode === GameServerResultMode::Automatic) {
+            app(ActionDispatcher::class)
+                ->as(Actor::system('competition:game-ops'))
+                ->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
+
+            return true;
+        }
+
+        if ($mode === GameServerResultMode::Off) {
+            $this->noteOnly($match, new MatchHistoryPayload(scores: $byPosition === [] ? null : $byPosition, winnerEntrantId: $winnerEntrantId));
+
+            return true;
+        }
+
+        return app(FileServerResult::class)->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null;
+    }
+
+    /**
+     * `off`: what the server said, on the timeline only — once, however often
+     * it is redelivered.
+     */
+    private function noteOnly(CompetitionMatch $match, MatchHistoryPayload $payload): void
+    {
+        DB::transaction(function () use ($match, $payload): void {
+            $seen = MatchHistoryEntry::withoutBrandScope()
+                ->where('brand_id', $match->brand_id)
+                ->where('competition_match_id', $match->id)
+                ->where('kind', MatchHistoryKind::SessionResult->value)
+                ->lockForUpdate()
+                ->get()
+                ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
+
+            if (! $seen) {
+                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionResult, $payload);
             }
         });
     }

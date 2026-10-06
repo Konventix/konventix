@@ -11,9 +11,11 @@ use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -95,6 +97,16 @@ final class RecordMatchResult implements AuthorizingAction
             $this->guardTransition($match);
 
             $this->writeScores($match, $scores);
+
+            // A recorded result settles a pending game-server report too
+            // (spec A8): whichever way the match was recorded — both sides,
+            // the desk, a participant report, `automatic` — the report has
+            // nothing left to wait for. The timeline keeps what it said.
+            MatchResultReport::withoutBrandScope()
+                ->where('brand_id', $match->brand_id)
+                ->where('competition_match_id', $match->id)
+                ->where('source', ReportSource::GameServer->value)
+                ->delete();
 
             // GameOps is owed one `MatchFinished` per play-through (D-CMP-12,
             // #421): the first time a match finishes, and again when a void
