@@ -32,6 +32,7 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Contracts\RegisteredAudience;
@@ -81,6 +82,7 @@ use Konventix\Registration\Listeners\MailOnRegistrationRejected;
 use Konventix\Registration\Listeners\MailOnRegistrationSubmitted;
 use Konventix\Registration\Listeners\MarkInvoicedOnInvoiceIssued;
 use Konventix\Registration\Listeners\Metrics\RecordEntryConditionMetrics;
+use Konventix\Registration\Listeners\MoveRegistrationDataOnAccountsMerged;
 use Konventix\Registration\Listeners\ProjectEventSummary;
 use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
@@ -282,6 +284,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // and this module is the one that knows what a key means. A refusal
         // records a fact and revokes nothing (T-8, ADR-0005).
         Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
+
+        // #285: a merge moves the closed account's registrations, waitlist
+        // entries and declarations to the survivor, inside the merge
+        // transaction. Ungated: the event names no brand.
+        Event::listen(AccountsMerged::class, MoveRegistrationDataOnAccountsMerged::class);
     }
 
     protected function registerGdprExporters(): void

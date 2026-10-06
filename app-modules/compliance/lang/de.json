@@ -260,5 +260,8 @@
     "{1} overridden by :count brand|[2,*] overridden by :count brands": "{1} von :count Brand ersetzt|[2,*] von :count Brands ersetzt",
     "A superseded version cannot be published again; draft a new one.": "Eine abgelöste Version kann nicht erneut veröffentlicht werden. Lege einen neuen Entwurf an.",
     "inherited by your brand — read only": "von deiner Brand übernommen – nur lesbar",
-    "The operator sets this text for every brand. Your brand inherits it and can read it here; only the operator can change it.": "Der Betreiber legt diesen Text für alle Brands fest. Deine Brand übernimmt ihn und kann ihn hier lesen; ändern kann ihn nur der Betreiber."
+    "The operator sets this text for every brand. Your brand inherits it and can read it here; only the operator can change it.": "Der Betreiber legt diesen Text für alle Brands fest. Deine Brand übernimmt ihn und kann ihn hier lesen; ändern kann ihn nur der Betreiber.",
+    "Consent records": "Einwilligungsnachweise",
+    "Open data-subject request": "Offene Betroffenenanfrage",
+    "Stays with the closed account; finish it there.": "Bleibt beim geschlossenen Konto; schließ sie dort ab."
 }

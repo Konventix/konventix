@@ -316,5 +316,11 @@
     "{1} See the name|[0,*] See all :count names": "{1} Namen ansehen|[0,*] Alle :count Namen ansehen",
     "{1} Showing :count registration, :cancelled cancelled hidden.|[0,*] Showing :count registrations, :cancelled cancelled hidden.": "{1} :count Anmeldung angezeigt, :cancelled stornierte ausgeblendet.|[0,*] :count Anmeldungen angezeigt, :cancelled stornierte ausgeblendet.",
     "{1} Showing all :count registration, cancelled ones included.|[0,*] Showing all :count registrations, cancelled ones included.": "{1} Alle :count Anmeldung angezeigt, stornierte eingeschlossen.|[0,*] Alle :count Anmeldungen angezeigt, stornierte eingeschlossen.",
-    "{1} — invoiced, payable within :count day.|[0,*] — invoiced, payable within :count days.": "{1} — per Rechnung, zahlbar innerhalb von :count Tag.|[0,*] — per Rechnung, zahlbar innerhalb von :count Tagen."
+    "{1} — invoiced, payable within :count day.|[0,*] — invoiced, payable within :count days.": "{1} — per Rechnung, zahlbar innerhalb von :count Tag.|[0,*] — per Rechnung, zahlbar innerhalb von :count Tagen.",
+    "Both entries are kept; withdraw one with the person.": "Beide Einträge bleiben; zieh einen gemeinsam mit der Person zurück.",
+    "Both registrations are kept; review them with the person.": "Beide Anmeldungen bleiben; prüf sie gemeinsam mit der Person.",
+    "Entry condition declarations": "Erklärungen zu Teilnahmebedingungen",
+    "Registration for an event both accounts registered for": "Anmeldung zu einem Event, für das beide Konten angemeldet sind",
+    "Waitlist entries": "Wartelisteneinträge",
+    "Waitlist entry for a ticket type both accounts queued for": "Wartelisteneintrag für eine Ticketart, auf die beide Konten warten"
 }

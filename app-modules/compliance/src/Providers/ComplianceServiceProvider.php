@@ -36,6 +36,7 @@ use Konventix\Compliance\Legal\PolicySignupLegalTexts;
 use Konventix\Compliance\Listeners\DispatchSubjectRequestFanOut;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Listeners\Metrics\RecordConsentMetrics;
+use Konventix\Compliance\Listeners\MoveComplianceDataOnAccountsMerged;
 use Konventix\Compliance\Listeners\NotifySubjectOfRequestOutcome;
 use Konventix\Compliance\Listeners\PruneAuditTrail;
 use Konventix\Compliance\Listeners\RecordAuditableEvents;
@@ -51,6 +52,7 @@ use Konventix\Compliance\Support\ConsentContribution;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Compliance\Support\PolicyMarkdown;
 use Konventix\Event\Events\EventConcluded;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
@@ -224,6 +226,10 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // why a completion notice would have nowhere to go.
         Event::listen(DataExportCompleted::class, [NotifySubjectOfRequestOutcome::class, 'handleExportCompleted']);
         Event::listen(SubjectRequestRefused::class, [NotifySubjectOfRequestOutcome::class, 'handleRefused']);
+
+        // #285: consent records move with the person on an account merge,
+        // inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveComplianceDataOnAccountsMerged::class);
     }
 
     /**
