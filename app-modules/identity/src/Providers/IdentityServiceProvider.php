@@ -33,6 +33,7 @@ use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\Permission;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Gdpr\IdentityGdprHandler;
 use Konventix\Identity\Gdpr\IdentitySubjectResolver;
 use Konventix\Identity\Http\Controllers\AccountRegistrationController;
@@ -48,6 +49,7 @@ use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
+use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
 use Konventix\Identity\Locales\UsersTableLocaleLookup;
@@ -173,6 +175,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
 
         // #110: a moderator's field reset on a profile; Identity owns the columns and images.
         Event::listen(ProfileFieldsResetRequested::class, ApplyProfileFieldsReset::class);
+
+        // #285: the closed account's brand memberships and role assignments
+        // move to the survivor inside the merge transaction. Ungated.
+        Event::listen(AccountsMerged::class, MoveIdentityDataOnAccountsMerged::class);
     }
 
     /**

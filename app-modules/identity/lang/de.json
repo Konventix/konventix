@@ -182,5 +182,15 @@
     "Choose status emoji": "Status-Emoji wählen",
     "Clear status emoji": "Status-Emoji entfernen",
     "Loading…": "Wird geladen …",
-    "The emoji picker could not be loaded. Check your connection and try again.": "Die Emoji-Auswahl konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut."
+    "The emoji picker could not be loaded. Check your connection and try again.": "Die Emoji-Auswahl konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "Brand membership on the same brand": "Brand-Mitgliedschaft auf derselben Brand",
+    "Brand memberships": "Brand-Mitgliedschaften",
+    "Direct permissions": "Direkte Berechtigungen",
+    "Kept the surviving account's membership and took over the closed account's images where it had none.": "Die Mitgliedschaft des verbleibenden Kontos bleibt; fehlende Bilder wurden vom geschlossenen Konto übernommen.",
+    "Kept the surviving account's membership.": "Die Mitgliedschaft des verbleibenden Kontos bleibt.",
+    "Permission held by both accounts": "Berechtigung, die beide Konten haben",
+    "Role assignments": "Rollenzuweisungen",
+    "Role held by both accounts": "Rolle, die beide Konten haben",
+    "The surviving account keeps the permission once.": "Das verbleibende Konto behält die Berechtigung einmal.",
+    "The surviving account keeps the role once.": "Das verbleibende Konto behält die Rolle einmal."
 }
