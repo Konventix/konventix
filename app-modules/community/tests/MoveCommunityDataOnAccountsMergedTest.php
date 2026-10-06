@@ -122,6 +122,34 @@ it('keeps the survivor rows where both accounts have one and the newer read mark
         ->and(array_column(identityMergeLines($report, 'community', 'conflicts'), 'what'))->toBe(['Presence at an event', 'Read marker in the same room']);
 });
 
+it('keeps the door state when either account was checked in at the event', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    [$closedIn, $survivorIn, $neither] = [(string) Str::ulid(), (string) Str::ulid(), (string) Str::ulid()];
+    $closedAt = now()->subHour()->startOfSecond();
+
+    EventPresence::factory()->create(['event_id' => $closedIn, 'user_id' => $survivor, 'checked_in' => false, 'last_direction' => null]);
+    $closedRow = EventPresence::factory()->create(['event_id' => $closedIn, 'user_id' => $closed, 'checked_in' => true, 'last_direction' => 'in']);
+    $closedRow->forceFill(['updated_at' => $closedAt])->saveQuietly();
+    EventPresence::factory()->create(['event_id' => $survivorIn, 'user_id' => $survivor, 'checked_in' => true, 'last_direction' => 'in']);
+    EventPresence::factory()->create(['event_id' => $survivorIn, 'user_id' => $closed, 'checked_in' => false, 'last_direction' => null]);
+    EventPresence::factory()->create(['event_id' => $neither, 'user_id' => $survivor, 'checked_in' => false, 'last_direction' => null]);
+    EventPresence::factory()->create(['event_id' => $neither, 'user_id' => $closed, 'checked_in' => false, 'last_direction' => null]);
+
+    identityMergeDispatch($survivor, $closed);
+
+    $rows = EventPresence::withoutBrandScope()->get()->keyBy('event_id');
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows[$closedIn]->user_id)->toBe($survivor)
+        ->and($rows[$closedIn]->checked_in)->toBeTrue()
+        ->and($rows[$closedIn]->last_direction)->toBe('in')
+        ->and($rows[$closedIn]->updated_at->equalTo($closedAt))->toBeTrue()
+        ->and($rows[$survivorIn]->checked_in)->toBeTrue()
+        ->and($rows[$neither]->checked_in)->toBeFalse();
+});
+
 it('keeps the survivor read marker when it is the newer one', function (): void {
     $this->withBrand();
     $survivor = (string) Str::ulid();

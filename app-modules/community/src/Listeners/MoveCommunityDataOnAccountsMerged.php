@@ -62,6 +62,7 @@ final class MoveCommunityDataOnAccountsMerged
         $from = $event->mergedUserId;
         $to = $event->survivingUserId;
 
+        $this->carryDoorState($from, $to);
         $this->moveUnique(EventPresence::withoutBrandScope(), 'event_id', 'Event presence', 'Presence at an event', $from, $to, $report);
         $this->moveMembers($from, $to, $report);
         $this->moveReadMarkers($from, $to, $report);
@@ -75,6 +76,30 @@ final class MoveCommunityDataOnAccountsMerged
             CommunityProfile::query()->whereKey($from)->delete();
 
             $report->conflict(self::MODULE, 'Profile page of the closed account', 'Removed together with its wall; the person keeps their profile on this account.');
+        }
+    }
+
+    /**
+     * Presence for an event both accounts have (R1 keeps the survivor's row)
+     * must not lose the door: a closed account that was checked in makes the
+     * survivor's row checked in, with that row's direction and `updated_at`
+     * (the only clock the table has). A survivor already checked in keeps its
+     * own state.
+     */
+    private function carryDoorState(string $from, string $to): void
+    {
+        $closedIn = EventPresence::withoutBrandScope()->where('user_id', $from)->where('checked_in', true)->get();
+
+        foreach ($closedIn as $closed) {
+            EventPresence::withoutBrandScope()
+                ->where('user_id', $to)
+                ->where('event_id', $closed->event_id)
+                ->where('checked_in', false)
+                ->update([
+                    'checked_in' => true,
+                    'last_direction' => $closed->last_direction,
+                    'updated_at' => $closed->updated_at,
+                ]);
         }
     }
 
