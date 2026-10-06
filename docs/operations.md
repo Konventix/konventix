@@ -1732,8 +1732,23 @@ a session without a TMT2 match (not configured yet, configure failed), has no
 bridge; a manual server is configured through TMT2 and is bridged like any
 other. Dashboard: Platform → GameOps → "Chat lines per
 minute" and "Chat relay p95". No line text, SteamID or rcon command is ever
-logged, and Telescope does not record the two chat events; the queued
-relay job's line is masked there too (session and message ids stay).
+logged. What Telescope (dev and staging only) guarantees: it does not record
+the two chat events; the queued jobs' chat report and relay line are masked
+there (session and message ids stay); and a query on the player-account
+lookup or an insert into `community_messages` is recorded without its SQL
+text and bindings (table name and duration only). The chat jobs
+(`HandleHandlerWebhook`, `RelayChatLine`) are queued encrypted, so what the
+Redis recorder, Horizon and `failed_jobs` hold is ciphertext. A failed chat
+job therefore keeps an encrypted payload in `failed_jobs`; Konventix does not
+prune that table, and running `queue:prune-failed` (for example
+`--hours=168`) is an operator decision. Not covered: a log or database
+snapshot you take yourself, and the match room's own `community_messages`
+rows, which hold the line by design.
+
+The names sent to TMT2 are filtered on our side as well, because TMT2 turns a
+team name into `mp_teamname` rcon commands: team names keep only letters,
+digits, space and `-_.` (NFKC first, at most 32 characters, "Team 1"/"Team 2"
+when nothing is left), map names `A-Za-z0-9_.-/`, and SteamIDs must be digits.
 
 ### When Spawnpoint cannot deliver: manual servers
 

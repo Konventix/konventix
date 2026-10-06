@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Jobs;
 
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -22,6 +23,7 @@ use Throwable;
 /**
  * One match-room line to say in the server (spec A4.2). Carries the session
  * id, the message id and the sanitised line — nothing else of the room.
+ * Encrypted, because the line is somebody's words.
  * Unique per session and message, so a line announced twice is said once.
  *
  * The module gate is checked again here for the session's brand (the line
@@ -34,7 +36,7 @@ use Throwable;
  * to touch the session: counted `failed`, and reported by class only (an
  * exception message can quote the line).
  */
-final class RelayChatLine implements ShouldBeUniqueUntilProcessing, ShouldQueue
+final class RelayChatLine implements ShouldBeEncrypted, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 

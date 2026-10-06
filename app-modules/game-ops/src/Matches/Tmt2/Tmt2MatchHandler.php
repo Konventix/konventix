@@ -98,9 +98,9 @@ final class Tmt2MatchHandler implements MatchHandler
 
         $response = $this->send($connection, 'POST', '/api/matches', [
             'passthrough' => $spec->sessionId,
-            'mapPool' => $spec->mapPool,
-            'teamA' => $this->team($teamA),
-            'teamB' => $this->team($teamB),
+            'mapPool' => array_map(Tmt2Text::mapName(...), $spec->mapPool),
+            'teamA' => $this->team($teamA, 'Team 1'),
+            'teamB' => $this->team($teamB, 'Team 2'),
             'electionSteps' => $steps,
             'gameServer' => [
                 'ip' => $server->host,
@@ -303,12 +303,14 @@ final class Tmt2MatchHandler implements MatchHandler
     /**
      * @return array{name: string, passthrough: string, playerSteamIds64: list<string>}
      */
-    private function team(MatchSide $side): array
+    private function team(MatchSide $side, string $fallbackName): array
     {
+        // Everything a participant chose is filtered here, before TMT2 turns
+        // it into rcon commands (`Tmt2Text`).
         return [
-            'name' => $side->name,
+            'name' => Tmt2Text::teamName($side->name, $fallbackName),
             'passthrough' => $side->entrantId,
-            'playerSteamIds64' => $side->steamIds,
+            'playerSteamIds64' => array_values(array_filter($side->steamIds, Tmt2Text::isSteamId(...))),
         ];
     }
 

@@ -15,6 +15,7 @@ use Konventix\GameOps\Matches\MatchSide;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Tmt2\ElectionSteps;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
+use Konventix\GameOps\Matches\Tmt2\Tmt2Text;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Servers\ServerCredentials;
@@ -424,4 +425,64 @@ it('leaves a MATCH_END out when the named winner contradicts the scores', functi
     $payload['wonMapsTeamB'] = 1;
 
     expect(app(Tmt2MatchHandler::class)->parseWebhook($payload, $sides)?->winnerEntrantId)->toBe($sides[1]);
+});
+
+/**
+ * TMT2 turns a team name into `mp_teamname_N "<name>"` rcon commands, so a
+ * name a participant picked must never carry a quote, `;` or a line break to
+ * the game server (0.21.0 final review, rcon injection). Filtered on our
+ * side; TMT2's own escaping is not relied on.
+ */
+it('sends only filtered team names and steam ids to TMT2', function (string $given, string $expected): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([], 200),
+        TMT2_BASE.'/api/matches' => Http::response(gameOpsTmt2Fixture('match-created'), 201),
+    ]);
+    [$spec, $server, $credentials, $webhook] = tmt2HandlerArguments();
+    $spec = new MatchSpec(
+        $spec->sessionId,
+        [
+            new MatchSide('01JENTRANTA000000000000000', $given, ['76561198000000001', "7656;quit\n"]),
+            new MatchSide('01JENTRANTB000000000000000', $given, []),
+        ],
+        $spec->bestOf,
+        $spec->mapPool,
+    );
+
+    app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), $spec, $server, $credentials, $webhook);
+
+    Http::assertSent(function (Request $request) use ($expected): bool {
+        if ($request->method() !== 'POST') {
+            return false;
+        }
+
+        expect($request->data()['teamA']['name'])->toBe($expected)
+            ->and($request->data()['teamB']['name'])->toBe($expected === 'Team 1' ? 'Team 2' : $expected)
+            ->and($request->data()['teamA']['playerSteamIds64'])->toBe(['76561198000000001']);
+
+        return true;
+    });
+})->with([
+    'a normal name stays' => ['Team Alpha-1_x.y', 'Team Alpha-1_x.y'],
+    'a name with umlauts stays' => ['Füchse Ärger', 'Füchse Ärger'],
+    'quote and semicolon' => ['x"; rcon_password hack; "', 'x rcon_password hack'],
+    'single quote and backslash' => ["O'Neil\\x", 'ONeilx'],
+    'line breaks and tabs' => ["a\r\nquit\n\tb", 'aquitb'],
+    'fullwidth lookalikes' => ['ａ＂；quit', 'aquit'],
+    'control characters' => ["a\x00b\x1bc", 'abc'],
+    'nothing left falls back' => ['";\'\\', 'Team 1'],
+    'an empty name falls back' => ['', 'Team 1'],
+]);
+
+it('cuts a team name to 32 characters and keeps the filter a fixed point', function (): void {
+    expect(Tmt2Text::teamName(str_repeat('a', 80), 'Team 1'))->toBe(str_repeat('a', 32))
+        ->and(Tmt2Text::teamName(str_repeat('ᄀ', 80), 'Team 1'))->not->toBe('Team 1')
+        ->and(mb_strlen(Tmt2Text::teamName(str_repeat('ᄀ', 80), 'Team 1')))->toBeLessThanOrEqual(32)
+        ->and(Tmt2Text::teamName(Tmt2Text::teamName('a"b;c', 'Team 1'), 'Team 1'))->toBe('abc');
+});
+
+it('keeps only map names TMT2 can read as a map', function (): void {
+    expect(Tmt2Text::mapName('de_dust2'))->toBe('de_dust2')
+        ->and(Tmt2Text::mapName('workshop/123456/de_cool-map.v2'))->toBe('workshop/123456/de_cool-map.v2')
+        ->and(Tmt2Text::mapName("de_x\"; quit\n"))->toBe('de_xquit');
 });

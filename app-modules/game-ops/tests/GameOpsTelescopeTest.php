@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Konventix\Community\Events\MatchRoomMessagePosted;
+use Konventix\Community\Models\Message;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\GameChatReceived;
@@ -15,6 +17,7 @@ use Konventix\GameOps\Jobs\RelayChatLine;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\IncomingEntry;
@@ -22,6 +25,8 @@ use Laravel\Telescope\Telescope;
 use Laravel\Telescope\Watchers\ClientRequestWatcher;
 use Laravel\Telescope\Watchers\EventWatcher;
 use Laravel\Telescope\Watchers\JobWatcher;
+use Laravel\Telescope\Watchers\QueryWatcher;
+use Laravel\Telescope\Watchers\RedisWatcher;
 use Laravel\Telescope\Watchers\RequestWatcher;
 
 /**
@@ -227,4 +232,92 @@ it('records a queued relay job without the line', function (): void {
 
     expect($jobs)->not->toBeEmpty()
         ->and($recorded)->not->toContain('relay-text-4711');
+});
+
+it('queues a chat report and a relay line encrypted, so Redis, Horizon and failed_jobs hold ciphertext', function (): void {
+    expect(HandleHandlerWebhook::class)->toImplement(ShouldBeEncrypted::class)
+        ->and(RelayChatLine::class)->toImplement(ShouldBeEncrypted::class);
+});
+
+it('records no SteamID or chat text through the query recorder, for the account lookup or the room line', function (): void {
+    (new QueryWatcher(['enabled' => true, 'slow' => 100]))->register(app());
+    ['match' => $match] = chatBridgeMatch($this->brand);
+    PlayerGameAccount::factory()->create(['provider' => 'steam', 'provider_user_id' => '76561198004711']);
+    $session = MatchSession::factory()->live()->create([
+        'brand_id' => $this->brand->getKey(),
+        'competition_match_id' => $match->getKey(),
+    ]);
+    Telescope::flushEntries();
+
+    HandleHandlerWebhook::dispatchSync((string) $session->getKey(), (new HandlerReport(
+        kind: HandlerReportKind::ChatLine,
+        scores: [],
+        winnerEntrantId: null,
+        maps: [],
+        occurredAt: CarbonImmutable::now(),
+        chat: ['steam_id64' => '76561198004711', 'player_name' => 'nick-4711', 'message' => 'chat-text-4711', 'team_chat' => false],
+    ))->toArray());
+
+    $queries = gameOpsTelescopeEntries(EntryType::QUERY);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+
+    // The line was stored (so the lookup and the insert did run), checked
+    // after the snapshot because the check is a query itself.
+    expect(Message::withoutBrandScope()->where('body', 'chat-text-4711')->exists())->toBeTrue();
+
+    expect($queries)->not->toBeEmpty()
+        ->and($recorded)->not->toContain('76561198004711')
+        ->and($recorded)->not->toContain('nick-4711')
+        ->and($recorded)->not->toContain('chat-text-4711');
+});
+
+it('records no SteamID or chat text through the Redis recorder when a chat job is queued', function (): void {
+    (new RedisWatcher([]))->register(app());
+    $session = MatchSession::factory()->live()->create();
+    Telescope::flushEntries();
+
+    HandleHandlerWebhook::dispatch((string) $session->getKey(), (new HandlerReport(
+        kind: HandlerReportKind::ChatLine,
+        scores: [],
+        winnerEntrantId: null,
+        maps: [],
+        occurredAt: CarbonImmutable::now(),
+        chat: ['steam_id64' => '76561198004711', 'player_name' => 'nick-4711', 'message' => 'chat-text-4711', 'team_chat' => false],
+    ))->toArray())->onConnection('redis')->onQueue('telescope-redis-test');
+    RelayChatLine::dispatch((string) $session->getKey(), '01JMESSAGE0000000000000000', '[Web] alpha1: relay-text-4711')
+        ->onConnection('redis')->onQueue('telescope-redis-test');
+
+    $commands = gameOpsTelescopeEntries(EntryType::REDIS);
+    $recorded = json_encode(Telescope::$entriesQueue, JSON_THROW_ON_ERROR);
+    Queue::connection('redis')->clear('telescope-redis-test');
+
+    expect($commands)->not->toBeEmpty()
+        ->and($recorded)->not->toContain('76561198004711')
+        ->and($recorded)->not->toContain('nick-4711')
+        ->and($recorded)->not->toContain('chat-text-4711')
+        ->and($recorded)->not->toContain('relay-text-4711');
+});
+
+it('masks the bindings of a query that touches the account lookup or writes a community message', function (): void {
+    $lookup = IncomingEntry::make([
+        'connection' => 'pgsql',
+        'sql' => 'select "user_id" from "game_ops_player_accounts" where "provider" = \'steam\' and "provider_user_id" = \'76561198004711\'',
+        'bindings' => ['steam', '76561198004711'],
+    ])->type(EntryType::QUERY);
+    $insert = IncomingEntry::make([
+        'connection' => 'pgsql',
+        'sql' => 'insert into "community_messages" ("author_label", "body") values (\'nick-4711\', \'chat-text-4711\')',
+        'bindings' => ['nick-4711', 'chat-text-4711'],
+    ])->type(EntryType::QUERY);
+    $other = IncomingEntry::make(['connection' => 'pgsql', 'sql' => 'select 1', 'bindings' => []])->type(EntryType::QUERY);
+
+    foreach ([$lookup, $insert, $other] as $entry) {
+        foreach (Telescope::$filterUsing as $filter) {
+            $filter($entry);
+        }
+    }
+
+    expect(json_encode([$lookup->content, $insert->content], JSON_THROW_ON_ERROR))
+        ->not->toContain('76561198004711')->not->toContain('nick-4711')->not->toContain('chat-text-4711')
+        ->and($other->content['sql'])->toBe('select 1');
 });

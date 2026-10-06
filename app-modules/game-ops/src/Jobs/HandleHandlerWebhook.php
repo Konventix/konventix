@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Jobs;
 
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -18,7 +19,9 @@ use Konventix\Platform\Authorization\Actor;
  * and parsed the TMT2 body with the session's sides. `$report` is
  * `HandlerReport::toArray()`: a raw TMT2 body never reaches a job payload or
  * `failed_jobs`, because a `MATCH_UPDATE` can carry the RCON password
- * (spec §8.2, "parsed report only").
+ * (spec §8.2, "parsed report only"). A chat report still carries a SteamID, a
+ * name and somebody's words, so the job is encrypted: Redis, Horizon and
+ * `failed_jobs` hold ciphertext, however long a failed row stays.
  *
  * Unique per report (session, kind, `occurredAt`), so a queued `MAP_END`
  * cannot swallow the `MATCH_END` behind it. No `WithoutOverlapping`: an
@@ -26,7 +29,7 @@ use Konventix\Platform\Authorization\Actor;
  * contention. Reports of one session serialise on the row locks and state
  * re-checks inside `RecordHandlerReport`.
  */
-final class HandleHandlerWebhook implements ShouldBeUniqueUntilProcessing, ShouldQueue
+final class HandleHandlerWebhook implements ShouldBeEncrypted, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 

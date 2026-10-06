@@ -292,6 +292,26 @@ class ObservabilityServiceProvider extends ServiceProvider
             $entry->content['data']['line'] = '********';
         }
 
+        // The query recorder inlines the bindings: the player-account lookup
+        // by SteamID (`RecordHandlerReport`) and the insert of a room line
+        // (a game line's text and in-game name, a web line's text) would
+        // otherwise sit in Telescope with the SteamID and the words in them.
+        // The entry stays for tracing (table and duration); SQL and bindings
+        // go.
+        if ($entry->type === EntryType::QUERY) {
+            $sql = strtolower((string) ($entry->content['sql'] ?? ''));
+            $table = match (true) {
+                str_contains($sql, 'game_ops_player_accounts') => 'game_ops_player_accounts',
+                str_contains($sql, 'insert into "community_messages"') => 'community_messages',
+                default => null,
+            };
+
+            if ($table !== null) {
+                $entry->content['sql'] = '[redacted query on '.$table.']';
+                $entry->content['bindings'] = [];
+            }
+        }
+
         if ($entry->type === EntryType::REQUEST && str_contains((string) ($entry->content['uri'] ?? ''), '/api/game-ops/webhooks/')) {
             $entry->content['payload'] = UnrecordedBodies::OMITTED;
         }
