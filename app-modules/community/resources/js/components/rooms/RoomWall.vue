@@ -25,12 +25,13 @@ import WallLineItem from './WallLine.vue';
  * never read out, and neither is the viewer's own line (#324). A lock, a
  * close, a reopen and a mute switch the compose box without a reload
  * (#352); the page that owns the presence heartbeat hands the beat's state
- * to `applyServerState`, which heals a push the socket dropped. The newest line is marked read only while the wall is on screen
- * (an `IntersectionObserver` on the wall: a hidden tab panel or a panel
- * scrolled away does not count) and the browser tab is visible, at most
- * once per 10 s (A7.1). The scroll region is focusable so the keyboard can
- * scroll it. A line without an author (game line of an unlinked player,
- * system line) and the viewer's own line have no report button.
+ * to `applyServerState`, which heals a push the socket dropped. The newest
+ * line is marked read only while the wall is on screen (an
+ * `IntersectionObserver` on the wall: a hidden tab panel or a panel scrolled
+ * away does not count) and the browser tab is visible, at most once per 10 s
+ * (A7.1). The scroll region is focusable so the keyboard can scroll it. A
+ * line without an author (game line of an unlinked player, system line) and
+ * the viewer's own line have no report button.
  */
 const props = withDefaults(
     defineProps<{
@@ -39,7 +40,7 @@ const props = withDefaults(
         viewerId: string;
         sideNames?: Record<string, string>;
         reportable?: boolean;
-        /** The room's subject takes no lines (a finished match); not live. */
+        /** The room's subject takes no lines (a finished match); pushes ignore it, the heartbeat reopens it. */
         readOnly?: boolean;
         /** A line under the composer while the viewer can write (A4.2). */
         composerHint?: string | null;

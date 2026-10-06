@@ -84,8 +84,11 @@ const MAX_ANNOUNCEMENTS = 3;
  * bell's channel, listened to but never left from here — carries the mute;
  * the heartbeat's state (`applyServerState`) heals a push the socket
  * dropped. A hold remembers its cause, so an unlock never releases a mute
- * and a lifted mute never releases a lock. `options.readOnly` (a finished
- * match or competition) is not live: no push or beat reopens that wall.
+ * and a lifted mute never releases a lock, and a lift says "you can post
+ * again" only when the compose box really reopened. `options.readOnly` (a
+ * finished match or competition) ignores the pushes — the viewer cannot lift
+ * that from the room — but not the heartbeat, so a match announced again
+ * reopens within one beat.
  *
  * **Read markers (spec A7.1).** With a `read` endpoint, `markSeen()` marks
  * the newest line that is not a tombstone as read — only while the tab is
@@ -105,8 +108,9 @@ export type RoomWallOptions = {
     /** Whose lines are never announced; the signed-in account by default. */
     viewerId?: string;
     /**
-     * The room's subject no longer takes lines (a finished match). Not live:
-     * an unlock push or a heartbeat that reports no notice must not open it.
+     * The room's subject no longer takes lines (a finished match). A state
+     * push must not open it; the heartbeat, which reports the subject's
+     * state itself, does.
      */
     readOnly?: boolean;
 };
@@ -518,9 +522,25 @@ export function useRoomWall(
         }
     };
 
+    /**
+     * What a screen reader hears after a hold was lifted: that the viewer
+     * can post again only when the compose box actually reopened, otherwise
+     * the sentence still in force — another hold's, a lock's, a mute's.
+     */
+    function announceWritability(): void {
+        if (canWrite.value) {
+            announce(trans('You can post here again.'));
+
+            return;
+        }
+
+        announce(notice.value ?? (held.value ? (refusal.value ?? '') : ''));
+    }
+
     /** `room.locked|unlocked|closed|reopened` (#352). */
     const onRoomState = (event: RoomStateEvent): void => {
-        // A finished match stays read-only whatever happens to the lock.
+        // A finished match stays read-only whatever happens to the lock; the
+        // heartbeat is what reopens it (`applyServerState`).
         if (!active || event.roomId !== wall.roomId || options.readOnly) {
             return;
         }
@@ -531,9 +551,12 @@ export function useRoomWall(
 
         if (sentence === null) {
             release(['room_locked', 'room_closed']);
+            announceWritability();
+
+            return;
         }
 
-        announce(sentence ?? trans('You can post here again.'));
+        announce(sentence);
     };
 
     /** `room.mute.changed` on the viewer's own user channel (#324). */
@@ -544,7 +567,7 @@ export function useRoomWall(
 
         if (!event.muted) {
             release(['muted']);
-            announce(trans('You can post here again.'));
+            announceWritability();
 
             return;
         }
@@ -562,16 +585,17 @@ export function useRoomWall(
      * A push the socket dropped is healed here within a beat. A running mute
      * countdown is left alone, so a beat does not restart it. Nothing is
      * announced: the beat tells the wall what it missed, not what happened.
+     * A read-only wall (a finished match) skips the pushes but not this: a
+     * match announced again clears `subject_closed_at`, the beat carries no
+     * notice, and the compose box reopens within one beat.
      */
     function applyServerState(
         state: Konventix.Community.Data.RoomLiveStateData,
     ): void {
-        if (!options.readOnly) {
-            notice.value = state.notice;
+        notice.value = state.notice;
 
-            if (state.notice === null) {
-                release(['room_locked', 'room_closed']);
-            }
+        if (state.notice === null) {
+            release(['room_locked', 'room_closed']);
         }
 
         if (state.mute === null) {

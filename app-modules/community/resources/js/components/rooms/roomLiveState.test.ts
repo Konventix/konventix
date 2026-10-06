@@ -416,7 +416,7 @@ describe('holds keep to their own cause', () => {
 });
 
 describe('a read-only room', () => {
-    it('stays read-only through an unlock push and a heartbeat without a notice', async () => {
+    it('stays read-only through an unlock push and a heartbeat that still says read-only', async () => {
         const { api } = await mountWall({
             readOnly: true,
             notice: 'This chat is read-only.',
@@ -426,7 +426,7 @@ describe('a read-only room', () => {
 
         fire('.room.unlocked', state('unlocked', null));
         api.applyServerState({
-            notice: null,
+            notice: 'This chat is read-only.',
             mute: null,
             retryAfterSeconds: null,
         });
@@ -434,5 +434,90 @@ describe('a read-only room', () => {
         expect(api.canWrite.value).toBe(false);
         expect(api.notice.value).toBe('This chat is read-only.');
         expect(api.announcements.value).toHaveLength(0);
+    });
+
+    it('ignores a state push but reopens within one beat when the match is re-announced', async () => {
+        const { api } = await mountWall({
+            readOnly: true,
+            notice: 'This chat is read-only.',
+        });
+
+        fire('.room.reopened', state('reopened', null));
+
+        expect(api.canWrite.value).toBe(false);
+
+        // `subject_closed_at` cleared: the next beat carries no notice.
+        api.applyServerState({
+            notice: null,
+            mute: null,
+            retryAfterSeconds: null,
+        });
+
+        expect(api.canWrite.value).toBe(true);
+        expect(api.notice.value).toBeNull();
+        expect(api.announcements.value).toHaveLength(0);
+    });
+});
+
+describe('what a lifted hold announces', () => {
+    const mute = (muted: boolean) => ({
+        roomId: 'room-1',
+        muted,
+        reason: muted ? 'Spam' : null,
+        expiresAt: null,
+    });
+
+    it('says "post again" only when the composer actually reopened', async () => {
+        const { api } = await mountWall();
+
+        fire('.room.locked', state('locked', 'room_locked'));
+        fire('.room.unlocked', state('unlocked', null));
+
+        expect(api.canWrite.value).toBe(true);
+        expect(api.announcements.value.at(-1)?.text).toBe(
+            'You can post here again.',
+        );
+    });
+
+    it('does not say "post again" for an unlock while muted', async () => {
+        const { api } = await mountWall();
+
+        fire('.room.mute.changed', mute(true));
+        fire('.room.locked', state('locked', 'room_locked'));
+        fire('.room.unlocked', state('unlocked', null));
+
+        expect(api.canWrite.value).toBe(false);
+
+        const texts = api.announcements.value.map((line) => line.text);
+
+        expect(texts).not.toContain('You can post here again.');
+        expect(texts.at(-1)).toContain('Spam');
+    });
+
+    it('does not say "post again" for an unmute while locked', async () => {
+        const { api } = await mountWall();
+
+        fire('.room.locked', state('locked', 'room_locked'));
+        fire('.room.mute.changed', mute(true));
+        fire('.room.mute.changed', mute(false));
+
+        expect(api.canWrite.value).toBe(false);
+
+        const texts = api.announcements.value.map((line) => line.text);
+
+        expect(texts).not.toContain('You can post here again.');
+        expect(texts.at(-1)).toContain('locked');
+    });
+
+    it('says "post again" for an unmute that reopens the composer', async () => {
+        const { api } = await mountWall();
+
+        fire('.room.mute.changed', mute(true));
+        fire('.room.mute.changed', mute(false));
+
+        expect(api.canWrite.value).toBe(true);
+        expect(api.announcements.value.at(-1)?.text).toBe(
+            'You can post here again.',
+        );
     });
 });

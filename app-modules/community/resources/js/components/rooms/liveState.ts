@@ -14,10 +14,11 @@ import type { WallLine } from './wall';
  * catalog entries the server's own refusals use, so a pushed state and a
  * refused post read the same.
  *
- * `read_only` (a finished match or competition) is never pushed: nobody can
- * lift it from the room, so the wall learns it from its snapshot and keeps
- * it (`useRoomWall`'s `readOnly` option). It is in the type so one sentence
- * table covers every notice the compose box can show.
+ * `read_only` (a finished match or competition) arrives like the others:
+ * the subject ending is pushed as `room.closed` with `notice: 'read_only'`,
+ * and the wall learns it from its snapshot and every heartbeat. A wall that
+ * opened read-only (`useRoomWall`'s `readOnly` option) ignores the pushes,
+ * since nobody can lift that from the room, and lets the heartbeat reopen it.
  */
 export type RoomNotice = 'room_locked' | 'room_closed' | 'read_only';
 

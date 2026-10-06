@@ -34,6 +34,7 @@ describe('noticeSentence', () => {
     it('names the refusal in force and nothing for an open room', () => {
         expect(noticeSentence('room_locked')).toContain('locked');
         expect(noticeSentence('room_closed')).toContain('closed');
+        expect(noticeSentence('read_only')).toContain('read-only');
         expect(noticeSentence(null)).toBeNull();
     });
 });
