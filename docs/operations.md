@@ -539,6 +539,13 @@ and announces `SignupOpened` once when a window opens. Brands with
 close date is therefore closed again within a minute: move the date first.
 Safe to run by hand; a second run changes nothing.
 
+`competition:signup-tick` (every minute) also hands a game-server result
+both teams have not confirmed within the competition's window (default 10
+minutes) to the desk; nothing is recorded on its own — the desk confirms or
+rejects it on the competition desk (0.21.0). A pending game-server result
+whose match was cancelled or closed meanwhile is dropped instead, its
+`server_result_pending` entry staying on the match timeline.
+
 **The board's clock.** The scheduler runs `competition:board-tick` every
 five minutes. For every running event of a brand with `competition` on it
 rebuilds the competition board into the cache — the slack and stalled

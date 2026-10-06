@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Competition\Actions\AnnounceSignupOpened;
 use Konventix\Competition\Actions\CloseSignup;
+use Konventix\Competition\Actions\EscalateServerResults;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
@@ -45,6 +46,11 @@ use Konventix\Platform\Modules\ModuleGate;
  * in `BrandContext` (Resources' `ExpireResourceHolds` does the same), so a
  * future listener reading the ambient brand finds it.
  *
+ * 3. **Escalate** (0.21.0, spec A8). A `sides_confirm` game-server result
+ *    both sides have not confirmed within the competition's window goes to
+ *    the desk (`EscalateServerResults`, idempotent on the report id). Nothing
+ *    is recorded on its own. A report whose match closed meanwhile is dropped.
+ *
  * Every minute with `withoutOverlapping()` in
  * `CompetitionServiceProvider::registerSchedule()`. Both Actions re-read the
  * row under its lock and refuse or skip what is no longer due, so a run that
@@ -54,9 +60,9 @@ final class SignupWindowTickCommand extends Command
 {
     protected $signature = 'competition:signup-tick';
 
-    protected $description = 'Close signup for competitions whose signup window has ended, and announce the ones whose window has opened.';
+    protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, and hand unconfirmed game-server results to the desk.';
 
-    public function handle(CloseSignup $close, AnnounceSignupOpened $announce, ModuleGate $gate, BrandContext $brands): int
+    public function handle(CloseSignup $close, AnnounceSignupOpened $announce, EscalateServerResults $escalate, ModuleGate $gate, BrandContext $brands): int
     {
         $now = CarbonImmutable::now();
 
@@ -93,7 +99,11 @@ final class SignupWindowTickCommand extends Command
             }
         }
 
-        $this->info("Closed signup for {$closed} competition(s), announced {$announced} open signup(s).");
+        // Spec A8: a game-server result both sides have not confirmed in
+        // time goes to the desk. Gated per brand like the two passes above.
+        $escalated = $escalate->handle($now, $isActive);
+
+        $this->info("Closed signup for {$closed} competition(s), announced {$announced} open signup(s), handed {$escalated} game-server result(s) to the desk.");
 
         return self::SUCCESS;
     }

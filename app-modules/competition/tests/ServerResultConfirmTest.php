@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Event;
+use Inertia\Testing\AssertableInertia;
+use Konventix\Competition\Actions\ConfirmMatchResult;
+use Konventix\Competition\Actions\ConfirmServerResult;
+use Konventix\Competition\Actions\DisputeMatchResult;
+use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Actions\ResolveDispute;
+use Konventix\Competition\Data\MatchReportData;
+use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Events\MatchFinished;
+use Konventix\Competition\Exceptions\ResultSubmissionException;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Identity\Models\User;
+
+/**
+ * Spec A8, `sides_confirm`: the server's result is recorded when both
+ * sides confirm; either side may dispute (the desk resolves) or report its
+ * own result, which replaces the server's and the history keeps both; after
+ * the competition's confirm window the report goes to the desk and nothing
+ * records on its own. Review Focus 4: whatever races whom, exactly one
+ * result is recorded and the timeline shows everything that happened.
+ */
+beforeEach(function (): void {
+    $this->travelTo('2026-11-21 19:40:00');
+    $this->brand = $this->withBrand();
+    ['match' => $this->match, 'sides' => $sides, 'members' => $this->members, 'competition' => $this->competition]
+        = serverResultMatch($this->brand, ['slug' => 'main-cup'], disciplineMode: 'sides_confirm');
+    [$this->a, $this->b] = array_values($sides);
+    event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
+    $this->match->refresh();
+});
+
+function serverConfirmEntrant(string $id): Entrant
+{
+    return Entrant::withoutBrandScope()->findOrFail($id);
+}
+
+function serverConfirmBy(object $test, string $entrantId): void
+{
+    app(ConfirmServerResult::class)->handle($test->match->fresh(), serverConfirmEntrant($entrantId), $test->members[$entrantId]);
+}
+
+it('records the server result only once both sides confirmed', function (): void {
+    Event::fake([MatchFinished::class]);
+
+    serverConfirmBy($this, $this->a);
+    serverConfirmBy($this, $this->a);
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultPending($this->match)?->confirmedPositions())->toBe([1]);
+
+    serverConfirmBy($this, $this->b);
+
+    $match = $this->match->fresh();
+    expect($match->state)->toBe(MatchState::Finished)
+        ->and($match->winner_entrant_id)->toBe($this->a)
+        ->and(serverResultPending($match))->toBeNull()
+        ->and(serverResultHistory($match))->toBe(['server_result_pending', 'server_result_confirmed', 'server_result_confirmed', 'recorded']);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('lets nobody but a side\'s roster confirm', function (): void {
+    expect(fn () => app(ConfirmServerResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), '01JSTRANGER000000000000000'))
+        ->toThrow(ResultSubmissionException::class);
+
+    expect(serverResultPending($this->match)?->confirmedPositions())->toBe([]);
+});
+
+it('opens the dispute flow from a server report; the desk resolves it and the report goes', function (): void {
+    app(DisputeMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), 'We won the second map.', $this->members[$this->b]);
+
+    expect($this->match->fresh()->isDisputed())->toBeTrue()
+        ->and(serverResultPending($this->match))->not->toBeNull()
+        ->and(fn () => serverConfirmBy($this, $this->a))->toThrow(ResultSubmissionException::class);
+
+    app(ResolveDispute::class)->handle($this->match->fresh(), [1 => 1, 2 => 2], $this->b, '01JDESK0000000000000000000', 'Replay showed Bravo won.');
+
+    expect($this->match->fresh()->winner_entrant_id)->toBe($this->b)
+        ->and(serverResultPending($this->match))->toBeNull()
+        ->and(serverResultHistory($this->match))->toContain('server_result_pending', 'disputed', 'resolved', 'recorded');
+});
+
+it('lets a participant report replace the pending server report, the history keeping both', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+
+    expect(serverResultPending($this->match))->toBeNull()
+        ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported']);
+});
+
+it('records exactly one result when one side confirms the server while the other reports a different score (Review Focus 4)', function (): void {
+    Event::fake([MatchFinished::class]);
+
+    serverConfirmBy($this, $this->a);
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 0, 2 => 2]), $this->members[$this->b]);
+
+    expect(fn () => serverConfirmBy($this, $this->a))->toThrow(ResultSubmissionException::class)
+        ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled);
+
+    app(ConfirmMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), $this->members[$this->a]);
+
+    $match = $this->match->fresh();
+    expect($match->winner_entrant_id)->toBe($this->b)
+        ->and(serverResultHistory($match))->toBe(['server_result_pending', 'server_result_confirmed', 'reported', 'confirmed', 'recorded']);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('hands the report to the desk after the confirm window, once, and records nothing on its own', function (): void {
+    $this->travel(9)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match)?->escalated_at)->toBeNull();
+
+    $this->travel(2)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match)?->escalated_at)->not->toBeNull()
+        ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_escalated']);
+});
+
+it('honours the competition\'s own confirm window', function (): void {
+    Competition::withoutBrandScope()->whereKey($this->competition->id)->update(['game_server_confirm_minutes' => 3]);
+
+    $this->travel(4)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match)?->escalated_at)->not->toBeNull();
+});
+
+it('records exactly one result when the escalation fires in the middle of the confirmations (Review Focus 4)', function (): void {
+    Event::fake([MatchFinished::class]);
+
+    serverConfirmBy($this, $this->a);
+    $this->travel(11)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+    serverConfirmBy($this, $this->b);
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_confirmed', 'server_result_escalated', 'server_result_confirmed', 'recorded']);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('records once when the mode changes to automatic while a report waits, and the pending report goes (Review Focus 4)', function (): void {
+    Event::fake([MatchFinished::class]);
+    Competition::withoutBrandScope()->whereKey($this->competition->id)->update(['game_server_results' => 'automatic']);
+
+    event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and(serverResultPending($this->match))->toBeNull()
+        ->and(fn () => serverConfirmBy($this, $this->a))->toThrow(ResultSubmissionException::class);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('shows both sides the server result on the match page and takes the confirm through the route', function (): void {
+    competitionPublicEvent((string) $this->brand->getKey(), $this->competition->event_id);
+    $player = User::factory()->create(['id' => $this->members[$this->a]]);
+    $base = '/events/event-'.strtolower($this->competition->event_id).'/tournaments/main-cup/matches/'.$this->match->id;
+
+    $this->actingAs($player)->get($base)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.viewer.serverReport.1', 2)
+            ->where('page.viewer.serverReport.2', 1)
+            ->where('page.viewer.canConfirmServer', true)
+            ->where('page.viewer.serverReportConfirmedByYou', false)
+            ->where('page.viewer.canDispute', true));
+
+    $this->actingAs($player)
+        ->post("/tournaments/{$this->competition->id}/matches/{$this->match->id}/server-result/confirm")
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect(serverResultPending($this->match)?->confirmedPositions())->toBe([1]);
+});
+
+it('does not file a redelivered server result again once a side\'s own report replaced it', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+
+    event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
+
+    expect(serverResultPending($this->match))->toBeNull()
+        ->and($this->match->fresh()->state)->toBe(MatchState::Scheduled)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported']);
+});
+
+it('does not file a redelivered server result again while the sides\' own reports are disputed', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), new MatchReportData(scores: [1 => 2, 2 => 1]), $this->members[$this->a]);
+
+    expect($this->match->fresh()->isDisputed())->toBeTrue();
+
+    event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
+
+    expect(serverResultPending($this->match))->toBeNull()
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported', 'reported', 'disputed']);
+});
+
+it('still files a different result the game server reports after a side\'s own report replaced the first', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+
+    event(serverResultReported($this->match, [$this->a => 0, $this->b => 2], $this->b));
+
+    expect(serverResultPending($this->match)?->normalisedScores())->toBe([1 => 0, 2 => 2])
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'reported', 'server_result_pending']);
+});
+
+it('drops a pending server result whose match was cancelled instead of handing it to the desk', function (): void {
+    CompetitionMatch::withoutBrandScope()->whereKey($this->match->id)->update(['state' => MatchState::Cancelled->value]);
+
+    $this->travel(11)->minutes();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+    $this->artisan('competition:signup-tick')->assertSuccessful();
+
+    expect(serverResultPending($this->match))->toBeNull()
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending']);
+});

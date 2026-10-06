@@ -157,7 +157,14 @@ final class RecordReportedResult
             return true;
         }
 
-        return app(FileServerResult::class)->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null;
+        $filer = app(FileServerResult::class);
+
+        // Null is either a match that moved on under the lock or a
+        // redelivery of a result the sides or the desk already dealt with
+        // (its report was replaced, disputed or rejected). Only the first is
+        // worth a note; the second is already on the timeline.
+        return $filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null
+            || $filer->wasFiledBefore($match, $byPosition, $winnerEntrantId);
     }
 
     /**

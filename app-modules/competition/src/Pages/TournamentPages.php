@@ -32,6 +32,7 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
@@ -716,7 +717,12 @@ final class TournamentPages
         $own = $reports->first(fn (MatchResultReport $report): bool => $report->entrant_id === $side->id);
         $opposing = $reports->first(fn (MatchResultReport $report): bool => $report->entrant_id !== $side->id);
 
-        $powers = MatchPowers::of($competition, $match, $data, $own, $opposing);
+        $server = MatchResultReport::query()
+            ->where('competition_match_id', $match->id)
+            ->where('source', ReportSource::GameServer->value)
+            ->first();
+
+        $powers = MatchPowers::of($competition, $match, $data, $own, $opposing, $server, $position);
 
         return new MatchViewerData(
             position: $position,
@@ -727,6 +733,9 @@ final class TournamentPages
             canDispute: $powers->canDispute,
             canStart: $powers->canStart,
             entrantId: $side->id,
+            serverReport: $server?->normalisedScores(),
+            serverReportConfirmedByYou: $server !== null && $position !== null && in_array($position, $server->confirmedPositions(), true),
+            canConfirmServer: $powers->canConfirmServer,
         );
     }
 

@@ -33,6 +33,8 @@ final readonly class MatchPowers
         /** Every side is there: no slot waits on an undecided match, and it is not a bye. */
         public bool $everySide,
         public bool $canStart,
+        /** A side may confirm the game server's pending result (spec A8); false once its side has. */
+        public bool $canConfirmServer = false,
     ) {}
 
     /**
@@ -62,6 +64,8 @@ final readonly class MatchPowers
     /**
      * @param  MatchResultReport|null  $own  the viewer's side's report
      * @param  MatchResultReport|null  $opposing  another side's report
+     * @param  MatchResultReport|null  $server  the game server's pending report (spec A8)
+     * @param  int|null  $viewerPosition  the viewer's slot, for whether its side confirmed the server already
      */
     public static function of(
         Competition $competition,
@@ -69,6 +73,8 @@ final readonly class MatchPowers
         BracketMatchData $data,
         ?MatchResultReport $own,
         ?MatchResultReport $opposing,
+        ?MatchResultReport $server = null,
+        ?int $viewerPosition = null,
     ): self {
         $participants = $competition->result_submission_mode === ResultSubmissionMode::Participants;
         $competitionOver = in_array($competition->status, [CompetitionStatus::Finished, CompetitionStatus::Cancelled], true);
@@ -99,14 +105,18 @@ final readonly class MatchPowers
             // stands (§8.4) — against the other side's claim, or against the
             // recorded result. Never a second one while the desk has the first,
             // and never in `desk_only`: there the desk records and the sides
-            // take their objection to the desk in person (§8.1).
+            // take their objection to the desk in person (§8.1). A side may
+            // still confirm or dispute a pending game-server result (spec
+            // A8) — the same participant rules as a claim.
             canDispute: $participants
                 && ! $match->isDisputed()
                 && $match->state !== MatchState::Cancelled
                 && ! $competitionOver
-                && ($opposing !== null || $match->state === MatchState::Finished),
+                && ($opposing !== null || $server !== null || $match->state === MatchState::Finished),
             everySide: $everySide,
             canStart: $canStart,
+            canConfirmServer: $participants && $open && $server !== null && ! $match->isDisputed()
+                && $viewerPosition !== null && ! in_array($viewerPosition, $server->confirmedPositions(), true),
         );
     }
 }

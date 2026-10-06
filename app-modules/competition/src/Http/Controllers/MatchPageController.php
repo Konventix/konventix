@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\ConfirmMatchResult;
+use Konventix\Competition\Actions\ConfirmServerResult;
 use Konventix\Competition\Actions\DisputeMatchResult;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\StartMatch;
@@ -81,6 +82,19 @@ final class MatchPageController
         $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
 
         return $this->done(__('Result confirmed.'));
+    }
+
+    /**
+     * The viewer's side agrees with the game server's pending result (spec
+     * A8, `sides_confirm`); it is recorded once every side has.
+     */
+    public function confirmServer(Request $request, string $competition, string $match, TournamentPages $pages, ConfirmServerResult $confirm): RedirectResponse
+    {
+        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+
+        $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
+
+        return $this->done(__('Game server result confirmed.'));
     }
 
     public function dispute(Request $request, string $competition, string $match, TournamentPages $pages, DisputeMatchResult $dispute): RedirectResponse

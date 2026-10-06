@@ -440,6 +440,44 @@ as `desk_confirm` there (`Competition::gameServerResultModeInEffect()`). At
 most one game-server report exists per match (a partial unique index); every
 reader of the sides' claims ignores it.
 
+**`sides_confirm`, step by step** (0.21.0, Task 5.3):
+
+- **Both sides confirm.** `ConfirmServerResult` keeps each side's confirm on
+  the report by slot position (`confirmed_positions`) and writes a
+  `server_result_confirmed` entry; a second confirm by the same side changes
+  nothing. Once every side has confirmed, the result is recorded through
+  `settleMatch()`, exactly like two agreeing claims (`MatchFinished` once,
+  the bracket advances, the report is removed). The match page shows the
+  server's score line to both sides with a confirm button
+  (`POST /tournaments/{competition}/matches/{match}/server-result/confirm`,
+  `competition.matches.server-result.confirm`).
+- **A side disputes.** `DisputeMatchResult` works on a server report as on a
+  claim: the match is disputed, the report stays, further confirms are
+  refused ("already disputed") and the desk resolves it with
+  `ResolveDispute`, whose recording removes the report.
+- **A side reports its own result.** `ReportMatchResult` removes the pending
+  server report; from there the ordinary report/confirm/dispute flow
+  decides. The history keeps `server_result_pending` and `reported` side by
+  side. A confirm of the server result after that is refused ("nothing to
+  confirm").
+- **A redelivery does not undo any of this.** `FileServerResult` does not
+  file a result again whose `server_result_pending` entry (same score line,
+  same winner) is already on the timeline while its report is gone —
+  replaced by a side's report, disputed away, or rejected by the desk. A
+  different score line is a new result and is filed.
+- **The clock.** `EscalateServerResults`, run every minute by
+  `competition:signup-tick` and gated per brand, sets `escalated_at` and
+  writes `server_result_escalated` on a report older than the competition's
+  window. Idempotent on the report id: under the competition and match locks
+  the report is re-read, and one that is gone or already escalated is left
+  alone, so a confirm and the tick at the same moment record at most once.
+  The sides may still confirm an escalated report. A report whose match is
+  no longer `scheduled`/`live` (cancelled, or closed another way) is dropped
+  rather than escalated. Nothing is recorded by the clock: the desk is the
+  only fallback (operator ruling 2026-10-05).
+- The desk's dispute list (`TournamentDesk::disputes()`) shows participant
+  reports only; escalated server results have their own queue (Task 5.4).
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand

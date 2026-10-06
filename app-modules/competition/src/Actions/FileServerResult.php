@@ -12,6 +12,7 @@ use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
 
 /**
@@ -24,6 +25,13 @@ use Konventix\Competition\Models\MatchResultReport;
  * Under the match's lock: a match that left `scheduled`/`live` in the
  * meantime gets nothing (null; the caller notes it for the desk). One
  * game-server report per match — a redelivery returns the one there is.
+ *
+ * A redelivery that finds the report gone is not filed again either
+ * (`wasFiledBefore()`, null): a side's own report replaced it, the sides'
+ * reports are disputed, or the desk rejected it — the match's timeline
+ * already holds a `server_result_pending` entry with this score line and
+ * winner, and filing it again would undo what the sides or the desk
+ * decided. A different score line is a new result and is filed.
  */
 final class FileServerResult
 {
@@ -54,6 +62,10 @@ final class FileServerResult
 
             ksort($scoresByPosition);
 
+            if ($this->wasFiledBefore($match, $scoresByPosition, $winnerEntrantId)) {
+                return null;
+            }
+
             $report = new MatchResultReport([
                 'competition_match_id' => $match->id,
                 'entrant_id' => null,
@@ -77,5 +89,32 @@ final class FileServerResult
 
             return $report->refresh();
         });
+    }
+
+    /**
+     * Whether the match's timeline already holds this server result — a
+     * `server_result_pending` entry with the same score line and winner.
+     * History rows are never removed, so the answer stays true once it is
+     * true; the listener asks it too, to tell a spent redelivery (nothing to
+     * do) from a match that moved on (a note for the desk).
+     *
+     * @param  array<int, int|null>  $scoresByPosition
+     */
+    public function wasFiledBefore(CompetitionMatch $match, array $scoresByPosition, ?string $winnerEntrantId): bool
+    {
+        ksort($scoresByPosition);
+
+        return MatchHistoryEntry::withoutBrandScope()
+            ->where('brand_id', $match->brand_id)
+            ->where('competition_match_id', $match->id)
+            ->where('kind', MatchHistoryKind::ServerResultPending->value)
+            ->get()
+            ->contains(static function (MatchHistoryEntry $entry) use ($scoresByPosition, $winnerEntrantId): bool {
+                $payload = MatchHistoryPayload::ofStoredPayload($entry->payload);
+                $stored = $payload->scores ?? [];
+                ksort($stored);
+
+                return $payload->winnerEntrantId === $winnerEntrantId && $stored === $scoresByPosition;
+            });
     }
 }

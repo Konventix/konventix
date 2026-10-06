@@ -160,6 +160,10 @@ Route::middleware(['auth'])->group(function (): void {
             ->whereUlid(['competition', 'match'])
             ->name('competition.matches.confirm');
 
+        Route::post('/tournaments/{competition}/matches/{match}/server-result/confirm', [MatchPageController::class, 'confirmServer'])
+            ->whereUlid(['competition', 'match'])
+            ->name('competition.matches.server-result.confirm');
+
         Route::post('/tournaments/{competition}/matches/{match}/dispute', [MatchPageController::class, 'dispute'])
             ->whereUlid(['competition', 'match'])
             ->name('competition.matches.dispute');

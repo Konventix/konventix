@@ -704,5 +704,9 @@
     "The default for every competition of this discipline.": "Die Voreinstellung für jedes Turnier dieser Disziplin.",
     "As in the discipline (:mode)": "Wie in der Disziplin (:mode)",
     "Minutes the teams have to confirm": "Minuten, die die Teams zum Bestätigen haben",
-    "After that the desk gets the result. Nothing is recorded on its own.": "Danach bekommt die Turnierleitung das Ergebnis. Von selbst wird nichts eingetragen."
+    "After that the desk gets the result. Nothing is recorded on its own.": "Danach bekommt die Turnierleitung das Ergebnis. Von selbst wird nichts eingetragen.",
+    "Game server result confirmed.": "Gameserver-Ergebnis bestätigt.",
+    "The game server reported :score. Confirm it or dispute it.": "Der Gameserver hat :score gemeldet. Bestätige es oder widersprich.",
+    "Your team confirmed. Waiting for the other team.": "Dein Team hat bestätigt. Wir warten auf das andere Team.",
+    "Confirm the game server result": "Gameserver-Ergebnis bestätigen"
 }

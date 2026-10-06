@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { confirm, dispute, report, start } from '@/routes/competition/matches';
+import { confirm as confirmServerResult } from '@/routes/competition/matches/server-result';
 import { sideName } from '../bracket/bracketModel';
 import ProofUpload from './ProofUpload.vue';
 
@@ -26,6 +27,9 @@ import ProofUpload from './ProofUpload.vue';
  *   the server (fix wave B, item 12); the panel says so beside the button.
  * - **Dispute** needs a reason, and lands where the desk already looks —
  *   its open-dispute panel (§8.4).
+ * - **Game server result** (spec A8, `sides_confirm`): what the server
+ *   reported waits for both teams' confirm. A team may dispute it instead,
+ *   or report its own result, which replaces the server's.
  *
  * **Proof**: where the competition takes proofs (`proofAccepted`) the report
  * form carries the upload control; where it requires one the Report button
@@ -59,8 +63,9 @@ useUnsavedChanges(() => reportForm.isDirty || disputeForm.isDirty);
 
 const confirmError = ref<string | undefined>();
 const startError = ref<string | undefined>();
+const serverConfirmError = ref<string | undefined>();
 
-function url(route: typeof report): string {
+function url(route: typeof report | typeof confirmServerResult): string {
     return route({
         competition: props.competition.id,
         match: props.match.id,
@@ -106,6 +111,19 @@ function submitConfirm(): void {
         {
             preserveScroll: true,
             onError: (errors) => (confirmError.value = errors.result),
+        },
+    );
+}
+
+function submitServerConfirm(): void {
+    serverConfirmError.value = undefined;
+
+    router.post(
+        url(confirmServerResult),
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => (serverConfirmError.value = errors.result),
         },
     );
 }
@@ -185,6 +203,33 @@ function claim(scores: Record<number, number | null>): string {
                 <Button @click="submitStart">{{ $t('Start match') }}</Button>
             </div>
             <InputError :message="startError" role="alert" />
+        </div>
+
+        <div
+            v-if="props.viewer.serverReport"
+            class="flex flex-col gap-1"
+            role="status"
+        >
+            <p class="text-sm text-text">
+                {{
+                    $t(
+                        'The game server reported :score. Confirm it or dispute it.',
+                        { score: claim(props.viewer.serverReport) },
+                    )
+                }}
+            </p>
+            <p
+                v-if="props.viewer.serverReportConfirmedByYou"
+                class="text-sm text-text-muted"
+            >
+                {{ $t('Your team confirmed. Waiting for the other team.') }}
+            </p>
+            <div v-if="props.viewer.canConfirmServer">
+                <Button @click="submitServerConfirm">{{
+                    $t('Confirm the game server result')
+                }}</Button>
+            </div>
+            <InputError :message="serverConfirmError" role="alert" />
         </div>
 
         <div v-if="props.viewer.canConfirm" class="flex flex-col gap-1">
