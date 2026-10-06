@@ -175,6 +175,7 @@ back. Identity's own listener moves brand memberships, roles and direct
 permissions. The operator console previews a merge first (the same
 transaction, rolled back), unlocks the merge only for the previewed address
 and shows what moved afterwards; the audit entry carries the report's counts.
+Binding the confirm to the preview is a client-side UX gate only: the server's `ManageUsers` gate on the merge route is the security boundary.
 Importing a Steam identifier for a migrated account (the fourth gap #81
 named) is a separate, narrower piece of work blocked on #87 and is not
 touched here.

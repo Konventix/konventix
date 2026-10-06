@@ -45,6 +45,8 @@ type Props = {
     memberships: { brand: string; firstSeenAt: string }[];
     roles: { name: string; brand: string }[];
     mergedAccounts: { id: string; email: string; mergedAt: string | null }[];
+    /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
+    canMerge: boolean;
     mergePreview: Konventix.Identity.Data.AccountMergeReportData | null;
     mergeResult: Konventix.Identity.Data.AccountMergeReportData | null;
 };
@@ -293,7 +295,7 @@ function submitUnlock(): void {
                 </Card>
 
                 <MergeAccountsCard
-                    v-if="user.state !== 'merged'"
+                    v-if="user.state !== 'merged' && canMerge"
                     :user-id="user.id"
                     :preview="mergePreview"
                     :result="mergeResult"

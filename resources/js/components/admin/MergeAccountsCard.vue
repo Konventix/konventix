@@ -14,6 +14,14 @@ import { preview as previewMerge } from '@/routes/admin/users/merge';
  * what would move (a dry run on the server, rolled back), then confirms;
  * the merge button only unlocks for the address the preview was made for.
  * After the merge the same list shows what actually moved.
+ *
+ * The binding of confirm to preview is a client-side UX gate; the server's
+ * `ManageUsers` gate on the merge route is the security boundary. The server
+ * looks the address up as typed (the request is trimmed, the match is exact
+ * and case-sensitive), so the confirm check trims and compares exactly too.
+ *
+ * `aria-live` and `role="status"` sit on elements that stay mounted; only
+ * their content changes, so a screen reader announces the text.
  */
 type Report = Konventix.Identity.Data.AccountMergeReportData;
 
@@ -28,8 +36,7 @@ const form = useForm({ email: props.preview?.email ?? '' });
 const previewMatches = computed(
     () =>
         props.preview !== null &&
-        props.preview.email.trim().toLowerCase() ===
-            form.email.trim().toLowerCase(),
+        props.preview.email.trim() === form.email.trim(),
 );
 
 const shown = computed<Report | null>(
@@ -78,80 +85,86 @@ function submitMerge(): void {
                     type="submit"
                     variant="outline"
                     class="self-start"
-                    :disabled="form.processing || form.email === ''"
+                    :disabled="form.processing || form.email.trim() === ''"
                 >
                     {{ $t('Preview the merge') }}
                 </Button>
             </form>
 
             <section
-                v-if="shown"
-                class="flex flex-col gap-3"
+                :class="shown ? 'flex flex-col gap-3' : 'sr-only'"
                 aria-live="polite"
+                data-testid="merge-report"
             >
-                <h3 class="text-sm font-medium">
-                    {{
-                        shown.dryRun
-                            ? $t('What the merge will move')
-                            : $t('What the merge moved')
-                    }}
-                </h3>
-                <p
-                    v-if="shown.moved.length === 0"
-                    class="text-sm text-text-muted"
-                >
-                    {{ $t('Nothing besides the sign-in methods.') }}
-                </p>
-                <ul v-else class="flex flex-col gap-1 text-sm">
-                    <li
-                        v-for="line in shown.moved"
-                        :key="`${line.module}-${line.what}`"
-                        class="flex justify-between gap-4"
-                    >
-                        <span>{{ $t(line.what) }}</span>
-                        <span class="text-text-muted tabular-nums">{{
-                            line.count
-                        }}</span>
-                    </li>
-                </ul>
-                <template v-if="shown.conflicts.length > 0">
+                <template v-if="shown">
                     <h3 class="text-sm font-medium">
-                        {{ $t('Held by both accounts') }}
+                        {{
+                            shown.dryRun
+                                ? $t('What the merge will move')
+                                : $t('What the merge moved')
+                        }}
                     </h3>
-                    <ul class="flex flex-col gap-2 text-sm">
+                    <p
+                        v-if="shown.moved.length === 0"
+                        class="text-sm text-text-muted"
+                    >
+                        {{ $t('Nothing besides the sign-in methods.') }}
+                    </p>
+                    <ul v-else class="flex flex-col gap-1 text-sm">
                         <li
-                            v-for="(conflict, index) in shown.conflicts"
-                            :key="index"
+                            v-for="line in shown.moved"
+                            :key="`${line.module}-${line.what}`"
+                            class="flex justify-between gap-4"
                         >
-                            <span class="font-medium">{{
-                                $t(conflict.what)
+                            <span>{{ $t(line.what) }}</span>
+                            <span class="text-text-muted tabular-nums">{{
+                                line.count
                             }}</span>
-                            <span class="text-text-muted">
-                                — {{ $t(conflict.resolution) }}</span
-                            >
                         </li>
                     </ul>
-                </template>
-
-                <template v-if="shown.dryRun">
-                    <p class="text-sm text-warning" role="status">
-                        {{
-                            $t(
-                                'Merging moves everything listed above to this account and closes the other one. This cannot be undone.',
-                            )
-                        }}
-                    </p>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        class="self-start"
-                        :disabled="form.processing || !previewMatches"
-                        @click="submitMerge"
-                    >
-                        {{ $t('Merge into this account') }}
-                    </Button>
+                    <template v-if="shown.conflicts.length > 0">
+                        <h3 class="text-sm font-medium">
+                            {{ $t('Held by both accounts') }}
+                        </h3>
+                        <ul class="flex flex-col gap-2 text-sm">
+                            <li
+                                v-for="(conflict, index) in shown.conflicts"
+                                :key="index"
+                            >
+                                <span class="font-medium">{{
+                                    $t(conflict.what)
+                                }}</span>
+                                <span class="text-text-muted">
+                                    — {{ $t(conflict.resolution) }}</span
+                                >
+                            </li>
+                        </ul>
+                    </template>
                 </template>
             </section>
+
+            <p
+                :class="shown?.dryRun ? 'text-sm text-warning' : 'sr-only'"
+                role="status"
+            >
+                {{
+                    shown?.dryRun
+                        ? $t(
+                              'Merging moves everything listed above to this account and closes the other one. This cannot be undone.',
+                          )
+                        : ''
+                }}
+            </p>
+            <Button
+                v-if="shown?.dryRun"
+                type="button"
+                variant="destructive"
+                class="self-start"
+                :disabled="form.processing || !previewMatches"
+                @click="submitMerge"
+            >
+                {{ $t('Merge into this account') }}
+            </Button>
         </CardContent>
     </Card>
 </template>

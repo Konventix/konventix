@@ -321,3 +321,21 @@ it('flashes what moved after the merge', function (): void {
 
     expect($closed->refresh()->state)->toBe(AccountState::Merged);
 });
+
+it('tells the edit page an operator who may manage users can merge', function (): void {
+    $survivor = User::factory()->create();
+
+    $this->actingAs(mergeAdminOperator())
+        ->get("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/edit")
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canMerge', true));
+});
+
+it('tells the edit page a view-only operator cannot merge', function (): void {
+    $survivor = User::factory()->create();
+    $viewer = mergeAdminOperator(permissions: ['platform.access-admin', 'identity.view-users']);
+
+    $this->actingAs($viewer)
+        ->get("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canMerge', false));
+});

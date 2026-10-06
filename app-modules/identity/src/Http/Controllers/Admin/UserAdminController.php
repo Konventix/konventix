@@ -177,6 +177,7 @@ class UserAdminController
                 ->all(),
             // #285: the preview the operator asked for, and after a merge
             // what moved — one request each, read from the session flash.
+            'canMerge' => Gate::allows(Permission::ManageUsers->value),
             'mergePreview' => $request->session()->get('accountMergePreview'),
             'mergeResult' => $request->session()->get('accountMergeResult'),
         ]);
