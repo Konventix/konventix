@@ -54,5 +54,5 @@ it('stores the spec values of every enum', function (): void {
         ->and(array_column(CommentMode::cases(), 'value'))->toBe(['off', 'open', 'premoderated'])
         ->and(array_column(ReportReason::cases(), 'value'))->toBe(['spam', 'abuse', 'personal_rights', 'illegal', 'other'])
         ->and(array_column(ReportState::cases(), 'value'))->toBe(['open', 'upheld', 'dismissed'])
-        ->and(array_column(ReportResolution::cases(), 'value'))->toBe(['hidden', 'removed', 'subject_removed', 'none']);
+        ->and(array_column(ReportResolution::cases(), 'value'))->toBe(['hidden', 'removed', 'subject_removed', 'fields_reset', 'none']);
 });
