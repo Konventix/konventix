@@ -1,7 +1,7 @@
 import { echo } from '@laravel/echo-vue';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { PresenceDelta, PresenceLists } from './presence';
-import { applyDelta } from './presence';
+import { applyDelta, visibleHub } from './presence';
 import { roomRequest, withQuery } from './request';
 
 /**
@@ -26,7 +26,12 @@ import { roomRequest, withQuery } from './request';
  * `?scope=hub` so it removes only its own hub entry.
  *
  * **The room channel is the wall's.** This only `listen`s and `stopListening`s
- * on it, and never `leave`s: the wall composable owns the subscription. A
+ * on it, and never `leave`s: the wall composable owns the subscription, and
+ * `RoomWall` unmounts it first. So the channel is captured once on mount and
+ * released through that reference — asking Echo for it again after the wall
+ * left would create a fresh channel nobody leaves, whose `subscribed` would
+ * post ghost heartbeats. Once unmounted (`disposed`) nothing beats, not even
+ * a beat that was already in flight. A
  * re-subscription after a dropped socket triggers one immediate beat so the
  * lists are rebuilt from the server instead of from missed deltas; the first
  * subscription, which fires right after mount, does not.
@@ -65,13 +70,18 @@ export function useRoomPresence(
 ) {
     const scope = options.scope ?? 'room';
     const presence = ref<Person[]>([...initial]);
-    const hubVisitors = ref<Person[]>([]);
+    /** Everyone the hub group knows, including people who are also in the room. */
+    const hubEntries = ref<Person[]>([]);
+    const hubVisitors = computed(() =>
+        visibleHub({ presence: presence.value, hub: hubEntries.value }),
+    );
 
     let timer: ReturnType<typeof setInterval> | null = null;
     let gone = false;
     let lastBeatAt = 0;
-    let listening = false;
+    let channel: ReturnType<ReturnType<typeof echo>['private']> | null = null;
     let backoffUntil = 0;
+    let disposed = false;
 
     const channelName = `community.room.${options.roomId}`;
 
@@ -89,7 +99,7 @@ export function useRoomPresence(
     }
 
     async function beat(): Promise<void> {
-        if (gone) {
+        if (gone || disposed) {
             return;
         }
 
@@ -106,6 +116,11 @@ export function useRoomPresence(
                 endpoints.beat,
                 roomRequest('post', { status, scope }),
             );
+
+            // The page went away while the beat was in flight.
+            if (disposed) {
+                return;
+            }
 
             if (response.status === 404 || response.status === 403) {
                 leaveRoom();
@@ -128,6 +143,10 @@ export function useRoomPresence(
 
             const body = (await response.json()) as Heartbeat;
 
+            if (disposed) {
+                return;
+            }
+
             if (body.leave) {
                 leaveRoom();
 
@@ -136,7 +155,7 @@ export function useRoomPresence(
 
             if (scope === 'room') {
                 presence.value = body.presence;
-                hubVisitors.value = body.hub;
+                hubEntries.value = body.hub;
             }
 
             if (body.state) {
@@ -166,16 +185,17 @@ export function useRoomPresence(
         }
 
         const next = applyDelta(
-            { presence: presence.value, hub: hubVisitors.value },
+            { presence: presence.value, hub: hubEntries.value },
             delta,
         ) satisfies PresenceLists;
 
         presence.value = next.presence;
-        hubVisitors.value = next.hub;
+        hubEntries.value = next.hub;
     };
 
     const onSubscribed = (): void => {
         if (
+            !disposed &&
             Date.now() - lastBeatAt > RESYNC_AFTER_MS &&
             Date.now() >= backoffUntil
         ) {
@@ -184,7 +204,7 @@ export function useRoomPresence(
     };
 
     const onVisibility = (): void => {
-        if (Date.now() >= backoffUntil) {
+        if (!disposed && Date.now() >= backoffUntil) {
             void beat();
         }
     };
@@ -197,11 +217,10 @@ export function useRoomPresence(
 
         if (scope === 'room') {
             try {
-                echo()
-                    .private(channelName)
+                channel = echo().private(channelName);
+                channel
                     .subscribed(onSubscribed)
                     .listen('.presence.changed', onDelta);
-                listening = true;
             } catch {
                 // No realtime on this page; the beat still refreshes the list.
             }
@@ -209,15 +228,14 @@ export function useRoomPresence(
     });
 
     onBeforeUnmount(() => {
+        disposed = true;
         stop();
         document.removeEventListener('visibilitychange', onVisibility);
         window.removeEventListener('pagehide', leave);
 
-        if (listening) {
+        if (channel !== null) {
             try {
-                echo()
-                    .private(channelName)
-                    .stopListening('.presence.changed', onDelta);
+                channel.stopListening('.presence.changed', onDelta);
             } catch {
                 // Nothing to stop.
             }

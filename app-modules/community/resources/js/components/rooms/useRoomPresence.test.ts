@@ -121,7 +121,8 @@ beforeEach(() => {
     fetchMock.mockReset();
     echoMock.listeners.clear();
     echoMock.handlers.subscribed = null;
-    echoMock.privateFn.mockClear();
+    echoMock.privateFn.mockReset();
+    echoMock.privateFn.mockImplementation((() => echoMock.channel) as never);
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('document', {
         visibilityState: 'visible',
@@ -245,6 +246,110 @@ describe('live deltas', () => {
             expect.any(Function),
         );
     });
+
+    // `RoomWall` runs `useRoomWall` first, so its channel is already left when
+    // this composable unmounts: asking Echo for the channel again would make
+    // a fresh one that nobody leaves and whose `subscribed` beats for a ghost.
+    it('stops listening on the channel it captured, without asking Echo for it again', async () => {
+        fetchMock.mockResolvedValue(answer(200, okBody([])));
+        const { unmount } = await mountPresence();
+
+        // After a `leave()`, Echo hands out a brand-new channel object.
+        const zombie = {
+            subscribed: vi.fn(() => zombie),
+            listen: vi.fn(() => zombie),
+            stopListening: vi.fn(() => zombie),
+        };
+
+        echoMock.privateFn.mockImplementation((() => zombie) as never);
+
+        unmount();
+
+        expect(echoMock.privateFn).toHaveBeenCalledTimes(1);
+        expect(zombie.subscribed).not.toHaveBeenCalled();
+        expect(echoMock.channel.stopListening).toHaveBeenCalledWith(
+            '.presence.changed',
+            expect.any(Function),
+        );
+    });
+});
+
+describe('after unmount', () => {
+    const posts = () =>
+        fetchMock.mock.calls.filter(
+            ([, init]) => (init as RequestInit).method === 'post',
+        );
+
+    it('does not beat for a subscription that confirms late', async () => {
+        fetchMock.mockResolvedValue(answer(200, okBody([ada])));
+        const { unmount } = await mountPresence();
+
+        unmount();
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        const before = posts().length;
+
+        echoMock.handlers.subscribed?.();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(posts()).toHaveLength(before);
+    });
+
+    it('drops an in-flight beat that answers after the page went away', async () => {
+        let resolve!: (response: Response) => void;
+        fetchMock.mockResolvedValue(answer(200, okBody([])));
+        fetchMock.mockReturnValueOnce(
+            new Promise<Response>((done) => {
+                resolve = done;
+            }),
+        );
+        const onState = vi.fn();
+        const { api, unmount } = await mountPresence({ onState });
+
+        unmount();
+        resolve(answer(200, okBody([ada])));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(api.presence.value).toEqual([]);
+        expect(onState).not.toHaveBeenCalled();
+    });
+
+    it('never beats again, not even from the exposed beatNow()', async () => {
+        fetchMock.mockResolvedValue(answer(200, okBody([ada])));
+        const { api, unmount } = await mountPresence();
+
+        unmount();
+
+        const before = fetchMock.mock.calls.length;
+
+        await api.beatNow();
+
+        expect(fetchMock).toHaveBeenCalledTimes(before);
+    });
+});
+
+describe('the hub list', () => {
+    it('shows a person again after they leave the room when their hub join was dropped', async () => {
+        fetchMock.mockResolvedValue(answer(200, okBody([], [ada])));
+        const { api } = await mountPresence();
+
+        const push = (change: string, group: string, person: Person | null) =>
+            echoMock.listeners.get('.presence.changed')?.({
+                roomId: 'room-1',
+                change,
+                group,
+                ref: 'a',
+                person,
+            });
+
+        push('joined', 'room', ada);
+
+        expect(api.hubVisitors.value).toEqual([]);
+
+        push('left', 'room', null);
+
+        expect(api.hubVisitors.value).toEqual([ada]);
+    });
 });
 
 describe('the hub scope', () => {
@@ -299,6 +404,35 @@ describe('after a dropped socket', () => {
 });
 
 describe('after a 429', () => {
+    it('also holds back a tab flip, then beats on the next one', async () => {
+        fetchMock.mockResolvedValueOnce(answer(200, okBody([ada])));
+        await mountPresence();
+
+        const flip = (
+            document.addEventListener as unknown as ReturnType<typeof vi.fn>
+        ).mock.calls.find(
+            ([name]) => name === 'visibilitychange',
+        )?.[1] as () => void;
+
+        fetchMock.mockResolvedValue(answer(429, {}));
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        flip();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        fetchMock.mockResolvedValue(answer(200, okBody([ada])));
+        await vi.advanceTimersByTimeAsync(25_000);
+        flip();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
     it('holds back a reconnect beat for a while, then resyncs again', async () => {
         fetchMock.mockResolvedValueOnce(answer(200, okBody([ada])));
         await mountPresence();

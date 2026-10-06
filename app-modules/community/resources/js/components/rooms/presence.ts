@@ -37,9 +37,12 @@ export function sortPeople(people: Person[]): Person[] {
 
 /**
  * One delta into the lists. A join or a status flip replaces the row in its
- * group; someone who opens the room leaves the hub group, and someone
- * already in the room is never also "on the hub". A leave removes the row
- * from the group it names and from nowhere else.
+ * group; a leave removes the row from the group it names and from nowhere
+ * else. **The hub group is kept raw**: a room join does not take the person
+ * off it and a hub join is stored even for someone in the room, because the
+ * room's `left` may arrive after a hub `joined` the socket dropped, and a
+ * person who closed the room but is still on the hub page must not vanish.
+ * What is shown is `visibleHub()`, filtered when it is drawn.
  */
 export function applyDelta(
     lists: PresenceLists,
@@ -57,16 +60,19 @@ export function applyDelta(
     if (delta.group === 'room') {
         return {
             presence: sortPeople([...without(lists.presence), delta.person]),
-            hub: without(lists.hub),
+            hub: lists.hub,
         };
     }
 
-    const inRoom = lists.presence.some((person) => person.ref === delta.ref);
-
     return {
         presence: lists.presence,
-        hub: inRoom
-            ? without(lists.hub)
-            : sortPeople([...without(lists.hub), delta.person]),
+        hub: sortPeople([...without(lists.hub), delta.person]),
     };
+}
+
+/** The hub group as drawn: somebody in the room is listed there, not on the hub too. */
+export function visibleHub(lists: PresenceLists): Person[] {
+    const inRoom = new Set(lists.presence.map((person) => person.ref));
+
+    return lists.hub.filter((person) => !inRoom.has(person.ref));
 }

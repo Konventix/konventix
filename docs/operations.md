@@ -1172,7 +1172,9 @@ All of it goes out through `BroadcastToRoom`, so a Reverb outage shows in
 `Shoutbox broadcast failed` warning exactly like a failed line. The presence
 heartbeat (`POST …/presence`, every 60 s per open page and the hub card) is
 throttled to 6 a minute per account (`community-presence`): a 429 on it is the
-throttle absorbing tab flips, not an outage, and the client ignores it. Its
+throttle absorbing tab flips, not an outage: the client keeps its list and backs
+off for 30 s (the tab flips and reconnects that would add beats wait; the 60 s
+interval carries on). Its
 answer also carries the room's lock and the viewer's mute, so a push the
 socket dropped is healed within a beat. A **404 on the heartbeat** means the
 account may no longer read that room (withdrawn entrant, roster change,

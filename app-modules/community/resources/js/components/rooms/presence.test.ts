@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PresenceDelta, PresenceLists } from './presence';
-import { applyDelta, sortPeople } from './presence';
+import { applyDelta, sortPeople, visibleHub } from './presence';
 
 type Person = Konventix.Community.Data.ShoutboxPresenceData;
 
@@ -46,7 +46,7 @@ describe('applyDelta', () => {
         expect(next.presence.map((entry) => entry.ref)).toEqual(['a']);
     });
 
-    it('moves a hub visitor into the room when they open it', () => {
+    it('keeps the raw hub entry when somebody opens the room, and shows them once', () => {
         const ada = person('a', 'Ada');
         const next = applyDelta(
             { presence: [], hub: [ada] },
@@ -54,18 +54,36 @@ describe('applyDelta', () => {
         );
 
         expect(next.presence).toHaveLength(1);
-        expect(next.hub).toEqual([]);
+        expect(next.hub).toEqual([ada]);
+        expect(visibleHub(next)).toEqual([]);
     });
 
-    it('does not list somebody on the hub who is already in the room', () => {
+    it('does not show somebody on the hub who is already in the room', () => {
         const ada = person('a', 'Ada');
         const next = applyDelta(
             { presence: [ada], hub: [] },
             delta('joined', 'hub', ada),
         );
 
-        expect(next.hub).toEqual([]);
         expect(next.presence).toHaveLength(1);
+        expect(visibleHub(next)).toEqual([]);
+    });
+
+    it('shows a person on the hub again when they leave the room after a dropped hub join', () => {
+        const ada = person('a', 'Ada');
+        const bob = person('b', 'Bob');
+
+        // The hub join of Ada was dropped by the socket: the beat's answer
+        // listed her on the hub, she opened the room, then left it.
+        let lists: PresenceLists = { presence: [], hub: [ada, bob] };
+
+        lists = applyDelta(lists, delta('joined', 'room', ada));
+
+        expect(visibleHub(lists)).toEqual([bob]);
+
+        lists = applyDelta(lists, delta('left', 'room', ada));
+
+        expect(visibleHub(lists)).toEqual([ada, bob]);
     });
 
     it('replaces a row on a status change instead of duplicating it', () => {
