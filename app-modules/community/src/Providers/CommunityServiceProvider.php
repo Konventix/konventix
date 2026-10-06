@@ -33,6 +33,7 @@ use Konventix\Community\Listeners\CloseRoomOnEventClosed;
 use Konventix\Community\Listeners\FollowCompetitionRoomState;
 use Konventix\Community\Listeners\FollowMatchRoomState;
 use Konventix\Community\Listeners\Metrics\RecordShoutboxMetrics;
+use Konventix\Community\Listeners\MoveCommunityDataOnAccountsMerged;
 use Konventix\Community\Listeners\ProjectAdmissionBadge;
 use Konventix\Community\Listeners\ProjectCommunityMember;
 use Konventix\Community\Listeners\ProjectCommunityProfile;
@@ -57,6 +58,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\GameOps\Events\GameChatReceived;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -284,6 +286,9 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(MatchCancelled::class, [FollowMatchRoomState::class, 'handleCancelled']);
         Event::listen(CompetitionFinished::class, [FollowCompetitionRoomState::class, 'handleFinished']);
         Event::listen(CompetitionCancelled::class, [FollowCompetitionRoomState::class, 'handleCancelled']);
+        // #285: the person's rows and authored lines follow an account
+        // merge, inside the merge transaction. Ungated (no brand).
+        Event::listen(AccountsMerged::class, MoveCommunityDataOnAccountsMerged::class);
     }
 
     /**

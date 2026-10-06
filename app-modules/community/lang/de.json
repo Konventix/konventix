@@ -145,5 +145,22 @@
     "Tournament desk": "Turnier-Desk",
     "Chat": "Chat",
     "The chat could not be loaded.": "Der Chat konnte nicht geladen werden.",
-    "Loading the chat …": "Chat wird geladen …"
+    "Loading the chat …": "Chat wird geladen …",
+    "Chat lines": "Chat-Nachrichten",
+    "Community membership on the same brand": "Community-Mitgliedschaft auf derselben Brand",
+    "Community memberships": "Community-Mitgliedschaften",
+    "Event participations": "Event-Teilnahmen",
+    "Event presence": "Anwesenheit bei Events",
+    "Kept the newer of the two read markers.": "Die neuere der beiden Lesemarken bleibt.",
+    "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
+    "Presence at an event": "Anwesenheit bei einem Event",
+    "Profile page of the closed account": "Profilseite des geschlossenen Kontos",
+    "Read marker in the same room": "Lesemarke im selben Raum",
+    "Read markers": "Lesemarken",
+    "Removed together with its wall; the person keeps their profile on this account.": "Zusammen mit ihrer Pinnwand entfernt; die Person behält ihr Profil auf diesem Konto.",
+    "Room mutes": "Stummschaltungen in Räumen",
+    "Mute in the same room": "Stummschaltung im selben Raum",
+    "Both mutes were kept; the stronger one applies.": "Beide Stummschaltungen bleiben bestehen; es gilt die strengere.",
+    "Profile block carried over": "Profilsperre übernommen",
+    "The closed account's profile block now applies to the surviving account.": "Die Profilsperre des geschlossenen Kontos gilt jetzt für das verbleibende Konto."
 }

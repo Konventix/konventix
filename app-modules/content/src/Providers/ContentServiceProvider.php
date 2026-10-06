@@ -18,7 +18,9 @@ use Konventix\Content\Enums\Permission;
 use Konventix\Content\Gdpr\ContentGdprHandler;
 use Konventix\Content\Hub\AnnouncementsCard;
 use Konventix\Content\Interactions\EntrySubjectType;
+use Konventix\Content\Listeners\MoveContentDataOnAccountsMerged;
 use Konventix\Content\Listeners\ProjectAuthor;
+use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -129,6 +131,8 @@ class ContentServiceProvider extends ModuleServiceProvider
     {
         Event::listen(UserRegistered::class, ProjectAuthor::class);
         Event::listen(UserProfileUpdated::class, ProjectAuthor::class);
+        // #285: authored entries follow an account merge. Ungated.
+        Event::listen(AccountsMerged::class, MoveContentDataOnAccountsMerged::class);
     }
 
     /**
