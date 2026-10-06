@@ -14,8 +14,8 @@ use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Identity\Events\AccountsMerged;
-use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Accounts\AfterMergeCommit;
 
 /**
  * #285 (spec B8): the person's rows in tournaments move to the survivor —

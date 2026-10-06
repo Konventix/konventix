@@ -64,7 +64,7 @@ function accountMergeSchemaAllowList(): array
         'entrance_devices.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'game_ops_player_accounts.provider_user_id' => 'The game provider\'s own account id (Steam, Riot...), not a Konventix user.',
         'interaction_comments.moderated_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
-        'interaction_subject_counters.subject_id' => 'The counted target of an interaction (a gallery item, a comment), not a person; the person\'s own reactions and comments move in MovePlatformDataOnAccountsMerged.',
+        'interaction_subject_counters.subject_id' => 'The counted target of an interaction (a gallery item, a comment), not a person; the person\'s own reactions and comments move in MovePlatformDataOnAccountsMerged, and Community\'s purge removes profile counters.',
         'interaction_reports.resolved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'media_items.uploaded_by_user_id' => 'Actor column: ProtectedMedia keys an unattached upload on its uploader (design spec D4); an attached upload stays reachable through its owner row.',
         'messaging_suppressions.recipient_id' => 'Suppressions stay (spec B8): they belong to the address, not the account, and the closed account\'s address stays reserved.',

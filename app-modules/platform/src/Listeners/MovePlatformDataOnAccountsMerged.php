@@ -6,8 +6,8 @@ namespace Konventix\Platform\Listeners;
 
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Identity\Events\AccountsMerged;
-use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Accounts\AfterMergeCommit;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Interactions\Counters;
 use Konventix\Platform\Models\AdminFavorite;

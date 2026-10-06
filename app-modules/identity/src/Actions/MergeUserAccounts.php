@@ -58,7 +58,7 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * dispatched *inside* this transaction: every module's
  * `Move<Module>DataOnAccountsMerged` listener runs in it, so one listener
  * that throws rolls the merge back and nothing is half-moved. What waits for
- * the commit goes through `Support\AfterMergeCommit`, which reports a failure
+ * the commit goes through `Platform\Accounts\AfterMergeCommit`, which reports a failure
  * instead of turning a committed merge into a 500. After the commit the
  * closed account's sessions are destroyed (see `handle()`). Identity's
  * own listener moves brand memberships and role assignments. What stays is

@@ -6,8 +6,8 @@ namespace Konventix\Staffing\Listeners;
 
 use Illuminate\Support\Facades\Cache;
 use Konventix\Identity\Events\AccountsMerged;
-use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Accounts\AfterMergeCommit;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Staffing\Enums\AssignmentState;

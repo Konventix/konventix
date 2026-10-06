@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Identity\Support;
+namespace Konventix\Platform\Accounts;
 
 use Closure;
 use Illuminate\Support\Facades\DB;

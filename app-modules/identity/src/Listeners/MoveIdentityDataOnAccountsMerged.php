@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
-use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Accounts\AfterMergeCommit;
 use Konventix\Platform\Media\MediaLibrary;
 use Spatie\Permission\PermissionRegistrar;
 

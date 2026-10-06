@@ -19,9 +19,9 @@ use Konventix\Identity\Models\User;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\RedisSessionIndexRepository;
 use Konventix\Identity\Sessions\SessionRepository;
-use Konventix\Identity\Support\AfterMergeCommit;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Accounts\AfterMergeCommit;
 
 /**
  * The scoped binding is released once a merge is over: what the container
