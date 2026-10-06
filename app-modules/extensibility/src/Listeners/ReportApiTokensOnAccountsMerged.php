@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Extensibility\Listeners;
 
+use Illuminate\Support\Str;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
@@ -15,6 +16,9 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * every token still usable is listed in the merge report so the operator
  * reviews it (revoke, or issue a new one as the survivor). Ungated, inside
  * the merge transaction, writes nothing.
+ *
+ * Each line carries the token's name and the last six characters of its id as
+ * the conflict's `detail`, so the operator knows which token to revoke.
  */
 final class ReportApiTokensOnAccountsMerged
 {
@@ -32,7 +36,7 @@ final class ReportApiTokensOnAccountsMerged
 
         foreach ($tokens as $token) {
             if ($token->isUsableAt($now)) {
-                $report->conflict(self::MODULE, 'API token issued by the closed account', 'Still active, review');
+                $report->conflict(self::MODULE, 'API token issued by the closed account', 'Still active, review', $token->name.' ('.Str::substr($token->getKey(), -6).')');
             }
         }
     }

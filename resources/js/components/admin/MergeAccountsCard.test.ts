@@ -15,7 +15,17 @@ vi.mock('@/routes/admin/users/merge', () => ({
  * locks again when the field changes. (A client-side UX gate: the server's
  * ManageUsers gate on the merge route is the security boundary.)
  */
-const preview = {
+const preview: {
+    email: string;
+    dryRun: boolean;
+    moved: { module: string; what: string; count: number }[];
+    conflicts: {
+        module: string;
+        what: string;
+        resolution: string;
+        detail: string | null;
+    }[];
+} = {
     email: 'other@example.test',
     dryRun: true,
     moved: [{ module: 'identity', what: 'Brand memberships', count: 1 }],
@@ -33,6 +43,34 @@ const mergeButton = (wrapper: ReturnType<typeof mountCard>) =>
     wrapper
         .findAll('button')
         .find((button) => button.text() === 'Merge into this account');
+
+describe('MergeAccountsCard conflicts', () => {
+    it('shows the detail of a conflict next to its translated label', () => {
+        const wrapper = mountCard({
+            preview: {
+                ...preview,
+                conflicts: [
+                    {
+                        module: 'extensibility',
+                        what: 'API token issued by the closed account',
+                        resolution: 'Still active, review',
+                        detail: 'Door scanner (ABC123)',
+                    },
+                    {
+                        module: 'admission',
+                        what: 'Presence at an event',
+                        resolution: 'Kept.',
+                        detail: null,
+                    },
+                ],
+            },
+        });
+
+        expect(wrapper.text()).toContain('Door scanner (ABC123)');
+        expect(wrapper.text()).toContain('Still active, review');
+        expect(wrapper.text()).not.toContain('null');
+    });
+});
 
 describe('MergeAccountsCard confirm unlock', () => {
     it('offers no merge before a preview exists', () => {

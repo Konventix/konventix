@@ -23,7 +23,7 @@ it('lists the closed account\'s usable tokens as conflicts and moves none', func
     $report = identityMergeDispatch($survivor, $closed);
 
     expect(identityMergeLines($report, 'extensibility', 'conflicts'))->toBe([
-        ['module' => 'extensibility', 'what' => 'API token issued by the closed account', 'resolution' => 'Still active, review'],
+        ['module' => 'extensibility', 'what' => 'API token issued by the closed account', 'resolution' => 'Still active, review', 'detail' => $live->name.' ('.substr((string) $live->getKey(), -6).')'],
     ])
         ->and(identityMergeLines($report, 'extensibility'))->toBe([])
         ->and($live->refresh()->issued_by_user_id)->toBe($closed);
@@ -31,11 +31,16 @@ it('lists the closed account\'s usable tokens as conflicts and moves none', func
 
 it('lists one conflict per live token', function (): void {
     $closed = (string) Str::ulid();
-    ApiToken::factory()->count(2)->create(['issued_by_user_id' => $closed]);
+    $first = ApiToken::factory()->create(['issued_by_user_id' => $closed, 'name' => 'Door scanner']);
+    $second = ApiToken::factory()->create(['issued_by_user_id' => $closed, 'name' => 'Stats export']);
 
     $report = identityMergeDispatch((string) Str::ulid(), $closed);
 
-    expect(identityMergeLines($report, 'extensibility', 'conflicts'))->toHaveCount(2);
+    // Each line names its token, so the operator knows which one to revoke.
+    expect(array_column(identityMergeLines($report, 'extensibility', 'conflicts'), 'detail'))->toEqualCanonicalizing([
+        'Door scanner ('.substr((string) $first->getKey(), -6).')',
+        'Stats export ('.substr((string) $second->getKey(), -6).')',
+    ]);
 });
 
 it('lists the token in a preview and changes nothing', function (): void {

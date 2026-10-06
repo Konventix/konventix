@@ -27,7 +27,7 @@ final class AccountMergeReport
     /** @var array<string, array{module: string, what: string, count: int}> */
     private array $moved = [];
 
-    /** @var list<array{module: string, what: string, resolution: string}> */
+    /** @var list<array{module: string, what: string, resolution: string, detail?: string}> */
     private array $conflicts = [];
 
     public function __construct(private readonly bool $dryRun = false) {}
@@ -47,9 +47,14 @@ final class AccountMergeReport
         ];
     }
 
-    public function conflict(string $module, string $what, string $resolution): void
+    /**
+     * `$detail` names which row collided where the label alone cannot (an API
+     * token's name): data, not a sentence, so the console shows it untranslated
+     * beside the translated label. Never an id of another person.
+     */
+    public function conflict(string $module, string $what, string $resolution, ?string $detail = null): void
     {
-        $this->conflicts[] = ['module' => $module, 'what' => $what, 'resolution' => $resolution];
+        $this->conflicts[] = ['module' => $module, 'what' => $what, 'resolution' => $resolution, ...($detail === null ? [] : ['detail' => $detail])];
     }
 
     public function isDryRun(): bool
@@ -58,7 +63,7 @@ final class AccountMergeReport
     }
 
     /**
-     * @return array{moved: list<array{module: string, what: string, count: int}>, conflicts: list<array{module: string, what: string, resolution: string}>}
+     * @return array{moved: list<array{module: string, what: string, count: int}>, conflicts: list<array{module: string, what: string, resolution: string, detail?: string}>}
      */
     public function toArray(): array
     {

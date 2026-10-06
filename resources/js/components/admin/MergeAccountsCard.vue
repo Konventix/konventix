@@ -134,6 +134,12 @@ function submitMerge(): void {
                                 <span class="font-medium">{{
                                     $t(conflict.what)
                                 }}</span>
+                                <span
+                                    v-if="conflict.detail"
+                                    class="ml-1 font-mono"
+                                >
+                                    {{ conflict.detail }}</span
+                                >
                                 <span class="text-text-muted">
                                     — {{ $t(conflict.resolution) }}</span
                                 >

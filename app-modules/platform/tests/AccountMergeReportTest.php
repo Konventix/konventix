@@ -25,6 +25,18 @@ it('sums moved rows per module and label and keeps every conflict in order', fun
     ]);
 });
 
+it('carries a conflict detail only when one is given', function (): void {
+    $report = new AccountMergeReport;
+
+    $report->conflict('extensibility', 'API token issued by the closed account', 'Still active, review', 'Door scanner (ABC123)');
+    $report->conflict('admission', 'Presence at an event', 'Kept.');
+
+    expect($report->toArray()['conflicts'])->toBe([
+        ['module' => 'extensibility', 'what' => 'API token issued by the closed account', 'resolution' => 'Still active, review', 'detail' => 'Door scanner (ABC123)'],
+        ['module' => 'admission', 'what' => 'Presence at an event', 'resolution' => 'Kept.'],
+    ]);
+});
+
 it('leaves out a label that moved nothing, so a redelivery reports nothing', function (): void {
     $report = new AccountMergeReport;
 
