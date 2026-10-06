@@ -39,6 +39,7 @@ it('gives both sides the match chat and the competition chat, with the room endp
             ->where('chat.0.props.messagesUrl', "/live/rooms/match/{$matchId}/messages")
             ->where('chat.0.props.postUrl', "/live/rooms/match/{$matchId}/messages")
             ->where('chat.0.props.readUrl', "/live/rooms/match/{$matchId}/read")
+            ->where('chat.0.props.presenceUrl', "/live/rooms/match/{$matchId}/presence")
             ->has('chat.0.props.sideNames', 2));
 
     $this->app->forgetScopedInstances();

@@ -41,6 +41,18 @@ starting point for that phase.
 
 ## Done
 
+- [x] Live state for every room (0.21.0 slice 3, #352, part of #324).
+      `AnnounceRoomStateChanges` observes `Room` and pushes `room.locked`,
+      `room.unlocked`, `room.closed` and `room.reopened`; `MuteChanged` pushes
+      `room.mute.changed` to the muted person's user channel; the presence
+      heartbeat answers one object (lists, hub visitors, live state), reads
+      one `MGET`, is throttled to 6 a minute (`community-presence`), evicts a
+      person who lost access with a 404, and `presence.changed` pushes list
+      deltas keyed by an opaque `ref`. The event room lists hub visitors as a
+      second group; the wall announces only live lines in a dedicated
+      `aria-live` region; leaving a room that was never opened no longer
+      creates it. `useRoomWall` gained `notice`, `announcements` and
+      `applyServerState`.
 - [x] #116 (Community side) competition and match chats (0.21.0 slice 2): rooms, timeline lines,
       page panels, Next games chat link and unread dot. Bridge, live state and
       desk inbox follow in slices 3–5.

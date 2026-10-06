@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import LiveAnnouncer from '../rooms/LiveAnnouncer.vue';
 import RoomCompose from '../rooms/RoomCompose.vue';
+import { useRoomPresence } from '../rooms/useRoomPresence';
 import { useRoomWall } from '../rooms/useRoomWall';
 import WallLine from '../rooms/WallLine.vue';
 
@@ -11,7 +12,7 @@ import WallLine from '../rooms/WallLine.vue';
  * box. The whole room is one link away.
  *
  * The props are `ShoutboxCardData`'s fields, spread by the hub shell
- * (`v-bind="card.payload"`). The three URLs arrive in the payload because a
+ * (`v-bind="card.payload"`). The four URLs arrive in the payload because a
  * hub component imports no route helper and nothing of another module's
  * (`tests/Feature/HubComponentBoundaryTest.php`) — only the shared frontend
  * and its own module's `rooms/` pieces, which the room page uses too.
@@ -28,6 +29,7 @@ type Props = {
     roomUrl: string;
     messagesUrl: string;
     postUrl: string;
+    presenceUrl: string;
 };
 
 const props = defineProps<Props>();
@@ -45,10 +47,19 @@ const {
     post,
     notice,
     announcements,
+    applyServerState,
 } = useRoomWall(props.wall, {
     messages: props.messagesUrl,
     post: props.postUrl,
 });
+
+// "I am on the hub" for the event room's "On the hub" group (#352). No list
+// is shown here; the card only says it is present, and leaves with the page.
+useRoomPresence(
+    [],
+    { beat: props.presenceUrl, leave: props.presenceUrl },
+    { roomId: props.wall.roomId, scope: 'hub', onState: applyServerState },
+);
 </script>
 
 <template>

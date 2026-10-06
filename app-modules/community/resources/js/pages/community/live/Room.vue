@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import RoomController from '@/actions/Konventix/Community/Http/Controllers/RoomController';
 import ReportController from '@/actions/Konventix/Platform/Http/Controllers/Interactions/ReportController';
 import Heading from '@/components/Heading.vue';
 import ReportDialog from '@/components/interactions/ReportDialog.vue';
-import { Badge } from '@/components/ui/badge';
 import { hub } from '@/routes/platform';
+import PresenceList from '../../../components/rooms/PresenceList.vue';
 import RoomWall from '../../../components/rooms/RoomWall.vue';
 import { useRoomPresence } from '../../../components/rooms/useRoomPresence';
 import type { WallLine } from '../../../components/rooms/wall';
@@ -30,25 +31,35 @@ const props = defineProps<{
 const page = usePage();
 const viewerId = computed(() => String(page.props.auth?.user?.id ?? ''));
 
-const { presence } = useRoomPresence(props.room.presence, {
-    beat: RoomController.presence().url,
-    leave: RoomController.leave().url,
-});
+const wallRef = ref<{
+    applyServerState: (
+        state: Konventix.Community.Data.RoomLiveStateData,
+    ) => void;
+} | null>(null);
+
+const applyServerState = (
+    state: Konventix.Community.Data.RoomLiveStateData,
+): void => wallRef.value?.applyServerState(state);
+
+const { presence, hubVisitors } = useRoomPresence(
+    props.room.presence,
+    {
+        beat: RoomController.presence().url,
+        leave: RoomController.leave().url,
+    },
+    {
+        roomId: props.room.wall.roomId,
+        onState: applyServerState,
+        // The server says this account may no longer read the room (a
+        // withdrawn entrant, a roster change, access ended): close it.
+        onGone: () => {
+            toast.error(trans('You can no longer read this chat.'));
+            router.visit(hub().url);
+        },
+    },
+);
 
 const reporting = ref<WallLine | null>(null);
-
-function statusLabel(
-    status: Konventix.Community.Enums.ConnectionStatus,
-): string {
-    switch (status) {
-        case 'online':
-            return trans('Online');
-        case 'away':
-            return trans('Away');
-        case 'offline':
-            return trans('Offline');
-    }
-}
 </script>
 
 <template>
@@ -75,6 +86,7 @@ function statusLabel(
                 :aria-label="$t('Messages')"
             >
                 <RoomWall
+                    ref="wallRef"
                     :wall="props.room.wall"
                     :endpoints="{
                         messages: RoomController.messages().url,
@@ -86,54 +98,11 @@ function statusLabel(
                 />
             </section>
 
-            <aside
-                class="flex flex-col gap-3"
-                aria-labelledby="presence-heading"
-            >
-                <h2
-                    id="presence-heading"
-                    class="text-base font-medium text-text"
-                >
-                    {{ $t("Who's here") }}
-                </h2>
-                <p v-if="presence.length === 0" class="text-sm text-text-muted">
-                    {{ $t('Nobody right now.') }}
-                </p>
-                <ul v-else class="flex flex-col gap-2">
-                    <li
-                        v-for="(person, index) in presence"
-                        :key="index"
-                        class="flex items-center gap-2 text-sm text-text"
-                    >
-                        <!-- Only people in this room are listed (ADR-0064,
-                             WallReader::presence()), and a row carries no
-                             account id: it is keyed by position, which is
-                             all a display-only list needs. -->
-                        <span
-                            v-if="person.status !== 'offline'"
-                            class="inline-block size-2 shrink-0 rounded-full"
-                            :class="
-                                person.status === 'online'
-                                    ? 'bg-success'
-                                    : 'bg-warning'
-                            "
-                            aria-hidden="true"
-                        />
-                        <span class="truncate">
-                            {{ person.displayName ?? $t('Unknown') }}
-                        </span>
-                        <span class="sr-only"
-                            >({{ statusLabel(person.status) }})</span
-                        >
-                        <Badge
-                            v-if="person.checkedIn"
-                            variant="secondary"
-                            class="ml-auto"
-                        >
-                            {{ $t('Checked in') }}
-                        </Badge>
-                    </li>
-                </ul>
+            <aside class="flex flex-col gap-3">
+                <PresenceList
+                    :presence="presence"
+                    :hub-visitors="hubVisitors"
+                />
             </aside>
         </div>
 

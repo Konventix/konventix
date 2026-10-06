@@ -75,6 +75,7 @@ function render(extra: { composerHint?: string | null } = {}) {
             messagesUrl: '/live/rooms/match/m-1/messages',
             postUrl: '/live/rooms/match/m-1/messages',
             readUrl: '/live/rooms/match/m-1/read',
+            presenceUrl: '/live/rooms/match/m-1/presence',
             sideNames: { '1': 'Team Rot', '2': 'Team Blau' },
             ...extra,
         },
@@ -186,6 +187,31 @@ describe('RoomPanel', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('The chat could not be loaded.');
+
+        wrapper.unmount();
+    });
+
+    it('closes the room when the heartbeat says the viewer may no longer read it', async () => {
+        fetchMock.mockImplementation((input) =>
+            Promise.resolve(
+                String(input).endsWith('/presence')
+                    ? ({
+                          ok: false,
+                          status: 404,
+                          json: () => Promise.resolve({ leave: true }),
+                      } as unknown as Response)
+                    : ({
+                          ok: true,
+                          json: () => Promise.resolve(snapshot()),
+                      } as unknown as Response),
+            ),
+        );
+
+        const wrapper = render();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('You can no longer read this chat.');
+        expect(wrapper.find('textarea').exists()).toBe(false);
 
         wrapper.unmount();
     });

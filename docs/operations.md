@@ -1161,6 +1161,29 @@ Sekunden."). On the server, a broadcast that fails leaves both a
 the exception class) in the web pod's log, so an outage shows up without a
 metric query.
 
+**Live state and who is here (0.21.0, #352).** A lock, unlock, close or
+reopen of any room reaches open clients as `room.locked|unlocked|closed|reopened`
+on the room channel (`Rooms\AnnounceRoomStateChanges`, an observer on `Room`,
+so every path that saves the model pushes — the desk's lock, the event
+concluding, a match finishing or being scheduled again); a mute or its lift
+reaches the muted person as `room.mute.changed` on their own user channel.
+All of it goes out through `BroadcastToRoom`, so a Reverb outage shows in
+`community_shoutbox_broadcasts_total{outcome="failed"}` and the
+`Shoutbox broadcast failed` warning exactly like a failed line. The presence
+heartbeat (`POST …/presence`, every 60 s per open page and the hub card) is
+throttled to 6 a minute per account (`community-presence`): a 429 on it is the
+throttle absorbing tab flips, not an outage, and the client ignores it. Its
+answer also carries the room's lock and the viewer's mute, so a push the
+socket dropped is healed within a beat. A **404 on the heartbeat** means the
+account may no longer read that room (withdrawn entrant, roster change,
+access ended); the page closes the room, and the person drops off the list
+within one beat. The lists live in Redis only, under
+`community:{brand}:room:{room}:active` and `…:hub` (one sorted set each,
+entries older than 150 s are not listed) and `community:{brand}:connection:{account}`;
+nothing about presence is on disk, and a Reverb or Redis restart empties them,
+correctly. To see who the server thinks is in a room:
+`redis-cli ZRANGE community:BRAND:room:ROOM:active 0 -1 WITHSCORES`.
+
 **GDPR.** Community's handler exports the subject's own lines (removed ones
 too), the reports they filed, the mutes held against them and their
 admission badges. Erasure deletes their lines outright together with the
@@ -1675,13 +1698,10 @@ way in. On the way out a line is reduced to letters, digits, spaces and
 every two seconds and 20 a minute per match (`GAME_OPS_CHAT_RELAY_PER_2S`,
 `GAME_OPS_CHAT_RELAY_PER_MINUTE`); the excess stays on the web and is
 counted `throttled`. A line TMT2 refuses is retried once after three
-seconds and then dropped (`failed`). A match without a GameOps session, or
-a session without a TMT2 match (not configured yet, configure failed), has no
-bridge; a manual server is configured through TMT2 and is bridged like any
-other. Dashboard: Platform → GameOps → "Chat lines per
+seconds and then dropped (`failed`). Manual matches without a GameOps
+session have no bridge. Dashboard: Platform → GameOps → "Chat lines per
 minute" and "Chat relay p95". No line text, SteamID or rcon command is ever
-logged, and Telescope does not record the two chat events; the queued
-relay job's line is masked there too (session and message ids stay).
+logged, and Telescope does not record the two chat events.
 
 ### When Spawnpoint cannot deliver: manual servers
 

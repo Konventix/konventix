@@ -20,6 +20,7 @@ type Props = {
     messagesUrl: string;
     postUrl: string;
     readUrl: string;
+    presenceUrl: string;
     sideNames: Record<string, string>;
     /** False where the host already names the panel (a tab labelled "Chat"). */
     showHeading?: boolean;
@@ -34,7 +35,14 @@ const viewerId = computed(() => String(page.props.auth?.user?.id ?? ''));
 
 const snapshot = ref<Konventix.Community.Data.RoomSnapshotData | null>(null);
 const failed = ref(false);
+const gone = ref(false);
 const reporting = ref<WallLine | null>(null);
+
+/** The heartbeat says this person may no longer read the room (A5). */
+function onGone(): void {
+    snapshot.value = null;
+    gone.value = true;
+}
 
 onMounted(async () => {
     try {
@@ -82,8 +90,13 @@ onMounted(async () => {
             reportable
             :read-only="snapshot.readOnlyReason === 'read_only'"
             :composer-hint="props.composerHint ?? null"
+            :presence-url="props.presenceUrl"
             @report="reporting = $event"
+            @gone="onGone"
         />
+        <p v-else-if="gone" class="text-sm text-text-muted" role="status">
+            {{ $t('You can no longer read this chat.') }}
+        </p>
         <p v-else-if="failed" class="text-sm text-text-muted" role="status">
             {{ $t('The chat could not be loaded.') }}
         </p>

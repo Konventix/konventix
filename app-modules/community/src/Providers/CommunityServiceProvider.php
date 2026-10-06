@@ -358,6 +358,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
                         'messagesUrl' => route('community.rooms.messages', $route, absolute: false),
                         'postUrl' => route('community.rooms.messages.store', $route, absolute: false),
                         'readUrl' => route('community.rooms.read', $route, absolute: false),
+                        'presenceUrl' => route('community.rooms.presence', $route, absolute: false),
                     ];
                 },
             );

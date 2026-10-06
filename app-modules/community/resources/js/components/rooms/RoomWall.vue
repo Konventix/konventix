@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import LiveAnnouncer from './LiveAnnouncer.vue';
 import RoomCompose from './RoomCompose.vue';
 import { systemLineText } from './systemLines';
+import { useRoomPresence } from './useRoomPresence';
 import type { RoomWallEndpoints } from './useRoomWall';
 import { announceLine, useRoomWall } from './useRoomWall';
 import type { WallEntry, WallLine } from './wall';
@@ -42,6 +43,8 @@ const props = withDefaults(
         readOnly?: boolean;
         /** A line under the composer while the viewer can write (A4.2). */
         composerHint?: string | null;
+        /** Beat presence from here (a panel with no list of its own). */
+        presenceUrl?: string;
     }>(),
     {
         sideNames: () => ({}),
@@ -53,7 +56,7 @@ const props = withDefaults(
 
 const hintId = useId();
 
-const emit = defineEmits<{ report: [line: WallLine] }>();
+const emit = defineEmits<{ report: [line: WallLine]; gone: [] }>();
 
 function announce(line: WallLine): string {
     if (line.source === 'system') {
@@ -87,6 +90,21 @@ const {
     readOnly: props.readOnly,
     viewerId: props.viewerId === '' ? undefined : props.viewerId,
 });
+
+// A panel that has no presence list of its own still beats (spec A5,
+// Review Focus 1): the beat keeps the wall's lock/mute state honest and a
+// 404 tells the panel this person may no longer read the room.
+if (props.presenceUrl !== undefined) {
+    useRoomPresence(
+        [],
+        { beat: props.presenceUrl, leave: props.presenceUrl },
+        {
+            roomId: props.wall.roomId,
+            onState: applyServerState,
+            onGone: () => emit('gone'),
+        },
+    );
+}
 
 defineExpose({ applyServerState });
 
