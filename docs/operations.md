@@ -486,6 +486,12 @@ the exception — it writes a stage's own plan row directly, once:
   start and end on `competition_event_summaries`; until it has run the board
   has no event window and shows no slack for an event created before the
   deploy.
+- Since 0.21.0, `event:replay-details --with-state` also fills Community's
+  `community_event_summaries`. The 0.21.0 migration backfills it once from
+  `events`, but an event inserted directly afterwards (the hand-run Eventula
+  import, a seeder) has no row: its shoutbox and event room answer 404 until
+  a replay or the event's first admission adds it. Run
+  `event:replay-details --with-state` after any direct import.
 - `competition:board-backfill-plans` gives every stage older than the
   Competition Board (#362) its plan row. Once after the deploy; safe to
   re-run. Until it has run the board uses the format's defaults for such a
