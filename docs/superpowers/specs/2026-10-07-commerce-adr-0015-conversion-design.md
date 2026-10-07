@@ -6,7 +6,7 @@ Date: 2026-10-07 · Target release 0.23.0, step 1 of 3 (then cart always on, the
 
 Commerce is the last large module whose authorization lives in controllers: 30 `Gate::authorize` calls, 43 plain Actions called with `->handle()`, no Queries but one. After this step every Commerce write is an authorising Action, every read a controller makes is a Query, every system path dispatches as a named system actor, and an architecture test keeps it that way. Coupons (step 3) are then born into the pattern.
 
-Behaviour stays the same — routes, responses, mails, events, permissions — except for the three deliberate changes in §5.
+Behaviour stays the same — routes, responses, mails, events, permissions — except for the deliberate changes in §5.
 
 ## 2. What "converted" means here (Part D1/D2, applied)
 
@@ -38,7 +38,7 @@ Capabilities stay as today except §5.2.
 | Surface | Actions | Queries |
 |---|---|---|
 | `CartController` | `OpenCart` (becomes an instance Action), `AddProductToCart`, `ChangeCartLineQuantity`, `RemoveCartLine`, `RestoreCartLine`, `PlaceOrderFromCart` | `MyCartQuery` (replaces the private finders :619-663) |
-| `CheckoutController` (`/pay/*`) | the settlement adapters' start paths through `PlaceOrderFromCart` / `StartDeferredSettlement` as today | `MyOrderQuery` (replaces `abortUnlessPayer()`), cart handoff through `MyCartQuery` |
+| `CheckoutController` (`/pay/*`) | **new** `StartOrderPayment` (the controller's former `beginSettlement()`, which writes `Payment` rows); `StartDeferredSettlement` reached through the two deferred adapters, which dispatch it as the running actor (`ActorContext`, fallback `commerce:deferred-start`) | `MyOrderQuery` (replaces `abortUnlessPayer()`), cart handoff through `MyCartQuery` |
 | `MyOrdersController`, `MyCreditNoteDocumentController`, `MyInvoiceDocumentController` | — | `MyOrdersQuery`, `MyCreditNotesQuery`, `MyInvoicesQuery` — all payer-scoped |
 | `ShopController` (no account) | — | `PublishedProductsQuery`, dispatched as `Actor::system('commerce:public')` like Gallery's and Agenda's public reads |
 
@@ -50,7 +50,7 @@ Capabilities stay as today except §5.2.
 | `ReconcilePayments` | `commerce:reconcile` | as above |
 | `ExpireCartsCommand`, `ExpireRegistrationOrdersCommand` | `commerce:expire-carts`, `commerce:expire-registration-orders` | `ExpireCarts`, `ExpireRegistrationOrders` |
 | `RunDunningSweep` | `commerce:dunning` | `RaiseDunningLevel` |
-| `CancelUnpaidReversals` | `commerce:cancel-unpaid-reversals` | `CancelOrderForUnpaidReversal`; its direct invoice write (:201) moves into that Action |
+| `CancelUnpaidReversals` | `commerce:cancel-unpaid-reversals` | `CancelOrderForUnpaidReversal`; its direct invoice write (:201) becomes the new Action `HandUnpaidReversalToDunning` (`RunDunning`) — cancelling and handing to dunning are opposite outcomes, and the cancel Action is also the operator's manual button |
 | `ProbeInvoiceNumbering` | `commerce:probe-invoice-numbering` | `DrawInvoiceNumber` |
 | `CreateOrderOnSettlementRequested` | `commerce:settlement-requested` | `PlaceOrderFromSettlementRequest`, `PlaceRegistrationLineInCart` |
 | `IssueInvoiceOnOrderPaid` | `commerce:order-paid` | `IssueInvoice`, `MarkInvoicePaid` |
@@ -58,8 +58,8 @@ Capabilities stay as today except §5.2.
 | `RefundUnitsOnRegistrationQuantityReduced` | `commerce:quantity-reduced` | `RefundOrder` |
 | `ProjectCheckInOnAdmissionCheckedIn` | — (projection, D1) | `ProjectCheckedInAdmission` moves out of `src/Actions` into the listener's own projection write, like `UnprojectCheckInOnAdmissionCheckInCancelled` |
 | `GenerateInvoiceDocument`, `GenerateCreditNoteDocument` | `commerce:documents` | `SendInvoiceMail`, `SendCreditNoteMail`; the jobs' own `document_*` column writes stay (they record the job's own output) |
-| `RelayRefundEvents` | `commerce:refund-relay` | `RecordPaymentReversal` |
-| `SettlesDeferredPaymentByBooking`, `BankTransferSettlementAdapter`, `OnSiteSettlementAdapter` | the caller's actor (console user booking, or the buyer starting a deferred settlement) | `RecordPaymentSuccess`, `StartDeferredSettlement` |
+| `RelayRefundEvents` | `commerce:refund-relay` | none — it only re-dispatches already-recorded events, so it runs inside `ActorContext::runAs()` under that name |
+| `SettlesDeferredPaymentByBooking`, `BankTransferSettlementAdapter`, `OnSiteSettlementAdapter` | the running actor (`ActorContext::current()`: the console user booking, or the buyer starting a deferred settlement), falling back to `commerce:deferred-booking` / `commerce:deferred-start` when nothing runs | `RecordPaymentSuccess`, `StartDeferredSettlement` |
 
 `ImportOrder` (token API) is already converted.
 
@@ -98,11 +98,15 @@ Plus `CommerceAuthorizationTest.php`: per Action one denial (audited `authorizat
 | Waiting-room settings | `commerce.manage-products` | **new** `commerce.manage-waiting-room`; migration grants it to every role holding `manage-products`; added to the `commerce.shop-manager` default role |
 | Credit-note PDFs (console) | `commerce.view-orders` | `commerce.view-invoices`, the capability invoice PDFs already use. No grant: the Shop Manager default role (view-orders, no view-invoices) loses credit-note PDFs, which is what ADR-0045 intends ("without invoicing, refunds, …") |
 
-Grant migrations follow `platform/database/migrations/2026_10_03_110000_grant_moderate_interactions.php` (create the permission if missing, `insertOrIgnore` the role grants, forget the permission cache). The German catalog gains labels for both new permissions.
+Grant migrations follow `platform/database/migrations/2026_10_03_110000_grant_moderate_interactions.php` (create the permission if missing, `insertOrIgnore` the role grants, forget the permission cache). Permission names carry no translated labels (the role editor shows the raw name), so the catalog is unchanged.
 
 ### 5.3 `ManageVouchers` is renamed
 
 `commerce.manage-vouchers` (unused) becomes `commerce.manage-coupons` now, so step 3 finds the right name; a migration renames the row if it exists.
+
+### 5.4 Brand isolation where the finders lacked it
+
+The old console finders looked rows up with `withoutBrandScope()->findOrFail()` and relied on the console's implicit scoping; the Queries now narrow to `ConsoleScope` explicitly. For a single-operator instance nothing changes. With several operators, a person can no longer reach another operator's order, product or settlement account by its ULID (404), and a `?brand=` filter outside the scope shows an empty list. `disconnect` and `updateLabel` on settlement accounts had no scope check at all and now answer 404 for a foreign account.
 
 ## 6. Order of work
 
