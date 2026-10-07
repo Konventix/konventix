@@ -119,6 +119,13 @@ class HandleInertiaRequests extends Middleware
             // shop, profile settings, a Steam signup's very first page) an
             // unconfirmed address was identifiable and unprompted.
             'emailVerified' => $request->user()?->hasVerifiedEmail(),
+            // #433: the deployment's VAPID public key, so the push prompt
+            // banner (messaging) can offer notifications on any page, not
+            // only on the settings page that used to receive it as its own
+            // prop. A public key by definition — the browser needs it to
+            // subscribe — so sharing it leaks nothing; null (no keys
+            // generated) hides every push UI.
+            'webPush' => ['publicKey' => config('services.webpush.public_key')],
             // The Reverb application this page talks to (ADR-0025 and its
             // #374 amendment): the brand's on a brand host, the operator
             // console's own on the admin host, which resolves no brand.

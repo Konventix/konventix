@@ -56,6 +56,11 @@ declare module '@inertiajs/core' {
              */
             emailVerified: boolean | null;
             /**
+             * The deployment's VAPID public key (#433); `null` where push is
+             * not set up, which hides every push UI.
+             */
+            webPush: { publicKey: string | null };
+            /**
              * How this operator writes a date and a time (#242) — the
              * vocabulary of `Konventix.Platform.Enums.DateFormat` and
              * `TimeFormat`, applied by `resources/js/lib/datetime.ts`.
