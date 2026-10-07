@@ -77,6 +77,7 @@ final class FillIncompleteEntrant
                     competitionName: $competition->name,
                     teamName: $team->name,
                     detail: 'The organizers added you to the team for this tournament.',
+                    url: $this->competitionUrl($competition->brand_id, $competition),
                 ),
             );
 

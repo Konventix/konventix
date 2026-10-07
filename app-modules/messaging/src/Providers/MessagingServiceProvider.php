@@ -241,15 +241,15 @@ class MessagingServiceProvider extends ModuleServiceProvider
             suppressible: false,
         ));
 
-        // #413: a reply to my comment. In-app by default; mail is offered and off
-        // until the person turns it on; mail replies are digestable, the in-app row is not.
+        // #413: a reply to my comment. In-app by default; mail and push (#433) are offered and off
+        // until the person turns them on; mail replies are digestable, the in-app row is not.
         $topics->register(new Topic(
             key: 'interactions.replies',
             label: 'Replies to my comments',
             defaultChannels: [Channel::InApp],
             suppressible: true,
             digestable: true,
-            optInChannels: [Channel::Mail],
+            optInChannels: [Channel::Mail, Channel::Push],
             immediateChannels: [Channel::InApp],
         ));
     }

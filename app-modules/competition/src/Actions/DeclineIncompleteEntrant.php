@@ -71,6 +71,7 @@ final class DeclineIncompleteEntrant
                     competitionName: $competition->name,
                     teamName: $team->name,
                     detail: WithdrawalReason::IncompleteRoster->sentence(),
+                    url: $this->competitionUrl($competition->brand_id, $competition),
                 ),
             );
 

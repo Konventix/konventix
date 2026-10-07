@@ -41,6 +41,11 @@ use Spatie\LaravelData\Data;
  * refuses outright) would not. `bracketLabel` is null for every
  * one-bracket format; the body hides the bracket prefix with `@isset`
  * rather than rendering an empty translation.
+ *
+ * `url` is the **absolute brand-host link** the notice points at (#433): the
+ * participant match page for a match notice, the tournament page for an entry
+ * notice. Messaging's in-app row and push channel read `payload['url']` for
+ * the bell link and the click target; the mail bodies show it under `@isset`.
  */
 final class EntrantNoticeData extends Data
 {
@@ -57,5 +62,6 @@ final class EntrantNoticeData extends Data
         public readonly ?string $roundLabel = null,
         public readonly array $roundLabelParams = [],
         public readonly ?string $opponentName = null,
+        public readonly ?string $url = null,
     ) {}
 }

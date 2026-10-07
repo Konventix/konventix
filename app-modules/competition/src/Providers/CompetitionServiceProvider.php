@@ -114,8 +114,11 @@ use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Messaging\Topics\Topic;
+use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -666,6 +669,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Gegner: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" kannst du das Ergebnis bestätigen oder widersprechen.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Spiel</a></p>
+                    @endisset
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
@@ -673,10 +679,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Opponent: <strong>{{ $teamName }}</strong></p>
                     <p>Confirm it or report your own result under "My tournaments".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the match</a></p>
+                    @endisset
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2/matches/01J00000000000000000000000',
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => 'The opposing team reported a result. Confirm it or report your own.',
@@ -699,6 +709,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Angefochten von: <strong>{{ $teamName }}</strong></p>
                     <p>Unter „Meine Turniere" siehst du das Spiel und später die Entscheidung.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Spiel</a></p>
+                    @endisset
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
@@ -706,10 +719,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Disputed by: <strong>{{ $teamName }}</strong></p>
                     <p>The match and, later, the decision are under "My tournaments".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the match</a></p>
+                    @endisset
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2/matches/01J00000000000000000000000',
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => 'Your opponent disputed the result. The organizers decide.',
@@ -805,6 +822,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     @endisset
                     {{ __($roundLabel, $roundLabelParams) }} gegen <strong>{{ $opponentName }}</strong>.</p>
                     <p>Bitte meldet euch bei der Turnierleitung oder startet das Match.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Spiel</a></p>
+                    @endisset
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
@@ -814,10 +834,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     @endisset
                     {{ __($roundLabel, $roundLabelParams) }} against <strong>{{ $opponentName }}</strong>.</p>
                     <p>Please come to the tournament desk or start the match.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the match</a></p>
+                    @endisset
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2/matches/01J00000000000000000000000',
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => '',
@@ -827,6 +851,40 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 'roundLabelParams' => ['round' => '2'],
                 'opponentName' => 'Die Dachbodenbande',
             ],
+        ));
+    }
+
+    /**
+     * The two topics the roster notices go through (#433). Until then they
+     * were sent without a topic, which means mail only and no preference
+     * gate, so a match call never reached push or the bell.
+     *
+     * `competition.matches` is what a person is waiting on at a keyboard, so
+     * push is on by default; `competition.entries` is bookkeeping about a
+     * signup, so push is offered and off until the person turns it on.
+     * Neither is digestable: a call to play must not wait in a 30-minute
+     * window or for the end of quiet hours (`HoldPolicy` holds digestable
+     * topics only).
+     */
+    protected function registerMessageTopics(): void
+    {
+        $topics = $this->app->make(TopicRegistry::class);
+
+        $topics->register(new Topic(
+            key: 'competition.matches',
+            label: 'My matches',
+            defaultChannels: [Channel::InApp, Channel::Push, Channel::Mail],
+            suppressible: true,
+            digestable: false,
+        ));
+
+        $topics->register(new Topic(
+            key: 'competition.entries',
+            label: 'My tournament entries',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: true,
+            digestable: false,
+            optInChannels: [Channel::Push],
         ));
     }
 

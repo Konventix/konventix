@@ -9,8 +9,12 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Actions\DeclineIncompleteEntrant;
 use Konventix\Competition\Actions\FillIncompleteEntrant;
 use Konventix\Competition\Data\EntrantNoticeData;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\EventSummary;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Brands\BrandUrl;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 use Throwable;
 
@@ -52,6 +56,77 @@ use Throwable;
 trait NotifiesRosterMembers
 {
     /**
+     * Which topic governs each notice (#433). Without one a send is mail
+     * only and ungated, so a match call never reached push or the bell. The
+     * match notices are what a person is waiting on right now
+     * (`competition.matches`: push on by default); the entry notices are
+     * bookkeeping about a signup (`competition.entries`: push opt-in). Both
+     * topics are declared in `CompetitionServiceProvider`.
+     */
+    private const TOPIC_BY_TEMPLATE = [
+        'competition.call-to-play' => 'competition.matches',
+        'competition.result-reported' => 'competition.matches',
+        'competition.match-disputed' => 'competition.matches',
+        'competition.checked-in' => 'competition.entries',
+        'competition.roster-filled' => 'competition.entries',
+        'competition.entry-declined' => 'competition.entries',
+    ];
+
+    /**
+     * Notices that must leave at once: a call to play or a dispute at 2 AM
+     * of a LAN is the whole point. `HoldPolicy` only holds digestable topics
+     * (neither of ours is), but a non-urgent mail still waits when the
+     * brand's hourly/daily mail quota is spent (`SendMessage`, `MailQuota`),
+     * and `urgent` is what bypasses that (#433).
+     */
+    private const URGENT_TEMPLATES = ['competition.call-to-play', 'competition.match-disputed'];
+
+    /**
+     * Absolute brand-host URL of a tournament's page, or null when the
+     * event's slug is not projected yet. Absolute because the bell link and
+     * the push click target are followed from outside a request on the brand
+     * host, and `brandId` is explicit because the desk runs with no brand in
+     * context (#433).
+     */
+    protected function competitionUrl(string $brandId, Competition $competition): ?string
+    {
+        $slug = $this->eventSlug($brandId, $competition);
+        $base = $this->brandBase($brandId);
+
+        return $slug === null || $base === null
+            ? null
+            : $base.route('competition.page', ['slug' => $slug, 'competition' => $competition->slug], false);
+    }
+
+    /** Absolute brand-host URL of the participant match page (#433). */
+    protected function matchUrl(string $brandId, Competition $competition, string $matchId): ?string
+    {
+        $slug = $this->eventSlug($brandId, $competition);
+        $base = $this->brandBase($brandId);
+
+        return $slug === null || $base === null
+            ? null
+            : $base.route('competition.match.page', ['slug' => $slug, 'competition' => $competition->slug, 'match' => $matchId], false);
+    }
+
+    private function eventSlug(string $brandId, Competition $competition): ?string
+    {
+        $slug = EventSummary::withoutBrandScope()
+            ->forBrand($brandId)
+            ->where('event_id', $competition->event_id)
+            ->value('slug');
+
+        return is_string($slug) ? $slug : null;
+    }
+
+    private function brandBase(string $brandId): ?string
+    {
+        $brand = Brand::query()->withoutGlobalScopes()->find($brandId);
+
+        return $brand === null ? null : app(BrandUrl::class)->baseFor($brand);
+    }
+
+    /**
      * The send every roster notice goes through: deferred to the commit and
      * skipped for a brand that has `competition` switched off (ADR-0003). The
      * two §12 notices (a dispute, a check-in) used it first; the fill-up, the
@@ -92,12 +167,14 @@ trait NotifiesRosterMembers
 
         foreach (array_unique($userIds) as $userId) {
             try {
-                DB::transaction(static function () use ($userId, $templateKey, $payload, $brandId): void {
+                DB::transaction(function () use ($userId, $templateKey, $payload, $brandId): void {
                     app(SendMessage::class)->handle(new SendMessageRequest(
                         recipientId: $userId,
                         templateKey: $templateKey,
                         payload: $payload,
                         brandId: $brandId,
+                        topicKey: self::TOPIC_BY_TEMPLATE[$templateKey] ?? null,
+                        urgent: in_array($templateKey, self::URGENT_TEMPLATES, true),
                     ));
                 });
             } catch (Throwable $exception) {

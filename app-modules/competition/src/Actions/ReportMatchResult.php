@@ -304,6 +304,7 @@ final class ReportMatchResult
                 competitionName: $competition->name,
                 teamName: $team->name ?? '',
                 detail: 'The opposing team reported a result. Confirm it or report your own.',
+                url: $this->matchUrl($match->brand_id, $competition, $match->id),
             ),
         );
     }

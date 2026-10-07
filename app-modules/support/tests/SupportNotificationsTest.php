@@ -232,7 +232,8 @@ it('sends an account the receipt on the reporter topic, pointing at My support r
     $receipts = supportNotices('support.request-received');
     $request = SupportRequest::query()->sole();
 
-    expect($receipts)->toHaveCount(2);
+    // in-app, push (#433) and mail.
+    expect($receipts)->toHaveCount(3);
 
     $message = $receipts->first()->message;
 
