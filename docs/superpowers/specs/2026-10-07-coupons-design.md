@@ -161,7 +161,7 @@ Topic `commerce.coupons` ("My coupons" / "Meine Rabatte"): defaults in-app + mai
 
 **GDPR.** Commerce's exporter adds personal codes and redemptions. On erasure, unused personal codes are deleted; redemptions stay with their orders (§147 AO) and are anonymised as orders are.
 
-**Rollout.** No flag (D-CPN-14). Migrations add tables and default-0 columns; existing orders are untouched. The permission rename migrates any role grant of `commerce.manage-vouchers`.
+**Rollout.** No flag (D-CPN-14). Migrations add tables and default-0 columns; existing orders are untouched. The rename of `commerce.manage-vouchers` to `commerce.manage-coupons` already happened in step 1.
 
 **Tests** (Pest; each task its own test file):
 
