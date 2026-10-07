@@ -162,7 +162,7 @@ it('offers mail only to a recipient who opted in', function (): void {
         ->and(MessageRecord::withoutBrandScope()->where('channel', 'mail')->where('recipient_id', (string) $rootAuthor->getKey())->count())->toBe(1);
 });
 
-it('lists the topic on the preferences page with mail off until it is enabled', function (): void {
+it('lists the topic on the preferences page with mail and push off until they are enabled', function (): void {
     $this->withBrand();
     $user = User::factory()->create();
     $channelsOf = fn () => function ($topics): bool {
@@ -171,6 +171,7 @@ it('lists the topic on the preferences page with mail off until it is enabled', 
         return $row !== null && collect($row['channels'])->all() === [
             ['channel' => 'in_app', 'enabled' => true],
             ['channel' => 'mail', 'enabled' => false],
+            ['channel' => 'push', 'enabled' => false],
         ];
     };
 

@@ -76,8 +76,8 @@ it('tells a consenting account on their own topic', function (): void {
 
     $sends = supportQueuedSends('support.request-state-changed');
 
-    // The topic's two default channels each produce their own envelope.
-    expect($sends)->toHaveCount(2);
+    // The topic's three default channels (in-app, push, mail; #433) each produce their own envelope.
+    expect($sends)->toHaveCount(3);
 
     $message = $sends->first()->message;
 

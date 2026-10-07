@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,9 +7,9 @@ import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { edit, update } from '@/routes/notification-preferences';
 import {
-    destroy as pushDestroy,
-    store as pushStore,
-} from '@/routes/push-subscriptions';
+    browserSupportsPush,
+    usePushSubscription,
+} from '../../components/usePushSubscription';
 import { channelLabel } from '../../lib/labels';
 
 /**
@@ -69,173 +68,29 @@ function submit(): void {
 }
 
 /**
- * Push on this device (ADR-0041 point 7): the subscription lives in the
- * browser's push manager; the backend only mirrors it. `push-sw.js` is a
- * static worker that renders the typed payload — nothing else.
- *
- * The permission is the browser's, and it is asked for exactly once (#294):
- * after `denied` no call to `requestPermission()` ever prompts again — the
- * person has to allow the site in the browser's own settings. So the page
- * says how, follows that change live through the Permissions API instead
- * of demanding a reload, and tells the difference between "declined" and
- * "closed the prompt without answering" (`default` stays `default`).
+ * Push on this device (ADR-0041 point 7, #294): the logic — permission
+ * handling, subscription, live permission updates — lives in the shared
+ * composable, which the prompt banner uses too (#433).
  */
-const browserSupportsPush =
-    typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window;
+const {
+    permission,
+    enabled: pushEnabled,
+    busy: pushBusy,
+    promptDismissed,
+    error: pushError,
+    refresh: refreshPushState,
+    enable,
+    disable: disablePush,
+} = usePushSubscription();
 
-const pushSupported = browserSupportsPush && props.vapidPublicKey !== null;
+const browserSupports = browserSupportsPush();
+const pushSupported = browserSupports && props.vapidPublicKey !== null;
 
-const permission = ref<NotificationPermission>('default');
-const pushEnabled = ref(false);
-const pushBusy = ref(false);
-const promptDismissed = ref(false);
-
-/**
- * Returns a `Uint8Array<ArrayBuffer>` rather than the `ArrayBufferLike` that
- * `Uint8Array.from` infers: `applicationServerKey` takes a `BufferSource`, and
- * a shared-memory-backed view is not one.
- */
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-    const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-    const raw = window.atob(
-        (base64 + padding).replace(/-/g, '+').replace(/_/g, '/'),
-    );
-    const bytes = new Uint8Array(new ArrayBuffer(raw.length));
-
-    for (let index = 0; index < raw.length; index += 1) {
-        bytes[index] = raw.charCodeAt(index);
-    }
-
-    return bytes;
-}
-
-async function pushRequest(
-    url: string,
-    method: 'POST' | 'DELETE',
-    body: Record<string, unknown>,
-): Promise<void> {
-    const xsrf = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('XSRF-TOKEN='))
-        ?.split('=')[1];
-
-    const response = await fetch(url, {
-        method,
-        headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}),
-        },
-        credentials: 'same-origin',
-        body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-        throw new Error(`Push subscription request failed: ${response.status}`);
-    }
-}
-
-async function refreshPushState(): Promise<void> {
-    permission.value = Notification.permission;
-
-    const registration =
-        await navigator.serviceWorker.getRegistration('/push-sw.js');
-    pushEnabled.value = !!(await registration?.pushManager.getSubscription());
-}
-
-onMounted(async () => {
-    if (!pushSupported) {
-        return;
-    }
-
-    await refreshPushState();
-
-    // Follow the browser's site settings live: someone who unblocks the
-    // site in the address bar's permission panel comes back to a page
-    // that already offers the button. Safari does not know the
-    // `notifications` permission name and throws — then "Check again"
-    // is the way back.
-    try {
-        const status = await navigator.permissions.query({
-            name: 'notifications',
-        });
-        status.addEventListener('change', () => {
-            void refreshPushState();
-        });
-    } catch {
-        // No live updates on this browser; the manual check remains.
-    }
-});
-
-/**
- * Asks for the permission only when it is still undecided; `granted` skips
- * the prompt, `denied` never reaches here (the page shows the way to the
- * browser settings instead). Runs from the click itself — browsers refuse
- * a prompt that is not the direct result of a user gesture.
- */
-async function enablePush(): Promise<void> {
-    if (!props.vapidPublicKey) {
-        return;
-    }
-
-    pushBusy.value = true;
-    promptDismissed.value = false;
-
-    try {
-        if (Notification.permission !== 'granted') {
-            const answer = await Notification.requestPermission();
-            permission.value = answer;
-
-            if (answer !== 'granted') {
-                promptDismissed.value = answer === 'default';
-
-                return;
-            }
-        }
-
-        const registration =
-            await navigator.serviceWorker.register('/push-sw.js');
-        const subscription = await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(props.vapidPublicKey),
-        });
-
-        const json = subscription.toJSON();
-        await pushRequest(pushStore().url, 'POST', {
-            endpoint: json.endpoint,
-            p256dh: json.keys?.p256dh,
-            auth: json.keys?.auth,
-        });
-
-        pushEnabled.value = true;
-    } finally {
-        pushBusy.value = false;
-    }
-}
-
-async function disablePush(): Promise<void> {
-    pushBusy.value = true;
-
-    try {
-        const registration =
-            await navigator.serviceWorker.getRegistration('/push-sw.js');
-        const subscription = await registration?.pushManager.getSubscription();
-
-        if (subscription) {
-            await pushRequest(pushDestroy().url, 'DELETE', {
-                endpoint: subscription.endpoint,
-            });
-            await subscription.unsubscribe();
-        }
-
-        pushEnabled.value = false;
-    } finally {
-        pushBusy.value = false;
-    }
+// Runs from the click itself, with no await before the prompt.
+function enablePush(): Promise<void> {
+    return props.vapidPublicKey
+        ? enable(props.vapidPublicKey)
+        : Promise.resolve();
 }
 </script>
 
@@ -388,13 +243,16 @@ async function disablePush(): Promise<void> {
                     </Button>
                 </div>
             </template>
+            <p v-if="pushError" class="text-sm text-danger" role="alert">
+                {{ pushError }}
+            </p>
         </div>
         <!--
             Two reasons for no push, told apart, so the person testing the
             cutover does not read "no VAPID keys on this deployment" as "my
             browser cannot do this" — or the other way round.
         -->
-        <p v-else-if="!browserSupportsPush" class="text-xs text-text-muted">
+        <p v-else-if="!browserSupports" class="text-xs text-text-muted">
             {{ $t('This browser does not support push notifications.') }}
         </p>
         <p v-else class="text-xs text-text-muted">

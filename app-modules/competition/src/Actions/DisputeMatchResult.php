@@ -153,14 +153,17 @@ final class DisputeMatchResult
         /** @var CompetitionTeam|null $team */
         $team = CompetitionTeam::withoutBrandScope()->whereKey($entrant->competition_team_id)->first();
 
+        $competition = $this->competitionOf($match);
+
         $this->notifyRosterAfterCommit(
             $recipients,
             $match->brand_id,
             'competition.match-disputed',
             new EntrantNoticeData(
-                competitionName: $this->competitionOf($match)->name,
+                competitionName: $competition->name,
                 teamName: $team->name ?? '',
                 detail: 'Your opponent disputed the result. The organizers decide.',
+                url: $this->matchUrl($match->brand_id, $competition, $match->id),
             ),
         );
     }

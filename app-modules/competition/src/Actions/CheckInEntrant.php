@@ -138,6 +138,7 @@ final class CheckInEntrant
                     detail: $selfServiceUserId === null
                         ? 'The organizers checked your team in.'
                         : 'Your captain checked your team in.',
+                    url: $this->competitionUrl($competition->brand_id, $competition),
                 ),
             );
 

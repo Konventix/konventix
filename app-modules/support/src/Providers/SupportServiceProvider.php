@@ -358,7 +358,7 @@ class SupportServiceProvider extends ModuleServiceProvider
         $registry->register(new Topic(
             key: 'support.request-updates',
             label: 'Updates on my support requests',
-            defaultChannels: [Channel::InApp, Channel::Mail],
+            defaultChannels: [Channel::InApp, Channel::Push, Channel::Mail],
             suppressible: true,
             digestable: false,
             audience: TopicAudience::Participant,

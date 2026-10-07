@@ -137,6 +137,7 @@ final class CallToPlay
                     roundLabel: 'Round :round',
                     roundLabelParams: ['round' => (string) $match->round],
                     opponentName: (string) ($teams[$opponent?->competition_team_id] ?? '—'),
+                    url: $this->matchUrl($stage->brand_id, $competition, $match->id),
                 ));
 
                 array_push($addressed, ...$userIds);

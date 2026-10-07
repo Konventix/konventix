@@ -1,0 +1,219 @@
+import { trans } from 'laravel-vue-i18n';
+import { onMounted, ref } from 'vue';
+import {
+    destroy as pushDestroy,
+    store as pushStore,
+} from '@/routes/push-subscriptions';
+
+/**
+ * Push on this device (ADR-0041 point 7): the subscription lives in the
+ * browser's push manager; the backend only mirrors it. `push-sw.js` is a
+ * static worker that renders the typed payload — nothing else.
+ *
+ * Shared by the settings page and the prompt banner (#433), so both ask the
+ * same way and report failures the same way.
+ *
+ * The permission is the browser's, and it is asked for exactly once (#294):
+ * after `denied` no call to `requestPermission()` ever prompts again — the
+ * person has to allow the site in the browser's own settings. So callers say
+ * how, follow that change live through the Permissions API instead of
+ * demanding a reload, and tell the difference between "declined" and
+ * "closed the prompt without answering" (`default` stays `default`).
+ */
+export function browserSupportsPush(): boolean {
+    return (
+        typeof window !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window &&
+        'Notification' in window
+    );
+}
+
+/**
+ * Returns a `Uint8Array<ArrayBuffer>` rather than the `ArrayBufferLike` that
+ * `Uint8Array.from` infers: `applicationServerKey` takes a `BufferSource`, and
+ * a shared-memory-backed view is not one.
+ */
+export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+    const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+    const raw = window.atob(
+        (base64 + padding).replace(/-/g, '+').replace(/_/g, '/'),
+    );
+    const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+
+    for (let index = 0; index < raw.length; index += 1) {
+        bytes[index] = raw.charCodeAt(index);
+    }
+
+    return bytes;
+}
+
+async function pushRequest(
+    url: string,
+    method: 'POST' | 'DELETE',
+    body: Record<string, unknown>,
+): Promise<void> {
+    const xsrf = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('XSRF-TOKEN='))
+        ?.split('=')[1];
+
+    const response = await fetch(url, {
+        method,
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+        throw new Error(`Push subscription request failed: ${response.status}`);
+    }
+}
+
+function reasonOf(failure: unknown): string {
+    return failure instanceof Error && failure.message !== ''
+        ? failure.message
+        : String(failure);
+}
+
+export function usePushSubscription() {
+    const supported = browserSupportsPush();
+    const permission = ref<NotificationPermission>('default');
+    const enabled = ref(false);
+    const busy = ref(false);
+    const promptDismissed = ref(false);
+    // A failed subscribe or request is told to the person (#433): before, the
+    // `finally` swallowed the click into silence.
+    const error = ref<string | null>(null);
+
+    async function refresh(): Promise<void> {
+        if (!supported) {
+            return;
+        }
+
+        permission.value = Notification.permission;
+
+        const registration =
+            await navigator.serviceWorker.getRegistration('/push-sw.js');
+        enabled.value = !!(await registration?.pushManager.getSubscription());
+    }
+
+    onMounted(async () => {
+        if (!supported) {
+            return;
+        }
+
+        await refresh();
+
+        // Follow the browser's site settings live: someone who unblocks the
+        // site in the address bar's permission panel comes back to a page
+        // that already offers the button. Safari does not know the
+        // `notifications` permission name and throws — then a manual check
+        // is the way back.
+        try {
+            const status = await navigator.permissions.query({
+                name: 'notifications',
+            });
+            status.addEventListener('change', () => {
+                void refresh();
+            });
+        } catch {
+            // No live updates on this browser; the manual check remains.
+        }
+    });
+
+    /**
+     * Asks for the permission only when it is still undecided; `granted`
+     * skips the prompt, `denied` is an answer, not an error. Must be called
+     * from the click itself, with nothing awaited before it — browsers refuse
+     * a prompt that is not the direct result of a user gesture.
+     */
+    async function enable(publicKey: string): Promise<void> {
+        busy.value = true;
+        promptDismissed.value = false;
+        error.value = null;
+
+        try {
+            if (Notification.permission !== 'granted') {
+                const answer = await Notification.requestPermission();
+                permission.value = answer;
+
+                if (answer !== 'granted') {
+                    promptDismissed.value = answer === 'default';
+
+                    return;
+                }
+            }
+
+            const registration =
+                await navigator.serviceWorker.register('/push-sw.js');
+            const subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(publicKey),
+            });
+
+            const json = subscription.toJSON();
+            await pushRequest(pushStore().url, 'POST', {
+                endpoint: json.endpoint,
+                p256dh: json.keys?.p256dh,
+                auth: json.keys?.auth,
+            });
+
+            enabled.value = true;
+        } catch (failure) {
+            console.error(failure);
+            error.value = trans(
+                'Notifications could not be turned on on this device: :reason',
+                { reason: reasonOf(failure) },
+            );
+        } finally {
+            busy.value = false;
+        }
+    }
+
+    async function disable(): Promise<void> {
+        busy.value = true;
+        error.value = null;
+
+        try {
+            const registration =
+                await navigator.serviceWorker.getRegistration('/push-sw.js');
+            const subscription =
+                await registration?.pushManager.getSubscription();
+
+            if (subscription) {
+                await pushRequest(pushDestroy().url, 'DELETE', {
+                    endpoint: subscription.endpoint,
+                });
+                await subscription.unsubscribe();
+            }
+
+            enabled.value = false;
+        } catch (failure) {
+            console.error(failure);
+            error.value = trans(
+                'Notifications could not be turned off on this device: :reason',
+                { reason: reasonOf(failure) },
+            );
+        } finally {
+            busy.value = false;
+        }
+    }
+
+    return {
+        supported,
+        permission,
+        enabled,
+        busy,
+        promptDismissed,
+        error,
+        refresh,
+        enable,
+        disable,
+    };
+}

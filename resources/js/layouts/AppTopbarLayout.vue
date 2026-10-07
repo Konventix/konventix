@@ -15,6 +15,12 @@ import { toasterOffsets } from '@/lib/toasterOffset';
 // uses for the cookie dialog.
 const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
 
+// Messaging's offer to turn on push on this device (#433), resolved by name
+// like the launcher: the shell renders nothing when the module is absent.
+const pushPromptBanner = resolveRegisteredComponent(
+    'messaging/PushPromptBanner',
+);
+
 /**
  * The brand-facing shell: one topbar for visitors and members alike, the
  * page, then the operator's footer. There is no brand sidebar — a brand host
@@ -33,6 +39,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         <SkipToContent />
         <EnvironmentRibbon />
         <EmailVerificationBanner />
+        <component :is="pushPromptBanner" v-if="pushPromptBanner" />
         <AppTopbar />
         <!--
             No container of its own: pages own their width and padding here
