@@ -104,7 +104,7 @@ final class PlaceRegistrationLineInCart
         ?string $saleEndsAt = null,
         array $bindingContext = [],
     ): CartLine {
-        $cart = OpenCart::for($brandId, $registrantUserId);
+        $cart = app(OpenCart::class)->handle($brandId, $registrantUserId);
 
         $existing = CartLine::query()
             ->where('cart_id', $cart->getKey())

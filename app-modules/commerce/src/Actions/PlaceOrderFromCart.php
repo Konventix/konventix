@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -26,6 +28,10 @@ use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -102,9 +108,23 @@ use Konventix\Platform\Operators\OperatorSettings;
  * that deadline: an abandoned hosted checkout (closed tab, expired PSP
  * session) must not hold stock and registration lines forever.
  */
-final class PlaceOrderFromCart
+final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksPayer;
+
     private const string SETTLES_CART = 'cart';
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $cart = $arguments[0] ?? null;
+
+        return $cart instanceof Cart && $this->mayActAsPayer($actor, (string) $cart->payer_user_id);
+    }
 
     public function __construct(
         private readonly TaxCalculator $taxCalculator,

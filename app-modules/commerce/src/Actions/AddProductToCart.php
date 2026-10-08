@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\StockExhausted;
@@ -12,6 +14,10 @@ use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Adds a quantity of one `ProductVariant` to a cart, consuming its stock
@@ -27,9 +33,22 @@ use Konventix\Commerce\Models\ProductVariant;
  * `$quantity` is a delta for *this call*, not a target total: adding 3 then
  * 2 of the same variant consumes 5 and leaves one line at quantity 5.
  */
-final class AddProductToCart
+final class AddProductToCart implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksPayer;
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $cart = $arguments[0] ?? null;
+
+        return $cart instanceof Cart && $this->mayActAsPayer($actor, (string) $cart->payer_user_id);
+    }
 
     public function handle(Cart $cart, ProductVariant $variant, int $quantity): CartLine
     {

@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use LogicException;
 
 /**
@@ -21,9 +27,22 @@ use LogicException;
  * by the registration itself, so this refuses with a `LogicException` a
  * controller translates to a 422 rather than silently doing nothing.
  */
-final class ChangeCartLineQuantity
+final class ChangeCartLineQuantity implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksCartPayer;
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $line = $arguments[0] ?? null;
+
+        return $line instanceof CartLine && $this->mayActOnCartId($actor, (string) $line->cart_id);
+    }
 
     public function handle(CartLine $line, int $quantity): CartLine
     {

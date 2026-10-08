@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +25,6 @@ use Konventix\Commerce\Data\CartLineQuantityData;
 use Konventix\Commerce\Data\CheckoutAccountData;
 use Konventix\Commerce\Data\RemovedCartLineData;
 use Konventix\Commerce\Enums\CartLineKind;
-use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
@@ -35,14 +33,15 @@ use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
-use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\CartVariantsQuery;
+use Konventix\Commerce\Queries\MyCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Operators\OperatorSettings;
 use LogicException;
@@ -68,6 +67,7 @@ final class CartController
     private const string BILLING_SESSION = 'commerce.checkout.billing';
 
     public function __construct(
+        private readonly ActionDispatcher $dispatcher,
         private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
@@ -91,7 +91,7 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->openCartFor($request);
+        $cart = $this->openCartFor();
         $lines = $cart?->lines()->get() ?? new Collection;
 
         // Step one is also where the choice is un-made (ADR-0066 D-CPL-07):
@@ -122,8 +122,8 @@ final class CartController
         $totalTax = $calculation === null ? '0.00' : $calculation->totalTax;
         $totalGross = $calculation === null ? '0.00' : $calculation->totalGross;
 
-        $variantsById = ProductVariant::query()
-            ->whereIn('id', $lines->where('kind', CartLineKind::Product)->pluck('ref_id'))
+        $variantsById = $this->dispatcher
+            ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
             ->get()
             ->keyBy('id');
         $productUrls = app(ProductPageUrls::class)->forVariantIds($variantsById->keys());
@@ -196,17 +196,13 @@ final class CartController
         // Published only — an operator's draft product must not be
         // addable to a cart just because its variant id leaked somehow;
         // the shop itself never links to one.
-        $variant = ProductVariant::query()
-            ->whereKey($data->variantId)
-            ->whereHas('product', function (Builder $query): Builder {
-                /** @var Builder<Product> $query */
-                return $query->published();
-            })
+        $variant = $this->dispatcher
+            ->query(CartVariantsQuery::class, [$data->variantId], true)
             ->firstOrFail();
-        $cart = OpenCart::for($brand->id, (string) $request->user()->getAuthIdentifier());
+        $cart = $this->dispatcher->dispatch(OpenCart::class, $brand->id, (string) $request->user()->getAuthIdentifier());
 
         try {
-            app(AddProductToCart::class)->handle($cart, $variant, $data->quantity);
+            $this->dispatcher->dispatch(AddProductToCart::class, $cart, $variant, $data->quantity);
         } catch (StockExhaustedException) {
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
@@ -216,12 +212,12 @@ final class CartController
         return back();
     }
 
-    public function updateLine(CartLineQuantityData $data, Request $request, string $line): RedirectResponse
+    public function updateLine(CartLineQuantityData $data, string $line): RedirectResponse
     {
-        $cartLine = $this->cartLineFor($request, $line);
+        $cartLine = $this->cartLineFor($line);
 
         try {
-            app(ChangeCartLineQuantity::class)->handle($cartLine, $data->quantity);
+            $this->dispatcher->dispatch(ChangeCartLineQuantity::class, $cartLine, $data->quantity);
         } catch (StockExhaustedException) {
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
@@ -242,9 +238,9 @@ final class CartController
      * everything it held until the window closes, so this request no longer
      * cancels anything. `RemoveCartLine`'s docblock has the whole shape.
      */
-    public function destroyLine(Request $request, string $line): RedirectResponse
+    public function destroyLine(string $line): RedirectResponse
     {
-        app(RemoveCartLine::class)->handle($this->cartLineFor($request, $line));
+        $this->dispatcher->dispatch(RemoveCartLine::class, $this->cartLineFor($line));
 
         return back();
     }
@@ -259,9 +255,9 @@ final class CartController
      * to somebody else, or whose window has already closed simply 404s —
      * which is also what makes a double-tapped undo harmless.
      */
-    public function restoreLine(Request $request, string $line): RedirectResponse
+    public function restoreLine(string $line): RedirectResponse
     {
-        app(RestoreCartLine::class)->handle($this->removedCartLineFor($request, $line));
+        $this->dispatcher->dispatch(RestoreCartLine::class, $this->removedCartLineFor($line));
 
         return back();
     }
@@ -285,7 +281,7 @@ final class CartController
             'billingCountryCode' => ['nullable', 'string', 'size:2'],
         ]);
 
-        $cart = $this->cartForCheckout($request);
+        $cart = $this->cartForCheckout();
 
         $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
 
@@ -322,7 +318,7 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->openCartFor($request);
+        $cart = $this->openCartFor();
 
         if ($cart === null) {
             return redirect()->route('commerce.cart.show');
@@ -392,7 +388,7 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->cartForCheckout($request);
+        $cart = $this->cartForCheckout();
 
         // The provider the confirmation step actually rendered its list
         // against (ADR-0066 §6.3 point 3). Without one there is nothing this
@@ -502,7 +498,8 @@ final class CartController
         // resolves it once it has placed or reused one. Absolute on
         // purpose: the URL leaves this host for the provider's session.
         try {
-            $redirect = app(PlaceOrderFromCart::class)->handle(
+            $redirect = $this->dispatcher->dispatch(
+                PlaceOrderFromCart::class,
                 $cart,
                 $account,
                 fn (Order $order): string => route('commerce.mine.show', ['order' => $order->getKey()]),
@@ -603,8 +600,8 @@ final class CartController
 
     /**
      * The payer's own open cart, or null — the cart page's empty state
-     * when there is none. Never a bare `Cart::find()`: another payer's
-     * cart, on this same brand, must never resolve here.
+     * when there is none. `MyCartQuery` shows a payer only their own
+     * cart, so another payer's cart on this same brand never resolves here.
      *
      * Open only. A cart already `checked_out` is not shown here even while
      * its hold is alive (review 6 finding 1): this page's quantity and
@@ -614,12 +611,9 @@ final class CartController
      * instead — `CheckoutController::showOrder()` and `/pay/order/{order}`
      * (#5).
      */
-    private function openCartFor(Request $request): ?Cart
+    private function openCartFor(): ?Cart
     {
-        return Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->first();
+        return $this->dispatcher->query(MyCartQuery::class)->first();
     }
 
     /**
@@ -627,13 +621,9 @@ final class CartController
      * or a retried request must still find the cart `PlaceOrderFromCart`'s
      * own idempotent branch resumes, not 404 the second attempt.
      */
-    private function cartForCheckout(Request $request): Cart
+    private function cartForCheckout(): Cart
     {
-        return Cart::query()
-            ->whereIn('status', [CartStatus::Open, CartStatus::CheckedOut])
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->latest('updated_at')
-            ->firstOrFail();
+        return $this->dispatcher->query(MyCartQuery::class, true)->firstOrFail();
     }
 
     /**
@@ -641,12 +631,9 @@ final class CartController
      * never a bare `CartLine::findOrFail()`, which would let another
      * payer's line resolve on this brand.
      */
-    private function cartLineFor(Request $request, string $line): CartLine
+    private function cartLineFor(string $line): CartLine
     {
-        $cart = Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->firstOrFail();
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
 
         return $cart->lines()->findOrFail($line);
     }
@@ -656,12 +643,9 @@ final class CartController
      * side of the `removed_at` filter: only a line the payer removed and
      * has not yet lost can be put back.
      */
-    private function removedCartLineFor(Request $request, string $line): CartLine
+    private function removedCartLineFor(string $line): CartLine
     {
-        $cart = Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->firstOrFail();
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
 
         return $cart->removedLines()->findOrFail($line);
     }
