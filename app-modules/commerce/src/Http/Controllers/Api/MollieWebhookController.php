@@ -20,6 +20,7 @@ use Konventix\Commerce\Queries\WebhookPaymentsQuery;
 use Konventix\Commerce\Queries\WebhookSettlementAccountsQuery;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 
@@ -42,9 +43,6 @@ use Konventix\Platform\Authorization\Actor;
  */
 class MollieWebhookController
 {
-    /** The `SettlementAccount::PROVIDER_MOLLIE` literal; a controller names no model, and a test pins the two together. */
-    private const string PROVIDER = 'mollie';
-
     /**
      * `Mollie\Api\Types\RefundStatus::REFUNDED` — the only status where
      * the amount has been transferred to the payer (SDK v3.13, which also
@@ -62,7 +60,7 @@ class MollieWebhookController
         // as `commerce:webhook-mollie` (ADR-0015).
         $system = $dispatcher->as(Actor::system('commerce:webhook-mollie'));
 
-        $row = $system->query(WebhookPaymentsQuery::class, self::PROVIDER)->whereKey($payment)->first();
+        $row = $system->query(WebhookPaymentsQuery::class, SettlementProviders::MOLLIE)->whereKey($payment)->first();
 
         if ($row === null || $row->external_id === null || ! $this->isLive($row)) {
             return response()->json(['received' => true]);

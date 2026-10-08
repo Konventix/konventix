@@ -951,6 +951,28 @@ class CheckoutController
         /** @var Order|null $order */
         $order = $dispatcher->query(MyRegistrationOrderQuery::class, $registration)->first();
 
+        if ($order === null) {
+            return null;
+        }
+
+        // The payable order is the registration's newest overall, and the
+        // settlement slot picks it that way: when somebody else's order (or
+        // one naming no payer) is newer than the payer's own, this is not
+        // the payer's page, and `cartHandoff()` answers the 404. The two
+        // must never disagree.
+        /** @var Order|null $newestOther */
+        $newestOther = $dispatcher->query(OthersRegistrationOrdersQuery::class, $registration)
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($newestOther !== null && (
+            $newestOther->created_at > $order->created_at
+            || ($newestOther->created_at->eq($order->created_at) && $newestOther->id > $order->id)
+        )) {
+            return null;
+        }
+
         return $order;
     }
 

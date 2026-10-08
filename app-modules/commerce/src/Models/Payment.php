@@ -71,34 +71,6 @@ class Payment extends Model
     }
 
     /**
-     * The row a provider notification refers to. Escapes BrandScope
-     * explicitly (ADR-0010): webhooks arrive on the stateless api surface,
-     * where no brand is resolved from the host.
-     */
-    public static function forProviderPayment(string $provider, string $externalId): ?self
-    {
-        return self::withoutBrandScope()
-            ->where('provider', $provider)
-            ->where('external_id', $externalId)
-            ->first();
-    }
-
-    /**
-     * The row a reversal notification refers to (ADR-0057 point 7). Stripe
-     * signs a dispute or a refund against the *payment intent*, not the
-     * checkout session that started it, and `provider_transaction_id` is
-     * where that intent was recorded at settlement. Escapes BrandScope for
-     * the reason `forProviderPayment` does.
-     */
-    public static function forProviderTransaction(string $provider, string $transactionId): ?self
-    {
-        return self::withoutBrandScope()
-            ->where('provider', $provider)
-            ->where('provider_transaction_id', $transactionId)
-            ->first();
-    }
-
-    /**
      * Money that arrived for an order that cannot take it (ADR-0057
      * point 9, #6): the payment succeeded and its order is `cancelled` —
      * a PSP success that landed after `ExpireCarts`' checkout-grace sweep

@@ -501,3 +501,17 @@ it('still refuses an unsigned invoice link before anything else, even to the pay
 
     $this->actingAs($payer)->get('/my/invoices/'.$invoice->getKey().'/document')->assertForbidden();
 });
+
+it('answers 404 on the pay page when somebody else holds a newer order of the registration than the payer', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $mine = buyerAuthOrder($me, $registrationId);
+    $mine->forceFill(['created_at' => now()->subHour()])->save();
+    $theirs = buyerAuthOrder(User::factory()->create(), $registrationId);
+    $theirs->forceFill(['created_at' => now()])->save();
+
+    $this->actingAs($me)
+        ->get('/pay/registration/'.$registrationId)
+        ->assertNotFound();
+});

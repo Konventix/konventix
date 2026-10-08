@@ -88,7 +88,7 @@ class PaymentReversal extends Model
     /**
      * The row a provider notification refers to — the unique key of
      * ADR-0057 point 1. Escapes BrandScope explicitly (ADR-0010), for the
-     * reason `Payment::forProviderPayment` does: webhooks arrive on the
+     * reason `WebhookPaymentsQuery` does: webhooks arrive on the
      * stateless api surface, where no brand is resolved from the host.
      */
     public static function forProviderReference(string $provider, string $reference): ?self

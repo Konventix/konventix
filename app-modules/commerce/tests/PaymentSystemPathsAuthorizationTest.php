@@ -17,9 +17,6 @@ use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\PaymentReceived;
-use Konventix\Commerce\Http\Controllers\Api\MollieWebhookController;
-use Konventix\Commerce\Http\Controllers\Api\StripeWebhookController;
-use Konventix\Commerce\Http\Controllers\Api\UnzerWebhookController;
 use Konventix\Commerce\Jobs\RelayRefundEvents;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -386,12 +383,6 @@ it('relays refund events as commerce:refund-relay and leaves no actor behind', f
 
     expect($actors->getArrayCopy())->toBe(['commerce:refund-relay'])
         ->and(app(ActorContext::class)->current())->toBeNull();
-});
-
-it('pins each webhook controller\'s provider literal to the settlement account constant', function (): void {
-    expect((new ReflectionClass(StripeWebhookController::class))->getConstant('PROVIDER'))->toBe(SettlementAccount::PROVIDER_STRIPE)
-        ->and((new ReflectionClass(MollieWebhookController::class))->getConstant('PROVIDER'))->toBe(SettlementAccount::PROVIDER_MOLLIE)
-        ->and((new ReflectionClass(UnzerWebhookController::class))->getConstant('PROVIDER'))->toBe(SettlementAccount::PROVIDER_UNZER);
 });
 
 it('hands the webhook Queries to the system actor only', function (): void {

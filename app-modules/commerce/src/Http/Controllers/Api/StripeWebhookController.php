@@ -20,6 +20,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Queries\WebhookOrdersQuery;
 use Konventix\Commerce\Queries\WebhookPaymentsQuery;
 use Konventix\Commerce\Settlement\MinorUnits;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeWebhookEvents;
@@ -71,9 +72,6 @@ use UnexpectedValueException;
  */
 class StripeWebhookController
 {
-    /** The `SettlementAccount::PROVIDER_STRIPE` literal; a controller names no model, and a test pins the two together. */
-    private const string PROVIDER = 'stripe';
-
     public function __invoke(
         Request $request,
         StripeCredentials $credentials,
@@ -510,15 +508,9 @@ class StripeWebhookController
         $sessionId = $session->id ?? null;
 
         return is_string($sessionId)
-            ? $system->query(WebhookPaymentsQuery::class, self::PROVIDER)->where('external_id', $sessionId)->first()
+            ? $system->query(WebhookPaymentsQuery::class, SettlementProviders::STRIPE)->where('external_id', $sessionId)->first()
             : null;
     }
-
-    /**
-     * Both the dispute and the charge name the payment intent we stored at
-     * settlement. The charge id is tried second for an account that
-     * predates that column being filled.
-     */
 
     /**
      * Both the dispute and the charge name the payment intent we stored at
@@ -532,7 +524,7 @@ class StripeWebhookController
                 continue;
             }
 
-            $payment = $system->query(WebhookPaymentsQuery::class, self::PROVIDER)
+            $payment = $system->query(WebhookPaymentsQuery::class, SettlementProviders::STRIPE)
                 ->where('provider_transaction_id', $candidate)
                 ->first();
 

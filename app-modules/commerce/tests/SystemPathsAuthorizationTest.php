@@ -56,6 +56,7 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorSettings;
+use Konventix\Registration\Events\RegistrationSettlementRequested;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -569,7 +570,36 @@ it('reads the waiting-room staff bypass from the actor, not from the Gate', func
 it('runs the order-paid and settlement-requested paths with nobody signed in (Review Focus 1)', function (): void {
     expect(auth()->check())->toBeFalse();
 
-    paidInvoiceBrand();
+    $brand = paidInvoiceBrand();
+    $registrationId = (string) Str::ulid();
+
+    event(new RegistrationSettlementRequested(
+        registrationId: $registrationId,
+        registrationTypeId: (string) Str::ulid(),
+        eventId: (string) Str::ulid(),
+        brandId: (string) $brand->getKey(),
+        registrantUserId: (string) Str::ulid(),
+        settlement: 'instant',
+        billingParty: [
+            'organization_name' => null,
+            'recipient_name' => 'Ada Lovelace',
+            'email' => 'ada@example.test',
+            'address_line' => null,
+            'postal_code' => null,
+            'city' => null,
+            'country_code' => 'DE',
+            'vat_id' => null,
+        ],
+        lines: [['label' => 'Ticket', 'quantity' => 1, 'unit_amount_net' => '10.00', 'tax_class' => 'standard']],
+        priceDisplay: 'gross',
+        termsDays: 14,
+        requestedAt: now()->toIso8601String(),
+        requestKey: $registrationId,
+    ));
+
+    expect(Order::query()->where('settles_type', 'registration')->where('settles_id', $registrationId)->exists())->toBeTrue()
+        ->and(auth()->check())->toBeFalse();
+
     $order = systemPathsOrder(['status' => OrderStatus::Pending, 'paid_at' => null]);
 
     $this->artisan('commerce:expire-carts')->assertSuccessful();

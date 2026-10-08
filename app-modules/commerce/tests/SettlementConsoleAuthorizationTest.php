@@ -327,3 +327,19 @@ it('reads only the signed-in operator\'s bookkeeping settings row', function ():
         // Asking for another operator's row finds nothing: the builder, not the controller, is the fence.
         ->and($dispatcher->query(BookkeepingSettingsQuery::class, (string) $other->getKey())->count())->toBe(0);
 });
+
+it('answers 404 over HTTP for disconnecting or relabelling an account of another operator\'s brand', function (): void {
+    [, $admin] = settlementConsoleSetUp();
+    $foreignBrand = settlementConsoleForeignBrand('scx-foreign-http');
+    $foreign = SettlementAccount::factory()->onSite('Foreign')->create(['brand_id' => $foreignBrand->getKey()]);
+
+    $this->actingAs($admin)
+        ->post("http://admin.commerce.test/admin/settlement-accounts/{$foreign->id}/disconnect")
+        ->assertNotFound();
+    $this->actingAs($admin)
+        ->put("http://admin.commerce.test/admin/settlement-accounts/{$foreign->id}/label", ['checkoutLabel' => 'x'])
+        ->assertNotFound();
+
+    expect($foreign->fresh()->disconnected_at)->toBeNull()
+        ->and($foreign->fresh()->checkout_label)->not->toBe('x');
+});

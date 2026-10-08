@@ -13,6 +13,8 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\GrantKind;
@@ -149,4 +151,21 @@ it('refuses an adapter booking of another amount than the pending row awaits', f
 
     expect($order->fresh()->status)->toBe(OrderStatus::Pending)
         ->and($deferred->fresh()->status)->toBe(PaymentStatus::Pending);
+});
+
+it('settles a deferred booking made while a console user is the running actor', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'total_gross' => '119.00', 'currency' => 'EUR']);
+    $deferred = deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+    $adapter = app(SettlementAdapterRegistry::class)->forProvider(SettlementAccount::PROVIDER_BANK_TRANSFER);
+
+    $booked = app(ActorContext::class)->runAs(
+        Actor::fromPrincipal($admin),
+        fn (): Order => $adapter->markOrderPaid($account->id, $order, '119.00', 'EUR', 'bank_transfer'),
+    );
+
+    expect($booked->status)->toBe(OrderStatus::Paid)
+        ->and($deferred->fresh()->status)->toBe(PaymentStatus::Succeeded);
 });

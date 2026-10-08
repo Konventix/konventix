@@ -40,9 +40,9 @@ use Konventix\Platform\Brands\BrandContext;
  * The order row is locked first, so two concurrent starts serialise on it.
  *
  * Authorization (ADR-0015): a buyer Action — the order's payer, or the
- * system. The adapters call `handle()` from inside the Action the buyer
- * dispatched (`StartOrderPayment`, `PlaceOrderFromCart`), so the gate is
- * that Action's; a direct dispatch is gated here too.
+ * system. The adapters dispatch it through the dispatcher as the running
+ * actor (`ActorContext::current()`), falling back to the named system actor
+ * `commerce:deferred-start`, so the gate here is always the Action's own.
  */
 final class StartDeferredSettlement implements AuthorizesRows, AuthorizingAction
 {

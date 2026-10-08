@@ -18,6 +18,7 @@ use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Queries\WebhookPaymentsQuery;
 use Konventix\Commerce\Queries\WebhookSettlementAccountsQuery;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -46,9 +47,6 @@ use Konventix\Platform\Authorization\Actor;
  */
 class UnzerWebhookController
 {
-    /** The `SettlementAccount::PROVIDER_UNZER` literal; a controller names no model, and a test pins the two together. */
-    private const string PROVIDER = 'unzer';
-
     public function __invoke(
         string $account,
         Request $request,
@@ -57,7 +55,7 @@ class UnzerWebhookController
     ): JsonResponse {
         $system = $dispatcher->as(Actor::system('commerce:webhook-unzer'));
 
-        $row = $system->query(WebhookSettlementAccountsQuery::class, self::PROVIDER)->whereKey($account)->first();
+        $row = $system->query(WebhookSettlementAccountsQuery::class, SettlementProviders::UNZER)->whereKey($account)->first();
         $privateKey = $row?->credentials['private_key'] ?? null;
 
         $paymentId = $request->input('paymentId');
@@ -70,7 +68,7 @@ class UnzerWebhookController
 
         $payment = $snapshot->orderId === null
             ? null
-            : $system->query(WebhookPaymentsQuery::class, self::PROVIDER)
+            : $system->query(WebhookPaymentsQuery::class, SettlementProviders::UNZER)
                 ->whereKey($snapshot->orderId)
                 ->where('settlement_account_id', $row->id)
                 ->first();
