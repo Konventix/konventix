@@ -214,8 +214,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
      *
      * `coupon-apply` (coupons spec §12): applying a code — on the cart, and
      * in the invoice-type registration preview — is the one place a code
-     * can be guessed, so it is slow for an account and for an address
-     * alike: ten a minute each, the first one hit answers 429.
+     * can be guessed, so it is slow for an account: ten a minute, keyed by
+     * user id (every route is behind `auth`). The address only gets a
+     * generous ceiling (120 a minute): a LAN venue's attendees share one
+     * public address, and a tight per-address bucket would throttle the
+     * whole hall.
      */
     private function configureRateLimiting(): void
     {
@@ -223,7 +226,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         RateLimiter::for('coupon-apply', static fn (Request $request): array => [
             Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
-            Limit::perMinute(10)->by('coupon-apply:ip:'.(string) $request->ip()),
+            Limit::perMinute(120)->by('coupon-apply:ip:'.(string) $request->ip()),
         ]);
     }
 

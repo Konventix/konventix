@@ -319,6 +319,22 @@ it('lets an account try ten codes a minute', function (): void {
     $this->actingAs($user)->post('/cart/coupons', ['code' => 'GUESS11'])->assertStatus(429);
 });
 
+it('does not let one address\'s accounts crowd each other out of the throttle', function (): void {
+    $brand = cartCouponsBrand($this->withBrand());
+    $first = User::factory()->create();
+    $second = User::factory()->create();
+    cartCouponsCart($brand, $first);
+    cartCouponsCart($brand, $second);
+
+    foreach ([$first, $second] as $user) {
+        foreach (range(1, 10) as $attempt) {
+            $this->actingAs($user)->post('/cart/coupons', ['code' => 'GUESS'.$attempt])->assertSessionHasErrors('code');
+        }
+    }
+
+    $this->actingAs($first)->post('/cart/coupons', ['code' => 'GUESS11'])->assertStatus(429);
+});
+
 it('lets only the cart\'s payer apply or remove a code', function (): void {
     $brand = cartCouponsBrand($this->withBrand());
     ['cart' => $cart] = cartCouponsCart($brand, User::factory()->create());

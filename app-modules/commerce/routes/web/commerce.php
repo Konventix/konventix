@@ -68,7 +68,7 @@ Route::middleware(['ensure-brand', 'ensure-waiting-room', 'auth'])->group(functi
     Route::post('/cart/lines/{line}/restore', [CartController::class, 'restoreLine'])->name('commerce.cart.lines.restore');
     // ADR-0079: codes on the cart (spec §6). Outside the consent group — a
     // code is no declaration, and the cart page names no legal text.
-    // `coupon-apply` (ten a minute per account and per address, spec §12)
+    // `coupon-apply` (ten a minute per account, 120 per address, spec §12)
     // is what makes guessing codes slow; taking one off needs no limit.
     Route::post('/cart/coupons', [CartController::class, 'storeCoupon'])
         ->middleware('throttle:coupon-apply')
