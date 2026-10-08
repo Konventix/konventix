@@ -43,6 +43,8 @@ final class CommerceMetrics
             new MetricDefinition('waiting_room_depth', MetricKind::Gauge, 'Tickets queued in the waiting room.', ['brand']),
             new MetricDefinition('waiting_room_last_admission_timestamp_seconds', MetricKind::Gauge, 'When the admission tick last ran for the brand.', ['brand']),
             new MetricDefinition('payment_webhook_last_received_timestamp_seconds', MetricKind::Gauge, 'When a webhook from the provider last arrived; seeded with the first scrape after deploy.', ['provider']),
+            new MetricDefinition('coupon_redemptions_total', MetricKind::Counter, 'Coupon uses by transition: spent (the order was paid) or released (a use came back).', ['brand', 'state']),
+            new MetricDefinition('coupon_discount_gross_cents_total', MetricKind::Counter, 'Gross discount granted by spent coupon uses, in cents, per brand and currency.', ['brand', 'currency']),
         ];
     }
 }

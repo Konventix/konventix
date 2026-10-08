@@ -31,9 +31,12 @@ use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
+use Konventix\Commerce\Events\CouponRedeemed;
+use Konventix\Commerce\Events\CouponRedemptionReleased;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
@@ -48,6 +51,7 @@ use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDefer
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
+use Konventix\Commerce\Listeners\Metrics\RecordCouponMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
@@ -57,10 +61,15 @@ use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnRegistrationEnded;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnWaitlistOfferExpired;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
+use Konventix\Commerce\Listeners\SpendCouponRedemptionsOnOrderPaid;
 use Konventix\Commerce\Listeners\UnprojectCheckInOnAdmissionCheckInCancelled;
 use Konventix\Commerce\Listeners\WithdrawPayableOnRegistrationEnded;
 use Konventix\Commerce\Metrics\CommerceGauges;
@@ -131,6 +140,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
 use Stripe\StripeClient;
@@ -299,6 +309,15 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(RegistrationCancelled::class, WithdrawPayableOnRegistrationEnded::class);
         Event::listen(RegistrationRejected::class, WithdrawPayableOnRegistrationEnded::class);
 
+        // Spec §7: a coupon use's life follows its order, registration and
+        // waitlist entry (ADR-0079). R9 decides which cancellations release.
+        Event::listen(OrderPaid::class, SpendCouponRedemptionsOnOrderPaid::class);
+        Event::listen(OrderCancelled::class, ReleaseCouponRedemptionsOnOrderCancelled::class);
+        Event::listen(OrderRefunded::class, ReleaseCouponRedemptionsOnOrderRefunded::class);
+        Event::listen(RegistrationCancelled::class, ReleaseCouponRedemptionsOnRegistrationEnded::class);
+        Event::listen(RegistrationRejected::class, ReleaseCouponRedemptionsOnRegistrationEnded::class);
+        Event::listen(WaitlistOfferExpired::class, ReleaseCouponRedemptionsOnWaitlistOfferExpired::class);
+
         // The ADR-0037 read model. D-COM-15 forbids Commerce querying
         // Admission's tables, so this projection is the *only* way the refund
         // guard can know a registration was used.
@@ -350,6 +369,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // ADR-0059: Commerce's own metrics, from its own events.
         Event::listen([OrderPlaced::class, OrderPaid::class, OrderCancelled::class], RecordOrderMetrics::class);
+        Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
         Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
     }
