@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
 
 /**
@@ -37,8 +43,20 @@ use RuntimeException;
  * either lands before the booking and is settled by it, or after it and is
  * refused because the order is paid.
  */
-final class BookManualPayment
+final class BookManualPayment implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookManualPayment;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(
         private readonly ManualSettlementAdapter $adapter,
         private readonly RecordPaymentSuccess $recordPaymentSuccess,

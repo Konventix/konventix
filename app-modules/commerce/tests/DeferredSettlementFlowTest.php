@@ -18,7 +18,6 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\GrantKind;
@@ -46,10 +45,9 @@ beforeEach(function (): void {
 
 function deferredFlowBrand(): Brand
 {
-    $brand = test()->withBrand();
-    $brand->operator()->associate(Operator::factory()->create())->save();
-
-    return $brand;
+    // The brand keeps the operator it was made with: the console admin of
+    // `commerceOperator()` is that operator's (ADR-0015 brand isolation).
+    return test()->withBrand();
 }
 
 /**

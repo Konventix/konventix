@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\GuardsCheckedInAdmissions;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundBlockedByCheckInException;
@@ -24,6 +27,9 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
 use Throwable;
 
@@ -98,7 +104,7 @@ use Throwable;
  * has happened but not yet arrived. That is a risk the ADR takes knowingly
  * rather than a hole in this guard.
  */
-final class RefundOrder
+final class RefundOrder implements AuthorizesRows, AuthorizingAction
 {
     /**
      * The audit entry every whole refund leaves, whoever asked for it
@@ -132,11 +138,23 @@ final class RefundOrder
 
     private const string KIND_REGISTRATION = 'registration';
 
+    use ChecksConsoleBrand;
+
     // ADR-0057 point 4 gave the same question a second caller (the
     // unpaid-reversal sweep), which skips rather than refuses — the trait
     // owns the definition, this class keeps the refusal.
     use GuardsCheckedInAdmissions;
     use LocksMoneyRowsInOneOrder;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueRefunds;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly RecordRefund $recordRefund,

@@ -394,7 +394,10 @@ it('403s an unsigned request for a credit note document', function (): void {
  */
 function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): User
 {
-    $operator = Operator::factory()->create();
+    // The brand the test made already belongs to an operator (BrandFactory): the
+    // console admin must be that operator's, or the brand is a stranger's and
+    // the download answers 404 (ADR-0015 brand isolation).
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => $host])->save();
 
     $registrar = app(PermissionRegistrar::class);

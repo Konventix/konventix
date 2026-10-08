@@ -4,30 +4,31 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers\Admin;
 
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\CreditNote;
+use Konventix\Commerce\Queries\CreditNotesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Streams the archived ZUGFeRD document for an issued credit note
- * (ADR-0031, ADR-0048 point 2) — mirrors `InvoiceDocumentController`. Gated
- * on `ViewOrders`, the same permission `OrderAdminController::show()` gates
- * the credit notes it lists on the order page, since Commerce has no
- * separate "view credit notes" capability.
+ * (ADR-0031, ADR-0048 point 2) — mirrors `InvoiceDocumentController`. The
+ * credit note comes from `CreditNotesQuery` (capability `ViewOrders`, the
+ * permission the order page's credit-note list is gated on, since Commerce
+ * has no separate "view credit notes" capability; the ADR-0015 conversion
+ * moves it to `ViewInvoices` in its permission task), narrowed to the
+ * console scope: a credit note of another brand answers 404.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class CreditNoteDocumentController
 {
-    public function download(string $creditNote): StreamedResponse
+    public function download(string $creditNote, ActionDispatcher $dispatcher, ConsoleScope $scope): StreamedResponse
     {
-        Gate::authorize(Permission::ViewOrders->value);
-
         /** @var CreditNote $model */
-        $model = CreditNote::withoutBrandScope()->findOrFail($creditNote);
+        $model = $dispatcher->query(CreditNotesQuery::class, $scope->brandIds())->findOrFail($creditNote);
 
         abort_if($model->document_path === null, 404, 'The credit note document has not been generated yet.');
 

@@ -259,7 +259,11 @@ final class ReconciliationTestStripeApi implements StripeApi
  */
 function commerceOperator(array $permissions = ['platform.access-admin', 'commerce.view-orders', 'commerce.book-manual-payment']): array
 {
-    $operator = Operator::factory()->create();
+    // The brand TestCase::setUp() made already belongs to an operator, and the
+    // instance runs as one (ADR-0001): the console admin is that operator's, or
+    // the brand is a stranger's and the console Queries (ADR-0015 brand
+    // isolation) would not see it.
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.commerce.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
