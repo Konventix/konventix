@@ -134,6 +134,24 @@ it('leaves a deadline that has not passed alone', function (): void {
     Event::assertNotDispatched(OrderCancelled::class);
 });
 
+it('holds a reversed order with a pending bank-transfer repayment', function (): void {
+    $this->withBrand();
+    [$order] = sweepTestReversedOrder();
+
+    // The repayment the payer is settling by transfer — pending, waiting
+    // for a person to check the bank account.
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER);
+
+    Event::fake([OrderCancelled::class]);
+
+    $this->artisan('commerce:cancel-unpaid-reversals')->assertSuccessful();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::PaymentReversed)
+        ->and(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);
+
+    Event::assertNotDispatched(OrderCancelled::class);
+});
+
 it('cancels an uninvoiced order without a credit note', function (): void {
     $this->withBrand();
     [$order] = sweepTestReversedOrder(invoiced: false);

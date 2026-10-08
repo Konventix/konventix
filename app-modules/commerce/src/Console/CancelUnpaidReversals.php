@@ -77,6 +77,9 @@ final class CancelUnpaidReversals extends Command
 
         $query = Order::withoutBrandScope()
             ->where('status', OrderStatus::PaymentReversed)
+            // ADR-0081 (D-SRO-07): a repayment the payer is settling by transfer
+            // or at the door waits for a person, like any other.
+            ->whereNotExists(Order::personSettledPaymentExists())
             ->orderBy('id');
 
         $brandId = $this->option('brand');
