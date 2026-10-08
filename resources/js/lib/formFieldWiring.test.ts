@@ -140,7 +140,7 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/app-modules/compliance/resources/js/components/RegistrationConsent.vue': 1,
     '/app-modules/commerce/resources/js/components/CartBillingFields.vue': 4,
     '/app-modules/commerce/resources/js/components/CartCoupons.vue': 1,
-    '/app-modules/commerce/resources/js/pages/cart/Show.vue': 2,
+    '/app-modules/commerce/resources/js/pages/cart/Show.vue': 3,
     '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Show.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Order.vue': 1,
@@ -190,12 +190,12 @@ describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
 
     /**
-     * The purchase path in full (plan 2026-09-25): 70 tags in 27 files —
-     * 51 in 18 pages plus 19 in 9 components.
+     * The purchase path in full (plan 2026-09-25): 71 tags in 27 files —
+     * 52 in 18 pages plus 19 in 9 components.
      */
     it('covers the whole purchase path', () => {
         expect(files).toHaveLength(27);
-        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(70);
+        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(71);
     });
 
     it('finds every listed file with its InputError count', () => {
