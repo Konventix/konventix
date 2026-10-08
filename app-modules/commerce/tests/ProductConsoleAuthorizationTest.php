@@ -41,6 +41,8 @@ const PRODUCT_CONSOLE_PERMISSIONS = [
     'commerce.view-products',
     'commerce.manage-products',
     'commerce.manage-settlement-account',
+    'commerce.manage-brand-settings',
+    'commerce.manage-waiting-room',
 ];
 
 /**
@@ -187,7 +189,7 @@ it('keeps a brand user to the one brand they work in', function (): void {
     [$operator] = commerceOperator(PRODUCT_CONSOLE_PERMISSIONS);
     $mine = Brand::factory()->for($operator)->create();
     $sibling = Brand::factory()->for($operator)->create();
-    $user = brandConsoleUser($mine, ['platform.access-admin', 'commerce.manage-products']);
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'commerce.manage-products', 'commerce.manage-waiting-room']);
 
     $registrar = app(PermissionRegistrar::class);
     $registrar->setPermissionsTeamId($mine->getKey());

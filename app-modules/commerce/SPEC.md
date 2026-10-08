@@ -915,6 +915,17 @@ simply leads straight on.
 
 `EXEMPTION_NOTICE` is unchanged and still not a policy.
 
+**Authorization (ADR-0015, converted in 0.23.0, #427).** Every write is an
+authorising Action reached through `ActionDispatcher` or from another Action;
+every read a controller makes is a `Query`. Console Actions check the brand
+against the resolved console scope (`Actions/Concerns/ChecksConsoleBrand`),
+buyer Actions and Queries declare `Capability::Authenticated` and check the
+payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
+404. Webhooks, sweeps, listeners and jobs dispatch as named system actors
+(`commerce:webhook-stripe`, `commerce:dunning`, …). Projection listeners,
+`MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
+by design. `tests/AuthorizationArchitectureTest.php` pins it.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Commerce and no Pennant feature

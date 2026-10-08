@@ -279,8 +279,8 @@ it('names on every Query the capability the controller\'s gate named before', fu
         ->and(OrderCreditNotesQuery::capability())->toBe(Permission::ViewOrders)
         ->and(OrderCreditedLinesQuery::capability())->toBe(Permission::ViewOrders)
         ->and(InvoicesQuery::capability())->toBe(Permission::ViewInvoices)
-        // Task 9 flips this one to ViewInvoices (spec §5.2).
-        ->and(CreditNotesQuery::capability())->toBe(Permission::ViewOrders);
+        // Spec §5.2: credit-note PDFs sit under view-invoices, like the invoices.
+        ->and(CreditNotesQuery::capability())->toBe(Permission::ViewInvoices);
 });
 
 it('refuses every console Query to a person without its capability', function (): void {

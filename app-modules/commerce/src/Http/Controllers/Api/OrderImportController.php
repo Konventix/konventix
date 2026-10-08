@@ -11,6 +11,7 @@ use Konventix\Commerce\Actions\Imports\ImportOrder;
 use Konventix\Commerce\Data\Imports\ImportOrderData;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Queries\ImportedOrderPaymentsQuery;
 use Konventix\Commerce\Queries\ImportedOrdersQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
@@ -56,7 +57,7 @@ final class OrderImportController
         $page = $dispatcher->query(ImportedOrdersQuery::class, $this->source($request), (string) $brand->getKey())
             ->cursorPaginate(max(1, min((int) $request->query('limit', 200), 200)));
 
-        $payments = Payment::query()->whereIn('order_id', collect($page->items())->pluck('id'))
+        $payments = $dispatcher->query(ImportedOrderPaymentsQuery::class)->whereIn('order_id', collect($page->items())->pluck('id'))
             ->orderBy('id')->get()->groupBy('order_id');
 
         return ListEnvelope::from($page, fn (Order $order): array => [

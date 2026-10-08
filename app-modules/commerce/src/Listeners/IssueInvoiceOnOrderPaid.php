@@ -144,11 +144,13 @@ final class IssueInvoiceOnOrderPaid
         /** @var BillingPartyData $party InvoiceWithholding returned no NO_BILLING_PARTY, so it is set. */
         $party = $order->billing_party;
 
+        $seller = $this->operatorSettings->sellerForBrand($event->brandId);
+
         $system->dispatch(
             IssueInvoice::class,
             $order,
             $party,
-            $this->operatorSettings->sellerForBrand($event->brandId),
+            $seller,
             termsDays: 0,
             paid: $paid,
         );
