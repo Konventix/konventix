@@ -161,6 +161,53 @@ class Order extends Model
     }
 
     /**
+     * ADR-0081: whether this order's route waits for a person — a pending
+     * payment on a person-settled provider. Same shape as
+     * `pendingDeferredPaymentExists()`.
+     *
+     * @return Closure(QueryBuilder): QueryBuilder
+     */
+    public static function personSettledPaymentExists(): Closure
+    {
+        return static fn (QueryBuilder $payments): QueryBuilder => $payments
+            ->select(DB::raw('1'))
+            ->from('payments')
+            ->whereColumn('payments.order_id', 'orders.id')
+            ->where('payments.status', PaymentStatus::Pending->value)
+            ->whereIn('payments.provider', SettlementAccount::PERSON_SETTLED_PROVIDERS);
+    }
+
+    /**
+     * ADR-0081's one clock rule: a pending order is on the clock exactly when
+     * it has no open person-settled payment and no invoice. Read by both
+     * sweeps; never by brand configuration.
+     *
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    public function scopeOnTheClock(Builder $query): Builder
+    {
+        return $query
+            ->where('status', OrderStatus::Pending)
+            ->whereNotExists(self::personSettledPaymentExists())
+            ->whereNotExists(static fn (QueryBuilder $invoices): QueryBuilder => $invoices
+                ->select(DB::raw('1'))
+                ->from('invoices')
+                ->whereColumn('invoices.order_id', 'orders.id'));
+    }
+
+    public function pendingPersonSettledPayment(): ?Payment
+    {
+        return Payment::withoutBrandScope()
+            ->where('order_id', $this->getKey())
+            ->where('status', PaymentStatus::Pending)
+            ->whereIn('provider', SettlementAccount::PERSON_SETTLED_PROVIDERS)
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
      * The pending deferred payment this order waits on, newest first, or
      * null. Escapes BrandScope (ADR-0010): sweeps, gauges and console
      * requests run without a resolved brand.

@@ -125,14 +125,14 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
             'paid_at' => now(),
         ])->save();
 
-        // ADR-0071: the order is paid, so a transfer or door payment the
-        // payer had chosen earlier is no longer awaited. Left pending, it
+        // ADR-0071: the order is paid, so a transfer, door payment or booking the
+        // payer was waiting on is no longer awaited. Left pending, it
         // would read as money still owed in every deferred view.
         Payment::withoutBrandScope()
             ->where('order_id', $order->id)
             ->whereKeyNot($payment->id)
             ->where('status', PaymentStatus::Pending->value)
-            ->whereIn('provider', SettlementAccount::DEFERRED_PROVIDERS)
+            ->whereIn('provider', SettlementAccount::PERSON_SETTLED_PROVIDERS)
             ->update(['status' => PaymentStatus::Expired->value]);
 
         event(new OrderPaid(

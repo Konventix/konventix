@@ -87,10 +87,12 @@ final class BookManualPayment implements AuthorizesRows, AuthorizingAction
                 ));
             }
 
-            $deferred = $locked->pendingDeferredPayment();
+            $personSettled = $locked->pendingPersonSettledPayment();
 
-            if ($deferred !== null) {
-                $this->recordPaymentSuccess->handle($deferred);
+            // A pending bank-transfer, on-site or legacy manual row is
+            // settled through the one success path.
+            if ($personSettled !== null) {
+                $this->recordPaymentSuccess->handle($personSettled);
 
                 return $order->refresh();
             }

@@ -99,6 +99,20 @@ class SettlementAccount extends Model
     ];
 
     /**
+     * ADR-0081: the routes a person settles — a transfer booked, a door
+     * payment taken, a legacy order booked by hand. An order with an open
+     * payment on one of these is off the clock: no sweep cancels it. Used
+     * by the clock rule only — `DEFERRED_PROVIDERS` keeps its own meanings.
+     *
+     * @var list<string>
+     */
+    public const array PERSON_SETTLED_PROVIDERS = [
+        self::PROVIDER_BANK_TRANSFER,
+        self::PROVIDER_ON_SITE,
+        self::PROVIDER_MANUAL,
+    ];
+
+    /**
      * How much of Stripe's statement descriptor a brand may claim.
      *
      * Stripe caps the account's own prefix plus this suffix at 22 characters

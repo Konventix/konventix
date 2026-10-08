@@ -396,7 +396,11 @@ it('leaves a bank-transfer brand\'s registration order alone, however old it is'
     // No settlement account at all: `SettlementAccount`'s own docblock calls
     // this the default, and `pay/Show.vue` tells the payer the details arrive
     // with the confirmation and the transfer takes as long as it takes.
+    // ADR-0081: that is the order's own record — a pending `manual` payment
+    // (the backfill migration writes it for legacy orders) — not the brand's
+    // lack of accounts.
     $order = expiryTestDirectOrder(minutesOld: Cart::CHECKOUT_GRACE_MINUTES * 24 * 7);
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
     Event::fake([OrderCancelled::class]);
 
@@ -406,11 +410,12 @@ it('leaves a bank-transfer brand\'s registration order alone, however old it is'
     Event::assertNotDispatched(OrderCancelled::class);
 });
 
-it('leaves an order alone when the brand\'s only account cannot host a checkout', function (): void {
+it('leaves an order waiting for a booking alone whatever accounts the brand has', function (): void {
     $this->withBrand();
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MANUAL)->create();
 
     $order = expiryTestDirectOrder();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
     Event::fake([OrderCancelled::class]);
 
@@ -420,11 +425,12 @@ it('leaves an order alone when the brand\'s only account cannot host a checkout'
     Event::assertNotDispatched(OrderCancelled::class);
 });
 
-it('leaves an order alone once the brand\'s hosted account is disconnected', function (): void {
+it('leaves an order waiting for a booking alone once the brand\'s hosted account is disconnected', function (): void {
     $this->withBrand();
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->disconnected()->create();
 
     $order = expiryTestDirectOrder();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
     Event::fake([OrderCancelled::class]);
 
