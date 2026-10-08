@@ -133,7 +133,7 @@ it('credits a discounted line so the credits sum to line_net to the cent, howeve
     // Every credited line still states the list price per unit (BT-146).
     expect($credited->map(fn (CreditNoteLine $row): string => (string) $row->unit_amount_net)->unique()->values()->all())->toBe(['10.00']);
 })->with([
-    'one by one' => [[1, 1, 1], ['9.67', '9.67', '9.66']],
+    'one by one' => [[1, 1, 1], ['9.67', '9.66', '9.67']],
     'two, then the last' => [[2, 1], ['19.33', '9.67']],
     'one, then the rest' => [[1, 2], ['9.67', '19.33']],
     'all at once' => [[3], ['29.00']],
@@ -241,4 +241,63 @@ it('refunds a quantity reduction on a discounted line at the pro-rated price the
 
     expect((string) $row->line_net)->toBe('18.00')
         ->and((string) $row->discount_net)->toBe('1.00');
+});
+
+it('never credits a negative partial on a tiny discounted line (cumulative rounding)', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    // 7 × 0.10 list = 0.70 net, 0.65 allowance: 0.05 net charged for seven units.
+    [$order, $line] = creditProRatingOrder('0.10', 7, '0.65');
+
+    $nets = [];
+    $discounts = [];
+    $taxes = [];
+
+    foreach (range(1, 7) as $ignored) {
+        $note = app(IssueCreditNote::class)->handle(
+            order: $order->refresh(),
+            reasonCode: IssueCreditNote::REASON_REFUND,
+            lines: [new CreditNoteLineSelectionData($line->getKey(), 1)],
+        );
+
+        $row = CreditNoteLine::query()->where('credit_note_id', $note->getKey())->sole();
+        $nets[] = (string) $row->line_net;
+        $taxes[] = (string) $row->line_tax;
+        $discounts[] = (string) $row->discount_net;
+    }
+
+    foreach ([$nets, $taxes, $discounts] as $column) {
+        foreach ($column as $amount) {
+            expect(bccomp($amount, '0.00', 2))->toBeGreaterThanOrEqual(0);
+        }
+    }
+
+    $sum = static fn (array $amounts): string => array_reduce($amounts, static fn (string $carry, string $amount): string => bcadd($carry, $amount, 2), '0.00');
+
+    expect($sum($nets))->toBe('0.05')
+        ->and($sum($discounts))->toBe('0.65')
+        ->and($sum($taxes))->toBe((string) $line->line_tax);
+});
+
+it('credits an undiscounted line at unit times units through the calculator, with no allowance appearing', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    // 4 × 3.33 undiscounted, but the stored line_net carries a stray cent (13.34, as a
+    // line priced from a 4-decimal source would): pro-rating it would invent a negative
+    // allowance. The undiscounted rule is unit × units, as before coupons.
+    [$order, $line] = creditProRatingOrder('3.33', 4, '0.00');
+    $line->forceFill(['line_net' => '13.34', 'line_tax' => '2.53', 'line_gross' => '15.87'])->save();
+
+    $note = app(IssueCreditNote::class)->handle(
+        order: $order->refresh(),
+        reasonCode: IssueCreditNote::REASON_REFUND,
+        lines: [new CreditNoteLineSelectionData($line->getKey(), 1)],
+    );
+
+    $row = CreditNoteLine::query()->where('credit_note_id', $note->getKey())->sole();
+
+    // 3.33 net, 0.63 VAT (3.33 × 19 % = 0.6327), no allowance.
+    expect((string) $row->line_net)->toBe('3.33')
+        ->and((string) $row->line_tax)->toBe('0.63')
+        ->and((string) $row->discount_net)->toBe('0.00');
 });

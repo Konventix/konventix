@@ -58,15 +58,17 @@ use Konventix\Commerce\Tax\TaxCalculator;
  *
  * **A discounted line is credited pro rata** (spec §7, ADR-0079). `line_net`
  * is what the line charged after its coupon allowance; crediting k of its n
- * units credits `line_net × k ÷ n`, rounded half-up, and the credit that
+ * units credits `line_net × k ÷ n`, rounded half-up and cumulatively (each
+ * note carries `round(total × (credited + k) ÷ n)` minus what earlier notes
+ * took, so no partial note is ever negative), and the credit that
  * reaches the last uncredited unit takes exactly what is left — of the net,
  * of the VAT and of the allowance — from the ledger
  * (`CreditNoteLine::creditedTotalsFor()`). The credits of a line therefore
  * sum to its `line_net`, `line_tax` and `discount_net` to the cent, and the
  * invoice's gross guard never trips on a rounding cent. For an undiscounted
- * line `line_net × k ÷ n` is `unit × k`: nothing changes there. The unit
- * price printed stays the list price (BT-146); `lineAtRate()`'s allowance
- * parameter carries the difference, so it is still the one rounding point.
+ * line (`discount_net` 0) the credit is `unit × k` through `lineAtRate()`,
+ * exactly as before coupons, so a 4-decimal unit price never grows a phantom
+ * allowance. The unit price printed stays the list price (BT-146).
  */
 final class ResolveCreditNoteLines
 {
@@ -182,21 +184,53 @@ final class ResolveCreditNoteLines
             );
         }
 
-        $net = bcround(
-            bcdiv(bcmul((string) $line->line_net, (string) $units, TaxCalculator::SCALE), (string) $line->quantity, TaxCalculator::SCALE),
-            2,
-        );
-        $listNet = bcround(bcmul($unit, (string) $units, TaxCalculator::SCALE), 2);
+        // An undiscounted line credits as it always did: the unit price times
+        // the units, through the one rounding point. No allowance, so no
+        // phantom cent from a 4-decimal unit price.
+        if (bccomp((string) $line->discount_net, '0', 2) === 0) {
+            return $this->taxCalculator->lineAtRate(
+                label: $line->label,
+                quantity: $units,
+                unitAmountNet: $unit,
+                taxClass: $line->tax_class,
+                taxRate: $rate,
+            );
+        }
 
-        // `lineAtRate()` nets the allowance off the list amount — the same
-        // single rounding point every invoice line went through.
-        return $this->taxCalculator->lineAtRate(
+        // A discounted line credits cumulatively: the credited total after this
+        // note is `round(total × (credited + k) ÷ n)`, and this note carries
+        // the difference to what earlier notes took. Each note's rounding error
+        // is therefore the difference of two bounded errors; none can go
+        // negative, and the last credit's remainder rule lands on the ledger.
+        $through = $credited['quantity'] + $units;
+        $net = bcsub($this->cumulative((string) $line->line_net, $through, $line->quantity), $credited['net'], 2);
+        $tax = bcsub($this->cumulative((string) $line->line_tax, $through, $line->quantity), $credited['tax'], 2);
+
+        return new CalculatedLineData(
             label: $line->label,
             quantity: $units,
             unitAmountNet: $unit,
             taxClass: $line->tax_class,
             taxRate: $rate,
-            discountNet: bcsub($listNet, $net, 2),
+            lineNet: $net,
+            lineTax: $tax,
+            lineGross: bcadd($net, $tax, 2),
+            discountNet: bcsub($this->cumulative((string) $line->discount_net, $through, $line->quantity), $credited['discount'], 2),
+        );
+    }
+
+    /**
+     * `round(total × through ÷ quantity)`, bcmath at the calculator's scale,
+     * half-up to cents.
+     *
+     * @param  numeric-string  $total
+     * @return numeric-string
+     */
+    private function cumulative(string $total, int $through, int $quantity): string
+    {
+        return bcround(
+            bcdiv(bcmul($total, (string) $through, TaxCalculator::SCALE), (string) $quantity, TaxCalculator::SCALE),
+            2,
         );
     }
 

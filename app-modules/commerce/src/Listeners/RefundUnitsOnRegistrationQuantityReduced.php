@@ -50,8 +50,10 @@ use Throwable;
  * D-0.8.2-1 that is said the way every partial credit note says it: **this
  * line, this many units** (`CreditNoteLineSelectionData`), handed to
  * `RefundOrder`, which resolves it through `ResolveCreditNoteLines` and
- * `TaxCalculator::lineAtRate()` — `removedUnits × unit_amount_net` plus tax
- * at the **line's own** `tax_rate`, never a re-resolution of the tax class,
+ * `TaxCalculator::lineAtRate()` — the removed units' pro-rated share of
+ * `line_net` (`unit_amount_net × units` for an undiscounted line) plus tax at
+ * the **line's own** `tax_rate` (see `ResolveCreditNoteLines::previewLine()`),
+ * never a re-resolution of the tax class,
  * because the rate is a settlement-time snapshot (ADR-0017) and an order
  * refunded next year must be refunded at the rate it was charged at.
  *

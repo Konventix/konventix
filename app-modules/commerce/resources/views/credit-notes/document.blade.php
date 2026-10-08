@@ -119,7 +119,7 @@
                 @if (bccomp((string) $line->discount_net, '0', 2) === 1)
                     <tr>
                         <td></td>
-                        <td colspan="4" style="padding-left: 14pt; color: #555;">− {{ __('Discount (:code)', ['code' => implode(', ', ($discountCodes ?? [])[(string) $line->order_line_id] ?? [])]) }}</td>
+                        <td colspan="4" style="padding-left: 14pt; color: #555;">− {{ ($codes = ($discountCodes ?? [])[(string) $line->order_line_id] ?? []) === [] ? __('Discount') : __('Discount (:code)', ['code' => implode(', ', $codes)]) }}</td>
                         <td class="num" style="color: #555;">−{{ $money((string) $line->discount_net) }}</td>
                     </tr>
                 @endif

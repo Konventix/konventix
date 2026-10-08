@@ -260,6 +260,30 @@ it('carries a credited line\'s share of the allowance onto the credit note, in t
         ->toContain("−1,00\u{a0}€");
 });
 
+it('labels a credited allowance plain "Rabatt" when no code is mapped to the line, in the XML and on the PDF', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    [$order, $ticket] = couponDocumentsOrder();
+    couponDocumentsInvoice($order);
+    OrderLineDiscount::query()->where('order_line_id', $ticket->getKey())->delete();
+
+    $note = app(IssueCreditNote::class)->handle(
+        order: $order,
+        reasonCode: IssueCreditNote::REASON_REFUND,
+        lines: [new CreditNoteLineSelectionData($ticket->getKey(), 1)],
+    );
+
+    $reader = ZugferdDocumentPdfReader::readAndGuessFromContent(app(CreditNoteDocumentRenderer::class)->render($note->refresh()));
+
+    expect($reader->firstDocumentPosition())->toBeTrue()
+        ->and(couponDocumentsAllowances($reader))->toBe([[1.0, false, '95', 'Rabatt']]);
+
+    $html = couponDocumentsHtml('commerce::credit-notes.document', fn () => app(CreditNoteDocumentRenderer::class)->render($note->refresh()));
+
+    expect($html)->toContain('Rabatt')
+        ->not->toContain('Rabatt ()');
+});
+
 it('mails the list price per line, the subtotal, one row per code and the total', function (): void {
     $brand = $this->withBrand();
     Queue::fake();
