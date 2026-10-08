@@ -5,8 +5,11 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The two row rules every Commerce Action uses (spec §2): console rows need a
@@ -55,3 +58,25 @@ it('lets only the payer act as the payer', function (): void {
         ->and(commerceRowRules()->payer(Actor::fromPrincipal($other), (string) $payer->getKey()))->toBeFalse()
         ->and(commerceRowRules()->payer(Actor::fromPrincipal($payer), null))->toBeFalse();
 });
+
+it('asserts authorization denial when an unsigned-in person lacks the capability', function (): void {
+    commerceAssertDenied(CommerceRowRulesDenialTestAction::class);
+});
+
+/**
+ * A test-only Action that returns false on authorize to exercise the denial
+ * helper — no signed-in person holds the capability, so the refusal happens
+ * from authorize() (ADR-0015 "Denials").
+ */
+final class CommerceRowRulesDenialTestAction implements AuthorizesRows, AuthorizingAction
+{
+    public static function capability(): Permission
+    {
+        return Permission::ViewOrders;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return false;
+    }
+}
