@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\AsksThePspBeforeCancelling;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\HostedPaymentProbe;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The sweep #131 asks for: a *direct* registration order — the one a brand
@@ -91,7 +97,7 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * re-checked under the row lock — a payment may have succeeded between the
  * query and the lock.
  */
-final class ExpireRegistrationOrders
+final class ExpireRegistrationOrders implements AuthorizesRows, AuthorizingAction
 {
     use AsksThePspBeforeCancelling;
 
@@ -108,6 +114,20 @@ final class ExpireRegistrationOrders
     public const int WINDOW_MINUTES = PaymentWindow::MINUTES;
 
     private const string SETTLES_REGISTRATION = 'registration';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageProducts;
+    }
+
+    /**
+     * A sweep over every brand: nobody asks for it by hand, the scheduler
+     * does, as `commerce:expire-registration-orders`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly PaymentWindow $paymentWindow,

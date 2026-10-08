@@ -258,7 +258,7 @@
 - [x] Partial credit notes with line-level tax (#7, D-0.8.2-1, release
       0.8.2). A partial credit note is expressed as **lines and
       quantities**, never a gross sum: `Data\CreditNoteLineSelectionData`,
-      `Actions\ResolveCreditNoteLines`, `TaxCalculator::lineAtRate()` (the
+      `Refunds\ResolveCreditNoteLines`, `TaxCalculator::lineAtRate()` (the
       calculator's own arithmetic at the line's *snapshotted* rate, so
       ADR-0017 is not re-resolved and there is one rounding policy), and
       `credit_note_lines` as the snapshot the document renders from.

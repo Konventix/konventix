@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\AsksThePspBeforeCancelling;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
@@ -17,6 +19,10 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Settlement\HostedPaymentProbe;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Two sweeps over `expires_at`, both scheduled `commerce:expire-carts`
@@ -60,9 +66,23 @@ use Konventix\Commerce\Settlement\HostedPaymentProbe;
  * recorded as unapplied money (ADR-0057 point 9, #6), which the operator
  * can now refund from the console.
  */
-final class ExpireCarts
+final class ExpireCarts implements AuthorizesRows, AuthorizingAction
 {
     use AsksThePspBeforeCancelling;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageProducts;
+    }
+
+    /**
+     * A sweep over every brand: nobody asks for it by hand, the scheduler
+     * does, as `commerce:expire-carts`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly HostedPaymentProbe $probe,

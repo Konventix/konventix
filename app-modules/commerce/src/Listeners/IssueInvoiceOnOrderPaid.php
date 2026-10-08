@@ -16,6 +16,8 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -52,10 +54,9 @@ use Konventix\Platform\Operators\OperatorSettings;
 final class IssueInvoiceOnOrderPaid
 {
     public function __construct(
-        private readonly IssueInvoice $issueInvoice,
+        private readonly ActionDispatcher $dispatcher,
         private readonly OperatorSettings $operatorSettings,
         private readonly InvoiceWithholding $withholding,
-        private readonly MarkInvoicePaid $markInvoicePaid,
         private readonly SettlementInstructions $instructions,
     ) {}
 
@@ -91,6 +92,7 @@ final class IssueInvoiceOnOrderPaid
             provider: $event->settlementMethod,
             paymentReference: $payment?->external_id,
         );
+        $system = $this->dispatcher->as(Actor::system('commerce:order-paid'));
 
         // Spec 2026-09-24 §4.3: an invoice issued open — a bank transfer's
         // at placement (ADR-0071 point 5) or an `invoice`-settled order's —
@@ -100,7 +102,7 @@ final class IssueInvoiceOnOrderPaid
         $open = $this->instructions->openInvoiceOf($order);
 
         if ($open !== null) {
-            $this->markInvoicePaid->handle($open, $paid);
+            $system->dispatch(MarkInvoicePaid::class, $open, $paid);
 
             return;
         }
@@ -142,7 +144,8 @@ final class IssueInvoiceOnOrderPaid
         /** @var BillingPartyData $party InvoiceWithholding returned no NO_BILLING_PARTY, so it is set. */
         $party = $order->billing_party;
 
-        $this->issueInvoice->handle(
+        $system->dispatch(
+            IssueInvoice::class,
             $order,
             $party,
             $this->operatorSettings->sellerForBrand($event->brandId),

@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Renders and archives the hybrid ZUGFeRD document for an issued invoice
@@ -21,6 +23,10 @@ use Konventix\Commerce\Models\Invoice;
  * overwrites it (GoBD: the issued document is stored unaltered). The
  * archive path is brand/year-sharded and keyed by the invoice number, on
  * the dedicated `invoices` disk that production points at durable storage.
+ *
+ * A queue job is a system entry point (ADR-0015): it mails through the
+ * Action as `commerce:documents`; its own `document_*` column writes record
+ * the job's own output and stay.
  */
 final class GenerateInvoiceDocument implements ShouldQueue
 {
@@ -37,7 +43,7 @@ final class GenerateInvoiceDocument implements ShouldQueue
         public readonly string $brandId,
     ) {}
 
-    public function handle(InvoiceDocumentRenderer $renderer, SendInvoiceMail $sendInvoiceMail): void
+    public function handle(InvoiceDocumentRenderer $renderer, ActionDispatcher $dispatcher): void
     {
         /** @var Invoice|null $invoice */
         $invoice = Invoice::withoutBrandScope()
@@ -75,6 +81,6 @@ final class GenerateInvoiceDocument implements ShouldQueue
         // The sealed archive exists — deliver it (the last hop of the
         // exhibitor flow). Behind the document_path guard above, so a job
         // replay never double-sends.
-        $sendInvoiceMail->handle($invoice);
+        $dispatcher->as(Actor::system('commerce:documents'))->dispatch(SendInvoiceMail::class, $invoice);
     }
 }

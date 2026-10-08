@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Data\PaymentSnapshotData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\InvoiceIssued;
 use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\ProviderLabels;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\OperatorSellerData;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
@@ -62,8 +68,20 @@ use RuntimeException;
  * order's `settlement_due_on` as the due date. Both are ignored for an
  * invoice issued paid.
  */
-final class IssueInvoice
+final class IssueInvoice implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(
         private readonly DrawInvoiceNumber $drawInvoiceNumber,
         private readonly LocaleResolver $localeResolver,

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\TaxTreatment;
@@ -14,6 +13,7 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -93,7 +93,7 @@ it('renders, archives and seals a hybrid ZUGFeRD document exactly once', functio
     $invoice = issuedInvoice();
 
     $job = new GenerateInvoiceDocument($invoice->id, $brand->id);
-    $job->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+    $job->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $invoice->refresh();
 
@@ -113,7 +113,7 @@ it('renders, archives and seals a hybrid ZUGFeRD document exactly once', functio
 
     // Replay must not rewrite the archived document (GoBD).
     $sealedHash = $invoice->document_sha256;
-    $job->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+    $job->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($invoice->refresh()->document_sha256)->toBe($sealedHash);
 });
@@ -126,7 +126,7 @@ it('renders the §19 UStG variant without a VAT line', function (): void {
     $invoice = issuedInvoice(TaxTreatment::SmallBusiness);
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($invoice->refresh()->document_path)->not->toBeNull();
 });
@@ -147,7 +147,7 @@ it('archives to the configured disk and records which one it used', function ():
     $invoice = issuedInvoice();
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $invoice->refresh();
 
@@ -165,7 +165,7 @@ it('downloads an older archive from the disk it was written to', function (): vo
     // Archived while the local disk was configured…
     $invoice = issuedInvoice();
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     // …and read after the pointer moved to object storage.
     Config::set('filesystems.invoices_disk', 'invoices_s3');
@@ -192,7 +192,7 @@ it('migrates the archive to another disk and verifies the sealed digest', functi
 
     $invoice = issuedInvoice();
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $this->artisan('storage:migrate', [
         '--purpose' => 'invoices',
@@ -217,7 +217,7 @@ it('refuses to repoint an invoice whose archived bytes no longer match the seal'
 
     $invoice = issuedInvoice();
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     // Something rewrote the archived document — exactly what GoBD retention
     // forbids. A faithful copy of corrupted bytes is still a failure.
@@ -246,7 +246,7 @@ it('reports archived invoices past their retention window without touching them'
 
     $invoice = issuedInvoice();
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     // Nothing is expired yet, and the report says so.
     $this->artisan('commerce:invoice-retention')

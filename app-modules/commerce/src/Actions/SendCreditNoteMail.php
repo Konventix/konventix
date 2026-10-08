@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\CreditNoteMailData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Spatie\LaravelData\DataCollection;
 
@@ -30,9 +36,21 @@ use Spatie\LaravelData\DataCollection;
  * A billing party without an email is logged and skipped, not an error —
  * same as `SendInvoiceMail`.
  */
-final class SendCreditNoteMail
+final class SendCreditNoteMail implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     private const string TEMPLATE_KEY = 'commerce.credit-note-issued';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueCreditNotes;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly SendMessage $sendMessage,

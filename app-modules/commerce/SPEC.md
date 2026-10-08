@@ -455,7 +455,7 @@ BaFin/ZAG licensing.
   **A partial refund is expressed by picking lines and quantities**
   (D-0.8.2-1, #7) — never by typing a gross sum, and the form has no amount
   field. `Data\CreditNoteLineSelectionData` is the pick;
-  `Actions\ResolveCreditNoteLines` computes each line's net, VAT and gross
+  `Refunds\ResolveCreditNoteLines` computes each line's net, VAT and gross
   through `TaxCalculator::lineAtRate()` at the line's **own snapshotted
   rate** (ADR-0017), never a re-resolution of its `TaxClass`; and
   `IssueCreditNote` writes both the totals and the lines themselves onto

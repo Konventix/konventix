@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Commerce\WaitingRoom;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
 use Laravel\Pennant\Feature;
@@ -53,7 +53,7 @@ final class CommerceWaitingRoomGate implements WaitingRoomGate
 
         $user = $request->user();
 
-        if ($user !== null && Gate::forUser($user)->allows(Permission::ManageProducts->value)) {
+        if ($user !== null && Actor::fromPrincipal($user)->can(Permission::ManageProducts)) {
             return null;
         }
 

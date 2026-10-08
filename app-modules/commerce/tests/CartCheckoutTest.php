@@ -14,7 +14,6 @@ use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Actions\RemoveCartLine;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -40,6 +39,7 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -252,7 +252,7 @@ it('issues a Rechnung with the cart\'s billing party once the checkout is paid, 
         ->and($invoice->billing_party->email)->toBe($user->email);
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSentCount(1);
 

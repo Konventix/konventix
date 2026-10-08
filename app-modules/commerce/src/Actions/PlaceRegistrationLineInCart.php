@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,11 @@ use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A registration joins the cart by submitting first (ADR-0047 point 3): an
@@ -86,9 +92,23 @@ use Konventix\Commerce\Models\CartLine;
  * buyer asking for the line back, and only the buyer's own undo puts it
  * back (`RestoreCartLine`).
  */
-final class PlaceRegistrationLineInCart
+final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAction
 {
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Placed in the registrant's cart on their behalf by
+     * `commerce:settlement-requested`; no person ever dispatches it.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     /**
      * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>  $lines

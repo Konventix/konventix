@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Commerce\Actions;
+namespace Konventix\Commerce\Refunds;
 
 use Konventix\Commerce\Data\CreditedLineData;
 use Konventix\Commerce\Data\CreditedLinesData;

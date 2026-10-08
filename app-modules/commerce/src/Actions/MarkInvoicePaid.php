@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\PaymentSnapshotData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Settlement\ProviderLabels;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Locales\Locales;
 
 /**
@@ -24,8 +30,20 @@ use Konventix\Platform\Locales\Locales;
  * `paid_via` is translated in the invoice's own locale, as `IssueInvoice`
  * does, so the row never speaks two languages.
  */
-final class MarkInvoicePaid
+final class MarkInvoicePaid implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(private readonly Locales $locales) {}
 
     public function handle(Invoice $invoice, PaymentSnapshotData $paid): Invoice

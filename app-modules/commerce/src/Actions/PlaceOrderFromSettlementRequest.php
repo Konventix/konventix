@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -34,9 +40,23 @@ use Konventix\Platform\Operators\OperatorSettings;
  * party's VAT evidence (ADR-0030), both resolved through Platform's
  * `OperatorSettings` doorway rather than any foreign Eloquent model.
  */
-final class PlaceOrderFromSettlementRequest
+final class PlaceOrderFromSettlementRequest implements AuthorizesRows, AuthorizingAction
 {
     private const string SETTLES_REGISTRATION = 'registration';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    /**
+     * Registration's settlement request reaches this only through
+     * `commerce:settlement-requested`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly TaxCalculator $taxCalculator,

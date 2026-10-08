@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\BankTransferInstructionsData;
 use Konventix\Commerce\Data\BankTransferMailData;
 use Konventix\Commerce\Data\OnSiteMailData;
 use Konventix\Commerce\Documents\GiroCodeImage;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 use Spatie\LaravelData\DataCollection;
@@ -44,8 +51,10 @@ use Spatie\LaravelData\DataCollection;
  * skipped. A `SendMessage` refusal (no resolvable address) is caught like
  * `SendOrderConfirmationOnOrderPlaced` catches it: the order stands.
  */
-final class SendSettlementInstructions
+final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string TEMPLATE_BANK_TRANSFER = 'commerce.order-confirmation-bank-transfer';
 
     public const string TEMPLATE_ON_SITE = 'commerce.order-confirmation-on-site';
@@ -53,6 +62,23 @@ final class SendSettlementInstructions
     public const string TEMPLATE_REMINDER = 'commerce.payment-reminder';
 
     public const string GIROCODE_ATTACHMENT = 'girocode.svg';
+
+    /** The three contractual mails, as the dispatcher addresses them. */
+    public const string CONFIRM_BANK_TRANSFER = 'confirm-bank-transfer';
+
+    public const string REMIND_BANK_TRANSFER = 'remind-bank-transfer';
+
+    public const string CONFIRM_ON_SITE = 'confirm-on-site';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookManualPayment;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly SendMessage $sendMessage,
@@ -62,6 +88,21 @@ final class SendSettlementInstructions
         // One instance per class: the service memoises the operator's formats.
         private readonly OperatorDateTimeFormat $dates,
     ) {}
+
+    /**
+     * The dispatcher's door: `$mail` names one of the three mails. The
+     * methods below stay public — `SendInvoiceMail` (an Action) and the
+     * mail tests call them directly.
+     */
+    public function handle(Order $order, string $mail): bool
+    {
+        return match ($mail) {
+            self::CONFIRM_BANK_TRANSFER => $this->confirmBankTransfer($order),
+            self::REMIND_BANK_TRANSFER => $this->remindBankTransfer($order),
+            self::CONFIRM_ON_SITE => $this->confirmOnSite($order),
+            default => throw new InvalidArgumentException("Unknown settlement mail [{$mail}]."),
+        };
+    }
 
     public function confirmBankTransfer(Order $order): bool
     {

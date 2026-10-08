@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
 
 /**
@@ -47,9 +53,20 @@ use RuntimeException;
  * Escapes BrandScope by taking `brand_id` from the order rather than from
  * ambient context (ADR-0010).
  */
-final class RecordOwnRefund
+final class RecordOwnRefund implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use LocksMoneyRowsInOneOrder;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueRefunds;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(
         Order $order,

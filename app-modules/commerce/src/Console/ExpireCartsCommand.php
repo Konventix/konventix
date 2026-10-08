@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Console;
 
 use Illuminate\Console\Command;
 use Konventix\Commerce\Actions\ExpireCarts;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Scheduled every fifteen minutes (`CommerceServiceProvider::registerSchedule()`):
@@ -19,9 +21,10 @@ final class ExpireCartsCommand extends Command
 
     protected $description = 'Expire open carts past their reservation window and release the stock they held (Commerce).';
 
-    public function handle(ExpireCarts $expireCarts): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
-        $expired = $expireCarts->handle();
+        /** @var int $expired */
+        $expired = $dispatcher->as(Actor::system('commerce:expire-carts'))->dispatch(ExpireCarts::class);
 
         $this->components->info("Expired {$expired} cart(s).");
 

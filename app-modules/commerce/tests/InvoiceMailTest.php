@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
@@ -12,6 +11,7 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Messaging\Mail\TemplatedMail;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The last hop of the invoice-settled exhibitor flow (Phase 2 definition
@@ -46,7 +46,7 @@ it('mails the sealed invoice document to the billing party after archival', func
     $invoice = mailedInvoice();
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $invoice->refresh();
     expect($invoice->document_path)->not->toBeNull();
@@ -71,7 +71,7 @@ it('skips the mail without failing when the billing party has no email', functio
     $invoice = mailedInvoice(billingEmail: null);
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($invoice->refresh()->document_path)->not->toBeNull();
     Mail::assertNothingSent();
@@ -85,8 +85,8 @@ it('does not double-send on a job replay', function (): void {
     $invoice = mailedInvoice();
     $job = new GenerateInvoiceDocument($invoice->id, $brand->id);
 
-    $job->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
-    $job->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+    $job->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
+    $job->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSentCount(1);
 });

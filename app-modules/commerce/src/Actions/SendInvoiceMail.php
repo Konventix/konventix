@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\InvoiceMailData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -13,6 +16,9 @@ use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Spatie\LaravelData\DataCollection;
 
@@ -46,11 +52,23 @@ use Spatie\LaravelData\DataCollection;
  * it not go out, the invoice mail below is the fallback, so the Rechnung
  * is never left undelivered.
  */
-final class SendInvoiceMail
+final class SendInvoiceMail implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     private const string TEMPLATE_KEY_OPEN = 'commerce.invoice-issued';
 
     private const string TEMPLATE_KEY_PAID = 'commerce.invoice-paid';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly SendMessage $sendMessage,

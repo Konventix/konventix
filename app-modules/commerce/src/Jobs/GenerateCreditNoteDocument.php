@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Actions\SendCreditNoteMail;
 use Konventix\Commerce\Documents\CreditNoteDocumentRenderer;
 use Konventix\Commerce\Models\CreditNote;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Renders and archives the hybrid ZUGFeRD document for an issued credit note
@@ -23,6 +25,10 @@ use Konventix\Commerce\Models\CreditNote;
  * overwrites it (GoBD). The archive path is brand/year-sharded and keyed by
  * the credit note number, on the same `invoices` disk an invoice archives
  * to — one archive, one retention rule, for both document kinds.
+ *
+ * A queue job is a system entry point (ADR-0015): it mails through the
+ * Action as `commerce:documents`; its own `document_*` column writes record
+ * the job's own output and stay.
  */
 final class GenerateCreditNoteDocument implements ShouldQueue
 {
@@ -39,7 +45,7 @@ final class GenerateCreditNoteDocument implements ShouldQueue
         public readonly string $brandId,
     ) {}
 
-    public function handle(CreditNoteDocumentRenderer $renderer, SendCreditNoteMail $sendCreditNoteMail): void
+    public function handle(CreditNoteDocumentRenderer $renderer, ActionDispatcher $dispatcher): void
     {
         /** @var CreditNote|null $creditNote */
         $creditNote = CreditNote::withoutBrandScope()
@@ -76,6 +82,6 @@ final class GenerateCreditNoteDocument implements ShouldQueue
 
         // The sealed archive exists — deliver it. Behind the document_path
         // guard above, so a job replay never double-sends.
-        $sendCreditNoteMail->handle($creditNote);
+        $dispatcher->as(Actor::system('commerce:documents'))->dispatch(SendCreditNoteMail::class, $creditNote);
     }
 }

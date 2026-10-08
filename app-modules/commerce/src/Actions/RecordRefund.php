@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Jobs\RelayRefundEvents;
@@ -17,6 +20,9 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The **domain leg** of a refund (ADR-0037): the credit note where an
@@ -95,9 +101,20 @@ use Konventix\Commerce\Models\Payment;
  * none. That the relay is a queued job is the other half — see its docblock,
  * and `SPEC.md`'s refund section for the window that remains.
  */
-final class RecordRefund
+final class RecordRefund implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use LocksMoneyRowsInOneOrder;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueRefunds;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * The order-level reason the per-line cancellation carries — the refund's

@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PayeeAccountData;
 use Konventix\Commerce\Documents\InvoiceWithholding;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\OperatorSettings;
 
 /**
@@ -46,8 +52,20 @@ use Konventix\Platform\Operators\OperatorSettings;
  * await a bank transfer, holds a paid invoice, or the invoice is withheld;
  * nothing is ever issued paid here.
  */
-final class IssueInvoiceAtPlacement
+final class IssueInvoiceAtPlacement implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(
         private readonly IssueInvoice $issueInvoice,
         private readonly OperatorSettings $operatorSettings,

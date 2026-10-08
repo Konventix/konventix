@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Listeners;
 
 use Konventix\Commerce\Actions\PlaceOrderFromSettlementRequest;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
 use Laravel\Pennant\Feature;
@@ -40,16 +42,17 @@ final class CreateOrderOnSettlementRequested
     private const string SHOP_FEATURE = 'commerce:shop';
 
     public function __construct(
-        private readonly PlaceOrderFromSettlementRequest $placeOrder,
-        private readonly PlaceRegistrationLineInCart $placeInCart,
+        private readonly ActionDispatcher $dispatcher,
     ) {}
 
     public function handle(RegistrationSettlementRequested $event): void
     {
+        $system = $this->dispatcher->as(Actor::system('commerce:settlement-requested'));
         $brand = Brand::query()->find($event->brandId);
 
         if ($event->settlement === self::SETTLEMENT_INSTANT && $brand !== null && Feature::for($brand)->active(self::SHOP_FEATURE)) {
-            $this->placeInCart->handle(
+            $system->dispatch(
+                PlaceRegistrationLineInCart::class,
                 brandId: $event->brandId,
                 registrantUserId: $event->registrantUserId,
                 registrationId: $event->registrationId,
@@ -72,7 +75,8 @@ final class CreateOrderOnSettlementRequested
             return;
         }
 
-        $this->placeOrder->handle(
+        $system->dispatch(
+            PlaceOrderFromSettlementRequest::class,
             registrationId: $event->registrationId,
             brandId: $event->brandId,
             settlement: $event->settlement,

@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Console;
 
 use Illuminate\Console\Command;
 use Konventix\Commerce\Actions\RaiseDunningLevel;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * The scheduled dunning sweep. Registered on the scheduler in
@@ -23,9 +25,10 @@ final class RunDunningSweep extends Command
 
     protected $description = 'Flag overdue invoices and raise dunning levels (Commerce).';
 
-    public function handle(RaiseDunningLevel $action): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
-        $result = $action->handle($this->option('brand'));
+        /** @var array{overdue: int, raised: int} $result */
+        $result = $dispatcher->as(Actor::system('commerce:dunning'))->dispatch(RaiseDunningLevel::class, $this->option('brand'));
 
         $this->info(sprintf(
             'Dunning sweep complete: %d newly overdue, %d level(s) raised.',

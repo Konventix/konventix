@@ -20,6 +20,8 @@ use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use RuntimeException;
@@ -102,7 +104,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
     public const string REASON_QUANTITY_REDUCED = 'registration-quantity-reduced';
 
     public function __construct(
-        private readonly RefundOrder $refundOrder,
+        private readonly ActionDispatcher $dispatcher,
         private readonly TaxCalculator $taxCalculator,
         private readonly AuditRecorder $auditRecorder,
         private readonly SendMessage $sendMessage,
@@ -143,7 +145,8 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
         }
 
         try {
-            $this->refundOrder->handle(
+            $this->dispatcher->as(Actor::system('commerce:quantity-reduced'))->dispatch(
+                RefundOrder::class,
                 order: $order,
                 reasonCode: self::REASON_QUANTITY_REDUCED,
                 reasonNote: $event->reasonCode,

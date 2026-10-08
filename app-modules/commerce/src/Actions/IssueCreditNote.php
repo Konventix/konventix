@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CreditNoteIssued;
 use Konventix\Commerce\Exceptions\CreditNoteExceedsInvoiceException;
 use Konventix\Commerce\Exceptions\CreditNoteRequiresInvoiceException;
@@ -15,6 +18,10 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\CreditNoteLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Issues a credit note against an order — the only way to correct an issued
@@ -79,8 +86,10 @@ use Konventix\Commerce\Models\Order;
  *
  * The number is drawn inside this transaction so a rollback returns it unused.
  */
-final class IssueCreditNote
+final class IssueCreditNote implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string REASON_REFUND = 'refund';
 
     public const string REASON_TRANSFER = 'transfer';
@@ -95,6 +104,16 @@ final class IssueCreditNote
      * documents, and this is one).
      */
     public const string REASON_CANCELLATION = 'cancellation';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueCreditNotes;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly DrawCreditNoteNumber $drawNumber,
