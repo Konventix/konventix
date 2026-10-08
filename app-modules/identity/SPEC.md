@@ -293,9 +293,8 @@ is built exactly as Laravel's own `VerifyEmail::verificationUrl()` —
 `BrandUrl::baseFor()`, because a signed route's signature is checked
 against the exact absolute URL it is later requested at; prefixing a
 relative signed path with a brand base would produce a URL whose signature
-never validates. The welcome mail's `shopUrl` is set only when
-`Feature::for($brand)->active('commerce:shop')` (Pennant, no Commerce
-import).
+never validates. The welcome mail's `shopUrl` is set once the brand has a published product
+(ADR-0080: the shop is on every brand, no feature check).
 
 ## Activation
 

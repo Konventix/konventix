@@ -33,9 +33,10 @@ BaFin/ZAG licensing.
   operator console for both lives at `/admin/products`
   (`ProductAdminController`), gated on `commerce.view-products`/
   `commerce.manage-products`. The public storefront is `/shop` and
-  `/shop/{slug}` (`ShopController`), behind the per-brand `commerce:shop`
-  feature (ADR-0047) with no module gate — a brand that never switches it on
-  404s both routes. Only published products are listed; a sold-out one
+  `/shop/{slug}` (`ShopController`), on every brand (ADR-0080:
+  the shop is no longer a feature, there is no switch and no module gate; the
+  navigation entry and the welcome mail's shop link appear once the brand has
+  a published product). Only published products are listed; a sold-out one
   (every variant at `remaining() === 0`) still shows, badged, rather than
   disappearing. The product page's buy button posts straight to
   `commerce.cart.lines.store`; a guest sees a sign-in link in its place.
@@ -129,7 +130,7 @@ BaFin/ZAG licensing.
   by raising `stock_capacity`, not a consequence of the money moving back.
 
   **The cart page and its checkout** (ADR-0047 point 4, Task 11), on the
-  brand's own domain behind `ensure-feature:commerce:shop` + `auth`
+  brand's own domain behind `auth` (every brand has a cart, ADR-0080)
   (`CartController`): `GET /cart` (`commerce.cart.show`) lists the payer's
   open cart, a tax preview of its totals, and one settlement-account button
   per offered account (ADR-0046) — an empty state linking to `/shop` when
@@ -158,6 +159,14 @@ BaFin/ZAG licensing.
   fifteen-minute sweep has not reached yet still holds its stock, so
   checking it out is settling a reservation that is genuinely still in
   force; the sweep, not the clock, is the authority.
+  **"Pay as instructed"** (ADR-0080): the cart offers the `manual` provider
+  exactly when no payer-selectable account is offered for the cart (no hosted
+  and no deferred account). Checking out that way places the order without a
+  payment and without starting a hosted checkout; a person books it later
+  (`BookManualPayment`). Its confirmation mail carries no pay link, and
+  `ExpireCarts` sweeps checked-out carts only of brands that offer a hosted
+  checkout, so such an order is never swept and keeps its quota until it is
+  booked or cancelled by an operator.
   The topbar badges the "Cart" nav entry from the shared `cart.count` prop
   (`HandleInertiaRequests`, resolved through Commerce's own `CartSummary`
   service so the host layer never reads a `Cart` row itself).
@@ -772,7 +781,7 @@ maintains from them.
 
 | Event | Owning module | Why |
 |---|---|---|
-| `RegistrationSettlementRequested` | Registration | Create the order (and, for `settlement: invoice`, the invoice) from the lines and billing party in the payload — without reading a single Registration model. Lines carry the declared tax *class*; the rate and treatment (reverse charge, §19 UStG) are resolved here at settlement time (ADR-0017, ADR-0030) and snapshotted onto the order lines. **Cart line when shop + instant, else order (ADR-0047, Task 10):** an `instant` settlement on a brand with `commerce:shop` active becomes one `registration`-kind `CartLine` in the registrant's own cart instead — the registration already exists and already holds its quota, only where the money settles changes; every other case (`invoice`, or the feature off) still gets the direct order this listener always produced |
+| `RegistrationSettlementRequested` | Registration | Create the order (and, for `settlement: invoice`, the invoice) from the lines and billing party in the payload — without reading a single Registration model. Lines carry the declared tax *class*; the rate and treatment (reverse charge, §19 UStG) are resolved here at settlement time (ADR-0017, ADR-0030) and snapshotted onto the order lines. **Every `instant` settlement is a cart line (ADR-0047 point 3 as amended by ADR-0080):** an `instant` settlement becomes one `registration`-kind `CartLine` in the registrant's own cart, on every brand — the registration already exists and already holds its quota, only where the money settles changes; an `invoice` settlement still gets the direct order this listener always produced |
 | `RegistrationCancelled` (proposed) | Registration | Cancel the open order, or issue a credit note if an invoice was already issued |
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | The registration bought fewer units, so the money for exactly those goes back — see the refund section above. Queued `afterCommit` so a refusal in Admission, whose listener runs synchronously inside Registration's transaction, drops this job before it is pushed. No order (a `free` or `external` registration, ADR-0026) and an order that is not `paid` are both no-ops: the reduction stands either way |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler, which must reconcile deletion with statutory invoice retention |

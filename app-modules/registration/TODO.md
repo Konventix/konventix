@@ -287,7 +287,7 @@
 - [x] A successful submit leaves the registration form (bugfix round
       2026-09-21, Task 4): `RegistrationController::store()` used to answer
       every non-cart success with `registration.show`, which re-rendered the
-      empty form under a toast — and since `commerce:shop` defaults to off
+      empty form under a toast — and since `commerce:shop` (retired, ADR-0080) defaults to off
       per brand, an `instant`/`on_payment` type on sxlan.dev never showed
       the payer their pay page. Now: the cart branch stays; an `instant`
       settlement whose request has gone out (`settlementRequested()`, the
@@ -424,7 +424,7 @@
       directions (ADR-0047 "Consequences"), and only the Listener sees the
       Commerce event; the Action underneath takes scalars. Also:
       `RegistrationController::store()` now redirects to `commerce.cart.show`
-      with an "added to your cart" flash when the brand's `commerce:shop`
+      with an "added to your cart" flash when the brand's `commerce:shop` (retired, ADR-0080)
       feature is on, the type settles `instant`, and the route exists
       (`Route::has()`, since Task 11 is what actually registers it) — no
       Commerce import needed to ask that question. The redirect's own test is

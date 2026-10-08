@@ -1,6 +1,6 @@
 # ADR-0047: The shop — a person-owned cart settles registrations and goods in one order, behind a brand feature, with a waiting room in front
 
-**Status:** accepted
+**Status:** accepted — points 1 and 3 amended by ADR-0080 (2026-10-08): the shop is no longer a feature, and every `instant` settlement is a cart line.
 
 ## Context
 

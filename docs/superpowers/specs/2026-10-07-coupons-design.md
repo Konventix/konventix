@@ -13,7 +13,7 @@ Gift vouchers (Wertgutscheine — bought, held as a balance, redeemed as payment
 This spec is step 3. It assumes steps 1 and 2 have landed; each of them gets its own short spec and plan.
 
 1. **Commerce adopts ADR-0015.** Every Commerce write becomes an authorising Action, every console read a Query, system paths (webhooks, sweeps, dunning) dispatch with explicit system actors, and an architecture test pins the module — the conversion Agenda, Content, Sponsoring and Gallery already went through. Behaviour-neutral.
-2. **The cart is always on.** The Pennant flag `commerce:shop` is retired (ADR amending ADR-0047): every brand has a cart, every `instant` registration settlement becomes a cart line, and the product listing appears when the brand has products.
+2. **The cart is always on.** The Pennant flag `commerce:shop` is retired (ADR amending ADR-0047): every brand has a cart, every `instant` registration settlement becomes a cart line, and the product listing appears when the brand has products. Done in 0.23.0 step 2 (ADR-0080, `2026-10-08-cart-always-on-design.md`).
 3. **Coupons** — this document.
 
 ## 3. Decisions
