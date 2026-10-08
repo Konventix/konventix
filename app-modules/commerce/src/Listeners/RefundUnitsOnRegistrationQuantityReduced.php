@@ -16,7 +16,7 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Operations\AdminUrl;
-use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
@@ -105,7 +105,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
-        private readonly TaxCalculator $taxCalculator,
+        private readonly ResolveCreditNoteLines $resolveCreditNoteLines,
         private readonly AuditRecorder $auditRecorder,
         private readonly SendMessage $sendMessage,
         private readonly PermissionHolders $permissionHolders,
@@ -132,13 +132,10 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 
         $units = min($event->removedUnits, $line->quantity);
 
-        $credited = $this->taxCalculator->lineAtRate(
-            label: $line->label,
-            quantity: $units,
-            unitAmountNet: (string) $line->unit_amount_net,
-            taxClass: $line->tax_class,
-            taxRate: (string) $line->tax_rate,
-        );
+        // The pro-rated price the buyer paid for these units (spec §7) — the
+        // same rule `RefundOrder` resolves the selection with below, so the
+        // audit entry and the operator notice name the amount that moves.
+        $credited = $this->resolveCreditNoteLines->previewLine($line, $units);
 
         if ($credited->lineGross === '0.00') {
             return;

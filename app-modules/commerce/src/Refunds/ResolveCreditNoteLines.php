@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Refunds;
 
+use Konventix\Commerce\Data\CalculatedLineData;
 use Konventix\Commerce\Data\CreditedLineData;
 use Konventix\Commerce\Data\CreditedLinesData;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
@@ -54,6 +55,18 @@ use Konventix\Commerce\Tax\TaxCalculator;
  * Escapes `BrandScope` explicitly (ADR-0010): a refund is made from the
  * operator host, which resolves no brand, and an unescaped relation read
  * would silently come back empty (`.ai/rules/app-modules-src.md`).
+ *
+ * **A discounted line is credited pro rata** (spec §7, ADR-0079). `line_net`
+ * is what the line charged after its coupon allowance; crediting k of its n
+ * units credits `line_net × k ÷ n`, rounded half-up, and the credit that
+ * reaches the last uncredited unit takes exactly what is left — of the net,
+ * of the VAT and of the allowance — from the ledger
+ * (`CreditNoteLine::creditedTotalsFor()`). The credits of a line therefore
+ * sum to its `line_net`, `line_tax` and `discount_net` to the cent, and the
+ * invoice's gross guard never trips on a rounding cent. For an undiscounted
+ * line `line_net × k ÷ n` is `unit × k`: nothing changes there. The unit
+ * price printed stays the list price (BT-146); `lineAtRate()`'s allowance
+ * parameter carries the difference, so it is still the one rounding point.
  */
 final class ResolveCreditNoteLines
 {
@@ -84,7 +97,7 @@ final class ResolveCreditNoteLines
             }
         }
 
-        $alreadyCredited = CreditNoteLine::creditedQuantitiesFor($order->brand_id, array_keys($wanted));
+        $alreadyCredited = CreditNoteLine::creditedTotalsFor($order->brand_id, array_keys($wanted));
 
         $credited = [];
         $totalNet = '0.00';
@@ -94,19 +107,13 @@ final class ResolveCreditNoteLines
         // invoice's own order however the caller sorted its selection.
         foreach ($lines as $orderLineId => $line) {
             $quantity = $wanted[$orderLineId];
-            $credit = $alreadyCredited[$orderLineId] ?? 0;
+            $credit = $alreadyCredited[$orderLineId] ?? self::NOTHING_CREDITED;
 
-            if ($quantity > $line->quantity - $credit) {
-                throw CreditNoteExceedsInvoiceException::forLine($line->label, $quantity, $credit, $line->quantity);
+            if ($quantity > $line->quantity - $credit['quantity']) {
+                throw CreditNoteExceedsInvoiceException::forLine($line->label, $quantity, $credit['quantity'], $line->quantity);
             }
 
-            $calculated = $this->taxCalculator->lineAtRate(
-                label: $line->label,
-                quantity: $quantity,
-                unitAmountNet: (string) $line->unit_amount_net,
-                taxClass: $line->tax_class,
-                taxRate: (string) $line->tax_rate,
-            );
+            $calculated = $this->creditFor($line, $quantity, $credit);
 
             $credited[] = new CreditedLineData(
                 orderLineId: $orderLineId,
@@ -119,6 +126,7 @@ final class ResolveCreditNoteLines
                 lineNet: $calculated->lineNet,
                 lineTax: $calculated->lineTax,
                 lineGross: $calculated->lineGross,
+                discountNet: $calculated->discountNet,
             );
 
             $totalNet = bcadd($totalNet, $calculated->lineNet, 2);
@@ -130,6 +138,65 @@ final class ResolveCreditNoteLines
             totalNet: $totalNet,
             totalTax: $totalTax,
             totalGross: bcadd($totalNet, $totalTax, 2),
+        );
+    }
+
+    /** @var array{quantity: int, net: numeric-string, tax: numeric-string, discount: numeric-string} */
+    private const array NOTHING_CREDITED = ['quantity' => 0, 'net' => '0.00', 'tax' => '0.00', 'discount' => '0.00'];
+
+    /**
+     * The rule for one line, without the over-credit guard — what
+     * `RefundUnitsOnRegistrationQuantityReduced` states in its audit entry and
+     * its operator notice before `RefundOrder` runs the guarded `handle()`.
+     */
+    public function previewLine(OrderLine $line, int $units): CalculatedLineData
+    {
+        $credited = CreditNoteLine::creditedTotalsFor($line->brand_id, [(string) $line->getKey()]);
+
+        return $this->creditFor($line, $units, $credited[(string) $line->getKey()] ?? self::NOTHING_CREDITED);
+    }
+
+    /**
+     * @param  array{quantity: int, net: numeric-string, tax: numeric-string, discount: numeric-string}  $credited  what earlier notes took
+     */
+    private function creditFor(OrderLine $line, int $units, array $credited): CalculatedLineData
+    {
+        $unit = (string) $line->unit_amount_net;
+        $rate = (string) $line->tax_rate;
+
+        // The credit that reaches the last uncredited unit takes the rest.
+        if ($line->quantity <= $credited['quantity'] + $units) {
+            $net = bcsub((string) $line->line_net, $credited['net'], 2);
+            $tax = bcsub((string) $line->line_tax, $credited['tax'], 2);
+
+            return new CalculatedLineData(
+                label: $line->label,
+                quantity: $units,
+                unitAmountNet: $unit,
+                taxClass: $line->tax_class,
+                taxRate: $rate,
+                lineNet: $net,
+                lineTax: $tax,
+                lineGross: bcadd($net, $tax, 2),
+                discountNet: bcsub((string) $line->discount_net, $credited['discount'], 2),
+            );
+        }
+
+        $net = bcround(
+            bcdiv(bcmul((string) $line->line_net, (string) $units, TaxCalculator::SCALE), (string) $line->quantity, TaxCalculator::SCALE),
+            2,
+        );
+        $listNet = bcround(bcmul($unit, (string) $units, TaxCalculator::SCALE), 2);
+
+        // `lineAtRate()` nets the allowance off the list amount — the same
+        // single rounding point every invoice line went through.
+        return $this->taxCalculator->lineAtRate(
+            label: $line->label,
+            quantity: $units,
+            unitAmountNet: $unit,
+            taxClass: $line->tax_class,
+            taxRate: $rate,
+            discountNet: bcsub($listNet, $net, 2),
         );
     }
 
