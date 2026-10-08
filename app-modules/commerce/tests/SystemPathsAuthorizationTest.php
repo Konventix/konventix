@@ -548,6 +548,7 @@ it('dispatches every system entry point under the actor name of spec section 3.3
     'order paid' => ['Listeners/IssueInvoiceOnOrderPaid.php', 'commerce:order-paid'],
     'settlement deferred' => ['Listeners/ConfirmDeferredSettlementOnOrderSettlementDeferred.php', 'commerce:settlement-deferred'],
     'quantity reduced' => ['Listeners/RefundUnitsOnRegistrationQuantityReduced.php', 'commerce:quantity-reduced'],
+    'registration ended' => ['Listeners/WithdrawPayableOnRegistrationEnded.php', 'commerce:registration-ended'],
     'invoice document job' => ['Jobs/GenerateInvoiceDocument.php', 'commerce:documents'],
     'credit note document job' => ['Jobs/GenerateCreditNoteDocument.php', 'commerce:documents'],
     'deferred booking' => ['Settlement/Concerns/SettlesDeferredPaymentByBooking.php', 'commerce:deferred-booking'],

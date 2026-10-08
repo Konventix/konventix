@@ -62,6 +62,7 @@ use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
 use Konventix\Commerce\Listeners\UnprojectCheckInOnAdmissionCheckInCancelled;
+use Konventix\Commerce\Listeners\WithdrawPayableOnRegistrationEnded;
 use Konventix\Commerce\Metrics\CommerceGauges;
 use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Cart;
@@ -125,7 +126,9 @@ use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
+use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
+use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -280,6 +283,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // rollback that follows drops this job's push before it is ever
         // made (`ReduceRegistrationQuantity`'s docblock).
         Event::listen(RegistrationQuantityReduced::class, RefundUnitsOnRegistrationQuantityReduced::class);
+
+        // ADR-0081: an ended registration can no longer be paid.
+        Event::listen(RegistrationCancelled::class, WithdrawPayableOnRegistrationEnded::class);
+        Event::listen(RegistrationRejected::class, WithdrawPayableOnRegistrationEnded::class);
 
         // The ADR-0037 read model. D-COM-15 forbids Commerce querying
         // Admission's tables, so this projection is the *only* way the refund
