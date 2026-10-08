@@ -67,7 +67,11 @@ final readonly class OrderDiscounts
         ));
     }
 
-    /** The gross a line's allowances took off its list price. */
+    /**
+     * The gross a line's allowances took off its list price.
+     *
+     * @return numeric-string
+     */
     public function grossForLine(string $orderLineId): string
     {
         $sum = '0.00';
@@ -112,6 +116,9 @@ final readonly class OrderDiscounts
         return array_values($rows);
     }
 
+    /**
+     * @return numeric-string
+     */
     public function totalGross(): string
     {
         $sum = '0.00';

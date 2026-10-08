@@ -11,6 +11,7 @@
 
     @var Konventix\Commerce\Models\Invoice $invoice
     @var Konventix\Commerce\Models\Order $order
+    @var Konventix\Commerce\Coupons\OrderDiscounts|null $discounts
 --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -104,8 +105,17 @@
                 <td class="num">{{ $line->quantity }}</td>
                 <td class="num">{{ $money($line->unit_amount_net) }}</td>
                 <td class="num">{{ $rate($line->tax_rate) }}</td>
-                <td class="num">{{ $money($line->line_net) }}</td>
+                {{-- Spec §11: the list amount; the discount rows below take it
+                     down to what was charged, and the net total sums those. --}}
+                <td class="num">{{ $money(bcadd((string) $line->line_net, (string) $line->discount_net, 2)) }}</td>
             </tr>
+            @foreach (isset($discounts) ? $discounts->forLine((string) $line->getKey()) : [] as $discount)
+                <tr>
+                    <td></td>
+                    <td colspan="4" style="padding-left: 14pt; color: #555;">− {{ __('Discount (:code)', ['code' => $discount->code]) }}</td>
+                    <td class="num" style="color: #555;">−{{ $money($discount->discountNet) }}</td>
+                </tr>
+            @endforeach
         @endforeach
         </tbody>
     </table>

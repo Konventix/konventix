@@ -15,6 +15,7 @@ use Konventix\Commerce\Actions\AddBillingAddressToOrder;
 use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
@@ -35,6 +36,7 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
 use Konventix\Commerce\Queries\OrderCreditNotesQuery;
 use Konventix\Commerce\Queries\OrderInvoicesQuery;
+use Konventix\Commerce\Queries\OrderLineDiscountsQuery;
 use Konventix\Commerce\Queries\OrderLinesQuery;
 use Konventix\Commerce\Queries\OrderPaymentsQuery;
 use Konventix\Commerce\Queries\OrderReversalsQuery;
@@ -232,6 +234,11 @@ class OrderAdminController
             array_values($lines->map(fn (OrderLine $line): string => (string) $line->getKey())->all()),
         );
 
+        // Spec §9: each line's coupon allowances and codes.
+        $discounts = OrderDiscounts::ofRows($dispatcher->query(OrderLineDiscountsQuery::class, $brandIds)
+            ->whereIn('order_line_discounts.order_line_id', $lines->modelKeys())
+            ->get());
+
         return Inertia::render('admin/orders/Show', [
             'order' => [
                 'id' => $model->getKey(),
@@ -281,6 +288,7 @@ class OrderAdminController
                 ->map(fn (OrderLine $line): array => OrderCreditLineData::ofLine(
                     $line,
                     $creditedQuantities[$line->getKey()] ?? 0,
+                    $discounts->forLine((string) $line->getKey()),
                 )->toArray())
                 ->values()
                 ->all(),

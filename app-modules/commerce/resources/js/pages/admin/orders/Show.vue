@@ -425,21 +425,40 @@ const refundOpen = ref(false);
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            <TableRow v-for="line in lines" :key="line.id">
-                                <TableCell>{{ line.label }}</TableCell>
-                                <TableCell align="right">
-                                    {{ line.quantity }}
-                                </TableCell>
-                                <TableCell align="right">
-                                    {{ line.unitAmountNet }}
-                                </TableCell>
-                                <TableCell align="right">
-                                    {{ line.taxRate }}
-                                </TableCell>
-                                <TableCell align="right">
-                                    {{ line.lineGross }}
-                                </TableCell>
-                            </TableRow>
+                            <template v-for="line in lines" :key="line.id">
+                                <TableRow>
+                                    <TableCell>{{ line.label }}</TableCell>
+                                    <TableCell align="right">
+                                        {{ line.quantity }}
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        {{ line.unitAmountNet }}
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        {{ line.taxRate }}
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        {{ line.listGross ?? line.lineGross }}
+                                    </TableCell>
+                                </TableRow>
+                                <TableRow
+                                    v-for="discount in line.discounts"
+                                    :key="`${line.id}-${discount.code}`"
+                                    class="text-text-muted"
+                                >
+                                    <TableCell colspan="4" class="pl-6">
+                                        −
+                                        {{
+                                            $t('Discount (:code)', {
+                                                code: discount.code,
+                                            })
+                                        }}
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        −{{ discount.discountGross }}
+                                    </TableCell>
+                                </TableRow>
+                            </template>
                         </TableBody>
                         <TableFooter>
                             <TableRow>

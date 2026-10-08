@@ -582,6 +582,11 @@ declare namespace Konventix {
                 readonly onSite: Konventix.Commerce.Data.OnSiteInstructionsData | null;
                 readonly invoiceFollows: boolean;
                 readonly settlementOverdue: boolean;
+                readonly subtotalGross: string | null;
+                readonly coupons: {
+                    code: string;
+                    discountGross: string;
+                }[];
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -590,6 +595,7 @@ declare namespace Konventix {
                 readonly kind: string | null;
                 readonly registrationUrl: string | null;
                 readonly productUrl: string | null;
+                readonly listGross: string | null;
             };
             export type MySettledExternallyData = {
                 readonly source: string;
@@ -636,6 +642,11 @@ declare namespace Konventix {
                 readonly ordersUrl: string;
                 readonly orderUrl: string;
                 readonly payUrl: string | null;
+                readonly subtotalGross: string | null;
+                readonly coupons: {
+                    code: string;
+                    discountGross: string;
+                }[];
             };
             export type OrderCreditLineData = {
                 readonly id: string;
@@ -647,6 +658,12 @@ declare namespace Konventix {
                 readonly lineGross: string;
                 readonly creditedQuantity: number;
                 readonly remainingQuantity: number;
+                readonly listGross: string | null;
+                readonly discounts: {
+                    code: string;
+                    discountNet: string;
+                    discountGross: string;
+                }[];
             };
             export type OrderReversalData = {
                 readonly id: string;

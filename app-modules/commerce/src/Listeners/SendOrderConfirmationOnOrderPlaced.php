@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Listeners;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Data\OrderConfirmationMailData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
@@ -49,6 +50,7 @@ final class SendOrderConfirmationOnOrderPlaced
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly LineDiscounts $lineDiscounts,
     ) {}
 
     public function handle(OrderPlaced $event): void
@@ -103,6 +105,9 @@ final class SendOrderConfirmationOnOrderPlaced
         // there is nothing to pay, no window and no pay link to offer.
         $settlesWithoutPayment = $event->settlementProvider === SettlementAccount::PROVIDER_NONE;
 
+        // Spec §11: each line at its list price, then one row per code.
+        $discounts = $this->lineDiscounts->forOrder($order);
+
         $this->sendMessage->handle(new SendMessageRequest(
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.order-confirmation',
@@ -117,7 +122,7 @@ final class SendOrderConfirmationOnOrderPlaced
                     ->map(fn (OrderLine $line): array => [
                         'label' => $line->label,
                         'quantity' => $line->quantity,
-                        'lineGross' => (string) $line->line_gross,
+                        'lineGross' => bcadd((string) $line->line_gross, $discounts->grossForLine((string) $line->getKey()), 2),
                     ])
                     ->all()),
                 totalGross: $order->total_gross,
@@ -132,6 +137,11 @@ final class SendOrderConfirmationOnOrderPlaced
                 // it. `PayLink` owns the rule so this mail and the
                 // payment-failed one cannot point at different places.
                 payUrl: $settlesWithoutPayment ? null : $this->payUrl($event->brandId, $order),
+                subtotalGross: $discounts->isEmpty() ? null : bcadd((string) $order->total_gross, $discounts->totalGross(), 2),
+                coupons: array_map(
+                    static fn (array $row): array => ['code' => $row['code'], 'discountGross' => $row['discountGross']],
+                    $discounts->perCode(),
+                ),
             ),
             brandId: $event->brandId,
         ));

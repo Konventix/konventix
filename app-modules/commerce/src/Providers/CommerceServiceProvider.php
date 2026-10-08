@@ -763,6 +763,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     </tbody>
                     </table>
+                    @if ($subtotalGross)
+                    <p>Zwischensumme: {{ $subtotalGross }} {{ $currency }}</p>
+                    @foreach ($coupons as $coupon)
+                    <p>Rabatt ({{ $coupon['code'] }}): −{{ $coupon['discountGross'] }} {{ $currency }}</p>
+                    @endforeach
+                    @endif
                     <p>Gesamt: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
                     @if ($reservationUntil)
                     <p>Deine Reservierung gilt bis {{ $reservationUntil }} — schließ die
@@ -793,6 +799,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     </tbody>
                     </table>
+                    @if ($subtotalGross)
+                    <p>Subtotal: {{ $subtotalGross }} {{ $currency }}</p>
+                    @foreach ($coupons as $coupon)
+                    <p>Discount ({{ $coupon['code'] }}): −{{ $coupon['discountGross'] }} {{ $currency }}</p>
+                    @endforeach
+                    @endif
                     <p>Total: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
                     @if ($reservationUntil)
                     <p>Your reservation holds until {{ $reservationUntil }} — please
@@ -811,9 +823,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'orderNumberShort' => 'A1B2C3',
                 'placedAt' => '28.08.2026',
                 'lines' => [
-                    ['label' => 'Tagesticket', 'quantity' => 2, 'lineGross' => '25.00'],
+                    ['label' => 'Tagesticket', 'quantity' => 2, 'lineGross' => '30.00'],
                 ],
                 'currency' => 'EUR',
+                'subtotalGross' => '30.00',
+                'coupons' => [
+                    ['code' => 'FRUEHBUCHER', 'discountGross' => '5.00'],
+                ],
                 'totalGross' => '25.00',
                 'reservationUntil' => '28.08.2026 18:00',
                 'ordersUrl' => 'https://example.test/my/orders',

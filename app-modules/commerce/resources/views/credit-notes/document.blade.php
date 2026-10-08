@@ -114,8 +114,15 @@
                     <td class="num">{{ $line->quantity }}</td>
                     <td class="num">{{ $money($line->unit_amount_net) }}</td>
                     <td class="num">{{ $rate($line->tax_rate) }}</td>
-                    <td class="num">{{ $money($line->line_net) }}</td>
+                    <td class="num">{{ $money(bcadd((string) $line->line_net, (string) $line->discount_net, 2)) }}</td>
                 </tr>
+                @if (bccomp((string) $line->discount_net, '0', 2) === 1)
+                    <tr>
+                        <td></td>
+                        <td colspan="4" style="padding-left: 14pt; color: #555;">− {{ __('Discount (:code)', ['code' => implode(', ', ($discountCodes ?? [])[(string) $line->order_line_id] ?? [])]) }}</td>
+                        <td class="num" style="color: #555;">−{{ $money((string) $line->discount_net) }}</td>
+                    </tr>
+                @endif
             @endforeach
             </tbody>
         </table>

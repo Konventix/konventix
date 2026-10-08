@@ -277,8 +277,35 @@ const billingLines = computed(() => {
                         </Link>
                         <span v-else>{{ line.label }}</span>
                     </span>
-                    <span>{{ line.lineGross }} {{ props.order.currency }}</span>
+                    <span
+                        >{{ line.listGross ?? line.lineGross }}
+                        {{ props.order.currency }}</span
+                    >
                 </div>
+                <template v-if="props.order.coupons.length > 0">
+                    <div
+                        class="mt-2 flex items-center justify-between border-t border-border pt-2"
+                    >
+                        <span>{{ $t('Subtotal') }}</span>
+                        <span
+                            >{{ props.order.subtotalGross }}
+                            {{ props.order.currency }}</span
+                        >
+                    </div>
+                    <div
+                        v-for="coupon in props.order.coupons"
+                        :key="coupon.code"
+                        class="flex items-center justify-between text-text-muted"
+                    >
+                        <span>{{
+                            $t('Discount (:code)', { code: coupon.code })
+                        }}</span>
+                        <span
+                            >−{{ coupon.discountGross }}
+                            {{ props.order.currency }}</span
+                        >
+                    </div>
+                </template>
                 <div
                     class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
                 >

@@ -13,6 +13,8 @@ use horstoeko\zugferd\codelists\ZugferdUnitCodes;
 use horstoeko\zugferd\ZugferdDocumentBuilder;
 use horstoeko\zugferd\ZugferdDocumentPdfBuilder;
 use horstoeko\zugferd\ZugferdProfiles;
+use Konventix\Commerce\Coupons\LineDiscounts;
+use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -41,6 +43,7 @@ final class InvoiceDocumentRenderer
         private readonly OperatorDateTimeFormat $dates,
         private readonly Locales $locales,
         private readonly GiroCodeImage $giroCodes,
+        private readonly LineDiscounts $lineDiscounts,
     ) {}
 
     public function render(Invoice $invoice): string
@@ -57,9 +60,14 @@ final class InvoiceDocumentRenderer
             ->orderBy('position')
             ->get());
 
+        // Spec §11 (ADR-0079): every coupon allowance on these lines, with
+        // its code — read once, printed in both halves so they cannot differ.
+        $discounts = $this->lineDiscounts->forOrder($order);
+
         $visualPdf = $this->locales->within($invoice->locale, fn (): string => Pdf::loadView('commerce::invoices.document', [
             'invoice' => $invoice,
             'order' => $order,
+            'discounts' => $discounts,
             // How this operator writes a date (#242) — the same setting the
             // console and the mails read, so the archived PDF and the page
             // that links to it cannot disagree about a due date.
@@ -67,7 +75,7 @@ final class InvoiceDocumentRenderer
             'giroCode' => $this->giroCodeFor($invoice),
         ])->output());
 
-        $xml = $this->buildFacturX($invoice, $order);
+        $xml = $this->buildFacturX($invoice, $order, $discounts);
 
         $pdfBuilder = new ZugferdDocumentPdfBuilder($xml, $visualPdf);
 
@@ -99,7 +107,7 @@ final class InvoiceDocumentRenderer
         return $payload === null ? null : $this->giroCodes->pngDataUri($payload);
     }
 
-    private function buildFacturX(Invoice $invoice, Order $order): ZugferdDocumentBuilder
+    private function buildFacturX(Invoice $invoice, Order $order, OrderDiscounts $discounts): ZugferdDocumentBuilder
     {
         $seller = $invoice->seller;
         $party = $invoice->billing_party;
@@ -150,6 +158,20 @@ final class InvoiceDocumentRenderer
                 ->setDocumentPositionQuantity((float) $line->quantity, ZugferdUnitCodes::REC20_PIECE)
                 ->addDocumentPositionTax($category, 'VAT', (float) $line->tax_rate)
                 ->setDocumentPositionLineSummation((float) $line->line_net);
+
+            // Spec §11: BT-146 stays the list price; each coupon on this line
+            // is one BG-27 line allowance (UNTDID 5189 "95", discount), so
+            // BT-131 = quantity × BT-146 − allowances = `line_net`. Line
+            // allowances never touch the document level (BT-107 stays 0), and
+            // the VAT breakdown already sums `line_net` per rate.
+            foreach ($discounts->forLine((string) $line->getKey()) as $discount) {
+                $document->addDocumentPositionAllowanceCharge(
+                    actualAmount: (float) $discount->discountNet,
+                    isCharge: false,
+                    reasonCode: '95',
+                    reason: 'Rabatt '.$discount->code,
+                );
+            }
         }
 
         // One tax breakdown per treatment: this release calculates a single
