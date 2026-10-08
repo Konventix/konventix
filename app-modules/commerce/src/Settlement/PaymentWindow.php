@@ -162,6 +162,48 @@ final class PaymentWindow
     }
 
     /**
+     * What a pay page needs to word an order that awaits a transfer or a
+     * door payment (ADR-0071 point 7, #358): `holdUntil` is then the
+     * transfer's due day — shown, never enforced, possibly already past on
+     * an order that is still payable — and must not read as a reservation
+     * that is released. `settlementDueOn` is that day as a calendar date,
+     * null at the entrance; both are null for every other order. The full
+     * instructions stay on the order page. (Moved here from
+     * `CheckoutController` by the ADR-0015 conversion: a controller names no
+     * model class.)
+     *
+     * @return array{awaitingSettlementVia: string|null, settlementDueOn: string|null}
+     */
+    public function deferredSettlementProps(Order $order): array
+    {
+        $via = $order->pendingDeferredPayment()?->provider;
+
+        return [
+            'awaitingSettlementVia' => $via,
+            'settlementDueOn' => $via === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $order->settlement_due_on?->toDateString()
+                : null,
+        ];
+    }
+
+    /**
+     * The transfer's due day has fully passed in the brand's own calendar
+     * — the rule of `endOfDueDay()` and `CommerceGauges::deferredOrderRows()`
+     * (today in the brand's zone > due day). The due day itself is not
+     * overdue. Display only: nothing here cancels or closes the order.
+     * (Moved here from `MyOrdersController::isPastDueDay()`.)
+     */
+    public function dueDayHasPassed(Order $order): bool
+    {
+        if ($order->settlement_due_on === null) {
+            return false;
+        }
+
+        return now($this->brandTimezone->handle($order->brand_id))->toDateString()
+            > $order->settlement_due_on->toDateString();
+    }
+
+    /**
      * Whether this brand could have put a payer in front of a hosted
      * checkout at all — the same question `CheckoutController::offeredAccounts()`
      * asks before it renders a pay button, asked here so no sweep and no

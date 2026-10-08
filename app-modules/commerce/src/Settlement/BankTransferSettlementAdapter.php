@@ -8,9 +8,13 @@ use Illuminate\Support\Carbon;
 use Konventix\Commerce\Actions\StartDeferredSettlement;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Concerns\SettlesDeferredPaymentByBooking;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 
 /**
  * Bank transfer (Vorkasse), ADR-0071: the payer transfers to the brand's
@@ -30,7 +34,7 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
     use SettlesDeferredPaymentByBooking;
 
     public function __construct(
-        private readonly StartDeferredSettlement $start,
+        private readonly ActionDispatcher $dispatcher,
         private readonly ResolveBrandTimezone $brandTimezone,
         private readonly PayLink $payLink,
     ) {}
@@ -47,7 +51,10 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
             $dueOn = Carbon::parse($repayDueOn->toDateString(), $zone);
         }
 
-        $payment = $this->start->handle($account, $order, $dueOn);
+        /** @var Payment $payment */
+        $payment = $this->dispatcher
+            ->as(app(ActorContext::class)->current() ?? Actor::system('commerce:deferred-start'))
+            ->dispatch(StartDeferredSettlement::class, $account, $order, $dueOn);
 
         return new CheckoutRedirect(
             paymentId: $payment->id,

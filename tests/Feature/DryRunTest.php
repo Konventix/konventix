@@ -163,9 +163,10 @@ function dryRunSkippedRoutes(): array
         // mints one directly.
         'data-requests.public.download' => 'needs a mailed archive token',
 
-        // Same shape: the signature *is* the authorization, minted during a
-        // render that established ownership (see MyInvoiceDocumentController).
-        // A URL built from route parameters alone cannot carry one.
+        // Same shape: the signature is half of the authorization (the other
+        // half is the payer, `MyInvoicesQuery`), minted during a render that
+        // established ownership (see MyInvoiceDocumentController). A URL
+        // built from route parameters alone cannot carry one.
         // `RegistrationSettlementSlotTest` follows a real minted link.
         'commerce.my.invoice.document' => 'needs a signed download link',
         // Same reason as above (see MyCreditNoteDocumentController).
