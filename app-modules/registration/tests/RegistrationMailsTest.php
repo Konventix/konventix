@@ -502,8 +502,8 @@ it('renders the registrant-vs-operator cancellation phrasing and the refund sent
 });
 
 /**
- * #210 acceptance point 5. With `commerce:shop` on, an `instant` settlement
- * becomes a cart line rather than an order (ADR-0047 point 3), and for every
+ * #210 acceptance point 5. An `instant` settlement becomes a cart line
+ * rather than an order (ADR-0080), and for every
  * gate but `on_payment` the person is not standing in the shop when that
  * happens — the confirmation mail is the only push they get. It has to say
  * where the money is paid and how long the hold lasts, or the twenty minutes
@@ -512,7 +512,6 @@ it('renders the registrant-vs-operator cancellation phrasing and the refund sent
 it('names the cart and its hold deadline in registration.confirmed when the settlement went to the cart', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    $this->activateFeature('commerce:shop', $brand);
     Queue::fake();
 
     $type = RegistrationType::factory()
@@ -573,7 +572,6 @@ it('says nothing about a cart in the confirmation mail once the cart has been pa
     // paid — the mail has to read the payment, not the clock.
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    $this->activateFeature('commerce:shop', $brand);
     Queue::fake();
 
     $type = regMailsInstantOnPaymentType();

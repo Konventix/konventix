@@ -83,7 +83,6 @@ function payLinkBrand(): Brand
 {
     $brand = test()->withBrand();
     $brand->operator()->associate(Operator::factory()->create())->save();
-    test()->activateFeature('commerce:shop', $brand);
 
     return $brand;
 }

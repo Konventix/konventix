@@ -208,29 +208,23 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * ADR-0047: Commerce is Core and cannot be switched off, so the shop and
-     * the waiting room in front of it are per-brand Pennant features instead
-     * of module gates. Both default to off — a brand opts in explicitly.
+     * ADR-0047 point 5: Commerce is Core and cannot be switched off, so the
+     * waiting room in front of the shop and the registration forms is a
+     * per-brand Pennant feature instead of a module gate, off until a brand
+     * opts in. The shop itself stopped being one (ADR-0080).
      */
     protected function registerFeatures(): void
     {
-        Feature::define('commerce:shop', fn (): bool => false);
         Feature::define('commerce:waiting-room', fn (): bool => false);
     }
 
     /**
-     * Declares the two features above with Platform's `BrandFeatureRegistry`
+     * Declares the feature above with Platform's `BrandFeatureRegistry`
      * so the brand page's Features card has something to list.
      */
     protected function registerBrandFeatures(): void
     {
         $this->app->make(BrandFeatureRegistry::class)->register(
-            new BrandFeature(
-                name: 'commerce:shop',
-                label: 'Shop',
-                description: 'A person-owned cart settles registrations and goods in one order.',
-                module: self::moduleName(),
-            ),
             new BrandFeature(
                 name: 'commerce:waiting-room',
                 label: 'Waiting room',
@@ -531,8 +525,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $schedule->command('commerce:expire-carts')->everyFifteenMinutes()->withoutOverlapping();
 
             // The same question for an order that never had a cart (#131):
-            // a brand without `commerce:shop` places a direct registration
-            // order straight from the settlement request, and nothing swept
+            // a direct registration order placed straight from the
+            // settlement request (the shape before ADR-0080) had no cart, and nothing swept
             // it, so an unpaid `instant` registration held its quota
             // forever. Same cadence and same window as the sweep above,
             // because it is the same deadline seen from the other side.
@@ -1420,8 +1414,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
                 if ($order === null) {
                     // No order is no longer the same as nothing to pay:
-                    // with `commerce:shop` on, an `instant` settlement is a
-                    // cart line instead (ADR-0047 point 3, #210). Free
+                    // an `instant` settlement is a cart line instead
+                    // (ADR-0080, #210). Free
                     // settlement creates neither, and both null is then the
                     // correct and common answer (ADR-0026).
                     return [
@@ -1524,9 +1518,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
     /**
      * The cart's answer to "where is this registration paid" (#210).
      *
-     * With `commerce:shop` on, `CreateOrderOnSettlementRequested` routes
-     * every `instant` settlement into the registrant's cart instead of
-     * placing an order (ADR-0047 point 3). Until this existed the slot read
+     * `CreateOrderOnSettlementRequested` routes every `instant` settlement
+     * into the registrant's cart instead of placing an order (ADR-0080). Until this existed the slot read
      * "no order" as "nothing to show", so a registration with a live cart
      * line rendered an empty page while its twenty-minute hold ran out —
      * exactly what the operator hit on dev.

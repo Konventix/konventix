@@ -20,9 +20,9 @@ use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * The brand's public shop (ADR-0047, Task 8), resolved on the brand's own
- * domain. Route middleware already requires the `commerce:shop` feature
- * (`ensure-feature:commerce:shop`) — a brand that never switched it on
- * 404s before either action runs (`EnsureFeatureIsActive`).
+ * domain. The shop is on for every brand (ADR-0080): route middleware
+ * only requires a resolved brand (`ensure-brand`), so an unknown host 404s
+ * before either action runs.
  *
  * Dispatcher-only (ADR-0015): products are read through
  * `PublishedProductsQuery`, which carries the published + brand rule. The

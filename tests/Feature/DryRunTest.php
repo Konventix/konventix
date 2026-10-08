@@ -501,9 +501,9 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'slug' && $name === 'policies.show' => Policy::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('slug'),
-            // The public shop 404s behind `ensure-feature:commerce:shop`
-            // (ADR-0047), so this only resolves for a brand the demo seed
-            // switched the feature on for — the LAN archetype.
+            // The shop is on for every brand (ADR-0080); the slug only
+            // resolves for a brand with a published product — the LAN
+            // archetype.
             $parameter === 'slug' && $name === 'commerce.shop.show' => Product::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->published()
@@ -847,19 +847,13 @@ function dryRunConsoleRedirectTargets(): array
 }
 
 /**
- * Route-name prefixes gated behind a per-brand feature with no module gate
- * behind it (ADR-0047), and the feature name that gates them.
+ * Route-name prefixes gated behind a per-brand feature or a module gate (ADR-0047), and the feature name that gates them.
  *
  * @return array<string, string>
  */
 function dryRunFeatureGatedRoutePrefixes(): array
 {
     return [
-        'commerce.shop.' => 'commerce:shop',
-        // The cart (Task 11) sits behind the same feature the shop itself
-        // needs — a brand that never switched shopping on has no cart to
-        // walk either.
-        'commerce.cart.' => 'commerce:shop',
         // The holding page (Task 13) sits behind its own feature, off for
         // both seeded archetypes — walking it here would only prove the
         // 404 `EnsureFeatureIsActive` already gives, not a working page.
@@ -880,13 +874,12 @@ function dryRunFeatureGatedRoutePrefixes(): array
 
 /**
  * Whether a route is reachable *at all* for this brand — distinct from
- * whether the demo seeded something to point its parameters at. The shop
- * 404s behind `commerce:shop`, which the seed switches on only for the LAN
- * archetype (same as Competition's module gate is on only for it): a trade
- * fair simply does not carry a shop, and that is the gate working, not a
- * screen the seed forgot to fill in. Walking the route against a brand with
- * the feature off would only prove the 404 `BrandFeaturesTest` already
- * covers.
+ * whether the demo seeded something to point its parameters at. A
+ * gateable module (Competition) or an opt-in feature (the waiting room) is
+ * off for a brand that never switched it on, and that is the gate working,
+ * not a screen the seed forgot to fill in. Walking the route against a brand
+ * with the feature off would only prove the 404 `BrandFeaturesTest` already
+ * covers. The shop and the cart are not among them (ADR-0080).
  */
 function dryRunIsReachableForBrand(RoutingRoute $route, Brand $brand): bool
 {

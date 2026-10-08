@@ -167,7 +167,12 @@ it('carries an empty landing card for an event without products', function (): v
     $event = Event::factory()->published()->create();
 
     $this->get('/events/'.$event->slug)
-        ->assertInertia(fn (AssertableInertia $page) => expect(shopLandingSlot($page)['props']['products'] ?? [])->toBe([]));
+        ->assertInertia(function (AssertableInertia $page): void {
+            $slot = shopLandingSlot($page);
+
+            expect($slot)->not->toBeNull()
+                ->and($slot['props']['products'])->toBe([]);
+        });
 });
 
 /**

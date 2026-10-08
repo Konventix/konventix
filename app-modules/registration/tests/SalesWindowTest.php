@@ -130,7 +130,7 @@ it('round-trips both columns as instants', function (): void {
  * window-bound" — for a waitlist conversion, a post-approval confirmation
  * and a priced amendment.
  *
- * These run with the real `commerce:shop` listener attached and no
+ * These run with the real cart listener attached and no
  * `Event::fake()`, so the assertion "no exception" is the point: before this
  * round, each of these paths reached `PlaceRegistrationLineInCart` with a
  * closed window and rolled the registrant's whole submission back with a 500.
@@ -142,7 +142,6 @@ function salesWindowShopBrand(): Brand
 {
     $brand = test()->withBrand();
     $brand->operator()->associate(Operator::factory()->create())->save();
-    test()->activateFeature('commerce:shop', $brand);
 
     return $brand;
 }

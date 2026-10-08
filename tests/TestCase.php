@@ -78,8 +78,8 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Turn a per-brand feature on (ADR-0047) — the module-less counterpart
-     * to activateModule(), for features like `commerce:shop` that have no
-     * module gate behind them.
+     * to activateModule(), for features like `commerce:waiting-room` that
+     * have no module gate behind them.
      */
     protected function activateFeature(string $feature, ?Brand $brand = null): void
     {

@@ -152,7 +152,6 @@ it('reports waiting room depth, admissions and the last admission per brand', fu
 
 it('counts refused waiting room tickets per brand and cap', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.client_cap' => 1, 'commerce.waiting_room.ip_cap' => 1]);
 

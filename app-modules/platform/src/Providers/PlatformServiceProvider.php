@@ -761,8 +761,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $router->aliasMiddleware('ensure-module', EnsureModuleIsActive::class);
         $router->aliasMiddleware('ensure-feature', EnsureFeatureIsActive::class);
 
-        // ADR-0080: the shop and the cart need a brand, nothing more, once
-        // `commerce:shop` is gone — the brand half of `ensure-feature`.
+        // ADR-0080: the shop and the cart need a brand, nothing more — the
+        // brand half of `ensure-feature`.
         $router->aliasMiddleware('ensure-brand', EnsureBrandContext::class);
 
         // ADR-0047 point 5: the waiting room's own enforcement point,

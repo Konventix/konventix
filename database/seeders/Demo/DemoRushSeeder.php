@@ -107,10 +107,7 @@ final class DemoRushSeeder
 
     public function handle(Brand $brand): void
     {
-        $this->updateFeatures->handle($brand, [
-            'commerce:shop' => true,
-            'commerce:waiting-room' => true,
-        ]);
+        $this->updateFeatures->handle($brand, ['commerce:waiting-room' => true]);
 
         $this->seedWaitingRoomSettings($brand);
         $event = $this->seedEvent();
@@ -152,8 +149,7 @@ final class DemoRushSeeder
      * Instant settlement + `on_payment` confirmation: money moves the
      * moment the form submits (`SubmitRegistration` requests settlement at
      * submission for exactly this combination), landing the ticket in the
-     * registrant's cart (`CreateOrderOnSettlementRequested`, since
-     * `commerce:shop` is on) rather than waiting on a direct order. Actual
+     * registrant's cart (`CreateOrderOnSettlementRequested`) rather than waiting on a direct order. Actual
      * confirmation stays deferred — `ConfirmationGate::OnPayment` is TODO.md
      * Phase 2 backlog — which is fine here: the rush proves the door and the
      * money path hold under load, not the confirmation state machine.

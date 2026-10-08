@@ -14,6 +14,7 @@ use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -36,10 +37,10 @@ use Konventix\Registration\Models\RegistrationType;
  * an unclaimed offer.
  *
  * The instant type used throughout requests settlement at submission
- * (`confirmation_gate: on_payment`) — with the shop feature off that goes
- * straight through Commerce's own `PlaceOrderFromSettlementRequest`, which
- * needs a seller identity, so every test attaches an operator up front
- * even the ones that only care about the cart-line-gone side.
+ * (`confirmation_gate: on_payment`) and lands in the cart on every brand
+ * (ADR-0080), which needs a seller identity, so every test attaches an
+ * operator up front even the ones that only care about the cart-line-gone
+ * side.
  */
 function cartCancelOperatorBrand(Brand $brand): Brand
 {
@@ -340,10 +341,13 @@ it('cancels a pending registration when Commerce\'s checkout-grace sweep cancels
     $registration = cartCancelSubmit($type);
     expect($registration->status)->toBe(RegistrationStatus::Submitted);
 
-    $cart = Cart::factory()->create();
-    CartLine::factory()->forCart($cart)->registration($registration->id)->create([
-        'ref_id' => $registration->id,
-    ]);
+    // ADR-0080 point 3: the grace sweep only reaches a brand that offers a
+    // hosted checkout, i.e. has a window to miss.
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+
+    // The submission itself placed the line (the cart is on for every
+    // brand, ADR-0080); the sweep's cart is the one that line sits in.
+    $cart = Cart::query()->findOrFail(CartLine::query()->where('ref_id', $registration->id)->sole()->cart_id);
     $order = Order::factory()->create([
         'settles_type' => 'cart',
         'settles_id' => $cart->id,
@@ -363,9 +367,8 @@ it('cancels a pending registration when Commerce\'s checkout-grace sweep cancels
         ->and($quota->fresh()->consumed)->toBe(0);
 });
 
-it('redirects to the cart when the shop feature is on and the type settles instantly', function (): void {
+it('redirects to the cart when the type settles instantly', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $type = cartCancelInstantType();
     $user = User::factory()->create();
@@ -381,7 +384,6 @@ it('redirects to the cart when the shop feature is on and the type settles insta
 
 it('does not redirect to the cart when the type settles instantly but confirms on approval, not on payment', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $type = RegistrationType::factory()
         ->settlement(RegistrationSettlement::Instant)

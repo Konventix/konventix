@@ -37,8 +37,8 @@ use Konventix\Registration\Models\RegistrationType;
  * after. Both sit inside the one transaction and the registration row is
  * already `confirmed` when either fires, so nothing downstream sees a
  * different state — but Commerce answers a settlement request
- * synchronously, and with `commerce:shop` on that answer is a cart line
- * plus its hold (ADR-0047 point 3). Announcing the confirmation second is
+ * synchronously, and that answer is a cart line plus its hold
+ * (ADR-0080). Announcing the confirmation second is
  * what lets `MailOnRegistrationConfirmed` — the only push a registrant on
  * an `on_submit`/`on_approval` gate gets — name the cart the money is
  * actually waiting in (#210). Emitted the other way round, the mail was

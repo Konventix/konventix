@@ -29,8 +29,8 @@ use Konventix\Platform\Models\Brand;
 
 /**
  * `commerce:expire-registration-orders` (#131): a direct `instant`
- * registration order — the one a brand without `commerce:shop` still
- * places straight from the settlement request — sat `pending` forever when
+ * registration order — the legacy shape a registration order took before
+ * the cart was always on (ADR-0080), placed straight from the settlement request — sat `pending` forever when
  * nobody paid, holding its quota, because only `commerce:expire-carts`
  * ever swept anything. The window is the carts' own checkout grace, and
  * the cancellation is the `OrderCancelled` Registration already consumes.

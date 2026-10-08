@@ -15,10 +15,10 @@ use Konventix\Platform\Brands\BrandContext;
  * "my orders" card. A line references a `ProductVariant` by ULID
  * (`cart_lines.ref_id`, `order_lines.settles_ref`), so the page URL is one
  * hop away — the variant's product's slug — and only exists when that page
- * would actually answer: the product is still published and the brand has
- * `commerce:shop` on, the same two conditions `ShopController::show()` and
- * its route middleware enforce. A line whose product was unpublished since,
- * or whose brand switched the shop off, prints as plain text rather than
+ * would actually answer: the product is still published and a brand resolves
+ * (the shop is on for every brand, ADR-0080), the same two conditions
+ * `ShopController::show()` and its `ensure-brand` route middleware enforce.
+ * A line whose product was unpublished since prints as plain text rather than
  * as a link to a 404.
  *
  * `BrandContext` is resolved at call time, never constructor-injected

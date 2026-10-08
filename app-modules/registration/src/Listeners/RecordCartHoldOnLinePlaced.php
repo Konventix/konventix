@@ -9,8 +9,8 @@ use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Registration\Models\Registration;
 
 /**
- * #210 acceptance point 5: with `commerce:shop` on, an `instant`
- * settlement becomes a cart line rather than an order (ADR-0047 point 3),
+ * #210 acceptance point 5: an `instant` settlement becomes a
+ * cart line rather than an order (ADR-0080),
  * and Registration cannot read `cart_lines` to find that out (ADR-0004).
  * It learns it from Commerce's `RegistrationLinePlacedInCart` and stamps
  * `cart_hold_expires_at` on its own row — the same shape

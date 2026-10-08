@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The other half of "what does this registration cost, and where do I pay
- * it" (ADR-0047 point 3, #210): with `commerce:shop` on, an `instant`
+ * it" (ADR-0080, #210): an `instant`
  * settlement becomes a cart line instead of an order, so
  * `RegistrationSettlementData`'s order-shaped answer has nothing to report
  * while money is very much owed. This is the cart's answer, rendered by the

@@ -22,7 +22,6 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\UpdateBrandFeatures;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Actions\SubmitRegistration;
@@ -55,7 +54,6 @@ final class DemoCommerceSeeder
         private readonly IssueCreditNote $issueCreditNote,
         private readonly RaiseDunningLevel $raiseDunning,
         private readonly SaveProduct $saveProduct,
-        private readonly UpdateBrandFeatures $updateFeatures,
     ) {}
 
     /**
@@ -121,8 +119,6 @@ final class DemoCommerceSeeder
         if ($archetype !== EventArchetype::Lan) {
             return;
         }
-
-        $this->updateFeatures->handle($brand, ['commerce:shop' => true]);
 
         if (Product::query()->exists()) {
             return;

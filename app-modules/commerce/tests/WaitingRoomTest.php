@@ -28,7 +28,7 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * The waiting room (ADR-0047 point 5): a Redis (array, in tests — see
  * phpunit.xml) queue, a signed ticket cookie, and `CommerceWaitingRoomGate`
- * behind `ensure-feature:commerce:shop` + `ensure-waiting-room` on `/shop`.
+ * behind `ensure-brand` + `ensure-waiting-room` on `/shop`.
  * Helper names prefixed `waitingRoom*` — Pest helpers are process-global
  * (.ai/rules/tests.md).
  */
@@ -82,7 +82,6 @@ function waitingRoomCookieValue($response, Brand $brand): ?string
 
 it('redirects a newcomer to the waiting room and sets the ticket cookie', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -96,7 +95,6 @@ it('redirects a newcomer to the waiting room and sets the ticket cookie', functi
 
 it('positions tickets 1..n in arrival order', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $first = $this->get('/shop');
@@ -115,7 +113,6 @@ it('positions tickets 1..n in arrival order', function (): void {
 
 it('admits from the head of the queue, letting the admitted ticket through while the next one still waits', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $first = $this->get('/shop');
@@ -138,7 +135,6 @@ it('admits from the head of the queue, letting the admitted ticket through while
 
 it('lets an admission expire after the settings TTL', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     WaitingRoomSettings::factory()->create(['admission_ttl_minutes' => 5]);
 
@@ -162,14 +158,12 @@ it('lets an admission expire after the settings TTL', function (): void {
 
 it('passes through when the waiting room feature is off', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $this->get('/shop')->assertOk();
 });
 
 it('ignores a forged cookie and issues a new ticket', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     // Right shape (id.signature), wrong signature.
@@ -186,7 +180,6 @@ it('ignores a forged cookie and issues a new ticket', function (): void {
 
 it('gives the same signed-in user the same ticket on a second visit', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     $user = User::factory()->create();
 
@@ -204,7 +197,6 @@ it('gives the same signed-in user the same ticket on a second visit', function (
 
 it('re-queues a signed-in user instead of handing back their stale ticket once its admission has expired', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     WaitingRoomSettings::factory()->create(['admission_ttl_minutes' => 5]);
     $user = User::factory()->create();
@@ -234,7 +226,6 @@ it('re-queues a signed-in user instead of handing back their stale ticket once i
 
 it('still passes an admitted, unexpired signed-in user through without disturbing their ticket', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     $user = User::factory()->create();
 
@@ -290,7 +281,6 @@ function waitingRoomWalk($test, string $url, int $maxHops = 10): array
 
 it('spends one ticket on a cookie-less walk of the shop instead of looping through the whole hourly budget', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $walk = waitingRoomWalk($this, '/shop');
@@ -309,7 +299,6 @@ it('spends one ticket on a cookie-less walk of the shop instead of looping throu
 
 it('starts a cookie-less walk from the waiting room page itself without spending more than one ticket', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     // `/waiting-room` -> `/shop` -> `/waiting-room?ticket=...`: three hops,
@@ -323,7 +312,6 @@ it('starts a cookie-less walk from the waiting room page itself without spending
 
 it('prefers the ticket cookie over the handoff token, so an ordinary browser is unaffected', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $first = $this->get('/shop');
@@ -345,7 +333,6 @@ it('prefers the ticket cookie over the handoff token, so an ordinary browser is 
 
 it('ignores a forged handoff token and sends the visitor back to the shop', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $ticketId = TicketCookie::parse(waitingRoomCookieValue($this->get('/shop'), $brand));
@@ -362,7 +349,6 @@ it('ignores a forged handoff token and sends the visitor back to the shop', func
 
 it('never lets a handoff token open the door the cookie opens', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $ticketId = TicketCookie::parse(waitingRoomCookieValue($this->get('/shop'), $brand));
@@ -415,7 +401,6 @@ function waitingRoomSpendOneBrowser($test): TestResponse
 
 it('gives one browser five new tickets an hour and refuses the sixth with Retry-After and a page that names the wait', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = waitingRoomSpendOneBrowser($this);
@@ -435,7 +420,6 @@ it('gives one browser five new tickets an hour and refuses the sixth with Retry-
 
 it('still queues a second browser on the same network after the first browser is refused', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     waitingRoomSpendOneBrowser($this)->assertStatus(429);
@@ -451,7 +435,6 @@ it('still queues a second browser on the same network after the first browser is
 
 it('refuses cookie-less arrivals from one network past the IP ceiling', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 3]);
 
@@ -478,7 +461,6 @@ it('refuses cookie-less arrivals from one network past the IP ceiling', function
 
 it('charges the network only for the request that arrives without the browser cookie within the hour', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 1]);
 
@@ -503,7 +485,6 @@ it('charges the network only for the request that arrives without the browser co
 
 it('falls back to the default caps when they are configured as zero', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.client_cap' => 0, 'commerce.waiting_room.ip_cap' => 0]);
 
@@ -517,7 +498,6 @@ it('falls back to the default caps when they are configured as zero', function (
 
 it('treats a forged or foreign browser cookie as none and charges the network', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 1]);
 
@@ -537,7 +517,6 @@ it('treats a forged or foreign browser cookie as none and charges the network', 
 
 it('charges the network for a remembered browser\'s first ticket of each hour, so a cookie minted ahead buys nothing', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 2]);
 
@@ -564,7 +543,6 @@ it('charges the network for a remembered browser\'s first ticket of each hour, s
 
 it('treats a browser cookie signed for another brand as none', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 1]);
 
@@ -585,7 +563,6 @@ it('treats a browser cookie signed for another brand as none', function (): void
 
 it('issues the browser cookie once and leaves it alone on later visits', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $first = $this->get('/shop');
@@ -601,7 +578,6 @@ it('issues the browser cookie once and leaves it alone on later visits', functio
 
 it('hands no browser cookie to a visitor whose existing ticket is reused', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $ticketCookie = waitingRoomCookieValue($this->get('/shop'), $brand);
@@ -617,7 +593,6 @@ it('hands no browser cookie to a visitor whose existing ticket is reused', funct
 
 it('mints a browser cookie only for a new arrival the network ceiling let through', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     config(['commerce.waiting_room.ip_cap' => 1]);
 
@@ -648,7 +623,6 @@ it('mints a browser cookie only for a new arrival the network ceiling let throug
 
 it('ignores a spoofed X-Forwarded-For when the proxy list comes from config as a comma string', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     // The production shape: `TRUSTED_PROXIES` as a comma-separated string
@@ -667,7 +641,6 @@ it('ignores a spoofed X-Forwarded-For when the proxy list comes from config as a
 
 it('counts the real remote address, not a spoofed X-Forwarded-For, when the sender is no trusted proxy', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     TrustProxies::at('10.99.99.99');
     config(['commerce.waiting_room.ip_cap' => 2]);
@@ -682,7 +655,6 @@ it('counts the real remote address, not a spoofed X-Forwarded-For, when the send
 
 it('believes X-Forwarded-For from a trusted proxy, one counter per forwarded address', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     TrustProxies::at('127.0.0.1');
     config(['commerce.waiting_room.ip_cap' => 2]);
@@ -725,7 +697,6 @@ it('reads the seconds left in a browser\'s window from the store', function (): 
 
 it('lets an operator holding commerce.manage-products on this brand bypass the queue', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $operator = waitingRoomBrandOperator($brand);
@@ -828,7 +799,6 @@ it('shows the waiting room settings card on the brand edit page only while the f
 
 it('answers the status endpoint for a queued ticket', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -847,7 +817,6 @@ it('answers the status endpoint for a queued ticket', function (): void {
 
 it('answers the status endpoint for an admitted ticket with its intended redirect', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -873,7 +842,6 @@ it('sends a visitor without a waiting room ticket back to the shop', function ()
 
 it('renders the waiting room page with the ticket position', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -892,7 +860,6 @@ it('renders the waiting room page with the ticket position', function (): void {
 
 it('sends an already-admitted visitor who revisits the waiting room page straight on', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -907,7 +874,6 @@ it('sends an already-admitted visitor who revisits the waiting room page straigh
 
 it('sends a visitor whose ticket the store has forgotten back to the shop to re-queue', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
 
     $response = $this->get('/shop');
@@ -953,7 +919,6 @@ it('dispatches twelve staggered admission batches only for a brand with a busy q
 
 it('admits from the queue and records the admission run when the batch job executes', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateFeature('commerce:waiting-room', $brand);
     WaitingRoomSettings::factory()->create(['admit_per_interval' => 1]);
 

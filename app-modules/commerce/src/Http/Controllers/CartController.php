@@ -49,9 +49,9 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * The person-owned cart page and its lines (ADR-0047, Task 11), on the
- * brand's own domain behind `ensure-feature:commerce:shop` + `auth`
- * (`routes/web/commerce.php`) — a guest never reaches any of this, and a
- * brand that never switched shopping on 404s before any action runs.
+ * brand's own domain behind `ensure-brand` + `auth`
+ * (`routes/web/commerce.php`) — a guest never reaches any of this, and the
+ * cart is on for every brand (ADR-0080).
  *
  * Brand scoping is `BelongsToBrand`'s global scope throughout: this
  * controller only ever runs on a brand host, unlike the operator console.

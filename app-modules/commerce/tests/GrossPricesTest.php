@@ -36,7 +36,6 @@ function grossPricesOperator(bool $smallBusinessScheme = false): void
 
     $brand->operator()->associate($factory->create())->save();
 
-    test()->activateFeature('commerce:shop', $brand);
 }
 
 it('carries a server-computed gross unit amount on the shop listing', function (): void {

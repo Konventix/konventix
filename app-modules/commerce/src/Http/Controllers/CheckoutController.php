@@ -96,8 +96,8 @@ class CheckoutController
     {
         $order = $this->orderFor($dispatcher, $registration);
 
-        // #210: with `commerce:shop` on, an `instant` settlement became a
-        // cart line rather than an order (ADR-0047 point 3) and this page has
+        // #210: an `instant` settlement became a cart line
+        // rather than an order (ADR-0080) and this page has
         // nothing to show. Handed on before the consent gate below: the cart
         // is where the payer is going, and `CartController` runs the same
         // gate there — gating a page we are leaving would only send them to
@@ -941,9 +941,9 @@ class CheckoutController
      * makes "one order per registration" false, and the payable one is the
      * newest. Brand-scoped implicitly — this runs on the brand host.
      *
-     * Null rather than a `firstOrFail()` 404 since #210: with
-     * `commerce:shop` on there may be no order at all and the money may
-     * still be owed, in the cart (ADR-0047 point 3). `cartHandoff()` is
+     * Null rather than a `firstOrFail()` 404 since #210: there
+     * may be no order at all and the money may still be owed, in the cart
+     * (ADR-0080). `cartHandoff()` is
      * what decides between that and somebody else's order (#185).
      */
     private function orderFor(ActionDispatcher $dispatcher, string $registration): ?Order
@@ -984,8 +984,8 @@ class CheckoutController
      * that from "no order", and answering the cart's story to a stranger
      * would turn a 404 into a redirect (`OthersRegistrationOrdersQuery`).
      *
-     * With `commerce:shop` on, an `instant` settlement request became a
-     * cart line rather than an order (ADR-0047 point 3) — and this route,
+     * An `instant` settlement request became a cart line rather than an
+     * order (ADR-0080) — and this route,
      * the one the registrant's mail and the settlement slot used to point
      * at, answered a blank 404 to a person who wanted to pay. It now hands
      * them to the cart, which holds the totals, the consent block and the

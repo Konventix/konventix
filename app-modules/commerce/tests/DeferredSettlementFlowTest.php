@@ -92,7 +92,6 @@ function deferredFlowCancelOnStart(Order $order): void
 
 it('takes an on-site cart order from checkout through booking to a confirmed, seated, admitted registration', function (): void {
     $brand = deferredFlowBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateModule('resources', $brand);
     [, $admin] = commerceOperator();
     $user = User::factory()->create();

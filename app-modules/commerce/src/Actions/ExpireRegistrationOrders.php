@@ -20,10 +20,9 @@ use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
- * The sweep #131 asks for: a *direct* registration order — the one a brand
- * without the `commerce:shop` feature still places straight from an
- * `instant` settlement request (ADR-0047 point 3 hands only shop brands'
- * instant settlements to a cart) — never expired. `ExpireCarts` sweeps
+ * The sweep #131 asks for: a *direct* registration order — the legacy shape an
+ * `instant` settlement request took before ADR-0080 handed every such
+ * settlement to a cart — never expired. `ExpireCarts` sweeps
  * carts and, since ADR-0047 point 4, checked-out carts whose order went
  * unpaid; nothing swept an order that never had a cart at all, so an
  * unpaid `instant` registration held its quota forever.

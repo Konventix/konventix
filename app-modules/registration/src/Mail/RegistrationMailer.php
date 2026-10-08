@@ -142,8 +142,8 @@ final class RegistrationMailer
      * Where the money is waiting, when it is waiting in the registrant's
      * cart rather than in an order (#210).
      *
-     * With `commerce:shop` on, an `instant` settlement becomes a cart line
-     * (ADR-0047 point 3), and on every gate but `on_payment` the registrant
+     * An `instant` settlement becomes a cart line
+     * (ADR-0080), and on every gate but `on_payment` the registrant
      * is not standing in the shop when that happens: this mail is the only
      * push they get, and without these two fields it points at the
      * registration page and says nothing about a reservation running out.
