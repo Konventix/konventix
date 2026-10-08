@@ -26,6 +26,7 @@ use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
 use Konventix\Commerce\Queries\SettlementBrandSettingsQuery;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
@@ -68,7 +69,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class SettlementAccountAdminController
 {
-    public function index(ActionDispatcher $dispatcher, StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope, ConsoleSelection $selection): Response
+    public function index(ActionDispatcher $dispatcher, StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope, ConsoleSelection $selection, OfferedSettlementAccounts $offered): Response
     {
         // The Query first: it is the capability check.
         $accountRows = $dispatcher->query(SettlementAccountsQuery::class, $scope->brandIds());
@@ -114,7 +115,7 @@ class SettlementAccountAdminController
             // selected brand's card comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
             'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($accounts, $brandSettings): array {
+                ->map(function (Brand $brand) use ($accounts, $brandSettings, $offered): array {
                     $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
 
                     return [
@@ -131,6 +132,9 @@ class SettlementAccountAdminController
                         'commerceSettings' => CommerceBrandSettingsData::ofRow(
                             $brandSettings->get((string) $brand->getKey()),
                         )->toArray(),
+                        // ADR-0081 point 3: nothing a payer can choose, so paid
+                        // registrations and products cannot be checked out here.
+                        'takesNoPayment' => $offered->forBrand((string) $brand->getKey())->isEmpty(),
                     ];
                 })
                 ->values()

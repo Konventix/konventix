@@ -50,13 +50,4 @@ final class CartCheckoutRefusedException extends RuntimeException
     {
         return new self('This brand takes no online payment.');
     }
-
-    /**
-     * ADR-0080 point 3: "as instructed" is only for a brand that offers no
-     * selectable account; once one exists the payer chooses it.
-     */
-    public static function manualCheckoutNotOffered(string $brandId): self
-    {
-        return new self("Brand [{$brandId}] offers a payment account; its carts cannot check out as instructed.");
-    }
 }

@@ -274,7 +274,7 @@ final class CartController
     public function choose(Request $request): SymfonyResponse
     {
         $validated = $request->validate([
-            'account' => ['required', 'string', 'max:26'],
+            'account' => ['required', 'ulid'],
             'billingAddressLine' => ['nullable', 'string', 'max:255'],
             'billingPostalCode' => ['nullable', 'string', 'max:16'],
             'billingCity' => ['nullable', 'string', 'max:255'],
@@ -283,28 +283,15 @@ final class CartController
 
         $cart = $this->cartForCheckout();
 
-        if ($validated['account'] === CheckoutAccountData::MANUAL_ID) {
-            // ADR-0080 point 3: only where nothing else is offered.
-            if (! $this->offered->offersManualCheckout($cart)) {
-                throw ValidationException::withMessages([
-                    'account' => __('Choose one of the offered payment options.'),
-                ]);
-            }
+        $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
 
-            $chosenId = CheckoutAccountData::MANUAL_ID;
-        } else {
-            $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
-
-            if ($account === null) {
-                throw ValidationException::withMessages([
-                    'account' => __('Choose one of the offered payment options.'),
-                ]);
-            }
-
-            $chosenId = (string) $account->getKey();
+        if ($account === null) {
+            throw ValidationException::withMessages([
+                'account' => __('Choose one of the offered payment options.'),
+            ]);
         }
 
-        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), $chosenId);
+        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), (string) $account->getKey());
         $request->session()->put($this->billingKey($cart), [
             'billingAddressLine' => $validated['billingAddressLine'] ?? null,
             'billingPostalCode' => $validated['billingPostalCode'] ?? null,
@@ -339,15 +326,12 @@ final class CartController
 
         $lines = $cart->lines()->get();
         $account = $this->confirmedAccountFor($request, $cart);
-        $manual = $account === null && $this->confirmedManualChoice($request, $cart);
 
         // No provider on record (a direct link, a cleared session), or an
         // empty cart: back to step one, which is where both are fixed.
-        if (($account === null && ! $manual) || $lines->isEmpty()) {
+        if ($account === null || $lines->isEmpty()) {
             return redirect()->route('commerce.cart.show');
         }
-
-        $provider = $account === null ? CheckoutAccountData::MANUAL_ID : $account->provider;
 
         $calculation = $this->taxCalculator->calculate(
             lines: array_values($lines->map(fn (CartLine $line): array => [
@@ -377,11 +361,12 @@ final class CartController
                     'lineGross' => $calculation->lines[$index]->lineGross,
                 ])->all()),
             ],
-            'account' => $account === null
-                ? CheckoutAccountData::manual()->toArray()
-                : CheckoutAccountData::ofAccount($account, $this->registry->forProvider($account->provider))->toArray(),
+            'account' => CheckoutAccountData::ofAccount(
+                $account,
+                $this->registry->forProvider($account->provider),
+            )->toArray(),
             'consentSlots' => $this->consentSlots->contributions(
-                $this->bindingContextForCart($cart, $lines, $provider),
+                $this->bindingContextForCart($cart, $lines, $account->provider),
             ),
             'startUrl' => route('commerce.cart.checkout', absolute: false),
             'backUrl' => route('commerce.cart.show', absolute: false),
@@ -410,19 +395,17 @@ final class CartController
         // POST could be a declaration about, and the payer goes back to the
         // cart to choose.
         $account = $this->confirmedAccountFor($request, $cart);
-        $manual = $account === null && $this->confirmedManualChoice($request, $cart);
 
         // Nothing usable on record: refused the way any other rejected form
         // field is, with an error on `account` on the page that can fix it.
-        if ($account === null && ! $manual) {
+        if ($account === null) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
         }
 
-        $provider = $account === null ? CheckoutAccountData::MANUAL_ID : $account->provider;
         $lines = $cart->lines()->get();
-        $context = $this->bindingContextForCart($cart, $lines, $provider);
+        $context = $this->bindingContextForCart($cart, $lines, $account->provider);
         $consentSlots = $this->consentSlots->contributions($context);
 
         // "Zahlungspflichtig bestellen" concludes the contract, so the
@@ -439,15 +422,13 @@ final class CartController
         // *before* the outstanding-consent gate above — exactly the ordering
         // GitLab #205 fixed.
         $validated = $request->validate($this->consentSlots->declarationRequired($consentSlots)
-            ? ['account' => ['required', 'string', 'max:26'], 'accept_terms' => ['accepted']]
-            : ['account' => ['required', 'string', 'max:26']]);
+            ? ['account' => ['required', 'ulid'], 'accept_terms' => ['accepted']]
+            : ['account' => ['required', 'ulid']]);
 
         // The posted account has to be the remembered one: a POST naming
         // another provider is a declaration about a list this payer was
         // never shown (D-CPL-07).
-        $expected = $account === null ? CheckoutAccountData::MANUAL_ID : (string) $account->getKey();
-
-        if ($validated['account'] !== $expected) {
+        if ($validated['account'] !== (string) $account->getKey()) {
             throw ValidationException::withMessages([
                 'account' => __('The payment option changed. Please confirm the documents for the option you picked.'),
             ]);
@@ -487,7 +468,7 @@ final class CartController
 
         if ($this->consentSlots->declarationRequired($consentSlots)) {
             $bag = $context['bindingContext'];
-            $bag['settlement_provider'] = $provider;
+            $bag['settlement_provider'] = $account->provider;
             $acceptedAt = now()->toIso8601String();
 
             $declare = function (Order $order) use ($request, $cart, $bag, $acceptedAt): void {
@@ -576,17 +557,6 @@ final class CartController
         }
 
         return $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $chosen);
-    }
-
-    /**
-     * Whether step one recorded "as instructed" for this cart and the brand
-     * still offers nothing else (ADR-0080 point 3) — a brand that connected
-     * an account between the two steps sends the payer back to choose.
-     */
-    private function confirmedManualChoice(Request $request, Cart $cart): bool
-    {
-        return $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey()) === CheckoutAccountData::MANUAL_ID
-            && $this->offered->offersManualCheckout($cart);
     }
 
     private function billingKey(Cart $cart): string

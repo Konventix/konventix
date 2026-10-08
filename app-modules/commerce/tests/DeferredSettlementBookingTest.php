@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderLineSettled;
@@ -168,4 +169,36 @@ it('settles a deferred booking made while a console user is the running actor', 
 
     expect($booked->status)->toBe(OrderStatus::Paid)
         ->and($deferred->fresh()->status)->toBe(PaymentStatus::Succeeded);
+});
+
+it('confirms the registration of a bank-transfer cart order the console books', function (): void {
+    $this->withBrand();
+    $registration = deferredBookingRegistration();
+    $order = deferredCartOrder(['registration']);
+    OrderLine::query()->where('order_id', $order->id)->update(['settles_ref' => $registration->id]);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+
+    app(BookManualPayment::class)->handle($order);
+
+    $registration->refresh();
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and($registration->payment_status)->toBe(RegistrationPaymentStatus::Paid)
+        ->and($registration->status)->toBe(RegistrationStatus::Confirmed);
+});
+
+it('emits one OrderLineSettled per cart line when the console books a bank-transfer cart order', function (): void {
+    $this->withBrand();
+    $registration = deferredBookingRegistration();
+    $order = deferredCartOrder(['registration']);
+    OrderLine::query()->where('order_id', $order->id)->update(['settles_ref' => $registration->id]);
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, SettlementAccount::factory()->bankTransfer()->create());
+    Event::fake([OrderLineSettled::class]);
+
+    app(BookManualPayment::class)->handle($order);
+
+    Event::assertDispatchedTimes(OrderLineSettled::class, 1);
+    Event::assertDispatched(OrderLineSettled::class, fn (OrderLineSettled $event): bool => $event->orderId === $order->id
+        && $event->kind === 'registration'
+        && $event->refId === $registration->id);
 });

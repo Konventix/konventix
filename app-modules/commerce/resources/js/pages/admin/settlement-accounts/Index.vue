@@ -55,6 +55,7 @@ type Props = {
         accounts: SettlementAccount[];
         connectableProviders: Provider[];
         commerceSettings: Konventix.Commerce.Data.CommerceBrandSettingsData;
+        takesNoPayment: boolean;
     }[];
     stripeSetup: Konventix.Commerce.Data.StripeSetupData;
     /**
@@ -228,6 +229,18 @@ function submitConnect(): void {
             </CardHeader>
 
             <CardContent class="flex flex-col gap-4">
+                <p
+                    v-if="brand.takesNoPayment"
+                    role="alert"
+                    class="rounded-md border border-danger p-3 text-sm font-medium text-danger"
+                >
+                    {{
+                        $t(
+                            'Paid registrations and products cannot be checked out until bank transfer, on-site or an online provider is connected.',
+                        )
+                    }}
+                </p>
+
                 <p
                     v-if="brand.accounts.length === 0"
                     class="text-sm text-text-muted"

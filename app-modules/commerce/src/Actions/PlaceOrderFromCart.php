@@ -107,11 +107,6 @@ use Konventix\Platform\Operators\OperatorSettings;
  * a cart is never both at once. `ExpireCarts`' second pass is what acts on
  * that deadline: an abandoned hosted checkout (closed tab, expired PSP
  * session) must not hold stock and registration lines forever.
- *
- * ADR-0080 point 3: `$account` null is the `manual` provider — allowed only
- * while `OfferedSettlementAccounts::offersManualCheckout()` holds for the
- * cart; the order is placed exactly as a direct manual order is (pending, no
- * payment), and the payer goes to the order's own page.
  */
 final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 {
@@ -142,19 +137,12 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
      * @param  Closure(Order): string  $returnUrl  Where the provider sends the payer back to, built from the placed (or reused) order
      * @param  (Closure(Order): void)|null  $beforeProvider  Runs with the placed (or reused) order right before the provider is called (see class docblock)
      */
-    public function handle(Cart $cart, ?SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
+    public function handle(Cart $cart, SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
     {
         $reusableOrder = $this->reusableCheckedOutOrder($cart);
 
         if ($reusableOrder !== null) {
             $cart->forceFill(['expires_at' => now()->addMinutes(Cart::CHECKOUT_GRACE_MINUTES)])->save();
-
-            if ($account === null) {
-                $this->guardManualCheckout($cart);
-                $beforeProvider?->__invoke($reusableOrder);
-
-                return new CheckoutRedirect(paymentId: null, url: $returnUrl($reusableOrder));
-            }
 
             // Its own lookup — this branch never shares the guard call below.
             $offered = $this->guardAccountOffered($cart, $account);
@@ -181,34 +169,18 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         }
 
         // Vetted before the order exists (see class docblock).
-        if ($account === null) {
-            $this->guardManualCheckout($cart);
-            $offered = null;
-        } else {
-            $offered = $this->guardAccountOffered($cart, $account);
-        }
+        $offered = $this->guardAccountOffered($cart, $account);
 
         $order = DB::transaction(fn (): Order => $this->placeOrder(
             $cart,
             $lines,
             $billingParty,
-            $offered === null ? SettlementAccount::PROVIDER_MANUAL : $offered->provider,
+            $offered->provider,
         ));
 
         $beforeProvider?->__invoke($order);
 
-        if ($offered === null) {
-            return new CheckoutRedirect(paymentId: null, url: $returnUrl($order));
-        }
-
         return $this->sendToProvider($offered, $order, $returnUrl);
-    }
-
-    private function guardManualCheckout(Cart $cart): void
-    {
-        if (! $this->offered->offersManualCheckout($cart)) {
-            throw CartCheckoutRefusedException::manualCheckoutNotOffered($cart->brand_id);
-        }
     }
 
     /**
