@@ -19,13 +19,16 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * every such order gets the record of what it was waiting for: a pending
  * `manual` payment, booked by a person like any other. The brand answer is
  * read once, here, at migration time, and frozen. The population: a pending
- * order with no pending payment row (failed or expired rows do not count —
+ * **registration** order (`settles_type = registration` — production never
+ * shipped the brand narrowing of cart-order sweeping, so cart orders are
+ * already swept and must stay on the clock) with no pending payment row (failed or expired rows do not count —
  * the old brand rule exempted those orders too) and no invoice, at a brand
  * without a hosted checkout. Idempotent, because the row it writes is
  * pending. Paged by key: every written row removes its order from the
  * filter, so offset paging would skip eligible orders.
  *
- * Dry count for the operator, to run on staging before deploy: the same
+ * Dry count for the operator (on 0.22.0 before deploy, in tinker; the
+ * `commerce:` command only exists afterwards): the same
  * `Order` query below with `->count()` in place of `->lazyById(...)`.
  */
 return new class extends Migration
@@ -40,6 +43,7 @@ return new class extends Migration
 
         Order::withoutBrandScope()
             ->where('status', OrderStatus::Pending)
+            ->where('settles_type', 'registration')
             ->whereNotIn('brand_id', $hostedBrandIds)
             ->whereNotExists(fn ($payments) => $payments->select(DB::raw('1'))->from('payments')->whereColumn('payments.order_id', 'orders.id')->where('payments.status', PaymentStatus::Pending->value))
             ->whereNotExists(fn ($invoices) => $invoices->select(DB::raw('1'))->from('invoices')->whereColumn('invoices.order_id', 'orders.id'))

@@ -329,6 +329,26 @@ it('leaves an order that already has an open payment row alone when backfilling'
     expect(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(1);
 });
 
+it('writes no manual row for an order outside the exact population', function (string $shape): void {
+    $this->withBrand();
+
+    $order = clockTestRegistrationOrder();
+
+    match ($shape) {
+        'hosted brand' => cartCheckoutAccount(),
+        'invoiced' => Invoice::factory()->forOrder($order)->create(),
+        'paid' => $order->forceFill(['status' => OrderStatus::Paid])->save(),
+        'cancelled' => $order->forceFill(['status' => OrderStatus::Cancelled])->save(),
+        'reversed' => $order->forceFill(['status' => OrderStatus::PaymentReversed])->save(),
+        'cart order' => $order->forceFill(['settles_type' => 'cart'])->save(),
+    };
+
+    $migration = require base_path('app-modules/commerce/database/migrations/2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php');
+    $migration->up();
+
+    expect(Payment::withoutBrandScope()->where('order_id', $order->id)->where('provider', SettlementAccount::PROVIDER_MANUAL)->count())->toBe(0);
+})->with(['hosted brand', 'invoiced', 'paid', 'cancelled', 'reversed', 'cart order']);
+
 it('still sweeps a hosted cart order after the brand disconnects its hosted account', function (): void {
     $this->withBrand();
     $account = cartCheckoutAccount();
