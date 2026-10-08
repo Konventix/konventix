@@ -347,7 +347,7 @@ final class CartController
             return redirect()->route('commerce.cart.show');
         }
 
-        $provider = $account?->provider ?? CheckoutAccountData::MANUAL_ID;
+        $provider = $account === null ? CheckoutAccountData::MANUAL_ID : $account->provider;
 
         $calculation = $this->taxCalculator->calculate(
             lines: array_values($lines->map(fn (CartLine $line): array => [
@@ -420,7 +420,7 @@ final class CartController
             ]);
         }
 
-        $provider = $account?->provider ?? CheckoutAccountData::MANUAL_ID;
+        $provider = $account === null ? CheckoutAccountData::MANUAL_ID : $account->provider;
         $lines = $cart->lines()->get();
         $context = $this->bindingContextForCart($cart, $lines, $provider);
         $consentSlots = $this->consentSlots->contributions($context);

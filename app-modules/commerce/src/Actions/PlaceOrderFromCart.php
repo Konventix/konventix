@@ -192,7 +192,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             $cart,
             $lines,
             $billingParty,
-            $offered?->provider ?? SettlementAccount::PROVIDER_MANUAL,
+            $offered === null ? SettlementAccount::PROVIDER_MANUAL : $offered->provider,
         ));
 
         $beforeProvider?->__invoke($order);
