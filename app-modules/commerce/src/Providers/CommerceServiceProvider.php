@@ -1425,6 +1425,50 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'url' => 'https://example.test/admin/products',
             ],
         ));
+
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.coupon-issued',
+            subjects: [
+                'de' => 'Dein Rabattcode: {{ $couponName }}',
+                'en' => 'Your coupon code: {{ $couponName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo {{ $recipientName }},</p>
+                    <p>für dich gibt es einen persönlichen Rabatt: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
+                    <p>Dein Code: <strong>{{ $code }}</strong></p>
+                    @isset($validUntil)
+                    <p>Er gilt bis zum {{ $validUntil }}.</p>
+                    @endisset
+                    <p>Löse ihn im Warenkorb ein. Er ist an dein Konto gebunden und funktioniert nur für dich.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Deine Rabatte ansehen</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hi {{ $recipientName }},</p>
+                    <p>here is a personal discount for you: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
+                    <p>Your code: <strong>{{ $code }}</strong></p>
+                    @isset($validUntil)
+                    <p>It is valid until {{ $validUntil }}.</p>
+                    @endisset
+                    <p>Apply it in your cart. It is bound to your account and works only for you.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">See your coupons</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'recipientName' => 'Erika',
+                'couponName' => 'Summer LAN regulars',
+                'summary' => ':percent % off',
+                'summaryValues' => ['percent' => '15'],
+                'code' => 'K7M2QX9TPA',
+                'validUntil' => '31.12.2026',
+                'url' => 'https://lan.example.test/my/coupons',
+            ],
+        ));
     }
 
     /**
@@ -1451,6 +1495,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: true,
             audience: TopicAudience::Operator,
+        ));
+
+        // Coupons spec §10 (#440): a personal code was issued to you. Push
+        // is offered and off until the person turns it on — a discount is
+        // never urgent — and the topic is suppressible: the footer of every
+        // mail links to `/settings/notifications` (R1). Not digestable: the
+        // code is the content.
+        $this->app->make(TopicRegistry::class)->register(new Topic(
+            key: 'commerce.coupons',
+            label: 'My coupons',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: true,
+            digestable: false,
+            optInChannels: [Channel::Push],
         ));
     }
 
