@@ -110,8 +110,8 @@ Rules:
 |---|---|
 | → `reserved` | cart checkout placement; invoice-type submission; invoice-type waitlist join |
 | `reserved` → `spent` | `OrderPaid` (including a €0 order settling itself) |
-| `reserved` → `released` | registration rejected/cancelled before an order; waitlist entry expired/withdrawn; order cancelled unpaid (payment window lapsed, undone order) |
-| `spent` → `released` | `OrderRefunded` with `whole: true`; `OrderCancelled` after a reversal (`reversal_unpaid`) |
+| `reserved` → `released` | registration rejected/cancelled before an order; waitlist entry expired/withdrawn; order cancelled unpaid (payment window lapsed, undone order) — `OrderCancelled` with any reason other than an operator keeping the money (ADR-0081) |
+| `spent` → `released` | `OrderRefunded` with `whole: true` (a whole refund, ADR-0081); `OrderCancelled` after a reversal (`reversal_unpaid`) |
 | `spent` → `released` (manual) | "Give use back" in the console or API, with a reason; audited, the row stays |
 
 Reservation locks the `coupons` row, then the `coupon_codes` row — always in that order, as the quota locks are ordered (#233) — counts, and inserts. The last use goes to one buyer.

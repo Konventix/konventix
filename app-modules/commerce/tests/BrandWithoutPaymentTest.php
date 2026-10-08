@@ -13,7 +13,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Operator;
 
 /**
- * ADR-0081 point 3: no "Pay as instructed". A brand without any
+ * ADR-0081 point 3: no payer-facing manual option. A brand without any
  * payer-selectable account cannot check out paid items; its cart says so,
  * its organizers are warned, and a rollout command lists such brands.
  *

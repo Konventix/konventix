@@ -163,6 +163,27 @@ BaFin/ZAG licensing.
   option cannot check out paid items. Its cart says so, its organizers see a
   warning on the settlement page, and `commerce:brands-without-payment` lists
   such brands.
+  **The settlement route (ADR-0081).** The route of a pending order is its
+  open payment row (hosted provider, `bank_transfer`, `on_site`, legacy
+  `manual`) or its invoice; brand configuration decides only what is offered
+  at the moment of choice. `SettlementAccount::PERSON_SETTLED_PROVIDERS`
+  (`bank_transfer`, `on_site`, `manual`) names the rows a person settles.
+  **The clock rule:** a pending order is on the clock exactly when it has no
+  open person-settled payment and no invoice (`Order::scopeOnTheClock()`;
+  `PaymentWindow::policyFor()`). Both sweeps, the pay pages and the mails
+  read only the order, never the brand's current accounts. `BookManualPayment`
+  settles a pending person-settled row through `RecordPaymentSuccess`. The
+  migration `2026_10_08_200000_…` gave pending orders without a payment row
+  and invoice, at brands without hosted checkout, a pending `manual` row.
+  **Cancellation and withdrawal:** every automatic cancellation emits
+  `OrderCancelled` with a reason (and `OrderLineCancelled` per line for a
+  cart order); `ExpireCarts` emits `payment_window_expired`. Cancelling or
+  rejecting a registration withdraws its live cart line, or a pending order
+  settling only it (`registration_cancelled`); a mixed cart order stays
+  pending and the case is logged. `CancelUnpaidReversals` skips an order
+  with a pending person-settled repayment. One payable per registration: a
+  live/undo-window cart line, a pending cart order line or a pending legacy
+  direct order.
   The topbar badges the "Cart" nav entry from the shared `cart.count` prop
   (`HandleInertiaRequests`, resolved through Commerce's own `CartSummary`
   service so the host layer never reads a `Cart` row itself).

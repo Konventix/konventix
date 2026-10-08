@@ -131,7 +131,7 @@
 
 ## Backlog (Phase 2 — release scope, invoice-settled registrations are a definition-of-done item)
 
-- [ ] Retire `ExpireRegistrationOrders` and the order-first branch of `/pay/registration/{ulid}` once no pending direct `instant` order remains (ADR-0080 spec §3.4). Note: a brand that connects a hosted account later makes its older manual orders sweepable (same predicate as `ExpireRegistrationOrders`); revisit if it bites.
+- [ ] Retire `ExpireRegistrationOrders` and the order-first branch of `/pay/registration/{ulid}` once no pending direct `instant` order remains (ADR-0080 spec §3.4). (The older note that a later-connected hosted account makes manual orders sweepable is closed: the route is the order's own payment row, ADR-0081.)
 
 - [ ] A reverse-charged order's buyer-facing label. `GermanVat` resolves
       `TaxTreatment::ReverseCharge` for a billing party holding a VAT ID in

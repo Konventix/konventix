@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-10-08; design
 `docs/superpowers/specs/2026-10-08-cart-always-on-design.md`). Amends
-ADR-0047 points 1 and 3.
+ADR-0047 points 1 and 3. Point 3 withdrawn by ADR-0081 before release.
 
 ## Context
 
