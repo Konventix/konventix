@@ -58,6 +58,16 @@ final class OfferedSettlementAccounts
     }
 
     /**
+     * ADR-0080 point 3: the cart's "Pay as instructed" option — offered
+     * exactly when nothing else is, so a brand that connects any selectable
+     * account (hosted, bank transfer, on-site) stops offering it at once.
+     */
+    public function offersManualCheckout(Cart $cart): bool
+    {
+        return $this->forCart($cart)->isEmpty();
+    }
+
+    /**
      * @return Collection<int, SettlementAccount>
      */
     public function forCart(Cart $cart): Collection

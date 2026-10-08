@@ -378,6 +378,35 @@ const expiresInMinutes = computed<number | null>(() => {
                     :message="accountError"
                 />
             </div>
+
+            <!--
+                ADR-0080 point 3: a brand with no payment account the payer
+                can pick still checks out — the organizer tells them how to
+                pay. The fulfilment note above already says so.
+            -->
+            <div v-else class="flex flex-col items-start gap-2">
+                <Button
+                    :disabled="startingAccount === 'manual'"
+                    :aria-describedby="accountField.describedBy(accountError)"
+                    @click="choose('manual')"
+                >
+                    <CreditCard class="size-4" />
+                    {{ $t('Pay as instructed') }}
+                </Button>
+
+                <p role="status" class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'You will see what you are agreeing to before the order is placed.',
+                        )
+                    }}
+                </p>
+
+                <InputError
+                    :id="accountField.errorId"
+                    :message="accountError"
+                />
+            </div>
         </template>
     </div>
 </template>

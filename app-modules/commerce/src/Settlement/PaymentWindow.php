@@ -99,6 +99,13 @@ final class PaymentWindow
         }
 
         if ($order->settles_type !== self::SETTLES_REGISTRATION) {
+            // ADR-0080 point 3: a cart checked out as instructed is booked
+            // by a person, like a direct manual order — no window, the same
+            // brand-level answer the registration branch below gives.
+            if (! $this->brandOffersHostedCheckout($order->brand_id)) {
+                return null;
+            }
+
             return Cart::withoutBrandScope()
                 ->where('checked_out_order_id', $order->getKey())
                 ->first()?->expires_at;

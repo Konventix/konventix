@@ -339,6 +339,9 @@ it('sweeps a checked-out cart past its grace whose order is still pending: cance
     // stock and a registration's spot forever.
     Event::fake([CartLineExpired::class, CartExpired::class]);
     $brand = $this->withBrand();
+    // ADR-0080 point 3: only a brand that offers a hosted checkout has a
+    // window to miss; a manual-only brand's checked-out cart is never swept.
+    cartSweepTestHostedAccount();
     $variant = cartVariant(10);
 
     $requestKey = (string) Str::ulid();
@@ -382,6 +385,9 @@ it('leaves a cart whose hold was renewed between the query and the transaction (
     // branch put a synchronous provider call into that window — so the payer
     // was cancelled mid-attempt and their money landed as unapplied.
     $this->withBrand();
+    // ADR-0080 point 3: only a brand that offers a hosted checkout has a
+    // window to miss; a manual-only brand's checked-out cart is never swept.
+    cartSweepTestHostedAccount();
     $variant = cartVariant(10);
 
     $cart = Cart::factory()->create();
@@ -513,6 +519,17 @@ final class CartSweepTestAdapter implements ProvidesHostedCheckout, SettlementAd
 }
 
 /**
+ * The brand offers a hosted checkout (idempotent: a test may open several
+ * hosted carts, and a brand holds one live account per provider).
+ */
+function cartSweepTestHostedAccount(): void
+{
+    if (SettlementAccount::query()->where('provider', SettlementAccount::PROVIDER_STRIPE)->doesntExist()) {
+        cartCheckoutAccount();
+    }
+}
+
+/**
  * A checked-out cart past its grace whose order still has an open hosted
  * payment — the population #231 is about.
  *
@@ -521,6 +538,9 @@ final class CartSweepTestAdapter implements ProvidesHostedCheckout, SettlementAd
 function cartSweepTestOpenHostedCheckout(HostedPaymentState $state, string $sessionId = 'cs_sweep_1'): array
 {
     test()->withBrand();
+    // ADR-0080 point 3: only a brand that offers a hosted checkout has a
+    // window to miss; a manual-only brand's checked-out cart is never swept.
+    cartSweepTestHostedAccount();
 
     CartSweepTestAdapter::$state = $state;
     CartSweepTestAdapter::$asked = 0;

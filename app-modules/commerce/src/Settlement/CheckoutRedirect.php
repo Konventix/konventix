@@ -10,8 +10,11 @@ namespace Konventix\Commerce\Settlement;
  */
 final readonly class CheckoutRedirect
 {
+    /**
+     * @param  string|null  $paymentId  null for a cart checked out as instructed (ADR-0080 point 3): no payment exists until a person books one
+     */
     public function __construct(
-        public string $paymentId,
+        public ?string $paymentId,
         public string $url,
     ) {}
 }
