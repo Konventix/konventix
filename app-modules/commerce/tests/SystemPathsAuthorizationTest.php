@@ -572,13 +572,14 @@ it('runs the order-paid and settlement-requested paths with nobody signed in (Re
 
     $brand = paidInvoiceBrand();
     $registrationId = (string) Str::ulid();
+    $registrantUserId = (string) Str::ulid();
 
     event(new RegistrationSettlementRequested(
         registrationId: $registrationId,
         registrationTypeId: (string) Str::ulid(),
         eventId: (string) Str::ulid(),
         brandId: (string) $brand->getKey(),
-        registrantUserId: (string) Str::ulid(),
+        registrantUserId: $registrantUserId,
         settlement: 'instant',
         billingParty: [
             'organization_name' => null,
@@ -597,7 +598,9 @@ it('runs the order-paid and settlement-requested paths with nobody signed in (Re
         requestKey: $registrationId,
     ));
 
-    expect(Order::query()->where('settles_type', 'registration')->where('settles_id', $registrationId)->exists())->toBeTrue()
+    $line = CartLine::query()->where('kind', CartLineKind::Registration)->where('ref_id', $registrationId)->sole();
+
+    expect(Cart::withoutBrandScope()->whereKey($line->cart_id)->value('payer_user_id'))->toBe($registrantUserId)
         ->and(auth()->check())->toBeFalse();
 
     $order = systemPathsOrder(['status' => OrderStatus::Pending, 'paid_at' => null]);

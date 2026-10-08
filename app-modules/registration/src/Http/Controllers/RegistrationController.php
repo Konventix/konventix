@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Platform\Brands\BrandContext;
 use Konventix\Registration\Actions\JoinWaitlist;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Consent\RegistrationConsentSlots;
@@ -24,7 +23,6 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
-use Laravel\Pennant\Feature;
 
 /**
  * The public registration flow (SPEC.md, TODO.md "Add the public
@@ -61,7 +59,6 @@ final class RegistrationController
         SubmitRegistrationData $data,
         SubmitRegistration $action,
         JoinWaitlist $joinWaitlist,
-        BrandContext $brandContext,
     ): RedirectResponse {
         $invite = $request->string('inviteToken')->toString() ?: null;
         $this->guardReachable($event_ulid, $type, $invite);
@@ -83,38 +80,18 @@ final class RegistrationController
             return $this->waitlistLanding($type);
         }
 
-        // ADR-0047 point 3: with the shop feature on, an instant settlement
-        // just landed in the registrant's cart instead of an order — send
-        // them there to check out. `commerce.cart.show` is Commerce's own
-        // route; Route::has() keeps this module free of any import from it.
+        // ADR-0080: an instant settlement always lands in the registrant's
+        // cart (ADR-0047 point 3 without its feature condition) — send them
+        // there to check out. `commerce.cart.show` is Commerce's own route;
+        // Route::has() keeps this module free of any import from it.
         if (
             $type->settlement === RegistrationSettlement::Instant
             && $this->settlementRequested($type, $registration)
-            && ($brand = $brandContext->current()) !== null
-            && Feature::for($brand)->active('commerce:shop')
             && Route::has('commerce.cart.show')
         ) {
             Inertia::flash('toast', ['type' => 'success', 'message' => __('Added to your cart — check out when you are ready.')]);
 
             return to_route('commerce.cart.show');
-        }
-
-        // Shop off (the per-brand default): the same settlement request
-        // became a direct order, and Commerce's pay page for it
-        // (`commerce.pay.show`, ADR-0039) is where the money is paid. The
-        // form itself is a full page, so answering with `registration.show`
-        // re-rendered an empty form under a toast and the payer never saw
-        // their pay page. Should the order not exist after all, that
-        // controller hands off to the cart or to `registration.mine.show`
-        // itself; here again only the route *name* crosses the module line.
-        if (
-            $type->settlement === RegistrationSettlement::Instant
-            && $this->settlementRequested($type, $registration)
-            && Route::has('commerce.pay.show')
-        ) {
-            Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration submitted — complete your payment to confirm it.')]);
-
-            return to_route('commerce.pay.show', ['registration' => $registration->getKey()]);
         }
 
         // Everything else — free, invoice-settled, external, or an instant
@@ -155,21 +132,19 @@ final class RegistrationController
     /**
      * Whether this submission has already sent the registration's
      * settlement request out — so its money is now somewhere it can be
-     * paid, the cart (ADR-0047 point 3) or a direct order (ADR-0039) — and
-     * the registrant can therefore be taken straight there.
+     * paid, the cart (ADR-0080) — and the registrant can therefore be taken
+     * straight there.
      *
      * The confirmation gate (ADR-0005) does not decide *where* the money is
      * paid: `CreateOrderOnSettlementRequested` routes every `instant`
-     * settlement into the cart while `commerce:shop` is on and into a
-     * direct order otherwise, whatever the gate. It decides *when* the
+     * settlement into the cart (ADR-0080), whatever the gate. It decides *when* the
      * settlement request goes out, and so whether a cart line or an order
      * exists yet at the moment this response is written. Per gate, for
      * `settlement: instant`:
      *
      * - `on_payment` — `SubmitRegistration` emits the settlement request at
      *   submission (nothing can confirm before the money is payable), so the
-     *   line or order exists: payable now, redirect to the cart or the pay
-     *   page.
+     *   line or order exists: payable now, redirect to the cart.
      * - `on_submit` with `approval: none` — `SubmitRegistration` confirms in
      *   the same transaction and `ConfirmRegistration` emits the request, so
      *   the line or order exists too: payable now, same redirect. This is
@@ -180,8 +155,8 @@ final class RegistrationController
      *   the registrant's own record (`registration.mine.show`).
      * - `on_approval` — the request goes out when an organizer approves and
      *   `ConfirmRegistration` runs, which is not now: the registrant's own
-     *   record as well. They reach the cart or the pay page from there once
-     *   the line or order exists (Commerce's `registration.mine.show` slot
+     *   record as well. They reach the cart from there once
+     *   the line exists (Commerce's `registration.mine.show` slot
      *   renders it).
      *
      * Expressed as the state the two emission points leave behind rather

@@ -16,12 +16,10 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
 
 /**
- * ADR-0047 point 3 (Task 10): a registration joins the cart by submitting
- * first. With the brand's `commerce:shop` feature on, an `instant`
- * settlement request lands in the registrant's open cart as a line instead
- * of placing an order; `invoice` settlements, and every settlement on a
- * brand with the feature off, still get the direct order Task 9's listener
- * always produced.
+ * ADR-0047 point 3 (Task 10), ADR-0080: a registration joins the cart by
+ * submitting first. An `instant` settlement request lands in the
+ * registrant's open cart as a line instead of placing an order, on every
+ * brand; `invoice` settlements still get the direct order.
  */
 function cartRegOperatorBrand(Brand $brand): Brand
 {
@@ -77,9 +75,8 @@ function cartRegDispatch(array $payload): void
     event(new RegistrationSettlementRequested(...$payload));
 }
 
-it('creates a cart line and no order for an instant settlement request when the shop feature is on', function (): void {
+it('creates a cart line and no order for an instant settlement request', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $registrantUserId = (string) Str::ulid();
     $payload = cartRegPayload($brand, $registrantUserId);
 
@@ -100,7 +97,6 @@ it('creates a cart line and no order for an instant settlement request when the 
 
 it('converges to one cart line when the same settlement request replays', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $registrantUserId = (string) Str::ulid();
     $payload = cartRegPayload($brand, $registrantUserId);
 
@@ -111,9 +107,8 @@ it('converges to one cart line when the same settlement request replays', functi
         ->and(Order::query()->count())->toBe(0);
 });
 
-it('still creates an order for an invoice settlement even with the shop feature on', function (): void {
+it('still creates an order for an invoice settlement', function (): void {
     $brand = cartRegOperatorBrand($this->withBrand());
-    $this->activateFeature('commerce:shop', $brand);
     Event::fake([OrderPlaced::class, InvoiceIssued::class]);
     Queue::fake();
     $registrantUserId = (string) Str::ulid();
@@ -125,21 +120,8 @@ it('still creates an order for an invoice settlement even with the shop feature 
         ->and(CartLine::query()->count())->toBe(0);
 });
 
-it('creates an order for an instant settlement request when the shop feature is off', function (): void {
-    $brand = cartRegOperatorBrand($this->withBrand());
-    Event::fake([OrderPlaced::class]);
-    $registrantUserId = (string) Str::ulid();
-    $payload = cartRegPayload($brand, $registrantUserId);
-
-    cartRegDispatch($payload);
-
-    expect(Order::query()->where('settles_id', $payload['registrationId'])->exists())->toBeTrue()
-        ->and(CartLine::query()->count())->toBe(0);
-});
-
 it("sets a registration line's unit_amount_net to the request's total net", function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $registrantUserId = (string) Str::ulid();
     // Ticket 1 x 10.00 + Add-on 2 x 5.00 = 20.00 total net.
     $payload = cartRegPayload($brand, $registrantUserId);
